@@ -105,16 +105,9 @@ export class PentagramMixWindow {
     const session = ++this.session;
     const { itemWindows } = this.options;
     await prepareDocument('mix_inventory');
-    if (session !== this.session) return;
-    const gen = itemWindows.closeGeneration;
-    itemWindows.willOpenSecondary();
     await itemWindows.bag.open(itemWindows.parent);
     await this.window.open(itemWindows.parent);
-    if (session !== this.session || itemWindows.closeGeneration !== gen) {
-      this.window.close();
-      itemWindows.bag.close();
-      return;
-    }
+    if (session !== this.session) { this.window.close(); return; }
     this.work = null;
     this.refresh();
     itemWindows.placeAll();

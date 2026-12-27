@@ -4,8 +4,8 @@
 // progress boxes (CProgressMsgBox). Nothing here knows an event; ui/fieldEventWindows.ts wires them.
 
 import { canvasContext2d, failureWaits, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale } from './nativeText.js';
-import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
+import { nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale, dockTop } from './nativeText.js';
+import { placeSeasonNineDocked } from './seasonNineLayout.js';
 
 export const PANEL_WIDTH = 190;   // the docked windows' width
 const REFRESH_MS = 200;
@@ -96,21 +96,20 @@ export function syncImages(doc: RmlDocument): void {
 }
 
 /** Docks a document's #panel at the right edge, scaled like the other right-docked windows. */
-export function dockRight(doc: RmlDocument, rightPx = 0, totalWidthPx = 0): number {
+export function dockRight(doc: RmlDocument): number {
   const panel = doc.$('#panel');
-  const fitW = Math.max(rightPx + dockedPanelWidth(doc, PANEL_WIDTH), totalWidthPx);
   if (panel) {
-    const s9Scale = placeSeasonNineDocked(doc, panel, rightPx, fitW);
+    const s9Scale = placeSeasonNineDocked(doc, panel);
     if (s9Scale !== null) {
       panel.style.pointerEvents = 'auto';
       return s9Scale;
     }
   }
-  const scale = fittedPanelScale(fitW, 429, screenScale());
+  const scale = screenScale();
   doc.setScale(scale);
   if (panel) {
     Object.assign(panel.style, {
-      left: `${window.innerWidth - (rightPx + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'auto',
+      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'auto',
     });
   }
   return scale;
@@ -123,16 +122,11 @@ export function dockRight(doc: RmlDocument, rightPx = 0, totalWidthPx = 0): numb
 export class DockedWindow<M extends RmlModel> {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
-  private openEpoch = 0;
   private wanted = false;
-  private reportedOpen = false;
 
   constructor(private readonly name: string, readonly model: M, private readonly options: {
     sync: () => void;
     onClose?: () => void;
-    onToggle?: (open: boolean, widthPx: number) => void;
-    dockRight?: () => number;
-    dockTotalWidth?: () => number;
     click: () => void;
   }) {
     prepareDocument(name).catch((error: unknown) => console.warn('Interface', error));
@@ -146,48 +140,34 @@ export class DockedWindow<M extends RmlModel> {
 
   get isOpen(): boolean { return this.wanted; }
   get document(): RmlDocument | null { return this.doc; }
-  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   open(): Promise<void> {
     this.wanted = true;
     if (this.doc) { this.refresh(); return Promise.resolve(); }
-    let run: Promise<void>;
-    run = this.opening ??= (() => {
-      const epoch = ++this.openEpoch;
-      return openDocument(this.name, this.model, { parent: document.body, scale: screenScale() }).then((doc) => {
-        if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
-        this.doc = doc;
-        doc.host.style.zIndex = '28';
-        doc.$('#panel')?.addEventListener('pointerdown', (event) => event.stopPropagation());
-        const update = doc.update;
-        this.model.__update = () => { this.options.sync(); update(); syncImages(doc); };
-        this.refresh();
-        this.reportedOpen = true;
-        this.options.onToggle?.(true, this.dockedWidth);
-      }).catch((error: unknown) => console.warn('Interface', error)).finally(() => {
-        if (this.opening === run) this.opening = null;
-      });
-    })();
-    return run;
+    this.opening ??= openDocument(this.name, this.model, { parent: document.body, scale: screenScale() }).then((doc) => {
+      if (!this.wanted) { doc.close(); return; }
+      this.doc = doc;
+      doc.host.style.zIndex = '28';
+      doc.$('#panel')?.addEventListener('pointerdown', (event) => event.stopPropagation());
+      const update = doc.update;
+      this.model.__update = () => { this.options.sync(); update(); syncImages(doc); };
+      this.refresh();
+    }).catch((error: unknown) => console.warn('Interface', error)).finally(() => { this.opening = null; });
+    return this.opening;
   }
 
   /** Fills the model and redraws (the desktop's per-frame SyncRmlModel). */
   refresh(): void {
     if (!this.doc) return;
-    dockRight(this.doc, this.options.dockRight?.() ?? 0, this.options.dockTotalWidth?.() ?? 0);
+    dockRight(this.doc);
     this.model.__update?.();
   }
 
   close(notify = true): void {
     const was = this.wanted;
-    const wasReported = this.reportedOpen;
     this.wanted = false;
-    this.openEpoch++;
-    this.opening = null;
-    this.reportedOpen = false;
     this.doc?.close();
     this.doc = null;
-    if (wasReported) this.options.onToggle?.(false, 0);
     if (was && notify) this.options.onClose?.();
   }
 }

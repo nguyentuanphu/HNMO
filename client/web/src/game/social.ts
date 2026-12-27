@@ -37,15 +37,9 @@ export interface SocialOptions {
   earlyPackets: readonly Uint8Array[];
   click: () => void;
   /** Opening a docked window closes the others there (the inventory, character and party windows). */
-  closeDocked: (opening?: 'guild' | 'guildMake') => void;
+  closeDocked: () => void;
   /** A docked window opened or closed: the inventory moves next to it. */
   dockedChanged: (open: boolean) => void;
-  /** Coordinated dock notification naming which guild window toggled and its reference width. */
-  dockedWindowChanged?: (which: 'guild' | 'guildMake', open: boolean, widthPx: number) => void;
-  /** Reference px to shift the guild window left (0 for Group A). */
-  dockRight?: (which: 'guild' | 'guildMake') => number;
-  /** Total row width for narrow viewport scaling. */
-  dockTotalWidth?: (which: 'guild' | 'guildMake') => number;
   /** The guild window opened or closed (HNMO's guild levels panel goes with it). */
   guildWindowToggled?: (open: boolean) => void;
   /** The friend window opened or closed/minimized. */
@@ -82,29 +76,17 @@ export function setupSocial(options: SocialOptions): Social {
   const messenger = new Messenger(connection, { message: say, sound });
   for (const bytes of options.earlyPackets) { guild.handle(bytes); messenger.handle(bytes); }
 
+  const docked = {
+    click: options.click,
+    onOpen: () => { options.closeDocked(); },
+    onToggle: (open: boolean) => options.dockedChanged(open),
+  };
   const guildWindow: GuildInfoWindow = new GuildInfoWindow({
-    click: options.click,
-    guild, heroName, heroId, onMessage: say,
-    dockRight: options.dockRight ? () => options.dockRight!('guild') : undefined,
-    dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('guild') : undefined,
-    onOpen: () => { options.closeDocked('guild'); guildMakeWindow.close(); },
-    onToggle: (open: boolean) => {
-      options.dockedWindowChanged?.('guild', open, guildWindow.dockedWidth);
-      options.dockedChanged(open);
-      options.guildWindowToggled?.(open);
-    },
+    ...docked, guild, heroName, heroId, onMessage: say,
+    onOpen: () => { options.closeDocked(); guildMakeWindow.close(); },
+    onToggle: (open: boolean) => { options.dockedChanged(open); options.guildWindowToggled?.(open); },
   });
-  const guildMakeWindow: GuildMakeWindow = new GuildMakeWindow({
-    click: options.click,
-    guild,
-    dockRight: options.dockRight ? () => options.dockRight!('guildMake') : undefined,
-    dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('guildMake') : undefined,
-    onOpen: () => { options.closeDocked('guildMake'); guildWindow.close(); },
-    onToggle: (open: boolean) => {
-      options.dockedWindowChanged?.('guildMake', open, guildMakeWindow.dockedWidth);
-      options.dockedChanged(open);
-    },
-  });
+  const guildMakeWindow: GuildMakeWindow = new GuildMakeWindow({ ...docked, guild, onOpen: () => { options.closeDocked(); guildWindow.close(); } });
   const guildWarScoreHud = new GuildWarScoreHud(guild);
   guildWarScoreHud.sync();
 

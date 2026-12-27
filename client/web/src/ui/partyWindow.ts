@@ -7,7 +7,7 @@ import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDo
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
 import { panelTextPx, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
-import { isShortLandscape, dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 interface MemberRow {
   index: number; name: string; map_text: string; coord_text: string; hp_text: string; hp_percent: number;
@@ -44,9 +44,6 @@ const TOUCH_EMPTY_LINES = [
 export class PartyWindow {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
-  private openEpoch = 0;
-  private wanted = false;
-  private reportedOpen = false;
   private stop: (() => void) | null = null;
   private readonly model: PartyInfoModel;
 
@@ -75,7 +72,6 @@ export class PartyWindow {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
-  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   async toggle(): Promise<void> {
     this.options.click?.();
@@ -83,22 +79,18 @@ export class PartyWindow {
   }
 
   async open(): Promise<void> {
-    this.wanted = true;
     if (this.doc) return;
-    let run: Promise<void>;
-    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
-      if (this.opening === run) this.opening = null;
-    });
-    await run;
+    this.opening ??= this.load().finally(() => { this.opening = null; });
+    await this.opening;
   }
 
-  private async load(epoch: number): Promise<void> {
+  private async load(): Promise<void> {
     this.options.onOpen?.();
     // OpenningProcess(): the newest list from the server.
     this.options.connection.send('ClientToServer', 'PartyListRequest', {});
     this.refresh();
     const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, 429) });
-    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    if (this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
     addWebStyle(doc, WEB_CSS);
@@ -110,25 +102,16 @@ export class PartyWindow {
     this.stop = this.options.party.onChange(() => this.refresh());
     this.place();
     this.refresh();
-    this.reportedOpen = true;
     this.options.onToggle?.(true);
   }
 
   close(): void {
-    this.wanted = false;
-    this.openEpoch++;
-    this.opening = null;
-    const wasReported = this.reportedOpen;
-    this.reportedOpen = false;
-    if (!this.doc) {
-      if (wasReported) this.options.onToggle?.(false);
-      return;
-    }
+    if (!this.doc) return;
     this.stop?.();
     this.stop = null;
     this.doc.close();
     this.doc = null;
-    if (wasReported) this.options.onToggle?.(false);
+    this.options.onToggle?.(false);
   }
 
   /** LeaveParty(): the member's number goes to the server (PartyPlayerKickRequest). */

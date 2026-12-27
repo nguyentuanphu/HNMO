@@ -249,23 +249,16 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   }
 
   private opening: Promise<void> | null = null;
-  private wanted = false;
 
   // Opens the window; calls while it's opening wait for the same window (no second document).
   open(parent: HTMLElement): Promise<void> {
-    this.wanted = true;
     if (this.doc) return Promise.resolve();
     this.opening ??= this.openDocument(parent).finally(() => { this.opening = null; });
     return this.opening;
   }
 
   private async openDocument(parent: HTMLElement): Promise<void> {
-    const doc = await openDocument(this.documentName, this.model, { parent, scale: uiScale() });
-    if (!this.wanted || this.doc) {
-      doc.close();
-      return;
-    }
-    this.doc = doc;
+    this.doc = await openDocument(this.documentName, this.model, { parent, scale: uiScale() });
     if (!this.doc.seasonNine) addWebStyle(this.doc, WEB_CSS); // a Season 9 frame has fields of its own
     this.doc.host.style.zIndex = '28';
     this.panel = this.doc.$('#panel')!;
@@ -287,7 +280,6 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   }
 
   close() {
-    this.wanted = false;
     this.doc?.close();
     this.doc = null;
     this.canvases.clear();
@@ -1056,14 +1048,12 @@ export class ItemWindows {
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
   onBagToggle: (open: boolean) => void = () => undefined;
-  /** Called right before bag, extension, or a secondary item panel (shop/vault/trade/mix/personalShop) opens. */
-  onWillOpen: (kind: 'bag' | 'extension' | 'secondary') => void = () => undefined;
+  /** Called before opening the bag or a secondary window (closes conflicting Group A panels). */
+  onBeforeOpen: (kind: 'bag' | 'secondary') => void = () => undefined;
   private lastBagOpen = false;
   private _closeGeneration = 0;
   /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
   get closeGeneration(): number { return this._closeGeneration; }
-  /** Notifies the dock coordinator before opening a secondary panel (mix / myShop / purchaseShop). */
-  willOpenSecondary(): void { this.onWillOpen('secondary'); }
   /** The windows were placed again (a resize, a docked panel). */
   onPlaced: () => void = () => undefined;
 
@@ -1160,36 +1150,21 @@ export class ItemWindows {
 
   async toggle(): Promise<void> {
     if (this.bag.isOpen) this.closeAll();
-    else {
-      const gen = this._closeGeneration;
-      this.onWillOpen('bag');
-      await this.bag.open(this.parent);
-      if (this._closeGeneration !== gen) { this.bag.close(); return; }
-      this.placeAll();
-      this.syncBagToggle();
-    }
+    else { this.onBeforeOpen('bag'); await this.bag.open(this.parent); this.placeAll(); this.syncBagToggle(); }
   }
 
   async toggleExtension(): Promise<void> {
     if (!this.bag.isOpen) return;
     if (this.extension.isOpen) { this.extension.close(); this.placeAll(); }
-    else {
-      const gen = this._closeGeneration;
-      this.onWillOpen('extension');
-      await this.extension.open(this.parent);
-      if (this._closeGeneration !== gen || !this.bag.isOpen) { this.extension.close(); return; }
-      this.placeAll();
-    }
+    else { await this.extension.open(this.parent); this.placeAll(); }
   }
 
   async syncVault(): Promise<void> {
     const open = this.inventory.openWindow;
     if (open === NpcWindow.MERCHANT || open === NpcWindow.MERCHANT1) {
-      const gen = this._closeGeneration;
-      this.onWillOpen('secondary');
+      this.onBeforeOpen('secondary');
       await this.bag.open(this.parent);
       await this.shop.open(this.parent);
-      if (this._closeGeneration !== gen) { this.shop.close(); this.bag.close(); return; }
       this.placeAll();
       this.syncBagToggle();
       return;
@@ -1197,13 +1172,11 @@ export class ItemWindows {
     if (this.shop.isOpen) { this.shop.close(); this.repairMode = false; this.placeAll(); }
     if (this.inventory.openWindow === NpcWindow.VAULT) {
       const wasOpen = this.vault.isOpen;
-      const gen = this._closeGeneration;
-      this.onWillOpen('secondary');
+      this.onBeforeOpen('secondary');
       await this.bag.open(this.parent);
       await this.vault.open(this.parent);
-      if (this.inventory.openWindow !== NpcWindow.VAULT || this._closeGeneration !== gen) {
+      if (this.inventory.openWindow !== NpcWindow.VAULT) {
         this.vault.close();
-        if (this._closeGeneration !== gen) this.bag.close();
         this.placeAll();
         return;
       }
@@ -1218,31 +1191,6 @@ export class ItemWindows {
     }
   }
 
-  /** Closes active NPC/player secondary item panels (`vault`, `shop`, `trade`, `docked`) on zone switch (`UpdateSendMoveInterface`) while keeping `bag` intact. Returns false if a docked window blocks close (e.g., mix grid non-empty). */
-  closeSecondary(): boolean {
-    let closedDocked = false;
-    for (const d of this.docked) {
-      if (d.window.isOpen) {
-        if (!d.close()) return false;
-        closedDocked = true;
-      }
-    }
-    this._closeGeneration++;
-    const hadAny = closedDocked || this.vault.isOpen || this.shop.isOpen || this.trade.isOpen;
-    if (this.picked.source && (this.vault.isOpen || this.shop.isOpen || this.trade.isOpen)) {
-      this.picked.drop();
-    }
-    if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
-    if (this.shop.isOpen) { this.shop.close(); this.repairMode = false; this.inventory.closeShop(); }
-    if (this.trade.isOpen) { this.trade.close(); this.onTradeClosed(); }
-    if (hadAny) {
-      this.refresh();
-      this.syncBagToggle();
-      this.placeAll();
-    }
-    return true;
-  }
-
   closeAll(): void {
     if (this.docked.some((d) => d.window.isOpen && !d.close())) return;
     this._closeGeneration++;
@@ -1255,7 +1203,6 @@ export class ItemWindows {
     if (this.extension.isOpen) this.extension.close();
     this.bag.close();
     this.syncBagToggle();
-    this.onPlaced();
   }
 
   private syncBagToggle(): void {
@@ -1273,15 +1220,13 @@ export class ItemWindows {
 
   /** Opens the trade window next to the inventory; the vault and a merchant close (HideAllGroupA). */
   async openTrade(): Promise<void> {
+    this.onBeforeOpen('secondary');
     this.tooltip.hide();
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
     if (this.shop.isOpen) { this.shop.close(); this.repairMode = false; this.inventory.closeShop(); }
-    const gen = this._closeGeneration;
-    this.onWillOpen('secondary');
     await this.bag.open(this.parent);
     await this.trade.open(this.parent);
-    if (this._closeGeneration !== gen) { this.trade.close(); this.bag.close(); return; }
     this.placeAll();
     this.syncBagToggle();
   }
@@ -1294,7 +1239,6 @@ export class ItemWindows {
     if (this.trade.isOpen) { this.trade.close(); this.bag.close(); }
     this.refresh();
     this.syncBagToggle();
-    this.onPlaced();
   }
 
   /** Panels docked at the right edge before these windows (the character window): the bag moves left of them. */
@@ -1310,15 +1254,10 @@ export class ItemWindows {
     return [this.vault, this.shop, this.trade, ...this.docked.map((d) => d.window)] as unknown as ItemWindow<ItemWindowModel>[];
   }
 
-  /** Width in reference pixels of the inventory bag, extension, and any open secondary item panel (vault/shop/trade/mix/personalShop). */
-  get leftColumnsWidth(): number {
-    const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
-    return (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + secondaryWidth;
-  }
-
   /** How much of the right edge the open windows take, in reference pixels. */
   get columnsWidth(): number {
-    return this.dockedRight * this.dockedRightWidth() + this.leftColumnsWidth;
+    const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
+    return this.dockedRight * this.dockedRightWidth() + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + secondaryWidth;
   }
 
   /** Tallest docked row height across all currently open right-edge and item windows, in reference pixels. */

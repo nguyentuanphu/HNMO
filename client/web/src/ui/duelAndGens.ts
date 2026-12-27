@@ -37,10 +37,7 @@ export interface DuelAndGensOptions {
   /** IsImpossibleDuelInterface: the mix or the vault window is open (a duel request is refused at once). */
   duelBlocked: () => boolean;
   /** HideAllGroupA: the inventory, character, party and NPC windows close. */
-  closeOthers: (opening?: 'duelWatch' | 'gens', fromPlayer?: boolean) => void;
-  dockRight?: (which: 'duelWatch' | 'gens') => number;
-  dockTotalWidth?: (which: 'duelWatch' | 'gens') => number;
-  onDockedToggle?: (which: 'duelWatch' | 'gens', open: boolean, widthPx: number) => void;
+  closeOthers: (fromPlayer?: boolean) => void;
   /** Packets that came before this setup (the hero's gens standing comes on entering). */
   earlyPackets: readonly Uint8Array[];
 }
@@ -66,15 +63,7 @@ export function setUpDuelAndGens(options: DuelAndGensOptions): DuelAndGens {
   const duel = new Duel(connection, { id: () => connection.playerId ?? 0, name: options.heroName, level: options.level, map: options.mapNumber });
   const dialog = new DuelDialog(options.click);
   const score = new DuelScoreHud(duel);
-  const watchList = new DuelWatchWindow({
-    duel,
-    click: options.click,
-    closeOthers: () => options.closeOthers('duelWatch', false),
-    dockRight: options.dockRight ? () => options.dockRight!('duelWatch') : undefined,
-    dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('duelWatch') : undefined,
-    onToggle: (open, width) => options.onDockedToggle?.('duelWatch', open, width),
-    closeNpc: () => connection.send('ClientToServer', 'CloseNpcRequest', {}),
-  });
+  const watchList = new DuelWatchWindow({ duel, click: options.click, closeOthers: () => options.closeOthers(false), closeNpc: () => connection.send('ClientToServer', 'CloseNpcRequest', {}) });
   const watchFrame = new DuelWatchFrame(duel, options.click);
   const spectators = new SpectatorList(duel);
   const view: DuelView = {
@@ -137,11 +126,7 @@ export function setUpDuelAndGens(options: DuelAndGensOptions): DuelAndGens {
     reward: (result) => options.quests.gensAnswered(GENS_REWARD_STATE[result]),
   };
   const gensWindow = new GensRankingWindow({
-    gens, message, click: options.click,
-    closeOthers: () => options.closeOthers('gens', true),
-    dockRight: options.dockRight ? () => options.dockRight!('gens') : undefined,
-    dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('gens') : undefined,
-    onToggle: (open, width) => options.onDockedToggle?.('gens', open, width),
+    gens, message, click: options.click, closeOthers: () => options.closeOthers(true),
     send: () => connection.send('ClientToServer', 'GensRankingRequest', {}),
   });
   // Players leaving the view take their family with them.

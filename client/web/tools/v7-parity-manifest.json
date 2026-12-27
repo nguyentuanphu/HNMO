@@ -86,7 +86,6 @@
     "rcssUnits.ts": { "kind": "helper", "note": "RCSS unit conversion helper" },
     "realmStatusBar.ts": { "kind": "planned", "group": 7, "targetRml": "server_select.rml" },
     "reconnectDialog.ts": { "kind": "desktop", "desktopRml": "reconnect_dialog.rml" },
-    "rightDockCoordinator.ts": { "kind": "helper", "note": "Coordinates docked-right windows, mutual close, and right-edge clearance matching workspace.rml" },
     "rml.ts": { "kind": "helper", "note": "Web RML renderer helper" },
     "pictureRetry.ts": { "kind": "helper", "note": "Asks again for an interface picture that failed to load" },
     "rmlScheduler.ts": { "kind": "helper", "note": "Web RML render scheduler" },

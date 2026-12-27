@@ -599,7 +599,6 @@ export class PersonalShop {
     await prepareDocument(docName);
     if (cancelled()) return;
     beforeOpen?.();
-    itemWindows.willOpenSecondary();
     await itemWindows.bag.open(itemWindows.parent);
     if (cancelled()) {
       onAbort?.();

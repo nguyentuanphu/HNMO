@@ -119,7 +119,6 @@ import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEven
 import { KanturuGateway } from './ui/kanturuWindow.js';
 import { setUpDuelAndGens, type DuelAndGens } from './ui/duelAndGens.js';
 import { setUpFieldEvents, type FieldEvents } from './ui/fieldEventWindows.js';
-import { RightDockCoordinator, type DockWindowId } from './ui/rightDockCoordinator.js';
 import { MiniMap } from './ui/miniMap.js';
 import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
@@ -2337,7 +2336,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   let abortStartup: ((reason: unknown) => void) | null = null;
   let cleanupStartupUi: (() => void) | null = null;
   let onCloseExtras: (() => void) | null = null;
-  let dockCoordinator: RightDockCoordinator | null = null;
   let pingTimerId = 0;
   const cleanupAttempt = () => {
     startupActive = false;
@@ -2436,7 +2434,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     connection, root, world: state.world!, hero: state.hero!, playerId,
     onMessage: (text, kind, sender) => chat.add(text, kind, sender),
     onMapChanged: async (map, x, y) => {
-      dockCoordinator?.closeNpcWindows();
       state.ground?.clear(); // the server sends the new map's drops
       await loadMap(map);
       state.online!.world = state.world!;
@@ -2713,7 +2710,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       online.followId = null;
       online.clearCharacters();
       state.ground?.clear();
-      if (map !== state.mapNumber) { dockCoordinator?.closeNpcWindows(); await loadMap(map); online.world = state.world!; }
+      if (map !== state.mapNumber) { await loadMap(map); online.world = state.world!; }
       if (inChaosCastle(map) !== state.hero!.chaosCastle) await dressHero(character.classIndex);
       state.hero!.placeAt(x, y);
     },
@@ -2762,7 +2759,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // The chaos machine and the other mix NPCs (CMixInventory).
   state.chaosMachine = new ChaosMachine({ connection, inventory, itemWindows, message: (text) => chat.add(text, 'system'),
     confirm: (text) => confirmInGame(text), level: () => stats.level, play: (id) => sounds.audio.play(id),
-    beforeOpen: () => dockCoordinator?.willOpen('inventory_secondary', false),
+    beforeOpen: () => closeGroupA('mix', false),
     character: () => ({ classIndex: character.classIndex, level: stats.level, strength: stats.strength, agility: stats.agility, vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana }) });
   installExtraNpcWindows({
     inventory,
@@ -2773,34 +2770,44 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // The personal store: the own store (S, /personalshop), others' stores (/purchase), the titles over the heads.
   state.personalShop = new PersonalShop({ connection, inventory, itemWindows, message: (text) => chat.add(text, 'system'), confirm: confirmInGame, level: () => stats.level, heroName: character.name, heroId: () => online.playerId, characters: () => online.characters, hero: () => online.hero, mapNumber: () => state.mapNumber ?? 0, camera, canvas: ui.canvas, root, tooltipCharacter: () => ({ classIndex: character.classIndex, level: stats.level, strength: stats.strength, agility: stats.agility, vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana }) });
   earlyPackets.forEach((bytes) => state.personalShop?.handle(bytes));
-  const coordinator = new RightDockCoordinator({
-    applyToItemWindows: (dockedRight, widthPx) => {
-      itemWindows.dockedRight = dockedRight;
-      itemWindows.dockedRightWidth = widthPx;
-      itemWindows.placeAll();
-    },
-    leftColumnsWidth: () => itemWindows.leftColumnsWidth,
-    closeOnboarding: () => { if (state.onboarding?.isOpen) state.onboarding.close(); },
-    closeExternal: (fromPlayer) => state.fieldEvents?.senior.window.close(fromPlayer),
-  });
-  dockCoordinator = coordinator;
-  coordinator.register('inventory', { isOpen: () => itemWindows.bag.isOpen, close: () => itemWindows.closeAll() });
-  coordinator.register('inventory_extension', { isOpen: () => itemWindows.extension.isOpen, close: () => { if (itemWindows.extension.isOpen) { itemWindows.extension.close(); itemWindows.placeAll(); } } });
-  coordinator.register('inventory_secondary', {
-    isOpen: () => itemWindows.vault.isOpen || itemWindows.shop.isOpen || itemWindows.trade.isOpen || itemWindows.docked.some((d) => d.window.isOpen),
-    close: () => { itemWindows.closeSecondary(); },
-  });
-  itemWindows.onWillOpen = (kind) => {
-    coordinator.willOpen(kind === 'bag' ? 'inventory' : kind === 'extension' ? 'inventory_extension' : 'inventory_secondary', kind !== 'secondary');
+  let petInfoWindowRef: PetInfoWindow | null = null;
+  let characterWindowRef: CharacterWindow | null = null;
+  let chatCommandWindowRef: ChatCommandWindow | null = null;
+  let kanturuGatewayRef: KanturuGateway | null = null;
+  const closeGroupA = (
+    except?: 'cashShop' | 'quests' | 'inventory' | 'character' | 'pet' | 'mix' | 'party' | 'command' | 'chatCommand' | 'guild' | 'gens' | 'muHelper' | 'fieldEvents' | 'events' | 'instanceEvents' | 'kanturu' | 'duelWatch',
+    fromPlayer = false,
+  ) => {
+    const keepCharacterAndBag = except === 'inventory' || except === 'character' || except === 'pet';
+    if (except !== 'inventory' && except !== 'mix' && !(keepCharacterAndBag && except !== 'pet' && itemWindows.bag.isOpen && !itemWindows.vault.isOpen && !itemWindows.shop.isOpen && !itemWindows.trade.isOpen && !itemWindows.docked.some((d) => d.window.isOpen))) {
+      itemWindows.closeAll();
+    }
+    if (!keepCharacterAndBag) characterWindowRef?.close();
+    if (except !== 'party') state.partyWindow?.close();
+    if (except !== 'command') state.commandWindow?.close();
+    if (except !== 'chatCommand') chatCommandWindowRef?.close();
+    if (except !== 'pet') petInfoWindowRef?.close();
+    if (except !== 'guild') {
+      state.social?.guildWindow.close();
+      state.social?.guildMakeWindow.close();
+    }
+    if (except !== 'gens') state.duelAndGens?.gensWindow.close();
+    if (except !== 'duelWatch') {
+      if (fromPlayer) state.duelAndGens?.watchList.close();
+      else state.duelAndGens?.watchList.hide();
+    }
+    if (except !== 'quests') state.quests?.closeAll();
+    if (except !== 'cashShop') state.cashShop?.close();
+    if (except !== 'muHelper') state.settingsWindow?.close();
+    if (except !== 'fieldEvents') state.fieldEvents?.close(fromPlayer);
+    // eventWindows.openEntry already sends CloseNpcRequest on open (ui/eventWindows.ts); closing on Group A keeps it silent.
+    if (except !== 'events') state.events?.close(false);
+    if (except !== 'instanceEvents') state.instanceEvents?.close(fromPlayer);
+    if (except !== 'kanturu') kanturuGatewayRef?.close(fromPlayer);
   };
-  const closeGroupA = (except?: 'cashShop' | 'quests', fromPlayer = false) => {
-    if (except === 'cashShop') coordinator.closeGroupA('cash_shop', fromPlayer);
-    else if (except === 'quests') coordinator.closeGroupA(['my_quest', 'npc_dialogue', 'quest_progress', 'quest_progress_etc', 'npc_quest'], fromPlayer);
-    else coordinator.closeGroupA(undefined, fromPlayer);
-  };
+  itemWindows.onBeforeOpen = (kind) => closeGroupA(kind === 'bag' ? 'inventory' : 'mix', kind === 'bag');
   // The cash shop (X or the HUD's shop button), with HNMO's free coins.
   state.cashShop = new CashShop({ connection, heroName: character.name, safeZone: inSafeZone, walking: () => online.hero.isWalking, realm: () => parseLaunchSeason(playedServer?.column), closeOthers: () => closeGroupA('cashShop', true), onToggle: (open) => state.hud?.setCashShopOpen(open), onAvailable: () => state.hud?.setCashShopShown(true), click: () => sounds.click() });
-  coordinator.register('cash_shop', { isOpen: () => state.cashShop?.isOpen ?? false, close: () => state.cashShop?.close() });
   earlyPackets.forEach((bytes) => state.cashShop?.handle(bytes));
   // Jewels: a jewel dropped on an item is used on it (ConsumeItemRequest with the target slot).
   const onBagDropOnItem: typeof itemWindows.bag.onDropOnItem = (from, slot, target) => {
@@ -2846,14 +2853,12 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     inventory,
     stats,
     click: () => sounds.click(),
-    dockRight: () => coordinator.rightOffsetFor('pet'),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
     onOpen: () => {
-      coordinator.willOpen('pet', true);
+      closeGroupA('pet', true);
       if (!characterWindow.isOpen) void characterWindow.open();
     },
-    onToggle: (open) => coordinator.setOpen('pet', open, petInfoWindow.dockedWidth),
   });
+  petInfoWindowRef = petInfoWindow;
   const dockedRightPx = () => itemWindows.columnsWidth;
   let buffStrip: BuffStrip | null = null;
   let partyList: PartyList | null = null;
@@ -2861,11 +2866,16 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     buffStrip?.place();
     partyList?.place();
   };
+  let placingCharacter = false;
   const prevPlaced = itemWindows.onPlaced;
   itemWindows.onPlaced = () => {
     prevPlaced();
-    coordinator.repositionRightDocked();
     syncHudDocking();
+    if (itemWindows.bag.isOpen) petInfoWindow.close();
+    if (!placingCharacter && characterWindow.isOpen) {
+      placingCharacter = true;
+      try { characterWindow.place(); } finally { placingCharacter = false; }
+    }
   };
   const isVi = currentLanguage() === 'vi';
   const activeServerName = formatCharacterServerTitle({
@@ -2879,39 +2889,24 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     connection, stats, inventory, classIndex: character.classIndex, name: character.name, serverName: activeServerName,
     currentSkill: () => skills.skillAt(skills.current),
     pkLevel: () => stats.heroState,
-    dockRight: () => coordinator.rightOffsetFor('character'),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
+    onOpen: () => closeGroupA(petInfoWindow.isOpen ? 'pet' : 'character', true),
     dockMetrics: () => (itemWindows.bag.isOpen ? { totalWidth: itemWindows.columnsWidth, height: itemWindows.dockedRowHeight } : null),
-    onOpen: () => coordinator.willOpen('character', true),
     onQuest: () => quests.toggleMyQuest(),
     onPet: () => { void petInfoWindow.toggle(); },
     onToggle: (open) => {
-      if (!open) petInfoWindow.close();
+      if (open) state.partyWindow?.close();
+      else petInfoWindow.close();
       state.addStats?.setCharacterWindowOpen(open);
       state.hud?.setOpenStates({ character: open });
       state.hud?.setAlertStates({ character: stats.levelUpPoints > 0 && !open });
       state.hud?.syncQuestBlink();
-      coordinator.setOpen('character', open, characterWindow.dockedWidth);
+      itemWindows.dockedRight = open ? 1 : 0;
+      itemWindows.placeAll();
     },
   });
-  coordinator.register('character', {
-    slotOrder: 0,
-    isOpen: () => characterWindow.isOpen,
-    dockedWidth: () => characterWindow.dockedWidth,
-    dockedHeight: () => characterWindow.dockedHeight,
-    close: () => characterWindow.close(),
-    place: () => characterWindow.place(),
-  });
-  coordinator.register('pet', {
-    slotOrder: 10,
-    isOpen: () => petInfoWindow.isOpen,
-    dockedWidth: () => petInfoWindow.dockedWidth,
-    dockedHeight: () => petInfoWindow.dockedHeight,
-    close: () => petInfoWindow.close(),
-    place: () => petInfoWindow.place(),
-  });
-  itemWindows.dockedRightWidth = () => coordinator.rightOccupiedWidth();
-  itemWindows.dockedRightHeight = () => coordinator.rightMaxHeight();
+  characterWindowRef = characterWindow;
+  itemWindows.dockedRightWidth = () => characterWindow.dockedWidth; // the other docked windows are as wide as it is without a frame
+  itemWindows.dockedRightHeight = () => characterWindow.dockedHeight;
   window.addEventListener('keydown', (event) => {
     if (isTyping(event)) return;
     if (isPlainKey(event, 'C')) { event.preventDefault(); void characterWindow.toggle(); }
@@ -2925,11 +2920,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     void state.social?.friendWindow.toggle();
   };
-  itemWindows.onBagToggle = (open) => {
-    state.hud?.setOpenStates({ inventory: open });
-    coordinator.repositionRightDocked();
-    syncHudDocking();
-  };
+  itemWindows.onBagToggle = (open) => { state.hud?.setOpenStates({ inventory: open }); syncHudDocking(); };
   state.hud = new Hud(stats, {
     inventory: () => { void itemWindows.toggle(); },
     character: () => { void characterWindow.toggle(); },
@@ -3037,17 +3028,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onApply: (config) => autoPlay.setConfig(config),
     onMessage: (text) => chat.add(text, 'system'),
-    dockRight: () => coordinator.rightOffsetFor('mu_helper'),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
-    onBeforeOpen: () => coordinator.willOpen('mu_helper', true),
-    onToggle: (open, width) => coordinator.setOpen('mu_helper', open, width),
-  });
-  coordinator.register('mu_helper', {
-    slotOrder: 1,
-    isOpen: () => settingsWindow.isOpen,
-    dockedWidth: () => settingsWindow.dockedWidth,
-    close: () => settingsWindow.close(),
-    place: () => settingsWindow.place(),
+    onBeforeOpen: () => { if (state.onboarding?.isOpen) state.onboarding.close(); closeGroupA('muHelper', true); },
   });
   state.settingsWindow = settingsWindow;
   const applyServerConfig = (bytes: Uint8Array) => {
@@ -3711,15 +3692,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const partyWindow = new PartyWindow({
     connection, party, heroName: character.name, mapName,
     click: () => sounds.click(),
-    onOpen: () => coordinator.willOpen('party', true),
-    onToggle: (open) => { coordinator.setOpen('party', open, partyWindow.dockedWidth); partyOptions.setPartyWindowOpen(open); state.hud?.setOpenStates({ party: open }); },
-  });
-  coordinator.register('party', {
-    slotOrder: 1,
-    isOpen: () => partyWindow.isOpen,
-    dockedWidth: () => partyWindow.dockedWidth,
-    close: () => partyWindow.close(),
-    place: () => partyWindow.place(),
+    onOpen: () => closeGroupA('party', true),
+    onToggle: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); partyOptions.setPartyWindowOpen(open); state.hud?.setOpenStates({ party: open }); },
   });
   state.partyWindow = partyWindow;
   window.addEventListener('keydown', (event) => {
@@ -3740,8 +3714,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     hero: () => online.hero,
     playerAt: (event) => pickCharacter(event, ['player']),
     allowed: () => eventOfMap(state.mapNumber ?? null) !== 'chaosCastle',
-    onOpen: () => coordinator.willOpen('command', true),
-    onToggle: (open) => { coordinator.setOpen('command', open, state.commandWindow?.dockedWidth ?? 190); state.hud?.setOpenStates({ command: open }); },
+    onOpen: () => closeGroupA('command', true),
+    onToggle: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); state.hud?.setOpenStates({ command: open }); },
     onSpecial: () => { void chatCommandWindow.open(); },
     actions: {
       trade: (player) => state.trade?.requestTrade(player.id),
@@ -3768,13 +3742,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       duel: (player) => state.duelAndGens?.duel.challenge(player),
     },
   });
-  coordinator.register('command', {
-    slotOrder: 1,
-    isOpen: () => state.commandWindow?.isOpen ?? false,
-    dockedWidth: () => state.commandWindow?.dockedWidth ?? 190,
-    close: () => state.commandWindow?.close(),
-    place: () => state.commandWindow?.place(),
-  });
   const chatCommandWindow = new ChatCommandWindow({
     connection,
     earlyPackets,
@@ -3784,39 +3751,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     click: () => sounds.click(),
     onExecute: (line) => online.say(line),
     message: (text) => chat.add(text, 'system'),
-    onOpen: () => coordinator.willOpen('command_list', true),
-    onToggle: (open) => coordinator.setOpen('command_list', open, chatCommandWindow.dockedWidth),
+    onOpen: () => closeGroupA('chatCommand', true),
+    onToggle: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); },
   });
-  coordinator.register('command_list', {
-    slotOrder: 1,
-    isOpen: () => chatCommandWindow.isOpen,
-    dockedWidth: () => chatCommandWindow.dockedWidth,
-    close: () => chatCommandWindow.close(),
-    place: () => chatCommandWindow.place(),
-  });
+  chatCommandWindowRef = chatCommandWindow;
   window.addEventListener('keydown', (event) => {
     if (isTyping(event)) return;
     if (isPlainKey(event, 'D') && !event.repeat) { event.preventDefault(); void state.commandWindow?.toggle(); }
   });
   // NPC dialogues and quests (npc_dialogue, quest_progress, my_quest_info on T, npc_quest; ui/questWindows.ts).
-  const quests = new QuestWindows({
-    connection, message: (text) => chat.add(text, 'system'), sound: (name) => sounds.audio.play(name),
+  const quests = new QuestWindows({ connection, message: (text) => chat.add(text, 'system'), sound: (name) => sounds.audio.play(name),
     hero: { name: character.name, baseClass: character.classIndex, level: () => stats.level, money: () => inventory.money, bagItems: () => [...inventory.items].filter(([slot]) => slot >= 12).map(([, item]) => item) },
-    closeOthers: (opening, fromPlayer = false) => coordinator.willOpen(opening ?? 'npc_dialogue', fromPlayer),
-    dockRight: (kind) => coordinator.rightOffsetFor(kind),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
-    onDockedChange: (kind, open, width) => coordinator.setOpen(kind, open, width),
-    showItem: (item, box) => void itemWindows.tooltip.show(item, box), hideItem: () => itemWindows.tooltip.hide(),
-  });
-  for (const kind of ['my_quest', 'npc_dialogue', 'quest_progress', 'quest_progress_etc', 'npc_quest'] as const) {
-    coordinator.register(kind, {
-      slotOrder: kind === 'my_quest' || kind === 'quest_progress_etc' ? 10 : 1,
-      isOpen: () => quests.isKindOpen(kind),
-      dockedWidth: () => quests.dockedWidthOf(kind),
-      close: () => quests.closeKind(kind),
-      place: () => quests.place(),
-    });
-  }
+    closeOthers: (fromPlayer = false) => { closeGroupA('quests', fromPlayer); if (state.onboarding?.isOpen) state.onboarding.close(); }, showItem: (item, box) => void itemWindows.tooltip.show(item, box), hideItem: () => itemWindows.tooltip.hide() });
   state.quests = quests;
   // The Character button blinks while a quest waits to be taken (legacy RenderCharInfoButton: the quest
   // manager's etc list), held off while the character or quest progress (etc) window is open.
@@ -3827,58 +3773,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   quests.onQuestAlert = () => hud.setQuestAvailable(quests.questAvailable);
   earlyPackets.forEach((bytes) => quests.handle(bytes));
   // Blood Castle, Devil Square, Chaos Castle: entry windows, tickets, time, countdowns, results (ui/eventWindows.ts).
-  state.events = setUpEvents({
-    connection, heroName: character.name, hero: () => ({ level: stats.level, classIndex: character.classIndex, master: character.master ?? false }),
+  state.events = setUpEvents({ connection, heroName: character.name, hero: () => ({ level: stats.level, classIndex: character.classIndex, master: character.master ?? false }),
     mapNumber: () => state.mapNumber, flags: () => state.world?.flags ?? null, safeZone: inSafeZone, message: (text) => chat.add(text, 'system'), audio: sounds.audio,
-    closeOthers: () => coordinator.willOpen('blood_castle_enter', false),
-    dockRight: () => coordinator.rightOffsetFor('blood_castle_enter'),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
-    onEntryToggle: (open, width) => coordinator.setOpen('blood_castle_enter', open, width),
-    bag: itemWindows.bag, inventory,
-  });
-  coordinator.register('blood_castle_enter', {
-    slotOrder: 1,
-    isOpen: () => state.events?.entry.isOpen ?? false,
-    dockedWidth: () => state.events?.entry.dockedWidth ?? 190,
-    // eventWindows.openEntry already sends CloseNpcRequest on open; closing on Group A keeps it silent.
-    close: () => state.events?.close(false),
-    place: () => state.events?.entry.place(),
-  });
+    closeOthers: () => closeGroupA('events', false), bag: itemWindows.bag, inventory });
   // Illusion Temple, Doppelganger, Imperial Guardian (ui/instanceEventWindows.ts).
-  state.instanceEvents = setUpInstanceEvents({
-    connection, events: state.events, heroName: character.name, hero: () => ({ level: stats.level, classIndex: character.classIndex, master: character.master ?? false }), heroCharacter: () => online.hero, heroId: () => online.playerId, characters: () => online.characters.values(), mapNumber: () => state.mapNumber, message: (text, kind) => chat.add(text, kind), audio: sounds.audio, sounds,
-    closeOthers: (opening) => coordinator.willOpen(opening === 'doppelganger' ? 'doppelganger_enter' : opening === 'imperialGuardian' ? 'empire_guardian_enter' : 'cursed_temple_entry', false),
-    dockRight: (which) => coordinator.rightOffsetFor(which === 'doppelganger' ? 'doppelganger_enter' : 'empire_guardian_enter'),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
-    onEntryToggle: (which, open, width) => coordinator.setOpen(which === 'doppelganger' ? 'doppelganger_enter' : 'empire_guardian_enter', open, width),
-    bag: itemWindows.bag, inventory, online, pickPlayer: (event) => pickCharacter(event, ['player']),
-  });
-  coordinator.register('cursed_temple_entry', {
-    isOpen: () => state.instanceEvents?.templeEntry.isOpen ?? false,
-    close: (fromPlayer = false) => state.instanceEvents?.templeEntry.close(fromPlayer),
-  });
-  coordinator.register('doppelganger_enter', {
-    slotOrder: 1,
-    isOpen: () => state.instanceEvents?.doppelgangerEntry.isOpen ?? false,
-    dockedWidth: () => state.instanceEvents?.doppelgangerEntry.dockedWidth ?? 190,
-    close: (fromPlayer = false) => state.instanceEvents?.doppelgangerEntry.close(fromPlayer),
-    place: () => state.instanceEvents?.doppelgangerEntry.place(),
-  });
-  coordinator.register('empire_guardian_enter', {
-    slotOrder: 1,
-    isOpen: () => state.instanceEvents?.imperialEntry.isOpen ?? false,
-    dockedWidth: () => state.instanceEvents?.imperialEntry.dockedWidth ?? 190,
-    close: (fromPlayer = false) => state.instanceEvents?.imperialEntry.close(fromPlayer),
-    place: () => state.instanceEvents?.imperialEntry.place(),
-  });
+  state.instanceEvents = setUpInstanceEvents({ connection, events: state.events, heroName: character.name, hero: () => ({ level: stats.level, classIndex: character.classIndex, master: character.master ?? false }), heroCharacter: () => online.hero, heroId: () => online.playerId, characters: () => online.characters.values(), mapNumber: () => state.mapNumber, message: (text, kind) => chat.add(text, kind), audio: sounds.audio, sounds, closeOthers: () => closeGroupA('instanceEvents', false), bag: itemWindows.bag, inventory, online, pickPlayer: (event) => pickCharacter(event, ['player']) });
   // The Kanturu gateway machine's dialog (D1 00 state answer, Enter D1 01; ui/kanturuWindow.ts).
   const kanturuGateway = new KanturuGateway({
     connection, ok: (text) => state.events?.dialogs.ok(text), messageBoxOpen: () => state.events?.dialogs.isOpen ?? false,
     equipment: () => inventory.items, tagsOf: (item) => itemDefinition(item.group, item.number)?.tags ?? [],
     hero: () => online.hero, heroAlive: () => !(online.hero?.dead ?? true), click: () => sounds.audio.play('SOUND_CLICK01'),
-    closeOthers: () => coordinator.willOpen('kanturu_enter', false),
+    closeOthers: () => closeGroupA('kanturu', false),
   });
-  coordinator.register('kanturu_enter', { isOpen: () => kanturuGateway.isOpen, close: (fromPlayer = false) => kanturuGateway.close(fromPlayer) });
+  kanturuGatewayRef = kanturuGateway;
   const talkBeforeKanturu = online.onTalk;
   online.onTalk = (npc) => {
     talkBeforeKanturu?.(npc);
@@ -3893,8 +3800,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
   };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
-  const masterLevel = setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => coordinator.willOpen('master_level', true) });
-  coordinator.register('master_level', { isOpen: () => masterLevel.window.isOpen, close: () => masterLevel.window.close() });
+  setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => closeGroupA(undefined, true) });
   partyList = new PartyList(party, {
     heroName: character.name,
     inSight: (name) => name === character.name || [...online.characters.values()].some((c) => c.kind === 'player' && c.name === name),
@@ -3920,60 +3826,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     const unread = messenger.newMailAlert || messenger.letters.some((letter) => !letter.read);
     hud.setAlertStates({ friends: unread && !state.social?.friendWindow.isOpen });
   };
-  state.social = setupSocial({
-    connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(),
-    heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }),
-    closeDocked: (opening) => coordinator.willOpen(opening === 'guildMake' ? 'guild_make' : 'guild_info', opening !== 'guildMake'),
-    dockedChanged: () => { /* handled per-window via dockedWindowChanged */ },
-    dockRight: (which) => coordinator.rightOffsetFor(which === 'guildMake' ? 'guild_make' : 'guild_info'),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
-    dockedWindowChanged: (which, open, width) => coordinator.setOpen(which === 'guildMake' ? 'guild_make' : 'guild_info', open, width),
-    guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); },
-    friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); syncFriendAlert(); },
-  });
-  coordinator.register('guild_info', {
-    slotOrder: 1,
-    isOpen: () => state.social?.guildWindow.isOpen ?? false,
-    dockedWidth: () => state.social?.guildWindow.dockedWidth ?? 190,
-    close: () => state.social?.guildWindow.close(),
-    place: () => state.social?.guildWindow.place(),
-  });
-  coordinator.register('guild_make', {
-    slotOrder: 1,
-    isOpen: () => state.social?.guildMakeWindow.isOpen ?? false,
-    dockedWidth: () => state.social?.guildMakeWindow.dockedWidth ?? 190,
-    close: () => state.social?.guildMakeWindow.close(),
-    place: () => state.social?.guildMakeWindow.place(),
-  });
+  state.social = setupSocial({ connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(), heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }), closeDocked: () => closeGroupA('guild', true), dockedChanged: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); }, guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); }, friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); syncFriendAlert(); } });
   state.social.messenger.onChange(() => syncFriendAlert());
   syncFriendAlert();
   // Duels (/DuelChallenge, the score window, Doorkeeper Titus) and Gens (the stewards, B); ui/duelAndGens.ts.
-  state.duelAndGens = setUpDuelAndGens({
-    connection, heroName: character.name, hero: () => online.hero, players: () => online.characters.values(), level: () => stats.level, mapNumber: () => state.mapNumber, chat, buffs, quests, camera, canvas: ui.canvas, click: () => sounds.click(), sound: (id) => sounds.audio.play(id),
-    duelBlocked: () => !!state.chaosMachine?.isOpen || itemWindows.vault.isOpen,
-    closeOthers: (opening, fromPlayer = false) => coordinator.willOpen(opening === 'gens' ? 'gens_ranking' : 'duel_watch', fromPlayer),
-    dockRight: (which) => coordinator.rightOffsetFor(which === 'gens' ? 'gens_ranking' : 'duel_watch'),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
-    onDockedToggle: (which, open, width) => coordinator.setOpen(which === 'gens' ? 'gens_ranking' : 'duel_watch', open, width),
-    earlyPackets,
-  });
-  coordinator.register('duel_watch', {
-    slotOrder: 1,
-    isOpen: () => state.duelAndGens?.watchList.isOpen ?? false,
-    dockedWidth: () => state.duelAndGens?.watchList.dockedWidth ?? 190,
-    close: (fromPlayer = false) => {
-      if (fromPlayer) state.duelAndGens?.watchList.close();
-      else state.duelAndGens?.watchList.hide();
-    },
-    place: () => state.duelAndGens?.watchList.place(),
-  });
-  coordinator.register('gens_ranking', {
-    slotOrder: 1,
-    isOpen: () => state.duelAndGens?.gensWindow.isOpen ?? false,
-    dockedWidth: () => state.duelAndGens?.gensWindow.dockedWidth ?? 190,
-    close: () => state.duelAndGens?.gensWindow.close(),
-    place: () => state.duelAndGens?.gensWindow.place(),
-  });
+  state.duelAndGens = setUpDuelAndGens({ connection, heroName: character.name, hero: () => online.hero, players: () => online.characters.values(), level: () => stats.level, mapNumber: () => state.mapNumber, chat, buffs, quests, camera, canvas: ui.canvas, click: () => sounds.click(), sound: (id) => sounds.audio.play(id), duelBlocked: () => !!state.chaosMachine?.isOpen || itemWindows.vault.isOpen, closeOthers: (fromPlayer = false) => closeGroupA(fromPlayer ? 'gens' : 'duelWatch', fromPlayer), earlyPackets });
   const toggleGuide = () => {
     sounds.click();
     document.getElementById('guideButton')?.click();
@@ -4156,20 +4013,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
   });
   // Kalima's gates, Crywolf's HUD and altars, the castle siege's windows (ui/fieldEventWindows.ts).
-  const siegeDockId = (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult'): DockWindowId =>
-    which === 'gateSwitch' ? 'gate_switch' : which;
-  state.fieldEvents = setUpFieldEvents({
-    connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone,
-    closeOthers: () => coordinator.closeGroupA(['guard', 'gatekeeper', 'gate_switch', 'catapult'], false),
-    dockRight: (which) => coordinator.rightOffsetFor(siegeDockId(which)),
-    dockTotalWidth: () => coordinator.totalRowWidth(),
-    onDockedToggle: (which, open, width) => coordinator.setOpen(siegeDockId(which), open, width),
-    bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); },
-  });
-  coordinator.register('guard', { slotOrder: 1, isOpen: () => state.fieldEvents?.guard.isOpen ?? false, dockedWidth: () => state.fieldEvents?.guard.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.guard.window.close(fromPlayer), place: () => state.fieldEvents?.guard.window.refresh() });
-  coordinator.register('gatekeeper', { slotOrder: 1, isOpen: () => state.fieldEvents?.gatekeeper.isOpen ?? false, dockedWidth: () => state.fieldEvents?.gatekeeper.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.gatekeeper.window.close(fromPlayer), place: () => state.fieldEvents?.gatekeeper.window.refresh() });
-  coordinator.register('gate_switch', { slotOrder: 1, isOpen: () => state.fieldEvents?.gateSwitch.isOpen ?? false, dockedWidth: () => state.fieldEvents?.gateSwitch.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.gateSwitch.window.close(fromPlayer), place: () => state.fieldEvents?.gateSwitch.window.refresh() });
-  coordinator.register('catapult', { slotOrder: 1, isOpen: () => state.fieldEvents?.catapult.isOpen ?? false, dockedWidth: () => state.fieldEvents?.catapult.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.catapult.window.close(fromPlayer), place: () => state.fieldEvents?.catapult.window.refresh() });
+  state.fieldEvents = setUpFieldEvents({ connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone, closeOthers: () => closeGroupA('fieldEvents', false), bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); } });
   chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
   heroClassIndex = character.classIndex;
   installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
@@ -4412,7 +4256,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   earlyPackets.forEach((bytes) => online.handle(bytes));
   cleanupStartupUi = () => {
-    dockCoordinator?.closeAll();
     buffStrip.close();
     autoPlayBar.close();
     hud.close();

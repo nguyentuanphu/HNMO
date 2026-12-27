@@ -4,7 +4,7 @@
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { localText, onLanguageChange } from '../i18n.js';
 import { fittedDockTop, fittedPanelScale, framedTop, nativeTextPx, panelTextPx } from './nativeText.js';
-import { dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
 import type { CharacterStats } from '../game/stats.js';
 import type { Connection } from '../net/connection.js';
@@ -84,8 +84,6 @@ export interface PetInfoWindowOptions {
   inventory: Inventory;
   stats: CharacterStats;
   click?: () => void;
-  dockRight?: () => number;
-  dockTotalWidth?: () => number;
   onOpen?: () => void;
   onToggle?: (open: boolean) => void;
 }
@@ -111,9 +109,6 @@ function splitLabelValue(text: string): [string, string] {
 export class PetInfoWindow {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
-  private openEpoch = 0;
-  private wanted = false;
-  private reportedOpen = false;
   private activeTab = 0;
   private stopLang: (() => void) | null = null;
   private readonly states: Record<number, PetState> = {
@@ -178,12 +173,6 @@ export class PetInfoWindow {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
-  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
-  get dockedHeight(): number {
-    const frame = this.doc?.seasonNine;
-    if (!frame) return PANEL_HEIGHT;
-    return frame.height * (frame.canvasDp ? 1 : SEASON_NINE_UNIT);
-  }
 
   async toggle(): Promise<void> {
     this.options.click?.();
@@ -192,30 +181,18 @@ export class PetInfoWindow {
   }
 
   async open(): Promise<void> {
-    this.wanted = true;
     if (this.doc) return;
-    let run: Promise<void>;
-    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
-      if (this.opening === run) this.opening = null;
-    });
-    await run;
+    this.opening ??= this.load().finally(() => { this.opening = null; });
+    await this.opening;
   }
 
   close(): void {
-    this.wanted = false;
-    this.openEpoch++;
-    this.opening = null;
-    const wasReported = this.reportedOpen;
-    this.reportedOpen = false;
-    if (!this.doc) {
-      if (wasReported) this.options.onToggle?.(false);
-      return;
-    }
+    if (!this.doc) return;
     this.stopLang?.();
     this.stopLang = null;
     this.doc.close();
     this.doc = null;
-    if (wasReported) this.options.onToggle?.(false);
+    this.options.onToggle?.(false);
   }
 
   private syncLabels(): void {
@@ -270,15 +247,13 @@ export class PetInfoWindow {
     }
   }
 
-  private async load(epoch: number): Promise<void> {
+  private async load(): Promise<void> {
     this.options.onOpen?.();
     this.requestPetInfo();
     this.syncLabels();
     this.refresh();
-    const right = this.options.dockRight?.() ?? PANEL_WIDTH;
-    const fitW = Math.max(right + PANEL_WIDTH, this.options.dockTotalWidth?.() ?? 0);
-    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(fitW, PANEL_HEIGHT) });
-    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT) });
+    if (this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
     this.stopLang = onLanguageChange(() => {
@@ -301,7 +276,6 @@ export class PetInfoWindow {
       if (btn) btn.style.pointerEvents = 'auto';
     }
     this.place();
-    this.reportedOpen = true;
     this.options.onToggle?.(true);
   }
 
@@ -364,20 +338,34 @@ export class PetInfoWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const width = this.dockedWidth;
-    const right = this.options.dockRight?.() ?? width;
-    const fitW = Math.max(right + width, this.options.dockTotalWidth?.() ?? 0);
     const frame = this.doc.seasonNine;
-    const unit = frame ? (frame.canvasDp ? 1 : SEASON_NINE_UNIT) : 1;
-    const height = frame ? frame.height * unit : PANEL_HEIGHT;
-    const scale = this.scale = fittedPanelScale(fitW, height);
-    const effective = scale * unit;
-    this.doc.setScale(effective);
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width * 2, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(panel.style, {
+        left: `${Math.max(0, window.innerWidth - width * 2 * scale)}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.refresh();
+      return;
+    }
+    const scale = this.scale = fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT);
+    this.doc.setScale(scale);
     // Docks in slot 2 immediately left of CharacterWindow (slot 1 at right edge).
     Object.assign(panel.style, {
-      left: `${window.innerWidth - (right + width) * scale}px`,
-      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(height, scale)}px`,
-      transform: `scale(${effective})`,
+      left: `${window.innerWidth - PANEL_WIDTH * 2 * scale}px`,
+      top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`,
+      transform: `scale(${scale})`,
       transformOrigin: 'left top',
     });
     this.refresh();

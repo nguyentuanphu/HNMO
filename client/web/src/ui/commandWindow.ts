@@ -6,7 +6,7 @@
 
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { panelTextPx, uiScale, fittedDockTop, fittedPanelScale, framedTop } from './nativeText.js';
-import { isShortLandscape, dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import type { Character } from '../game/characters.js';
 
 export const Command = {
@@ -65,9 +65,6 @@ export interface CommandWindowOptions {
 export class CommandWindow {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
-  private openEpoch = 0;
-  private wanted = false;
-  private reportedOpen = false;
   private selected: number = Command.NONE;
   private readonly model: CommandModel;
 
@@ -88,7 +85,6 @@ export class CommandWindow {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
-  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
   /** The armed command (Command.NONE when none). */
   get armed(): number { return this.isOpen ? this.selected : Command.NONE; }
 
@@ -101,20 +97,16 @@ export class CommandWindow {
   }
 
   async open(): Promise<void> {
-    this.wanted = true;
     if (this.doc) return;
-    let run: Promise<void>;
-    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
-      if (this.opening === run) this.opening = null;
-    });
-    await run;
+    this.opening ??= this.load().finally(() => { this.opening = null; });
+    await this.opening;
   }
 
-  private async load(epoch: number): Promise<void> {
+  private async load(): Promise<void> {
     this.options.onOpen?.();
     this.selected = Command.NONE; // OpenningProcess
     const doc = await openDocument('command_window', this.model, { parent: this.options.parent ?? document.body, scale: uiScale() });
-    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    if (this.doc) { doc.close(); return; }
     this.doc = doc;
     addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';
@@ -125,24 +117,15 @@ export class CommandWindow {
     }
     this.place();
     this.refresh();
-    this.reportedOpen = true;
     this.options.onToggle?.(true);
   }
 
   close(): void {
-    this.wanted = false;
-    this.openEpoch++;
-    this.opening = null;
-    const wasReported = this.reportedOpen;
-    this.reportedOpen = false;
-    if (!this.doc) {
-      if (wasReported) this.options.onToggle?.(false);
-      return;
-    }
+    if (!this.doc) return;
     this.selected = Command.NONE; // ClosingProcess
     this.doc.close();
     this.doc = null;
-    if (wasReported) this.options.onToggle?.(false);
+    this.options.onToggle?.(false);
   }
 
   // PressCommandButton: Special Commands would open the command list (not on the web yet); the others arm.

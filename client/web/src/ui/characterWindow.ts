@@ -18,7 +18,7 @@ import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type Li
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
 import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
-import { dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
 const PANEL_HEIGHT = 429;
@@ -147,8 +147,6 @@ export interface CharacterWindowOptions {
   currentSkill?: () => number;
   /** Reference px between the screen's right edge and the window (0: docked at the right edge). */
   dockRight?: () => number;
-  /** Combined reference width of the whole right-docked row, so narrow viewports share one scale cleanly. */
-  dockTotalWidth?: () => number;
   /** Total docked row width and height when adjacent item windows share the right edge. */
   dockMetrics?: () => { totalWidth: number; height: number } | null;
   /** Called before opening the window (closes conflicting Group A panels). */
@@ -169,9 +167,6 @@ export class CharacterWindow {
   private doc: RmlDocument | null = null;
   private panel: HTMLElement | null = null;
   private opening: Promise<void> | null = null;
-  private openEpoch = 0;
-  private wanted = false;
-  private reportedOpen = false;
   private timer: number | null = null;
   private stops: (() => unknown)[] = [];
   private sheet: CharacterSheet | null = null;
@@ -235,13 +230,10 @@ export class CharacterWindow {
   }
 
   async open(): Promise<void> {
-    this.wanted = true;
     if (this.doc) return;
-    let run: Promise<void>;
-    run = this.opening ??= this.openDocument(++this.openEpoch).finally(() => {
-      if (this.opening === run) this.opening = null;
-    });
-    await run;
+    this.options.onOpen?.();
+    this.opening ??= this.openDocument().finally(() => { this.opening = null; });
+    await this.opening;
   }
 
   private syncLabels(): void {
@@ -260,18 +252,13 @@ export class CharacterWindow {
     if (quest) quest.textContent = localText(T.Quest);
   }
 
-  private async openDocument(epoch: number): Promise<void> {
-    this.options.onOpen?.();
+  private async openDocument(): Promise<void> {
     await Promise.all([prepareDocument('character_info'), loadTooltipData(), loadSkillData()]);
-    if (!this.wanted || epoch !== this.openEpoch || this.doc) return;
+    if (this.doc) return;
     const scale = uiScale();
     this.syncLabels();
     this.refresh(false);
     const doc = await openDocument('character_info', this.model, { parent: this.parent, scale });
-    if (!this.wanted || epoch !== this.openEpoch || this.doc) {
-      doc.close();
-      return;
-    }
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';
@@ -303,20 +290,11 @@ export class CharacterWindow {
     this.syncRealmFeatures();
     this.timer = window.setInterval(() => this.refresh(), REFRESH_MS);
     this.place();
-    this.reportedOpen = true;
     this.options.onToggle?.(true);
   }
 
   close(): void {
-    this.wanted = false;
-    this.openEpoch++;
-    this.opening = null;
-    const wasReported = this.reportedOpen;
-    this.reportedOpen = false;
-    if (!this.doc) {
-      if (wasReported) this.options.onToggle?.(false);
-      return;
-    }
+    if (!this.doc) return;
     this.tooltip.hide();
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
@@ -326,31 +304,27 @@ export class CharacterWindow {
     this.doc = null;
     this.panel = null;
     this.hovered = NO_HINT;
-    if (wasReported) this.options.onToggle?.(false);
+    this.options.onToggle?.(false);
   }
 
   /** How wide the window is at the screen's right edge, in reference px: a Season 9 frame is wider than the page's own panel. */
   get dockedWidth(): number {
-    return dockedPanelWidth(this.doc, PANEL_WIDTH);
+    return this.doc?.seasonNine ? this.doc.seasonNine.width * SEASON_NINE_UNIT : PANEL_WIDTH;
   }
 
   /** How tall the window is at the screen's right edge, in reference px. */
   get dockedHeight(): number {
-    const frame = this.doc?.seasonNine;
-    if (!frame) return PANEL_HEIGHT;
-    return frame.height * (frame.canvasDp ? 1 : SEASON_NINE_UNIT);
+    return this.doc?.seasonNine ? this.doc.seasonNine.height * SEASON_NINE_UNIT : PANEL_HEIGHT;
   }
 
   /** Docks the window at the right edge (the workspace's dock-right column, where it is the first window). */
   place(): void {
     if (!this.doc || !this.panel) return;
     const right = this.options.dockRight?.() ?? 0;
-    const frame = this.doc.seasonNine;
-    const unit = frame ? (frame.canvasDp ? 1 : SEASON_NINE_UNIT) : 1;
+    const frame = this.doc.seasonNine, unit = frame ? SEASON_NINE_UNIT : 1;
     const width = this.dockedWidth, height = this.dockedHeight;
     const shared = this.options.dockMetrics?.();
-    const totalWidth = Math.max(right + width, this.options.dockTotalWidth?.() ?? 0, shared?.totalWidth ?? 0);
-    const scale = fittedPanelScale(totalWidth, Math.max(height, shared?.height ?? 0));
+    const scale = fittedPanelScale(Math.max(right + width, shared?.totalWidth ?? 0), Math.max(height, shared?.height ?? 0));
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + width) * scale}px`,
       top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(height, scale)}px`,

@@ -13,8 +13,8 @@ import {
 } from '../game/events.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from '../game/inventory.js';
-import { fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
-import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
+import { nativeLineHeightPx, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190;   // the docked windows' width
 
@@ -45,8 +45,6 @@ interface EntryModel extends RmlModel {
 /** CEnterBloodCastle / CEnterDevilSquare: the level bands, only the hero's enabled; its click enters. */
 export class EventEntryWindow {
   private doc: RmlDocument | null = null;
-  private openEpoch = 0;
-  private reportedOpen = false;
   kind: 'bloodCastle' | 'devilSquare' | null = null;
   content: EntryContent | null = null;
   private readonly model: EntryModel;
@@ -56,10 +54,6 @@ export class EventEntryWindow {
     enter: (kind: 'bloodCastle' | 'devilSquare', active: number) => void;
     /** Told when it closes (ClosingProcess: CloseNpcRequest). */
     onClose: () => void;
-    closeOthers?: () => void;
-    dockRight?: () => number;
-    dockTotalWidth?: () => number;
-    onToggle?: (open: boolean, widthPx: number) => void;
     click: () => void;
   }) {
     this.model = {
@@ -76,12 +70,9 @@ export class EventEntryWindow {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
-  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   async open(kind: 'bloodCastle' | 'devilSquare'): Promise<void> {
     this.close(false);
-    this.options.closeOthers?.();
-    const epoch = ++this.openEpoch;
     const content = kind === 'bloodCastle' ? bloodCastleEntry(this.options.hero()) : devilSquareEntry(this.options.hero());
     this.kind = kind;
     this.content = content;
@@ -89,14 +80,12 @@ export class EventEntryWindow {
     this.model.lines = content.lines.map((text) => ({ text }));
     this.model.buttons = content.buttons.map((button) => ({ ...button }));
     const doc = await openDocument(kind === 'bloodCastle' ? 'blood_castle_enter' : 'devil_square_enter', this.model, { parent: document.body, scale: screenScale() });
-    if (epoch !== this.openEpoch || this.kind !== kind || this.doc) { doc.close(); return; }
+    if (this.kind !== kind || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     panel?.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.place();
-    this.reportedOpen = true;
-    this.options.onToggle?.(true, this.dockedWidth);
   }
 
   /** The enabled button asks the server to enter (BtnProcess) and closes the window. */
@@ -109,35 +98,29 @@ export class EventEntryWindow {
   }
 
   close(notify = true): void {
-    this.openEpoch++;
-    const hadDoc = Boolean(this.doc);
-    const wasReported = this.reportedOpen;
-    this.reportedOpen = false;
-    this.doc?.close();
+    if (!this.doc) { this.kind = null; return; }
+    this.doc.close();
     this.doc = null;
     this.kind = null;
-    if (wasReported) this.options.onToggle?.(false, 0);
-    if (hadDoc && notify) this.options.onClose();
+    if (notify) this.options.onClose();
   }
 
   /** Docked at the right edge, like the other right-docked windows. */
-  place(): void {
+  private place(): void {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const right = this.options.dockRight?.() ?? 0;
-    const fitW = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
-    if (placeSeasonNineDocked(this.doc, panel, right, fitW) !== null) {
+    if (placeSeasonNineDocked(this.doc, panel) !== null) {
       panel.style.pointerEvents = 'auto';
       this.model.text_px = nativeTextPx();
       this.model.bold_text_px = nativeTextPx();
       this.doc.update();
       return;
     }
-    const scale = fittedPanelScale(fitW, 429, screenScale());
+    const scale = screenScale();
     this.doc.setScale(scale);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'auto',
+      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'auto',
     });
     this.model.text_px = nativeTextPx();
     this.model.bold_text_px = nativeTextPx();
@@ -394,9 +377,6 @@ export interface EventSetupOptions {
   audio: { play: (id: string, options?: { loop?: boolean }) => void; stop: (id: string) => void };
   /** HideAllGroupA: an entry window closes the inventory, the character, party and NPC windows. */
   closeOthers: () => void;
-  dockRight?: () => number;
-  dockTotalWidth?: () => number;
-  onEntryToggle?: (open: boolean, widthPx: number) => void;
   /** The bag window: right-clicking the Armor of Guardsman, the Devil's Invitation or the Invisibility Cloak. */
   bag: { interceptRightClick?: (slot: number, item: Item) => boolean };
   /** The NPC window the server opened (inventory.openWindow): cleared when the entry window closes. */
@@ -426,9 +406,6 @@ export function setUpEvents(options: EventSetupOptions): EventSystem {
   const entry = new EventEntryWindow({
     hero: options.hero,
     enter: (kind, active) => matches?.enter(kind, active),
-    dockRight: options.dockRight,
-    dockTotalWidth: options.dockTotalWidth,
-    onToggle: options.onEntryToggle,
     onClose: () => {
       options.connection.send('ClientToServer', 'CloseNpcRequest', {});
       if (options.inventory.openWindow === 4 || options.inventory.openWindow === 6) options.inventory.openWindow = null;
