@@ -245,7 +245,6 @@ internal class CrywolfFortress : BaseMapInitializer
         yield return this.CreateMonsterSpawn(422, this.NpcDictionary[313], 237, 144); // Werewolf
         yield return this.CreateMonsterSpawn(423, this.NpcDictionary[313], 240, 131); // Werewolf
         yield return this.CreateMonsterSpawn(1264, this.NpcDictionary[313], 088, 144); // Werewolf
-        yield return this.CreateMonsterSpawn(1265, this.NpcDictionary[313], 204, 130); // Werewolf
 
         yield return this.CreateMonsterSpawn(500, this.NpcDictionary[314], 016, 156); // Scout(Hero)
         yield return this.CreateMonsterSpawn(501, this.NpcDictionary[314], 028, 156); // Scout(Hero)
@@ -256,7 +255,6 @@ internal class CrywolfFortress : BaseMapInitializer
         yield return this.CreateMonsterSpawn(506, this.NpcDictionary[314], 171, 148); // Scout(Hero)
         yield return this.CreateMonsterSpawn(507, this.NpcDictionary[314], 177, 156); // Scout(Hero)
         yield return this.CreateMonsterSpawn(508, this.NpcDictionary[314], 236, 156); // Scout(Hero)
-        yield return this.CreateMonsterSpawn(509, this.NpcDictionary[314], 236, 156); // Scout(Hero)
 
         yield return this.CreateMonsterSpawn(600, this.NpcDictionary[315], 030, 172); // Werewolf(Hero)
         yield return this.CreateMonsterSpawn(601, this.NpcDictionary[315], 049, 194); // Werewolf(Hero)

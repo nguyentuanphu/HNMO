@@ -72,23 +72,7 @@ internal class Elvenland : BaseMapInitializer
         new(228, 421, 122, 122, 189, 189, 1), // Polluted Butterfly
         new(229, 421, 133, 133, 213, 213, 1), // Polluted Butterfly
         new(230, 421, 33, 33, 130, 130, 1), // Polluted Butterfly
-        new(231, 425, 205, 205, 16, 16, 1), // Captain Grizzly
-        new(232, 425, 219, 219, 74, 74, 1), // Captain Grizzly
-        new(233, 423, 230, 230, 143, 143, 1), // Totem Golem
-        new(234, 423, 196, 196, 171, 171, 1), // Totem Golem
-        new(235, 420, 74, 74, 81, 81, 1), // Werewolf
-        new(236, 423, 202, 202, 193, 193, 1), // Totem Golem
-        new(237, 423, 184, 184, 194, 194, 1), // Totem Golem
         new(238, 425, 185, 185, 20, 20, 1), // Captain Grizzly
-        new(239, 419, 139, 139, 141, 141, 1), // Hideous Rabbit
-        new(240, 419, 129, 129, 119, 119, 1), // Hideous Rabbit
-        new(241, 419, 130, 130, 132, 132, 1), // Hideous Rabbit
-        new(242, 418, 45, 45, 160, 160, 1), // Strange Rabbit
-        new(243, 418, 31, 31, 157, 157, 1), // Strange Rabbit
-        new(244, 418, 50, 50, 149, 149, 1), // Strange Rabbit
-        new(245, 418, 24, 24, 144, 144, 1), // Strange Rabbit
-        new(246, 421, 68, 68, 137, 137, 1), // Polluted Butterfly
-        new(247, 421, 122, 122, 189, 189, 1), // Polluted Butterfly
         new(248, 421, 93, 93, 117, 117, 1), // Polluted Butterfly
         new(249, 421, 119, 119, 139, 139, 1), // Polluted Butterfly
         new(250, 419, 135, 135, 89, 89, 1), // Hideous Rabbit
