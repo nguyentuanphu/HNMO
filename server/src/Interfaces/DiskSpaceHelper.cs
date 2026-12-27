@@ -149,6 +149,50 @@ public static class DiskSpaceHelper
         return Path.GetPathRoot(full) ?? full;
     }
 
+    /// <summary>
+    /// Reads the available free space in bytes for the filesystem backing <paramref name="path"/>
+    /// (resolved via <see cref="ResolveDriveQueryDirectory"/> rather than <c>Path.GetPathRoot</c>).
+    /// </summary>
+    /// <param name="path">Target file or directory path (need not exist yet).</param>
+    /// <param name="freeBytes">Receives non-negative available free bytes when <see langword="true"/>.</param>
+    /// <param name="driveInfoProvider">Optional test override invoked with the resolved query directory.</param>
+    /// <returns><see langword="true"/> when a ready filesystem with positive total size was inspected.</returns>
+    public static bool TryGetAvailableFreeBytes(
+        string? path,
+        out long freeBytes,
+        Func<string, (bool IsReady, long TotalBytes, long AvailableFreeBytes)>? driveInfoProvider = null)
+    {
+        var queryDir = ResolveDriveQueryDirectory(path);
+        if (!string.IsNullOrEmpty(queryDir))
+        {
+            try
+            {
+                var (isReady, totalBytes, availableFreeBytes) = driveInfoProvider is not null
+                    ? driveInfoProvider(queryDir)
+                    : ReadDriveBytes(queryDir);
+                if (isReady && totalBytes > 0)
+                {
+                    freeBytes = Math.Max(0L, availableFreeBytes);
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+            }
+        }
+
+        freeBytes = 0;
+        return false;
+    }
+
+    private static (bool IsReady, long TotalBytes, long AvailableFreeBytes) ReadDriveBytes(string queryDir)
+    {
+        var drive = new DriveInfo(queryDir);
+        return drive.IsReady
+            ? (true, drive.TotalSize, drive.AvailableFreeSpace)
+            : (false, 0L, 0L);
+    }
+
     private static string ResolveFinalExistingDirectory(string existingDir, int depth = 0)
     {
         if (depth > 16)
