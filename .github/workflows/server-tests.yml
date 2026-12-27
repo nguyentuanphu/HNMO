@@ -188,19 +188,23 @@ jobs:
                       print(f"::error::Missing Counters in {trx}", file=sys.stderr)
                       sys.exit(1)
                   t = int(counters.attrib.get("total", "0"))
+                  executed = int(counters.attrib.get("executed", "0"))
                   passed = int(counters.attrib.get("passed", "0"))
                   failed = int(counters.attrib.get("failed", "0"))
                   err = int(counters.attrib.get("error", "0"))
                   timeout = int(counters.attrib.get("timeout", "0"))
                   aborted = int(counters.attrib.get("aborted", "0"))
+                  inconclusive = int(counters.attrib.get("inconclusive", "0"))
+                  not_runnable = int(counters.attrib.get("notRunnable", "0"))
                   not_exec = int(counters.attrib.get("notExecuted", "0"))
-                  if t <= 0 or failed > 0 or err > 0 or timeout > 0 or aborted > 0 or (passed + not_exec) != t:
-                      print(f"::error::Invalid TRX counters in {trx.name}: total={t} passed={passed} skipped={not_exec} failed={failed} err={err} timeout={timeout} aborted={aborted}", file=sys.stderr)
+                  skipped = max(not_exec, t - executed)
+                  if t <= 0 or failed > 0 or err > 0 or timeout > 0 or aborted > 0 or inconclusive > 0 or not_runnable > 0 or passed != executed:
+                      print(f"::error::Invalid TRX counters in {trx.name}: total={t} executed={executed} passed={passed} skipped={skipped} failed={failed} err={err} timeout={timeout} aborted={aborted}", file=sys.stderr)
                       sys.exit(1)
-                  print(f"  part {p}: {trx.name}: total={t}, passed={passed}, skipped={not_exec}")
+                  print(f"  part {p}: {trx.name}: total={t}, passed={passed}, skipped={skipped}")
                   p_total += t
                   total_passed += passed
-                  total_skipped += not_exec
+                  total_skipped += skipped
               part_totals[p] = p_total
 
           grand_total = sum(part_totals.values())
@@ -371,14 +375,18 @@ jobs:
                       zero_test_classes.append(f"part {p}: {cls_name} (missing Counters)")
                       continue
                   t = int(counters.attrib.get("total", "0"))
+                  executed = int(counters.attrib.get("executed", "0"))
                   passed = int(counters.attrib.get("passed", "0"))
                   failed = int(counters.attrib.get("failed", "0"))
                   err = int(counters.attrib.get("error", "0"))
                   timeout = int(counters.attrib.get("timeout", "0"))
                   aborted = int(counters.attrib.get("aborted", "0"))
+                  inconclusive = int(counters.attrib.get("inconclusive", "0"))
+                  not_runnable = int(counters.attrib.get("notRunnable", "0"))
                   not_exec = int(counters.attrib.get("notExecuted", "0"))
-                  if failed > 0 or err > 0 or timeout > 0 or aborted > 0 or (passed + not_exec) != t:
-                      print(f"::error::Invalid TRX counters in {trx.name}: total={t} passed={passed} skipped={not_exec} failed={failed} err={err} timeout={timeout} aborted={aborted}", file=sys.stderr)
+                  skipped = max(not_exec, t - executed)
+                  if failed > 0 or err > 0 or timeout > 0 or aborted > 0 or inconclusive > 0 or not_runnable > 0 or passed != executed:
+                      print(f"::error::Invalid TRX counters in {trx.name}: total={t} executed={executed} passed={passed} skipped={skipped} failed={failed} err={err} timeout={timeout} aborted={aborted}", file=sys.stderr)
                       sys.exit(1)
                   if t == 0:
                       zero_test_classes.append(f"part {p}: {cls_name} (0 tests)")
@@ -386,7 +394,7 @@ jobs:
                       classes_with_tests += 1
                   p_total += t
                   total_passed += passed
-                  total_skipped += not_exec
+                  total_skipped += skipped
               if p_total <= 0:
                   print(f"::error::Postgres part {p} executed 0 tests!", file=sys.stderr)
                   sys.exit(1)
