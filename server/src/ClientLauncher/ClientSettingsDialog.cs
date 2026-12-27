@@ -23,6 +23,10 @@ internal partial class ClientSettingsDialog : Form
     private readonly string _iniPath;
     private Icon? _ownedIcon;
     private IntPtr _iconHandle;
+    private readonly List<ClientResolution> _resolutions = [.. LauncherSettings.DefaultResolutions];
+    private int _loadedResolutionIndex = -1;
+    private int _loadedPresetIndex = -1;
+    private string? _readError;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class.
@@ -41,7 +45,7 @@ internal partial class ClientSettingsDialog : Form
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
-        this.clientResolutionComboBox.DataSource = LauncherSettings.DefaultResolutions;
+        this.clientResolutionComboBox.DataSource = this._resolutions;
         this.graphicsPresetComboBox.Items.AddRange(new object[]
         {
             LauncherLocalization.Get("Low", this._language),
@@ -58,6 +62,17 @@ internal partial class ClientSettingsDialog : Form
         this.ReadConfig(config);
         this.LoadIniOverrides();
     }
+
+    /// <summary>Gets or sets what shows the warning (text, title) when saving failed; a message box when null.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Action<string, string>? WarningNotifier { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the OK button also writes the registry; tests turn it off.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool SavesRegistry { get; set; } = true;
+
+    /// <summary>Gets the caption of the selected resolution (for tests).</summary>
+    internal string? SelectedResolutionForTests => (this.clientResolutionComboBox.SelectedItem as ClientResolution)?.Caption;
 
     /// <summary>Gets or sets the available client resolutions.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -113,8 +128,8 @@ internal partial class ClientSettingsDialog : Form
         set => this.musicActiveCheckBox.Checked = value;
     }
 
-    /// <summary>Persists settings to <c>config.ini</c> (and registry unless skipped) for tests.</summary>
-    internal void SaveForTests(bool saveRegistry = false)
+    /// <summary>Persists settings to <c>config.ini</c> (and the registry unless skipped).</summary>
+    internal void SaveAll(bool saveRegistry = false)
     {
         if (saveRegistry)
         {
@@ -123,7 +138,7 @@ internal partial class ClientSettingsDialog : Form
             config.Save();
         }
 
-        this.SaveIniOverrides();
+        this.SaveIniOverridesOrStayOpen();
     }
 
     /// <summary>Returns localized UI strings currently displayed by this dialog for tests.</summary>
@@ -175,7 +190,8 @@ internal partial class ClientSettingsDialog : Form
     }
 
     /// <summary>Persists current dialog values to <c>client.ini</c> (exposed for deterministic unit tests).</summary>
-    internal void SaveIniOverridesForTests() => this.SaveIniOverrides();
+    /// <returns>True if they were saved.</returns>
+    internal bool SaveIniOverridesForTests() => this.SaveIniOverrides();
 
     /// <summary>Gets current dialog INI control values (exposed for deterministic unit tests).</summary>
     internal (bool Windowed, string Locale, GraphicsQualityPreset Preset) GetIniControlValuesForTests() =>
@@ -259,10 +275,16 @@ internal partial class ClientSettingsDialog : Form
 
     private void SaveButtonClick(object? sender, EventArgs e)
     {
-        var config = new ClientSettings();
-        this.SetConfig(config);
-        config.Save();
-        this.SaveIniOverrides();
+        this.SaveAll(this.SavesRegistry);
+    }
+
+    private void SaveIniOverridesOrStayOpen()
+    {
+        if (!this.SaveIniOverrides())
+        {
+            // The player was told; keep the choices on screen, so another try is possible.
+            this.DialogResult = DialogResult.None;
+        }
     }
 
     private void ReadConfig(ClientSettings clientSettings)
@@ -286,7 +308,11 @@ internal partial class ClientSettingsDialog : Form
         clientSettings.IsSoundEnabled = this.soundActiveCheckBox.Checked;
         clientSettings.VolumeLevel = this.soundVolumeTrackBar.Value;
         clientSettings.IsWindowModeActive = this.windowModeCheckBox.Checked;
-        clientSettings.ResolutionIndex = Math.Max(0, this.clientResolutionComboBox.SelectedIndex);
+        if (this.clientResolutionComboBox.SelectedIndex is var index && index >= 0 && index < LauncherSettings.DefaultResolutions.Length)
+        {
+            clientSettings.ResolutionIndex = index;
+        }
+
         clientSettings.LangSelection = (ClientLanguage)Math.Max(0, this.clientLanguageComboBox.SelectedIndex);
     }
 
@@ -294,12 +320,17 @@ internal partial class ClientSettingsDialog : Form
     {
         if (!File.Exists(this._iniPath))
         {
+            if (!ClientSettings.HasSavedLanguage())
+            {
+                this.clientLanguageComboBox.SelectedIndex = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            }
+
             return;
         }
 
         try
         {
-            var ini = ConfigIniSettingsStore.Load(this._iniPath);
+            var ini = ConfigIniSettingsStore.Load(this._iniPath, this._language);
             this.windowModeCheckBox.Checked = ini.Windowed;
             this.soundActiveCheckBox.Checked = ini.SoundVolume > 0;
             this.soundVolumeTrackBar.Value = Math.Clamp(ini.SoundVolume, 0, 10);
@@ -309,31 +340,48 @@ internal partial class ClientSettingsDialog : Form
             this.musicVolumeValueLabel.Text = $"{this.musicVolumeTrackBar.Value} / 10";
             this.clientLanguageComboBox.SelectedIndex = string.Equals(ini.Locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 
-            var idx = 0;
-            foreach (var res in LauncherSettings.DefaultResolutions)
+            var size = string.Create(CultureInfo.InvariantCulture, $"{ini.Width}x{ini.Height}");
+            var index = this._resolutions.FindIndex(r => string.Equals(r.Caption, size, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
             {
-                if (res.Caption.Contains($"{ini.Width}x{ini.Height}", StringComparison.OrdinalIgnoreCase))
-                {
-                    this.clientResolutionComboBox.SelectedIndex = idx;
-                    break;
-                }
-
-                idx++;
+                // The player's own size: offer it too, so saving does not change it.
+                index = this._resolutions.Count;
+                this._resolutions.Add(new ClientResolution(index, size));
+                this.clientResolutionComboBox.DataSource = null;
+                this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
+                this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
+                this.clientResolutionComboBox.DataSource = this._resolutions;
             }
 
+            this.clientResolutionComboBox.SelectedIndex = index;
+            this._loadedResolutionIndex = index;
             this.graphicsPresetComboBox.SelectedIndex = (int)ini.GetQualityPreset();
+            this._loadedPresetIndex = this.graphicsPresetComboBox.SelectedIndex;
+            this._readError = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Keep registry defaults if client.ini is unreadable.
+            // The window shows defaults now, not the player's settings: they must not be saved over client.ini.
+            this._readError = ex.Message;
         }
     }
 
-    private void SaveIniOverrides()
+    /// <summary>Writes the chosen settings to <c>client.ini</c> and tells the player when that fails.</summary>
+    /// <returns>True if they were saved.</returns>
+    private bool SaveIniOverrides()
     {
         if (string.IsNullOrWhiteSpace(this._iniPath))
         {
-            return;
+            this.WarnNotSaved("client.ini");
+            return false;
+        }
+
+        if (this._readError is { } readError)
+        {
+            // Show the player's settings if they can be read by now; the next click on OK saves them.
+            this.LoadIniOverrides();
+            this.WarnNotSaved(readError);
+            return false;
         }
 
         try
@@ -346,9 +394,16 @@ internal partial class ClientSettingsDialog : Form
             ini.SoundVolume = this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
             ini.MusicVolume = this.musicActiveCheckBox.Checked ? this.musicVolumeTrackBar.Value : 0;
             ini.Locale = this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en";
-            ini.ApplyQualityPreset((GraphicsQualityPreset)Math.Clamp(this.graphicsPresetComboBox.SelectedIndex, 0, 2));
 
-            if (this.clientResolutionComboBox.SelectedItem is ClientResolution res)
+            // A preset stands for a set of switches: one the player did not choose must not replace their own mix.
+            var preset = Math.Clamp(this.graphicsPresetComboBox.SelectedIndex, 0, 2);
+            if (preset != this._loadedPresetIndex)
+            {
+                ini.ApplyQualityPreset((GraphicsQualityPreset)preset);
+            }
+
+            if (this.clientResolutionComboBox.SelectedIndex != this._loadedResolutionIndex
+                && this.clientResolutionComboBox.SelectedItem is ClientResolution res)
             {
                 var parts = res.Caption.Split('x');
                 if (parts.Length == 2 &&
@@ -361,10 +416,29 @@ internal partial class ClientSettingsDialog : Form
             }
 
             ConfigIniSettingsStore.Save(this._iniPath, ini);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Non-fatal if client.ini is read-only.
+            this.WarnNotSaved(ex.Message);
+            return false;
+        }
+    }
+
+    private void WarnNotSaved(string reason)
+    {
+        var title = LauncherLocalization.Get("SettingsSaveWarningTitle", this._language);
+        var message = string.Format(
+            CultureInfo.CurrentCulture,
+            LauncherLocalization.Get("SettingsSaveWarningBody", this._language),
+            reason);
+        if (this.WarningNotifier is { } notifier)
+        {
+            notifier(message, title);
+        }
+        else
+        {
+            MessageBox.Show(this, message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }

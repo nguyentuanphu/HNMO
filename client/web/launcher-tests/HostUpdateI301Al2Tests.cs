@@ -709,7 +709,7 @@ public class HostUpdateI301Al2Tests
                 Assert.That(TrayState.SharedHostStatusBadgeText(TrayStatus.Ready, 0, "en"), Is.EqualTo("Ready (0 seasons)"));
                 Assert.That(TrayState.SharedHostStatusBadgeText(TrayStatus.Ready, 0, "vi"), Is.EqualTo("Sẵn sàng (0 season)"));
                 Assert.That(TrayState.ResolveHostBadge(TrayStatus.Ready, false, false, false, 0, true, "en"), Is.EqualTo(("Shared Host (0 seasons)", "healthy")));
-                Assert.That(TrayState.ResolveHostBadge(TrayStatus.Ready, false, false, false, 0, true, "vi"), Is.EqualTo(("Shared Host (0 season)", "healthy")));
+                Assert.That(TrayState.ResolveHostBadge(TrayStatus.Ready, false, false, false, 0, true, "vi"), Is.EqualTo(("Chương trình chung (0 season)", "healthy")));
                 Assert.That(TrayState.ZeroSeasonRealmsNotice(en), Does.Contain("0 playable seasons"));
                 Assert.That(TrayState.ZeroSeasonRealmsNotice(vi), Does.Contain("0 season khả dụng"));
                 Assert.That(TrayState.StopConfirmationText(true, en), Is.EqualTo("Stop the HNMO Shared Host?"));

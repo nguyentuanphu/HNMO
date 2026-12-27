@@ -83,6 +83,27 @@ public class BanManagerPageTests
         Resources.Culture = this._previousResource;
     }
 
+    /// <summary>The link of a marked player on the anti-cheat page fills in whom to ban; nobody is banned by opening it.</summary>
+    /// <param name="query">The query of the link.</param>
+    /// <param name="expectedTarget">The target filled in.</param>
+    /// <param name="expectedKind">The kind selected.</param>
+    [TestCase("?target=ann%20b%26c&kind=CharacterBan", "ann b&c", "CharacterBan")]
+    [TestCase("?target=ann&kind=AccountBan", "ann", "AccountBan")]
+    [TestCase("?target=ann&kind=99", "ann", "AccountBan")]
+    [TestCase("", "", "AccountBan")]
+    public void LinkFromTheAntiCheatPageFillsInTheTarget(string query, string expectedTarget, string expectedKind)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        Resources.Culture = CultureInfo.CurrentUICulture;
+        this._context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("bans" + query);
+
+        var page = this._context.Render<BanManager>();
+        page.WaitForAssertion(() => Assert.That(page.Find("#ban-target").GetAttribute("value") ?? string.Empty, Is.EqualTo(expectedTarget)));
+        Assert.That(page.Find("#ban-kind").GetAttribute("value"), Is.EqualTo(expectedKind));
+        Assert.That(page.FindAll(".unban-btn"), Is.Empty);
+        Assert.That(this._activities, Is.Empty);
+    }
+
     /// <summary>EN and VI render PageHelp, hover hints, apply a timed ban and salted network ban, and lift them cleanly.</summary>
     /// <param name="language">Admin UI culture.</param>
     [TestCase("en")]

@@ -115,6 +115,8 @@ public sealed class ResetsRelifePageTests
         cut.FindAll(".resets-tier")[3].QuerySelector(".reward-editor__item input")!.Change("2");
         Add(cut.FindComponents<ItemsField>()[3], 22);
         cut.FindAll(".resets-tier .tier-mode")[3].Change(nameof(ResetPointsMode.Add));
+        cut.FindAll(".resets-tier .tier-from-level input")[3].Change("380");
+        cut.FindAll(".resets-tier .tier-level input")[3].Change("380");
         cut.Find("#resets-vip-level").Change("33");
         cut.Find("#resets-relife-resets").Change("80");
         Add(cut.FindComponents<ItemsField>()[4], 22);
@@ -131,6 +133,7 @@ public sealed class ResetsRelifePageTests
         Assert.That(saved.Tiers[3].PointsMode, Is.EqualTo(ResetPointsMode.Add));
         Assert.That(saved.Tiers[3].Items.Select(i => (i.Group, i.Number, i.Count)), Is.EqualTo(new[] { ((short)14, (short)13, 2), ((short)14, (short)22, 1) }));
         Assert.That((saved.Relife.ResetsNeeded, saved.Relife.Items.Single().Number, saved.Delegated.ExtraZen, saved.Website.AllowClearStats), Is.EqualTo((80, (short)22, 999, false)));
+        Assert.That(saved.Tiers.Select(t => t.FromLevel), Is.EqualTo(new[] { 0, 0, 0, 380 }));
         Assert.That(saved.FileName, Is.EqualTo(this._file));
     }
 
@@ -156,6 +159,21 @@ public sealed class ResetsRelifePageTests
         cut.WaitForState(() => this.Saved()?.Relife.ResetsNeeded == 81, LoadTimeout);
         before.Relife.ResetsNeeded = 81;
         Assert.That(JsonSerializer.Serialize(this.Saved()), Is.EqualTo(JsonSerializer.Serialize(before)));
+    }
+
+    /// <summary>
+    /// Two tiers may cover the same resets when they start at different levels, but not at the same level.
+    /// </summary>
+    [Test]
+    public void TheSameResetsNeedDifferentLevels()
+    {
+        (ResetTier Tier, string Items)[] Tiers(int fromLevel) => [(new ResetTier { FromResets = 0, ToResets = -1 }, string.Empty), (new ResetTier { FromResets = 0, ToResets = -1, FromLevel = fromLevel, RequiredLevel = Math.Max(1, fromLevel) }, string.Empty)];
+        Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [.. Tiers(380)], string.Empty), Is.Empty);
+        Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [.. Tiers(0)], string.Empty).Single(), Does.Contain("overlap"));
+
+        // From level 380 this one would count, but refuse everybody below 400.
+        var late = new ResetTier { FromResets = 0, ToResets = -1, FromLevel = 380, RequiredLevel = 400 };
+        Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [(late, string.Empty)], string.Empty).Single(), Does.Contain("starts at level 380"));
     }
 
     /// <summary>

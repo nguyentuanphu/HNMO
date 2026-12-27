@@ -2146,4 +2146,71 @@ public class HostWindowFormTests
             TryDeleteDir(tempDir);
         }
     }
+
+    [Test]
+    public void HostWindow_ThemeButtons_LocalizeAndHighlightActivePreset()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            Assert.That(form.ActionButtons.ContainsKey("settings-theme"), Is.True);
+            var buttons = form.ActionButtons["settings-theme"];
+            Assert.That(buttons.Select(b => b.Text), Is.EqualTo(new[] { "Green", "Blue", "Gold", "Red", "Violet" }));
+
+            form.SetLanguage("vi");
+            Assert.That(buttons.Select(b => b.Text), Is.EqualTo(new[] { "Xanh lá", "Xanh dương", "Vàng", "Đỏ", "Tím" }));
+
+            var initialBg = form.BackColor;
+            using var doc = System.Text.Json.JsonDocument.Parse("""
+                {
+                  "gameName": "HNMO",
+                  "version": "1.0.9",
+                  "windowTheme": "violet",
+                  "hasCustomBrand": false,
+                  "accentColor": "#c4b5fd",
+                  "backgroundColor": "#121018",
+                  "panelColor": "#1a1724",
+                  "textColor": "#f0edf7"
+                }
+                """);
+            form.ApplySummary(doc.RootElement);
+            Assert.That(form.BackColor, Is.Not.EqualTo(initialBg));
+            Assert.That(buttons[4].Font.Bold, Is.True, "violet preset button is highlighted as active");
+            Assert.That(buttons[0].Font.Bold, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>HVR visibility: a hidden season shows "Đang ẩn với người chơi" / "Hidden from players" and "Hiện lại" / "Show again" locally.</summary>
+    [Test]
+    public void HiddenRealm_ShowsNoticeAndShowAgainButton()
+    {
+        using var form = CreateForm("vi", out var tempDir);
+        try
+        {
+            using var doc = JsonDocument.Parse("""
+                {
+                  "gameName": "HNMO",
+                  "version": "1.0.9",
+                  "realmStatuses": [
+                    { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 2, "visible": true },
+                    { "season": "s9", "name": "Season 9", "state": "ready", "onlineCount": 1, "visible": false }
+                  ]
+                }
+                """);
+            form.ApplySummary(doc.RootElement);
+            Assert.That(form.ActionButtons.ContainsKey("realm-show:s9"), Is.True);
+            Assert.That(form.ActionButtons["realm-show:s9"][0].Text, Is.EqualTo("Hiện lại"));
+
+            form.SetLanguage("en");
+            Assert.That(form.ActionButtons["realm-show:s9"][0].Text, Is.EqualTo("Show again"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
 }

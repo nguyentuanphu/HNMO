@@ -368,6 +368,8 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'TOP', en: 'Top races', vi: 'Đua top', event: 'hnmo-top-races-open' },
     { icon: 'RNK', en: 'Rankings', vi: 'Xếp hạng', event: 'hnmo-ranking-open' },
     { icon: 'PLN', en: 'Season plan', vi: 'Lộ trình mùa', event: 'hnmo-season-plan-open' },
+    { icon: 'Catch-up', en: 'Catch-up cap', vi: 'Giới hạn đuổi kịp', event: 'hnmo-catchup-open' },
+    { icon: 'Alerts', en: 'Event alerts', vi: 'Thông báo sự kiện', event: 'hnmo-event-alerts-open' },
     { icon: 'AR', en: 'Arena', vi: 'Đấu trường', event: 'hnmo-arena-open' },
   ] },
   { id: 'settings', entries: [
@@ -382,7 +384,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
     { icon: 'NEW', en: 'News', vi: 'Tin tức', event: 'hnmo-news-open' },
     { icon: 'CAM', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
-    { icon: 'BUG', en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
+    { icon: 'Bug', en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
   ] },
   { id: 'switchChar', entries: [
     { icon: 'CH', en: 'Character list', vi: 'Danh sách nhân vật', run: (hud) => hud.switchCharacter() },
@@ -569,8 +571,8 @@ body.hnmo-modern-hud { --mh-top: max(6px, env(safe-area-inset-top, 0px)); --mh-r
 body.hnmo-modern-hud:has(#touchBar.shown) #mobileMenuBtn { display: none; }
 body.hnmo-modern-hud #touchBar {
   top: var(--mh-top) !important;
-  /* The auto play button, fold and hide all stand right of it. */
-  right: calc(var(--mh-right) + var(--mh-map, 92px) + 190px) !important;
+  /* The auto play button, fold, hide all, and any wide right-docked windows stand right of it. */
+  right: max(calc(var(--mh-right) + var(--mh-map, 92px) + 190px), calc(var(--hnmo-docked-right, 0px) / var(--mh-scale, 1) + 8px)) !important;
   left: auto !important;
   bottom: auto !important;
   transform: none !important;
@@ -581,7 +583,7 @@ body.hnmo-modern-hud #touchBar {
   border: 0;
   z-index: 30;
 }
-body.hnmo-modern-hud.hnmo-no-mu-helper #touchBar { right: calc(var(--mh-right) + var(--mh-map, 92px) + 102px) !important; }
+body.hnmo-modern-hud.hnmo-no-mu-helper #touchBar { right: max(calc(var(--mh-right) + var(--mh-map, 92px) + 102px), calc(var(--hnmo-docked-right, 0px) / var(--mh-scale, 1) + 8px)) !important; }
 body.hnmo-modern-hud #touchBar button:not([data-key="i"]):not(.names):not(.more) { display: none; }
 body.hnmo-modern-hud #touchBar button { width: 44px; height: 44px; padding: 0; font-size: 11.5px; }
 /* The key list lives in the menu sheet while the modern HUD shows. */

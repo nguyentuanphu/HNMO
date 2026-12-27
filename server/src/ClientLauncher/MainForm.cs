@@ -162,6 +162,11 @@ public partial class MainForm : Form
         var recovery = ClientUpdateTransactionStore.RecoverOnStartup(this._clientDir);
         this._recoveryRequired = recovery.RecoveryRequired;
         this._recoveryErrorMessage = recovery.Message;
+        if (LauncherPaths.TryGetUserDataDirectory() is not null)
+        {
+            this._language = Core.ClientSettings.Load(LauncherPaths.LauncherSettingsPath).Language == "vi" ? "vi" : "en";
+        }
+
         this.TryLoadLauncherIcon();
         this._hostProfile = HostProfileLoader.Load(this._clientDir);
         this._servers.AddRange(ServerCatalog.Load(this._catalogPath));
@@ -1537,13 +1542,29 @@ public partial class MainForm : Form
         return card;
     }
 
+    // The list stays in memory when the disk refuses it: that must not stop the player from playing.
+    private void SaveCatalog(string? catalogPath = null)
+    {
+        try
+        {
+            ServerCatalog.Save(this._servers, catalogPath ?? this._catalogPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this.SetTransientProgress(string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("ServersSaveFailed", this._language),
+                ex.Message));
+        }
+    }
+
     private SavedServerEntry StageJoinRequest(JoinRequest joinRequest)
     {
         var sanitized = joinRequest with { Ticket = null, Username = null };
         var selected = ServerCatalog.UpsertFromJoin(this._servers, sanitized);
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers, this._catalogPath);
+            this.SaveCatalog();
         }
         if (!string.IsNullOrWhiteSpace(joinRequest.Ticket) && !string.IsNullOrWhiteSpace(joinRequest.Username))
         {
@@ -1813,7 +1834,7 @@ public partial class MainForm : Form
 
         if (saveCatalog && !this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers, this._catalogPath);
+            this.SaveCatalog();
         }
 
         this.RebuildServerCards();
@@ -1854,7 +1875,7 @@ public partial class MainForm : Form
         entry.PingMs = pingMs;
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers, this._catalogPath);
+            this.SaveCatalog();
         }
 
         if (ReferenceEquals(this.SelectedServer, entry))
@@ -2980,7 +3001,7 @@ public partial class MainForm : Form
         var portChanged = ServerCatalog.SynchronizeSelectedSeasonPort(s);
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers, this._catalogPath);
+            this.SaveCatalog();
         }
         this.RebuildRealmChips(s);
         if (portChanged)
@@ -3856,7 +3877,7 @@ public partial class MainForm : Form
 
         if (!this.SkipCatalogSaveForTests || catalogPath is not null)
         {
-            ServerCatalog.Save(this._servers, catalogPath ?? this._catalogPath);
+            this.SaveCatalog(catalogPath);
         }
 
         this.RefreshServerList(target);
@@ -3885,7 +3906,7 @@ public partial class MainForm : Form
 
         if (!this.SkipCatalogSaveForTests || catalogPath is not null)
         {
-            ServerCatalog.Save(this._servers, catalogPath ?? this._catalogPath);
+            this.SaveCatalog(catalogPath);
         }
 
         this.RefreshServerList(this.DisplayedServers.FirstOrDefault());
@@ -3970,7 +3991,7 @@ public partial class MainForm : Form
         this._servers.Add(added);
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers, this._catalogPath);
+            this.SaveCatalog();
         }
 
         this.RefreshServerList(added);
@@ -3986,6 +4007,16 @@ public partial class MainForm : Form
     private void LangToggleButtonClick(object? sender, EventArgs e)
     {
         this.SetLanguage(this._language == "en" ? "vi" : "en");
+        try
+        {
+            var settings = Core.ClientSettings.Load(LauncherPaths.LauncherSettingsPath);
+            settings.Language = this._language;
+            Core.ClientSettings.Save(settings, LauncherPaths.LauncherSettingsPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // The language still applies until the launcher is closed.
+        }
     }
 
     private void RememberMeCheckedChanged(object? sender, EventArgs e)
@@ -3997,9 +4028,26 @@ public partial class MainForm : Form
 
         if (!this._rememberMeCheckBox.Checked)
         {
-            this._credentialStore.Clear(s.Key);
+            this.ForgetLogin(s);
         }
     }
+
+    private void ForgetLogin(SavedServerEntry s)
+    {
+        try
+        {
+            this._credentialStore.Clear(s.Key);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this.WarnLoginNotSaved(ex);
+        }
+    }
+
+    private void WarnLoginNotSaved(Exception ex) => this.ShowMessageBoxOrCapture(
+        string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("LoginSaveFailed", this._language), ex.Message),
+        "HNMO",
+        MessageBoxIcon.Warning);
 
     private void PlayButtonClick(object? sender, EventArgs e)
     {
@@ -4033,11 +4081,18 @@ public partial class MainForm : Form
 
         if (this._passwordRowPanel.Visible && this._rememberMeCheckBox.Checked)
         {
-            this._credentialStore.Save(s.Key, this._usernameTextBox.Text, this._passwordTextBox.Text);
+            try
+            {
+                this._credentialStore.Save(s.Key, this._usernameTextBox.Text, this._passwordTextBox.Text);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                this.WarnLoginNotSaved(ex);
+            }
         }
         else if (!this._rememberMeCheckBox.Checked)
         {
-            this._credentialStore.Clear(s.Key);
+            this.ForgetLogin(s);
         }
 
         this.LaunchGameForServer(s, null, null);
@@ -4544,8 +4599,13 @@ public partial class MainForm : Form
                 s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
                 if (!this.SkipCatalogSaveForTests)
                 {
-                    ServerCatalog.Save(this._servers, this._catalogPath);
+                    this.SaveCatalog();
                 }
+
+                var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+                    HostProfileLoader.LauncherDirectory,
+                    legacyExeDirectory: Path.GetDirectoryName(exePath) ?? Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
+                ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, this._language);
 
                 var launcher = new Launcher
                 {
@@ -4556,6 +4616,8 @@ public partial class MainForm : Form
                     LoginUsername = ticketUser,
                     LoginTicket = ticket,
                     HostName = s.Name,
+                    Realm = s.SelectedSeason,
+                    Language = this._language,
                 };
                 launcher.LaunchClient();
                 this.RebuildServerCards();

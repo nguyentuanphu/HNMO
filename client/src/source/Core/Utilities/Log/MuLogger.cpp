@@ -25,6 +25,9 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include "Core/Platform/MacAppBundle.h"
+#endif
 #endif
 
 #include <spdlog/details/log_msg_buffer.h>
@@ -323,8 +326,30 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
         return;
 
     std::error_code cwdError;
-    const std::filesystem::path directory =
+    const std::filesystem::path requestedDir =
         logDirectory.empty() ? std::filesystem::current_path(cwdError) : logDirectory;
+#ifdef __APPLE__
+    const bool insideMacAppBundle =
+        mu::platform::IsPathInsideMacAppBundle(requestedDir) ||
+        (logDirectory.empty() && mu::platform::IsPathInsideMacAppBundle(mu::platform::CurrentExecutablePathMac()));
+#else
+    constexpr bool insideMacAppBundle = false;
+#endif
+
+    std::filesystem::path directory = requestedDir;
+    std::filesystem::path secondaryFallback = fallbackDirectory;
+#ifdef __APPLE__
+    if (insideMacAppBundle)
+    {
+        // Never write HNMO-error.log/.lock inside a macOS .app bundle: that invalidates its code signature.
+        directory = (!fallbackDirectory.empty() && !mu::platform::IsPathInsideMacAppBundle(fallbackDirectory))
+                        ? fallbackDirectory
+                        : DefaultFallbackLogDirectory();
+        secondaryFallback.clear();
+        cwdError.clear();
+    }
+#endif
+
     ScopedLogLock primaryLock;
     std::filesystem::path file;
     std::string fileError;
@@ -332,7 +357,9 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
 
     if (directory.empty())
     {
-        fileError = cwdError ? cwdError.message() : "working directory unavailable";
+        fileError = cwdError
+                        ? cwdError.message()
+                        : (insideMacAppBundle ? "user log directory unavailable" : "working directory unavailable");
     }
     else
     {
@@ -340,7 +367,7 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
     }
 
     std::string primaryWarning;
-    if (!fileError.empty() && !fallbackDirectory.empty() && fallbackDirectory != directory)
+    if (!fileError.empty() && !secondaryFallback.empty() && secondaryFallback != directory)
     {
         const std::string primaryTarget = file.empty() ? directory.string() : file.string();
         const std::string primaryReason = fileError;
@@ -348,7 +375,7 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
         spdlog::sink_ptr fallbackSink;
         std::filesystem::path fallbackFile;
         std::string fallbackError;
-        if (TryOpenLogSinkInDirectory(fallbackDirectory, fallbackLock, fallbackSink, fallbackFile, fallbackError))
+        if (TryOpenLogSinkInDirectory(secondaryFallback, fallbackLock, fallbackSink, fallbackFile, fallbackError))
         {
             primaryLock = std::move(fallbackLock);
             sink = std::move(fallbackSink);
@@ -360,7 +387,7 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
         else
         {
             fileError =
-                primaryReason + "; fallback '" + fallbackDirectory.string() + "' failed (" + fallbackError + ")";
+                primaryReason + "; fallback '" + secondaryFallback.string() + "' failed (" + fallbackError + ")";
         }
     }
 

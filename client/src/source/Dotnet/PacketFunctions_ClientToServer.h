@@ -1,4 +1,4 @@
-﻿// <copyright file="PacketFunctions.h" company="HNMO">
+// <copyright file="PacketFunctions.h" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -2749,4 +2749,14 @@ public:
     /// Causes reaction on server side: Updates the active session culture and persists the account message language across both the season database and shared account database.
     /// </remarks>
     void SendHnmoAccountLanguage(const char16_t* language);
+
+    /// <summary>
+    /// Sends a HnmoClientDevice to this connection.
+    /// </summary>
+    /// <param name="deviceId">The random id which the browser or the desktop client keeps, as a UUID.</param>
+    /// <remarks>
+    /// Is sent by the client when: The game has connected to the game server, just before it logs in.
+    /// Causes reaction on server side: The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.
+    /// </remarks>
+    void SendHnmoClientDevice(const char16_t* deviceId);
 };

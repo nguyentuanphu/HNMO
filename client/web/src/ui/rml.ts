@@ -46,6 +46,7 @@ function syncRmlTouchRoots(): void {
     if (!root.isConnected) { openRmlRoots.delete(root); continue; }
     root.classList.toggle('hnmo-modern-hud', active);
   }
+  syncDockedRightClearance();
 }
 
 function ensureBodyClassObserver(): void {
@@ -75,6 +76,29 @@ export function visibleOverlays(): HTMLElement[] {
   return [...documents, ...(document.querySelectorAll?.<HTMLElement>(DOM_OVERLAYS) ?? [])].filter((el) => el.dataset?.folded === undefined);
 }
 
+export function syncDockedRightClearance(): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined' || typeof document.documentElement?.style?.setProperty !== 'function') return;
+  const rects: DOMRect[] = [];
+  for (const el of activeOverlayDocs) {
+    if (!el.isConnected || el.hidden || el.style.display === 'none' || el.dataset?.folded !== undefined) continue;
+    const target = el.shadowRoot?.querySelector<HTMLElement>('#panel') ?? el;
+    const r = target.getBoundingClientRect?.();
+    if (r && r.width >= 5 && r.height >= 5 && r.top <= 90) rects.push(r);
+  }
+  rects.sort((a, b) => b.right - a.right);
+  let frontier = window.innerWidth - 36;
+  let usedRight = 0;
+  for (const r of rects) {
+    if (r.right >= frontier) {
+      usedRight = Math.max(usedRight, Math.ceil(window.innerWidth - r.left));
+      frontier = Math.min(frontier, r.left - 24);
+    }
+  }
+  document.documentElement.style.setProperty('--hnmo-docked-right', `${usedRight}px`);
+}
+
+let dockedClearanceRaf = 0;
+
 /** Updates `data-panel-open="true"` on `body` and `#mobileHud` when any interactive modal/panel is open. */
 export function syncOpenPanelState(): void {
   if (
@@ -86,13 +110,21 @@ export function syncOpenPanelState(): void {
   ) {
     return;
   }
-  const open = visibleOverlays().length > 0;
+  const visible = visibleOverlays();
+  const open = visible.length > 0;
   if (open) document.body.setAttribute('data-panel-open', 'true');
   else document.body.removeAttribute('data-panel-open');
   const hud = document.getElementById('mobileHud');
   if (hud) {
     if (open) hud.setAttribute('data-panel-open', 'true');
     else hud.removeAttribute('data-panel-open');
+  }
+  syncDockedRightClearance();
+  if (typeof requestAnimationFrame === 'function' && !dockedClearanceRaf) {
+    dockedClearanceRaf = requestAnimationFrame(() => {
+      dockedClearanceRaf = 0;
+      syncDockedRightClearance();
+    });
   }
   for (const listener of overlayListeners) listener();
 }

@@ -2,7 +2,7 @@
 // "Web game tests" workflow never see it; run it only by name (see README.md).
 import { defineConfig } from '@playwright/test';
 
-process.env.HNMO_DEVELOPER_HUB ??= 'off';
+process.env.HNMO_DEVELOPER_HUB = 'off';
 
 export default defineConfig({
   testDir: '.',

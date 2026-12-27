@@ -29,7 +29,8 @@ public sealed class TestUserDataIsolationFixture
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        this._isolatedDir = Path.Combine(Path.GetTempPath(), "hnmo-client-launcher-tests-" + Guid.NewGuid().ToString("N"));
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-client-launcher-tests-" + Guid.NewGuid().ToString("N"));
+        this._isolatedDir = Path.Combine(tempRoot, "HNMO");
         Directory.CreateDirectory(this._isolatedDir);
 
         this._previousCatalogOverride = ServerCatalog.UserDataDirectoryOverrideForTests;
@@ -51,11 +52,12 @@ public sealed class TestUserDataIsolationFixture
         Environment.SetEnvironmentVariable(ServerCatalog.TestUserDataDirectoryEnvVar, this._previousEnvVar);
         _activeIsolatedDirectory = null;
 
-        if (!string.IsNullOrWhiteSpace(this._isolatedDir) && Directory.Exists(this._isolatedDir))
+        var tempRoot = string.IsNullOrWhiteSpace(this._isolatedDir) ? null : Path.GetDirectoryName(this._isolatedDir);
+        if (!string.IsNullOrWhiteSpace(tempRoot) && Directory.Exists(tempRoot))
         {
             try
             {
-                Directory.Delete(this._isolatedDir, recursive: true);
+                Directory.Delete(tempRoot, recursive: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

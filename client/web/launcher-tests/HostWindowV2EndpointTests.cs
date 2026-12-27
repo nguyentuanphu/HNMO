@@ -318,6 +318,71 @@ public class HostWindowV2EndpointTests
         }
     }
 
+    [Test]
+    public async Task HostWindowThemeEndpoint_PersistsPresetAndRespectsCustomBrandAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-v2-theme-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        var settingsPath = Path.Combine(save, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings());
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddHttpClient();
+        await using var app = builder.Build();
+        using var http = new HttpClient();
+        var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save, SettingsFilePath = settingsPath, DatabasePort = 1 };
+        ControlEndpoints.Map(app, null, null, options, root, root, http, NullLogger.Instance);
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            using (var forbidden = await client.PostAsJsonAsync("/api/control/host-window/theme", new { theme = "violet" }))
+            {
+                Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            }
+
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+            using (var bad = await client.PostAsJsonAsync("/api/control/host-window/theme", new { theme = "magenta" }))
+            {
+                Assert.That(bad.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            }
+
+            using (var ok = await client.PostAsJsonAsync("/api/control/host-window/theme", new { theme = "violet" }))
+            {
+                Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                var json = await ok.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Multiple(() =>
+                {
+                    Assert.That(json.GetProperty("ok").GetBoolean(), Is.True);
+                    Assert.That(json.GetProperty("theme").GetString(), Is.EqualTo("violet"));
+                    Assert.That(json.GetProperty("hasCustomBrand").GetBoolean(), Is.False);
+                    Assert.That(json.GetProperty("accentColor").GetString(), Is.EqualTo("#c4b5fd"));
+                });
+            }
+
+            var saved = HostSettingsStore.LoadOrCreateStrict(settingsPath);
+            Assert.That(saved.WindowTheme, Is.EqualTo("violet"));
+
+            var summary = await client.GetFromJsonAsync<JsonElement>("/api/control/host-window/summary");
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.GetProperty("windowTheme").GetString(), Is.EqualTo("violet"));
+                Assert.That(summary.GetProperty("hasCustomBrand").GetBoolean(), Is.False);
+                Assert.That(summary.GetProperty("accentColor").GetString(), Is.EqualTo("#c4b5fd"));
+            });
+        }
+        finally
+        {
+            await app.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
     private sealed class StubLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;

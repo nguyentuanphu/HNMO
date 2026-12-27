@@ -485,19 +485,19 @@ if [ -n "$(find "$PACK_STAGE" \( -iname 'config.ini' -o -iname 'client.ini' \) -
   exit 1
 fi
 
+if find "$PACK_STAGE" -iname 'hnmo-server.json' | grep -q .; then
+  echo "ERROR: hnmo-server.json must not be embedded inside HNMO-client-macos package." >&2
+  exit 1
+fi
+
 mkdir -p "$RESOURCES_DIR/Data"
 "$PYTHON_BIN" "$TOOLS_DIR/pack-client-data.py" pack \
   --client-dir "$PACK_STAGE" \
   --out-pak "$RESOURCES_DIR/Data/hnmo.pak" \
   --out-manifest "$RESOURCES_DIR/Data/hnmo.pak.manifest.json"
 
-# Copy Data_S9 (when present) and shaders/ alongside Data/hnmo.pak inside HNMO.app/Contents/Resources/.
-if [ -d "$GAME_ASSET_ROOT/Data_S9" ]; then
-  mkdir -p "$RESOURCES_DIR/Data_S9"
-  cp -R "$GAME_ASSET_ROOT/Data_S9/." "$RESOURCES_DIR/Data_S9/"
-  rm -rf "$RESOURCES_DIR/Data_S9/s9_cache" 2>/dev/null || true
-fi
-
+# Copy shaders/ alongside Data/hnmo.pak inside HNMO.app/Contents/Resources/. Data_S9 is only inside hnmo.pak, as in the
+# Windows package: loose Season 9 files are refused by check-s9-leak.py.
 if [ -d "$GAME_ASSET_ROOT/shaders" ]; then
   mkdir -p "$RESOURCES_DIR/shaders"
   cp -R "$GAME_ASSET_ROOT/shaders/." "$RESOURCES_DIR/shaders/"
@@ -631,7 +631,7 @@ macOS asks only once. Later you open HNMO with a normal double-click.
 Support & Maintenance
 ---------------------
 - Options: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
-- Support -> Verify & repair game files: re-hashes Data/hnmo.pak against its signed manifest.
+- Support -> Repair files: re-hashes Data/hnmo.pak against its signed manifest.
 - Support -> Export problem report (.zip): creates a redacted diagnostic archive without passwords/tickets.
 
 

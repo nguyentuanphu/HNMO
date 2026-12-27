@@ -35,6 +35,19 @@ export interface RankingGuildEntry {
   alliance: string;
 }
 
+export interface RankingClassBoard {
+  className: string;
+  entries: RankingCharacterEntry[];
+}
+
+export interface RankingDefeatedEntry extends RankingCharacterEntry {
+  defeatedPlayers: number;
+}
+
+export interface RankingPlayTimeEntry extends RankingCharacterEntry {
+  playMinutes: number;
+}
+
 export interface RankingEventPlayer {
   rank: number;
   name: string;
@@ -51,6 +64,9 @@ export interface RankingEventBoard {
 export interface RankingStatePayload {
   enableRankings: boolean;
   enableBulkAddStats: boolean;
+  showByClass?: boolean;
+  showDefeated?: boolean;
+  showPlayTime?: boolean;
   showOnline: boolean;
   showGuilds: boolean;
   showEvents: boolean;
@@ -63,16 +79,51 @@ export interface RankingStatePayload {
     masterLevel: number;
     resets: number;
     levelUpPoints: number;
+    defeatedPlayers?: number;
+    playMinutes?: number;
   };
   characters: RankingCharacterEntry[];
+  byClass?: RankingClassBoard[];
+  defeated?: RankingDefeatedEntry[];
+  playTime?: RankingPlayTimeEntry[];
   online: RankingOnlineEntry[];
   guilds: RankingGuildEntry[];
   events: RankingEventBoard[];
 }
 
-type RankingTab = 'characters' | 'online' | 'guilds' | 'events';
+type RankingTab = 'characters' | 'byClass' | 'defeated' | 'playTime' | 'online' | 'guilds' | 'events';
 
 const SUBCODE_STATE = 0x47;
+
+const BASE_CLASS_NAMES_VI: Record<string, string> = {
+  'Dark Wizard': 'Phù Thủy',
+  'Dark Knight': 'Chiến Binh',
+  'Fairy Elf': 'Tiên Nữ',
+  'Magic Gladiator': 'Đấu Sĩ',
+  'Dark Lord': 'Chúa Tể',
+  Summoner: 'Thuật Sĩ',
+  'Rage Fighter': 'Thiết Binh',
+};
+
+/** Localizes base class leaderboard names in Vietnamese while keeping exact fallback names. */
+export function localizeRankingClassName(name: string): string {
+  if (currentLanguage() !== 'vi') return name;
+  return BASE_CLASS_NAMES_VI[name] ?? name;
+}
+
+/** Formats accumulated play minutes concisely in English or Vietnamese. */
+export function formatPlayTime(minutes: number): string {
+  const safe = Math.max(0, Math.floor(minutes));
+  if (safe < 60) return tx(`${safe}m`, `${safe}p`);
+  const hours = Math.floor(safe / 60);
+  const remMin = safe % 60;
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    const remHours = hours % 24;
+    return remHours > 0 ? tx(`${days}d ${remHours}h`, `${days}n ${remHours}g`) : tx(`${days}d`, `${days}n`);
+  }
+  return remMin > 0 ? tx(`${hours}h ${remMin}m`, `${hours}g ${remMin}p`) : tx(`${hours}h`, `${hours}g`);
+}
 
 function tx(en: string, vi: string): string {
   return currentLanguage() === 'vi' ? vi : en;
@@ -184,6 +235,14 @@ export class RankingWindow {
     const leftSummary = document.createElement('div');
     if (my) {
       leftSummary.innerHTML = formatMyRankSummaryHtml(my, this.classicMode);
+      const defeats = my.defeatedPlayers ?? 0;
+      const playMin = my.playMinutes ?? 0;
+      if (defeats > 0 || playMin > 0) {
+        const extra = document.createElement('div');
+        extra.className = 'hnmo-muted';
+        extra.textContent = `${tx('Defeated', 'Hạ gục')}: ${defeats.toLocaleString()} · ${tx('Play Time', 'Thời gian chơi')}: ${formatPlayTime(playMin)}`;
+        leftSummary.appendChild(extra);
+      }
     } else {
       leftSummary.textContent = this.loading
         ? (this.answer.isLate ? this.answer.label : tx('Loading server rankings…', 'Đang tải bảng xếp hạng…'))
@@ -228,6 +287,9 @@ export class RankingWindow {
     tabsBar.className = 'hnmo-tabs';
     const availableTabs: { id: RankingTab; label: string; enabled: boolean }[] = [
       { id: 'characters', label: tx('Top Characters', 'Top Nhân Vật'), enabled: true },
+      { id: 'byClass', label: tx('By Class', 'Theo Chủng Tộc'), enabled: s?.showByClass ?? true },
+      { id: 'defeated', label: tx('Defeated', 'Hạ Người Chơi'), enabled: s?.showDefeated ?? true },
+      { id: 'playTime', label: tx('Play Time', 'Thời Gian Chơi'), enabled: s?.showPlayTime ?? true },
       { id: 'online', label: tx('Online', 'Đang Online'), enabled: s?.showOnline ?? true },
       { id: 'guilds', label: tx('Top Guilds', 'Top Hội (Guild)'), enabled: s?.showGuilds ?? true },
       { id: 'events', label: tx('Events', 'Sự Kiện (BC/DS/CC)'), enabled: s?.showEvents ?? true },
@@ -258,6 +320,9 @@ export class RankingWindow {
     }
 
     if (this.activeTab === 'characters') this.renderCharacters(body, s.characters);
+    else if (this.activeTab === 'byClass') this.renderByClass(body, s.byClass ?? []);
+    else if (this.activeTab === 'defeated') this.renderDefeated(body, s.defeated ?? []);
+    else if (this.activeTab === 'playTime') this.renderPlayTime(body, s.playTime ?? []);
     else if (this.activeTab === 'online') this.renderOnline(body, s.online);
     else if (this.activeTab === 'guilds') this.renderGuilds(body, s.guilds);
     else this.renderEvents(body, s.events);
@@ -296,6 +361,113 @@ export class RankingWindow {
       tr.insertCell().textContent = String(r.resets);
       tr.insertCell().textContent = String(r.level);
       if (!this.classicMode) tr.insertCell().textContent = String(r.masterLevel);
+      const statusCell = tr.insertCell();
+      statusCell.textContent = r.online ? tx('Online', 'Online') : '-';
+      if (r.online) statusCell.className = 'hnmo-ok';
+    }
+    this.appendTable(parent, table);
+  }
+
+  private renderByClass(parent: HTMLElement, boards: RankingClassBoard[]): void {
+    if (!boards.length) {
+      parent.appendChild(this.emptyNote(tx('No class leaderboards available.', 'Chưa có bảng xếp hạng theo chủng tộc.')));
+      return;
+    }
+    for (const board of boards) {
+      const header = document.createElement('div');
+      header.className = 'hnmo-badge';
+      header.textContent = localizeRankingClassName(board.className);
+      parent.appendChild(header);
+
+      if (!board.entries.length) {
+        parent.appendChild(this.emptyNote(tx('No characters yet.', 'Chưa có nhân vật nào.')));
+        continue;
+      }
+      const table = this.createTable([
+        '#',
+        tx('Character', 'Nhân vật'),
+        tx('Class', 'Chủng tộc'),
+        tx('Resets', 'Reset'),
+        tx('Level', 'Cấp'),
+        ...(this.classicMode ? [] : [tx('Master Lv', 'Cấp Master')]),
+        tx('Status', 'Trạng thái'),
+      ]);
+      const tbody = table.tBodies[0];
+      for (const r of board.entries) {
+        const tr = tbody.insertRow();
+        tr.insertCell().textContent = String(r.rank);
+        const nameCell = tr.insertCell();
+        nameCell.style.fontWeight = '600';
+        nameCell.textContent = r.name;
+        this.classCell(tr, r.className);
+        tr.insertCell().textContent = String(r.resets);
+        tr.insertCell().textContent = String(r.level);
+        if (!this.classicMode) tr.insertCell().textContent = String(r.masterLevel);
+        const statusCell = tr.insertCell();
+        statusCell.textContent = r.online ? tx('Online', 'Online') : '-';
+        if (r.online) statusCell.className = 'hnmo-ok';
+      }
+      this.appendTable(parent, table);
+    }
+  }
+
+  private renderDefeated(parent: HTMLElement, rows: RankingDefeatedEntry[]): void {
+    if (!rows.length) {
+      parent.appendChild(this.emptyNote(tx('No player defeats recorded yet.', 'Chưa có thống kê hạ người chơi nào.')));
+      return;
+    }
+    const table = this.createTable([
+      '#',
+      tx('Character', 'Nhân vật'),
+      tx('Class', 'Chủng tộc'),
+      tx('Defeated', 'Hạ gục'),
+      tx('Resets', 'Reset'),
+      tx('Level', 'Cấp'),
+      tx('Status', 'Trạng thái'),
+    ]);
+    const tbody = table.tBodies[0];
+    for (const r of rows) {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(r.rank);
+      const nameCell = tr.insertCell();
+      nameCell.style.fontWeight = '600';
+      nameCell.textContent = r.name;
+      this.classCell(tr, r.className);
+      tr.insertCell().textContent = r.defeatedPlayers.toLocaleString();
+      tr.insertCell().textContent = String(r.resets);
+      tr.insertCell().textContent = `${r.level}${!this.classicMode && r.masterLevel > 0 ? ` (+${r.masterLevel})` : ''}`;
+      const statusCell = tr.insertCell();
+      statusCell.textContent = r.online ? tx('Online', 'Online') : '-';
+      if (r.online) statusCell.className = 'hnmo-ok';
+    }
+    this.appendTable(parent, table);
+  }
+
+  private renderPlayTime(parent: HTMLElement, rows: RankingPlayTimeEntry[]): void {
+    if (!rows.length) {
+      parent.appendChild(this.emptyNote(tx('No play time recorded yet.', 'Chưa có thống kê thời gian chơi.')));
+      return;
+    }
+    const table = this.createTable([
+      '#',
+      tx('Character', 'Nhân vật'),
+      tx('Class', 'Chủng tộc'),
+      tx('Play Time', 'Thời gian'),
+      tx('Resets', 'Reset'),
+      tx('Level', 'Cấp'),
+      tx('Status', 'Trạng thái'),
+    ]);
+    const tbody = table.tBodies[0];
+    for (const r of rows) {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(r.rank);
+      const nameCell = tr.insertCell();
+      nameCell.style.fontWeight = '600';
+      nameCell.textContent = r.name;
+      this.classCell(tr, r.className);
+      tr.insertCell().textContent = formatPlayTime(r.playMinutes);
+      tr.insertCell().textContent = String(r.resets);
+      tr.insertCell().textContent = `${r.level}${!this.classicMode && r.masterLevel > 0 ? ` (+${r.masterLevel})` : ''}`;
       const statusCell = tr.insertCell();
       statusCell.textContent = r.online ? tx('Online', 'Online') : '-';
       if (r.online) statusCell.className = 'hnmo-ok';

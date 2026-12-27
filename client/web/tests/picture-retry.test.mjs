@@ -275,3 +275,21 @@ test('a frame picture that is missing is left out of the frame, not asked for as
   const frames = readFileSync(new URL('../src/ui/rml.ts', import.meta.url), 'utf8').match(/async function ninepatchCss[\s\S]*?async function replaceAsync/)[0];
   assert.doesNotMatch(frames, /url\("\$\{/);
 });
+
+test('syncImages leaves blob: and data: image addresses alone without fetching them as paths', async (t) => {
+  const page = fakePage(t, () => 404);
+  const blobImg = eventImage('blob:http://127.0.0.1:8081/11111111-2222-3333-4444-555555555555');
+  const dataImg = eventImage('data:image/png;base64,iVBORw0KGgo=');
+  blobImg.style.content = 'existing-blob';
+  dataImg.style.content = 'existing-data';
+
+  syncEventImage(blobImg);
+  syncEventImage(dataImg);
+  await page.settle();
+
+  assert.deepEqual(page.asked, []);
+  assert.equal(blobImg.style.content, 'existing-blob');
+  assert.equal(dataImg.style.content, 'existing-data');
+  assert.equal(blobImg.dataset.art, undefined);
+  assert.equal(dataImg.dataset.art, undefined);
+});

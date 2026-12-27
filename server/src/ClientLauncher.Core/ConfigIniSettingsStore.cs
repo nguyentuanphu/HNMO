@@ -309,10 +309,15 @@ public static class ConfigIniSettingsStore
     /// Reads player settings from <c>config.ini</c>, applying defaults for missing keys.
     /// </summary>
     /// <param name="iniPath">Path to <c>config.ini</c>.</param>
+    /// <param name="defaultLocale">Optional fallback locale (<c>en</c> or <c>vi</c>) used when no saved language exists.</param>
     /// <returns>Populated <see cref="ConfigIniSettings"/> instance.</returns>
-    public static ConfigIniSettings Load(string iniPath)
+    public static ConfigIniSettings Load(string iniPath, string? defaultLocale = null)
     {
-        var settings = new ConfigIniSettings();
+        var resolvedDefaultLocale = string.Equals(defaultLocale, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+        var settings = new ConfigIniSettings
+        {
+            Locale = resolvedDefaultLocale,
+        };
         if (string.IsNullOrWhiteSpace(iniPath) || !File.Exists(iniPath))
         {
             return settings;
@@ -348,10 +353,9 @@ public static class ConfigIniSettingsStore
         {
             settings.Locale = string.Equals(locale, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         }
-        else if (TryGetString(values, "LOGIN", "LanguageSelection", out var loginLang) &&
-                 loginLang.StartsWith("Vi", StringComparison.OrdinalIgnoreCase))
+        else if (TryGetString(values, "LOGIN", "LanguageSelection", out var loginLang))
         {
-            settings.Locale = "vi";
+            settings.Locale = loginLang.StartsWith("Vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         }
 
         if (TryGetBool(values, "Render", "EnhancedLighting", out var lighting))
@@ -370,6 +374,42 @@ public static class ConfigIniSettingsStore
         }
 
         return settings;
+    }
+
+    /// <summary>
+    /// Ensures <paramref name="iniPath"/> records <paramref name="launcherLanguage"/> when no saved language choice exists yet.
+    /// Does not modify an existing file that already specifies <c>[UI] Locale</c> or <c>[LOGIN] LanguageSelection</c>.
+    /// </summary>
+    /// <param name="iniPath">Target <c>client.ini</c> or <c>config.ini</c> path.</param>
+    /// <param name="launcherLanguage">Active launcher language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns><c>true</c> if the file was written; <c>false</c> if a saved language already existed or the write was skipped.</returns>
+    public static bool EnsureDefaultLocaleBeforeLaunch(string iniPath, string? launcherLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(iniPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (File.Exists(iniPath))
+            {
+                var values = ParseIniMap(File.ReadAllLines(iniPath, Encoding.UTF8));
+                if (TryGetString(values, "UI", "Locale", out _) ||
+                    TryGetString(values, "LOGIN", "LanguageSelection", out _))
+                {
+                    return false;
+                }
+            }
+
+            var settings = Load(iniPath, launcherLanguage);
+            Save(iniPath, settings);
+            return true;
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -415,9 +455,7 @@ public static class ConfigIniSettingsStore
             [("Render", "PostProcessing")] = settings.PostProcessing ? "1" : "0",
         };
 
-        var lines = File.Exists(iniPath)
-            ? new List<string>(File.ReadAllLines(iniPath, Encoding.UTF8))
-            : new List<string>();
+        var lines = ReadLinesForSave(iniPath);
 
         var writtenKeys = new HashSet<(string Section, string Key)>(new SectionKeyComparer());
         var sectionsFound = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -491,7 +529,7 @@ public static class ConfigIniSettingsStore
         }
 
         var targetDir = !string.IsNullOrWhiteSpace(dir) ? dir : Environment.CurrentDirectory;
-        var payload = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+        var payload = Encoding.Latin1
             .GetBytes(string.Join(Environment.NewLine, lines) + Environment.NewLine);
         WriteAllBytesExclusiveFlushed(targetDir, Path.GetFileName(fullIniPath), payload, out var tmpPath);
         try
@@ -931,6 +969,29 @@ public static class ConfigIniSettingsStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
+    }
+
+    // One byte is one character, so names and paths which the game wrote in the player's code page survive a save unchanged.
+    // Everything the launcher itself writes is ASCII. A UTF-8 mark is not written back: the game can't find the first section behind it.
+    private static List<string> ReadLinesForSave(string iniPath)
+    {
+        var lines = new List<string>();
+        if (!File.Exists(iniPath))
+        {
+            return lines;
+        }
+
+        var bytes = File.ReadAllBytes(iniPath);
+        var text = bytes.AsSpan().StartsWith(Encoding.Unicode.Preamble)
+            ? Encoding.Latin1.GetString(Encoding.UTF8.GetBytes(Encoding.Unicode.GetString(bytes.AsSpan(Encoding.Unicode.Preamble.Length))))
+            : Encoding.Latin1.GetString(bytes.AsSpan(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0));
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } line)
+        {
+            lines.Add(line);
+        }
+
+        return lines;
     }
 
     private static void AdjustSectionIndices(Dictionary<string, int> map, int insertedAfter)

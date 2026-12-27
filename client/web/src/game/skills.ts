@@ -25,6 +25,13 @@ export interface SkillData {
 }
 
 let skillData: SkillData[] | null = null;
+const skillDataListeners = new Set<() => void>();
+
+/** Registers a callback run whenever skill data finishes loading. */
+export function onSkillDataLoad(listener: () => void): () => void {
+  skillDataListeners.add(listener);
+  return () => { skillDataListeners.delete(listener); };
+}
 
 onSeasonChange(() => {
   skillData = null;
@@ -69,6 +76,7 @@ export async function loadSkillData(): Promise<SkillData[]> {
     }
   }
   skillData = list;
+  for (const listener of skillDataListeners) listener();
   return list;
 }
 

@@ -127,6 +127,18 @@ public class SeasonPanelsSharedHostTests
 
             Assert.That(SeasonPanels.RealmAdminUrl("s6", legacy, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8095/"));
             Assert.That(SeasonPanels.ForWebsite("s6", legacy, "https://example.test/s6/")[0].Url, Is.EqualTo("https://example.test/s6/"));
+
+            var allOff = new HostSettings
+            {
+                StandaloneSharedHostMode = true,
+                AdminPort = 8095,
+                SeasonSixEnabled = true,
+                ClassicEnabled = false,
+            };
+            var directAllOff = SeasonPanels.For("shared", allOff, "http", "127.0.0.1");
+            var webAllOff = SeasonPanels.ForWebsite("shared", allOff, "https://example.test/admin/");
+            Assert.That(directAllOff.Single(p => p.Season == HnmoSeasonInstance.Classic).Url, Is.Null);
+            Assert.That(webAllOff.Single(p => p.Season == HnmoSeasonInstance.Classic).Url, Is.Null);
         });
     }
 }

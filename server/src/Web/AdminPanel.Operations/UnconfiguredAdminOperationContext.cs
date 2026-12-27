@@ -11,5 +11,7 @@ internal sealed class UnconfiguredAdminOperationContext : IAdminOperationContext
 {
     /// <inheritdoc />
     public ValueTask<AdminActor> GetActorAsync(CancellationToken cancellationToken)
-        => throw new AdminOperationException("This host has no authenticated admin operation context.");
+        => throw new AdminOperationException(AdminOperationException.L(
+            "This host has no authenticated admin operation context.",
+            "Host này chưa có ngữ cảnh thao tác quản trị đã xác thực."));
 }

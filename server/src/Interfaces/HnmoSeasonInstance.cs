@@ -56,7 +56,7 @@ public static class HnmoSeasonInstance
         new(SeasonSix, "Season 6.3", "Season 6.3", "S6.3", 0, 0, false, "hnmo", "server.log"),
         new(SeasonNine, "Season 9", "Season 9", "S9", SeasonNinePortOffset, 1, true, "hnmo_s9", "server-s9.log"),
         new(Arena, "Arena", "Đấu trường", "Arena", ArenaPortOffset, 2, true, "hnmo_arena", "server-arena.log"),
-        new(Classic, "Classic 0.97d", "Cổ điển 0.97d", "0.97d", ClassicPortOffset, 3, true, "hnmo_classic", "server-classic.log"),
+        new(Classic, "Classic 0.97d", "Classic 0.97d", "0.97d", ClassicPortOffset, 3, true, "hnmo_classic", "server-classic.log"),
     ];
 
     /// <summary>All secondary realms (which use <c>&lt;db&gt;_&lt;key&gt;</c> databases and share <c>&lt;db&gt;</c> accounts/coins).</summary>
