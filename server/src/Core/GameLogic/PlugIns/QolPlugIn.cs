@@ -116,7 +116,7 @@ public class QolPlugIn :
     /// <summary>Performs one mining attempt for <paramref name="player"/>.</summary>
     /// <param name="player">The mining player.</param>
     /// <returns>Outcome flag and localized message.</returns>
-    public async ValueTask<(bool Success, string Message)> TryMineAsync(Player player)
+    public ValueTask<(bool Success, string Message)> TryMineAsync(Player player) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var settings = this.Configuration ??= new();
         if (!settings.Enabled || !settings.MiningEnabled)
@@ -150,10 +150,11 @@ public class QolPlugIn :
 
         var now = player.GameContext.Clock.UtcNow;
         var box = this._lastMineUtc.GetOrCreateValue(player);
+        var prevCooldown = box.Value;
         var cooldown = TimeSpan.FromSeconds(Math.Clamp(settings.MiningCooldownSeconds, 1, 3600));
-        if (box.Value != default && now - box.Value < cooldown)
+        if (prevCooldown != default && now - prevCooldown < cooldown)
         {
-            var waitSeconds = Math.Max(1, (int)Math.Ceiling((cooldown - (now - box.Value)).TotalSeconds));
+            var waitSeconds = Math.Max(1, (int)Math.Ceiling((cooldown - (now - prevCooldown)).TotalSeconds));
             return (false, player.GetText($"Please wait {waitSeconds}s before mining again.", $"Vui lòng chờ {waitSeconds} giây trước khi đào tiếp."));
         }
 
@@ -168,19 +169,81 @@ public class QolPlugIn :
             ? [new HnmoRewardItemConfig { Group = (byte)reward.ItemGroup, Number = (short)reward.ItemNumber, Level = 0, Count = 1 }]
             : null;
 
-        if (!await HnmoRewardHelper.TryGrantRewardsAsync(player, reward.Zen, 0, CashShopCoinType.GoblinPoints, items).ConfigureAwait(false))
+        if (!await HnmoRewardHelper.CanGrantRewardsAsync(player, reward.Zen, 0, CashShopCoinType.GoblinPoints, items).ConfigureAwait(false))
         {
             return (false, player.GetText("Free space in your inventory before mining.", "Hãy dọn trống hành trang trước khi đào khoáng."));
         }
 
+        // Apply cooldown wait time and pickaxe wear BEFORE granting any reward.
+        box.Value = now;
+        var prevDurability = toolItem?.Durability ?? 0;
+        var toolSlot = toolItem?.ItemSlot ?? 0;
+        TemporaryItem? brokenToolCopy = null;
+        var brokenRemoved = false;
         if (toolItem is not null)
         {
             toolItem.Durability = Math.Max(0, toolItem.Durability - 1);
             if (toolItem.Durability <= 0 && player.Inventory is { } inv)
             {
+                brokenToolCopy = new TemporaryItem();
+                brokenToolCopy.AssignValues(toolItem);
+                brokenToolCopy.Durability = prevDurability;
                 await inv.RemoveItemAsync(toolItem).ConfigureAwait(false);
                 await player.PersistenceContext.DeleteAsync(toolItem).ConfigureAwait(false);
-                await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(x => x.RemoveItemAsync(toolItem.ItemSlot)).ConfigureAwait(false);
+                brokenRemoved = true;
+            }
+        }
+
+        Item? rewardItem = null;
+        if (items is not null && player.Inventory is { } rewardInv)
+        {
+            var entry = items[0];
+            var spec = new HNMO.Interfaces.ItemSpecification(entry.Group, entry.Number, entry.Level, entry.Skill, entry.Luck, entry.OptionLevel, 0);
+            var def = Administration.GameMasterItemFactory.FindDefinition(player.GameContext, spec);
+            if (def is not null)
+            {
+                var sample = Administration.GameMasterItemFactory.CreateNewItem(player.GameContext, def, spec);
+                rewardItem = player.CreateStoredItem(sample);
+                if (!await rewardInv.AddItemAsync(rewardItem).ConfigureAwait(false))
+                {
+                    await player.PersistenceContext.DeleteAsync(rewardItem).ConfigureAwait(false);
+                    rewardItem = null;
+                    await RollbackWearAndCooldownAsync().ConfigureAwait(false);
+                    return (false, player.GetText("Free space in your inventory before mining.", "Hãy dọn trống hành trang trước khi đào khoáng."));
+                }
+            }
+        }
+
+        var addedZen = false;
+        if (reward.Zen > 0)
+        {
+            if (!player.TryAddMoney(reward.Zen))
+            {
+                await RollbackRewardAsync().ConfigureAwait(false);
+                await RollbackWearAndCooldownAsync().ConfigureAwait(false);
+                return (false, player.GetText("Cannot carry more Zen right now.", "Không thể mang thêm Zen lúc này."));
+            }
+
+            addedZen = true;
+        }
+
+        var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is not true)
+        {
+            if (saved is false)
+            {
+                await RollbackRewardAsync().ConfigureAwait(false);
+                await RollbackWearAndCooldownAsync().ConfigureAwait(false);
+            }
+
+            return (false, player.GetText("Mining could not be saved; please try again.", "Không thể lưu kết quả đào khoáng; vui lòng thử lại."));
+        }
+
+        if (toolItem is not null)
+        {
+            if (brokenRemoved)
+            {
+                await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(x => x.RemoveItemAsync(toolSlot)).ConfigureAwait(false);
             }
             else
             {
@@ -188,10 +251,44 @@ public class QolPlugIn :
             }
         }
 
-        box.Value = now;
+        if (rewardItem is not null)
+        {
+            player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(rewardItem));
+        }
+
         var label = player.GetText(reward.NameEn, reward.NameVi);
         return (true, player.GetText($"Mined successfully: {label}!", $"Đào thành công: {label}!"));
-    }
+
+        async ValueTask RollbackRewardAsync()
+        {
+            if (addedZen)
+            {
+                player.TryRemoveMoney(reward.Zen);
+            }
+
+            if (rewardItem is not null && player.Inventory is { } inv)
+            {
+                await inv.RemoveItemAsync(rewardItem).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(rewardItem).ConfigureAwait(false);
+            }
+        }
+
+        async ValueTask RollbackWearAndCooldownAsync()
+        {
+            box.Value = prevCooldown;
+            if (toolItem is not null)
+            {
+                if (brokenRemoved && brokenToolCopy is not null && player.Inventory is { } inv)
+                {
+                    await inv.AddItemAsync(toolSlot, player.CreateStoredItem(brokenToolCopy)).ConfigureAwait(false);
+                }
+                else
+                {
+                    toolItem.Durability = prevDurability;
+                }
+            }
+        }
+    });
 
     /// <summary>Builds a single-line server information summary for <c>/srvinfo</c>.</summary>
     /// <param name="player">The requesting player.</param>

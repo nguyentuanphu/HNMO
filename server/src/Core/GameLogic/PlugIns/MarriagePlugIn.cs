@@ -8,9 +8,11 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 
@@ -27,6 +29,7 @@ public class MarriagePlugIn :
     IDisabledByDefault
 {
     private const string SectionKey = "marriage";
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConditionalWeakTable<Player, HnmoAttributeModifierHelper> _buffs = [];
 
     /// <inheritdoc />
@@ -156,62 +159,122 @@ public class MarriagePlugIn :
             return (false, PlayerMessage.NotEnteredTheGame);
         }
 
-        var state = this.StateStore.Read<MarriageState>(settings.FileName, SectionKey) ?? new();
-        if (!state.PendingProposals.TryGetValue(targetChar.Name, out var proposal))
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var none = player.GetText("You have no pending marriage proposal.", "Bạn không có lời cầu hôn nào.");
-            await this.SendStateAsync(player, requested: true, success: false, none).ConfigureAwait(false);
-            return (false, none);
-        }
-
-        var players = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
-        var proposer = players.FirstOrDefault(p => string.Equals(p.SelectedCharacter?.Name, proposal.ProposerName, StringComparison.OrdinalIgnoreCase));
-        if (proposer?.SelectedCharacter is not { } proposerChar || proposer.PlayerState.CurrentState != PlayerState.EnteredWorld)
-        {
-            var gone = player.GetText($"{proposal.ProposerName} is no longer online.", $"{proposal.ProposerName} đã thoát trò chơi.");
-            await this.SendStateAsync(player, requested: true, success: false, gone).ConfigureAwait(false);
-            return (false, gone);
-        }
-
-        if (await this.ValidateMarriageEligibilityAsync(proposer, player, settings).ConfigureAwait(false) is { } error)
-        {
-            await this.SendStateAsync(player, requested: true, success: false, error).ConfigureAwait(false);
-            return (false, error);
-        }
-
-        if (settings.CeremonyZenCost > 0 && !proposer.TryRemoveMoney(settings.CeremonyZenCost))
-        {
-            var noZen = player.GetText($"{proposerChar.Name} does not have enough Zen ({settings.CeremonyZenCost:N0}).", $"{proposerChar.Name} không đủ Zen ({settings.CeremonyZenCost:N0}).");
-            await this.SendStateAsync(player, requested: true, success: false, noZen).ConfigureAwait(false);
-            return (false, noZen);
-        }
-
-        var now = player.GameContext.Clock.UtcNow;
-        this.StateStore.Update<MarriageState>(settings.FileName, SectionKey, current =>
-        {
-            var next = current ?? new();
-            next.PendingProposals.Remove(targetChar.Name);
-            next.Couples.Add(new CoupleRecord
+            var state = this.StateStore.Read<MarriageState>(settings.FileName, SectionKey) ?? new();
+            if (!state.PendingProposals.TryGetValue(targetChar.Name, out var proposal))
             {
-                PartnerA = proposerChar.Name,
-                PartnerB = targetChar.Name,
-                MarriedAtUtc = now,
-            });
-            return next;
-        });
+                var none = player.GetText("You have no pending marriage proposal.", "Bạn không có lời cầu hôn nào.");
+                await this.SendStateAsync(player, requested: true, success: false, none).ConfigureAwait(false);
+                return (false, none);
+            }
 
-        await this.RefreshCoupleBonusesAsync(player.GameContext).ConfigureAwait(false);
+            var players = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
+            var proposer = players.FirstOrDefault(p => string.Equals(p.SelectedCharacter?.Name, proposal.ProposerName, StringComparison.OrdinalIgnoreCase));
+            if (proposer?.SelectedCharacter is not { } proposerChar || proposer.PlayerState.CurrentState != PlayerState.EnteredWorld)
+            {
+                var gone = player.GetText($"{proposal.ProposerName} is no longer online.", $"{proposal.ProposerName} đã thoát trò chơi.");
+                await this.SendStateAsync(player, requested: true, success: false, gone).ConfigureAwait(false);
+                return (false, gone);
+            }
 
-        proposer.ShowMessage(() => proposer.GetText(
-            $"Congratulations! You and {targetChar.Name} are now married!",
-            $"Chúc mừng! Bạn và {targetChar.Name} đã thành phu thê!"));
-        await this.SendStateAsync(proposer, requested: false).ConfigureAwait(false);
+            return await proposer.RunPersistenceExclusiveAsync(async () =>
+            {
+                if (await this.ValidateMarriageEligibilityAsync(proposer, player, settings).ConfigureAwait(false) is { } error)
+                {
+                    await this.SendStateAsync(player, requested: true, success: false, error).ConfigureAwait(false);
+                    return (false, error);
+                }
 
-        var ok = player.GetText(
-            $"Congratulations! You and {proposerChar.Name} are now married!",
-            $"Chúc mừng! Bạn và {proposerChar.Name} đã thành phu thê!");
-        await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
-        return (true, ok);
+                var zenFee = Math.Max(0, settings.CeremonyZenCost);
+                if (zenFee > 0 && proposer.Money < zenFee)
+                {
+                    var noZen = player.GetText($"{proposerChar.Name} does not have enough Zen ({zenFee:N0}).", $"{proposerChar.Name} không đủ Zen ({zenFee:N0}).");
+                    await this.SendStateAsync(player, requested: true, success: false, noZen).ConfigureAwait(false);
+                    return (false, noZen);
+                }
+
+                // Store marriage state FIRST before removing Zen so a state-store failure never costs Zen.
+                var now = player.GameContext.Clock.UtcNow;
+                ProposalRecord? savedProposal = null;
+                this.StateStore.Update<MarriageState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    if (next.PendingProposals.Remove(targetChar.Name, out var existing))
+                    {
+                        savedProposal = existing;
+                    }
+
+                    next.Couples.Add(new CoupleRecord
+                    {
+                        PartnerA = proposerChar.Name,
+                        PartnerB = targetChar.Name,
+                        MarriedAtUtc = now,
+                    });
+                    return next;
+                });
+
+                if (zenFee > 0)
+                {
+                    if (!proposer.TryRemoveMoney(zenFee))
+                    {
+                        RollbackAcceptState();
+                        var noZen = player.GetText($"{proposerChar.Name} does not have enough Zen ({zenFee:N0}).", $"{proposerChar.Name} không đủ Zen ({zenFee:N0}).");
+                        await this.SendStateAsync(player, requested: true, success: false, noZen).ConfigureAwait(false);
+                        return (false, noZen);
+                    }
+
+                    var saved = await proposer.LeaveIfUnknownAsync(await proposer.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                    if (saved is not true)
+                    {
+                        RollbackAcceptState();
+                        if (saved is false)
+                        {
+                            proposer.TryAddMoney(zenFee);
+                        }
+
+                        var failMsg = player.GetText("Could not save marriage fee; marriage cancelled.", "Không thể lưu phí kết hôn; đã hủy kết hôn.");
+                        await this.SendStateAsync(player, requested: true, success: false, failMsg).ConfigureAwait(false);
+                        return (false, failMsg);
+                    }
+                }
+
+                await this.RefreshCoupleBonusesAsync(player.GameContext).ConfigureAwait(false);
+
+                proposer.ShowMessage(() => proposer.GetText(
+                    $"Congratulations! You and {targetChar.Name} are now married!",
+                    $"Chúc mừng! Bạn và {targetChar.Name} đã thành phu thê!"));
+                await this.SendStateAsync(proposer, requested: false).ConfigureAwait(false);
+
+                var ok = player.GetText(
+                    $"Congratulations! You and {proposerChar.Name} are now married!",
+                    $"Chúc mừng! Bạn và {proposerChar.Name} đã thành phu thê!");
+                await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
+                return (true, ok);
+
+                void RollbackAcceptState()
+                {
+                    this.StateStore.Update<MarriageState>(settings.FileName, SectionKey, current =>
+                    {
+                        var next = current ?? new();
+                        next.Couples.RemoveAll(c =>
+                            string.Equals(c.PartnerA, proposerChar.Name, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(c.PartnerB, targetChar.Name, StringComparison.OrdinalIgnoreCase));
+                        if (savedProposal is not null)
+                        {
+                            next.PendingProposals[targetChar.Name] = savedProposal;
+                        }
+
+                        return next;
+                    });
+                }
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._gate.Release();
+        }
     }
 
     /// <summary>Declines a pending proposal for <paramref name="player"/>.</summary>
@@ -266,44 +329,120 @@ public class MarriagePlugIn :
             return (false, PlayerMessage.NotEnteredTheGame);
         }
 
-        if (this.GetSpouseName(character.Name) is not { } spouseName)
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var notMarried = player.GetText("You are not married.", "Bạn chưa kết hôn.");
-            await this.SendStateAsync(player, requested: true, success: false, notMarried).ConfigureAwait(false);
-            return (false, notMarried);
+            return await player.RunPersistenceExclusiveAsync(async () =>
+            {
+                if (this.GetSpouseName(character.Name) is not { } spouseName)
+                {
+                    var notMarried = player.GetText("You are not married.", "Bạn chưa kết hôn.");
+                    await this.SendStateAsync(player, requested: true, success: false, notMarried).ConfigureAwait(false);
+                    return (false, notMarried);
+                }
+
+                var divorceFee = Math.Max(0, settings.DivorceZenFee);
+                if (divorceFee > 0 && player.Money < divorceFee)
+                {
+                    var noZen = player.GetText($"You need {divorceFee:N0} Zen to divorce.", $"Cần {divorceFee:N0} Zen để ly hôn.");
+                    await this.SendStateAsync(player, requested: true, success: false, noZen).ConfigureAwait(false);
+                    return (false, noZen);
+                }
+
+                // Store divorce state FIRST before removing Zen so a state-store failure never costs Zen.
+                var cooldownUntil = player.GameContext.Clock.UtcNow.AddHours(Math.Max(0, settings.RemarryCooldownHours));
+                CoupleRecord? removedCouple = null;
+                DateTime? prevCharCooldown = null;
+                DateTime? prevSpouseCooldown = null;
+                this.StateStore.Update<MarriageState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    removedCouple = next.Couples.FirstOrDefault(c =>
+                        string.Equals(c.PartnerA, character.Name, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(c.PartnerB, character.Name, StringComparison.OrdinalIgnoreCase));
+                    next.Couples.RemoveAll(c => c == removedCouple);
+                    prevCharCooldown = next.CooldownUntilByCharacter.TryGetValue(character.Name, out var c1) ? c1 : null;
+                    prevSpouseCooldown = next.CooldownUntilByCharacter.TryGetValue(spouseName, out var c2) ? c2 : null;
+                    next.CooldownUntilByCharacter[character.Name] = cooldownUntil;
+                    next.CooldownUntilByCharacter[spouseName] = cooldownUntil;
+                    return next;
+                });
+
+                if (divorceFee > 0)
+                {
+                    if (!player.TryRemoveMoney(divorceFee))
+                    {
+                        RollbackDivorceState();
+                        var noZen = player.GetText($"You need {divorceFee:N0} Zen to divorce.", $"Cần {divorceFee:N0} Zen để ly hôn.");
+                        await this.SendStateAsync(player, requested: true, success: false, noZen).ConfigureAwait(false);
+                        return (false, noZen);
+                    }
+
+                    var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                    if (saved is not true)
+                    {
+                        RollbackDivorceState();
+                        if (saved is false)
+                        {
+                            player.TryAddMoney(divorceFee);
+                        }
+
+                        var failMsg = player.GetText("Could not save divorce fee; marriage unchanged.", "Không thể lưu phí ly hôn; hôn nhân được giữ nguyên.");
+                        await this.SendStateAsync(player, requested: true, success: false, failMsg).ConfigureAwait(false);
+                        return (false, failMsg);
+                    }
+                }
+
+                await this.RefreshCoupleBonusesAsync(player.GameContext).ConfigureAwait(false);
+
+                var players = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
+                if (players.FirstOrDefault(p => string.Equals(p.SelectedCharacter?.Name, spouseName, StringComparison.OrdinalIgnoreCase)) is { } spouse)
+                {
+                    spouse.ShowMessage(() => spouse.GetText($"{character.Name} has divorced you.", $"{character.Name} đã ly hôn với bạn."));
+                    await this.SendStateAsync(spouse, requested: false).ConfigureAwait(false);
+                }
+
+                var ok = player.GetText($"You divorced {spouseName}.", $"Bạn đã ly hôn với {spouseName}.");
+                await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
+                return (true, ok);
+
+                void RollbackDivorceState()
+                {
+                    this.StateStore.Update<MarriageState>(settings.FileName, SectionKey, current =>
+                    {
+                        var next = current ?? new();
+                        if (removedCouple is not null)
+                        {
+                            next.Couples.Add(removedCouple);
+                        }
+
+                        if (prevCharCooldown is { } d1)
+                        {
+                            next.CooldownUntilByCharacter[character.Name] = d1;
+                        }
+                        else
+                        {
+                            next.CooldownUntilByCharacter.Remove(character.Name);
+                        }
+
+                        if (prevSpouseCooldown is { } d2)
+                        {
+                            next.CooldownUntilByCharacter[spouseName] = d2;
+                        }
+                        else
+                        {
+                            next.CooldownUntilByCharacter.Remove(spouseName);
+                        }
+
+                        return next;
+                    });
+                }
+            }).ConfigureAwait(false);
         }
-
-        if (settings.DivorceZenFee > 0 && !player.TryRemoveMoney(settings.DivorceZenFee))
+        finally
         {
-            var noZen = player.GetText($"You need {settings.DivorceZenFee:N0} Zen to divorce.", $"Cần {settings.DivorceZenFee:N0} Zen để ly hôn.");
-            await this.SendStateAsync(player, requested: true, success: false, noZen).ConfigureAwait(false);
-            return (false, noZen);
+            this._gate.Release();
         }
-
-        var cooldownUntil = player.GameContext.Clock.UtcNow.AddHours(Math.Max(0, settings.RemarryCooldownHours));
-        this.StateStore.Update<MarriageState>(settings.FileName, SectionKey, current =>
-        {
-            var next = current ?? new();
-            next.Couples.RemoveAll(c =>
-                string.Equals(c.PartnerA, character.Name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(c.PartnerB, character.Name, StringComparison.OrdinalIgnoreCase));
-            next.CooldownUntilByCharacter[character.Name] = cooldownUntil;
-            next.CooldownUntilByCharacter[spouseName] = cooldownUntil;
-            return next;
-        });
-
-        await this.RefreshCoupleBonusesAsync(player.GameContext).ConfigureAwait(false);
-
-        var players = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
-        if (players.FirstOrDefault(p => string.Equals(p.SelectedCharacter?.Name, spouseName, StringComparison.OrdinalIgnoreCase)) is { } spouse)
-        {
-            spouse.ShowMessage(() => spouse.GetText($"{character.Name} has divorced you.", $"{character.Name} đã ly hôn với bạn."));
-            await this.SendStateAsync(spouse, requested: false).ConfigureAwait(false);
-        }
-
-        var ok = player.GetText($"You divorced {spouseName}.", $"Bạn đã ly hôn với {spouseName}.");
-        await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
-        return (true, ok);
     }
 
     /// <summary>Updates <paramref name="player"/>'s custom partner title.</summary>

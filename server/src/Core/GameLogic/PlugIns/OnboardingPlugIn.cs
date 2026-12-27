@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -35,6 +36,7 @@ public class OnboardingPlugIn :
     ISupportDefaultCustomConfiguration
 {
     private const string SectionKey = "onboarding";
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConditionalWeakTable<Player, StrongBox<int>> _lastTotalBaseStats = [];
     private readonly ConditionalWeakTable<GameContext, StrongBox<DateTime>> _nextTick = [];
 
@@ -273,54 +275,65 @@ public class OnboardingPlugIn :
             return (false, unknown);
         }
 
-        var scopeKey = GetGiftScopeKey(player, settings);
-        var state = this.StateStore.Read<OnboardingState>(settings.FileName, SectionKey) ?? new();
-        var record = GetOrCreateProgressView(state, scopeKey);
-
-        record.StepProgress.TryGetValue(step.Id, out var progress);
-        if (progress < step.Target)
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var incomplete = player.GetText("This step is not completed yet.", "Bước này chưa hoàn thành.");
-            await this.SendStateAsync(player, requested: true, success: false, incomplete).ConfigureAwait(false);
-            return (false, incomplete);
-        }
-
-        if (record.ClaimedSteps.Contains(step.Id, StringComparer.OrdinalIgnoreCase))
-        {
-            var claimed = player.GetText("You already claimed this step reward.", "Bạn đã nhận thưởng bước này rồi.");
-            await this.SendStateAsync(player, requested: true, success: false, claimed).ConfigureAwait(false);
-            return (false, claimed);
-        }
-
-        if (!await HnmoRewardHelper.TryGrantRewardsAsync(
-                player,
-                step.Reward.Zen,
-                step.Reward.Coins,
-                step.Reward.CoinType,
-                step.Reward.Items,
-                coinReference: $"onboarding:step:{scopeKey}:{step.Id}",
-                coinReason: $"Onboarding step {step.Id}").ConfigureAwait(false))
-        {
-            var full = player.GetText("Free space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận.");
-            await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
-            return (false, full);
-        }
-
-        this.StateStore.Update<OnboardingState>(settings.FileName, SectionKey, current =>
-        {
-            var next = current ?? new();
-            var entry = GetOrCreateEntry(next, scopeKey);
-            if (!entry.ClaimedSteps.Contains(step.Id, StringComparer.OrdinalIgnoreCase))
+            return await player.RunPersistenceExclusiveAsync(async () =>
             {
-                entry.ClaimedSteps.Add(step.Id);
-            }
+                var scopeKey = GetGiftScopeKey(player, settings);
+                var state = this.StateStore.Read<OnboardingState>(settings.FileName, SectionKey) ?? new();
+                var record = GetOrCreateProgressView(state, scopeKey);
 
-            return next;
-        });
+                record.StepProgress.TryGetValue(step.Id, out var progress);
+                if (progress < step.Target)
+                {
+                    var incomplete = player.GetText("This step is not completed yet.", "Bước này chưa hoàn thành.");
+                    await this.SendStateAsync(player, requested: true, success: false, incomplete).ConfigureAwait(false);
+                    return (false, incomplete);
+                }
 
-        var ok = player.GetText($"Claimed reward for '{step.TitleEn}'.", $"Đã nhận thưởng cho '{step.TitleVi}'.");
-        await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
-        return (true, ok);
+                if (record.ClaimedSteps.Contains(step.Id, StringComparer.OrdinalIgnoreCase))
+                {
+                    var claimed = player.GetText("You already claimed this step reward.", "Bạn đã nhận thưởng bước này rồi.");
+                    await this.SendStateAsync(player, requested: true, success: false, claimed).ConfigureAwait(false);
+                    return (false, claimed);
+                }
+
+                if (!await HnmoRewardHelper.TryGrantRewardsAsync(
+                        player,
+                        step.Reward.Zen,
+                        step.Reward.Coins,
+                        step.Reward.CoinType,
+                        step.Reward.Items,
+                        coinReference: $"onboarding:step:{scopeKey}:{step.Id}",
+                        coinReason: $"Onboarding step {step.Id}").ConfigureAwait(false))
+                {
+                    var full = player.GetText("Free space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận.");
+                    await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
+                    return (false, full);
+                }
+
+                this.StateStore.Update<OnboardingState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    var entry = GetOrCreateEntry(next, scopeKey);
+                    if (!entry.ClaimedSteps.Contains(step.Id, StringComparer.OrdinalIgnoreCase))
+                    {
+                        entry.ClaimedSteps.Add(step.Id);
+                    }
+
+                    return next;
+                });
+
+                var ok = player.GetText($"Claimed reward for '{step.TitleEn}'.", $"Đã nhận thưởng cho '{step.TitleVi}'.");
+                await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
+                return (true, ok);
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._gate.Release();
+        }
     }
 
     /// <summary>Claims the final onboarding graduation reward after all non-optional enabled steps complete.</summary>
@@ -341,50 +354,61 @@ public class OnboardingPlugIn :
             return (false, PlayerMessage.NotEnteredTheGame);
         }
 
-        var scopeKey = GetGiftScopeKey(player, settings);
-        var state = this.StateStore.Read<OnboardingState>(settings.FileName, SectionKey) ?? new();
-        var entry = GetOrCreateProgressView(state, scopeKey);
-
-        if (entry.FinalRewardClaimed)
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var claimed = player.GetText("Final onboarding reward already claimed.", "Phần thưởng hoàn tất tân thủ đã được nhận rồi.");
-            await this.SendStateAsync(player, requested: true, success: false, claimed).ConfigureAwait(false);
-            return (false, claimed);
+            return await player.RunPersistenceExclusiveAsync(async () =>
+            {
+                var scopeKey = GetGiftScopeKey(player, settings);
+                var state = this.StateStore.Read<OnboardingState>(settings.FileName, SectionKey) ?? new();
+                var entry = GetOrCreateProgressView(state, scopeKey);
+
+                if (entry.FinalRewardClaimed)
+                {
+                    var claimed = player.GetText("Final onboarding reward already claimed.", "Phần thưởng hoàn tất tân thủ đã được nhận rồi.");
+                    await this.SendStateAsync(player, requested: true, success: false, claimed).ConfigureAwait(false);
+                    return (false, claimed);
+                }
+
+                var requiredSteps = settings.Steps.Where(s => s.Enabled && !s.Optional);
+                if (requiredSteps.Any(s => !entry.StepProgress.TryGetValue(s.Id, out var p) || p < s.Target))
+                {
+                    var missing = player.GetText("Complete all required onboarding steps first.", "Hãy hoàn thành tất cả các bước bắt buộc trước.");
+                    await this.SendStateAsync(player, requested: true, success: false, missing).ConfigureAwait(false);
+                    return (false, missing);
+                }
+
+                var finalReward = settings.FinalReward;
+                if (!await HnmoRewardHelper.TryGrantRewardsAsync(
+                        player,
+                        finalReward.Zen,
+                        finalReward.Coins,
+                        finalReward.CoinType,
+                        finalReward.Items,
+                        coinReference: $"onboarding:final:{scopeKey}",
+                        coinReason: "Onboarding final reward").ConfigureAwait(false))
+                {
+                    var full = player.GetText("Free space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận.");
+                    await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
+                    return (false, full);
+                }
+
+                this.StateStore.Update<OnboardingState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    GetOrCreateEntry(next, scopeKey).FinalRewardClaimed = true;
+                    return next;
+                });
+
+                var ok = player.GetText("Claimed final onboarding reward!", "Đã nhận phần thưởng hoàn tất tân thủ!");
+                await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
+                return (true, ok);
+            }).ConfigureAwait(false);
         }
-
-        var requiredSteps = settings.Steps.Where(s => s.Enabled && !s.Optional);
-        if (requiredSteps.Any(s => !entry.StepProgress.TryGetValue(s.Id, out var p) || p < s.Target))
+        finally
         {
-            var missing = player.GetText("Complete all required onboarding steps first.", "Hãy hoàn thành tất cả các bước bắt buộc trước.");
-            await this.SendStateAsync(player, requested: true, success: false, missing).ConfigureAwait(false);
-            return (false, missing);
+            this._gate.Release();
         }
-
-        var finalReward = settings.FinalReward;
-        if (!await HnmoRewardHelper.TryGrantRewardsAsync(
-                player,
-                finalReward.Zen,
-                finalReward.Coins,
-                finalReward.CoinType,
-                finalReward.Items,
-                coinReference: $"onboarding:final:{scopeKey}",
-                coinReason: "Onboarding final reward").ConfigureAwait(false))
-        {
-            var full = player.GetText("Free space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận.");
-            await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
-            return (false, full);
-        }
-
-        this.StateStore.Update<OnboardingState>(settings.FileName, SectionKey, current =>
-        {
-            var next = current ?? new();
-            GetOrCreateEntry(next, scopeKey).FinalRewardClaimed = true;
-            return next;
-        });
-
-        var ok = player.GetText("Claimed final onboarding reward!", "Đã nhận phần thưởng hoàn tất tân thủ!");
-        await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
-        return (true, ok);
     }
 
     /// <summary>Sends onboarding guide steps and starter status to <see cref="IHnmoOnboardingViewPlugIn"/>.</summary>
@@ -506,67 +530,94 @@ public class OnboardingPlugIn :
             return;
         }
 
-        var itemScopeKey = starter.PerAccount ? $"acc:{account.LoginName}" : $"char:{character.Name}";
-        var moneyScopeKey = starter.MoneyPerAccount ? $"acc:{account.LoginName}" : $"char:{character.Name}";
-
-        var state = this.StateStore.Read<OnboardingState>(settings.FileName, SectionKey) ?? new();
-        var needItems = starter.ItemsEnabled && !state.StarterItemsClaimed.Contains(itemScopeKey);
-        var needMoney = (starter.ZenEnabled || starter.CoinsEnabled || starter.PointsEnabled) && !state.StarterMoneyClaimed.Contains(moneyScopeKey);
-
-        if (needMoney)
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (starter.PointsEnabled && starter.LevelUpPoints > 0)
+            await player.RunPersistenceExclusiveAsync(async () =>
             {
-                character.LevelUpPoints += starter.LevelUpPoints;
-                await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
-            }
+                var itemScopeKey = starter.PerAccount ? $"acc:{account.LoginName}" : $"char:{character.Name}";
+                var moneyScopeKey = starter.MoneyPerAccount ? $"acc:{account.LoginName}" : $"char:{character.Name}";
 
-            if (starter.ZenEnabled && starter.Zen > 0)
-            {
-                player.TryAddMoney(starter.Zen);
-            }
+                var state = this.StateStore.Read<OnboardingState>(settings.FileName, SectionKey) ?? new();
+                var needItems = starter.ItemsEnabled && !state.StarterItemsClaimed.Contains(itemScopeKey);
+                var needMoney = (starter.ZenEnabled || starter.CoinsEnabled || starter.PointsEnabled) && !state.StarterMoneyClaimed.Contains(moneyScopeKey);
+                if (!needItems && !needMoney)
+                {
+                    return;
+                }
 
-            if (starter.CoinsEnabled && starter.Coins > 0)
-            {
-                await HnmoRewardHelper.TryGrantCoinsAsync(
+                var classNumber = character.CharacterClass?.Number ?? -1;
+                var matching = needItems ? starter.Items.Where(i => i.ClassNumber < 0 || i.ClassNumber == classNumber).ToList() : [];
+                var starterZen = needMoney && starter.ZenEnabled && starter.Zen > 0 ? starter.Zen : 0;
+                var starterCoins = needMoney && starter.CoinsEnabled && starter.Coins > 0 ? starter.Coins : 0;
+                var starterPoints = needMoney && starter.PointsEnabled && starter.LevelUpPoints > 0 ? starter.LevelUpPoints : 0;
+                var coinRef = $"onboarding:kit:{moneyScopeKey}";
+
+                // Validate starter item space, Zen capacity, and coin eligibility BEFORE granting LevelUpPoints, Zen, or Coins.
+                if (!await HnmoRewardHelper.CanGrantRewardsAsync(player, starterZen, starterCoins, starter.CoinType, matching, coinRef).ConfigureAwait(false))
+                {
+                    return;
+                }
+
+                var prevPoints = character.LevelUpPoints;
+                if (starterPoints > 0)
+                {
+                    character.LevelUpPoints += starterPoints;
+                }
+
+                var granted = await HnmoRewardHelper.TryGrantRewardsAsync(
                     player,
+                    starterZen,
+                    starterCoins,
                     starter.CoinType,
-                    starter.Coins,
-                    reference: $"onboarding:kit:{moneyScopeKey}",
-                    reason: "Starter kit reward").ConfigureAwait(false);
-            }
+                    matching,
+                    coinReference: coinRef,
+                    coinReason: "Starter kit reward").ConfigureAwait(false);
+                if (!granted)
+                {
+                    if (!player.SavesDisabled)
+                    {
+                        character.LevelUpPoints = prevPoints;
+                    }
 
-            this.StateStore.Update<OnboardingState>(settings.FileName, SectionKey, current =>
-            {
-                var next = current ?? new();
-                next.StarterMoneyClaimed.Add(moneyScopeKey);
-                return next;
-            });
-        }
+                    return;
+                }
 
-        if (needItems)
-        {
-            var classNumber = character.CharacterClass?.Number ?? -1;
-            var matching = starter.Items.Where(i => i.ClassNumber < 0 || i.ClassNumber == classNumber).ToList();
-            if (matching.Count == 0 || await HnmoRewardHelper.TryGrantRewardsAsync(player, 0, 0, CashShopCoinType.GoblinPoints, matching).ConfigureAwait(false))
-            {
+                if (starterPoints > 0)
+                {
+                    await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
+                }
+
                 this.StateStore.Update<OnboardingState>(settings.FileName, SectionKey, current =>
                 {
                     var next = current ?? new();
-                    next.StarterItemsClaimed.Add(itemScopeKey);
+                    if (needMoney)
+                    {
+                        next.StarterMoneyClaimed.Add(moneyScopeKey);
+                    }
+
+                    if (needItems)
+                    {
+                        next.StarterItemsClaimed.Add(itemScopeKey);
+                    }
+
                     return next;
                 });
-            }
-        }
 
-        if (starter.ExperienceBuff.Enabled && starter.ExperienceBuff.Minutes > 0 && player.MagicEffectList is { } effects)
+                if (starter.ExperienceBuff.Enabled && starter.ExperienceBuff.Minutes > 0 && player.MagicEffectList is { } effects)
+                {
+                    var itemDef = player.GameContext.Configuration.Items.FirstOrDefault(i =>
+                        i.Group == starter.ExperienceBuff.ItemGroup && i.Number == starter.ExperienceBuff.ItemNumber);
+                    if (itemDef?.ConsumeEffect is { } buffDef && player.CreateOwnEffect(buffDef, TimeSpan.FromMinutes(starter.ExperienceBuff.Minutes)) is { } effect)
+                    {
+                        await effects.AddEffectAsync(effect).ConfigureAwait(false);
+                    }
+                }
+            }).ConfigureAwait(false);
+        }
+        finally
         {
-            var itemDef = player.GameContext.Configuration.Items.FirstOrDefault(i =>
-                i.Group == starter.ExperienceBuff.ItemGroup && i.Number == starter.ExperienceBuff.ItemNumber);
-            if (itemDef?.ConsumeEffect is { } buffDef && player.CreateOwnEffect(buffDef, TimeSpan.FromMinutes(starter.ExperienceBuff.Minutes)) is { } effect)
-            {
-                await effects.AddEffectAsync(effect).ConfigureAwait(false);
-            }
+            this._gate.Release();
         }
     }
 

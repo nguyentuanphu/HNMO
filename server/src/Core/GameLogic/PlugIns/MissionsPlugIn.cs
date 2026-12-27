@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
@@ -35,6 +36,7 @@ public class MissionsPlugIn :
     ISupportDefaultCustomConfiguration
 {
     private const string SectionKey = "missions";
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConditionalWeakTable<GameContext, StrongBox<DateTime>> _nextMinuteTick = [];
     private readonly ConditionalWeakTable<Player, StrongBox<double>> _onlineMinuteCredit = [];
 
@@ -56,6 +58,7 @@ public class MissionsPlugIn :
         }
 
         await this.TryCheckLoginCalendarAsync(player).ConfigureAwait(false);
+        await this.TryDeliverPendingInviterRewardsAsync(player).ConfigureAwait(false);
         await this.CheckLevelMilestonesAndInvitesAsync(player).ConfigureAwait(false);
         await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
     }
@@ -258,7 +261,9 @@ public class MissionsPlugIn :
             {
                 InviterAccount = inviterAccount.Trim(),
                 InvitedAccount = key,
-                Rewarded = false,
+                InvitedEligible = false,
+                InvitedRewarded = false,
+                InviterRewarded = false,
             };
             recorded = true;
             return next;
@@ -287,113 +292,152 @@ public class MissionsPlugIn :
             return (false, unknown);
         }
 
-        var periodKey = this.GetPeriodKey(player.GameContext.Clock.UtcNow, def.Period, settings);
-        var state = this.StateStore.Read<MissionsState>(settings.FileName, SectionKey) ?? new();
-        var accState = state.Accounts.TryGetValue(account.LoginName, out var found) ? found : new();
-
-        var slotKey = $"{periodKey}:{def.Id}";
-        accState.ProgressBySlot.TryGetValue(slotKey, out var progress);
-        if (progress < def.Target)
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var notDone = player.GetText("Mission is not completed yet.", "Nhiệm vụ chưa hoàn thành.");
-            await this.SendStateAsync(player, requested: true, success: false, notDone).ConfigureAwait(false);
-            return (false, notDone);
-        }
-
-        if (accState.ClaimedSlots.Contains(slotKey))
-        {
-            var claimed = player.GetText("Mission reward already claimed.", "Phần thưởng nhiệm vụ đã được nhận rồi.");
-            await this.SendStateAsync(player, requested: true, success: false, claimed).ConfigureAwait(false);
-            return (false, claimed);
-        }
-
-        var cappedCoins = this.GetRemainingDailyCoins(accState, player.GameContext.Clock.UtcNow, settings, def.Reward.Coins);
-        if (!await HnmoRewardHelper.TryGrantRewardsAsync(
-                player,
-                def.Reward.Zen,
-                cappedCoins,
-                def.Reward.CoinType,
-                def.Reward.Items,
-                coinReference: $"mission:{account.LoginName}:{slotKey}",
-                coinReason: $"Mission {def.Id}").ConfigureAwait(false))
-        {
-            var full = player.GetText("Make space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận.");
-            await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
-            return (false, full);
-        }
-
-        var streakBonusReady = false;
-        var totalClaimed = 0;
-        var dayKey = this.GetPeriodKey(player.GameContext.Clock.UtcNow, "Daily", settings);
-        this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
-        {
-            var next = current ?? new();
-            var entry = GetOrCreateAccount(next, account.LoginName);
-            entry.ClaimedSlots.Add(slotKey);
-            entry.TotalMissionsClaimed++;
-            totalClaimed = entry.TotalMissionsClaimed;
-            RecordEarnedCoins(entry, dayKey, cappedCoins);
-
-            if (string.Equals(def.Period, "Daily", StringComparison.OrdinalIgnoreCase))
+            return await player.RunPersistenceExclusiveAsync(async () =>
             {
-                var dailyCount = settings.Missions.Count(m => m.Enabled
-                    && string.Equals(m.Period, "Daily", StringComparison.OrdinalIgnoreCase)
-                    && entry.ClaimedSlots.Contains($"{dayKey}:{m.Id}"));
-                var req = Math.Max(1, settings.StreakMissionsRequired);
-                if (dailyCount >= req && !string.Equals(entry.LastStreakDayKey, dayKey, StringComparison.Ordinal))
+                var now = player.GameContext.Clock.UtcNow;
+                var periodKey = this.GetPeriodKey(now, def.Period, settings);
+                var dayKey = this.GetPeriodKey(now, "Daily", settings);
+                var slotKey = $"{periodKey}:{def.Id}";
+
+                var cappedCoins = 0;
+                string? preCheckError = null;
+                this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
                 {
-                    var yesterday = DateOnly.ParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-1).ToString("yyyy-MM-dd");
-                    entry.StreakCount = string.Equals(entry.LastStreakDayKey, yesterday, StringComparison.Ordinal)
-                        ? entry.StreakCount + 1
-                        : 1;
-                    entry.LastStreakDayKey = dayKey;
-                    if (settings.StreakBonusDay > 0 && entry.StreakCount >= settings.StreakBonusDay && !entry.StreakBonusClaimed)
+                    var next = current ?? new();
+                    var acc = GetOrCreateAccount(next, account.LoginName);
+                    acc.ProgressBySlot.TryGetValue(slotKey, out var progress);
+                    if (progress < def.Target)
                     {
-                        streakBonusReady = true;
+                        preCheckError = player.GetText("Mission is not completed yet.", "Nhiệm vụ chưa hoàn thành.");
+                        return next;
                     }
+
+                    if (acc.ClaimedSlots.Contains(slotKey))
+                    {
+                        preCheckError = player.GetText("Mission reward already claimed.", "Phần thưởng nhiệm vụ đã được nhận rồi.");
+                        return next;
+                    }
+
+                    cappedCoins = this.GetRemainingDailyCoins(acc, now, settings, def.Reward.Coins);
+                    RecordEarnedCoins(acc, dayKey, cappedCoins);
+                    return next;
+                });
+
+                if (preCheckError is not null)
+                {
+                    await this.SendStateAsync(player, requested: true, success: false, preCheckError).ConfigureAwait(false);
+                    return (false, preCheckError);
                 }
-            }
 
-            return next;
-        });
+                if (!await HnmoRewardHelper.TryGrantRewardsAsync(
+                        player,
+                        def.Reward.Zen,
+                        cappedCoins,
+                        def.Reward.CoinType,
+                        def.Reward.Items,
+                        coinReference: $"mission:{account.LoginName}:{slotKey}",
+                        coinReason: $"Mission {def.Id}").ConfigureAwait(false))
+                {
+                    if (!player.SavesDisabled && cappedCoins > 0)
+                    {
+                        this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                        {
+                            var next = current ?? new();
+                            var acc = GetOrCreateAccount(next, account.LoginName);
+                            RevertEarnedCoins(acc, dayKey, cappedCoins);
+                            return next;
+                        });
+                    }
 
-        if (streakBonusReady)
-        {
-            var bonusCoins = this.GetRemainingDailyCoins(
-                (this.StateStore.Read<MissionsState>(settings.FileName, SectionKey) ?? new()).Accounts[account.LoginName],
-                player.GameContext.Clock.UtcNow,
-                settings,
-                settings.StreakBonus.Coins);
-            if (await HnmoRewardHelper.TryGrantRewardsAsync(
-                    player,
-                    settings.StreakBonus.Zen,
-                    bonusCoins,
-                    settings.StreakBonus.CoinType,
-                    settings.StreakBonus.Items,
-                    coinReference: $"streak:{account.LoginName}:{dayKey}",
-                    coinReason: "Mission streak bonus").ConfigureAwait(false))
-            {
+                    var full = player.GetText("Make space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận.");
+                    await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
+                    return (false, full);
+                }
+
+                var streakBonusCoins = 0;
+                var totalClaimed = 0;
+                var streakBonusReady = false;
                 this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
                 {
                     var next = current ?? new();
                     var entry = GetOrCreateAccount(next, account.LoginName);
-                    entry.StreakBonusClaimed = true;
-                    RecordEarnedCoins(entry, dayKey, bonusCoins);
+                    entry.ClaimedSlots.Add(slotKey);
+                    entry.TotalMissionsClaimed++;
+                    totalClaimed = entry.TotalMissionsClaimed;
+
+                    if (string.Equals(def.Period, "Daily", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var dailyCount = settings.Missions.Count(m => m.Enabled
+                            && string.Equals(m.Period, "Daily", StringComparison.OrdinalIgnoreCase)
+                            && entry.ClaimedSlots.Contains($"{dayKey}:{m.Id}"));
+                        var req = Math.Max(1, settings.StreakMissionsRequired);
+                        if (dailyCount >= req && !string.Equals(entry.LastStreakDayKey, dayKey, StringComparison.Ordinal))
+                        {
+                            var yesterday = DateOnly.ParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-1).ToString("yyyy-MM-dd");
+                            entry.StreakCount = string.Equals(entry.LastStreakDayKey, yesterday, StringComparison.Ordinal)
+                                ? entry.StreakCount + 1
+                                : 1;
+                            entry.LastStreakDayKey = dayKey;
+                            if (settings.StreakBonusDay > 0 && entry.StreakCount >= settings.StreakBonusDay && !entry.StreakBonusClaimed)
+                            {
+                                streakBonusCoins = this.GetRemainingDailyCoins(entry, now, settings, settings.StreakBonus.Coins);
+                                RecordEarnedCoins(entry, dayKey, streakBonusCoins);
+                                streakBonusReady = true;
+                            }
+                        }
+                    }
+
                     return next;
                 });
-            }
-        }
 
-        if (GuildsPlugIn.Find(player.GameContext) is { } guilds)
+                if (streakBonusReady)
+                {
+                    if (await HnmoRewardHelper.TryGrantRewardsAsync(
+                            player,
+                            settings.StreakBonus.Zen,
+                            streakBonusCoins,
+                            settings.StreakBonus.CoinType,
+                            settings.StreakBonus.Items,
+                            coinReference: $"streak:{account.LoginName}:{dayKey}",
+                            coinReason: "Mission streak bonus").ConfigureAwait(false))
+                    {
+                        this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                        {
+                            var next = current ?? new();
+                            GetOrCreateAccount(next, account.LoginName).StreakBonusClaimed = true;
+                            return next;
+                        });
+                    }
+                    else if (!player.SavesDisabled && streakBonusCoins > 0)
+                    {
+                        this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                        {
+                            var next = current ?? new();
+                            RevertEarnedCoins(GetOrCreateAccount(next, account.LoginName), dayKey, streakBonusCoins);
+                            return next;
+                        });
+                    }
+                }
+
+                if (GuildsPlugIn.Find(player.GameContext) is { } guilds)
+                {
+                    await guilds.AwardMissionXpAsync(player).ConfigureAwait(false);
+                }
+
+                CustomRanksPlugIn.Find(player.GameContext)?.UpdateProgress(character.Name, missionsClaimed: totalClaimed);
+
+                var ok = player.GetText($"Claimed reward for '{def.TitleEn}'.", $"Đã nhận thưởng nhiệm vụ '{def.TitleVi}'.");
+                await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
+                return (true, ok);
+            }).ConfigureAwait(false);
+        }
+        finally
         {
-            await guilds.AwardMissionXpAsync(player).ConfigureAwait(false);
+            this._gate.Release();
         }
-
-        CustomRanksPlugIn.Find(player.GameContext)?.UpdateProgress(character.Name, missionsClaimed: totalClaimed);
-
-        var ok = player.GetText($"Claimed reward for '{def.TitleEn}'.", $"Đã nhận thưởng nhiệm vụ '{def.TitleVi}'.");
-        await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
-        return (true, ok);
     }
 
     /// <summary>Sends missions, streak, login calendar, and milestone status JSON to <see cref="IHnmoMissionsViewPlugIn"/>.</summary>
@@ -507,7 +551,7 @@ public class MissionsPlugIn :
                 enabled = settings.Invite.Enabled,
                 code = accName,
                 invitedBy = state.InvitesByInvitedAccount.TryGetValue(accName, out var inv) ? inv.InviterAccount : null,
-                rewarded = inv?.Rewarded is true,
+                rewarded = inv?.InvitedRewarded is true,
                 requiredLevel = settings.Invite.RequiredLevel,
                 inviterCoins = settings.Invite.InviterCoins,
                 invitedCoins = settings.Invite.InvitedCoins,
@@ -551,6 +595,24 @@ public class MissionsPlugIn :
         {
             acc.DailyOnlineCoinsEarned.TryGetValue(dayKey, out var onlineTotal);
             acc.DailyOnlineCoinsEarned[dayKey] = onlineTotal + coins;
+        }
+    }
+
+    private static void RevertEarnedCoins(AccountMissionsState acc, string dayKey, int coins, bool isOnlineTime = false)
+    {
+        if (coins <= 0)
+        {
+            return;
+        }
+
+        if (acc.DailyCoinsEarned.TryGetValue(dayKey, out var total))
+        {
+            acc.DailyCoinsEarned[dayKey] = Math.Max(0, total - coins);
+        }
+
+        if (isOnlineTime && acc.DailyOnlineCoinsEarned.TryGetValue(dayKey, out var onlineTotal))
+        {
+            acc.DailyOnlineCoinsEarned[dayKey] = Math.Max(0, onlineTotal - coins);
         }
     }
 
@@ -600,36 +662,69 @@ public class MissionsPlugIn :
         int? subCap = null,
         bool isOnlineTime = false)
     {
+        var (outcome, granted) = await this.TryAwardCappedCoinsCoreAsync(player, coinType, requestedCoins, reference, reason, subCap, isOnlineTime).ConfigureAwait(false);
+        return outcome == CoinGrantOutcome.Granted ? granted : 0;
+    }
+
+    private async ValueTask<(CoinGrantOutcome Outcome, int Granted)> TryAwardCappedCoinsCoreAsync(
+        Player player,
+        CashShopCoinType coinType,
+        int requestedCoins,
+        string reference,
+        string reason,
+        int? subCap = null,
+        bool isOnlineTime = false)
+    {
         if (requestedCoins <= 0 || player.Account is not { } account)
         {
-            return 0;
+            return (CoinGrantOutcome.Granted, 0);
         }
 
         var settings = this.Configuration ??= new();
-        var now = player.GameContext.Clock.UtcNow;
-        var dayKey = this.GetPeriodKey(now, "Daily", settings);
-        var state = this.StateStore.Read<MissionsState>(settings.FileName, SectionKey) ?? new();
-        var accState = state.Accounts.TryGetValue(account.LoginName, out var found) ? found : new();
-        var granted = this.GetRemainingDailyCoins(accState, now, settings, requestedCoins, subCap, isOnlineTime);
-        if (granted <= 0)
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            return 0;
+            return await player.RunPersistenceExclusiveAsync(async () =>
+            {
+                var now = player.GameContext.Clock.UtcNow;
+                var dayKey = this.GetPeriodKey(now, "Daily", settings);
+                var granted = 0;
+                this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    var accState = GetOrCreateAccount(next, account.LoginName);
+                    granted = this.GetRemainingDailyCoins(accState, now, settings, requestedCoins, subCap, isOnlineTime);
+                    if (granted > 0)
+                    {
+                        RecordEarnedCoins(accState, dayKey, granted, isOnlineTime);
+                    }
+
+                    return next;
+                });
+
+                if (granted <= 0)
+                {
+                    return (CoinGrantOutcome.Failed, 0);
+                }
+
+                var outcome = await HnmoRewardHelper.TryGrantCoinsDetailedAsync(player, coinType, granted, reference, reason).ConfigureAwait(false);
+                if (outcome != CoinGrantOutcome.Granted && !player.SavesDisabled)
+                {
+                    this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                    {
+                        var next = current ?? new();
+                        RevertEarnedCoins(GetOrCreateAccount(next, account.LoginName), dayKey, granted, isOnlineTime);
+                        return next;
+                    });
+                }
+
+                return (outcome, outcome == CoinGrantOutcome.Granted ? granted : 0);
+            }).ConfigureAwait(false);
         }
-
-        if (!await HnmoRewardHelper.TryGrantCoinsAsync(player, coinType, granted, reference, reason).ConfigureAwait(false))
+        finally
         {
-            return 0;
+            this._gate.Release();
         }
-
-        this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
-        {
-            var next = current ?? new();
-            var entry = GetOrCreateAccount(next, account.LoginName);
-            RecordEarnedCoins(entry, dayKey, granted, isOnlineTime);
-            return next;
-        });
-
-        return granted;
     }
 
     private async ValueTask TryCheckLoginCalendarAsync(Player player)
@@ -653,22 +748,26 @@ public class MissionsPlugIn :
         var dayOverride = settings.LoginCalendar.Days.FirstOrDefault(d => d.Day == dayNumber);
         var rewardCoins = dayOverride?.Coins ?? settings.LoginCalendar.DefaultCoins;
 
+        if (rewardCoins > 0)
+        {
+            var (outcome, _) = await this.TryAwardCappedCoinsCoreAsync(
+                player,
+                settings.LoginCalendar.CoinType,
+                rewardCoins,
+                reference: $"calendar:{account.LoginName}:{dayKey}",
+                reason: $"Login calendar {dayKey}").ConfigureAwait(false);
+            if (outcome == CoinGrantOutcome.Failed)
+            {
+                return;
+            }
+        }
+
         this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
         {
             var next = current ?? new();
             GetOrCreateAccount(next, account.LoginName).LoginDays.Add(dayKey);
             return next;
         });
-
-        if (rewardCoins > 0)
-        {
-            await this.TryAwardCappedCoinsAsync(
-                player,
-                settings.LoginCalendar.CoinType,
-                rewardCoins,
-                reference: $"calendar:{account.LoginName}:{dayKey}",
-                reason: $"Login calendar {dayKey}").ConfigureAwait(false);
-        }
     }
 
     private async ValueTask<bool> CheckLevelMilestonesAndInvitesAsync(Player player)
@@ -686,21 +785,28 @@ public class MissionsPlugIn :
         {
             var state = this.StateStore.Read<MissionsState>(settings.FileName, SectionKey) ?? new();
             var accState = state.Accounts.TryGetValue(account.LoginName, out var found) ? found : new();
-            foreach (var milestone in settings.Milestones.Levels.Where(m => level >= m.Level && !accState.ClaimedLevelMilestones.Contains(m.Level)))
+            foreach (var milestone in settings.Milestones.Levels.Where(m => level >= m.Level && !accState.ClaimedLevelMilestones.Contains(m.Level)).ToList())
             {
+                if (milestone.Coins > 0)
+                {
+                    var (outcome, _) = await this.TryAwardCappedCoinsCoreAsync(
+                        player,
+                        settings.Milestones.CoinType,
+                        milestone.Coins,
+                        reference: $"milestone:{account.LoginName}:lv:{milestone.Level}",
+                        reason: $"Level {milestone.Level} milestone").ConfigureAwait(false);
+                    if (outcome == CoinGrantOutcome.Failed)
+                    {
+                        continue;
+                    }
+                }
+
                 this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
                 {
                     var next = current ?? new();
                     GetOrCreateAccount(next, account.LoginName).ClaimedLevelMilestones.Add(milestone.Level);
                     return next;
                 });
-
-                await this.TryAwardCappedCoinsAsync(
-                    player,
-                    settings.Milestones.CoinType,
-                    milestone.Coins,
-                    reference: $"milestone:{account.LoginName}:lv:{milestone.Level}",
-                    reason: $"Level {milestone.Level} milestone").ConfigureAwait(false);
                 changed = true;
             }
         }
@@ -708,48 +814,138 @@ public class MissionsPlugIn :
         if (settings.Invite.Enabled && level >= settings.Invite.RequiredLevel)
         {
             var state = this.StateStore.Read<MissionsState>(settings.FileName, SectionKey) ?? new();
-            if (state.InvitesByInvitedAccount.TryGetValue(account.LoginName, out var invite) && !invite.Rewarded)
+            if (state.InvitesByInvitedAccount.TryGetValue(account.LoginName, out var invite))
             {
-                this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                if (!invite.InvitedEligible)
                 {
-                    var next = current ?? new();
-                    if (next.InvitesByInvitedAccount.TryGetValue(account.LoginName, out var target))
+                    this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
                     {
-                        target.Rewarded = true;
-                    }
+                        var next = current ?? new();
+                        if (next.InvitesByInvitedAccount.TryGetValue(account.LoginName, out var target))
+                        {
+                            target.InvitedEligible = true;
+                        }
 
-                    return next;
-                });
-
-                if (settings.Invite.InvitedCoins > 0)
-                {
-                    await this.TryAwardCappedCoinsAsync(
-                        player,
-                        settings.Invite.CoinType,
-                        settings.Invite.InvitedCoins,
-                        reference: $"invite:invited:{account.LoginName}",
-                        reason: "Referral welcome reward").ConfigureAwait(false);
+                        return next;
+                    });
                 }
 
-                if (settings.Invite.InviterCoins > 0)
+                if (!invite.InvitedRewarded)
+                {
+                    var markInvited = settings.Invite.InvitedCoins <= 0;
+                    if (!markInvited)
+                    {
+                        var (outcome, _) = await this.TryAwardCappedCoinsCoreAsync(
+                            player,
+                            settings.Invite.CoinType,
+                            settings.Invite.InvitedCoins,
+                            reference: $"invite:invited:{account.LoginName}",
+                            reason: "Referral welcome reward").ConfigureAwait(false);
+                        markInvited = outcome is CoinGrantOutcome.Granted or CoinGrantOutcome.AlreadyGranted;
+                    }
+
+                    if (markInvited)
+                    {
+                        this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                        {
+                            var next = current ?? new();
+                            if (next.InvitesByInvitedAccount.TryGetValue(account.LoginName, out var target))
+                            {
+                                target.InvitedRewarded = true;
+                            }
+
+                            return next;
+                        });
+                        changed = true;
+                    }
+                }
+
+                if (!invite.InviterRewarded)
                 {
                     var players = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
-                    if (players.FirstOrDefault(p => string.Equals(p.Account?.LoginName, invite.InviterAccount, StringComparison.OrdinalIgnoreCase)) is { } inviter)
+                    var inviter = players.FirstOrDefault(p =>
+                        p.SelectedCharacter is not null
+                        && p.PlayerState.CurrentState == PlayerState.EnteredWorld
+                        && string.Equals(p.Account?.LoginName, invite.InviterAccount, StringComparison.OrdinalIgnoreCase));
+                    if (inviter is not null)
                     {
-                        await this.TryAwardCappedCoinsAsync(
-                            inviter,
-                            settings.Invite.CoinType,
-                            settings.Invite.InviterCoins,
-                            reference: $"invite:inviter:{invite.InviterAccount}:{account.LoginName}",
-                            reason: $"Referral reward for {account.LoginName}").ConfigureAwait(false);
+                        var markInviter = settings.Invite.InviterCoins <= 0;
+                        if (!markInviter)
+                        {
+                            var (outcome, _) = await this.TryAwardCappedCoinsCoreAsync(
+                                inviter,
+                                settings.Invite.CoinType,
+                                settings.Invite.InviterCoins,
+                                reference: $"invite:inviter:{invite.InviterAccount}:{account.LoginName}",
+                                reason: $"Referral reward for {account.LoginName}").ConfigureAwait(false);
+                            markInviter = outcome is CoinGrantOutcome.Granted or CoinGrantOutcome.AlreadyGranted;
+                        }
+
+                        if (markInviter)
+                        {
+                            this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                            {
+                                var next = current ?? new();
+                                if (next.InvitesByInvitedAccount.TryGetValue(account.LoginName, out var target))
+                                {
+                                    target.InviterRewarded = true;
+                                }
+
+                                return next;
+                            });
+                            changed = true;
+                        }
                     }
                 }
-
-                changed = true;
             }
         }
 
         return changed;
+    }
+
+    private async ValueTask TryDeliverPendingInviterRewardsAsync(Player inviter)
+    {
+        var settings = this.Configuration ??= new();
+        if (!settings.Invite.Enabled || inviter.Account is not { } account)
+        {
+            return;
+        }
+
+        var state = this.StateStore.Read<MissionsState>(settings.FileName, SectionKey) ?? new();
+        var pending = state.InvitesByInvitedAccount.Values
+            .Where(i => i.InvitedEligible
+                && !i.InviterRewarded
+                && string.Equals(i.InviterAccount, account.LoginName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var invite in pending)
+        {
+            var markInviter = settings.Invite.InviterCoins <= 0;
+            if (!markInviter)
+            {
+                var (outcome, _) = await this.TryAwardCappedCoinsCoreAsync(
+                    inviter,
+                    settings.Invite.CoinType,
+                    settings.Invite.InviterCoins,
+                    reference: $"invite:inviter:{invite.InviterAccount}:{invite.InvitedAccount}",
+                    reason: $"Referral reward for {invite.InvitedAccount}").ConfigureAwait(false);
+                markInviter = outcome is CoinGrantOutcome.Granted or CoinGrantOutcome.AlreadyGranted;
+            }
+
+            if (markInviter)
+            {
+                this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    if (next.InvitesByInvitedAccount.TryGetValue(invite.InvitedAccount, out var target))
+                    {
+                        target.InviterRewarded = true;
+                    }
+
+                    return next;
+                });
+            }
+        }
     }
 
     private bool AdvanceStepsOrMissionsCore(Player player, Func<MissionDefinitionConfig, bool> predicate, int delta)
@@ -835,6 +1031,10 @@ public class MissionsPlugIn :
 
         public string InvitedAccount { get; set; } = string.Empty;
 
-        public bool Rewarded { get; set; }
+        public bool InvitedEligible { get; set; }
+
+        public bool InvitedRewarded { get; set; }
+
+        public bool InviterRewarded { get; set; }
     }
 }

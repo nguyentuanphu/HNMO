@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
@@ -262,13 +263,13 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
         }
 
         var succeeded = await player.RunPersistenceExclusiveAsync(() => this.TryExecuteResetLockedAsync(player, settings, npc, isDelegated)).ConfigureAwait(false);
-        if (succeeded)
+        if (succeeded && !player.SavesDisabled)
         {
             await ResetSteps.FinishAsync(player, settings.MoveHome, settings.LogOut && player is not OfflinePlayer).ConfigureAwait(false);
             await this.SendStateAsync(player, requested: !isDelegated, success: true).ConfigureAwait(false);
         }
 
-        return true;
+        return succeeded;
     }
 
     /// <summary>Performs a relife (grand reset) for <paramref name="player"/>.</summary>
@@ -285,6 +286,11 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
         }
 
         var (success, message) = await player.RunPersistenceExclusiveAsync(() => this.TryExecuteRelifeLockedAsync(player, settings)).ConfigureAwait(false);
+        if (player.SavesDisabled)
+        {
+            return (false, message);
+        }
+
         if (success)
         {
             await ResetSteps.FinishAsync(player, settings.MoveHome, settings.LogOut && player is not OfflinePlayer).ConfigureAwait(false);
@@ -470,14 +476,14 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
         return selected;
     }
 
-    private static async ValueTask TakeRequiredItemsAsync(Player player, IList<ResetItemRequirementConfig> requirements)
+    private static async ValueTask<List<TakenItemSnapshot>> TakeRequiredItemsUncommittedAsync(Player player, IList<ResetItemRequirementConfig> requirements)
     {
-        if (requirements.Count == 0)
+        var snapshots = new List<TakenItemSnapshot>();
+        if (requirements.Count == 0 || player.Inventory is not { } inventory)
         {
-            return;
+            return snapshots;
         }
 
-        var inventory = player.Inventory!;
         var bag = inventory.Items.Where(x => x.ItemSlot >= StorageLayout.Inventory.SingleSlotCount).OrderBy(x => x.ItemSlot).ToList();
         foreach (var req in requirements)
         {
@@ -507,19 +513,77 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
                         item.Durability -= remaining;
                     }
 
-                    player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false));
+                    snapshots.Add(new TakenItemSnapshot(item, item.ItemSlot, null, remaining));
                     remaining = 0;
                 }
                 else
                 {
                     remaining -= pieces;
                     var slot = item.ItemSlot;
+                    var copy = new TemporaryItem();
+                    copy.AssignValues(item);
                     bag.Remove(item);
                     await inventory.RemoveItemAsync(item).ConfigureAwait(false);
                     await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-                    player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+                    snapshots.Add(new TakenItemSnapshot(item, slot, copy, 0));
                 }
             }
+        }
+
+        return snapshots;
+    }
+
+    private static async ValueTask RestoreTakenItemsAsync(Player player, IReadOnlyList<TakenItemSnapshot> snapshots)
+    {
+        if (snapshots.Count == 0 || player.Inventory is not { } inventory)
+        {
+            return;
+        }
+
+        for (var i = snapshots.Count - 1; i >= 0; i--)
+        {
+            var snap = snapshots[i];
+            if (snap.RemovedCopy is not null)
+            {
+                await inventory.AddItemAsync(snap.Slot, player.CreateStoredItem(snap.RemovedCopy)).ConfigureAwait(false);
+            }
+            else if (snap.ReducedDurability > 0)
+            {
+                lock (inventory.ItemStorage)
+                {
+                    snap.Item.Durability += snap.ReducedDurability;
+                }
+            }
+        }
+    }
+
+    private static void NotifyTakenItems(Player player, IReadOnlyList<TakenItemSnapshot> snapshots)
+    {
+        foreach (var snap in snapshots)
+        {
+            if (snap.RemovedCopy is not null)
+            {
+                player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(snap.Slot));
+            }
+            else if (snap.ReducedDurability > 0)
+            {
+                player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(snap.Item, false));
+            }
+        }
+    }
+
+    private static List<(AttributeDefinition Attribute, float Value)> SnapshotStats(Character character, ItemAwareAttributeSystem attributes)
+        => character.CharacterClass is null
+            ? []
+            : [.. character.CharacterClass.StatAttributes
+                .Where(x => x is { IncreasableByPlayer: true, Attribute: not null })
+                .Select(x => (x.Attribute!, attributes[x.Attribute!]))];
+
+    private static void RestoreStats(ItemAwareAttributeSystem attributes, IReadOnlyList<(AttributeDefinition Attribute, float Value)> stats)
+    {
+        foreach (var (attr, value) in stats)
+        {
+            attributes[attr] = value;
         }
     }
 
@@ -656,22 +720,59 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
             return false;
         }
 
-        if (tierCoins > 0 && !await player.ChangeCoinsAsync(tier.CoinType, -tierCoins, CashShopBalanceReason.Reset).ConfigureAwait(false))
+        CashShopCoinGrant? tierReceipt = null;
+        var tierCoinChange = 0;
+        if (tierCoins > 0)
         {
-            return false;
+            if (!account.TryChangeCoins(tier.CoinType, -tierCoins, out tierCoinChange))
+            {
+                return false;
+            }
+
+            tierReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, (tier.CoinType, tierCoinChange), CashShopBalanceReason.Reset, null, nowUtc);
         }
 
-        if (extraCoins > 0 && !await player.ChangeCoinsAsync(settings.Delegated.ExtraCoinType, -extraCoins, CashShopBalanceReason.Reset).ConfigureAwait(false))
+        CashShopCoinGrant? extraReceipt = null;
+        var extraCoinChange = 0;
+        if (extraCoins > 0)
         {
-            return false;
+            if (!account.TryChangeCoins(settings.Delegated.ExtraCoinType, -extraCoins, out extraCoinChange))
+            {
+                if (tierReceipt is not null)
+                {
+                    await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, tierReceipt).ConfigureAwait(false);
+                    player.GiveCoinsBack(tier.CoinType, -tierCoinChange, CashShopBalanceReason.Reset);
+                }
+
+                return false;
+            }
+
+            extraReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, (settings.Delegated.ExtraCoinType, extraCoinChange), CashShopBalanceReason.Reset, null, nowUtc);
         }
 
         if (totalZen > 0 && !player.TryRemoveMoney(totalZen))
         {
+            if (extraReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, extraReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(settings.Delegated.ExtraCoinType, -extraCoinChange, CashShopBalanceReason.Reset);
+            }
+
+            if (tierReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, tierReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(tier.CoinType, -tierCoinChange, CashShopBalanceReason.Reset);
+            }
+
             return false;
         }
 
-        await TakeRequiredItemsAsync(player, tier.Items).ConfigureAwait(false);
+        var takenItems = await TakeRequiredItemsUncommittedAsync(player, tier.Items).ConfigureAwait(false);
+
+        var prevStats = SnapshotStats(character, attributes);
+        var prevPoints = character.LevelUpPoints;
+        var prevLevel = (int)attributes[Stats.Level];
+        var prevExperience = character.Experience;
 
         var nextResets = ResetProgressionCalculator.GetNextResetCount(currentResets);
         var relifes = this.GetRelifes(settings, character.Name);
@@ -685,7 +786,6 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
             character.LevelUpPoints = tier.PointsMode == 0
                 ? (int)Math.Min((long)grantedPoints * nextResets, int.MaxValue)
                 : grantedPoints;
-            await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         }
         else
         {
@@ -693,8 +793,51 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
         }
 
         var targetLevel = Math.Clamp(tier.LevelAfterReset, 1, player.GameContext.Leveling.Rules.MaximumLevel);
-        await player.SetLevelAsync(targetLevel, isMaster: false).ConfigureAwait(false);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        attributes[Stats.Level] = targetLevel;
+        character.Experience = player.GameContext.Leveling.GetExperienceOfLevel(targetLevel, isMaster: false);
+
+        var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is false)
+        {
+            RestoreStats(attributes, prevStats);
+            character.LevelUpPoints = prevPoints;
+            attributes[Stats.Level] = prevLevel;
+            character.Experience = prevExperience;
+            ResetSteps.SetCount(player, character, currentResets);
+
+            await RestoreTakenItemsAsync(player, takenItems).ConfigureAwait(false);
+            if (totalZen > 0)
+            {
+                player.TryAddMoney(totalZen);
+            }
+
+            if (extraReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, extraReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(settings.Delegated.ExtraCoinType, -extraCoinChange, CashShopBalanceReason.Reset);
+            }
+
+            if (tierReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, tierReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(tier.CoinType, -tierCoinChange, CashShopBalanceReason.Reset);
+            }
+
+            return Refuse(player, npc, isDelegated, () => player.GetText("Could not save reset changes; charges were refunded.", "Lưu reset thất bại; chi phí đã được hoàn lại."));
+        }
+
+        if (saved is null)
+        {
+            return false;
+        }
+
+        NotifyTakenItems(player, takenItems);
+        if (clearStats)
+        {
+            await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
+        }
+
+        await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(x => x.UpdateLevelAsync()).ConfigureAwait(false);
         CatchupLevelCapPlugIn.RecordResetCompleted(player, nextResets);
 
         this.RecordResetState(settings, character.Name, dayKey, nextResets, relifes, isDelegated, nowUtc);
@@ -788,28 +931,80 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
             return (false, player.GetText("Unlock locked items before relife.", "Hãy mở khóa vật phẩm trước khi relife."));
         }
 
-        if (coins > 0 && !await player.ChangeCoinsAsync(relife.CoinType, -coins, CashShopBalanceReason.Relife).ConfigureAwait(false))
+        CashShopCoinGrant? coinReceipt = null;
+        var coinChange = 0;
+        if (coins > 0)
         {
-            return (false, player.GetText("Could not deduct coins.", "Không thể trừ xu."));
+            if (!account.TryChangeCoins(relife.CoinType, -coins, out coinChange))
+            {
+                return (false, player.GetText("Could not deduct coins.", "Không thể trừ xu."));
+            }
+
+            coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, (relife.CoinType, coinChange), CashShopBalanceReason.Relife, null, nowUtc);
         }
 
         if (zen > 0 && !player.TryRemoveMoney(zen))
         {
+            if (coinReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(relife.CoinType, -coinChange, CashShopBalanceReason.Relife);
+            }
+
             return (false, player.GetText($"You need {zen:N0} Zen to relife.", $"Bạn cần {zen:N0} Zen để relife."));
         }
 
-        await TakeRequiredItemsAsync(player, relife.Items).ConfigureAwait(false);
+        var takenItems = await TakeRequiredItemsUncommittedAsync(player, relife.Items).ConfigureAwait(false);
+
+        var prevStats = SnapshotStats(character, attributes);
+        var prevPoints = character.LevelUpPoints;
+        var prevLevel = (int)attributes[Stats.Level];
+        var prevExperience = character.Experience;
 
         var nextRelifes = relifes + 1;
         var keptResets = Math.Clamp((int)Math.Floor(currentResets * Math.Clamp(relife.KeepResetsPercent, 0, 100) / 100.0), 0, currentResets);
         ResetSteps.SetCount(player, character, keptResets);
         ResetSteps.ResetStats(character, attributes);
         character.LevelUpPoints = (int)Math.Min((long)nextRelifes * Math.Max(0, relife.PointsPerRelife), int.MaxValue);
-        await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
 
         var targetLevel = Math.Clamp(relife.LevelAfterRelife, 1, player.GameContext.Leveling.Rules.MaximumLevel);
-        await player.SetLevelAsync(targetLevel, isMaster: false).ConfigureAwait(false);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        attributes[Stats.Level] = targetLevel;
+        character.Experience = player.GameContext.Leveling.GetExperienceOfLevel(targetLevel, isMaster: false);
+
+        var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is false)
+        {
+            RestoreStats(attributes, prevStats);
+            character.LevelUpPoints = prevPoints;
+            attributes[Stats.Level] = prevLevel;
+            character.Experience = prevExperience;
+            ResetSteps.SetCount(player, character, currentResets);
+
+            await RestoreTakenItemsAsync(player, takenItems).ConfigureAwait(false);
+            if (zen > 0)
+            {
+                player.TryAddMoney(zen);
+            }
+
+            if (coinReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(relife.CoinType, -coinChange, CashShopBalanceReason.Relife);
+            }
+
+            var saveFailed = player.GetText("Could not save relife changes; all fees and stats were restored.", "Lưu relife thất bại; chi phí và chỉ số đã được hoàn lại.");
+            player.ShowMessage(() => saveFailed);
+            return (false, saveFailed);
+        }
+
+        if (saved is null)
+        {
+            return (false, string.Empty);
+        }
+
+        NotifyTakenItems(player, takenItems);
+        await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
+        await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(x => x.UpdateLevelAsync()).ConfigureAwait(false);
 
         this.StateStore.Update<ResetsStoreState>(settings.FileName, SectionKey, current =>
         {
@@ -922,4 +1117,10 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
     }
 
     private sealed record ResetLogEntry(string CharacterName, string Kind, int Resets, int Relifes, DateTime TimestampUtc);
+
+    private sealed record TakenItemSnapshot(
+        Item Item,
+        byte Slot,
+        TemporaryItem? RemovedCopy,
+        int ReducedDurability);
 }
