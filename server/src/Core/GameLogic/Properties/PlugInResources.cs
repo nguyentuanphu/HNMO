@@ -2644,6 +2644,39 @@ public class PlugInResources
     /// <summary>Gets the text <c>StartRoyaleChatCommandPlugIn_Description</c>.</summary>
     public static string StartRoyaleChatCommandPlugIn_Description => GetText(nameof(StartRoyaleChatCommandPlugIn_Description));
 
+    /// <summary>Gets the text <c>FindTheGmConfiguration_FileName_Name</c>.</summary>
+    public static string FindTheGmConfiguration_FileName_Name => GetText(nameof(FindTheGmConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_MaxWinners_Name</c>.</summary>
+    public static string FindTheGmConfiguration_MaxWinners_Name => GetText(nameof(FindTheGmConfiguration_MaxWinners_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_RewardCoins_Name</c>.</summary>
+    public static string FindTheGmConfiguration_RewardCoins_Name => GetText(nameof(FindTheGmConfiguration_RewardCoins_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_RewardCoinType_Name</c>.</summary>
+    public static string FindTheGmConfiguration_RewardCoinType_Name => GetText(nameof(FindTheGmConfiguration_RewardCoinType_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_RewardZen_Name</c>.</summary>
+    public static string FindTheGmConfiguration_RewardZen_Name => GetText(nameof(FindTheGmConfiguration_RewardZen_Name));
+
+    /// <summary>Gets the text <c>FindTheGmInvasionPlugIn_Description</c>.</summary>
+    public static string FindTheGmInvasionPlugIn_Description => GetText(nameof(FindTheGmInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>FindTheGmInvasionPlugIn_Name</c>.</summary>
+    public static string FindTheGmInvasionPlugIn_Name => GetText(nameof(FindTheGmInvasionPlugIn_Name));
+
+    /// <summary>Gets the text <c>RabbitInvasionPlugIn_Description</c>.</summary>
+    public static string RabbitInvasionPlugIn_Description => GetText(nameof(RabbitInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>RabbitInvasionPlugIn_Name</c>.</summary>
+    public static string RabbitInvasionPlugIn_Name => GetText(nameof(RabbitInvasionPlugIn_Name));
+
+    /// <summary>Gets the text <c>SnowmanInvasionPlugIn_Description</c>.</summary>
+    public static string SnowmanInvasionPlugIn_Description => GetText(nameof(SnowmanInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>SnowmanInvasionPlugIn_Name</c>.</summary>
+    public static string SnowmanInvasionPlugIn_Name => GetText(nameof(SnowmanInvasionPlugIn_Name));
+
     /// <summary>Gets the text <c>StartRoyaleChatCommandPlugIn_Name</c>.</summary>
     public static string StartRoyaleChatCommandPlugIn_Name => GetText(nameof(StartRoyaleChatCommandPlugIn_Name));
 
@@ -2665,11 +2698,479 @@ public class PlugInResources
     /// <summary>Gets the text <c>TormentedSquareChatCommandPlugIn_Name</c>.</summary>
     public static string TormentedSquareChatCommandPlugIn_Name => GetText(nameof(TormentedSquareChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>ArenaScheduleNoticesPlugIn_Description</c>.</summary>
+    public static string ArenaScheduleNoticesPlugIn_Description => GetText(nameof(ArenaScheduleNoticesPlugIn_Description));
+
+    /// <summary>Gets the text <c>ArenaScheduleNoticesPlugIn_Name</c>.</summary>
+    public static string ArenaScheduleNoticesPlugIn_Name => GetText(nameof(ArenaScheduleNoticesPlugIn_Name));
+
+    /// <summary>Gets the text <c>ArenaTeamRulesPlugIn_Description</c>.</summary>
+    public static string ArenaTeamRulesPlugIn_Description => GetText(nameof(ArenaTeamRulesPlugIn_Description));
+
+    /// <summary>Gets the text <c>ArenaTeamRulesPlugIn_Name</c>.</summary>
+    public static string ArenaTeamRulesPlugIn_Name => GetText(nameof(ArenaTeamRulesPlugIn_Name));
+
+    /// <summary>Gets the text <c>BlossomChatCommandPlugIn_Description</c>.</summary>
+    public static string BlossomChatCommandPlugIn_Description => GetText(nameof(BlossomChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>BlossomChatCommandPlugIn_Name</c>.</summary>
+    public static string BlossomChatCommandPlugIn_Name => GetText(nameof(BlossomChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_DaysOfWeek_Description</c>.</summary>
+    public static string BonusEventEntry_DaysOfWeek_Description => GetText(nameof(BonusEventEntry_DaysOfWeek_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_DaysOfWeek_Name</c>.</summary>
+    public static string BonusEventEntry_DaysOfWeek_Name => GetText(nameof(BonusEventEntry_DaysOfWeek_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_DurationMinutes_Description</c>.</summary>
+    public static string BonusEventEntry_DurationMinutes_Description => GetText(nameof(BonusEventEntry_DurationMinutes_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_DurationMinutes_Name</c>.</summary>
+    public static string BonusEventEntry_DurationMinutes_Name => GetText(nameof(BonusEventEntry_DurationMinutes_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_Enabled_Description</c>.</summary>
+    public static string BonusEventEntry_Enabled_Description => GetText(nameof(BonusEventEntry_Enabled_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_Enabled_Name</c>.</summary>
+    public static string BonusEventEntry_Enabled_Name => GetText(nameof(BonusEventEntry_Enabled_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_ExpBonusPercent_Description</c>.</summary>
+    public static string BonusEventEntry_ExpBonusPercent_Description => GetText(nameof(BonusEventEntry_ExpBonusPercent_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_ExpBonusPercent_Name</c>.</summary>
+    public static string BonusEventEntry_ExpBonusPercent_Name => GetText(nameof(BonusEventEntry_ExpBonusPercent_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_Id_Description</c>.</summary>
+    public static string BonusEventEntry_Id_Description => GetText(nameof(BonusEventEntry_Id_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_Id_Name</c>.</summary>
+    public static string BonusEventEntry_Id_Name => GetText(nameof(BonusEventEntry_Id_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_ItemDropBonusPercent_Description</c>.</summary>
+    public static string BonusEventEntry_ItemDropBonusPercent_Description => GetText(nameof(BonusEventEntry_ItemDropBonusPercent_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_ItemDropBonusPercent_Name</c>.</summary>
+    public static string BonusEventEntry_ItemDropBonusPercent_Name => GetText(nameof(BonusEventEntry_ItemDropBonusPercent_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_MapNumber_Description</c>.</summary>
+    public static string BonusEventEntry_MapNumber_Description => GetText(nameof(BonusEventEntry_MapNumber_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_MapNumber_Name</c>.</summary>
+    public static string BonusEventEntry_MapNumber_Name => GetText(nameof(BonusEventEntry_MapNumber_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_NameEn_Description</c>.</summary>
+    public static string BonusEventEntry_NameEn_Description => GetText(nameof(BonusEventEntry_NameEn_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_NameEn_Name</c>.</summary>
+    public static string BonusEventEntry_NameEn_Name => GetText(nameof(BonusEventEntry_NameEn_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_NameVi_Description</c>.</summary>
+    public static string BonusEventEntry_NameVi_Description => GetText(nameof(BonusEventEntry_NameVi_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_NameVi_Name</c>.</summary>
+    public static string BonusEventEntry_NameVi_Name => GetText(nameof(BonusEventEntry_NameVi_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_StartTimeSydney_Description</c>.</summary>
+    public static string BonusEventEntry_StartTimeSydney_Description => GetText(nameof(BonusEventEntry_StartTimeSydney_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_StartTimeSydney_Name</c>.</summary>
+    public static string BonusEventEntry_StartTimeSydney_Name => GetText(nameof(BonusEventEntry_StartTimeSydney_Name));
+
+    /// <summary>Gets the text <c>BonusEventEntry_ZenDropBonusPercent_Description</c>.</summary>
+    public static string BonusEventEntry_ZenDropBonusPercent_Description => GetText(nameof(BonusEventEntry_ZenDropBonusPercent_Description));
+
+    /// <summary>Gets the text <c>BonusEventEntry_ZenDropBonusPercent_Name</c>.</summary>
+    public static string BonusEventEntry_ZenDropBonusPercent_Name => GetText(nameof(BonusEventEntry_ZenDropBonusPercent_Name));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_AnnounceInChat_Description</c>.</summary>
+    public static string BonusEventsConfiguration_AnnounceInChat_Description => GetText(nameof(BonusEventsConfiguration_AnnounceInChat_Description));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_AnnounceInChat_Name</c>.</summary>
+    public static string BonusEventsConfiguration_AnnounceInChat_Name => GetText(nameof(BonusEventsConfiguration_AnnounceInChat_Name));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_Enabled_Description</c>.</summary>
+    public static string BonusEventsConfiguration_Enabled_Description => GetText(nameof(BonusEventsConfiguration_Enabled_Description));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_Enabled_Name</c>.</summary>
+    public static string BonusEventsConfiguration_Enabled_Name => GetText(nameof(BonusEventsConfiguration_Enabled_Name));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_Events_Description</c>.</summary>
+    public static string BonusEventsConfiguration_Events_Description => GetText(nameof(BonusEventsConfiguration_Events_Description));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_Events_Name</c>.</summary>
+    public static string BonusEventsConfiguration_Events_Name => GetText(nameof(BonusEventsConfiguration_Events_Name));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_TimeZone_Description</c>.</summary>
+    public static string BonusEventsConfiguration_TimeZone_Description => GetText(nameof(BonusEventsConfiguration_TimeZone_Description));
+
+    /// <summary>Gets the text <c>BonusEventsConfiguration_TimeZone_Name</c>.</summary>
+    public static string BonusEventsConfiguration_TimeZone_Name => GetText(nameof(BonusEventsConfiguration_TimeZone_Name));
+
+    /// <summary>Gets the text <c>BonusEventsPlugIn_Description</c>.</summary>
+    public static string BonusEventsPlugIn_Description => GetText(nameof(BonusEventsPlugIn_Description));
+
+    /// <summary>Gets the text <c>BonusEventsPlugIn_Name</c>.</summary>
+    public static string BonusEventsPlugIn_Name => GetText(nameof(BonusEventsPlugIn_Name));
+
+    /// <summary>Gets the text <c>LmsChatCommandPlugIn_Description</c>.</summary>
+    public static string LmsChatCommandPlugIn_Description => GetText(nameof(LmsChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>LmsChatCommandPlugIn_Name</c>.</summary>
+    public static string LmsChatCommandPlugIn_Name => GetText(nameof(LmsChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>LorenChatCommandPlugIn_Description</c>.</summary>
+    public static string LorenChatCommandPlugIn_Description => GetText(nameof(LorenChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>LorenChatCommandPlugIn_Name</c>.</summary>
+    public static string LorenChatCommandPlugIn_Name => GetText(nameof(LorenChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>LuckyCoinChatCommandPlugIn_Description</c>.</summary>
+    public static string LuckyCoinChatCommandPlugIn_Description => GetText(nameof(LuckyCoinChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>LuckyCoinChatCommandPlugIn_Name</c>.</summary>
+    public static string LuckyCoinChatCommandPlugIn_Name => GetText(nameof(LuckyCoinChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_AllowWebsite_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_AllowWebsite_Description => GetText(nameof(LuckyNumberConfiguration_AllowWebsite_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_AllowWebsite_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_AllowWebsite_Name => GetText(nameof(LuckyNumberConfiguration_AllowWebsite_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_DrawTime_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_DrawTime_Description => GetText(nameof(LuckyNumberConfiguration_DrawTime_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_DrawTime_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_DrawTime_Name => GetText(nameof(LuckyNumberConfiguration_DrawTime_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_EnableLastDigitPrize_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_EnableLastDigitPrize_Description => GetText(nameof(LuckyNumberConfiguration_EnableLastDigitPrize_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_EnableLastDigitPrize_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_EnableLastDigitPrize_Name => GetText(nameof(LuckyNumberConfiguration_EnableLastDigitPrize_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_EntryCostZen_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_EntryCostZen_Description => GetText(nameof(LuckyNumberConfiguration_EntryCostZen_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_EntryCostZen_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_EntryCostZen_Name => GetText(nameof(LuckyNumberConfiguration_EntryCostZen_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchCoins_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchCoins_Description => GetText(nameof(LuckyNumberConfiguration_ExactMatchCoins_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchCoins_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchCoins_Name => GetText(nameof(LuckyNumberConfiguration_ExactMatchCoins_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchCoinType_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchCoinType_Description => GetText(nameof(LuckyNumberConfiguration_ExactMatchCoinType_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchCoinType_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchCoinType_Name => GetText(nameof(LuckyNumberConfiguration_ExactMatchCoinType_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchJewelCount_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchJewelCount_Description => GetText(nameof(LuckyNumberConfiguration_ExactMatchJewelCount_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchJewelCount_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchJewelCount_Name => GetText(nameof(LuckyNumberConfiguration_ExactMatchJewelCount_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchJewelGroup_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchJewelGroup_Description => GetText(nameof(LuckyNumberConfiguration_ExactMatchJewelGroup_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchJewelGroup_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchJewelGroup_Name => GetText(nameof(LuckyNumberConfiguration_ExactMatchJewelGroup_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchJewelNumber_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchJewelNumber_Description => GetText(nameof(LuckyNumberConfiguration_ExactMatchJewelNumber_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_ExactMatchJewelNumber_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_ExactMatchJewelNumber_Name => GetText(nameof(LuckyNumberConfiguration_ExactMatchJewelNumber_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_FileName_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_FileName_Description => GetText(nameof(LuckyNumberConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_FileName_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_FileName_Name => GetText(nameof(LuckyNumberConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitCoins_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitCoins_Description => GetText(nameof(LuckyNumberConfiguration_LastDigitCoins_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitCoins_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitCoins_Name => GetText(nameof(LuckyNumberConfiguration_LastDigitCoins_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitCoinType_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitCoinType_Description => GetText(nameof(LuckyNumberConfiguration_LastDigitCoinType_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitCoinType_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitCoinType_Name => GetText(nameof(LuckyNumberConfiguration_LastDigitCoinType_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitJewelCount_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitJewelCount_Description => GetText(nameof(LuckyNumberConfiguration_LastDigitJewelCount_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitJewelCount_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitJewelCount_Name => GetText(nameof(LuckyNumberConfiguration_LastDigitJewelCount_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitJewelGroup_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitJewelGroup_Description => GetText(nameof(LuckyNumberConfiguration_LastDigitJewelGroup_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitJewelGroup_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitJewelGroup_Name => GetText(nameof(LuckyNumberConfiguration_LastDigitJewelGroup_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitJewelNumber_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitJewelNumber_Description => GetText(nameof(LuckyNumberConfiguration_LastDigitJewelNumber_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_LastDigitJewelNumber_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_LastDigitJewelNumber_Name => GetText(nameof(LuckyNumberConfiguration_LastDigitJewelNumber_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_MaxNumber_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_MaxNumber_Description => GetText(nameof(LuckyNumberConfiguration_MaxNumber_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_MaxNumber_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_MaxNumber_Name => GetText(nameof(LuckyNumberConfiguration_MaxNumber_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Description => GetText(nameof(LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Name => GetText(nameof(LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_MinNumber_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_MinNumber_Description => GetText(nameof(LuckyNumberConfiguration_MinNumber_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_MinNumber_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_MinNumber_Name => GetText(nameof(LuckyNumberConfiguration_MinNumber_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_TimeZoneId_Description</c>.</summary>
+    public static string LuckyNumberConfiguration_TimeZoneId_Description => GetText(nameof(LuckyNumberConfiguration_TimeZoneId_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberConfiguration_TimeZoneId_Name</c>.</summary>
+    public static string LuckyNumberConfiguration_TimeZoneId_Name => GetText(nameof(LuckyNumberConfiguration_TimeZoneId_Name));
+
+    /// <summary>Gets the text <c>LuckyNumberPlugIn_Description</c>.</summary>
+    public static string LuckyNumberPlugIn_Description => GetText(nameof(LuckyNumberPlugIn_Description));
+
+    /// <summary>Gets the text <c>LuckyNumberPlugIn_Name</c>.</summary>
+    public static string LuckyNumberPlugIn_Name => GetText(nameof(LuckyNumberPlugIn_Name));
+
+    /// <summary>Gets the text <c>RummyChatCommandPlugIn_Description</c>.</summary>
+    public static string RummyChatCommandPlugIn_Description => GetText(nameof(RummyChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>RummyChatCommandPlugIn_Name</c>.</summary>
+    public static string RummyChatCommandPlugIn_Name => GetText(nameof(RummyChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>S6EventsConfiguration_Enabled_Description</c>.</summary>
+    public static string S6EventsConfiguration_Enabled_Description => GetText(nameof(S6EventsConfiguration_Enabled_Description));
+
+    /// <summary>Gets the text <c>S6EventsConfiguration_Enabled_Name</c>.</summary>
+    public static string S6EventsConfiguration_Enabled_Name => GetText(nameof(S6EventsConfiguration_Enabled_Name));
+
+    /// <summary>Gets the text <c>S6EventsConfiguration_FileName_Description</c>.</summary>
+    public static string S6EventsConfiguration_FileName_Description => GetText(nameof(S6EventsConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>S6EventsConfiguration_FileName_Name</c>.</summary>
+    public static string S6EventsConfiguration_FileName_Name => GetText(nameof(S6EventsConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>S6EventsConfiguration_TimeZone_Description</c>.</summary>
+    public static string S6EventsConfiguration_TimeZone_Description => GetText(nameof(S6EventsConfiguration_TimeZone_Description));
+
+    /// <summary>Gets the text <c>S6EventsConfiguration_TimeZone_Name</c>.</summary>
+    public static string S6EventsConfiguration_TimeZone_Name => GetText(nameof(S6EventsConfiguration_TimeZone_Name));
+
+    /// <summary>Gets the text <c>S6EventsPlugIn_Description</c>.</summary>
+    public static string S6EventsPlugIn_Description => GetText(nameof(S6EventsPlugIn_Description));
+
+    /// <summary>Gets the text <c>S6EventsPlugIn_Name</c>.</summary>
+    public static string S6EventsPlugIn_Name => GetText(nameof(S6EventsPlugIn_Name));
+
+    /// <summary>Gets the text <c>S9MatchingSessionPlugIn_Description</c>.</summary>
+    public static string S9MatchingSessionPlugIn_Description => GetText(nameof(S9MatchingSessionPlugIn_Description));
+
+    /// <summary>Gets the text <c>S9MatchingSessionPlugIn_Name</c>.</summary>
+    public static string S9MatchingSessionPlugIn_Name => GetText(nameof(S9MatchingSessionPlugIn_Name));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_CustomEntries_Description</c>.</summary>
+    public static string TimetableConfiguration_CustomEntries_Description => GetText(nameof(TimetableConfiguration_CustomEntries_Description));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_CustomEntries_Name</c>.</summary>
+    public static string TimetableConfiguration_CustomEntries_Name => GetText(nameof(TimetableConfiguration_CustomEntries_Name));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_FileName_Description</c>.</summary>
+    public static string TimetableConfiguration_FileName_Description => GetText(nameof(TimetableConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_FileName_Name</c>.</summary>
+    public static string TimetableConfiguration_FileName_Name => GetText(nameof(TimetableConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_ShowInvasions_Description</c>.</summary>
+    public static string TimetableConfiguration_ShowInvasions_Description => GetText(nameof(TimetableConfiguration_ShowInvasions_Description));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_ShowInvasions_Name</c>.</summary>
+    public static string TimetableConfiguration_ShowInvasions_Name => GetText(nameof(TimetableConfiguration_ShowInvasions_Name));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_ShowMiniGames_Description</c>.</summary>
+    public static string TimetableConfiguration_ShowMiniGames_Description => GetText(nameof(TimetableConfiguration_ShowMiniGames_Description));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_ShowMiniGames_Name</c>.</summary>
+    public static string TimetableConfiguration_ShowMiniGames_Name => GetText(nameof(TimetableConfiguration_ShowMiniGames_Name));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_ShowWorldBosses_Description</c>.</summary>
+    public static string TimetableConfiguration_ShowWorldBosses_Description => GetText(nameof(TimetableConfiguration_ShowWorldBosses_Description));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_ShowWorldBosses_Name</c>.</summary>
+    public static string TimetableConfiguration_ShowWorldBosses_Name => GetText(nameof(TimetableConfiguration_ShowWorldBosses_Name));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_TimeZoneId_Description</c>.</summary>
+    public static string TimetableConfiguration_TimeZoneId_Description => GetText(nameof(TimetableConfiguration_TimeZoneId_Description));
+
+    /// <summary>Gets the text <c>TimetableConfiguration_TimeZoneId_Name</c>.</summary>
+    public static string TimetableConfiguration_TimeZoneId_Name => GetText(nameof(TimetableConfiguration_TimeZoneId_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_Category_Description</c>.</summary>
+    public static string TimetableCustomEntry_Category_Description => GetText(nameof(TimetableCustomEntry_Category_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_Category_Name</c>.</summary>
+    public static string TimetableCustomEntry_Category_Name => GetText(nameof(TimetableCustomEntry_Category_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_DropsEn_Description</c>.</summary>
+    public static string TimetableCustomEntry_DropsEn_Description => GetText(nameof(TimetableCustomEntry_DropsEn_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_DropsEn_Name</c>.</summary>
+    public static string TimetableCustomEntry_DropsEn_Name => GetText(nameof(TimetableCustomEntry_DropsEn_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_DropsVi_Description</c>.</summary>
+    public static string TimetableCustomEntry_DropsVi_Description => GetText(nameof(TimetableCustomEntry_DropsVi_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_DropsVi_Name</c>.</summary>
+    public static string TimetableCustomEntry_DropsVi_Name => GetText(nameof(TimetableCustomEntry_DropsVi_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_DurationMinutes_Description</c>.</summary>
+    public static string TimetableCustomEntry_DurationMinutes_Description => GetText(nameof(TimetableCustomEntry_DurationMinutes_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_DurationMinutes_Name</c>.</summary>
+    public static string TimetableCustomEntry_DurationMinutes_Name => GetText(nameof(TimetableCustomEntry_DurationMinutes_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_Enabled_Description</c>.</summary>
+    public static string TimetableCustomEntry_Enabled_Description => GetText(nameof(TimetableCustomEntry_Enabled_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_Enabled_Name</c>.</summary>
+    public static string TimetableCustomEntry_Enabled_Name => GetText(nameof(TimetableCustomEntry_Enabled_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_Id_Description</c>.</summary>
+    public static string TimetableCustomEntry_Id_Description => GetText(nameof(TimetableCustomEntry_Id_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_Id_Name</c>.</summary>
+    public static string TimetableCustomEntry_Id_Name => GetText(nameof(TimetableCustomEntry_Id_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_MapsEn_Description</c>.</summary>
+    public static string TimetableCustomEntry_MapsEn_Description => GetText(nameof(TimetableCustomEntry_MapsEn_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_MapsEn_Name</c>.</summary>
+    public static string TimetableCustomEntry_MapsEn_Name => GetText(nameof(TimetableCustomEntry_MapsEn_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_MapsVi_Description</c>.</summary>
+    public static string TimetableCustomEntry_MapsVi_Description => GetText(nameof(TimetableCustomEntry_MapsVi_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_MapsVi_Name</c>.</summary>
+    public static string TimetableCustomEntry_MapsVi_Name => GetText(nameof(TimetableCustomEntry_MapsVi_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_NameEn_Description</c>.</summary>
+    public static string TimetableCustomEntry_NameEn_Description => GetText(nameof(TimetableCustomEntry_NameEn_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_NameEn_Name</c>.</summary>
+    public static string TimetableCustomEntry_NameEn_Name => GetText(nameof(TimetableCustomEntry_NameEn_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_NameVi_Description</c>.</summary>
+    public static string TimetableCustomEntry_NameVi_Description => GetText(nameof(TimetableCustomEntry_NameVi_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_NameVi_Name</c>.</summary>
+    public static string TimetableCustomEntry_NameVi_Name => GetText(nameof(TimetableCustomEntry_NameVi_Name));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_ScheduleTimes_Description</c>.</summary>
+    public static string TimetableCustomEntry_ScheduleTimes_Description => GetText(nameof(TimetableCustomEntry_ScheduleTimes_Description));
+
+    /// <summary>Gets the text <c>TimetableCustomEntry_ScheduleTimes_Name</c>.</summary>
+    public static string TimetableCustomEntry_ScheduleTimes_Name => GetText(nameof(TimetableCustomEntry_ScheduleTimes_Name));
+
+    /// <summary>Gets the text <c>TimetablePlugIn_Description</c>.</summary>
+    public static string TimetablePlugIn_Description => GetText(nameof(TimetablePlugIn_Description));
+
+    /// <summary>Gets the text <c>TimetablePlugIn_Name</c>.</summary>
+    public static string TimetablePlugIn_Name => GetText(nameof(TimetablePlugIn_Name));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_AnnounceInGame_Description</c>.</summary>
+    public static string TopRacesConfiguration_AnnounceInGame_Description => GetText(nameof(TopRacesConfiguration_AnnounceInGame_Description));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_AnnounceInGame_Name</c>.</summary>
+    public static string TopRacesConfiguration_AnnounceInGame_Name => GetText(nameof(TopRacesConfiguration_AnnounceInGame_Name));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_AnnounceOnCommunity_Description</c>.</summary>
+    public static string TopRacesConfiguration_AnnounceOnCommunity_Description => GetText(nameof(TopRacesConfiguration_AnnounceOnCommunity_Description));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_AnnounceOnCommunity_Name</c>.</summary>
+    public static string TopRacesConfiguration_AnnounceOnCommunity_Name => GetText(nameof(TopRacesConfiguration_AnnounceOnCommunity_Name));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_FileName_Description</c>.</summary>
+    public static string TopRacesConfiguration_FileName_Description => GetText(nameof(TopRacesConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_FileName_Name</c>.</summary>
+    public static string TopRacesConfiguration_FileName_Name => GetText(nameof(TopRacesConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_HistoryKept_Description</c>.</summary>
+    public static string TopRacesConfiguration_HistoryKept_Description => GetText(nameof(TopRacesConfiguration_HistoryKept_Description));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_HistoryKept_Name</c>.</summary>
+    public static string TopRacesConfiguration_HistoryKept_Name => GetText(nameof(TopRacesConfiguration_HistoryKept_Name));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_TimeZone_Description</c>.</summary>
+    public static string TopRacesConfiguration_TimeZone_Description => GetText(nameof(TopRacesConfiguration_TimeZone_Description));
+
+    /// <summary>Gets the text <c>TopRacesConfiguration_TimeZone_Name</c>.</summary>
+    public static string TopRacesConfiguration_TimeZone_Name => GetText(nameof(TopRacesConfiguration_TimeZone_Name));
+
+    /// <summary>Gets the text <c>TopRacesPlugIn_Description</c>.</summary>
+    public static string TopRacesPlugIn_Description => GetText(nameof(TopRacesPlugIn_Description));
+
+    /// <summary>Gets the text <c>TopRacesPlugIn_Name</c>.</summary>
+    public static string TopRacesPlugIn_Name => GetText(nameof(TopRacesPlugIn_Name));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_AnnounceInGame_Description</c>.</summary>
+    public static string WorldBossesConfiguration_AnnounceInGame_Description => GetText(nameof(WorldBossesConfiguration_AnnounceInGame_Description));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_AnnounceInGame_Name</c>.</summary>
+    public static string WorldBossesConfiguration_AnnounceInGame_Name => GetText(nameof(WorldBossesConfiguration_AnnounceInGame_Name));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_AnnounceOnDiscord_Description</c>.</summary>
+    public static string WorldBossesConfiguration_AnnounceOnDiscord_Description => GetText(nameof(WorldBossesConfiguration_AnnounceOnDiscord_Description));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_AnnounceOnDiscord_Name</c>.</summary>
+    public static string WorldBossesConfiguration_AnnounceOnDiscord_Name => GetText(nameof(WorldBossesConfiguration_AnnounceOnDiscord_Name));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_FileName_Description</c>.</summary>
+    public static string WorldBossesConfiguration_FileName_Description => GetText(nameof(WorldBossesConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_FileName_Name</c>.</summary>
+    public static string WorldBossesConfiguration_FileName_Name => GetText(nameof(WorldBossesConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_TimeZone_Description</c>.</summary>
+    public static string WorldBossesConfiguration_TimeZone_Description => GetText(nameof(WorldBossesConfiguration_TimeZone_Description));
+
+    /// <summary>Gets the text <c>WorldBossesConfiguration_TimeZone_Name</c>.</summary>
+    public static string WorldBossesConfiguration_TimeZone_Name => GetText(nameof(WorldBossesConfiguration_TimeZone_Name));
+
+    /// <summary>Gets the text <c>WorldBossesPlugIn_Description</c>.</summary>
+    public static string WorldBossesPlugIn_Description => GetText(nameof(WorldBossesPlugIn_Description));
+
+    /// <summary>Gets the text <c>WorldBossesPlugIn_Name</c>.</summary>
+    public static string WorldBossesPlugIn_Name => GetText(nameof(WorldBossesPlugIn_Name));
+
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Description</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Description => GetText(nameof(WorldChatChatCommandPlugIn_Description));
 
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Name</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Name => GetText(nameof(WorldChatChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>XMasChatCommandPlugIn_Description</c>.</summary>
+    public static string XMasChatCommandPlugIn_Description => GetText(nameof(XMasChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>XMasChatCommandPlugIn_Name</c>.</summary>
+    public static string XMasChatCommandPlugIn_Name => GetText(nameof(XMasChatCommandPlugIn_Name));
 
     private static string GetText(string key) => ResourceManager.GetString(key, Culture)!;
 }

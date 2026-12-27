@@ -1131,6 +1131,27 @@
   <data name="WrongSecurityCode" xml:space="preserve">
     <value>Mã bảo mật không đúng.</value>
   </data>
+  <data name="FindTheGmAlreadyFinished" xml:space="preserve">
+    <value>Sự kiện Tìm GM đã đủ số người thắng.</value>
+  </data>
+  <data name="FindTheGmAlreadyWon" xml:space="preserve">
+    <value>Bạn đã nhận thưởng trong lượt Tìm GM này rồi.</value>
+  </data>
+  <data name="FindTheGmDefaultEndMessage" xml:space="preserve">
+    <value>Sự kiện Tìm GM đã kết thúc.</value>
+  </data>
+  <data name="FindTheGmDefaultStartMessage" xml:space="preserve">
+    <value>[Tìm GM] GameMaster ẩn đã xuất hiện tại một bản đồ trong lục địa!</value>
+  </data>
+  <data name="FindTheGmRewardReceived" xml:space="preserve">
+    <value>Chúc mừng! Bạn đã tìm thấy GM và nhận {0} {1} cùng {2} Zen.</value>
+  </data>
+  <data name="FindTheGmWinnerBroadcast" xml:space="preserve">
+    <value>[Tìm GM] {0} đã tìm thấy GameMaster tại {1}!</value>
+  </data>
+  <data name="FindTheGmZenCapped" xml:space="preserve">
+    <value>Túi Zen đã đầy; {0} Zen không thể nhận thêm.</value>
+  </data>
   <data name="YouAreChatBanned" xml:space="preserve">
     <value>Bạn không thể chat trong {0} phút.</value>
   </data>
@@ -1148,5 +1169,8 @@
   </data>
   <data name="YourChatBanRemovedByGameMaster" xml:space="preserve">
     <value>Game master đã cho phép bạn chat lại.</value>
+  </data>
+  <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
+    <value>Đội ngũ quản trị sẽ không bao giờ hỏi mật khẩu của bạn.</value>
   </data>
 </root>

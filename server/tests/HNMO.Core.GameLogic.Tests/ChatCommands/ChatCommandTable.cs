@@ -22,6 +22,7 @@ internal static class ChatCommandTable
         "/banacc BanAccChatCommandPlugIn EF869270-847E-48D5-9012-F5D111D9C8EB GameMaster on",
         "/banchar BanCharChatCommandPlugIn 7AD1E5F4-4B07-4165-B9A4-188614F00F7C GameMaster on",
         "/battlesoccer GuildBattleSoccerChatCommandPlugIn A456F032-CE7D-4EA5-8EB2-96C2B04C70D1 Normal on",
+        "/blossom BlossomChatCommandPlugIn 3E2C9A44-6B7D-4D23-912A-7C8E9F0B1234 Normal on",
         "/ccs ChaosCastleSurvivalChatCommandPlugIn 1B7E4D10-3C92-48A5-8E41-52A6F90D1103 Normal on",
         "/charinfo CharInfoChatCommandPlugIn 0C7162BC-C74E-4A65-82E3-12811E4BE170 GameMaster on",
         "/chatban ChatBanCharChatCommandPlugIn 287AE9A6-E434-4E52-A791-8AAD267A8E05 GameMaster on",
@@ -53,6 +54,9 @@ internal static class ChatCommandTable
         "/killall KillAllMonstersChatCommandPlugIn EFFFEE34-BA59-49F1-A8A3-174CFACEA13C GameMaster on",
         "/language ChangeLanguageChatCommandPlugIn 06870B25-3240-49CF-ADD4-F3060EA1FA7D Normal on",
         "/list ListCommand A5B0A3E5-BB2A-4287-821A-CD97714FE209 Normal on",
+        "/lms LmsChatCommandPlugIn 2D1B8F33-5A6C-4C12-901F-6B7D8E9A0123 Normal on",
+        "/loren LorenChatCommandPlugIn 5F4B2C18-7A3D-48B9-92E1-4C5D6E7F8A11 Normal on",
+        "/luckycoin LuckyCoinChatCommandPlugIn 4F3D0B55-7C8E-4E34-923B-8D9F0A1C2345 Normal on",
         "/marry MarriageChatCommandPlugIn 8D5A4C1F-9B02-4E63-8F25-19C4A7E2D608 Normal on",
         "/mine MineChatCommandPlugIn 6C8E3A29-9B41-4E22-A315-7D2E4F5A9C22 Normal on",
         "/move MoveChatCommandPlugIn 4564AE2B-4819-4155-B5B2-FE2ED0CF7A7F Normal on",
@@ -76,6 +80,7 @@ internal static class ChatCommandTable
         "/reset ResetChatCommandPlugIn 90B35404-AADE-4F22-B5D2-4CD59B8BB4C8 Normal on",
         "/resetinfo ResetInfoChatCommandPlugIn 79F2C2C2-2E4C-4F4B-8A74-4227D1209D27 Normal on",
         "/resetstats ResetStatsChatCommandPlugIn A1B2C3D4-E5F6-7890-ABCD-EF1234567891 Normal on",
+        "/rummy RummyChatCommandPlugIn 7A1D9F44-3C52-4F81-8E62-9A3B4C5D6E33 Normal on",
         "/set SetStatChatCommandPlugIn D074E8AB-9D6E-49A4-956F-1F4818188AF1 GameMaster off",
         "/setlevel SetLevelChatCommandPlugIn 4BE779C9-E6B6-47F2-BC23-2E71D82A6C1D GameMaster off",
         "/setleveluppoints SetLevelUpPointsChatCommandPlugIn 50EF670A-DF7A-4FEE-8E42-7C7A18A68941 GameMaster off",
@@ -111,6 +116,7 @@ internal static class ChatCommandTable
         "/walkmonster WalkMonsterChatCommand 1852FED5-8184-431E-8C5F-5131356D348F GameMaster on",
         "/war GuildWarChatCommandPlugIn 12A6E159-0D5E-44DE-8CF8-012A7278D42C Normal on",
         "/world WorldChatChatCommandPlugIn 9529E0ED-9C80-4C00-9328-40D2E147B118 Normal on",
+        "/xmas XMasChatCommandPlugIn 8B2E0A55-4D63-4192-9F73-0B4C5D6E7F44 Normal on",
         "/xmasfireworks ShowXmasFireworksEffectChatCommandPlugIn 0E23E4CE-6E7B-4F29-92D8-04A1335EC722 GameMaster on",
     ];
 }

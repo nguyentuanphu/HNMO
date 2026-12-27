@@ -16,7 +16,7 @@ using HNMO.Interfaces;
 /// <summary>Base class for invasions: monsters which come to some maps for a while, and don't come back after their death.</summary>
 /// <typeparam name="TConfiguration">The type of the settings.</typeparam>
 /// <remarks>Whoever still lives at the end disappears.</remarks>
-public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugIn<TConfiguration, InvasionGameServerState>, IObjectAddedToMapPlugIn, IAttackableGotKilledPlugIn
+public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugIn<TConfiguration, InvasionGameServerState>, IObjectAddedToMapPlugIn, IAttackableGotKilledPlugIn, IInvasionScheduleSpawns
     where TConfiguration : PeriodicInvasionConfiguration
 {
     private readonly IRandomizer? _random;
@@ -24,6 +24,9 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     /// <summary>Initializes a new instance of the <see cref="BaseInvasionPlugIn{TConfiguration}"/> class.</summary>
     /// <param name="random">The random source; by default the static one.</param>
     protected BaseInvasionPlugIn(IRandomizer? random = null) => this._random = random;
+
+    /// <inheritdoc />
+    public PeriodicInvasionConfiguration ScheduleSpawns => this.Settings;
 
     /// <summary>Gets the event which the clients show, if there is one.</summary>
     protected virtual MapEventType? EventType => null;
@@ -70,11 +73,10 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     {
         var configuration = state.Context.Configuration;
         var maps = configuration.Maps.Where(x => x.IsActive).Select(x => (ushort)x.Number).ToHashSet();
-        var monsters = configuration.Monsters.Where(x => x.IsActive).Select(x => (ushort)x.Number).ToHashSet();
         List<(InvasionSpawnConfiguration Mob, IReadOnlyList<ushort> MapIds)> mobs =
         [
             .. from mob in this.Settings.Mobs
-               where monsters.Contains(mob.MonsterId)
+               where this.CanPrepareMonster(state.Context, mob.MonsterId)
                let mapIds = mob.MapIds.Where(maps.Contains).Distinct().ToList()
                where mapIds.Count > 0
                select (mob, (IReadOnlyList<ushort>)mapIds),
@@ -149,6 +151,20 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
         }
     }
 
+    /// <summary>Checks whether <paramref name="monsterId"/> may participate in this invasion run.</summary>
+    /// <param name="context">The active game context.</param>
+    /// <param name="monsterId">The configured monster or NPC number.</param>
+    /// <returns><c>true</c> if the definition is active or synthesized by this plug-in.</returns>
+    protected virtual bool CanPrepareMonster(IGameContext context, ushort monsterId)
+        => context.Configuration.Monsters.Any(x => x.IsActive && x.Number == monsterId);
+
+    /// <summary>Resolves the monster or NPC definition to spawn for <paramref name="monsterId"/>.</summary>
+    /// <param name="context">The active game context.</param>
+    /// <param name="monsterId">The configured monster or NPC number.</param>
+    /// <returns>The active definition, or <c>null</c> if unavailable.</returns>
+    protected virtual MonsterDefinition? ResolveMonsterDefinition(IGameContext context, ushort monsterId)
+        => context.Configuration.Monsters.FirstOrDefault(x => x.IsActive && x.Number == monsterId);
+
     private static GameMapDefinition? FindMap(IGameContext context, ushort number)
         => context.Configuration.Maps.Where(x => x.IsActive && x.Number == number).MinBy(x => x.Discriminator);
 
@@ -179,7 +195,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     {
         if (state.Context is not GameContext context
             || FindMap(context, mapId) is not { } mapDefinition
-            || context.Configuration.Monsters.FirstOrDefault(x => x.IsActive && x.Number == mob.MonsterId) is not { } definition
+            || this.ResolveMonsterDefinition(context, mob.MonsterId) is not { } definition
             || await context.GetMapAsync(mapDefinition).ConfigureAwait(false) is not { } map)
         {
             return;
