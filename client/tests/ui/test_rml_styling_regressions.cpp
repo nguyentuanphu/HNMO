@@ -1281,9 +1281,31 @@ TEST_CASE("AL-10 original sprites cover legacy, s9, classic, and modern pre-game
 TEST_CASE("gift dialog recipient label fits left of the recipient field in every theme and language [ui][styling]")
 {
     const std::filesystem::path root = MU_RMLUI_DIR;
-    // Season 9 intentionally keeps igs_send_gift.rml on legacy artwork.
-    CHECK(UI::RmlBridge::ThemeForDocument(UI::RmlBridge::ThemeInheritance(root / "themes" / "s9"),
-                                        "igs_send_gift.rml", "s9") == "legacy");
+    // ThemeForDocument checks ThemeFilesExist("legacy") relative to current_path() == client/src/bin.
+    {
+        struct ScopedCurrentPath
+        {
+            std::filesystem::path previous;
+            explicit ScopedCurrentPath(const std::filesystem::path& target)
+                : previous(std::filesystem::current_path())
+            {
+                std::filesystem::current_path(target);
+            }
+            ~ScopedCurrentPath()
+            {
+                std::error_code ec;
+                std::filesystem::current_path(previous, ec);
+            }
+        };
+
+        const ScopedCurrentPath cwdGuard(root.parent_path().parent_path().parent_path());
+        const UI::RmlBridge::ThemeInheritance s9Chain(root / "themes" / "s9");
+        const auto s9GiftSetting = s9Chain.GetSetting("Looks", "igs_send_gift.rml");
+        REQUIRE(s9GiftSetting.has_value());
+        CHECK(s9GiftSetting->value == "legacy");
+        // Season 9 intentionally keeps igs_send_gift.rml on legacy artwork.
+        CHECK(UI::RmlBridge::ThemeForDocument(s9Chain, "igs_send_gift.rml", "s9") == "legacy");
+    }
 
     UI::Tests::RmlLayoutFixture fixture;
     for (const std::string theme : {"legacy", "classic", "modern"})
