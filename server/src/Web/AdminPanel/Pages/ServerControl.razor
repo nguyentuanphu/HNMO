@@ -45,9 +45,9 @@ else
             <h2 class="h5 mb-0">@L("Launcher controls unavailable", "Không thể kết nối trình khởi chạy")</h2>
         </div>
         <div class="card-body">
-            <p class="mb-2">@L("Real-time realm controls, backups, ports, and services require the HNMO desktop launcher on this host.", "Các nút điều khiển cụm máy chủ, sao lưu, cổng mạng và dịch vụ cần trình khởi chạy HNMO trên máy chủ này.")</p>
+            <p class="mb-2">@L("Real-time season controls, backups, ports, and services require the HNMO desktop launcher on this host.", "Các nút điều khiển season, sao lưu, cổng mạng và dịch vụ cần trình khởi chạy HNMO trên máy này.")</p>
             <p class="small text-muted mb-0">
-                @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở máy chủ qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
+                @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở server qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
                 <code>@HostSettingsStore.LauncherWebPortVariableName</code>
             </p>
         </div>
@@ -140,7 +140,7 @@ else
     }
     <section class="card mb-3" id="server-control-realms">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <h2 class="h5 mb-0">@L("Realms", "Các cụm máy chủ")</h2>
+            <h2 class="h5 mb-0">@L("Seasons", "Các season")</h2>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="server-control-refresh" @onclick="() => this.RefreshAsync(true)">
                 @L("Refresh", "Làm mới")
             </button>
@@ -156,7 +156,7 @@ else
             @{ var realms = this.GetRealms(); }
             @if (realms.Count == 0)
             {
-                <p class="text-muted mb-0" id="server-control-realms-empty">@L("No realms reported by the launcher.", "Trình khởi chạy chưa báo trạng thái cụm máy chủ nào.")</p>
+                <p class="text-muted mb-0" id="server-control-realms-empty">@L("No seasons reported by the launcher.", "Trình khởi chạy chưa báo trạng thái season nào.")</p>
             }
             else
             {
@@ -258,7 +258,7 @@ else
                             </div>
                             @{
                                 var onlySeason = this.IsOnlySeason(realm);
-                                var onlySeasonHint = L("No other season is on (the Arena can't run alone). To stop it, use \"Stop game servers\" below.", "Không có season nào khác đang bật (Arena không chạy một mình được). Để tắt, hãy dùng nút \"Tắt máy chủ game\" bên dưới.");
+                                var onlySeasonHint = L("No other season is on (the Arena can't run alone). To stop it, use \"Stop game servers\" below.", "Không có season nào khác đang bật (Arena không chạy một mình được). Để tắt, hãy dùng nút \"Tắt server game\" bên dưới.");
                             }
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
@@ -341,8 +341,8 @@ else
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-danger" id="services-stop-all"
                         disabled="@(this._busy || !this._status.LauncherEnabled)"
-                        @onclick='() => this.PostActionAsync("/api/control/stop", L("Stopping game servers…", "Đang tắt máy chủ game…"))'>
-                    @L("Stop game servers", "Tắt máy chủ game")
+                        @onclick='() => this.PostActionAsync("/api/control/stop", L("Stopping game servers…", "Đang tắt server game…"))'>
+                    @L("Stop game servers", "Tắt server game")
                 </button>
             </div>
         </div>
@@ -394,7 +394,7 @@ else
             @if (this._restoreAnywayFile is not null)
             {
                 <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-anyway">
-                    <span>@L("Restore it anyway? The realms it lacks keep today's data.", "Vẫn khôi phục? Các cụm thiếu trong bản sao lưu giữ dữ liệu hiện tại.")</span>
+                    <span>@L("Restore it anyway? The seasons it lacks keep today's data.", "Vẫn khôi phục? Các season thiếu trong bản sao lưu giữ dữ liệu hiện tại.")</span>
                     <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-anyway-yes" @onclick="this.RestoreAnywayAsync">
                         @L("Restore anyway", "Vẫn khôi phục")
                     </button>
@@ -415,7 +415,7 @@ else
                             <tr>
                                 <th>@L("File", "Tệp")</th>
                                 <th>@L("Size", "Kích thước")</th>
-                                <th>@L("Realms", "Cụm máy chủ")</th>
+                                <th>@L("Seasons", "Các season")</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -510,7 +510,7 @@ else
             </div>
         </div>
         <div class="card-body">
-            <p class="text-muted small mb-0">@L("Live launcher, game server, and database logs as well as downloadable save/logs files are consolidated on the Logs page.", "Log trực tiếp của trình khởi chạy, máy chủ game, CSDL và các tệp nhật ký tải về đã được gộp về trang Nhật ký.")</p>
+            <p class="text-muted small mb-0">@L("Live launcher, game server, and database logs as well as downloadable save/logs files are consolidated on the Logs page.", "Log trực tiếp của trình khởi chạy, server game, CSDL và các tệp nhật ký tải về đã được gộp về trang Nhật ký.")</p>
         </div>
     </section>
 
@@ -600,7 +600,7 @@ else
 {
     <section class="card mb-3" id="server-control-empty">
         <div class="card-body">
-            <p class="text-muted mb-0">@L("Launcher status is not available here. Start HNMO from its launcher folder on the host computer to control Season 6.3, Season 9, Arena, and Classic 0.97d.", "Trạng thái trình khởi chạy không khả dụng tại đây. Hãy mở HNMO từ thư mục trình khởi chạy trên máy chủ để điều khiển Season 6.3, Season 9, Arena và Classic 0.97d.")</p>
+            <p class="text-muted mb-0">@L("Launcher status is not available here. Start HNMO from its launcher folder on the host computer to control Season 6.3, Season 9, Arena, and Classic 0.97d.", "Trạng thái trình khởi chạy không khả dụng tại đây. Hãy mở HNMO từ thư mục trình khởi chạy trên máy chạy HNMO để điều khiển Season 6.3, Season 9, Arena và Classic 0.97d.")</p>
         </div>
     </section>
 }

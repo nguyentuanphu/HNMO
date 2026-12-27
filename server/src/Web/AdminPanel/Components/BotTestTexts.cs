@@ -32,7 +32,7 @@ internal static class BotTestTexts
         BotTestEnd.TimeOver or BotTestEnd.Done => L("Finished", "Đã xong"),
         BotTestEnd.Stopped => L("Stopped early", "Đã dừng sớm"),
         BotTestEnd.ProcessorLimit => L("Stopped by itself: it needed too much of the processor", "Tự dừng: dùng quá nhiều CPU"),
-        BotTestEnd.ServerSlow => L("Stopped by itself: the server became slow", "Tự dừng: máy chủ bị chậm"),
+        BotTestEnd.ServerSlow => L("Stopped by itself: the server became slow", "Tự dừng: server bị chậm"),
         BotTestEnd.Failed => L("Ended with an error", "Dừng vì lỗi"),
         _ => null,
     };

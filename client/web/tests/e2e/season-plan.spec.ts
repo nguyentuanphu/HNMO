@@ -67,7 +67,7 @@ test('public website #season-plan renders stages and unlock progress cleanly', a
   await expect(page.locator('#sp-timeline')).toContainText('OPEN');
   await expect(page.locator('#sp-timeline')).toContainText('Stage 4: Second Wings');
   await expect(page.locator('#sp-timeline')).toContainText('LOCKED');
-  await expect(page.locator('#sp-timeline')).toContainText('Lv.400: 4/10');
+  await expect(page.locator('#sp-timeline')).toContainText('Lv. 400: 4/10');
   expect(errors).toEqual([]);
 });
 

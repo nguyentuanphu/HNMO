@@ -231,7 +231,7 @@ public partial class AccountSafety : ComponentBase
             else
             {
                 this._message = result == "online"
-                    ? T("The account is in the game on another server: try again when it's offline.", "Tài khoản đang trong game ở máy chủ khác: hãy thử lại khi offline.")
+                    ? T("The account is in the game on another server: try again when it's offline.", "Tài khoản đang trong game ở server khác: hãy thử lại khi offline.")
                     : T("There is no such account.", "Không có tài khoản này.");
             }
         }

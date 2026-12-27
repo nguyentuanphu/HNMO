@@ -20,7 +20,7 @@
 
     private string Title =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-            ? $"Giờ của máy chủ ({this._zone.Id}). Mọi giờ trong trang quản trị dùng múi giờ này."
+            ? $"Giờ của server ({this._zone.Id}). Mọi giờ trong trang quản trị dùng múi giờ này."
             : $"Host time ({this._zone.Id}). Every time in the admin panel uses this timezone.";
 
     /// <summary>Formats the clock text, e.g. "Tue 1 Dec 14:32".</summary>

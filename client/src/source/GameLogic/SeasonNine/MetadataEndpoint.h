@@ -42,6 +42,8 @@ struct MetadataEndpointSettings
 {
     /// The connect server's host: config.ini `ServerIP`, or the command line's `/u`.
     std::string host;
+    /// Optional separate HTTPS/HTTP metadata host (`WebHost` / `HNMO_WEB_HOST`); falls back to `host` when empty.
+    std::string webHost;
     /// config.ini `WebScheme`: `https` (the default when empty) or `http`.
     std::string scheme;
     /// config.ini `LocalWebHttp=1`: when `scheme` is empty, a loopback host is read over http (the bridge's own port);

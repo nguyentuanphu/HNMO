@@ -293,6 +293,11 @@ public sealed class OfflinePlayerManager
         {
             sentinel.SetLoginServerRegistration(loginName);
         }
+
+        if (realPlayer.ReleaseSharedSeasonClaim() is { } claim)
+        {
+            sentinel.SetSharedSeasonClaim(claim);
+        }
     }
 
     /// <summary>

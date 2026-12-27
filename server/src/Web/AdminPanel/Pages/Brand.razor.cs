@@ -64,7 +64,7 @@ public partial class Brand : ComponentBase
         !this.IsWhiteLabelAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused(HostBrandResolver.WhiteLabelFeatureId);
 
     private string WhiteLabelDisabledMessage => this.IsWhiteLabelHostPaused
-        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt server).")
         : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.");
 
     private string PreviewDisplayName => string.IsNullOrWhiteSpace(this._brand.Name) ? HostBrandSettings.DefaultName : this._brand.Name.Trim();
@@ -355,7 +355,7 @@ public partial class Brand : ComponentBase
 
             this.ToastService.ShowSuccess(L(
                 "Saved. The name, logo, colors and links count for all seasons and are part of the backups.",
-                "Đã lưu. Tên, logo, màu và liên kết áp dụng cho mọi mùa và nằm trong bản sao lưu."));
+                "Đã lưu. Tên, logo, màu và liên kết áp dụng cho mọi season và nằm trong bản sao lưu."));
         }
         catch (HostSettingsUnreadableException ex)
         {

@@ -260,7 +260,7 @@ public partial class Licence : ComponentBase, IDisposable
             return true;
         }
 
-        this.Say(L("Only an administrator can change the server plan.", "Chỉ quản trị viên mới đổi được gói máy chủ."), error: true);
+        this.Say(L("Only an administrator can change the server plan.", "Chỉ quản trị viên mới đổi được gói server."), error: true);
         return false;
     }
 
@@ -282,7 +282,7 @@ public partial class Licence : ComponentBase, IDisposable
             {
                 this.Say(package.Addon == "upgrade"
                     ? L("Pick the package to move up to.", "Hãy chọn gói muốn nâng lên.")
-                    : L("Enter the other computer's id (shown on its Server plan page).", "Hãy nhập mã máy kia (ghi ở trang Gói máy chủ của máy đó)."), error: true);
+                    : L("Enter the other computer's id (shown on its Server plan page).", "Hãy nhập mã máy kia (ghi ở trang Gói server của máy đó)."), error: true);
                 return;
             }
 

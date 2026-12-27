@@ -263,6 +263,7 @@ public static class PostgresBootstrap
         "data.\"HnmoArenaGuildXp\"",
         "data.\"HnmoOnlinePlayer\"",
         "data.\"HnmoLicensedLogin\"",
+        "data.\"HnmoSeasonLogin\"",
         "data.\"HnmoCrossWhisper\"",
     ];
 
@@ -546,6 +547,7 @@ public static class PostgresBootstrap
                 PostgresItemAuctionStore.SchemaSql,
                 PostgresSharedLoginTicketStore.CreateTable,
                 PostgresMissedWelcomeCoins.SchemaSql,
+                PostgresArenaShared.SeasonLoginSchemaSql,
                 PostgresArenaShared.SchemaSql);
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }

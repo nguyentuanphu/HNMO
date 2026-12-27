@@ -218,6 +218,7 @@ public static class SplitSeasonSixMigrator
     {
         "HnmoOnlinePlayer",
         "HnmoLicensedLogin",
+        "HnmoSeasonLogin",
         "HnmoCrossWhisper",
     };
 

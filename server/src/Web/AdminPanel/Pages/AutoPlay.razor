@@ -97,7 +97,7 @@ else
                         @L("Players may write /offlevel: the character goes on hunting after they leave the game", "Cho phép gõ /offlevel: nhân vật tiếp tục săn quái sau khi thoát game")
                     </label>
                     <span class="badge ms-2 @(this._offlevelSavedActive ? "text-bg-success" : "text-bg-secondary")" id="autoplay-offlevel-state">
-                        @(this._offlevelExists ? (this._offlevelSavedActive ? L("On now", "Đang bật") : L("Off now", "Đang tắt")) : L("Not in this season's data yet", "Chưa có trong dữ liệu mùa này"))
+                        @(this._offlevelExists ? (this._offlevelSavedActive ? L("On now", "Đang bật") : L("Off now", "Đang tắt")) : L("Not in this season's data yet", "Chưa có trong dữ liệu season này"))
                     </span>
                 </div>
                 <button type="button" class="btn btn-sm btn-primary" id="autoplay-offlevel-save"

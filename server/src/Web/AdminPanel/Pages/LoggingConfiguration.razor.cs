@@ -28,8 +28,8 @@ public partial class LoggingConfiguration
     [
         ("HNMO", "Everything of HNMO", "Mọi phần của HNMO"),
         ("HNMO.GameLogic", "The game itself: fights, items, events", "Bản thân game: đánh quái, vật phẩm, sự kiện"),
-        ("HNMO.GameServer", "The game servers", "Các máy chủ game"),
-        ("HNMO.ConnectServer", "The server list", "Danh sách máy chủ"),
+        ("HNMO.GameServer", "The game servers", "Các server game"),
+        ("HNMO.ConnectServer", "The server list", "Danh sách server"),
         ("HNMO.LoginServer", "Signing in", "Đăng nhập"),
         ("HNMO.ChatServer", "Chat between friends", "Trò chuyện bạn bè"),
         ("HNMO.GuildServer", "Guilds", "Hội (Guild)"),
@@ -38,7 +38,7 @@ public partial class LoggingConfiguration
         ("HNMO.Persistence", "Loading and saving", "Tải và lưu dữ liệu"),
         ("HNMO.Web", "The admin panel", "Trang quản trị"),
         ("Npgsql", "The database", "Cơ sở dữ liệu"),
-        ("Microsoft", "The web server below the admin panel", "Máy chủ web của trang quản trị"),
+        ("Microsoft", "The web server below the admin panel", "Server web của trang quản trị"),
         ("System", "The .NET system below HNMO", "Hệ thống .NET mà HNMO chạy trên đó"),
     ];
 
@@ -48,6 +48,7 @@ public partial class LoggingConfiguration
     private string? _loadError;
     private string? _saveErrorDetail;
     private bool _showJson;
+    private bool _isLoading;
     private bool _isSaving;
 
     [Inject]
@@ -96,7 +97,7 @@ public partial class LoggingConfiguration
         "Information" => L("Normal: what happens", "Bình thường: những gì xảy ra"),
         "Warning" => L("Only warnings and errors", "Chỉ cảnh báo và lỗi"),
         "Error" => L("Only errors", "Chỉ lỗi"),
-        "Fatal" => L("Only what stops the server", "Chỉ lỗi làm dừng máy chủ"),
+        "Fatal" => L("Only what stops the server", "Chỉ lỗi làm dừng server"),
         _ => level,
     };
 
@@ -132,8 +133,17 @@ public partial class LoggingConfiguration
     // What wasn't saved in one view would be lost or overwritten by the other one: each starts from the file.
     private async Task SwitchViewAsync()
     {
-        this._showJson = !this._showJson;
+        if (this._isLoading || this._isSaving)
+        {
+            return;
+        }
+
+        var nextShowJson = !this._showJson;
         await this.LoadAsync().ConfigureAwait(true);
+        if (this._loadError is null && this._settings is not null)
+        {
+            this._showJson = nextShowJson;
+        }
     }
 
     private string ScrubErrorMessage(string message) =>
@@ -151,6 +161,7 @@ public partial class LoggingConfiguration
 
     private async Task LoadAsync()
     {
+        this._isLoading = true;
         try
         {
             this._settings = await this.LoggingConfigurationService.LoadAsync().ConfigureAwait(true);
@@ -164,11 +175,15 @@ public partial class LoggingConfiguration
             this._settings = null;
             this._loadError = this.ScrubErrorMessage(ex.Message);
         }
+        finally
+        {
+            this._isLoading = false;
+        }
     }
 
     private async Task SaveAsync()
     {
-        if (this._settings is not { } settings)
+        if (this._isSaving || this._isLoading || this._settings is not { } settings)
         {
             return;
         }

@@ -91,6 +91,17 @@ internal static class HostOnly
     }
 
     public static bool IsHostRequest(HttpContext context)
+        => IsHostLoopbackRequest(context, allowCrossSiteNavigate: false);
+
+    /// <summary>
+    /// Like <see cref="IsHostRequest"/> for browser callback navigations redirected from Hub
+    /// (for example <c>GET /auth/callback</c>), which browsers send with
+    /// <c>Sec-Fetch-Site: cross-site</c> and <c>Sec-Fetch-Mode: navigate</c>.
+    /// </summary>
+    public static bool IsHostBrowserCallbackRequest(HttpContext context)
+        => IsHostLoopbackRequest(context, allowCrossSiteNavigate: true);
+
+    private static bool IsHostLoopbackRequest(HttpContext context, bool allowCrossSiteNavigate)
     {
         var remoteIp = context.Items.TryGetValue(HNMO.Web.ControlAccessPolicy.RawRemoteIpItemKey, out var rawObj) && rawObj is IPAddress rawIp
             ? rawIp
@@ -114,10 +125,25 @@ internal static class HostOnly
         // gets to use the host's pages; a request without these headers comes from a tool on the host itself.
         // (Another port of this computer, like the admin panel, may link to these pages, but not change anything.)
         var reads = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
-        if (context.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site)
-            && (site.ToString() == "cross-site" || (site.ToString() == "same-site" && !reads)))
+        if (context.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site))
         {
-            return false;
+            var siteValue = site.ToString();
+            if (string.Equals(siteValue, "cross-site", StringComparison.OrdinalIgnoreCase))
+            {
+                var isNavigate = reads
+                    && allowCrossSiteNavigate
+                    && string.Equals(context.Request.Headers["Sec-Fetch-Mode"].ToString(), "navigate", StringComparison.OrdinalIgnoreCase)
+                    && (string.IsNullOrEmpty(context.Request.Headers["Sec-Fetch-Dest"].ToString())
+                        || string.Equals(context.Request.Headers["Sec-Fetch-Dest"].ToString(), "document", StringComparison.OrdinalIgnoreCase));
+                if (!isNavigate)
+                {
+                    return false;
+                }
+            }
+            else if (string.Equals(siteValue, "same-site", StringComparison.OrdinalIgnoreCase) && !reads)
+            {
+                return false;
+            }
         }
 
         if (context.Request.Headers.TryGetValue("Origin", out var origin) && origin.ToString() is { Length: > 0 } originText)

@@ -141,6 +141,37 @@ public class BotMapFloorTest
     }
 
     /// <summary>
+    /// Picking the tile the bot already stands on keeps the hunting spot instead of treating an empty path as unreachable.
+    /// </summary>
+    [Test]
+    public async ValueTask PickingGroundAlreadyAtBotPositionKeepsHuntingSpotAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var terrain = new byte[ushort.MaxValue + 4];
+        Array.Fill(terrain, (byte)TerrainAttributeType.Blocked, 3, terrain.Length - 3);
+        terrain[3 + (15 * 256) + 15] = 0;
+
+        var singleTileMap = new HNMO.Persistence.BasicModel.GameMapDefinition
+        {
+            Id = Guid.NewGuid(),
+            Number = 6,
+            TerrainData = terrain,
+        };
+        singleTileMap.MonsterSpawns.Add(CreateSpawn(singleTileMap, LowerFloorMonsterNumber, LowerFloorMonsterLevel, new Point(15, 15)));
+        gameContext.Configuration.Maps.Add(singleTileMap);
+
+        var map = new GameMap(singleTileMap, TimeSpan.FromMinutes(1), 8);
+        bot.SetCurrentMapSilently(map);
+        bot.Position = new Point(15, 15);
+
+        await new BotNavigator(bot).PickGroundAndTravelAsync(map, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(bot.HuntingSpot, Is.Not.Null);
+        Assert.That(bot.HuntingSpot!.Position, Is.EqualTo(new Point(15, 15)));
+    }
+
+    /// <summary>
     /// A bot enters a map through the entry which leads to the monsters it came for. It used to take the first
     /// entry of the list, which leads to a floor without them, or to a long walk.
     /// </summary>

@@ -492,7 +492,7 @@ public partial class HolidayGifts : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to launch fireworks.");
-            this._errorMessage = L("Could not launch fireworks on the game server.", "Không thể bắn pháo hoa trên máy chủ game.");
+            this._errorMessage = L("Could not launch fireworks on the game server.", "Không thể bắn pháo hoa trên server game.");
         }
     }
 

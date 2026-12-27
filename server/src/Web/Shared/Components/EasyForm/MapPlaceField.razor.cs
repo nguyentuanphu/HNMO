@@ -138,7 +138,7 @@ public partial class MapPlaceField : IAsyncDisposable
         ? MapPlaceMark.Text(map.Name)
         : !this._isLoaded
             ? L("Loading...", "Đang tải...")
-            : this.MapNumber < 0 ? L("Any map", "Bản đồ bất kỳ") : L("Unknown in this season", "Không có trong mùa này");
+            : this.MapNumber < 0 ? L("Any map", "Bản đồ bất kỳ") : L("Unknown in this season", "Không có trong season này");
 
     private string ValueText => this.IsEmpty ? this.EmptyText ?? string.Empty : $"{this.MapName}, {Words(this.Stored)}";
 
@@ -152,7 +152,7 @@ public partial class MapPlaceField : IAsyncDisposable
             }
 
             var reason = this._map is null && this.MapNumber >= 0
-                ? L("This season doesn't have this map.", "Mùa này không có bản đồ này.")
+                ? L("This season doesn't have this map.", "Season này không có bản đồ này.")
                 : this.Problem(this.Stored);
             return reason is null ? null : $"{reason} {L("The saved place stays until you choose another.", "Vị trí đã lưu được giữ đến khi bạn chọn vị trí khác.")}";
         }

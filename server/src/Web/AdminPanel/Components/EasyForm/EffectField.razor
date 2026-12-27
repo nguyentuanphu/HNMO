@@ -9,7 +9,7 @@
         <option value="">@this.NoneText</option>
         @if (this.Value is { } saved && this._effects.All(effect => effect.Number != saved))
         {
-            <option value="@saved.ToString(CultureInfo.InvariantCulture)">@(saved == 0 ? this.NoneText : string.Format(EventText.L("Unknown in this season ({0})", "Không có trong mùa này ({0})"), saved))</option>
+            <option value="@saved.ToString(CultureInfo.InvariantCulture)">@(saved == 0 ? this.NoneText : string.Format(EventText.L("Unknown in this season ({0})", "Không có trong season này ({0})"), saved))</option>
         }
         @foreach (var (number, name) in this._effects)
         {

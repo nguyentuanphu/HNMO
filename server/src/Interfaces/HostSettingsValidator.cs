@@ -73,7 +73,7 @@ public static class HostSettingsValidator
 
         if (managementPort == OldClientServerListPort)
         {
-            return ("server list for the old Season 6.3 game program", "danh sách máy chủ cho bản game Season 6.3 cũ");
+            return ("server list for the old Season 6.3 game program", "danh sách server cho bản game Season 6.3 cũ");
         }
 
         foreach (var season in HnmoSeasonInstance.AllSeasons)
@@ -87,12 +87,12 @@ public static class HostSettingsValidator
 
             if (season.PortOffset > 0 && managementPort == settings.ConnectServerPort + season.PortOffset)
             {
-                return ($"server list of {season.Name}", $"danh sách máy chủ của {season.DisplayNameVi}");
+                return ($"server list of {season.Name}", $"danh sách server của {season.DisplayNameVi}");
             }
 
             if (managementPort - season.PortOffset is (>= FirstGameServerPort and <= LastGameServerPort) or ChatServerPort)
             {
-                return ($"game servers of {season.Name}", $"máy chủ game của {season.DisplayNameVi}");
+                return ($"game servers of {season.Name}", $"server game của {season.DisplayNameVi}");
             }
         }
 
@@ -273,6 +273,51 @@ public static class HostSettingsValidator
             errors.Add(T("AdminGoogleClientId must be at most 256 characters with no spaces or control characters.", $"{Vi(nameof(HostSettings.AdminGoogleClientId))} tối đa 256 ký tự, không có khoảng trắng hoặc ký tự điều khiển."));
         }
 
+        if (!IsValidPublicDomainUrl(settings.PublicDomainUrl))
+        {
+            errors.Add(T("PublicDomainUrl must be empty or a valid HTTPS origin (for example https://mu.example.com).", $"{Vi(nameof(HostSettings.PublicDomainUrl))} phải để trống hoặc là địa chỉ HTTPS hợp lệ (ví dụ https://mu.example.com)."));
+        }
+
+        if (!IsValidCloudflaredMode(settings.CloudflaredMode))
+        {
+            errors.Add(T("CloudflaredMode must be empty, named, or quick.", $"{Vi(nameof(HostSettings.CloudflaredMode))} phải để trống, named hoặc quick."));
+        }
+
+        if (!IsValidCloudflaredBinaryPath(settings.CloudflaredBinaryPath))
+        {
+            errors.Add(T("CloudflaredBinaryPath must be empty or a valid path ending in cloudflared or cloudflared.exe.", $"{Vi(nameof(HostSettings.CloudflaredBinaryPath))} phải để trống hoặc là đường dẫn hợp lệ trỏ tới cloudflared hoặc cloudflared.exe."));
+        }
+
+        if (!IsValidCloudflaredExpectedSha256(settings.CloudflaredExpectedSha256))
+        {
+            errors.Add(T("CloudflaredExpectedSha256 must be empty or a 64-character hexadecimal SHA-256 digest.", $"{Vi(nameof(HostSettings.CloudflaredExpectedSha256))} phải để trống hoặc là chuỗi SHA-256 thập lục phân 64 ký tự."));
+        }
+
+        if (!IsValidR2AccountOrKey(settings.R2AccountId, 64))
+        {
+            errors.Add(T("R2AccountId must be at most 64 non-whitespace characters.", $"{Vi(nameof(HostSettings.R2AccountId))} tối đa 64 ký tự và không chứa khoảng trắng."));
+        }
+
+        if (!IsValidR2BucketName(settings.R2BucketName))
+        {
+            errors.Add(T("R2BucketName must be empty or a valid 3-63 character lowercase bucket name.", $"{Vi(nameof(HostSettings.R2BucketName))} phải để trống hoặc là tên bucket 3-63 ký tự chữ thường/số/gạch ngang."));
+        }
+
+        if (!IsValidPublicDomainUrl(settings.R2S3Endpoint))
+        {
+            errors.Add(T("R2S3Endpoint must be empty or a valid HTTPS origin (for example https://<accountId>.r2.cloudflarestorage.com).", $"{Vi(nameof(HostSettings.R2S3Endpoint))} phải để trống hoặc là địa chỉ HTTPS hợp lệ."));
+        }
+
+        if (!IsValidR2AccountOrKey(settings.R2AccessKeyId, 128))
+        {
+            errors.Add(T("R2AccessKeyId must be at most 128 non-whitespace characters.", $"{Vi(nameof(HostSettings.R2AccessKeyId))} tối đa 128 ký tự và không chứa khoảng trắng."));
+        }
+
+        if (!IsValidPublicDomainUrl(settings.R2PublicBaseUrl))
+        {
+            errors.Add(T("R2PublicBaseUrl must be empty or a valid HTTPS origin (for example https://assets.example.com).", $"{Vi(nameof(HostSettings.R2PublicBaseUrl))} phải để trống hoặc là địa chỉ HTTPS hợp lệ (ví dụ https://assets.example.com)."));
+        }
+
         if (settings.Brand is not null)
         {
             errors.AddRange(ValidateBrand(settings.Brand, requireName: false));
@@ -300,7 +345,7 @@ public static class HostSettingsValidator
         {
             if (requireName)
             {
-                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên máy chủ là bắt buộc (1–60 ký tự)."));
+                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên server là bắt buộc (1–60 ký tự)."));
             }
 
             return errors;
@@ -311,7 +356,7 @@ public static class HostSettingsValidator
         {
             if (requireName)
             {
-                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên máy chủ là bắt buộc (1–60 ký tự)."));
+                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên server là bắt buộc (1–60 ký tự)."));
             }
         }
         else
@@ -321,7 +366,7 @@ public static class HostSettingsValidator
                 errors.Add(Pick(
                     isVi,
                     $"Server name cannot exceed {HostBrandSettings.MaxNameLength} characters.",
-                    $"Tên máy chủ không được dài quá {HostBrandSettings.MaxNameLength} ký tự."));
+                    $"Tên server không được dài quá {HostBrandSettings.MaxNameLength} ký tự."));
             }
 
             if (name.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '<' || c == '>' || c == '\\'))
@@ -329,14 +374,14 @@ public static class HostSettingsValidator
                 errors.Add(Pick(
                     isVi,
                     "Server name cannot contain control/hidden characters, '<', '>', or '\\'.",
-                    "Tên máy chủ không được chứa ký tự điều khiển/ẩn, '<', '>' hoặc '\\'."));
+                    "Tên server không được chứa ký tự điều khiển/ẩn, '<', '>' hoặc '\\'."));
             }
             else if (!name.Any(char.IsLetterOrDigit))
             {
                 errors.Add(Pick(
                     isVi,
                     "Server name must contain at least one letter or digit.",
-                    "Tên máy chủ phải có ít nhất một chữ cái hoặc chữ số."));
+                    "Tên server phải có ít nhất một chữ cái hoặc chữ số."));
             }
         }
 
@@ -402,7 +447,7 @@ public static class HostSettingsValidator
             issues.Add(new RealmCombinationError(
                 "classicStandaloneUnsupported",
                 "Classic-only configurations are not supported on this build without a Classic server program (enable Season 6.3 or Season 9).",
-                "Chưa hỗ trợ chạy riêng máy chủ Classic trên bản này khi chưa có chương trình Classic (hãy bật Season 6.3 hoặc Season 9)."));
+                "Chưa hỗ trợ chạy riêng server Classic trên bản này khi chưa có chương trình Classic (hãy bật Season 6.3 hoặc Season 9)."));
         }
         else if (!settings.HasEnabledPlayableRealm)
         {
@@ -412,8 +457,8 @@ public static class HostSettingsValidator
                     ? "Enable at least one playable season (Season 6.3, Season 9, or Classic)."
                     : "At least one regular season (Season 6.3 or Season 9) must stay enabled.",
                 HnmoSeasonInstance.SupportsClassicStandalone
-                    ? "Phải bật ít nhất một máy chủ chính (Season 6.3, Season 9 hoặc Classic)."
-                    : "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
+                    ? "Phải bật ít nhất một season chính (Season 6.3, Season 9 hoặc Classic)."
+                    : "Phải bật ít nhất một season chính (Season 6.3 hoặc Season 9)."));
         }
 
         if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
@@ -604,6 +649,100 @@ public static class HostSettingsValidator
         return trimmed.Length <= 256 && !trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
     }
 
+    /// <summary>Validates <see cref="HostSettings.PublicDomainUrl"/>.</summary>
+    /// <param name="value">The candidate domain URL.</param>
+    /// <returns><c>true</c> if empty or a valid HTTPS origin without path, query, or userinfo.</returns>
+    public static bool IsValidPublicDomainUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            && HostSettings.NormalizePublicDomainUrl(trimmed).Length > 0;
+    }
+
+    /// <summary>Validates <see cref="HostSettings.CloudflaredMode"/>.</summary>
+    /// <param name="value">The mode string.</param>
+    /// <returns><c>true</c> if empty, <c>named</c>, or <c>quick</c>.</returns>
+    public static bool IsValidCloudflaredMode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Equals("named", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("quick", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Validates <see cref="HostSettings.CloudflaredBinaryPath"/>.</summary>
+    /// <param name="value">The binary path.</param>
+    /// <returns><c>true</c> if empty or a safe path whose file name is <c>cloudflared</c> or <c>cloudflared.exe</c>.</returns>
+    public static bool IsValidCloudflaredBinaryPath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > 400
+            || trimmed.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c is '"' or '\'' or '<' or '>' or '|' or '*' or '?'))
+        {
+            return false;
+        }
+
+        var fileName = Path.GetFileName(trimmed);
+        return fileName.Equals("cloudflared", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("cloudflared.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Validates <see cref="HostSettings.CloudflaredExpectedSha256"/>.</summary>
+    /// <param name="value">The SHA-256 hex digest.</param>
+    /// <returns><c>true</c> if empty or exactly 64 hex characters.</returns>
+    public static bool IsValidCloudflaredExpectedSha256(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit);
+    }
+
+    /// <summary>Validates <see cref="HostSettings.R2AccountId"/> and <see cref="HostSettings.R2AccessKeyId"/>.</summary>
+    public static bool IsValidR2AccountOrKey(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength
+            && !trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '<' or '>' or '"' or '\'');
+    }
+
+    /// <summary>Validates <see cref="HostSettings.R2BucketName"/>.</summary>
+    public static bool IsValidR2BucketName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length is >= 3 and <= 63
+            && (char.IsAsciiLetterLower(trimmed[0]) || char.IsAsciiDigit(trimmed[0]))
+            && (char.IsAsciiLetterLower(trimmed[^1]) || char.IsAsciiDigit(trimmed[^1]))
+            && trimmed.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.');
+    }
+
     /// <summary>Vietnamese labels of the settings, as the host settings page shows them; the key stays in brackets.</summary>
     private static readonly Dictionary<string, string> VietnameseLabels = new(StringComparer.Ordinal)
     {
@@ -629,14 +768,26 @@ public static class HostSettingsValidator
         [nameof(HostSettings.VendorPath)] = "Thư mục thư viện ngoài",
         [nameof(HostSettings.PostgresPath)] = "Thư mục PostgreSQL",
         [nameof(HostSettings.SavePath)] = "Thư mục lưu",
-        [nameof(HostSettings.ServerPath)] = "Thư mục máy chủ",
+        [nameof(HostSettings.ServerPath)] = "Thư mục server",
         [nameof(HostSettings.LicenseFilePath)] = "Đường dẫn tệp gói",
-        [nameof(HostSettings.ServerProgram)] = "Chương trình máy chủ",
-        [nameof(HostSettings.TimeZoneId)] = "Múi giờ máy chủ",
+        [nameof(HostSettings.ServerProgram)] = "Chương trình server",
+        [nameof(HostSettings.TimeZoneId)] = "Múi giờ server",
         [nameof(HostSettings.HostUpdateQuietTime)] = "Giờ yên tĩnh để cập nhật",
         [nameof(HostSettings.AdminGoogleSignInMode)] = "Chế độ đăng nhập Google quản trị",
         [nameof(HostSettings.AdminGoogleAllowedOrigin)] = "Origin công khai được phép cho Google",
         [nameof(HostSettings.AdminGoogleClientId)] = "Google Client ID quản trị",
+        [nameof(HostSettings.PublicDomainUrl)] = "URL tên miền HTTPS công khai",
+        [nameof(HostSettings.CloudflaredMode)] = "Chế độ Cloudflare Tunnel",
+        [nameof(HostSettings.CloudflaredAutoStart)] = "Tự chạy Cloudflare Tunnel khi mở máy",
+        [nameof(HostSettings.CloudflaredBinaryPath)] = "Đường dẫn tệp cloudflared",
+        [nameof(HostSettings.CloudflaredExpectedSha256)] = "Mã băm SHA-256 cloudflared",
+        [nameof(HostSettings.CloudflaredExposeAdminOptIn)] = "Cho phép mở trang quản trị qua Tunnel",
+        [nameof(HostSettings.R2Enabled)] = "Bật Cloudflare R2",
+        [nameof(HostSettings.R2AccountId)] = "Cloudflare Account ID (R2)",
+        [nameof(HostSettings.R2BucketName)] = "Tên bucket Cloudflare R2",
+        [nameof(HostSettings.R2S3Endpoint)] = "S3 Endpoint Cloudflare R2",
+        [nameof(HostSettings.R2AccessKeyId)] = "R2 Access Key ID",
+        [nameof(HostSettings.R2PublicBaseUrl)] = "URL công khai Cloudflare R2",
     };
 
     /// <summary>The Vietnamese label of a setting followed by its key, for example "Cổng web (WebPort)".</summary>

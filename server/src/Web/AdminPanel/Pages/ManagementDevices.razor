@@ -33,9 +33,9 @@ else
                 <h2 class="h5 mb-0">@L("Launcher controls unavailable", "Không thể kết nối trình khởi chạy")</h2>
             </div>
             <div class="card-body">
-                <p class="mb-2">@L("Device pairing and revocation require the HNMO desktop launcher running on this host.", "Ghép nối và thu hồi thiết bị cần trình khởi chạy HNMO đang chạy trên máy chủ này.")</p>
+                <p class="mb-2">@L("Device pairing and revocation require the HNMO desktop launcher running on this host.", "Ghép nối và thu hồi thiết bị cần trình khởi chạy HNMO đang chạy trên máy này.")</p>
                 <p class="small text-muted mb-3">
-                    @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở máy chủ qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
+                    @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở server qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
                     <code>@HostSettingsStore.LauncherWebPortVariableName</code>
                 </p>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="btn-retry-devices"
@@ -123,7 +123,7 @@ else
                         </button>
                         <a class="small text-decoration-none"
                            href="server-control"
-                           title='@L("Go to Server control to restore from encrypted backup", "Mở Điều khiển máy chủ để khôi phục từ bản sao lưu mã hóa")'>
+                           title='@L("Go to Server control to restore from encrypted backup", "Mở Điều khiển server để khôi phục từ bản sao lưu mã hóa")'>
                             @L("Restore from encrypted backup", "Khôi phục từ bản sao lưu mã hóa")
                         </a>
                     </div>
@@ -250,7 +250,7 @@ else
                                     <tr data-device-id="@device.DeviceId">
                                         <td>@device.Name</td>
                                         <td><span class="badge bg-secondary">@RoleLabel(device.Role)</span></td>
-                                        <td class="small">@(string.IsNullOrEmpty(device.PairedBy) ? L("This computer", "Máy chủ này") : device.PairedBy)</td>
+                                        <td class="small">@(string.IsNullOrEmpty(device.PairedBy) ? L("This computer", "Máy này") : device.PairedBy)</td>
                                         <td class="small">@FormatUtc(device.CreatedUtc)</td>
                                         <td class="small">@(device.LastUsedUtc is { } used ? FormatUtc(used) : L("Never", "Chưa dùng"))</td>
                                         <td>
