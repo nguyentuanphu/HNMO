@@ -47,6 +47,9 @@ public sealed partial class MainWindow : Window
     private LauncherLanguage _language;
     private SavedServerEntry? _selectedServer;
     private bool _isBusy;
+    private bool _isSigningInWithPassword;
+    private bool _passwordPanelOpen;
+    private bool _passwordVisible;
     private bool _localFilesHealthy = true;
     private string _installedVersion = "0.0.0";
     private string? _lastErrorOrInfo;
@@ -84,6 +87,15 @@ public sealed partial class MainWindow : Window
     private Button? _webSignInButton;
     private Button? _playOnWebButton;
     private Button? _playOnPhoneButton;
+    private Button? _usePasswordToggleButton;
+    private Border? _passwordLoginPanel;
+    private TextBlock? _passwordUsernameLabel;
+    private TextBox? _passwordUsernameBox;
+    private TextBlock? _passwordSecretLabel;
+    private TextBox? _passwordSecretBox;
+    private CheckBox? _passwordRememberCheckBox;
+    private Button? _showPasswordButton;
+    private Button? _passwordSignInPlayButton;
     private MenuItem? _menuAddByUrl;
     private MenuItem? _menuAddManual;
     private MenuItem? _menuScanLan;
@@ -444,6 +456,15 @@ public sealed partial class MainWindow : Window
         this._webSignInButton = this.FindControl<Button>("WebSignInButton");
         this._playOnWebButton = this.FindControl<Button>("PlayOnWebButton");
         this._playOnPhoneButton = this.FindControl<Button>("PlayOnPhoneButton");
+        this._usePasswordToggleButton = this.FindControl<Button>("UsePasswordToggleButton");
+        this._passwordLoginPanel = this.FindControl<Border>("PasswordLoginPanel");
+        this._passwordUsernameLabel = this.FindControl<TextBlock>("PasswordUsernameLabel");
+        this._passwordUsernameBox = this.FindControl<TextBox>("PasswordUsernameBox");
+        this._passwordSecretLabel = this.FindControl<TextBlock>("PasswordSecretLabel");
+        this._passwordSecretBox = this.FindControl<TextBox>("PasswordSecretBox");
+        this._passwordRememberCheckBox = this.FindControl<CheckBox>("PasswordRememberCheckBox");
+        this._showPasswordButton = this.FindControl<Button>("ShowPasswordButton");
+        this._passwordSignInPlayButton = this.FindControl<Button>("PasswordSignInPlayButton");
         this._menuAddByUrl = this.FindControl<MenuItem>("MenuAddByUrl");
         this._menuAddManual = this.FindControl<MenuItem>("MenuAddManual");
         this._topBarBrandBadge = this.FindControl<Border>("TopBarBrandBadge");
@@ -512,6 +533,62 @@ public sealed partial class MainWindow : Window
         if (this._playOnPhoneButton is not null)
         {
             this._playOnPhoneButton.Click += (_, _) => this.RunUiTask(this.OpenPhoneWindowAsync);
+        }
+
+        if (this._usePasswordToggleButton is not null)
+        {
+            this._usePasswordToggleButton.Click += (_, _) =>
+            {
+                this._passwordPanelOpen = !this._passwordPanelOpen;
+                this.RenderPasswordSignInSection();
+                if (this._passwordPanelOpen && this._passwordUsernameBox is not null)
+                {
+                    this._passwordUsernameBox.Focus();
+                }
+            };
+        }
+
+        if (this._showPasswordButton is not null)
+        {
+            this._showPasswordButton.Click += (_, _) =>
+            {
+                this._passwordVisible = !this._passwordVisible;
+                if (this._passwordSecretBox is not null)
+                {
+                    this._passwordSecretBox.PasswordChar = this._passwordVisible ? '\0' : '•';
+                }
+
+                this.RenderPasswordSignInSection();
+            };
+        }
+
+        if (this._passwordUsernameBox is not null)
+        {
+            this._passwordUsernameBox.KeyDown += (_, e) =>
+            {
+                if (e.Key == Avalonia.Input.Key.Enter)
+                {
+                    e.Handled = true;
+                    this._passwordSecretBox?.Focus();
+                }
+            };
+        }
+
+        if (this._passwordSecretBox is not null)
+        {
+            this._passwordSecretBox.KeyDown += (_, e) =>
+            {
+                if (e.Key == Avalonia.Input.Key.Enter)
+                {
+                    e.Handled = true;
+                    this.RunUiTask(this.SignInWithPasswordAndPlayAsync);
+                }
+            };
+        }
+
+        if (this._passwordSignInPlayButton is not null)
+        {
+            this._passwordSignInPlayButton.Click += (_, _) => this.RunUiTask(this.SignInWithPasswordAndPlayAsync);
         }
 
         if (this._playOnWebButton is not null)
@@ -842,6 +919,41 @@ public sealed partial class MainWindow : Window
             this._operationProgressBar.Background = bgInnerBrush;
         }
 
+        if (this._passwordLoginPanel is not null)
+        {
+            this._passwordLoginPanel.Background = bgInnerBrush;
+            this._passwordLoginPanel.BorderBrush = borderBrush;
+        }
+
+        if (this._passwordUsernameLabel is not null)
+        {
+            this._passwordUsernameLabel.Foreground = textMutedBrush;
+        }
+
+        if (this._passwordSecretLabel is not null)
+        {
+            this._passwordSecretLabel.Foreground = textMutedBrush;
+        }
+
+        if (this._passwordUsernameBox is not null)
+        {
+            this._passwordUsernameBox.Background = bgWindowBrush;
+            this._passwordUsernameBox.BorderBrush = borderBrush;
+            this._passwordUsernameBox.Foreground = textPrimaryBrush;
+        }
+
+        if (this._passwordSecretBox is not null)
+        {
+            this._passwordSecretBox.Background = bgWindowBrush;
+            this._passwordSecretBox.BorderBrush = borderBrush;
+            this._passwordSecretBox.Foreground = textPrimaryBrush;
+        }
+
+        if (this._passwordRememberCheckBox is not null)
+        {
+            this._passwordRememberCheckBox.Foreground = textPrimaryBrush;
+        }
+
         if (this._primaryCtaButton is not null)
         {
             this._primaryCtaButton.Background = accentBrush;
@@ -1104,6 +1216,7 @@ public sealed partial class MainWindow : Window
                 this._selectedServer = server;
                 this._lastErrorOrInfo = null;
                 this._settings.SelectedServerKey = server.GetStableKey();
+                this.LoadSavedCredentialsForSelectedServer();
                 this.TrySave("settings", this.SaveSettings);
                 this.RenderAllUi();
                 if (this._isClosed)
@@ -1242,6 +1355,191 @@ public sealed partial class MainWindow : Window
         {
             this._playOnPhoneButton.IsVisible = this._selectedServer is { PhonePlay.Count: > 0, Status: not "offline" };
             this._playOnPhoneButton.Content = LauncherLocalization.Get("PlayOnPhone", this._language);
+        }
+
+        this.RenderPasswordSignInSection();
+    }
+
+    private void RenderPasswordSignInSection()
+    {
+        if (this._usePasswordToggleButton is not null)
+        {
+            this._usePasswordToggleButton.IsEnabled = this._selectedServer is not null && !this._isBusy && !this._isSigningInWithPassword;
+            this._usePasswordToggleButton.Content = LauncherLocalization.Get(
+                this._passwordPanelOpen ? "HidePasswordLogin" : "UsePasswordInstead",
+                this._language);
+        }
+
+        if (this._passwordLoginPanel is not null)
+        {
+            this._passwordLoginPanel.IsVisible = this._passwordPanelOpen;
+        }
+
+        if (this._passwordUsernameLabel is not null)
+        {
+            this._passwordUsernameLabel.Text = LauncherLocalization.Get("SupportAccountUser", this._language);
+        }
+
+        if (this._passwordSecretLabel is not null)
+        {
+            this._passwordSecretLabel.Text = LauncherLocalization.Get("SupportAccountPassword", this._language);
+        }
+
+        if (this._passwordRememberCheckBox is not null)
+        {
+            this._passwordRememberCheckBox.Content = LauncherLocalization.Get("SupportRememberCreds", this._language);
+        }
+
+        if (this._showPasswordButton is not null)
+        {
+            this._showPasswordButton.Content = LauncherLocalization.Get(
+                this._passwordVisible ? "HidePassword" : "ShowPassword",
+                this._language);
+        }
+
+        if (this._passwordSignInPlayButton is not null)
+        {
+            this._passwordSignInPlayButton.Content = LauncherLocalization.Get("SignInAndPlay", this._language);
+            this._passwordSignInPlayButton.IsEnabled = !this._isBusy && !this._isSigningInWithPassword && this._selectedServer is not null;
+        }
+    }
+
+    private void LoadSavedCredentialsForSelectedServer()
+    {
+        if (this._selectedServer is null || this._passwordUsernameBox is null || this._passwordSecretBox is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = this._credentialStore.TryLoad(this._selectedServer.GetStableKey());
+            if (saved is { } pair && !string.IsNullOrEmpty(pair.Username))
+            {
+                this._passwordUsernameBox.Text = pair.Username;
+                this._passwordSecretBox.Text = pair.Password ?? string.Empty;
+                if (this._passwordRememberCheckBox is not null)
+                {
+                    this._passwordRememberCheckBox.IsChecked = true;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Keychain read failure must never break server selection.
+        }
+    }
+
+    internal async Task SignInWithPasswordAndPlayAsync()
+    {
+        if (this._isBusy || this._isSigningInWithPassword || this._isClosed || this._selectedServer is not { } server)
+        {
+            return;
+        }
+
+        var normalizedOrigin = ServerCatalog.NormalizeWebsiteOrigin(server.WebsiteUrl);
+        if (string.IsNullOrWhiteSpace(normalizedOrigin))
+        {
+            this._lastErrorOrInfo = LauncherLocalization.Get("PasswordLoginNoWebsite", this._language);
+            this.RenderPrimaryActions();
+            return;
+        }
+
+        var loginName = this._passwordUsernameBox?.Text?.Trim() ?? string.Empty;
+        var password = this._passwordSecretBox?.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(loginName) || string.IsNullOrEmpty(password))
+        {
+            if (string.IsNullOrEmpty(loginName))
+            {
+                this._passwordUsernameBox?.Focus();
+            }
+            else
+            {
+                this._passwordSecretBox?.Focus();
+            }
+
+            this._lastErrorOrInfo = LauncherLocalization.Get("PasswordLoginMissingFields", this._language);
+            this.RenderPrimaryActions();
+            return;
+        }
+
+        try
+        {
+            if (this._passwordRememberCheckBox?.IsChecked == true)
+            {
+                this._credentialStore.Save(server.GetStableKey(), loginName, password);
+            }
+            else
+            {
+                this._credentialStore.Delete(server.GetStableKey());
+            }
+        }
+        catch (Exception)
+        {
+            // Keychain errors should not block sign-in.
+        }
+
+        var ct = this._lifecycleCts.Token;
+        this._isSigningInWithPassword = true;
+        this.RenderPrimaryActions();
+
+        try
+        {
+            var baseUri = new Uri(normalizedOrigin.TrimEnd('/') + "/");
+            var (ok, ticketUser, ticket, errorMsg) = await PasswordLoginHelper.RequestDesktopTicketWithPasswordAsync(
+                this._httpClient,
+                baseUri,
+                loginName,
+                password,
+                string.IsNullOrWhiteSpace(server.ServerId) ? "default" : server.ServerId,
+                UriSchemeRegistrar.NormalizeSeason(server.SelectedSeason),
+                this._language,
+                ct).ConfigureAwait(true);
+
+            if (this._isClosed || ct.IsCancellationRequested || !ReferenceEquals(this._selectedServer, server))
+            {
+                return;
+            }
+
+            if (!ok || string.IsNullOrWhiteSpace(ticket))
+            {
+                this._lastErrorOrInfo = errorMsg ?? LauncherLocalization.Get("PasswordLoginWebsiteUnavailable", this._language);
+                return;
+            }
+
+            var resolvedUser = string.IsNullOrWhiteSpace(ticketUser) ? loginName : ticketUser;
+            var redeemed = await ServerCatalog.RedeemDesktopTicketAsync(
+                server,
+                resolvedUser,
+                ticket,
+                this._httpClient,
+                ct).ConfigureAwait(true);
+
+            if (this._isClosed || ct.IsCancellationRequested || !ReferenceEquals(this._selectedServer, server))
+            {
+                return;
+            }
+
+            if (redeemed is not { } tokenPair || string.IsNullOrWhiteSpace(tokenPair.Ticket))
+            {
+                this._lastErrorOrInfo = LauncherLocalization.Get("PasswordLoginWebsiteUnavailable", this._language);
+                return;
+            }
+
+            server.LastUsername = tokenPair.Username;
+            server.PendingTicket = tokenPair.Ticket;
+            this._lastErrorOrInfo = null;
+            this.PersistCatalog();
+            this.RenderAllUi();
+            this.TryLaunchSelectedServer();
+        }
+        finally
+        {
+            this._isSigningInWithPassword = false;
+            if (!this._isClosed)
+            {
+                this.RenderPrimaryActions();
+            }
         }
     }
 
