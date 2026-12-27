@@ -30,7 +30,11 @@ public sealed class AdminOperationContext(IHttpContextAccessor http, Authenticat
         var isPanel = !isMcp && !isApi && circuit.IsOpen;
         if (!isMcp && !isApi && !isPanel)
         {
-            throw new AdminOperationException("Admin operations require an open panel circuit or an API endpoint.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Admin operations require an open panel circuit or an API endpoint.",
+                    "Thao tác quản trị yêu cầu phiên bảng điều khiển đang mở hoặc điểm cuối API."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         var principal = isMcp || isApi ? request!.User : (await authentication.GetAuthenticationStateAsync().ConfigureAwait(false)).User;
@@ -49,19 +53,31 @@ public sealed class AdminOperationContext(IHttpContextAccessor http, Authenticat
                 return new AdminActor("setup", "Initial setup", "panel", [HNMO.Persistence.AdminAuth.AdminRoles.Administrator]) { IsInitialSetup = true };
             }
 
-            throw new AdminOperationException("An authenticated administrator or API client is required.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "An authenticated administrator or API client is required.",
+                    "Cần quản trị viên hoặc máy khách API đã xác thực."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         if (isMcp && !principal.HasClaim(c => c.Type == ApiKeyAuthenticationDefaults.ClientIdClaimType))
         {
-            throw new AdminOperationException("MCP requires an API key identity.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "MCP requires an API key identity.",
+                    "MCP yêu cầu danh tính khóa API."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         var id = principal.FindFirst(ApiKeyAuthenticationDefaults.ClientIdClaimType)?.Value
             ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrEmpty(id))
         {
-            throw new AdminOperationException("The caller has no stable identity.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The caller has no stable identity.",
+                    "Người gọi không có danh tính cố định."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         IReadOnlyList<string>? freshRoles = null;
@@ -71,7 +87,11 @@ public sealed class AdminOperationContext(IHttpContextAccessor http, Authenticat
             var (status, user, rbacState) = await principalValidator.ValidateWithStateAsync(principal, cancellationToken).ConfigureAwait(false);
             if (status == AdminPrincipalStatus.Invalid)
             {
-                throw new AdminOperationException("The admin panel session is no longer valid.", AdminOperationErrorKind.Forbidden);
+                throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "The admin panel session is no longer valid.",
+                        "Phiên đăng nhập bảng quản trị không còn hợp lệ."),
+                    AdminOperationErrorKind.Forbidden);
             }
 
             if (rbacState is not null)

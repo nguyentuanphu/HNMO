@@ -217,8 +217,13 @@ public sealed class NewsStore
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var saved = Complete(input)
-            ?? throw new ArgumentException("At least one headline (English or Vietnamese) is required.", nameof(input));
+            ?? throw new HostVisibleArgumentException(
+                isVi
+                    ? "Cần ít nhất một tiêu đề (tiếng Anh hoặc tiếng Việt)."
+                    : "At least one headline (English or Vietnamese) is required.",
+                nameof(input));
 
         var nowUtc = DateTime.UtcNow;
         var publishUtc = input.PublishAtUtc == default ? nowUtc : DateTime.SpecifyKind(input.PublishAtUtc, DateTimeKind.Utc);
