@@ -30,16 +30,22 @@ export function sanitizePassword(raw: string, maxLength = 20): { value: string; 
   return { value: out, rejected };
 }
 
+export function hasRejectedCredentialInput(accountValue: string, passwordValue: string): boolean {
+  return sanitizeAccountName(accountValue).rejected || sanitizePassword(passwordValue).rejected;
+}
+
 export function guardCredentialInput(
   input: HTMLInputElement | null,
   kind: 'account' | 'password',
   onRejected: () => void,
   strip = true,
+  onCleared?: () => void,
 ): void {
   if (!input) return;
   input.addEventListener('input', () => {
     const result = kind === 'account' ? sanitizeAccountName(input.value) : sanitizePassword(input.value);
     if (strip && result.value !== input.value) input.value = result.value;
     if (result.rejected) onRejected();
+    else onCleared?.();
   });
 }
