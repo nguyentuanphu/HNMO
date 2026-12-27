@@ -1220,6 +1220,15 @@ public class I304AdmissionAndSyncTests
 
     internal static string LocateFakeRealmHostBuildDir()
     {
+        var tfm = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Name;
+        var config = new DirectoryInfo(Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))!).Name;
+        var projectDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+        var preferred = Path.Combine(projectDir, "FakeRealmHost", "bin", config, tfm);
+        if (File.Exists(Path.Combine(preferred, "FakeRealmHost.runtimeconfig.json")))
+        {
+            return preferred;
+        }
+
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {

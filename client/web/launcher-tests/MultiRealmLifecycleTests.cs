@@ -704,6 +704,53 @@ public class MultiRealmLifecycleTests
             await File.WriteAllTextAsync(Path.Combine(dbDir, "pg_running.flag"), "1").ConfigureAwait(false);
 
             var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
+            var pgRunningFlag = Path.Combine(dbDir, "pg_running.flag");
+            using var dbPortCts = new CancellationTokenSource();
+            var dbPortListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, dbPort);
+            dbPortListener.Start();
+            var dbPortListening = true;
+            _ = Task.Run(async () =>
+            {
+                while (!dbPortCts.IsCancellationRequested)
+                {
+                    try
+                    {
+                        var shouldListen = File.Exists(pgRunningFlag);
+                        if (shouldListen && !dbPortListening)
+                        {
+                            dbPortListener.Start();
+                            dbPortListening = true;
+                        }
+                        else if (!shouldListen && dbPortListening)
+                        {
+                            dbPortListener.Stop();
+                            dbPortListening = false;
+                        }
+
+                        if (dbPortListening && dbPortListener.Pending())
+                        {
+                            using var conn = await dbPortListener.AcceptTcpClientAsync().ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await Task.Delay(15, dbPortCts.Token).ConfigureAwait(false);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch
+                    {
+                        if (dbPortCts.IsCancellationRequested)
+                        {
+                            break;
+                        }
+
+                        await Task.Delay(15).ConfigureAwait(false);
+                    }
+                }
+            });
             await File.WriteAllTextAsync(Path.Combine(serverDir, "connect-base-port.txt"), baseConnectPort.ToString()).ConfigureAwait(false);
 
             var settingsPath = Path.Combine(saveDir, "HostSettings.json");
@@ -1076,6 +1123,8 @@ public class MultiRealmLifecycleTests
             }
             finally
             {
+                dbPortCts.Cancel();
+                try { dbPortListener.Stop(); } catch { }
                 await launcher.StopAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }

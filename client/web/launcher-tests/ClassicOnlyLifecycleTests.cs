@@ -719,6 +719,15 @@ public sealed class ClassicOnlyLifecycleTests
     private static string LocateFakeRealmHostBuildDir()
     {
         var program = OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost";
+        var tfm = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Name;
+        var config = new DirectoryInfo(Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))!).Name;
+        var projectDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+        var preferred = Path.Combine(projectDir, "FakeRealmHost", "bin", config, tfm);
+        if (File.Exists(Path.Combine(preferred, "FakeRealmHost.dll")) && File.Exists(Path.Combine(preferred, program)))
+        {
+            return preferred;
+        }
+
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {
