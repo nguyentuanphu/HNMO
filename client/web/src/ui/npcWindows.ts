@@ -18,6 +18,28 @@ export const EXTRA_NPC_WINDOW = {
   LUCKY_ITEM: 0x26,
 } as const;
 
+export const LAHAP_JEWEL_MIXES = [
+  { id: 0, name: 'Jewel of Bless', packedGroup: 12, packedNumber: 30 },
+  { id: 1, name: 'Jewel of Soul', packedGroup: 12, packedNumber: 31 },
+  { id: 2, name: 'Jewel of Life', packedGroup: 12, packedNumber: 136 },
+  { id: 3, name: 'Jewel of Creation', packedGroup: 12, packedNumber: 137 },
+  { id: 4, name: 'Jewel of Guardian', packedGroup: 12, packedNumber: 138 },
+  { id: 5, name: 'Gemstone', packedGroup: 12, packedNumber: 139 },
+  { id: 6, name: 'Jewel of Harmony', packedGroup: 12, packedNumber: 140 },
+  { id: 7, name: 'Jewel of Chaos', packedGroup: 12, packedNumber: 141 },
+  { id: 8, name: 'Lower Refining Stone', packedGroup: 12, packedNumber: 142 },
+  { id: 9, name: 'Higher Refining Stone', packedGroup: 12, packedNumber: 143 },
+] as const;
+
+const LAHAP_COMPRESS_TEXTS: Record<string, { label: string; lines: [string] }> = {
+  '0:0': { label: 'Compress Jewel of Bless x10', lines: ['Combine 10 Jewels of Bless into 1 bundle.'] },
+  '0:1': { label: 'Compress Jewel of Bless x20', lines: ['Combine 20 Jewels of Bless into 1 bundle.'] },
+  '0:2': { label: 'Compress Jewel of Bless x30', lines: ['Combine 30 Jewels of Bless into 1 bundle.'] },
+  '1:0': { label: 'Compress Jewel of Soul x10', lines: ['Combine 10 Jewels of Soul into 1 bundle.'] },
+  '1:1': { label: 'Compress Jewel of Soul x20', lines: ['Combine 20 Jewels of Soul into 1 bundle.'] },
+  '1:2': { label: 'Compress Jewel of Soul x30', lines: ['Combine 30 Jewels of Soul into 1 bundle.'] },
+};
+
 export const CLIENT_DIALOG_NPC = {
   QUARREL: 407,
   GATEKEEPER: 408,
@@ -116,18 +138,32 @@ export function installExtraNpcWindows(options: NpcWindowCoordinatorOptions): ()
       }
 
       if (kind === EXTRA_NPC_WINDOW.LAHAP) {
-        const choice = await choose('Lahap — Jewel Mix', [
-          { label: 'Compress Jewel of Bless x10', lines: ['Combine 10 Jewels of Bless into 1 bundle.'] },
-          { label: 'Compress Jewel of Bless x20', lines: ['Combine 20 Jewels of Bless into 1 bundle.'] },
-          { label: 'Compress Jewel of Bless x30', lines: ['Combine 30 Jewels of Bless into 1 bundle.'] },
-          { label: 'Compress Jewel of Soul x10', lines: ['Combine 10 Jewels of Soul into 1 bundle.'] },
-          { label: 'Compress Jewel of Soul x20', lines: ['Combine 20 Jewels of Soul into 1 bundle.'] },
-          { label: 'Compress Jewel of Soul x30', lines: ['Combine 30 Jewels of Soul into 1 bundle.'] },
-        ], 'Close');
-        if (choice !== null) {
-          const item = choice < 3 ? 0 : 1; // 0 = Bless, 1 = Soul
-          const stackSize = choice % 3; // 0 = Ten, 1 = Twenty, 2 = Thirty
-          send('LahapJewelMixRequest', { Operation: 0, Item: item, MixingStackSize: stackSize, UnmixingSourceSlot: 0 });
+        const actions: Array<{ label: string; lines: string[]; sendFields: PacketValues }> = [];
+        for (const mix of LAHAP_JEWEL_MIXES) {
+          for (const [stackIdx, count] of ([10, 20, 30] as const).entries()) {
+            const preset = LAHAP_COMPRESS_TEXTS[`${mix.id}:${stackIdx}`];
+            actions.push({
+              label: preset?.label ?? `Compress ${mix.name} x${count}`,
+              lines: preset?.lines ?? [`Combine ${count} ${mix.name} into 1 bundle.`],
+              sendFields: { Operation: 0, Item: mix.id, MixingStackSize: stackIdx, UnmixingSourceSlot: 0 },
+            });
+          }
+        }
+        for (const [slot, item] of options.inventory.items ?? []) {
+          const mix = LAHAP_JEWEL_MIXES.find((m) => m.packedGroup === item.group && m.packedNumber === item.number);
+          if (!mix) continue;
+          const stackIdx = Math.max(0, Math.min(2, item.level));
+          const count = (stackIdx + 1) * 10;
+          actions.push({
+            label: `Unmix ${mix.name} x${count} (slot ${slot})`,
+            lines: [`Split bundle in slot ${slot} into ${count} single jewels.`],
+            sendFields: { Operation: 1, Item: mix.id, MixingStackSize: stackIdx, UnmixingSourceSlot: slot },
+          });
+        }
+
+        const choice = await choose('Lahap — Jewel Mix', actions.map(({ label, lines }) => ({ label, lines })), 'Close');
+        if (choice !== null && actions[choice]) {
+          send('LahapJewelMixRequest', actions[choice].sendFields);
         }
         closeNpc();
         return;

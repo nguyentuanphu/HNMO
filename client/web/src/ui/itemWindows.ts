@@ -542,18 +542,18 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
   slotBoxes!: Map<number, Box>; // set by layout()
   private stopRealmFeatures: (() => void) | null = null;
 
-  constructor({ inventory, picked, onClose, onExpand }: {
-    inventory: Inventory; picked: PickedItem; onClose: () => void; onExpand?: () => void;
+  constructor({ inventory, picked, onClose, onExpand, onSelfRepair }: {
+    inventory: Inventory; picked: PickedItem; onClose: () => void; onExpand?: () => void; onSelfRepair?: () => void;
   }) {
     const model: InventoryModel = {
       text_px: 12, title: 'Inventory', gold_text: '0', gold_tier: 'base',
       slot_states: Array(12).fill(''), grid_cells: emptyCells(64),
-      repair_visible: false, myshop_visible: false, myshop_mode_open: true, myshop_locked: false,
+      repair_visible: true, myshop_visible: false, myshop_mode_open: true, myshop_locked: false,
       exit_tooltip: 'Close (I, V)', repair_tooltip: 'Repair', myshop_tooltip: 'Personal store',
       expand_tooltip: translate('Open Expanded Inventory (K)') ?? 'Open Expanded Inventory (K)',
       set_option_label: '', socket_option_label: '', set_option_active: false, socket_option_active: false,
       window_close: () => onClose(), my_inventory_exit_click: () => onClose(),
-      my_inventory_repair_click() {}, my_inventory_myshop_click() {}, my_inventory_expand_click: () => onExpand?.(),
+      my_inventory_repair_click: () => onSelfRepair?.(), my_inventory_myshop_click() {}, my_inventory_expand_click: () => onExpand?.(),
       my_inventory_set_option_hover() {}, my_inventory_set_option_unhover() {},
       my_inventory_socket_option_hover() {}, my_inventory_socket_option_unhover() {},
     };
@@ -1048,6 +1048,7 @@ export class ItemWindows {
   tooltip: ItemTooltipView;
   /** The repair mode of a repair shop (L): a click on an item repairs it (CNPCShop::ToggleState). */
   repairMode = false;
+  selfRepairMode = false;
   /** A line for the chat (the shop's refusals). */
   message: (text: string) => void = () => undefined;
   /** HNMO's extra tooltip lines of an item at a storage's slot (the account safety's lock). */
@@ -1063,7 +1064,7 @@ export class ItemWindows {
   /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
   get closeGeneration(): number { return this._closeGeneration; }
   /** Notifies the dock coordinator before opening a secondary panel (mix / myShop / purchaseShop). */
-  willOpenSecondary(): void { this.onWillOpen('secondary'); }
+  willOpenSecondary(): void { this.selfRepairMode = false; this.onWillOpen('secondary'); }
   /** The windows were placed again (a resize, a docked panel). */
   onPlaced: () => void = () => undefined;
 
@@ -1079,7 +1080,11 @@ export class ItemWindows {
     this.tooltip = new ItemTooltipView(parent, character);
     // Get the windows ready in the background, so they open at once.
     prepareDocument('my_inventory').then(() => prepareDocument('inventory_extension')).then(() => prepareDocument('storage')).then(() => prepareDocument('trade')).catch((error) => console.warn('Interface', error));
-    this.bag = new InventoryWindow({ inventory, picked: this.picked, onClose: () => this.closeAll(), onExpand: () => { void this.toggleExtension(); } });
+    this.bag = new InventoryWindow({
+      inventory, picked: this.picked, onClose: () => this.closeAll(),
+      onExpand: () => { void this.toggleExtension(); },
+      onSelfRepair: () => { if (!this.shop.isOpen) this.selfRepairMode = !this.selfRepairMode; },
+    });
     this.extension = new InventoryExtensionWindow({ inventory, picked: this.picked, extensions, onClose: () => { this.extension.close(); this.placeAll(); } });
     this.vault = new VaultWindow({ inventory, picked: this.picked, onClose: () => this.closeAll(), onMoney: (toVault) => this.askMoney(toVault) });
     this.shop = new ShopWindow({
@@ -1099,11 +1104,18 @@ export class ItemWindows {
         this.tradeHandlers.bagRightClick(slot, item);
         return true;
       };
-      // In a repair shop's repair mode a click on an item repairs it (RepairItemAtMousePoint).
+      // In repair mode (shop or bag self-repair), a click on an item repairs it.
       bagWindow.onItemClick = (slot) => {
-        if (!this.repairMode || !this.shop.isOpen) return false;
-        this.inventory.repair(slot, false);
-        return true;
+        if (this.shop.isOpen && this.repairMode) {
+          this.inventory.repair(slot, false);
+          return true;
+        }
+        if (!this.shop.isOpen && this.selfRepairMode) {
+          if (slot === Equipment.PET) return false;
+          this.inventory.repair(slot, true);
+          return true;
+        }
+        return false;
       };
     }
     for (const itemWindow of [this.bag, this.extension, this.vault, this.shop, this.trade]) this.hook(itemWindow);
@@ -1118,14 +1130,14 @@ export class ItemWindows {
       if (isPlainKey(event, 'K') && this.bag.isOpen) { event.preventDefault(); void this.toggleExtension(); }
       if (key === 'escape' && (this.bag.isOpen || this.extension.isOpen || this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.window.isOpen))) this.closeAll();
       // L: the repair mode of a repair shop; Shift + L repairs everything (CNPCShop::UpdateKeyEvent).
-      if (key === 'l' && this.shop.isOpen && this.shop.repairShop) {
+      if (key === 'l' && !event.ctrlKey && !event.altKey && !event.metaKey && this.shop.isOpen && this.shop.repairShop) {
         if (event.shiftKey) this.inventory.repair(0xff, false);
         else this.repairMode = !this.repairMode;
       }
     });
     window.addEventListener('resize', () => this.placeAll());
     // The windows are put away on a phone (windowFold.ts): an item on the cursor goes back, else a tap on the ground would drop it.
-    window.addEventListener('hnmo-windows-folded', () => { this.picked.drop(); this.tooltip.hide(); this.refresh(); });
+    window.addEventListener('hnmo-windows-folded', () => { this.selfRepairMode = false; this.picked.drop(); this.tooltip.hide(); this.refresh(); });
     // A click outside the windows with an inventory item on the cursor drops it on the ground there, as
     // on the desktop; a vault item goes back.
     window.addEventListener('pointerdown', (event) => {
@@ -1187,6 +1199,7 @@ export class ItemWindows {
     if (open === NpcWindow.MERCHANT || open === NpcWindow.MERCHANT1) {
       const gen = this._closeGeneration;
       this.onWillOpen('secondary');
+      this.selfRepairMode = false;
       await this.bag.open(this.parent);
       await this.shop.open(this.parent);
       if (this._closeGeneration !== gen) { this.shop.close(); this.bag.close(); return; }
@@ -1199,6 +1212,7 @@ export class ItemWindows {
       const wasOpen = this.vault.isOpen;
       const gen = this._closeGeneration;
       this.onWillOpen('secondary');
+      this.selfRepairMode = false;
       await this.bag.open(this.parent);
       await this.vault.open(this.parent);
       if (this.inventory.openWindow !== NpcWindow.VAULT || this._closeGeneration !== gen) {
@@ -1246,6 +1260,7 @@ export class ItemWindows {
   closeAll(): void {
     if (this.docked.some((d) => d.window.isOpen && !d.close())) return;
     this._closeGeneration++;
+    this.selfRepairMode = false;
     this.tooltip.hide();
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
@@ -1274,6 +1289,7 @@ export class ItemWindows {
   /** Opens the trade window next to the inventory; the vault and a merchant close (HideAllGroupA). */
   async openTrade(): Promise<void> {
     this.tooltip.hide();
+    this.selfRepairMode = false;
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
     if (this.shop.isOpen) { this.shop.close(); this.repairMode = false; this.inventory.closeShop(); }
