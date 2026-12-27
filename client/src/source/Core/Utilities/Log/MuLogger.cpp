@@ -22,9 +22,14 @@
 #include <windows.h>
 #else
 #include <cerrno>
+#include <cctype>
+#include <cstdint>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 #include <spdlog/details/log_msg_buffer.h>
@@ -215,6 +220,65 @@ unsigned long CurrentProcessId()
 #endif
 }
 
+#ifdef __APPLE__
+bool EqualsIgnoreCaseAscii(std::string_view a, std::string_view b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+            return false;
+    }
+    return true;
+}
+
+bool EndsWithAppExtensionAscii(std::string_view name)
+{
+    constexpr std::string_view suffix = ".app";
+    return name.size() > suffix.size() &&
+           EqualsIgnoreCaseAscii(name.substr(name.size() - suffix.size()), suffix);
+}
+
+bool HasMacAppBundleComponent(const std::filesystem::path& path)
+{
+    bool prevWasApp = false;
+    for (const auto& component : path.lexically_normal())
+    {
+        const std::string part = component.string();
+        if (part.empty() || part == ".")
+            continue;
+        if (prevWasApp && EqualsIgnoreCaseAscii(part, "Contents"))
+            return true;
+        prevWasApp = EndsWithAppExtensionAscii(part);
+    }
+    return prevWasApp;
+}
+
+bool IsPathInsideMacAppBundle(const std::filesystem::path& path)
+{
+    if (path.empty())
+        return false;
+    if (HasMacAppBundleComponent(path))
+        return true;
+    std::error_code ec;
+    const std::filesystem::path resolved = std::filesystem::weakly_canonical(path, ec);
+    return !ec && HasMacAppBundleComponent(resolved);
+}
+
+std::filesystem::path CurrentExecutablePathMac()
+{
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    if (size == 0)
+        return {};
+    std::string buffer(size, '\0');
+    if (_NSGetExecutablePath(buffer.data(), &size) != 0)
+        return {};
+    return std::filesystem::path(buffer.c_str());
+}
+#endif
+
 struct LoggerState
 {
     std::mutex mutex;
@@ -323,8 +387,30 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
         return;
 
     std::error_code cwdError;
-    const std::filesystem::path directory =
+    const std::filesystem::path requestedDir =
         logDirectory.empty() ? std::filesystem::current_path(cwdError) : logDirectory;
+#ifdef __APPLE__
+    const bool insideMacAppBundle =
+        IsPathInsideMacAppBundle(requestedDir) ||
+        (logDirectory.empty() && IsPathInsideMacAppBundle(CurrentExecutablePathMac()));
+#else
+    constexpr bool insideMacAppBundle = false;
+#endif
+
+    std::filesystem::path directory = requestedDir;
+    std::filesystem::path secondaryFallback = fallbackDirectory;
+#ifdef __APPLE__
+    if (insideMacAppBundle)
+    {
+        // Never write HNMO-error.log/.lock inside a macOS .app bundle: that invalidates its code signature.
+        directory = (!fallbackDirectory.empty() && !IsPathInsideMacAppBundle(fallbackDirectory))
+                        ? fallbackDirectory
+                        : DefaultFallbackLogDirectory();
+        secondaryFallback.clear();
+        cwdError.clear();
+    }
+#endif
+
     ScopedLogLock primaryLock;
     std::filesystem::path file;
     std::string fileError;
@@ -332,7 +418,9 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
 
     if (directory.empty())
     {
-        fileError = cwdError ? cwdError.message() : "working directory unavailable";
+        fileError = cwdError
+                        ? cwdError.message()
+                        : (insideMacAppBundle ? "user log directory unavailable" : "working directory unavailable");
     }
     else
     {
@@ -340,7 +428,7 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
     }
 
     std::string primaryWarning;
-    if (!fileError.empty() && !fallbackDirectory.empty() && fallbackDirectory != directory)
+    if (!fileError.empty() && !secondaryFallback.empty() && secondaryFallback != directory)
     {
         const std::string primaryTarget = file.empty() ? directory.string() : file.string();
         const std::string primaryReason = fileError;
@@ -348,7 +436,7 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
         spdlog::sink_ptr fallbackSink;
         std::filesystem::path fallbackFile;
         std::string fallbackError;
-        if (TryOpenLogSinkInDirectory(fallbackDirectory, fallbackLock, fallbackSink, fallbackFile, fallbackError))
+        if (TryOpenLogSinkInDirectory(secondaryFallback, fallbackLock, fallbackSink, fallbackFile, fallbackError))
         {
             primaryLock = std::move(fallbackLock);
             sink = std::move(fallbackSink);
@@ -360,7 +448,7 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
         else
         {
             fileError =
-                primaryReason + "; fallback '" + fallbackDirectory.string() + "' failed (" + fallbackError + ")";
+                primaryReason + "; fallback '" + secondaryFallback.string() + "' failed (" + fallbackError + ")";
         }
     }
 

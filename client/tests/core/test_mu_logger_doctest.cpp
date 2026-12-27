@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iterator>
 #include <cstdio>
+#include <cstdlib>
 
 #ifdef _WIN32
 #include <io.h>
@@ -312,3 +313,95 @@ TEST_CASE("logger falls back to writable appdata directory when primary director
 #endif
     std::filesystem::remove_all(base);
 }
+
+#ifdef __APPLE__
+namespace
+{
+class ScopedHomeEnv
+{
+public:
+    explicit ScopedHomeEnv(const std::filesystem::path& homePath)
+    {
+        if (const char* current = std::getenv("HOME"); current != nullptr)
+        {
+            m_hadValue = true;
+            m_savedValue = current;
+        }
+        setenv("HOME", homePath.c_str(), 1);
+    }
+
+    ~ScopedHomeEnv()
+    {
+        if (m_hadValue)
+            setenv("HOME", m_savedValue.c_str(), 1);
+        else
+            unsetenv("HOME");
+    }
+
+private:
+    bool m_hadValue = false;
+    std::string m_savedValue;
+};
+} // namespace
+
+TEST_CASE("macOS prefers user log folder over .app bundle directories")
+{
+    const auto base = TestDirectory("mu_logger_mac_bundle");
+    const auto bundleResources = base / "HNMO.app" / "Contents" / "Resources";
+    const auto explicitFallback = base / "user_logs";
+    const auto fakeHome = base / "home";
+    const auto normalDir = base / "portable";
+    const auto blocker = base / "blocker";
+    std::filesystem::remove_all(base);
+    std::filesystem::create_directories(bundleResources);
+    std::filesystem::create_directories(fakeHome);
+    std::filesystem::create_directories(normalDir);
+    std::ofstream(blocker) << "not a directory";
+
+    // Explicit fallback wins over .app/Contents/Resources and leaves the bundle untouched.
+    mu::log::Init(bundleResources, explicitFallback);
+    MU_LOG_ERROR(mu::log::Get("core"), "bundle redirected to explicit user logs");
+    mu::log::Get("core")->flush();
+    mu::log::Shutdown();
+    CHECK_FALSE(std::filesystem::exists(bundleResources / "HNMO-error.log"));
+    CHECK_FALSE(std::filesystem::exists(bundleResources / "HNMO-error.lock"));
+    CHECK(ReadFile(explicitFallback / "HNMO-error.log").find("bundle redirected to explicit user logs") !=
+          std::string::npos);
+
+    // Empty fallback uses DefaultFallbackLogDirectory() ($HOME/Library/Application Support/HNMO/logs).
+    {
+        ScopedHomeEnv homeGuard(fakeHome);
+        mu::log::Init(bundleResources);
+        MU_LOG_ERROR(mu::log::Get("core"), "bundle redirected to default user logs");
+        mu::log::Get("core")->flush();
+        mu::log::Shutdown();
+    }
+    const auto defaultUserLog = fakeHome / "Library" / "Application Support" / "HNMO" / "logs" / "HNMO-error.log";
+    CHECK_FALSE(std::filesystem::exists(bundleResources / "HNMO-error.log"));
+    CHECK_FALSE(std::filesystem::exists(bundleResources / "HNMO-error.lock"));
+    CHECK(ReadFile(defaultUserLog).find("bundle redirected to default user logs") != std::string::npos);
+
+    // Unwritable fallback must log to stderr instead of falling back inside the .app bundle.
+    std::string stderrOutput;
+    {
+        StreamCapture capture(stderr);
+        mu::log::Init(bundleResources, blocker / "logs");
+        MU_LOG_ERROR(mu::log::Get("core"), "bundle unwritable fallback stays outside app");
+        mu::log::Get("core")->flush();
+        mu::log::Shutdown();
+        stderrOutput = capture.Read();
+    }
+    CHECK_FALSE(std::filesystem::exists(bundleResources / "HNMO-error.log"));
+    CHECK_FALSE(std::filesystem::exists(bundleResources / "HNMO-error.lock"));
+    CHECK(stderrOutput.find("bundle unwritable fallback stays outside app") != std::string::npos);
+
+    // Non-bundle directory on macOS still writes to logDirectory first.
+    mu::log::Init(normalDir, explicitFallback);
+    MU_LOG_ERROR(mu::log::Get("core"), "non-bundle uses primary dir");
+    mu::log::Get("core")->flush();
+    mu::log::Shutdown();
+    CHECK(ReadFile(normalDir / "HNMO-error.log").find("non-bundle uses primary dir") != std::string::npos);
+
+    std::filesystem::remove_all(base);
+}
+#endif

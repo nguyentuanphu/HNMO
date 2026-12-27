@@ -78,13 +78,15 @@ public static partial class ProblemReporter
     /// <param name="servers">Saved servers (passwords/tickets stripped).</param>
     /// <param name="selectedSeason">Active selected season key.</param>
     /// <param name="userConfigRoot">Optional explicit user config directory holding <c>client.ini</c> for tests.</param>
+    /// <param name="userLogDirectory">Optional explicit native client log directory holding <c>HNMO-error.log</c> for tests.</param>
     /// <returns>Full path to the created ZIP archive.</returns>
     public static string CreateReportArchive(
         string clientRoot,
         string outputDirectory,
         IEnumerable<SavedServerEntry>? servers = null,
         string? selectedSeason = null,
-        string? userConfigRoot = null)
+        string? userConfigRoot = null,
+        string? userLogDirectory = null)
     {
         var fullClientRoot = Path.GetFullPath(clientRoot);
         var fullOutputDir = Path.GetFullPath(outputDirectory);
@@ -94,7 +96,7 @@ public static partial class ProblemReporter
         var zipPath = Path.Combine(fullOutputDir, $"HNMO-report-{stamp}.zip");
         var tmpPath = zipPath + ".tmp";
 
-        var errorLogText = ReadRedactedErrorLog(fullClientRoot);
+        var errorLogText = ReadRedactedErrorLog(fullClientRoot, userLogDirectory);
         var safeConfigJson = BuildSafeConfigJson(fullClientRoot, servers, selectedSeason, userConfigRoot);
         var machineInfoText = BuildMachineInfoText(fullClientRoot);
 
@@ -109,14 +111,80 @@ public static partial class ProblemReporter
         return zipPath;
     }
 
-    private static string ReadRedactedErrorLog(string clientRoot)
+    /// <summary>
+    /// Resolves the native client's default user log directory, matching <c>mu::log::DefaultFallbackLogDirectory()</c>.
+    /// </summary>
+    /// <returns>Absolute path to the per-user <c>HNMO/logs</c> directory.</returns>
+    internal static string GetDefaultClientLogDirectory()
     {
-        var candidates = new[]
+        if (OperatingSystem.IsWindows())
         {
-            Path.Combine(clientRoot, "HNMO-error.log"),
-            Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS", "HNMO-error.log"),
-            Path.Combine(HostProfileLoader.GetUserDataDirectory(), "HNMO-error.log"),
-        };
+            var localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+            if (string.IsNullOrWhiteSpace(localAppData))
+            {
+                localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            }
+
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                return Path.Combine(localAppData, "HNMO", "logs");
+            }
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            var home = Environment.GetEnvironmentVariable("HOME");
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            }
+
+            if (!string.IsNullOrWhiteSpace(home))
+            {
+                return Path.Combine(home, "Library", "Application Support", "HNMO", "logs");
+            }
+        }
+        else
+        {
+            var xdgState = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+            if (!string.IsNullOrWhiteSpace(xdgState))
+            {
+                return Path.Combine(xdgState, "HNMO", "logs");
+            }
+
+            var home = Environment.GetEnvironmentVariable("HOME");
+            if (!string.IsNullOrWhiteSpace(home))
+            {
+                return Path.Combine(home, ".local", "state", "HNMO", "logs");
+            }
+        }
+
+        return Path.Combine(Path.GetTempPath(), "HNMO", "logs");
+    }
+
+    private static string ReadRedactedErrorLog(string clientRoot, string? userLogDirectory)
+    {
+        var resolvedUserLogDir = string.IsNullOrWhiteSpace(userLogDirectory)
+            ? GetDefaultClientLogDirectory()
+            : Path.GetFullPath(userLogDirectory);
+        var userLogPath = Path.Combine(resolvedUserLogDir, "HNMO-error.log");
+        var preferUserLog = OperatingSystem.IsMacOS() &&
+            HostProfileLoader.TryGetAppBundleDirectories(clientRoot, out _, out _);
+
+        var candidates = preferUserLog
+            ? new[]
+            {
+                userLogPath,
+                Path.Combine(clientRoot, "HNMO-error.log"),
+                Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS", "HNMO-error.log"),
+                Path.Combine(HostProfileLoader.GetUserDataDirectory(), "HNMO-error.log"),
+            }
+            : new[]
+            {
+                Path.Combine(clientRoot, "HNMO-error.log"),
+                userLogPath,
+                Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS", "HNMO-error.log"),
+                Path.Combine(HostProfileLoader.GetUserDataDirectory(), "HNMO-error.log"),
+            };
 
         foreach (var candidate in candidates)
         {
