@@ -931,4 +931,133 @@ public sealed class AvaloniaUiLayoutTests
             }
         }
     }
+
+    [Test]
+    public void MainWindow_DisplaysJoinSignInHintAbovePrimaryCta_InEnglishAndVietnamese_WithoutScrolling()
+    {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+
+        const string expectedEn = "Sign in on the web or with your password before you join the server.";
+        const string expectedVi = "Đăng nhập web hoặc bằng mật khẩu trước khi vào server.";
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-join-hint-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(userDir);
+
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            win.Show();
+            try
+            {
+                win.ApplyTemplate();
+                var rootContent = win.Content as Control;
+                Assert.That(rootContent, Is.Not.Null);
+                var shotDir = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_DIR");
+                var shotTag = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_TAG") ?? "mac";
+                var defaultWidth = win.Width;
+                var defaultHeight = win.Height;
+
+                foreach (var (lang, expectedText, code) in new[]
+                {
+                    (LauncherLanguage.English, expectedEn, "en"),
+                    (LauncherLanguage.Vietnamese, expectedVi, "vi"),
+                })
+                {
+                    win.SwitchLanguage(lang);
+                    foreach (var (w, h, sizeTag) in new[] { (defaultWidth, defaultHeight, "default"), (win.MinWidth, win.MinHeight, "min") })
+                    {
+                        win.Width = w;
+                        win.Height = h;
+                        win.UpdateLayout();
+                        Dispatcher.UIThread.RunJobs();
+                        rootContent!.Measure(new Size(w, h));
+                        rootContent.Arrange(new Rect(0, 0, w, h));
+                        win.UpdateLayout();
+
+                        if (sizeTag == "default" && !string.IsNullOrWhiteSpace(shotDir))
+                        {
+                            Directory.CreateDirectory(shotDir);
+                            using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(
+                                new PixelSize((int)Math.Round(w), (int)Math.Round(h)),
+                                new Vector(96, 96));
+                            bmp.Render(win);
+                            using var stream = File.Create(Path.Combine(shotDir, $"{shotTag}-{code}.png"));
+#pragma warning disable CS0618
+                            bmp.Save(stream);
+#pragma warning restore CS0618
+                        }
+
+                        var hint = win.FindControl<TextBlock>("JoinSignInHintText");
+                        var cta = win.FindControl<Button>("PrimaryCtaButton");
+                        var rightCard = win.FindControl<Border>("RightColumnCardBorder");
+                        var feedback = win.FindControl<TextBlock>("StatusFeedbackText");
+                        var heroStatus = win.FindControl<TextBlock>("HeroStatusLabel");
+
+                        Assert.Multiple(() =>
+                        {
+                            Assert.That(hint, Is.Not.Null, $"JoinSignInHintText missing ({code}, {sizeTag})");
+                            Assert.That(cta, Is.Not.Null);
+                            Assert.That(rightCard, Is.Not.Null);
+                            Assert.That(feedback, Is.Not.Null);
+                            Assert.That(heroStatus, Is.Not.Null);
+                        });
+                        if (hint is null || cta is null || rightCard is null || feedback is null || heroStatus is null)
+                        {
+                            return;
+                        }
+
+                        var hintTopLeft = hint.TranslatePoint(default, rightCard)!.Value;
+                        var hintBottomRight = hint.TranslatePoint(new Point(hint.Bounds.Width, hint.Bounds.Height), rightCard)!.Value;
+                        var ctaTopLeft = cta.TranslatePoint(default, rightCard)!.Value;
+                        var feedbackBottomRight = feedback.TranslatePoint(new Point(feedback.Bounds.Width, feedback.Bounds.Height), rightCard)!.Value;
+                        var cardInRoot = rightCard.TranslatePoint(new Point(0, rightCard.Bounds.Height), rootContent)!.Value;
+
+                        Assert.Multiple(() =>
+                        {
+                            Assert.That(hint.IsVisible, Is.True, $"JoinSignInHintText must be visible ({code}, {sizeTag})");
+                            Assert.That(hint.Text, Is.EqualTo(expectedText), $"Unexpected text ({code}, {sizeTag})");
+                            Assert.That(hint.DesiredSize.Width, Is.GreaterThan(0));
+                            Assert.That(hint.DesiredSize.Height, Is.GreaterThan(0));
+                            Assert.That(hint.Bounds.Width, Is.GreaterThanOrEqualTo(hint.DesiredSize.Width), $"Hint horizontally clipped ({code}, {sizeTag})");
+                            Assert.That(hint.Bounds.Height, Is.GreaterThanOrEqualTo(hint.DesiredSize.Height), $"Hint vertically clipped ({code}, {sizeTag})");
+                            Assert.That(heroStatus.Bounds.Width, Is.GreaterThanOrEqualTo(heroStatus.DesiredSize.Width), $"HeroStatusLabel horizontally clipped ({code}, {sizeTag})");
+                            Assert.That(hintBottomRight.Y, Is.LessThanOrEqualTo(ctaTopLeft.Y), $"Hint must be above PrimaryCtaButton ({code}, {sizeTag})");
+                            Assert.That(hintTopLeft.Y, Is.GreaterThanOrEqualTo(feedbackBottomRight.Y), $"Hint must not overlap StatusFeedbackText ({code}, {sizeTag})");
+                            Assert.That(hintBottomRight.X, Is.LessThanOrEqualTo(rightCard.Bounds.Width), $"Hint must fit inside RightColumnCardBorder ({code}, {sizeTag})");
+                            Assert.That(cardInRoot.Y, Is.LessThanOrEqualTo(h), $"RightColumnCardBorder clipped below {w}x{h} ({code})");
+                        });
+                    }
+                }
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
 }

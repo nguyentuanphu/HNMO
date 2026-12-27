@@ -97,7 +97,7 @@ internal sealed record ControlV2CrashWatchSummary(
 internal sealed record ControlV2DiskSummary(
     long FreeBytes,
     long TotalBytes,
-    long SaveBytes,
+    long? SaveBytes,
     bool LowDiskWarning);
 
 /// <summary>Scheduled restart countdown summary inside <c>GET /api/control/v2/status</c>.</summary>

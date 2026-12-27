@@ -65,9 +65,103 @@ public class AutoPlayPageTests
         Assert.That(page.PlugIn.IsActive, Is.True, "a plug-in which is off would lose its settings");
     }
 
+    /// <summary>New Ultimate Autoplay tiers and new-character defaults save cleanly and reset works.</summary>
+    [Test]
+    public void SavingNewUltimateTiersAndDefaultsKeepsEverythingElse()
+    {
+        using var page = new EasyPageHarness<IPlayerStateChangedPlugIn, UltimateAutoPlayPlugIn, UltimateAutoPlayConfiguration>(_ => new());
+        var cut = page.Render<AutoPlay>("#uap-mode-stoptimer");
+        cut.Find("#uap-mode-stoptimer").Change("2");
+        cut.Find("#uap-mode-alerts").Change("3");
+        cut.Find("#uap-mode-hudbar").Change("0");
+        cut.Find("#uap-mode-autopick").Change("2");
+        cut.Find("#uap-def-preset").Change("balanced");
+        cut.Find("#uap-def-target").Change("aggroFirst");
+        cut.Find("#uap-def-stop").Change("45");
+        cut.Find("#uap-def-alertdeath").Change(true);
+        cut.Find("#uap-def-hud").Change(true);
+
+        page.SaveAndCompare(cut, "#uap-admin-save", c =>
+        {
+            c.StopTimer = UltimateFeatureMode.VipOnly;
+            c.Alerts = UltimateFeatureMode.HigherVip;
+            c.HudBar = UltimateFeatureMode.Off;
+            c.AutoPickSkills = UltimateFeatureMode.VipOnly;
+            c.DefaultPreset = "balanced";
+            c.DefaultTargetPriority = "aggroFirst";
+            c.DefaultStopAfterMinutes = 45;
+            c.DefaultAlertOnDeath = true;
+            c.DefaultShowUltimateHud = true;
+        });
+    }
+
+    /// <summary>All 27 Classic MU Helper function tiers, presets, and new-character defaults save and reset properly.</summary>
+    [Test]
+    public void SavingClassicHelperTiersAndNewCharacterDefaults()
+    {
+        using var page = CreateHelperPage();
+        var cut = page.Render<AutoPlay>("#muh-mode-combo");
+
+        Assert.That(cut.FindAll("select[id^='muh-mode-']"), Has.Count.EqualTo(27));
+
+        cut.Find("#muh-preset-bronze").Click();
+        cut.Find("#muh-mode-combo").Change("3");
+        cut.Find("#muh-mode-autorepair").Change("0");
+        cut.Find("#muh-def-huntingrange").Change("5");
+        cut.Find("#muh-def-obtainrange").Change("6");
+        cut.Find("#muh-def-pickselect").Change(true);
+        cut.Find("#muh-def-extraitems").Change("Box of Kundun,  Jewel of Soul , Box of Kundun");
+        cut.Find("#muh-def-acceptguild").Change(true);
+        SaveHelper(page, cut);
+
+        AssertSaved(page, c =>
+        {
+            foreach (var prop in typeof(MuHelperConfiguration).GetProperties().Where(p => p.PropertyType == typeof(UltimateFeatureMode)))
+            {
+                prop.SetValue(c, UltimateFeatureMode.VipOnly);
+            }
+
+            c.ComboMode = UltimateFeatureMode.HigherVip;
+            c.AutoRepairMode = UltimateFeatureMode.Off;
+            c.DefaultHuntingRange = 5;
+            c.DefaultObtainRange = 6;
+            c.DefaultPickAllItems = false;
+            c.DefaultPickSelectItems = true;
+            c.DefaultExtraItemNames = ["Box of Kundun", "Jewel of Soul"];
+            c.DefaultAutoAcceptGuild = true;
+        });
+
+        // Reset defaults button restores agreed baseline (ObtainRange = 8, PickAllItems = true).
+        cut.Find("#muh-defaults-reset").Click();
+        SaveHelper(page, cut);
+        AssertSaved(page, c =>
+        {
+            foreach (var prop in typeof(MuHelperConfiguration).GetProperties().Where(p => p.PropertyType == typeof(UltimateFeatureMode)))
+            {
+                prop.SetValue(c, UltimateFeatureMode.VipOnly);
+            }
+
+            c.ComboMode = UltimateFeatureMode.HigherVip;
+            c.AutoRepairMode = UltimateFeatureMode.Off;
+            c.DefaultObtainRange = 8;
+            c.DefaultPickAllItems = true;
+        });
+    }
+
+    /// <summary>Verifies English and Vietnamese labels render cleanly across new MU Helper and Autoplay sections.</summary>
+    [TestCase("en", "Auto-stop timer", "Who may use each MU Helper function")]
+    [TestCase("vi", "Hẹn giờ tự dừng", "Ai được dùng từng chức năng MU Helper")]
+    public void RendersNewSectionsInEnglishAndVietnamese(string lang, string expectedUltimateText, string expectedHelperText)
+    {
+        using var page = CreateHelperPage(lang);
+        var cut = page.Render<AutoPlay>("#muh-features-section");
+        Assert.That(cut.Markup, Does.Contain(expectedUltimateText));
+        Assert.That(cut.Markup, Does.Contain(expectedHelperText));
+    }
+
     private static MuHelperConfiguration HelperSettings() => new() { CostPerStage = [3, 9], PayInterval = TimeSpan.FromSeconds(77), StageInterval = TimeSpan.FromSeconds(1234), MinLevel = 12, VipMinLevel = 5, MaxLevel = 999 };
 
-    private static EasyPageHarness<IFeaturePlugIn, MuHelperFeaturePlugIn, MuHelperConfiguration> CreateHelperPage() => new(_ => HelperSettings());
+    private static EasyPageHarness<IFeaturePlugIn, MuHelperFeaturePlugIn, MuHelperConfiguration> CreateHelperPage(string language = "en") => new(_ => HelperSettings(), language);
 
     private static void SaveHelper(EasyPageHarness<IFeaturePlugIn, MuHelperFeaturePlugIn, MuHelperConfiguration> page, IRenderedComponent<AutoPlay> cut)
     {

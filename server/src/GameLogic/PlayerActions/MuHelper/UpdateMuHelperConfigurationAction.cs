@@ -1,9 +1,10 @@
-﻿// <copyright file="UpdateMuHelperConfigurationAction.cs" company="HNMO">
+// <copyright file="UpdateMuHelperConfigurationAction.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
 namespace HNMO.GameLogic.PlayerActions.MuHelper;
 
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Views.MuHelper;
 
 /// <summary>
@@ -25,7 +26,7 @@ public class UpdateMuHelperConfigurationAction
 
         try
         {
-            character.MuHelperConfiguration = data.ToArray();
+            character.MuHelperConfiguration = MuHelperFeaturePolicy.SanitizeForPlayer(player, data.Span);
             await player.InvokeViewPlugInAsync<IMuHelperConfigurationUpdatePlugIn>(p => p.UpdateMuHelperConfigurationAsync(character.MuHelperConfiguration)).ConfigureAwait(false);
         }
         catch (Exception e)

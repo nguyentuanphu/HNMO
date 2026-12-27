@@ -1068,7 +1068,10 @@ void SendCharacterMove(unsigned short Key, float Angle, unsigned char PathNum, u
         Dir = ((BYTE)((Angle + 22.5f) / 360.f * 8.f + 1.f) % 8);
     }
 
-    SocketClient->ToGameServer()->SendWalkRequest(PathX[0], PathY[0], PathNum - 1, Dir, PathNew, PathNum / 2);
+    if (SocketClient != nullptr)
+    {
+        SocketClient->ToGameServer()->SendWalkRequest(PathX[0], PathY[0], PathNum - 1, Dir, PathNew, PathNum / 2);
+    }
 }
 
 void LetHeroStop(CHARACTER* c, BOOL bSetMovementFalse)
@@ -1110,7 +1113,10 @@ void SendRequestMagic(int Type, int Key)
     if (Type == 40 || Type == 263 || Type == 261 || abs((int)(GetTickCount() - g_dwLatestMagicTick)) > 300)
     {
         g_dwLatestMagicTick = GetTickCount();
-        SocketClient->ToGameServer()->SendTargetedSkill(Type, Key);
+        if (SocketClient != nullptr)
+        {
+            SocketClient->ToGameServer()->SendTargetedSkill(Type, Key);
+        }
         g_ConsoleDebug->Write(MCD_SEND, L"0x19 [SendRequestMagic(%d %d)]", Type, Key);
     }
 }
@@ -1133,7 +1139,10 @@ void SendRequestMagicContinue(int Type, int x, int y, int Angle, BYTE Dest, BYTE
 {
     CurrentSkill = Type;
 
-    SocketClient->ToGameServer()->SendAreaSkill(Type, x, y, Angle, TKey, MakeSkillSerialNumber(pSkillSerial));
+    if (SocketClient != nullptr)
+    {
+        SocketClient->ToGameServer()->SendAreaSkill(Type, x, y, Angle, TKey, MakeSkillSerialNumber(pSkillSerial));
+    }
 
     g_ConsoleDebug->Write(MCD_SEND, L"0x1E [SendRequestMagicContinue]");
 }
@@ -1234,7 +1243,10 @@ bool CheckArrow()
 void SendRequestAction(OBJECT& obj, BYTE action)
 {
     BYTE rotation = (BYTE)((obj.Angle[2] + 22.5f) / 360.f * 8.f + 1.f) % 8;
-    SocketClient->ToGameServer()->SendAnimationRequest(rotation, action);
+    if (SocketClient != nullptr)
+    {
+        SocketClient->ToGameServer()->SendAnimationRequest(rotation, action);
+    }
 }
 
 int ItemKey = 0;
@@ -2960,6 +2972,30 @@ void FillAddFriendName()
 }
 }
 
+bool CanStartHeroGroundMove(const OBJECT* o)
+{
+    if (o == nullptr)
+    {
+        return false;
+    }
+
+    const int skillAction = Engine::Object::EffectiveSkillAction(o);
+    const bool notAttackOrSkill =
+        o->CurrentAction != PLAYER_SHOCK &&
+        (o->Teleport != TELEPORT_BEGIN && o->Teleport != TELEPORT && o->Alpha >= 0.7f) &&
+        !Engine::Object::IsAttackAction(skillAction) &&
+        (skillAction < PLAYER_SKILL_SLEEP || skillAction > PLAYER_SKILL_LIGHTNING_SHOCK) &&
+        skillAction != PLAYER_RECOVER_SKILL &&
+        (skillAction < PLAYER_SKILL_THRUST || skillAction > PLAYER_SKILL_HP_UP_OURFORCES);
+    const bool idleMountStance =
+        !o->SkillPose.Active &&
+        ((o->CurrentAction >= PLAYER_STOP_TWO_HAND_SWORD_TWO && o->CurrentAction <= PLAYER_RUN_TWO_HAND_SWORD_TWO) ||
+         (o->CurrentAction >= PLAYER_DARKLORD_STAND && o->CurrentAction <= PLAYER_RUN_RIDE_HORSE) ||
+         (o->CurrentAction >= PLAYER_FENRIR_RUN && o->CurrentAction <= PLAYER_FENRIR_WALK_ONE_LEFT) ||
+         (o->CurrentAction >= PLAYER_RAGE_FENRIR_WALK && o->CurrentAction <= PLAYER_RAGE_FENRIR_STAND_ONE_LEFT));
+    return notAttackOrSkill || idleMountStance;
+}
+
 void MoveHero()
 {
     CHARACTER* c = Hero;
@@ -3023,9 +3059,10 @@ void MoveHero()
     bool bLookAtMouse = true;
     bool NoAutoAttacking = false;
 
+    const int skillAction = Engine::Object::EffectiveSkillAction(o);
     if (g_isCharacterBuff(o, eDeBuff_Stun)
         || g_isCharacterBuff(o, eDeBuff_Sleep)
-        || o->CurrentAction == PLAYER_SKILL_GIANTSWING)
+        || skillAction == PLAYER_SKILL_GIANTSWING)
     {
         Angle = (int)Hero->Object.Angle[2];
         bLookAtMouse = false;
@@ -3051,8 +3088,8 @@ void MoveHero()
         && Attacking != -1
         && gMapManager.WorldActive != WD_6STADIUM
         && gMapManager.InChaosCastle() == false)
-        || o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE
-        || o->CurrentAction == PLAYER_SKILL_GIANTSWING)
+        || skillAction == PLAYER_ATTACK_SKILL_FURY_STRIKE
+        || skillAction == PLAYER_SKILL_GIANTSWING)
     {
         bLookAtMouse = false;
     }
@@ -3113,11 +3150,11 @@ void MoveHero()
         if (StandTime >= 40 && !MouseOnWindow && Hero->Dead == 0 &&
             o->CurrentAction != PLAYER_POSE1 && o->CurrentAction != PLAYER_POSE_FEMALE1 &&
             o->CurrentAction != PLAYER_SIT1 && o->CurrentAction != PLAYER_SIT_FEMALE1 && NoAutoAttacking &&
-            o->CurrentAction != PLAYER_ATTACK_TELEPORT &&
-            o->CurrentAction != PLAYER_ATTACK_RIDE_TELEPORT &&
-            o->CurrentAction != PLAYER_FENRIR_ATTACK_DARKLORD_TELEPORT &&
-            o->CurrentAction != PLAYER_SKILL_ATT_UP_OURFORCES &&
-            o->CurrentAction != PLAYER_SKILL_HP_UP_OURFORCES &&
+            skillAction != PLAYER_ATTACK_TELEPORT &&
+            skillAction != PLAYER_ATTACK_RIDE_TELEPORT &&
+            skillAction != PLAYER_FENRIR_ATTACK_DARKLORD_TELEPORT &&
+            skillAction != PLAYER_SKILL_ATT_UP_OURFORCES &&
+            skillAction != PLAYER_SKILL_HP_UP_OURFORCES &&
             Hero->AttackTime == 0)
         {
             StandTime = 0;
@@ -3130,7 +3167,7 @@ void MoveHero()
             BYTE Angle2 = ((BYTE)(((float)HeroAngle + 22.5f) / 360.f * 8.f + 1.f) % 8);
             if (Angle1 != Angle2)
             {
-                if (o->CurrentAction != PLAYER_ATTACK_SKILL_SWORD2)
+                if (skillAction != PLAYER_ATTACK_SKILL_SWORD2)
                 {
                     Hero->Object.Angle[2] = (float)HeroAngle;
                 }
@@ -3214,17 +3251,7 @@ void MoveHero()
                     SendMove(c, o);
             }
         }
-        else if (Success &&
-            ((o->CurrentAction != PLAYER_SHOCK && (o->Teleport != TELEPORT_BEGIN && o->Teleport != TELEPORT && o->Alpha >= 0.7f) &&
-                !Engine::Object::IsAttackAction(o->CurrentAction)
-                && (o->CurrentAction<PLAYER_SKILL_SLEEP || o->CurrentAction>PLAYER_SKILL_LIGHTNING_SHOCK)
-                && o->CurrentAction != PLAYER_RECOVER_SKILL
-                && (o->CurrentAction<PLAYER_SKILL_THRUST || o->CurrentAction>PLAYER_SKILL_HP_UP_OURFORCES))
-                || (o->CurrentAction >= PLAYER_STOP_TWO_HAND_SWORD_TWO && o->CurrentAction <= PLAYER_RUN_TWO_HAND_SWORD_TWO)
-                || (o->CurrentAction >= PLAYER_DARKLORD_STAND && o->CurrentAction <= PLAYER_RUN_RIDE_HORSE)
-                || (o->CurrentAction >= PLAYER_FENRIR_RUN && o->CurrentAction <= PLAYER_FENRIR_WALK_ONE_LEFT)
-                || (o->CurrentAction >= PLAYER_RAGE_FENRIR_WALK && o->CurrentAction <= PLAYER_RAGE_FENRIR_STAND_ONE_LEFT)
-                ))
+        else if (Success && CanStartHeroGroundMove(o))
         {
             int RightType = CharacterMachine->Equipment[EQUIPMENT_WEAPON_RIGHT].Type;
             int LeftType = CharacterMachine->Equipment[EQUIPMENT_WEAPON_LEFT].Type;

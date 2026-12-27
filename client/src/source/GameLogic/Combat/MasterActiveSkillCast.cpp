@@ -107,18 +107,6 @@ bool InRangeOrWalk(CHARACTER* c, int targetIndex, float range)
     return false;
 }
 
-void SetRiderAwareAction(CHARACTER* c, int onFoot, int fenrir)
-{
-    if (c->Helper.Type == MODEL_HORN_OF_FENRIR && fenrir >= 0)
-    {
-        SetAction(&c->Object, fenrir);
-    }
-    else
-    {
-        SetAction(&c->Object, onFoot);
-    }
-}
-
 // The caster's action, the same for the hero's cast and another player's.
 void PlayCasterAction(CHARACTER* c, int skill)
 {
@@ -134,10 +122,10 @@ void PlayCasterAction(CHARACTER* c, int skill)
     case Actives::CasterAction::Wheel:
         // A knight skill with Twisting Slash's whirl.
         SetAttackSpeed();
-        SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL, PLAYER_FENRIR_ATTACK_MAGIC);
+        SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL);
         break;
     case Actives::CasterAction::Vitality:
-        if (GameLogic::Items::IsRideableMountModel(c->Helper.Type))
+        if (GameLogic::Items::IsRideableMountModel(c->Helper.Type) && !c->SafeZone)
         {
             SetPlayerMagic(c);
         }
@@ -147,28 +135,22 @@ void PlayCasterAction(CHARACTER* c, int skill)
         }
         break;
     case Actives::CasterAction::Roar:
-        SetAction(o, PLAYER_SKILL_HP_UP_OURFORCES);
+        SetRiderAwareAction(c, PLAYER_SKILL_HP_UP_OURFORCES);
         break;
     case Actives::CasterAction::BowShot:
-        SetPlayerAttack(c);
+        if (GameLogic::Items::IsRideableMountModel(c->Helper.Type) && !c->SafeZone)
+        {
+            SetRiderAwareAction(c, PLAYER_ATTACK_BOW);
+        }
+        else
+        {
+            SetPlayerAttack(c);
+        }
         break;
     case Actives::CasterAction::Curse:
         // The Summoner's curse action, as her Blind and Sleep.
-        switch (c->Helper.Type)
-        {
-        case MODEL_HORN_OF_UNIRIA:
-            SetAction(o, PLAYER_SKILL_SLEEP_UNI);
-            break;
-        case MODEL_HORN_OF_DINORANT:
-            SetAction(o, PLAYER_SKILL_SLEEP_DINO);
-            break;
-        case MODEL_HORN_OF_FENRIR:
-            SetAction(o, PLAYER_SKILL_SLEEP_FENRIR);
-            break;
-        default:
-            SetAction(o, PLAYER_SKILL_SLEEP);
-            break;
-        }
+        SetRiderAwareAction(c, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR, PLAYER_SKILL_SLEEP_UNI,
+                            PLAYER_SKILL_SLEEP_DINO);
         break;
     default:
         // CasterAction::Magic (Earth Prison, Cure, Party Healing, Bless, Summon Satyros): the class's spell pose.
@@ -495,6 +477,63 @@ void ShowBlind(OBJECT* caster, OBJECT* to)
     PlayBuffer(SOUND_SUMMON_SKILL_BLIND);
 }
 } // namespace
+
+int ResolveRiderAwareAction(const CHARACTER* c, int onFoot, int fenrir, int uniria, int dinorant, int darkHorse)
+{
+    if (c == nullptr || c->SafeZone)
+    {
+        return onFoot;
+    }
+
+    switch (c->Helper.Type)
+    {
+    case MODEL_HORN_OF_FENRIR:
+        return fenrir >= 0 ? fenrir : PLAYER_FENRIR_ATTACK_MAGIC;
+    case MODEL_HORN_OF_UNIRIA:
+        return uniria >= 0 ? uniria : PLAYER_SKILL_RIDER;
+    case MODEL_HORN_OF_DINORANT:
+        return dinorant >= 0 ? dinorant : PLAYER_SKILL_RIDER_FLY;
+    case MODEL_DARK_HORSE_ITEM:
+        return darkHorse >= 0 ? darkHorse : PLAYER_ATTACK_RIDE_ATTACK_MAGIC;
+    default:
+        return onFoot;
+    }
+}
+
+void SetRiderAwareAction(CHARACTER* c, int onFoot, int fenrir, int uniria, int dinorant, int darkHorse)
+{
+    if (c == nullptr)
+    {
+        return;
+    }
+
+    const int shownAction = ResolveRiderAwareAction(c, onFoot, fenrir, uniria, dinorant, darkHorse);
+    SetAction(&c->Object, shownAction);
+
+    if (shownAction != onFoot && onFoot >= 0 && c->Object.CurrentAction == shownAction)
+    {
+        c->Object.SkillPose.Active = true;
+        c->Object.SkillPose.Action = static_cast<unsigned short>(onFoot);
+        c->Object.SkillPose.ShownAction = static_cast<unsigned short>(shownAction);
+        c->Object.SkillPose.AnimationFrame = 0.0f;
+    }
+    else
+    {
+        Engine::Object::ClearSkillPose(&c->Object);
+    }
+}
+
+BYTE RageBuffAnimationAction(const CHARACTER* c)
+{
+    if (c == nullptr)
+    {
+        return AT_RAGEBUFF_2;
+    }
+
+    const int footAction =
+        c->LastRageBuffFootAction != 0 ? c->LastRageBuffFootAction : Engine::Object::EffectiveSkillAction(&c->Object);
+    return footAction == PLAYER_SKILL_ATT_UP_OURFORCES ? AT_RAGEBUFF_1 : AT_RAGEBUFF_2;
+}
 
 void CastMasterActiveSkill(CHARACTER* c, ActionSkillType skill, float distance, bool resumed)
 {

@@ -55,6 +55,7 @@ void CHARACTER::Initialize()
     ReceivedAttackTargetUnknown = false;
     AttackTime = 0;
     LastAttackEffectTime = -1;
+    LastRageBuffFootAction = 0;
     TargetAngle = 0;
     Dead = 0;
     Run = 0;

@@ -19,11 +19,19 @@ export const isShortLandscape = (): boolean => window.innerWidth > window.innerH
 /** Whether `name` is drawn from its Season 9 frame in a Season 9 world. */
 export const hasSeasonNineFrame = (name: string): boolean => DOCUMENTS.has(name);
 
+/** Width of a right-docked window in reference px: Season 9 frame width or `fallbackWidth`. */
+export function dockedPanelWidth(doc: { seasonNine?: SeasonNineSize | null } | null | undefined, fallbackWidth = 190): number {
+  const frame = doc?.seasonNine;
+  if (!frame) return fallbackWidth;
+  return frame.width * (frame.canvasDp ? 1 : SEASON_NINE_UNIT);
+}
+
 /** Places a right-docked Season 9 panel with 1:1 scrollable text on short landscape screens; returns its CSS scale or null if not S9. */
 export function placeSeasonNineDocked(
   doc: { seasonNine?: SeasonNineSize | null; setScale(scale: number): void },
   panel: HTMLElement,
   rightPx = 0,
+  fitWidthPx = 0,
 ): number | null {
   const frame = doc.seasonNine;
   if (!frame) return null;
@@ -31,7 +39,9 @@ export function placeSeasonNineDocked(
   const width = frame.width * unit;
   const height = frame.height * unit;
   const scroll = isShortLandscape();
-  const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(rightPx + width, height);
+  const maxRow = Math.max(rightPx + width, fitWidthPx);
+  const scrollScale = Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
+  const scale = scroll ? scrollScale : fittedPanelScale(maxRow, height);
   const effective = scale * unit;
   doc.setScale(effective);
   Object.assign(panel.style, {

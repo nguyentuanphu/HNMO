@@ -2,6 +2,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "GameLogic/Combat/CombatTarget.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "stdafx.h"
 #include "Core/Utilities/Random.h"
 #include "SummonSystem.h"
@@ -46,21 +47,9 @@ void CSummonSystem::RemoveEquipEffects(CHARACTER* pCharacter)
 
 void CSummonSystem::SetPlayerSummon(CHARACTER* pCharacter, OBJECT* pObject)
 {
-    switch (pCharacter->Helper.Type)
-    {
-    case MODEL_HORN_OF_UNIRIA:
-        SetAction(pObject, PLAYER_SKILL_SUMMON_UNI);
-        break;
-    case MODEL_HORN_OF_DINORANT:
-        SetAction(pObject, PLAYER_SKILL_SUMMON_DINO);
-        break;
-    case MODEL_HORN_OF_FENRIR:
-        SetAction(pObject, PLAYER_SKILL_SUMMON_FENRIR);
-        break;
-    default:
-        SetAction(pObject, PLAYER_SKILL_SUMMON);
-        break;
-    }
+    (void)pObject;
+    GameLogic::Combat::SetRiderAwareAction(pCharacter, PLAYER_SKILL_SUMMON, PLAYER_SKILL_SUMMON_FENRIR,
+                                           PLAYER_SKILL_SUMMON_UNI, PLAYER_SKILL_SUMMON_DINO);
 }
 
 void CSummonSystem::CastSummonSkill(int iSkill, CHARACTER* pCharacter, OBJECT* pObject, int iTargetPos_X,

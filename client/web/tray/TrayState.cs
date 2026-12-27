@@ -1104,11 +1104,41 @@ public static class TrayState
 
     /// <summary>Returns the localized update status message from <paramref name="status"/>.</summary>
     public static string? UpdateStatusMessage(TrayUpdateStatus status, string? language = null)
-        => UpdateStatusMessage(status.MessageKey, status.Message, language);
+    {
+        var label = string.IsNullOrWhiteSpace(status.Current) ? "HNMO" : $"HNMO {status.Current}";
+        return status.MessageKey switch
+        {
+            "updated" => L(
+                $"Updated to {label}.",
+                $"Đã cập nhật lên {label}.",
+                language),
+            "updatedMovingWorldData" => L(
+                $"Updated to {label}. The Season 6.3 data is still being moved into its own database.",
+                $"Đã cập nhật lên {label}. Dữ liệu Season 6.3 vẫn đang được chuyển sang cơ sở dữ liệu riêng.",
+                language),
+            "updatedMoveFailed" => L(
+                $"Updated to {label}. The Season 6.3 data wasn't moved into its own database; see the Seasons page.",
+                $"Đã cập nhật lên {label}. Dữ liệu Season 6.3 chưa chuyển được sang cơ sở dữ liệu riêng; hãy xem trang Seasons.",
+                language),
+            _ => UpdateStatusMessage(status.MessageKey, status.Message, language),
+        };
+    }
 
     /// <summary>Returns the localized update status message for <paramref name="messageKey"/>, falling back to <paramref name="fallback"/>.</summary>
     public static string? UpdateStatusMessage(string? messageKey, string? fallback, string? language = null) => messageKey switch
     {
+        "updated" => L(
+            "Updated HNMO.",
+            "Đã cập nhật HNMO.",
+            language),
+        "updatedMovingWorldData" => L(
+            "Updated HNMO. The Season 6.3 data is still being moved into its own database.",
+            "Đã cập nhật HNMO. Dữ liệu Season 6.3 vẫn đang được chuyển sang cơ sở dữ liệu riêng.",
+            language),
+        "updatedMoveFailed" => L(
+            "Updated HNMO. The Season 6.3 data wasn't moved into its own database; see the Seasons page.",
+            "Đã cập nhật HNMO. Dữ liệu Season 6.3 chưa chuyển được sang cơ sở dữ liệu riêng; hãy xem trang Seasons.",
+            language),
         "wrongFile" => L(
             "A downloaded file doesn't match its hash; nothing was changed. Try again later.",
             "Tệp tải về không khớp mã băm (hash); chưa có gì thay đổi. Hãy thử lại sau.",

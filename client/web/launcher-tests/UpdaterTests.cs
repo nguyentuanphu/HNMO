@@ -1,12 +1,20 @@
 // Unit tests of the updater's rules (bridge/Updater.cs): which version is newer, which files an update brings and
 // takes away, and that a manifest can't reach outside the HNMO folder or into the save game.
 using System;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -389,6 +397,236 @@ public class UpdaterTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Test]
+    public async Task TheUpdaterResultSaysWhenSeasonSixDataIsStillBeingMovedAsync()
+    {
+        foreach (var movePending in new[] { true, false })
+        {
+            var root = Path.Combine(Path.GetTempPath(), "hnmo-updater-move-" + Guid.NewGuid().ToString("N"));
+            var save = Path.Combine(root, "save");
+            var updateFolder = Path.Combine(save, "updates", "1.0.9");
+            var stageDir = Path.Combine(updateFolder, "files");
+            var backupDir = Path.Combine(updateFolder, "backup");
+            Directory.CreateDirectory(Path.Combine(root, "web"));
+            Directory.CreateDirectory(stageDir);
+            Directory.CreateDirectory(backupDir);
+            File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"1.0.8"}""");
+            File.WriteAllText(Path.Combine(root, "web", "app.txt"), "v1");
+            if (movePending)
+            {
+                new WorldDataMoveState(WorldDataMoveState.Pending, 1, "1.0.9").Write(save);
+            }
+
+            var newBytes = Encoding.UTF8.GetBytes("v2");
+            var newVersionBytes = Encoding.UTF8.GetBytes("""{"version":"1.0.9"}""");
+            var appSha = Convert.ToHexStringLower(SHA256.HashData(newBytes));
+            var versionSha = Convert.ToHexStringLower(SHA256.HashData(newVersionBytes));
+            File.WriteAllBytes(Path.Combine(stageDir, appSha), newBytes);
+            File.WriteAllBytes(Path.Combine(stageDir, versionSha), newVersionBytes);
+
+            var webPort = FreePort();
+            var adminPort = FreePort();
+            var plan = new UpdatePlan(
+                Root: root,
+                FromVersion: "1.0.8",
+                ToVersion: "1.0.9",
+                StagingFolder: stageDir,
+                BackupFolder: backupDir,
+                Copies:
+                [
+                    new UpdateFile("web/app.txt", newBytes.LongLength, appSha),
+                    new UpdateFile("version.json", newVersionBytes.LongLength, versionSha),
+                ],
+                Removes: [],
+                BackupZip: null,
+                WebPort: webPort,
+                AdminPort: adminPort);
+            var planPath = Path.Combine(updateFolder, "plan.json");
+            File.WriteAllText(planPath, JsonSerializer.Serialize(plan));
+
+            var previousTimeout = UpdateApplier.StartTimeout;
+            var previousHook = UpdateApplier.StartHnmoForTests;
+            WebApplication? server = null;
+            try
+            {
+                var builder = WebApplication.CreateBuilder();
+                builder.Logging.ClearProviders();
+                builder.WebHost.UseUrls($"http://127.0.0.1:{webPort}", $"http://127.0.0.1:{adminPort}");
+                server = builder.Build();
+                server.MapGet("/health", () => "ok");
+                server.MapGet("/", () => "ok");
+
+                UpdateApplier.StartTimeout = TimeSpan.FromSeconds(5);
+                UpdateApplier.StartHnmoForTests = _ => server.StartAsync().GetAwaiter().GetResult();
+
+                using var exitedParent = Process.Start(new ProcessStartInfo("dotnet", "--version")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true,
+                })!;
+                await exitedParent.WaitForExitAsync().ConfigureAwait(false);
+
+                var exitCode = await UpdateApplier.RunAsync(planPath, exitedParent.Id).ConfigureAwait(false);
+                Assert.That(exitCode, Is.Zero);
+
+                using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(save, "updates", "last.json")));
+                var last = doc.RootElement;
+                Assert.That(last.GetProperty("state").GetString(), Is.EqualTo("done"));
+
+                var handler = new StubHubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
+                var updater = new HnmoUpdater(root, save, webPort, adminPort, new StubClientFactory(handler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+                var status = await updater.StatusAsync(false, CancellationToken.None).ConfigureAwait(false);
+
+                if (movePending)
+                {
+                    Assert.That(last.GetProperty("messageKey").GetString(), Is.EqualTo("updatedMovingWorldData"));
+                    Assert.That(last.GetProperty("message").GetString(), Does.Contain("Updated to HNMO 1.0.9.").And.Contain("Season 6.3 data is still being moved"));
+                    Assert.That(status.MessageKey, Is.EqualTo("updatedMovingWorldData"));
+                    Assert.That(status.Message, Does.Contain("still being moved"));
+
+                    // Once the move completes, StatusAsync drops the "still being moved" suffix.
+                    new WorldDataMoveState(WorldDataMoveState.Done, 0, "1.0.9", "moved").Write(save);
+                    var afterDone = await updater.StatusAsync(false, CancellationToken.None).ConfigureAwait(false);
+                    Assert.That(afterDone.MessageKey, Is.EqualTo("updated"));
+                    Assert.That(afterDone.Message, Is.EqualTo("Updated to HNMO 1.0.9."));
+
+                    // If the move failed instead, StatusAsync does not claim it is still moving.
+                    new WorldDataMoveState(WorldDataMoveState.Failed, 1, "1.0.9", "disk-full").Write(save);
+                    var afterFailed = await updater.StatusAsync(false, CancellationToken.None).ConfigureAwait(false);
+                    Assert.That(afterFailed.MessageKey, Is.EqualTo("updatedMoveFailed"));
+                    Assert.That(afterFailed.Message, Does.Contain("wasn't moved").And.Not.Contain("still being moved"));
+
+                    // If last.json itself had "updatedMoveFailed", "Try again" succeeding (Done) or MovedBack must clear it.
+                    File.WriteAllText(
+                        Path.Combine(save, "updates", "last.json"),
+                        """{"state":"done","message":"Updated to HNMO 1.0.9. The Season 6.3 data wasn't moved into its own database; see the Seasons page.","messageKey":"updatedMoveFailed"}""");
+                    new WorldDataMoveState(WorldDataMoveState.Failed, 3, "1.0.9", "disk-full").Write(save);
+                    var stuckFailed = await updater.StatusAsync(false, CancellationToken.None).ConfigureAwait(false);
+                    Assert.That(stuckFailed.MessageKey, Is.EqualTo("updatedMoveFailed"));
+
+                    new WorldDataMoveState(WorldDataMoveState.Done, 0, "1.0.9", WorldDataMoveTexts.Moved).Write(save);
+                    var recoveredAfterTryAgain = await updater.StatusAsync(false, CancellationToken.None).ConfigureAwait(false);
+                    Assert.That(recoveredAfterTryAgain.MessageKey, Is.EqualTo("updated"));
+                    Assert.That(recoveredAfterTryAgain.Message, Is.EqualTo("Updated to HNMO 1.0.9."));
+
+                    File.WriteAllText(
+                        Path.Combine(save, "updates", "last.json"),
+                        """{"state":"done","message":"Updated to HNMO 1.0.9. The Season 6.3 data wasn't moved into its own database; see the Seasons page.","messageKey":"updatedMoveFailed"}""");
+                    new WorldDataMoveState(WorldDataMoveState.Failed, 3, "1.0.9", WorldDataMoveTexts.MovedBack).Write(save);
+                    var afterMovedBack = await updater.StatusAsync(false, CancellationToken.None).ConfigureAwait(false);
+                    Assert.That(afterMovedBack.MessageKey, Is.EqualTo("updated"));
+                    Assert.That(afterMovedBack.Message, Is.EqualTo("Updated to HNMO 1.0.9."));
+                }
+                else
+                {
+                    Assert.That(last.GetProperty("messageKey").GetString(), Is.EqualTo("updated"));
+                    Assert.That(last.GetProperty("message").GetString(), Is.EqualTo("Updated to HNMO 1.0.9."));
+                    Assert.That(status.MessageKey, Is.EqualTo("updated"));
+                    Assert.That(status.Message, Is.EqualTo("Updated to HNMO 1.0.9."));
+                }
+            }
+            finally
+            {
+                UpdateApplier.StartTimeout = previousTimeout;
+                UpdateApplier.StartHnmoForTests = previousHook;
+                if (server is not null)
+                {
+                    await server.StopAsync().ConfigureAwait(false);
+                    await server.DisposeAsync().ConfigureAwait(false);
+                }
+
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task SelfConfirmResultSaysWhenSeasonSixDataIsStillBeingMovedAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-selfconfirm-move-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var updateFolder = Path.Combine(save, "updates", "1.0.9");
+        Directory.CreateDirectory(updateFolder);
+        File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"1.0.9"}""");
+        new WorldDataMoveState(WorldDataMoveState.Pending, 1, "1.0.9").Write(save);
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapGet("/health", () => "ok");
+        await web.StartAsync().ConfigureAwait(false);
+        var webPort = new Uri(web.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()).Port;
+
+        var adminBuilder = WebApplication.CreateBuilder();
+        adminBuilder.Logging.ClearProviders();
+        adminBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var admin = adminBuilder.Build();
+        admin.MapGet("/", () => "ok");
+        await admin.StartAsync().ConfigureAwait(false);
+        var adminPort = new Uri(admin.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()).Port;
+
+        try
+        {
+            var plan = new UpdatePlan(root, "1.0.8", "1.0.9", Path.Combine(updateFolder, "files"), Path.Combine(updateFolder, "backup"), [], [], null, webPort, adminPort);
+            File.WriteAllText(Path.Combine(updateFolder, "plan.json"), JsonSerializer.Serialize(plan));
+            File.WriteAllText(Path.Combine(updateFolder, UpdateApplier.JournalFileName), string.Empty);
+            UpdateApplier.WriteVerifyMarker(updateFolder, UpdateApplier.VerifyMarker.For(plan, started: true));
+
+            var confirmed = await UpdateApplier.ConfirmWhenHealthyAsync(root, webPort, adminPort, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(confirmed, Is.EqualTo(updateFolder));
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(save, "updates", "last.json")));
+            Assert.That(doc.RootElement.GetProperty("state").GetString(), Is.EqualTo("done"));
+            Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo("updatedMovingWorldData"));
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("Updated to HNMO 1.0.9.").And.Contain("Season 6.3 data is still being moved"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task AnOlderInstallerResultReportsSeasonSixDataMoveWhilePendingAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-old-installer-move-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(Path.Combine(save, "updates"));
+        File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"1.0.9"}""");
+        File.WriteAllText(Path.Combine(save, "updates", "last.json"), """{"state":"done","message":"Updated to HNMO 1.0.9."}""");
+        new WorldDataMoveState(WorldDataMoveState.Pending, 1, "1.0.9").Write(save);
+
+        try
+        {
+            // Even when the hub check refuses (403 -> LastCheck.Kind == "refused"), a done update still tracks worldDataMove transitions.
+            var handler = new StubHubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"forbidden"}""") }));
+            var updater = new HnmoUpdater(root, save, 8080, 8095, new StubClientFactory(handler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+
+            var duringMove = await updater.StatusAsync(true, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(duringMove.State, Is.EqualTo("done"));
+            Assert.That(duringMove.MessageKey, Is.EqualTo("updatedMovingWorldData"));
+            Assert.That(duringMove.Message, Does.Contain("Season 6.3 data is still being moved"));
+
+            new WorldDataMoveState(WorldDataMoveState.Done, 0, "1.0.9", WorldDataMoveTexts.Moved).Write(save);
+            var afterDone = await updater.StatusAsync(true, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(afterDone.MessageKey, Is.EqualTo("updated"));
+            Assert.That(afterDone.Message, Is.EqualTo("Updated to HNMO 1.0.9."));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static void RefreshFormat2Manifest(System.IO.Compression.ZipArchive zip)

@@ -1161,6 +1161,189 @@
   <data name="MuHelperConfiguration_MaxLevel_Name" xml:space="preserve">
     <value>Maximum character level</value>
   </data>
+  <data name="MuHelperConfiguration_HuntingRangeMode_Name" xml:space="preserve">
+    <value>Access: Hunting range</value>
+  </data>
+  <data name="MuHelperConfiguration_LongRangeCounterAttackMode_Name" xml:space="preserve">
+    <value>Access: Long-distance counterattack</value>
+  </data>
+  <data name="MuHelperConfiguration_ReturnToOriginalPositionMode_Name" xml:space="preserve">
+    <value>Access: Return to original spot</value>
+  </data>
+  <data name="MuHelperConfiguration_FallbackBasicAttackMode_Name" xml:space="preserve">
+    <value>Access: Basic attack fallback</value>
+  </data>
+  <data name="MuHelperConfiguration_SelfDefenseMode_Name" xml:space="preserve">
+    <value>Access: PVP counterattack</value>
+  </data>
+  <data name="MuHelperConfiguration_BasicSkillMode_Name" xml:space="preserve">
+    <value>Access: Basic attack skill</value>
+  </data>
+  <data name="MuHelperConfiguration_ActivationSkill1Mode_Name" xml:space="preserve">
+    <value>Access: Activation skill 1</value>
+  </data>
+  <data name="MuHelperConfiguration_ActivationSkill2Mode_Name" xml:space="preserve">
+    <value>Access: Activation skill 2</value>
+  </data>
+  <data name="MuHelperConfiguration_ComboMode_Name" xml:space="preserve">
+    <value>Access: Combo skill</value>
+  </data>
+  <data name="MuHelperConfiguration_BuffsMode_Name" xml:space="preserve">
+    <value>Access: Buff slots and interval</value>
+  </data>
+  <data name="MuHelperConfiguration_PartySupportMode_Name" xml:space="preserve">
+    <value>Access: Party support and buff</value>
+  </data>
+  <data name="MuHelperConfiguration_PartyHealMode_Name" xml:space="preserve">
+    <value>Access: Party heal priority</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoHealPotionMode_Name" xml:space="preserve">
+    <value>Access: Auto heal potion</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoHealSkillMode_Name" xml:space="preserve">
+    <value>Access: Auto heal skill</value>
+  </data>
+  <data name="MuHelperConfiguration_DrainLifeMode_Name" xml:space="preserve">
+    <value>Access: Drain life skill</value>
+  </data>
+  <data name="MuHelperConfiguration_DarkRavenMode_Name" xml:space="preserve">
+    <value>Access: Dark Spirits control</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoRepairMode_Name" xml:space="preserve">
+    <value>Access: Auto repair item</value>
+  </data>
+  <data name="MuHelperConfiguration_ObtainRangeMode_Name" xml:space="preserve">
+    <value>Access: Pickup obtaining range</value>
+  </data>
+  <data name="MuHelperConfiguration_PickAllItemsMode_Name" xml:space="preserve">
+    <value>Access: Pick all nearby items</value>
+  </data>
+  <data name="MuHelperConfiguration_PickSelectItemsMode_Name" xml:space="preserve">
+    <value>Access: Pick selected items</value>
+  </data>
+  <data name="MuHelperConfiguration_PickJewelMode_Name" xml:space="preserve">
+    <value>Access: Filter Jewels and Gems</value>
+  </data>
+  <data name="MuHelperConfiguration_PickZenMode_Name" xml:space="preserve">
+    <value>Access: Filter Zen</value>
+  </data>
+  <data name="MuHelperConfiguration_PickAncientMode_Name" xml:space="preserve">
+    <value>Access: Filter Set and Ancient items</value>
+  </data>
+  <data name="MuHelperConfiguration_PickExcellentMode_Name" xml:space="preserve">
+    <value>Access: Filter Excellent items</value>
+  </data>
+  <data name="MuHelperConfiguration_PickExtraItemsMode_Name" xml:space="preserve">
+    <value>Access: Filter extra item names</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoAcceptFriendMode_Name" xml:space="preserve">
+    <value>Access: Auto accept Friend party</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoAcceptGuildMode_Name" xml:space="preserve">
+    <value>Access: Auto accept Guild party</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultHuntingRange_Name" xml:space="preserve">
+    <value>Default: Hunting range</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultLongRangeCounterAttack_Name" xml:space="preserve">
+    <value>Default: Long-distance counterattack</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultReturnToOriginalPosition_Name" xml:space="preserve">
+    <value>Default: Return to original spot</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultMaxSecondsAway_Name" xml:space="preserve">
+    <value>Default: Max seconds away</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultSkill1IntervalSeconds_Name" xml:space="preserve">
+    <value>Default: Activation skill 1 interval</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultSkill2IntervalSeconds_Name" xml:space="preserve">
+    <value>Default: Activation skill 2 interval</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseCombo_Name" xml:space="preserve">
+    <value>Default: Use Combo</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultFallbackBasicAttack_Name" xml:space="preserve">
+    <value>Default: Basic attack fallback</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseSelfDefense_Name" xml:space="preserve">
+    <value>Default: PVP counterattack</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultBuffOnDuration_Name" xml:space="preserve">
+    <value>Default: Buff duration</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultBuffDurationForParty_Name" xml:space="preserve">
+    <value>Default: Buff all party members</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultBuffCastIntervalSeconds_Name" xml:space="preserve">
+    <value>Default: Buff cast interval</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultSupportParty_Name" xml:space="preserve">
+    <value>Default: Party support</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoHealParty_Name" xml:space="preserve">
+    <value>Default: Party heal priority</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultHealPartyThresholdPercent_Name" xml:space="preserve">
+    <value>Default: Party heal HP percent</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseHealPotion_Name" xml:space="preserve">
+    <value>Default: Auto heal potion</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPotionThresholdPercent_Name" xml:space="preserve">
+    <value>Default: Heal potion HP percent</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoHeal_Name" xml:space="preserve">
+    <value>Default: Auto heal skill</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultHealThresholdPercent_Name" xml:space="preserve">
+    <value>Default: Heal skill HP percent</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseDrainLife_Name" xml:space="preserve">
+    <value>Default: Drain life skill</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseDarkRaven_Name" xml:space="preserve">
+    <value>Default: Use Dark Spirits</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultDarkRavenBehavior_Name" xml:space="preserve">
+    <value>Default: Dark Spirits mode</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultRepairItem_Name" xml:space="preserve">
+    <value>Default: Auto repair item</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultObtainRange_Name" xml:space="preserve">
+    <value>Default: Pickup obtaining range</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickAllItems_Name" xml:space="preserve">
+    <value>Default: Pick all nearby items</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickSelectItems_Name" xml:space="preserve">
+    <value>Default: Pick selected items</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickJewel_Name" xml:space="preserve">
+    <value>Default: Pick Jewels and Gems</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickZen_Name" xml:space="preserve">
+    <value>Default: Pick Zen</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickAncient_Name" xml:space="preserve">
+    <value>Default: Pick Set and Ancient items</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickExcellent_Name" xml:space="preserve">
+    <value>Default: Pick Excellent items</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickExtraItems_Name" xml:space="preserve">
+    <value>Default: Pick extra items</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultExtraItemNames_Name" xml:space="preserve">
+    <value>Default: Extra item name filters</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoAcceptFriend_Name" xml:space="preserve">
+    <value>Default: Auto accept Friend party</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoAcceptGuild_Name" xml:space="preserve">
+    <value>Default: Auto accept Guild party</value>
+  </data>
   <data name="RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name" xml:space="preserve">
     <value>Total recover percentage</value>
   </data>

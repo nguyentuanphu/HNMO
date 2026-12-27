@@ -23,6 +23,7 @@ public sealed class HnmoUpdateProgressTests
 {
     private CultureInfo _previousCulture = null!;
     private Func<string>? _previousUrl;
+    private TimeSpan? _previousPollInterval;
 
     /// <summary>Keeps the culture and the launcher address hook of the other tests.</summary>
     [SetUp]
@@ -30,6 +31,7 @@ public sealed class HnmoUpdateProgressTests
     {
         this._previousCulture = CultureInfo.CurrentUICulture;
         this._previousUrl = HnmoUpdate.LauncherUrlForTests;
+        this._previousPollInterval = GetPollIntervalForTests();
     }
 
     /// <summary>Puts them back.</summary>
@@ -38,6 +40,10 @@ public sealed class HnmoUpdateProgressTests
     {
         CultureInfo.CurrentUICulture = this._previousCulture;
         HnmoUpdate.LauncherUrlForTests = this._previousUrl;
+        if (this._previousPollInterval is { } previous)
+        {
+            SetPollIntervalForTests(previous);
+        }
     }
 
     /// <summary>Before the plan is known: "Preparing the update", in English and Vietnamese, no file count.</summary>
@@ -89,7 +95,79 @@ public sealed class HnmoUpdateProgressTests
         Assert.That(text.Contains("latest version", StringComparison.Ordinal) || text.Contains("Đây là bản mới nhất", StringComparison.Ordinal), Is.EqualTo(!isCheckFailed));
     }
 
+    /// <summary>Done update result messages localize into EN and VI including when Season 6.3 data is still being moved.</summary>
+    /// <param name="culture">The page's language.</param>
+    /// <param name="messageKey">The update result message key.</param>
+    /// <param name="expected">The expected substring.</param>
+    /// <param name="expectedAlertClass">Expected Bootstrap alert class.</param>
+    [TestCase("en", "updated", "Updated to HNMO 1.0.9.", "alert-success")]
+    [TestCase("vi", "updated", "Đã cập nhật lên HNMO 1.0.9.", "alert-success")]
+    [TestCase("en", "updatedMovingWorldData", "Season 6.3 data is still being moved into its own database.", "alert-success")]
+    [TestCase("vi", "updatedMovingWorldData", "Dữ liệu Season 6.3 vẫn đang được chuyển sang cơ sở dữ liệu riêng.", "alert-success")]
+    [TestCase("en", "updatedMoveFailed", "wasn't moved into its own database; see the Seasons page.", "alert-warning")]
+    [TestCase("vi", "updatedMoveFailed", "chưa chuyển được sang cơ sở dữ liệu riêng; hãy xem trang Seasons.", "alert-warning")]
+    public void DoneResultLocalizesWorldDataMoveStatus(string culture, string messageKey, string expected, string expectedAlertClass)
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo(culture);
+        var (text, className) = RenderElement($$"""{"current":"1.0.9","latest":null,"available":false,"state":"done","percent":100,"message":"raw fallback","messageKey":"{{messageKey}}"}""", "#hnmo-update-last");
+        Assert.That(text, Does.Contain(expected));
+        Assert.That(text, Does.Not.Contain("raw fallback"));
+        Assert.That(className, Does.Contain(expectedAlertClass));
+        if (expectedAlertClass == "alert-warning")
+        {
+            Assert.That(className, Does.Not.Contain("alert-success"));
+        }
+
+        if (culture == "vi")
+        {
+            Assert.That(text, Does.Not.Contain("Updated to").And.Not.Contain("still being moved").And.Not.Contain("wasn't moved"));
+        }
+    }
+
+    /// <summary>When <c>MessageKey</c> is <c>updatedMovingWorldData</c>, <see cref="HnmoUpdate"/> keeps polling until the move finishes.</summary>
+    [Test]
+    public void MovingWorldDataResultPollsUntilFinished()
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo("en");
+        SetPollIntervalForTests(TimeSpan.FromMilliseconds(30));
+        HnmoUpdate.LauncherUrlForTests = () => "http://127.0.0.1:18481";
+        var calls = 0;
+        HnmoUpdate.HttpForTests = new HttpClient(new SequenceLauncher(_ =>
+        {
+            var index = Interlocked.Increment(ref calls);
+            return index == 1
+                ? """{"current":"1.0.9","latest":null,"available":false,"state":"done","percent":100,"message":"moving","messageKey":"updatedMovingWorldData"}"""
+                : """{"current":"1.0.9","latest":null,"available":false,"state":"done","percent":100,"message":"done","messageKey":"updated"}""";
+        }));
+        try
+        {
+            using var context = new BunitContext();
+            context.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
+            var page = context.Render<HnmoUpdate>();
+            page.WaitForState(
+                () => page.FindAll("#hnmo-update-last").Any(e =>
+                    e.TextContent.Contains("Updated to HNMO 1.0.9.", StringComparison.Ordinal)
+                    && !e.TextContent.Contains("still being moved", StringComparison.Ordinal)),
+                TimeSpan.FromSeconds(5));
+            Assert.That(page.Find("#hnmo-update-last").TextContent, Does.Contain("Updated to HNMO 1.0.9.").And.Not.Contain("still being moved"));
+            Assert.That(Volatile.Read(ref calls), Is.GreaterThanOrEqualTo(2));
+        }
+        finally
+        {
+            HnmoUpdate.HttpForTests = null;
+        }
+    }
+
+    private static TimeSpan? GetPollIntervalForTests() =>
+        typeof(HnmoUpdate).GetProperty("PollIntervalForTests", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null) as TimeSpan?;
+
+    private static void SetPollIntervalForTests(TimeSpan value) =>
+        typeof(HnmoUpdate).GetProperty("PollIntervalForTests", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.SetValue(null, value);
+
     private static string RenderState(string json, string element = "#hnmo-update-state")
+        => RenderElement(json, element).Text;
+
+    private static (string Text, string ClassName) RenderElement(string json, string element)
     {
         HnmoUpdate.LauncherUrlForTests = () => "http://127.0.0.1:18481";
         HnmoUpdate.HttpForTests = new HttpClient(new OneAnswerLauncher(json));
@@ -99,7 +177,8 @@ public sealed class HnmoUpdateProgressTests
             context.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
             var page = context.Render<HnmoUpdate>();
             page.WaitForAssertion(() => Assert.That(page.FindAll(element), Is.Not.Empty, page.Markup), TimeSpan.FromSeconds(10));
-            return page.Find(element).TextContent;
+            var found = page.Find(element);
+            return (found.TextContent, found.ClassName ?? string.Empty);
         }
         finally
         {
@@ -112,5 +191,12 @@ public sealed class HnmoUpdateProgressTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+    }
+
+    /// <summary>A launcher that answers requests sequentially.</summary>
+    private sealed class SequenceLauncher(Func<HttpRequestMessage, string> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(respond(request), Encoding.UTF8, "application/json") });
     }
 }

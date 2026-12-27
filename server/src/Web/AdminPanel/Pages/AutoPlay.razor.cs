@@ -71,6 +71,57 @@ public partial class AutoPlay : ComponentBase
         new("uap-mode-survival", L("Flight from danger", "Chạy khi nguy hiểm"), L("Flees to Lorencia when nearly dead, and can go back after a death.", "Về Lorencia khi sắp chết và có thể quay lại sau khi chết."), c => c.Survival, (c, mode) => c.Survival = mode),
         new("uap-mode-boss", L("World bosses and quests", "Boss thế giới và nhiệm vụ"), L("Tells the player when a world boss appears on the map.", "Báo khi Boss thế giới xuất hiện trên bản đồ."), c => c.BossFocus, (c, mode) => c.BossFocus = mode),
         new("uap-mode-presets", L("Ready-made settings and counters", "Cài đặt có sẵn và bảng đếm"), L("Chooses the skill of the class, frees a stuck character, counts kills and EXP.", "Chọn kỹ năng theo lớp, gỡ nhân vật bị kẹt, đếm quái và EXP."), c => c.PresetsAndStats, (c, mode) => c.PresetsAndStats = mode),
+        new("uap-mode-stoptimer", L("Auto-stop timer", "Hẹn giờ tự dừng"), L("Stops hunting automatically after a set number of minutes.", "Tự dừng đánh sau số phút đã hẹn."), c => c.StopTimer, (c, mode) => c.StopTimer = mode),
+        new("uap-mode-alerts", L("Death and bag-full alerts", "Cảnh báo chết và đầy túi"), L("Shows alerts when the character dies or the inventory is full.", "Báo khi nhân vật chết hoặc túi đồ đã đầy."), c => c.Alerts, (c, mode) => c.Alerts = mode),
+        new("uap-mode-hudbar", L("Floating Ultimate bar", "Thanh Ultimate nổi"), L("Shows the small live bar with kills, Zen and EXP per hour.", "Hiện thanh nhỏ trực tiếp kèm thống kê quái, Zen và EXP/giờ."), c => c.HudBar, (c, mode) => c.HudBar = mode),
+        new("uap-mode-autopick", L("Auto-pick best skills", "Tự chọn kỹ năng tối ưu"), L("One-click best-skill selection for the character class.", "Tự động chọn kỹ năng phù hợp nhất cho lớp nhân vật."), c => c.AutoPickSkills, (c, mode) => c.AutoPickSkills = mode),
+    ];
+
+    private static IReadOnlyList<HelperFunctionGroup> HelperFunctionGroups() =>
+    [
+        new(
+            L("Combat, Range & Skills", "Chiến đấu, Phạm vi & Kỹ năng"),
+            [
+                new("muh-mode-huntingrange", L("Hunting range", "Phạm vi đánh"), h => h.HuntingRangeMode, (h, m) => h.HuntingRangeMode = m),
+                new("muh-mode-longcounter", L("Long-distance counter attack", "Đánh trả tầm xa"), h => h.LongRangeCounterAttackMode, (h, m) => h.LongRangeCounterAttackMode = m),
+                new("muh-mode-returnspot", L("Return to original spot", "Về vị trí ban đầu"), h => h.ReturnToOriginalPositionMode, (h, m) => h.ReturnToOriginalPositionMode = m),
+                new("muh-mode-fallback", L("Basic attack fallback", "Đánh thường dự phòng"), h => h.FallbackBasicAttackMode, (h, m) => h.FallbackBasicAttackMode = m),
+                new("muh-mode-selfdefense", L("PVP counterattack", "Phản kích PVP"), h => h.SelfDefenseMode, (h, m) => h.SelfDefenseMode = m),
+                new("muh-mode-basicskill", L("Basic attack skill slot", "Ô kỹ năng cơ bản"), h => h.BasicSkillMode, (h, m) => h.BasicSkillMode = m),
+                new("muh-mode-act1", L("Activation Skill 1 (delay/condition)", "Kỹ năng kích hoạt 1 (hẹn giờ/điều kiện)"), h => h.ActivationSkill1Mode, (h, m) => h.ActivationSkill1Mode = m),
+                new("muh-mode-act2", L("Activation Skill 2 (delay/condition)", "Kỹ năng kích hoạt 2 (hẹn giờ/điều kiện)"), h => h.ActivationSkill2Mode, (h, m) => h.ActivationSkill2Mode = m),
+                new("muh-mode-combo", L("Combo skill", "Kỹ năng Combo"), h => h.ComboMode, (h, m) => h.ComboMode = m),
+            ]),
+        new(
+            L("Buffs, Party & Pet", "Buff, Tổ đội & Thú nuôi"),
+            [
+                new("muh-mode-buffs", L("Buff slots, duration & interval", "Ô Buff, tự buff & giãn cách"), h => h.BuffsMode, (h, m) => h.BuffsMode = m),
+                new("muh-mode-partysupport", L("Party support & buff all members", "Hỗ trợ tổ đội & buff cả nhóm"), h => h.PartySupportMode, (h, m) => h.PartySupportMode = m),
+                new("muh-mode-partyheal", L("Preference of party heal", "Ưu tiên hồi máu tổ đội"), h => h.PartyHealMode, (h, m) => h.PartyHealMode = m),
+                new("muh-mode-darkraven", L("Dark Spirits / Dark Raven control", "Điều khiển Quạ Tinh"), h => h.DarkRavenMode, (h, m) => h.DarkRavenMode = m),
+            ]),
+        new(
+            L("Healing & Recovery", "Hồi phục & Sinh lực"),
+            [
+                new("muh-mode-healpotion", L("Auto heal potion", "Tự uống bình máu"), h => h.AutoHealPotionMode, (h, m) => h.AutoHealPotionMode = m),
+                new("muh-mode-healskill", L("Auto heal skill", "Kỹ năng tự hồi máu"), h => h.AutoHealSkillMode, (h, m) => h.AutoHealSkillMode = m),
+                new("muh-mode-drainlife", L("Drain life skill", "Kỹ năng Hút sinh lực"), h => h.DrainLifeMode, (h, m) => h.DrainLifeMode = m),
+            ]),
+        new(
+            L("Pickup, Repair & Party Auto-Accept", "Nhặt đồ, Sửa đồ & Tự nhận nhóm"),
+            [
+            new("muh-mode-autorepair", L("Repair item automatically", "Tự động sửa đồ"), h => h.AutoRepairMode, (h, m) => h.AutoRepairMode = m),
+            new("muh-mode-obtainrange", L("Obtaining range", "Phạm vi nhặt đồ"), h => h.ObtainRangeMode, (h, m) => h.ObtainRangeMode = m),
+            new("muh-mode-pickall", L("Pick all nearby items", "Nhặt tất cả đồ gần"), h => h.PickAllItemsMode, (h, m) => h.PickAllItemsMode = m),
+            new("muh-mode-pickselect", L("Pick selected items", "Nhặt theo bộ lọc đã chọn"), h => h.PickSelectItemsMode, (h, m) => h.PickSelectItemsMode = m),
+            new("muh-mode-pickjewel", L("Filter: Jewel / Gem", "Lọc: Ngọc / Đá quý"), h => h.PickJewelMode, (h, m) => h.PickJewelMode = m),
+            new("muh-mode-pickzen", L("Filter: Zen", "Lọc: Zen"), h => h.PickZenMode, (h, m) => h.PickZenMode = m),
+            new("muh-mode-pickancient", L("Filter: Set / Ancient item", "Lọc: Đồ Thần / Set"), h => h.PickAncientMode, (h, m) => h.PickAncientMode = m),
+            new("muh-mode-pickexcellent", L("Filter: Excellent item", "Lọc: Đồ Hoàn Hảo"), h => h.PickExcellentMode, (h, m) => h.PickExcellentMode = m),
+            new("muh-mode-pickextra", L("Filter: Extra items by name", "Lọc: Nhặt thêm theo tên"), h => h.PickExtraItemsMode, (h, m) => h.PickExtraItemsMode = m),
+            new("muh-mode-acceptfriend", L("Auto accept Friend party", "Tự đồng ý tổ đội Bạn bè"), h => h.AutoAcceptFriendMode, (h, m) => h.AutoAcceptFriendMode = m),
+            new("muh-mode-acceptguild", L("Auto accept Guild party", "Tự đồng ý tổ đội Bang hội"), h => h.AutoAcceptGuildMode, (h, m) => h.AutoAcceptGuildMode = m),
+        ]),
     ];
 
     private static string Summary(UltimateAutoPlayConfiguration c)
@@ -106,6 +157,114 @@ public partial class AutoPlay : ComponentBase
         (UltimateFeatureMode.VipOnly, L("VIP from Bronze", "VIP từ Đồng")),
         (UltimateFeatureMode.HigherVip, L("VIP from Silver", "VIP từ Bạc")),
     ];
+
+    private static void SetAllHelperModes(MuHelperConfiguration helper, UltimateFeatureMode mode)
+    {
+        foreach (var group in HelperFunctionGroups())
+        {
+            foreach (var fn in group.Items)
+            {
+                fn.Set(helper, mode);
+            }
+        }
+    }
+
+    private static void ResetHelperDefaults(MuHelperConfiguration helper)
+    {
+        helper.DefaultHuntingRange = 0;
+        helper.DefaultLongRangeCounterAttack = false;
+        helper.DefaultReturnToOriginalPosition = false;
+        helper.DefaultMaxSecondsAway = 0;
+        helper.DefaultSkill1IntervalSeconds = 0;
+        helper.DefaultSkill2IntervalSeconds = 0;
+        helper.DefaultUseCombo = false;
+        helper.DefaultFallbackBasicAttack = false;
+        helper.DefaultUseSelfDefense = false;
+        helper.DefaultBuffOnDuration = false;
+        helper.DefaultBuffDurationForParty = false;
+        helper.DefaultBuffCastIntervalSeconds = 0;
+        helper.DefaultSupportParty = false;
+        helper.DefaultAutoHealParty = false;
+        helper.DefaultHealPartyThresholdPercent = 0;
+        helper.DefaultUseHealPotion = false;
+        helper.DefaultPotionThresholdPercent = 0;
+        helper.DefaultAutoHeal = false;
+        helper.DefaultHealThresholdPercent = 0;
+        helper.DefaultUseDrainLife = false;
+        helper.DefaultUseDarkRaven = false;
+        helper.DefaultDarkRavenBehavior = 0;
+        helper.DefaultRepairItem = false;
+        helper.DefaultObtainRange = 8;
+        helper.DefaultPickAllItems = true;
+        helper.DefaultPickSelectItems = false;
+        helper.DefaultPickJewel = false;
+        helper.DefaultPickZen = false;
+        helper.DefaultPickAncient = false;
+        helper.DefaultPickExcellent = false;
+        helper.DefaultPickExtraItems = false;
+        helper.DefaultExtraItemNames = [];
+        helper.DefaultAutoAcceptFriend = false;
+        helper.DefaultAutoAcceptGuild = false;
+    }
+
+    private static void ResetUltimateDefaults(UltimateAutoPlayConfiguration cfg)
+    {
+        cfg.DefaultPreset = "custom";
+        cfg.DefaultReturnWhenBagFull = false;
+        cfg.DefaultReturnWhenOutOfPotions = false;
+        cfg.DefaultPotionsToBuy = 0;
+        cfg.DefaultSellJunk = false;
+        cfg.DefaultStopAfterMinutes = 0;
+        cfg.DefaultAlertOnDeath = false;
+        cfg.DefaultAlertOnBagFull = false;
+        cfg.DefaultUseManaPotion = false;
+        cfg.DefaultManaThreshold = 0;
+        cfg.DefaultManaPotionsToBuy = 0;
+        cfg.DefaultUseSdPotion = false;
+        cfg.DefaultSdThreshold = 0;
+        cfg.DefaultAutoDepositJewels = false;
+        cfg.DefaultTargetPriority = "nearest";
+        cfg.DefaultPrioritizeRareDrops = false;
+        cfg.DefaultPatrolEnabled = false;
+        cfg.DefaultPatrolIdleSeconds = 0;
+        cfg.DefaultRetreatHpPercent = 0;
+        cfg.DefaultAutoReturnAfterDeath = false;
+        cfg.DefaultShowUltimateHud = false;
+        cfg.DefaultSparkleGuide = false;
+        cfg.DefaultBossFocus = false;
+    }
+
+    private static void SetDefaultPickAll(MuHelperConfiguration helper, bool enabled)
+    {
+        helper.DefaultPickAllItems = enabled;
+        if (enabled)
+        {
+            helper.DefaultPickSelectItems = false;
+        }
+    }
+
+    private static void SetDefaultPickSelect(MuHelperConfiguration helper, bool enabled)
+    {
+        helper.DefaultPickSelectItems = enabled;
+        if (enabled)
+        {
+            helper.DefaultPickAllItems = false;
+        }
+    }
+
+    private static string FormatExtraItems(IEnumerable<string>? items) =>
+        items is null ? string.Empty : string.Join(", ", items);
+
+    private static void SetExtraItems(MuHelperConfiguration helper, string? raw)
+    {
+        helper.DefaultExtraItemNames = (raw ?? string.Empty)
+            .Split([',', '\r', '\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => s.Length > 15 ? s[..15] : s)
+            .Where(s => s.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .Take(12)
+            .ToList();
+    }
 
     private RenderFragment RenderModeSelect(string id, UltimateFeatureMode current, Action<UltimateFeatureMode> setter) => builder =>
     {
@@ -163,6 +322,10 @@ public partial class AutoPlay : ComponentBase
         this._configuration.Survival = UltimateFeatureMode.HigherVip;
         this._configuration.BossFocus = UltimateFeatureMode.HigherVip;
         this._configuration.PresetsAndStats = UltimateFeatureMode.HigherVip;
+        this._configuration.StopTimer = UltimateFeatureMode.Free;
+        this._configuration.Alerts = UltimateFeatureMode.Free;
+        this._configuration.HudBar = UltimateFeatureMode.Free;
+        this._configuration.AutoPickSkills = UltimateFeatureMode.Free;
     }
 
     private void ApplyAllFree() => this.SetAllModes(UltimateFeatureMode.Free);
@@ -195,6 +358,10 @@ public partial class AutoPlay : ComponentBase
         this._configuration.Survival = mode;
         this._configuration.BossFocus = mode;
         this._configuration.PresetsAndStats = mode;
+        this._configuration.StopTimer = mode;
+        this._configuration.Alerts = mode;
+        this._configuration.HudBar = mode;
+        this._configuration.AutoPickSkills = mode;
     }
 
     private async Task LoadAsync()
@@ -295,4 +462,8 @@ public partial class AutoPlay : ComponentBase
     }
 
     private sealed record Function(string Id, string Name, string About, Func<UltimateAutoPlayConfiguration, UltimateFeatureMode> Get, Action<UltimateAutoPlayConfiguration, UltimateFeatureMode> Set);
+
+    private sealed record HelperFunction(string Id, string Name, Func<MuHelperConfiguration, UltimateFeatureMode> Get, Action<MuHelperConfiguration, UltimateFeatureMode> Set);
+
+    private sealed record HelperFunctionGroup(string Title, IReadOnlyList<HelperFunction> Items);
 }

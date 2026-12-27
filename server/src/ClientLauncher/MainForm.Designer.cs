@@ -56,6 +56,7 @@ partial class MainForm
     private Label _offlineHintLabel = null!;
     private Label _progressLabel = null!;
     private ProgressBar _updateProgressBar = null!;
+    private Label _signInHintLabel = null!;
     private Button _playButton = null!;
     private TableLayoutPanel _secondaryWebTable = null!;
     private Button _signInWebsiteButton = null!;
@@ -269,7 +270,7 @@ partial class MainForm
         this._heroPanel = new DoubleBufferedPanel
         {
             Location = new Point(0, 0),
-            Size = new Size(510, 310),
+            Size = new Size(510, 292),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = cardBg,
             Padding = new Padding(24, 22, 24, 22),
@@ -380,8 +381,8 @@ partial class MainForm
         // Selected Server Profile + Top News Preview Card
         this._newsPreviewCard = new Panel
         {
-            Location = new Point(0, 324),
-            Size = new Size(510, 266),
+            Location = new Point(0, 306),
+            Size = new Size(510, 284),
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = cardBg,
             Padding = new Padding(18, 16, 18, 16),
@@ -592,7 +593,7 @@ partial class MainForm
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 9,
+            RowCount = 12,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             BackColor = cardBg,
@@ -601,7 +602,6 @@ partial class MainForm
         this._playBoxTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -732,6 +732,18 @@ partial class MainForm
             Visible = false,
         };
 
+        this._signInHintLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 2, 0, 2),
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Text = LauncherLocalization.Get("JoinSignInHint", "en"),
+            Visible = true,
+            UseMnemonic = false,
+        };
+
         this._playButton = new Button
         {
             Dock = DockStyle.Fill,
@@ -759,7 +771,7 @@ partial class MainForm
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
             RowCount = 2,
-            Margin = new Padding(0, 8, 0, 0),
+            Margin = new Padding(0, 6, 0, 0),
             Padding = Padding.Empty,
             BackColor = cardBg,
         };
@@ -837,7 +849,7 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(0, 40),
-            Margin = new Padding(0, 6, 0, 0),
+            Margin = new Padding(0, 4, 0, 0),
             Padding = new Padding(10, 4, 10, 4),
             FlatStyle = FlatStyle.Flat,
             BackColor = innerBg,
@@ -859,8 +871,8 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = innerBg,
-            Padding = new Padding(10),
-            Margin = new Padding(0, 6, 0, 0),
+            Padding = new Padding(10, 8, 10, 8),
+            Margin = new Padding(0, 4, 0, 0),
             Visible = false,
         };
         this._passwordTable = new TableLayoutPanel
@@ -888,7 +900,7 @@ partial class MainForm
         this._usernameTextBox = new TextBox
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 2, 0, 6),
+            Margin = new Padding(0, 2, 0, 4),
             BackColor = windowBg,
             ForeColor = textLight,
         };
@@ -904,7 +916,7 @@ partial class MainForm
         this._passwordTextBox = new TextBox
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 2, 0, 6),
+            Margin = new Padding(0, 2, 0, 4),
             BackColor = windowBg,
             ForeColor = textLight,
             UseSystemPasswordChar = true,
@@ -962,7 +974,7 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(0, 34),
-            Margin = new Padding(0, 8, 0, 0),
+            Margin = new Padding(0, 6, 0, 0),
             Padding = new Padding(10, 4, 10, 4),
             FlatStyle = FlatStyle.Flat,
             BackColor = gold,
@@ -992,10 +1004,11 @@ partial class MainForm
         this._playBoxTable.Controls.Add(this._offlineHintLabel, 0, 4);
         this._playBoxTable.Controls.Add(this._progressLabel, 0, 5);
         this._playBoxTable.Controls.Add(this._updateProgressBar, 0, 6);
-        this._playBoxTable.Controls.Add(this._playButton, 0, 7);
-        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 8);
-        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 9);
-        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 10);
+        this._playBoxTable.Controls.Add(this._signInHintLabel, 0, 7);
+        this._playBoxTable.Controls.Add(this._playButton, 0, 8);
+        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 9);
+        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 10);
+        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 11);
 
         this._playBoxCard.Controls.Add(this._playBoxTable);
 
