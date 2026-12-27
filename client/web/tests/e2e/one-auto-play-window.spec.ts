@@ -264,9 +264,11 @@ test('Auto Play skill and buff boxes draw single 20x28 sprites without shrinking
 });
 
 for (const mode of [
-  { name: 's9', season: 's9', width: 1280, height: 720, phone: false },
-  { name: 'classic', season: 'classic', width: 1280, height: 720, phone: false },
-  { name: 'phone', season: 's6', width: 390, height: 844, phone: true },
+  { name: 's9', season: 's9', width: 1280, height: 720, phone: false, language: 'en' },
+  { name: 'classic', season: 'classic', width: 1280, height: 720, phone: false, language: 'en' },
+  { name: 'phone', season: 's6', width: 390, height: 844, phone: true, language: 'en' },
+  { name: 'vi', season: 'classic', width: 1280, height: 720, phone: false, language: 'vi' },
+  { name: 'phone-vi', season: 's6', width: 390, height: 844, phone: true, language: 'vi' },
 ] as const) {
   test(`Auto Play skill and buff boxes crop single 20x28 sprites (${mode.name})`, async ({ page }) => {
     const errors: string[] = [];
@@ -275,10 +277,13 @@ for (const mode of [
     await page.setViewportSize({ width: mode.width, height: mode.height });
     await page.goto('/index.html');
 
-    await page.evaluate(async ({ season, phone }) => {
+    await page.evaluate(async ({ season, phone, language }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- page modules loaded dynamically
       const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
       (await load('dataRoot')).setSeason(season);
+      if (language !== 'en') {
+        await (await load('i18n')).setLanguage(language);
+      }
       await (await load('game/skills')).loadSkillData();
       if (phone) {
         document.body.classList.add('hnmo-modern-hud');
@@ -356,7 +361,7 @@ for (const mode of [
       });
 
       await win.open(0);
-    }, { season: mode.season, phone: mode.phone });
+    }, { season: mode.season, phone: mode.phone, language: mode.language });
 
     const win = page.locator('.rml-mu_helper_config');
     const onePage = win.locator('#hnmo_autoplay_onepage');
@@ -374,7 +379,7 @@ for (const mode of [
       }).length;
     })).toBeGreaterThanOrEqual(4);
 
-    // Keep Basic / Skill 1 / Skill 2 visible (and Buff 1..3 if in tall enough view) when capturing.
+    // Keep Basic / Skill 1 / Skill 2 visible when capturing.
     await onePage.evaluate((rootEl) => {
       const sc = rootEl.querySelector<HTMLElement>('.hnmo-ap-scroll');
       if (sc) sc.scrollTop = 0;
@@ -419,6 +424,41 @@ for (const mode of [
       expect(Math.abs(ratio - (20 / 28))).toBeLessThan(0.06);
       expect(slot.decorator).toMatch(/^image\(skill-icon-/);
     }
+
+    const layout = await win.evaluate((hostEl) => {
+      const shadow = hostEl.shadowRoot!;
+      const title = shadow.querySelector<HTMLElement>('#title')!;
+      const sticky = shadow.querySelector<HTMLElement>('.hnmo-ap-sticky')!;
+      const onePageEl = shadow.querySelector<HTMLElement>('#hnmo_autoplay_onepage')!;
+      const btnInit = shadow.querySelector<HTMLElement>('#btn_init')!;
+      const btnSave = shadow.querySelector<HTMLElement>('#btn_save')!;
+      const initLabel = shadow.querySelector<HTMLElement>('#btn_init_label')!;
+      const saveLabel = shadow.querySelector<HTMLElement>('#btn_save_label')!;
+      return {
+        titleBottom: title.getBoundingClientRect().bottom,
+        stickyTop: sticky.getBoundingClientRect().top,
+        onePageBottom: onePageEl.getBoundingClientRect().bottom,
+        initTop: btnInit.getBoundingClientRect().top,
+        initRight: btnInit.getBoundingClientRect().right,
+        saveLeft: btnSave.getBoundingClientRect().left,
+        initBg: getComputedStyle(btnInit).backgroundImage,
+        saveBg: getComputedStyle(btnSave).backgroundImage,
+        initText: (initLabel.textContent ?? '').trim(),
+        saveText: (saveLabel.textContent ?? '').trim(),
+        initOverflow: initLabel.scrollWidth > initLabel.clientWidth + 2,
+        saveOverflow: saveLabel.scrollWidth > saveLabel.clientWidth + 2,
+      };
+    });
+
+    expect(layout.titleBottom).toBeLessThan(layout.stickyTop);
+    expect(layout.onePageBottom).toBeLessThanOrEqual(layout.initTop + 1);
+    expect(layout.initRight).toBeLessThan(layout.saveLeft);
+    expect(layout.initBg).toMatch(/url\(/);
+    expect(layout.saveBg).toMatch(/url\(/);
+    expect(layout.initText).toBe(mode.language === 'vi' ? 'Khởi tạo' : 'Initialization');
+    expect(layout.saveText).toBe(mode.language === 'vi' ? 'Lưu Thiết Lập' : 'Save Setting');
+    expect(layout.initOverflow).toBe(false);
+    expect(layout.saveOverflow).toBe(false);
 
     await expectNoPageErrors(errors);
   });
