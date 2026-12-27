@@ -24,7 +24,7 @@
 
 .sharp-text { display: block; position: absolute; white-space: nowrap; text-align: center; pointer-events: none; }
 #title { left: 15px; top: 13px; font-weight: bold; color: #dcdcdc; }
-.gs-line { left: -55px; font-weight: bold; color: #dcdcdc; }
+.gs-line { left: 12px; font-weight: bold; color: #dcdcdc; }
 .gs-warning { background-color: #a00000; }
 
 .t-edge-top, .t-edge-bottom, .t-edge-left, .t-edge-right, .t-corner { position: absolute; }
@@ -70,7 +70,7 @@
 
 /* Lengths inside counter-scaled layers: reference px times the panel's --root-scale. */
 #title { width: calc(160px * var(--root-scale)); }
-#gs_line_1 { width: calc(300px * var(--root-scale)); }
-#gs_line_2 { width: calc(300px * var(--root-scale)); }
-#gs_line_3 { width: calc(300px * var(--root-scale)); }
+#gs_line_1 { width: calc(166px * var(--root-scale)); --fit-w: 166px; }
+#gs_line_2 { width: calc(166px * var(--root-scale)); --fit-w: 166px; }
+#gs_line_3 { width: calc(166px * var(--root-scale)); --fit-w: 166px; }
 .gs-label { width: calc(108px * var(--root-scale)); }

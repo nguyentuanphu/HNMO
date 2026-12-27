@@ -51,8 +51,10 @@ namespace mu::ui::window
     {
         if (IsVisible())
         {
-            // The original's RenderTexts(): white, centred on the 190-unit panel from y 25.
-            const float width = LUCKYCOIN_REG_WIDTH;
+            // The original's RenderTexts(): white, centred on the 190-unit panel from y 25. Width 0
+            // lets .text-fit.fit-line in lucky_coin_registration.rml own shrink/wrap without
+            // pre-shrinking down to the minimum pixel size first.
+            constexpr float width = 0.f;
             wchar_t count[256] = {};
             mu_swprintf(count, I18N::Game::XDCoins, GetRegistCount());
             m_View.SetTexts({{I18N::Game::LuckyCoinRegistration, width, true},

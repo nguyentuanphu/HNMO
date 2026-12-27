@@ -230,7 +230,7 @@
 
 /* Lengths inside counter-scaled layers: reference px times the panel's --root-scale. */
 #heading { width: calc(160px * var(--root-scale)); }
-.cw-tab-label { width: calc(40px * var(--root-scale)); }
+.cw-tab-label { width: calc(40px * var(--root-scale)); --fit-w: 36px; }
 #map_title { width: calc(190px * var(--root-scale)); }
 #improve_title { width: calc(190px * var(--root-scale)); }
 .cw-label { width: calc(53px * var(--root-scale)); }

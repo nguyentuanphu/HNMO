@@ -82,6 +82,7 @@ namespace
         c.Bind("title_text", &model.titleText);
         c.Bind("step_text", &model.stepText);
         c.Bind("countdown_text", &model.countdownText);
+        c.Bind("cancel_label", &model.cancelLabel);
         c.Bind("progress_width", &model.progressWidth);
         c.BindEventCallback("reconnect_cancel", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                             { s_cancelClicked = true; });
@@ -118,6 +119,8 @@ namespace
             countdownText = StringUtils::WideToNarrow(countdown);
         }
         SyncField(s_view.Binder(), &ReconnectDialogRmlModel::countdownText, "countdown_text", std::move(countdownText));
+        SyncField(s_view.Binder(), &ReconnectDialogRmlModel::cancelLabel, "cancel_label",
+                  StringUtils::WideToNarrow(I18N::Game::Cancel));
         SyncField(s_view.Binder(), &ReconnectDialogRmlModel::progressWidth, "progress_width", PROG_BAR_MAX_W * fraction);
     }
 

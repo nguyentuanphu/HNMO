@@ -17,10 +17,10 @@
 }
 @spritesheet creditwin-close-sheet
 {
-	src: "../../../message_close_b_all.tga";
-	creditwin-close-idle:   0px  0px 54px 30px;
-	creditwin-close-hover:  0px 30px 54px 30px;
-	creditwin-close-active: 0px 60px 54px 30px;
+	src: "../../../newui_btn_empty_small.tga";
+	creditwin-close-idle:   0px  0px 64px 29px;
+	creditwin-close-hover:  0px 29px 64px 29px;
+	creditwin-close-active: 0px 58px 64px 29px;
 }
 
 /* One @spritesheet per illustration file (16 total, im1_1.jpg..im8_2.jpg, each its own file) --
@@ -92,10 +92,12 @@
    corner anchor, since RmlUi can't anchor to a sibling's box directly. */
 .btn-close {
 	position: absolute;
-	right: 13dp;
+	right: 8dp;
 	bottom: 83dp;
-	width: 54dp;
-	height: 30dp;
+	width: 64dp;
+	height: 29dp;
+	line-height: 29dp;
+	text-align: center;
 	cursor: pointer;
 	pointer-events: auto;
 	decorator: image(creditwin-close-idle);
@@ -107,9 +109,16 @@
 	decorator: image(creditwin-close-active);
 }
 
-/* Real art already reads as a close button -- no visible text needed over it. */
 .btn-close-label {
-	display: none;
+	display: block;
+	width: 58dp;
+	margin: 0 auto;
+	white-space: nowrap;
+	text-align: center;
+	font-family: "token(font-body)";
+	font-size: 12dp;
+	font-weight: bold;
+	color: #ffffff;
 }
 
 .credit-label {

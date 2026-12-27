@@ -36,7 +36,7 @@ export class LoadingProgress {
     this.label = label;
     this.model = {
       dim_alpha: 0, root_x: 0, root_y: 0, root_scale: 1, text_px: 12, bold_text_px: 12,
-      title_text: '', step_text: label, countdown_text: '0%', progress_width: 0,
+      title_text: '', step_text: label, countdown_text: '0%', cancel_label: '', progress_width: 0,
       reconnect_cancel: () => undefined,
     };
     window.addEventListener('resize', this.onResize);

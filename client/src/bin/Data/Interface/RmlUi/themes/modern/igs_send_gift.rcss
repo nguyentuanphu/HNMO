@@ -19,8 +19,10 @@
 
 .igs-dialog-line { position: absolute; left: 0; width: 210px; height: 1px; font-weight: bold; }
 #igs_title { top: 10px; color: token(text-primary); }
-#igs_item_info { position: absolute; left: 30px; top: 38px; width: 143px; color: token(accent-gold); }
-.igs-item-info-line { position: relative; display: block; height: 12px; }
+#igs_item_info { position: absolute; left: 30px; top: 38px; width: 150px; color: token(accent-gold); }
+.igs-item-info-line { position: relative; display: block; height: 12px; --fit-w: 150px; }
+.igs-item-info-line .sharp-text { width: calc(150px * var(--root-scale)); }
+.igs-item-info-line:first-child { height: 18px; }
 #igs_recipient_label { left: 28px; top: 87px; color: token(text-primary); font-weight: bold; }
 #igs_message_label { top: 110px; color: token(text-secondary); }
 #igs_notice { position: absolute; left: 0; top: 205px; width: 210px; color: token(text-muted); }

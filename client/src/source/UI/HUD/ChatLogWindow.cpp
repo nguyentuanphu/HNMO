@@ -917,7 +917,7 @@ void mu::ui::window::CChatLogWindow::ScrollToBottomIfFollowing()
 
 float mu::ui::window::CChatLogWindow::GetLayerDepth()
 {
-    return 6.1f;
+    return 1.96f;
 }
 
 float mu::ui::window::CChatLogWindow::GetKeyEventOrder()
@@ -1143,6 +1143,67 @@ void mu::ui::window::CSystemLogWindow::Release()
     Init();
 }
 
+std::vector<std::wstring> mu::ui::window::SplitLogTextToWidth(
+    std::wstring_view text, int maxWidth, const std::function<int(std::wstring_view)>& measureWidth)
+{
+    std::vector<std::wstring> lines;
+    if (text.empty())
+        return lines;
+    if (maxWidth <= 0 || !measureWidth)
+    {
+        lines.emplace_back(text);
+        return lines;
+    }
+
+    std::wstring_view remaining = text;
+    bool firstLine = true;
+    while (!remaining.empty())
+    {
+        if (!firstLine)
+        {
+            while (!remaining.empty() && remaining.front() == L' ')
+                remaining.remove_prefix(1);
+            if (remaining.empty())
+                break;
+        }
+        firstLine = false;
+
+        if (measureWidth(remaining) <= maxWidth)
+        {
+            lines.emplace_back(remaining);
+            break;
+        }
+
+        size_t low = 1;
+        size_t high = remaining.size();
+        size_t fit = 1;
+        while (low <= high)
+        {
+            const size_t mid = low + (high - low) / 2;
+            if (measureWidth(remaining.substr(0, mid)) <= maxWidth)
+            {
+                fit = mid;
+                low = mid + 1;
+            }
+            else
+            {
+                if (mid == 1)
+                    break;
+                high = mid - 1;
+            }
+        }
+
+        if (fit < remaining.size() && remaining[fit] >= 0xDC00 && remaining[fit] <= 0xDFFF && fit > 1)
+            --fit;
+
+        const size_t spacePos = remaining.substr(0, fit).find_last_of(L' ');
+        const size_t splitAt = (spacePos != std::wstring_view::npos && spacePos > 0) ? spacePos : fit;
+        lines.emplace_back(remaining.substr(0, splitAt));
+        remaining.remove_prefix(splitAt);
+    }
+    return lines;
+}
+
 void mu::ui::window::CSystemLogWindow::AddText(const type_string& strText, MESSAGE_TYPE MsgType)
 {
     m_bLinesDirty = true;
@@ -1158,21 +1219,40 @@ void mu::ui::window::CSystemLogWindow::AddText(const type_string& strText, MESSA
         return;
     }
 
-    auto pMsgText = new CMessageText;
-    if (!pMsgText->Create(L"", strText, MsgType))
+    std::vector<type_string> lines;
+    if (g_pRenderText != nullptr && g_hFont != nullptr)
     {
-        delete pMsgText;
-        return;
+        g_pRenderText->SetFont(g_hFont);
+        lines = SplitLogTextToWidth(strText, CLIENT_WIDTH, [](std::wstring_view slice) {
+            const std::wstring buffer(slice);
+            return static_cast<int>(
+                g_pRenderText->MeasureText(buffer.c_str(), static_cast<int>(buffer.size())).cx);
+        });
+    }
+    else
+    {
+        lines.push_back(strText);
     }
 
-    if (pvecMsgs->size() >= MAX_NUMBER_OF_LINES)
+    for (const auto& line : lines)
     {
-        RemoveFrontLine();
+        if (line.empty())
+            continue;
+        auto pMsgText = new CMessageText;
+        if (!pMsgText->Create(L"", line, MsgType))
+        {
+            delete pMsgText;
+            return;
+        }
+
+        if (pvecMsgs->size() >= MAX_NUMBER_OF_LINES)
+        {
+            RemoveFrontLine();
+        }
+
+        pvecMsgs->push_back(pMsgText);
+        m_iCurrentRenderEndLine = pvecMsgs->size() - 1;
     }
-
-    pvecMsgs->push_back(pMsgText);
-
-    m_iCurrentRenderEndLine = pvecMsgs->size() - 1;
 }
 
 void mu::ui::window::CSystemLogWindow::RemoveFrontLine()
@@ -1343,7 +1423,7 @@ void mu::ui::window::CSystemLogWindow::RebuildLineModel()
 
 float mu::ui::window::CSystemLogWindow::GetLayerDepth()
 {
-    return 6.05f;
+    return 1.95f;
 }
 
 float mu::ui::window::CSystemLogWindow::GetKeyEventOrder()
