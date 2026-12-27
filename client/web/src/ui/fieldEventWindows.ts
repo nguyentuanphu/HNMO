@@ -103,6 +103,10 @@ export interface FieldEventsOptions {
   guild: () => Guild | null;
   /** The senior's store tab: the castle senior's mix (MIXTYPE_CASTLE_SENIOR). */
   openMix: (type: MixType) => void;
+  /** Coordinated dock hooks for non-`castle_window` right-docked siege NPCs. */
+  dockRight?: (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult') => number;
+  dockTotalWidth?: (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult') => number;
+  onDockedToggle?: (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult', open: boolean, widthPx: number) => void;
 }
 
 export interface FieldEvents {
@@ -292,6 +296,9 @@ export function setUpFieldEvents(options: FieldEventsOptions): FieldEvents {
     hero: () => { const g = heroGuild(); return { ...options.hero(), money: options.inventory.money, guildStatus: g.status, guildName: g.name, allianceName: g.alliance }; },
     bag: () => options.inventory.items,
     openStore: () => { options.openMix(MixType.CASTLE_SENIOR); return true; },
+    dockRight: options.dockRight,
+    dockTotalWidth: options.dockTotalWidth,
+    onDockedToggle: options.onDockedToggle,
   };
   guard = new GuardWindow(windowOptions);
   senior = new SeniorWindow(windowOptions);

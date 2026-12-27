@@ -11,8 +11,8 @@ import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlMod
 import { divideStringByPixel, textWidth } from '../game/questData.js';
 import { GENS_DUPRIAN, GENS_VANERT, GensText, gensMarkCell, gensTitle, type Gens } from '../game/gens.js';
 import type { Character } from '../game/characters.js';
-import { FONT_FAMILY, fitTextPx, nativeTextPx, uiScale, dockTop, fittedPanelScale, framedTop } from './nativeText.js';
-import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { FONT_FAMILY, fitTextPx, fittedDockTop, fittedPanelScale, nativeTextPx, uiScale } from './nativeText.js';
+import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import { cachedRect } from './layoutCache.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
@@ -30,10 +30,22 @@ interface RankingModel extends RmlModel {
 export class GensRankingWindow {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
+  private openEpoch = 0;
+  private wanted = false;
+  private reportedOpen = false;
   private readonly model: RankingModel;
   private textPx = TEXT_PX;
 
-  constructor(private readonly options: { gens: Gens; send: () => void; message: (text: string) => void; click: () => void; closeOthers: () => void }) {
+  constructor(private readonly options: {
+    gens: Gens;
+    send: () => void;
+    message: (text: string) => void;
+    click: () => void;
+    closeOthers?: () => void;
+    dockRight?: () => number;
+    dockTotalWidth?: () => number;
+    onToggle?: (open: boolean, widthPx: number) => void;
+  }) {
     const line = (text = ''): Line => ({ text, text_px: TEXT_PX });
     this.model = {
       mark_sprite: '', title: line(), gens_label: line(), gens_name: line(), level_label: line(), title_name: line(), rank_label: line(),
@@ -52,6 +64,7 @@ export class GensRankingWindow {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
+  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   /** B: SetGensInfo() first (a hero without a family is told so), then Toggle with the click. */
   async toggle(): Promise<void> {
@@ -61,28 +74,40 @@ export class GensRankingWindow {
   }
 
   async open(): Promise<void> {
+    this.wanted = true;
     if (this.doc) return;
-    this.opening ??= this.load().finally(() => { this.opening = null; });
-    await this.opening;
+    let run: Promise<void>;
+    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
+      if (this.opening === run) this.opening = null;
+    });
+    await run;
   }
 
-  private async load(): Promise<void> {
+  private async load(epoch: number): Promise<void> {
     // HideAllGroupA, then OpenningProcess(): the newest standing from the server.
-    this.options.closeOthers();
+    this.options.closeOthers?.();
     this.options.send();
     this.sync();
     const doc = await openDocument('gens_ranking', this.model, { parent: document.body, scale: uiScale() });
-    if (this.doc) { doc.close(); return; }
+    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     const panel = doc.$('#panel');
     panel?.addEventListener('pointerdown', (event) => event.stopPropagation());
     for (const id of ['#btn_exit', '#frame_corner_close']) { const button = doc.$(id); if (button) button.style.pointerEvents = 'auto'; }
     this.place();
+    this.reportedOpen = true;
+    this.options.onToggle?.(true, this.dockedWidth);
   }
 
   close(): void {
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
     this.doc?.close();
     this.doc = null;
+    if (wasReported) this.options.onToggle?.(false, 0);
   }
 
   /** SyncContent(): the original's RenderTexts() and RenderMark(). */
@@ -117,35 +142,20 @@ export class GensRankingWindow {
     this.doc?.update();
   }
 
-  private place(): void {
+  place(): void {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const frame = this.doc.seasonNine;
-    if (frame) {
-      const unit = SEASON_NINE_UNIT;
-      const width = frame.width * unit;
-      const height = frame.height * unit;
-      const scroll = isShortLandscape();
-      const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
-      const effective = scale * unit;
-      this.doc.setScale(effective);
-      Object.assign(panel.style, {
-        left: `${window.innerWidth - width * scale}px`,
-        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
-        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
-        overflowY: scroll ? 'auto' : '',
-        overflowX: scroll ? 'hidden' : '',
-        transform: `scale(${effective})`,
-        transformOrigin: 'left top',
-      });
+    const right = this.options.dockRight?.() ?? 0;
+    const fitW = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
+    if (placeSeasonNineDocked(this.doc, panel, right, fitW) !== null) {
       this.textPx = nativeTextPx();
       this.sync();
       return;
     }
-    const scale = uiScale();
+    const scale = fittedPanelScale(fitW, 429, uiScale());
     this.doc.setScale(scale);
-    Object.assign(panel.style, { left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });
+    Object.assign(panel.style, { left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });
     this.textPx = nativeTextPx();
     this.sync();
   }

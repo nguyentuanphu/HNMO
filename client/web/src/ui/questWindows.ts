@@ -24,8 +24,8 @@ import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont, type Letters } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { fitElementLine, fittedDockTop, fittedPanelScale, framedTop, panelTextPx, textScale } from './nativeText.js';
-import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { fitElementLine, fittedDockTop, fittedPanelScale, panelTextPx, textScale } from './nativeText.js';
+import { dockedPanelWidth, isShortLandscape, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
@@ -65,7 +65,13 @@ const T = {
 class DockedDocument<M extends RmlModel & { text_px: number }> {
   doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
+  private openEpoch = 0;
+  private wanted = false;
+  private reportedOpen = false;
   column = 0;
+  dockRight: () => number = () => 0;
+  dockTotalWidth: () => number = () => 0;
+  onToggle: (open: boolean, widthPx: number) => void = () => undefined;
   /** The least size of the window's texts in screen pixels, where a window asks for one. */
   smallestText = (): number => (matchMedia(SMALL_SCREEN).matches ? READABLE_PX : 0);
   /** The letters its texts are cut into lines with: larger ones than the window's size gives, on a small screen. */
@@ -81,35 +87,57 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
+  get isWanted(): boolean { return this.wanted; }
+  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   async open(): Promise<void> {
+    this.wanted = true;
     if (this.doc) { this.update(); return; }
-    this.opening ??= (async () => {
-      const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
-      if (this.doc) { doc.close(); return; }
-      this.doc = doc;
-      doc.host.style.zIndex = '30';
-      addWebStyle(doc, TALK_CSS);
-      this.opened(doc);
-      const root = doc.$(this.rootSelector);
-      if (root) {
-        // The themes leave pointer events to the game (the desktop does its hit tests in C++).
-        root.style.pointerEvents = 'auto';
-        root.addEventListener('pointerdown', (event) => event.stopPropagation());
-        // The texts wrap at the font the theme draws them with.
-        const family = getComputedStyle(doc.$('.sharp-text') ?? root).fontFamily;
-        setMeasureFont(family);
-        // Measured with another font, the first text ran over the frame.
-        await document.fonts.load(`12px ${family}`).catch(() => []);
-      }
-      this.place();
-    })().finally(() => { this.opening = null; });
-    await this.opening;
+    let run: Promise<void>;
+    run = this.opening ??= (() => {
+      const epoch = ++this.openEpoch;
+      const p = (async () => {
+        const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
+        if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+        this.doc = doc;
+        doc.host.style.zIndex = '30';
+        addWebStyle(doc, TALK_CSS);
+        this.opened(doc);
+        this.place();
+        const root = doc.$(this.rootSelector);
+        if (root) {
+          // The themes leave pointer events to the game (the desktop does its hit tests in C++).
+          root.style.pointerEvents = 'auto';
+          root.addEventListener('pointerdown', (event) => event.stopPropagation());
+          // The texts wrap at the font the theme draws them with.
+          const family = getComputedStyle(doc.$('.sharp-text') ?? root).fontFamily;
+          setMeasureFont(family);
+          // Measured with another font, the first text ran over the frame.
+          await document.fonts.load(`12px ${family}`).catch(() => []);
+        }
+        if (!this.wanted || epoch !== this.openEpoch || this.doc !== doc) {
+          if (this.doc === doc) { this.doc.close(); this.doc = null; }
+          else doc.close();
+          return;
+        }
+        this.place();
+        this.reportedOpen = true;
+        this.onToggle(true, this.dockedWidth);
+      })().finally(() => { if (this.opening === p) this.opening = null; });
+      return p;
+    })();
+    await run;
   }
 
   close(): void {
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
     this.doc?.close();
     this.doc = null;
+    if (wasReported) this.onToggle(false, 0);
   }
 
   update(): void {
@@ -122,32 +150,24 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     if (!this.doc) return;
     const root = this.doc.$(this.rootSelector);
     if (!root) return;
+    const width = this.dockedWidth;
+    const right = this.dockRight() || this.column * width;
+    const total = Math.max(right + width, this.dockTotalWidth());
     const frame = this.doc.seasonNine;
     if (frame) {
-      const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
-      const width = frame.width * unit;
-      const height = frame.height * unit;
-      const scroll = isShortLandscape();
-      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height);
-      const effective = scale * unit;
-      this.doc.setScale(effective);
-      Object.assign(root.style, {
-        left: `${window.innerWidth - (this.column + 1) * width * scale}px`,
-        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
-        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
-        overflowY: scroll ? 'auto' : '',
-        overflowX: scroll ? 'hidden' : '',
-        transform: `scale(${effective})`,
-        transformOrigin: 'left top',
-      });
-      this.model.text_px = panelTextPx(scale, this.doc.root);
-      this.doc.update();
-      return;
+      const effective = placeSeasonNineDocked(this.doc, root, right, total);
+      if (effective !== null) {
+        const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+        const fitScale = isShortLandscape() ? 1 : fittedPanelScale(total, frame.height * unit);
+        this.model.text_px = panelTextPx(fitScale, this.doc.root);
+        this.doc.update();
+        return;
+      }
     }
-    const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
+    const scale = fittedPanelScale(total, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(root.style, {
-      left: `${window.innerWidth - (this.column + 1) * PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - (right + width) * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
     this.model.text_px = Math.max(panelTextPx(scale, this.doc.root), this.smallestText());
     this.update();
@@ -162,12 +182,20 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   }
 }
 
+export type QuestWindowKind = 'my_quest' | 'npc_dialogue' | 'quest_progress' | 'quest_progress_etc' | 'npc_quest';
+
 export interface QuestWindowsOptions {
   connection: Connection;
   hero: QuestHero;
   message: (text: string) => void;
-  /** HideAllGroupA: the inventory, character, party and NPC windows close when an NPC window opens. */
-  closeOthers?: () => void;
+  /** HideAllGroupA / partial close rules: called before opening a quest window. */
+  closeOthers?: (opening?: QuestWindowKind) => void;
+  /** Reference px occupied to the right of `kind` (e.g. CharacterWindow width for `my_quest`). */
+  dockRight?: (kind: QuestWindowKind) => number;
+  /** Combined reference width of adjacent docked windows for narrow viewport scaling. */
+  dockTotalWidth?: (kind: QuestWindowKind) => number;
+  /** Notified whenever any quest window opens or closes (including closeAll & async aborts). */
+  onDockedChange?: (kind: QuestWindowKind, open: boolean, widthPx: number) => void;
   /** A sound by the desktop's name (SOUND_CLICK01, SOUND_INTERFACE01). */
   sound?: (name: string) => void;
   /** Shows / hides an item's tooltip (a reward or requirement item clicked). */
@@ -966,6 +994,16 @@ export class QuestWindows implements QuestEvents {
     this.progressEtc = new QuestProgressWindow(this, true);
     this.myQuest = new MyQuestWindow(this);
     this.npcQuest = new NpcQuestWindow(this);
+    const wireView = (window: QuestWindow, kind: QuestWindowKind) => {
+      window.view.dockRight = () => this.options.dockRight?.(kind) ?? 0;
+      window.view.dockTotalWidth = () => this.options.dockTotalWidth?.(kind) ?? 0;
+      window.view.onToggle = (open, width) => this.options.onDockedChange?.(kind, open, width);
+    };
+    wireView(this.dialogue, 'npc_dialogue');
+    wireView(this.progress, 'quest_progress');
+    wireView(this.progressEtc, 'quest_progress_etc');
+    wireView(this.myQuest, 'my_quest');
+    wireView(this.npcQuest, 'npc_quest');
     options.connection.onPacket((bytes) => this.handle(bytes));
     void Promise.all([loadQuestScripts(), loadTooltipData()]).then(([scripts]) => {
       this.log = new QuestLog(options.connection, scripts, options.hero, this);
@@ -998,37 +1036,75 @@ export class QuestWindows implements QuestEvents {
   hideItem(): void { this.options.hideItem?.(); }
   legacyDialog(index: number): LegacyDialog | undefined { return LEGACY_DIALOGS[index]; }
 
+  private kindOf(window?: QuestWindow): QuestWindowKind | undefined {
+    if (window === this.myQuest) return 'my_quest';
+    if (window === this.dialogue) return 'npc_dialogue';
+    if (window === this.progress) return 'quest_progress';
+    if (window === this.progressEtc) return 'quest_progress_etc';
+    if (window === this.npcQuest) return 'npc_quest';
+    return undefined;
+  }
+
   /** Hide(window): closes it with its closing process (CloseNpcRequest …). */
   hide(window: QuestWindow): void {
-    if (!window.view.isOpen) return;
+    const wasOpen = window.view.isOpen;
     this.openEpoch++;
     window.view.close();
+    if (!wasOpen) return;
     window.closing();
     this.placeAll();
     this.questAlertChanged();
   }
 
-  /** Closes every quest document currently open. */
-  closeAll(): void {
+  private windowOfKind(kind: QuestWindowKind): QuestWindow {
+    switch (kind) {
+      case 'my_quest': return this.myQuest;
+      case 'npc_dialogue': return this.dialogue;
+      case 'quest_progress': return this.progress;
+      case 'quest_progress_etc': return this.progressEtc;
+      case 'npc_quest': return this.npcQuest;
+    }
+  }
+
+  isKindOpen(kind: QuestWindowKind): boolean { return this.windowOfKind(kind).view.isOpen; }
+
+  closeKind(kind: QuestWindowKind): void {
+    const view = this.windowOfKind(kind).view;
+    if (!view.isOpen && !view.isWanted) return;
     this.openEpoch++;
-    for (const window of this.windows()) if (window.view.isOpen) window.view.close();
+    view.close();
+    this.hideItem();
+    this.questAlertChanged();
+  }
+
+  dockedWidthOf(kind: QuestWindowKind): number { return this.windowOfKind(kind).view.dockedWidth; }
+
+  /** Closes every quest document currently open (or pending async open), without ClosingProcess. */
+  closeAll(except?: QuestWindowKind): void {
+    this.openEpoch++;
+    for (const window of this.windows()) {
+      if (except !== undefined && this.kindOf(window) === except) continue;
+      window.view.close();
+    }
     this.hideItem();
     this.questAlertChanged();
   }
 
   /** HideAllGroupA: the other windows close without their closing process; only one quest window stays open. */
   private hideGroupA(except?: QuestWindow): number {
+    for (const window of this.windows()) if (window !== except) window.view.close();
+    this.options.closeOthers?.(this.kindOf(except));
     const epoch = ++this.openEpoch;
-    this.options.closeOthers?.();
-    for (const window of this.windows()) if (window !== except && window.view.isOpen) window.view.close();
     this.hideItem();
     this.questAlertChanged();
     return epoch;
   }
 
+  place(): void { this.placeAll(); }
+
   private placeAll(): void {
     this.progressEtc.view.column = 0;
-    this.progressEtc.view.place();
+    for (const window of this.windows()) if (window.view.isOpen) window.view.place();
   }
 
   get isMyQuestOpen(): boolean { return this.myQuest.view.isOpen; }

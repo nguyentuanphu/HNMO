@@ -428,8 +428,15 @@ export class ChaosMachine {
     this.window.plusChaosRate = 0;
     connection.send('ClientToServer', 'CrywolfChaosRateBenefitRequest', {});
     this.window.state = MixState.READY;
+    const gen = itemWindows.closeGeneration;
+    itemWindows.willOpenSecondary();
     await itemWindows.bag.open(itemWindows.parent);
     await this.window.open(itemWindows.parent);
+    if (itemWindows.closeGeneration !== gen) {
+      this.window.close();
+      itemWindows.bag.close();
+      return;
+    }
     itemWindows.placeAll();
     if (type !== MixType.GOBLIN_NORMAL) return;
     // ShowChaosMixMenuDialog: regular, chaos weapon or item option combination; Close closes the machine.

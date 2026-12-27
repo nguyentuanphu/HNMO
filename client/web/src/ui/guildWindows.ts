@@ -12,8 +12,8 @@ import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, ty
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
 import { translate } from '../i18n.js';
-import { fitElementLine, fitTextPx, fittedDockTop, fittedPanelScale, framedTop, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
-import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { fitElementLine, fitTextPx, fittedDockTop, fittedPanelScale, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
+import { dockedPanelWidth, isShortLandscape, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
 /** The member list's headings stand clear of its first row, whose capitals carry marks in some languages. */
@@ -72,6 +72,10 @@ const NO_BUTTON: ActionButton = { label: '', shown: false };
 export interface DockedWindowOptions {
   /** Opening it closes the inventory, the character and the party windows (HideAllGroupA). */
   onOpen?: () => void;
+  /** Reference px occupied to the right of this window (usually 0 for Group A). */
+  dockRight?: () => number;
+  /** Combined reference width of adjacent docked windows for uniform narrow-viewport scaling. */
+  dockTotalWidth?: () => number;
   /** It stands in the dock-right column: the inventory moves next to it. */
   onToggle?: (open: boolean) => void;
   click?: () => void;
@@ -82,6 +86,9 @@ export interface DockedWindowOptions {
 abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
   protected doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
+  private openEpoch = 0;
+  private wanted = false;
+  private reportedOpen = false;
 
   protected constructor(private readonly documentName: string, protected readonly model: M, protected readonly docked: DockedWindowOptions) {
     prepareDocument(documentName).catch((error: unknown) => console.warn('Interface', error));
@@ -92,6 +99,7 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
+  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   async toggle(): Promise<void> {
     this.docked.click?.();
@@ -99,21 +107,25 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
   }
 
   async open(): Promise<void> {
+    this.wanted = true;
     if (this.doc) return;
-    this.opening ??= this.load().finally(() => { this.opening = null; });
-    await this.opening;
+    let run: Promise<void>;
+    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
+      if (this.opening === run) this.opening = null;
+    });
+    await run;
   }
 
   protected opened(): void { /* OpenningProcess */ }
   protected closing(): void { /* ClosingProcess */ }
   protected abstract refresh(): void;
 
-  private async load(): Promise<void> {
+  private async load(epoch: number): Promise<void> {
     this.docked.onOpen?.();
     this.opened();
     this.refresh();
     const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
-    if (this.doc) { doc.close(); return; }
+    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     addWebStyle(doc, WEB_CSS);
     const panel = doc.$('#panel');
@@ -125,48 +137,48 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     keepTypingInside(doc.host);
     this.place();
     this.refresh();
+    this.reportedOpen = true;
     this.docked.onToggle?.(true);
   }
 
   close(): void {
-    if (!this.doc) return;
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
+    if (!this.doc) {
+      if (wasReported) this.docked.onToggle?.(false);
+      return;
+    }
     this.closing();
     this.doc.close();
     this.doc = null;
-    this.docked.onToggle?.(false);
+    if (wasReported) this.docked.onToggle?.(false);
   }
 
   place(): void {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    const right = this.docked.dockRight?.() ?? 0;
+    const total = this.docked.dockTotalWidth?.() ?? 0;
     const frame = this.doc.seasonNine;
     if (frame) {
-      const unit = SEASON_NINE_UNIT;
-      const width = frame.width * unit;
-      const height = frame.height * unit;
-      const scroll = isShortLandscape();
-      const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
-      const effective = scale * unit;
-      this.doc.setScale(effective);
-      Object.assign(panel.style, {
-        left: `${window.innerWidth - width * scale}px`,
-        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
-        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
-        overflowY: scroll ? 'auto' : '',
-        overflowX: scroll ? 'hidden' : '',
-        transform: `scale(${effective})`,
-        transformOrigin: 'left top',
-      });
-      this.scale = effective;
-      this.model.text_px = panelTextPx(scale, this.doc.root);
-      this.refresh();
-      return;
+      const effective = placeSeasonNineDocked(this.doc, panel, right, total);
+      if (effective !== null) {
+        this.scale = effective;
+        const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+        const fitScale = isShortLandscape() ? 1 : fittedPanelScale(Math.max(right + this.dockedWidth, total), frame.height * unit);
+        this.model.text_px = panelTextPx(fitScale, this.doc.root);
+        this.refresh();
+        return;
+      }
     }
-    const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
+    const scale = fittedPanelScale(Math.max(right + PANEL_WIDTH, total), PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
     this.scale = scale;
     this.model.text_px = panelTextPx(scale, this.doc.root);
