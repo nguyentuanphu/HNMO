@@ -28,7 +28,7 @@
 		<div class="entry-texts">
 			<div class="entry-text" data-for="t : texts">
 				<span class="sharp-text sharp-centre"
-				      data-style-font-size="t.text_px + 'px'">{{t.text}}</span>
+				      data-style-font-size="t.text_px + 'px'"><span class="text-fit fit-line fit-tight">{{t.text}}</span></span>
 			</div>
 		</div>
 

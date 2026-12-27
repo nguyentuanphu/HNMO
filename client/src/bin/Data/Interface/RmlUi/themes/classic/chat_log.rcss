@@ -109,6 +109,8 @@
 .chat-line {
 	display: block;
 	white-space: nowrap;
+	max-width: 100%;
+	overflow: hidden;
 	flex-shrink: 0;
 	/* A line is the native renderer's line height, and the next starts a row pitch below it. */
 	height: var(--line-px, 0px);

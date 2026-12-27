@@ -15,7 +15,7 @@
 
 		<div id="logo" class="logo"></div>
 		<div id="deco" class="deco"></div>
-		<div id="btn_close" class="btn-close" data-event-click="creditwin_close_click"><span class="btn-close-label">X</span></div>
+		<div id="btn_close" class="btn-close" data-event-click="creditwin_close_click"><span class="btn-close-label text-fit">{{close_label}}</span></div>
 
 		<span id="credit_department" class="credit-label credit-department" data-style-opacity="department_opacity">{{department}}</span>
 		<span id="credit_team" class="credit-label credit-team" data-style-opacity="team_opacity">{{team}}</span>

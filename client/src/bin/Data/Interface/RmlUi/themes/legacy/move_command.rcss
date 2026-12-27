@@ -108,11 +108,14 @@
 	transform: translateX(-50%);
 }
 .col-strife { left: 8.654%; }
-/* The heading is longer than the marks under it: further from the edge, up to the Map column. */
-#head .col-strife { left: 11%; --fit-w: 42px; }
+/* Column headings stay within their column slices so longer translations never collide. */
+#head .col-strife { left: 10%; --fit-w: 36px; }
 .col-map    { left: 28.846%; }
+#head .col-map    { left: 29.5%; --fit-w: 42px; }
 .col-level  { left: 56.250%; }
+#head .col-level  { left: 53%; --fit-w: 50px; }
 .col-zen    { left: 75.481%; }
+#head .col-zen    { left: 80%; --fit-w: 42px; }
 
 /* Only a reachable destination highlights, matching native's own `if (_bCanMove)` guard around
    setting _bSelected. Native painted this quad AFTER the row text (so the tint sat over the

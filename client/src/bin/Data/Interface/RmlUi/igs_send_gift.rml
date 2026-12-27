@@ -20,7 +20,7 @@
 			</div>
 			<div id="igs_item_info">
 				<div class="igs-item-info-line" data-for="d : item_lines">
-					<span class="sharp-text" data-style-font-size="text_px + 'px'">{{d}}</span>
+					<span class="sharp-text" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line fit-tight">{{d}}</span></span>
 				</div>
 			</div>
 			<span id="igs_recipient_label" class="sharp-text" data-style-font-size="text_px + 'px'"><span class="text-fit igs-recipient-fit">{{recipient_label}}</span></span>

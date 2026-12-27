@@ -6,7 +6,12 @@
 // The same document's gauge is the loading bar (ui/loadingProgress.ts), drawn without the box.
 
 import { openDocument, REFERENCE_HEIGHT, type RmlDocument, type RmlModel } from './rml.js';
+import { currentLanguage } from '../i18n.js';
 import { nativeTextPx } from './nativeText.js';
+
+function cancelButtonLabel(): string {
+  return currentLanguage() === 'vi' ? 'Hủy' : 'Cancel';
+}
 
 /** The box in reference pixels (reconnect_dialog.rcss). */
 export const PANEL_WIDTH = 230;
@@ -59,6 +64,12 @@ export async function openReconnectDocument(model: RmlModel, zIndex: number, pas
       line.style.setProperty(name, value, 'important');
     }
   }
+  const cancelLabel = doc.$<HTMLElement>('#cancel_label');
+  if (cancelLabel) {
+    for (const [name, value] of [['width', '64px'], ['left', '0'], ['top', '50%'], ['text-align', 'center'], ['transform', 'translateY(-50%)']]) {
+      cancelLabel.style.setProperty(name, value, 'important');
+    }
+  }
   return doc;
 }
 
@@ -91,7 +102,7 @@ export class ReconnectDialog {
   constructor(options: ReconnectDialogOptions) {
     this.model = {
       dim_alpha: DIM_ALPHA, root_x: 0, root_y: 0, root_scale: 1, text_px: 12, bold_text_px: 12,
-      title_text: 'Connection lost', step_text: STEP_TEXT.probing, countdown_text: '', progress_width: 0,
+      title_text: 'Connection lost', step_text: STEP_TEXT.probing, countdown_text: '', cancel_label: cancelButtonLabel(), progress_width: 0,
       reconnect_cancel: () => { if (!this.closed) options.onCancel(); },
     };
     window.addEventListener('resize', this.onResize);
@@ -140,6 +151,9 @@ export class ReconnectDialog {
     m.dim_alpha = this.dim;
     m.step_text = this.countdown > 0 && this.note ? this.note : STEP_TEXT[this.step];
     m.countdown_text = this.countdown > 0 ? `Retrying in ${this.countdown} seconds...` : '';
+    const label = cancelButtonLabel();
+    m.cancel_label = label;
+    this.doc?.$('#cancel')?.setAttribute('aria-label', label);
     m.progress_width = (GAUGE_WIDTH * STEP_INDEX[this.step]) / STEP_COUNT;
     this.doc?.update();
   }

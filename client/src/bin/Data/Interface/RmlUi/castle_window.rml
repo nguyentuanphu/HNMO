@@ -28,7 +28,7 @@
 			<div class="cw-tab" data-for="t, i : tabs" data-class-selected="t.selected"
 			     data-event-click="senatus_tab(i)">
 				<span class="sharp-text sharp-middle cw-tab-label"
-				      data-style-font-size="t.text_px + 'px'" data-style-line-height="line_height_px + 'px'">{{t.label}}</span>
+				      data-style-font-size="t.text_px + 'px'"><span class="text-fit fit-line fit-tight">{{t.label}}</span></span>
 			</div>
 		</div>
 

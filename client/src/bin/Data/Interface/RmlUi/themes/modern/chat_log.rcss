@@ -99,6 +99,9 @@
 	display: block;
 	line-height: 15dp;
 	white-space: nowrap;
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow: hidden;
 	padding: 0 4dp;
 	border-left: 2dp transparent;
 	background-color: rgba(0, 0, 0, 130);

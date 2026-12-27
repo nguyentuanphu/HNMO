@@ -10,7 +10,9 @@
 #include "UI/RmlBridge/RmlThemedView.h"
 
 #pragma warning(disable : 4786)
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Rml
@@ -364,6 +366,11 @@ namespace mu::ui::window
 
         bool CheckChatRedundancy(const type_string& strText, int iSearchLine = 1);
     };
+
+    // Splits a log notice into lines no wider than `maxWidth`, breaking on spaces when possible
+    // and splitting mid-token only when a single word exceeds `maxWidth`.
+    std::vector<std::wstring> SplitLogTextToWidth(
+        std::wstring_view text, int maxWidth, const std::function<int(std::wstring_view)>& measureWidth);
 }
 
 #endif // _NEWCHATLONGWINDOW_H_
