@@ -5,7 +5,7 @@
 <AdminPageTitle>@L("Brand & Identity", "Thương hiệu & Nhận diện")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Brand & Identity", "Thương hiệu & Nhận diện")" />
 <h1>@L("Brand & Identity", "Thương hiệu & Nhận diện")</h1>
-<PageHelp Text="@L("Here you give your server its name, its logo, its colors and the links to your pages. They are the same for all seasons and are shown in the admin panel, on the website, in the web game, in the launcher and in the host window. Season 6.3, Season 9, Arena, and 0.97d keep their own season names. The logo must be a PNG, JPEG, or WebP picture which doesn't move; every picture is checked before it is used. Your logo and settings are saved and included in backups automatically.", "Tại đây bạn đặt tên, logo, màu sắc và các liên kết cho máy chủ của mình. Chúng dùng chung cho mọi mùa và hiển thị ở trang quản trị, website, game trên web, launcher và cửa sổ máy chủ. Season 6.3, Season 9, Arena và 0.97d vẫn giữ tên mùa riêng. Logo phải là ảnh tĩnh PNG, JPEG hoặc WebP; mọi ảnh đều được kiểm tra trước khi dùng. Logo và cài đặt của bạn đã lưu và được gộp vào bản sao lưu.")" />
+<PageHelp Text="@L("Here you give your server its name, its logo, its colors and the links to your pages. They are the same for all seasons and are shown in the admin panel, on the website, in the web game, in the launcher and in the host window. Season 6.3, Season 9, Arena, and 0.97d keep their own season names. The logo must be a PNG, JPEG, or WebP picture which doesn't move; every picture is checked before it is used. Your logo and settings are saved and included in backups automatically.", "Tại đây bạn đặt tên, logo, màu sắc và các liên kết cho server của mình. Chúng dùng chung cho mọi season và hiển thị ở trang quản trị, website, game trên web, launcher và cửa sổ server. Season 6.3, Season 9, Arena và 0.97d vẫn giữ tên season riêng. Logo phải là ảnh tĩnh PNG, JPEG hoặc WebP; mọi ảnh đều được kiểm tra trước khi dùng. Logo và cài đặt của bạn đã lưu và được gộp vào bản sao lưu.")" />
 
 @if (this._isLoading)
 {
@@ -17,11 +17,11 @@ else if (!this.IsWhiteLabelAllowed)
         @this.WhiteLabelDisabledMessage
         @if (this.IsWhiteLabelHostPaused)
         {
-            <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+            <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt server")</a>
         }
         else if (this.IsWhiteLabelNeedsGoogle)
         {
-            <a class="alert-link ms-1" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+            <a class="alert-link ms-1" href="host-profile">@L("Host profile", "Hồ sơ server")</a>
         }
     </div>
 }
@@ -38,7 +38,7 @@ else
             </span>
         }
         <span class="text-body-secondary small">
-            @L("Each season keeps its own name: Season 6.3 · Season 9 · Arena · 0.97d", "Mỗi mùa giữ tên riêng: Season 6.3 · Season 9 · Arena · 0.97d")
+            @L("Each season keeps its own name: Season 6.3 · Season 9 · Arena · 0.97d", "Mỗi season giữ tên riêng: Season 6.3 · Season 9 · Arena · 0.97d")
         </span>
     </div>
 
@@ -48,9 +48,9 @@ else
 
     <div class="row g-3 align-items-start">
         <section class="col-12 col-xl-6" aria-labelledby="brand-editor-title">
-            <CollapsibleSection Title="@L("Your server", "Máy chủ của bạn")" StorageKey="brand-editor" InitiallyExpanded="true">
+            <CollapsibleSection Title="@L("Your server", "Server của bạn")" StorageKey="brand-editor" InitiallyExpanded="true">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold" for="brand-name">@L("Server name", "Tên máy chủ")</label>
+                        <label class="form-label fw-semibold" for="brand-name">@L("Server name", "Tên server")</label>
                         <input id="brand-name" class="form-control" maxlength="60" placeholder="@HostBrandSettings.DefaultName" @bind="this._brand.Name" @bind:event="oninput" />
                         <div class="form-text">
                             @L("Up to 60 characters. The signs <, > and \\ are not allowed. Players see this name everywhere.", "Tối đa 60 ký tự. Không dùng các dấu <, > và \\. Người chơi thấy tên này ở mọi nơi.")
@@ -59,13 +59,13 @@ else
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold" for="brand-description">@L("Short description", "Mô tả ngắn")</label>
-                        <textarea id="brand-description" class="form-control" rows="2" maxlength="200" placeholder="@L("Classic and modern MU for friends.", "Máy chủ MU dành cho cộng đồng.")" @bind="this._brand.ShortDescription" @bind:event="oninput"></textarea>
+                        <textarea id="brand-description" class="form-control" rows="2" maxlength="200" placeholder="@L("Classic and modern MU for friends.", "Server MU dành cho cộng đồng.")" @bind="this._brand.ShortDescription" @bind:event="oninput"></textarea>
                         <div class="form-text">@L("One or two sentences, up to 200 characters.", "Một hoặc hai câu, tối đa 200 ký tự.")</div>
                     </div>
 
                     <div class="card bg-body-tertiary border mb-3">
                         <div class="card-body">
-                            <h3 class="h6 mb-2">@L("Logo", "Logo máy chủ")</h3>
+                            <h3 class="h6 mb-2">@L("Logo", "Logo server")</h3>
                             <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
                                 <div class="hn-brand-logo-preview" style="--pv-accent:@this.PreviewAccent;--pv-bg:@this.PreviewBackground;--pv-text:@this.PreviewText">
                                     @if (!string.IsNullOrWhiteSpace(this.EffectivePreviewLogoUrl))
@@ -180,7 +180,7 @@ else
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h2 class="h5 mb-0" id="brand-preview-title">@L("This is how it will look", "Xem trước")</h2>
-                        <span class="badge text-bg-dark">@L("All 4 seasons", "Cả 4 mùa")</span>
+                        <span class="badge text-bg-dark">@L("All 4 seasons", "Cả 4 season")</span>
                     </div>
 
                     <div class="hn-surface-grid">
@@ -254,7 +254,7 @@ else
 
                         <article class="hn-surface-card hn-surface-wide" id="preview-host-window">
                             <header class="hn-surface-head">
-                                <strong>@L("Host Window", "Cửa sổ máy chủ")</strong>
+                                <strong>@L("Host Window", "Cửa sổ server")</strong>
                                 <span class="text-success fw-semibold">● @L("Ready", "Sẵn sàng")</span>
                             </header>
                             <div class="hn-mini-row">

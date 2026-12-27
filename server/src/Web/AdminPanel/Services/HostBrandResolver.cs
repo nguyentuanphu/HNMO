@@ -216,15 +216,15 @@ public static class HostBrandResolver
             WhiteLabelLockReason.NeedsGoogle => L(
                 isVi,
                 "Sign in with Google to use custom branding. Until linked, the server keeps the default HNMO name and look.",
-                "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, máy chủ vẫn giữ tên và giao diện HNMO."),
+                "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, server vẫn giữ tên và giao diện HNMO."),
             WhiteLabelLockReason.HostPaused => L(
                 isVi,
                 "Paused by you (Server settings).",
-                "Bạn đã tạm dừng (Cài đặt máy chủ)."),
+                "Bạn đã tạm dừng (Cài đặt server)."),
             WhiteLabelLockReason.HostDisabled => L(
                 isVi,
                 "This function is off for your server. HNMO has switched it off. What you set here before is kept.",
-                "Chức năng này đang tắt cho máy chủ của bạn. HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên."),
+                "Chức năng này đang tắt cho server của bạn. HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên."),
             _ => L(
                 isVi,
                 "Turned off by HNMO for safety.",

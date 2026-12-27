@@ -175,7 +175,7 @@ public partial class S6Events : ComponentBase
         item.IsOn || item.WasOn || this._game is null || GameObjectChoice.Find(this._game, kind, group, number) is not null;
 
     private string Name(GamePictureKind kind, int group, int number) =>
-        (this._game is null ? null : GameObjectChoice.Find(this._game, kind, group, number)?.DisplayName) ?? this.L("something unknown in this season", "thứ không có trong mùa này");
+        (this._game is null ? null : GameObjectChoice.Find(this._game, kind, group, number)?.DisplayName) ?? this.L("something unknown in this season", "thứ không có trong season này");
 
     private string When(List<string> times) => EventText.Times(times) is { Length: > 0 } text
         ? string.Format(this.L("Every day {0} ({1}).", "Mỗi ngày {0} ({1})."), text, EventText.Zone(this._configuration!.TimeZone))

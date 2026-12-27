@@ -84,7 +84,7 @@
                 }
                 <p class="form-text" id="bot-test-load">
                     @L($"Highest use of the processor by the run: {run.HighestShare:P0} (it ends by itself above {BotTestLoadGuard.MaximumShare:P0}). Longest delay of the server meanwhile: {run.LongestDelay.TotalMilliseconds:N0} ms (it ends by itself above {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).",
-                       $"Mức dùng CPU cao nhất của lượt thử: {run.HighestShare:P0} (tự dừng khi vượt {BotTestLoadGuard.MaximumShare:P0}). Độ trễ lớn nhất của máy chủ trong lúc đó: {run.LongestDelay.TotalMilliseconds:N0} ms (tự dừng khi vượt {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).")
+                       $"Mức dùng CPU cao nhất của lượt thử: {run.HighestShare:P0} (tự dừng khi vượt {BotTestLoadGuard.MaximumShare:P0}). Độ trễ lớn nhất của server trong lúc đó: {run.LongestDelay.TotalMilliseconds:N0} ms (tự dừng khi vượt {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).")
                 </p>
                 <div class="table-responsive">
                     <table class="table table-sm" id="bot-test-table">

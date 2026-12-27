@@ -12,11 +12,11 @@
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextStateRetention">
     <ul class="mb-0 mt-1">
         <li>@L("Large per-player dictionaries from save/hnmo-state.json are migrated automatically into PostgreSQL rows on first start.", "Các dữ liệu lớn trong save/hnmo-state.json tự động di chuyển sang từng dòng PostgreSQL ở lần khởi động đầu tiên.")</li>
-        <li>@L("Only small server-wide counters remain in save/hnmo-state.json.", "Chỉ giữ các thông số toàn máy chủ nhỏ gọn trong save/hnmo-state.json.")</li>
+        <li>@L("Only small server-wide counters remain in save/hnmo-state.json.", "Chỉ giữ các thông số toàn server nhỏ gọn trong save/hnmo-state.json.")</li>
         <li>@L("Set how many days finished seasons, races, and expired gift-code claims stay active before moving to the archive table.", "Chọn số ngày giữ lại dữ liệu đã kết thúc trước khi chuyển sang bảng lưu trữ.")</li>
     </ul>
 </PageHelp>
-<p class="text-muted">@L("Per-account and per-character plug-in state is stored in PostgreSQL rows (hnmo.player_feature_state) and updated individually. Finished race/season rows and expired gift-code claims are archived automatically after N days.", "Dữ liệu tài khoản/nhân vật của các tính năng được lưu từng dòng riêng trong PostgreSQL (hnmo.player_feature_state). Dữ liệu mùa/đua top đã kết thúc và giftcode hết hạn sẽ tự động chuyển lưu trữ sau N ngày.")</p>
+<p class="text-muted">@L("Per-account and per-character plug-in state is stored in PostgreSQL rows (hnmo.player_feature_state) and updated individually. Finished race/season rows and expired gift-code claims are archived automatically after N days.", "Dữ liệu tài khoản/nhân vật của các tính năng được lưu từng dòng riêng trong PostgreSQL (hnmo.player_feature_state). Dữ liệu season/đua top đã kết thúc và giftcode hết hạn sẽ tự động chuyển lưu trữ sau N ngày.")</p>
 
 @if (this._isLoading)
 {
@@ -32,7 +32,7 @@ else if (this._configuration is { } c)
             </div>
             <div class="row g-2 mb-3">
                 <div class="col-sm-4">
-                    <label class="form-label" for="sr-days" title="@L("Days after race end or code expiry before archival", "Số ngày sau khi kết thúc mùa/mã trước khi chuyển lưu trữ")">@L("Archive finished data after (days)", "Lưu trữ dữ liệu cũ sau (ngày)")</label>
+                    <label class="form-label" for="sr-days" title="@L("Days after race end or code expiry before archival", "Số ngày sau khi kết thúc season/mã trước khi chuyển lưu trữ")">@L("Archive finished data after (days)", "Lưu trữ dữ liệu cũ sau (ngày)")</label>
                     <input class="form-control" id="sr-days" type="number" min="1" max="3650" @bind="c.ArchiveFinishedDataAfterDays" />
                 </div>
                 <div class="col-sm-4">

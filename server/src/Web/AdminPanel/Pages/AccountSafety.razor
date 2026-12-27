@@ -19,7 +19,7 @@
 }
 else if (this._configuration is not { } c)
 {
-    <div class="alert alert-warning" role="status" id="safety-not-installed">@T("The account safety plug-in isn't installed yet: start the game server once.", "Plug-in bảo vệ tài khoản chưa được cài: hãy khởi động máy chủ game một lần.")</div>
+    <div class="alert alert-warning" role="status" id="safety-not-installed">@T("The account safety plug-in isn't installed yet: start the game server once.", "Plug-in bảo vệ tài khoản chưa được cài: hãy khởi động server game một lần.")</div>
 }
 else
 {
@@ -123,7 +123,7 @@ else
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.AccountSafety.AccountSafetyPlugIn)]" Id="safety-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
     </SharedSettings>
 
-    <SeasonData Id="safety-in-seasons" Route="account-safety" Text="@T("Second passwords, lockouts, locked items and the histories of an account are kept by each season. Open the season the player asks about:", "Mật khẩu cấp 2, khóa tạm, vật phẩm bị khóa và lịch sử của tài khoản do từng mùa giữ. Hãy mở mùa mà người chơi hỏi:")">
+    <SeasonData Id="safety-in-seasons" Route="account-safety" Text="@T("Second passwords, lockouts, locked items and the histories of an account are kept by each season. Open the season the player asks about:", "Mật khẩu cấp 2, khóa tạm, vật phẩm bị khóa và lịch sử của tài khoản do từng season giữ. Hãy mở season mà người chơi hỏi:")">
     <section class="card mb-3" id="safety-account">
         <div class="card-body">
             <h2 class="h5">@T("An account", "Một tài khoản")</h2>

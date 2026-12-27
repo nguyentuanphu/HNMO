@@ -309,6 +309,52 @@ public sealed class FinishSetupWizardTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Verifies the setup wizard and <see cref="SetupWizardHubLinkAdapter"/> stop polling and display a plain
+    /// EN/VI sentence when Bridge returns <c>403 refused</c>.
+    /// </summary>
+    [TestCase("en", "refused")]
+    [TestCase("vi", "bị từ chối")]
+    [NonParallelizable]
+    public async Task Step1StopsPollingAndShowsPlainSentenceOnHubRefusedAsync(string culture, string expectedSnippet)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            var pollCalls = 0;
+            var hubMock = new Mock<IHostHubLinkService>();
+            hubMock.Setup(h => h.GetOfflineStatus()).Returns(new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+            hubMock.Setup(h => h.GetStatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+            hubMock.Setup(h => h.StartLinkAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new HostHubLinkStartResult(true, "sess-refused", $"{Uri.UriSchemeHttps}://hub.example.invalid/auth", 1, null));
+            hubMock.Setup(h => h.PollLinkAsync("sess-refused", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() =>
+                {
+                    pollCalls++;
+                    return new HostHubLinkPollResult("refused", 1, null, "Hub link request was refused.");
+                });
+
+            var host = this.CreateHarness(hubAdapter: new SetupWizardHubLinkAdapter(hubMock.Object));
+            using var context = this.CreateWizardContext(host);
+            var cut = context.Render<FinishSetup>();
+
+            cut.Find("#wizard-hub-link-start").Click();
+            cut.WaitForAssertion(() =>
+            {
+                Assert.That(cut.Find("#wizard-hub-message").TextContent, Does.Contain(expectedSnippet));
+            });
+
+            await Task.Delay(200).ConfigureAwait(false);
+            Assert.That(pollCalls, Is.EqualTo(1), "Polling must stop immediately once refused");
+            Assert.That(cut.FindAll("#wizard-hub-open-url"), Is.Empty);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     /// <summary>Each step shows its number once, beside its name.</summary>
     /// <param name="culture">The language of the panel.</param>
     [TestCase("en")]
@@ -499,7 +545,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         foreach (var (culture, expectedPathToken, expectedGuidance) in new[]
         {
             ("en-US", nameof(HostSettings.PostgresPath), "Server settings (/host-settings)"),
-            ("vi-VN", "Thư mục PostgreSQL (PostgresPath)", "Cài đặt máy chủ (/host-settings)"),
+            ("vi-VN", "Thư mục PostgreSQL (PostgresPath)", "Cài đặt server (/host-settings)"),
         })
         {
             SetCultures(culture);
@@ -594,7 +640,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         var cases = new[]
         {
             ("en-US", false, "Sign in with Google to use custom branding. Until linked, the server keeps the default HNMO name and look.", "Brand settings saved."),
-            ("vi-VN", true, "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, máy chủ vẫn giữ tên và giao diện HNMO.", "Đã lưu cài đặt thương hiệu."),
+            ("vi-VN", true, "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, server vẫn giữ tên và giao diện HNMO.", "Đã lưu cài đặt thương hiệu."),
         };
 
         try
@@ -709,7 +755,7 @@ public sealed class FinishSetupWizardTests : IDisposable
             foreach (var (culture, pausedText, hostDisabledText, safetyText) in new[]
             {
                 ("en-US", "Paused by you (Server settings).", "This function is off for your server. HNMO has switched it off. What you set here before is kept.", "Turned off by HNMO for safety."),
-                ("vi-VN", "Bạn đã tạm dừng (Cài đặt máy chủ).", "Chức năng này đang tắt cho máy chủ của bạn. HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên.", "Đã tạm tắt bởi HNMO vì lý do an toàn."),
+                ("vi-VN", "Bạn đã tạm dừng (Cài đặt server).", "Chức năng này đang tắt cho server của bạn. HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên.", "Đã tạm tắt bởi HNMO vì lý do an toàn."),
             })
             {
                 SetCultures(culture);
@@ -2127,7 +2173,7 @@ public sealed class FinishSetupWizardTests : IDisposable
                 WebsitePort: webPort,
                 Blocked: false,
                 SummaryEn: $"Website (:{webPort}) and {results.Count} season port(s) reachable.",
-                SummaryVi: $"Website (:{webPort}) và {results.Count} cổng mùa giải kết nối tốt.",
+                SummaryVi: $"Website (:{webPort}) và {results.Count} cổng season kết nối tốt.",
                 SeasonPorts: results));
         }
     }

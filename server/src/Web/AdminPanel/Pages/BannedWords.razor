@@ -13,7 +13,7 @@
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextBannedWords">
     <ul class="mb-0 mt-1">
-        <li>@this.L("Turn on 'Enable Banned Words Filter' to enforce the English and Vietnamese lists on live servers immediately.", "Bật 'Bật bộ lọc từ cấm' để áp dụng ngay danh sách tiếng Anh và tiếng Việt trên máy chủ.")</li>
+        <li>@this.L("Turn on 'Enable Banned Words Filter' to enforce the English and Vietnamese lists on live servers immediately.", "Bật 'Bật bộ lọc từ cấm' để áp dụng ngay danh sách tiếng Anh và tiếng Việt trên server.")</li>
         <li>@this.L("Choose 'Censor with ***' to mask bad words inside messages, or 'Block message' to stop the message and warn the player.", "Chọn 'Che bằng ***' để ẩn từ xấu trong câu, hoặc 'Chặn cả tin nhắn' để từ chối gửi và nhắc người chơi.")</li>
         <li>@this.L("Leave 'Ignore Vietnamese diacritics' OFF to protect everyday words like 'các' or 'lớn'; add any unaccented slang directly to the Vietnamese list.", "Nên TẮT 'Bỏ dấu tiếng Việt' để không nhầm từ thường như 'các' hay 'lớn'; thêm trực tiếp từ lóng không dấu vào danh sách tiếng Việt.")</li>
         <li>@this.L("Put one word or multi-word phrase per line (or comma-separated). Lines starting with # are ignored.", "Mỗi dòng một từ hoặc cụm từ (hoặc cách nhau bằng dấu phẩy). Dòng bắt đầu bằng # sẽ bị bỏ qua.")</li>
@@ -52,7 +52,7 @@ else
         </div>
     }
     <CollapsibleSection Title="@this.L("Banned Words Filter", "Bộ lọc từ ngữ bị cấm")" Badge="@this.GetEditableWordModes().Count().ToString()" StorageKey="banned-words-main" InitiallyExpanded="true">
-            <div class="form-check form-switch mb-3" title="@this.L("Master toggle for server-side chat and name filtering (ON by default on fresh installs).", "Công tắc chính bật/tắt lọc trò chuyện và tên trên máy chủ (mặc định BẬT trên cài đặt mới).")">
+            <div class="form-check form-switch mb-3" title="@this.L("Master toggle for server-side chat and name filtering (ON by default on fresh installs).", "Công tắc chính bật/tắt lọc trò chuyện và tên trên server (mặc định BẬT trên cài đặt mới).")">
                 <input class="form-check-input" type="checkbox" id="bw-active" @bind="this._isActive" />
                 <label class="form-check-label fw-semibold" for="bw-active">@this.L("Enable Banned Words Filter", "Bật bộ lọc từ ngữ bị cấm")</label>
             </div>

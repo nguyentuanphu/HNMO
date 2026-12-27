@@ -164,7 +164,7 @@ public sealed class GuildsLevelsLadderPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var cut = this._context.Render<GuildsLevelsLadder>();
         cut.WaitForState(() => cut.FindAll(".guild-reward").Count == 4, LoadTimeout);
-        Assert.That(cut.FindAll(".guild-reward")[1].TextContent, Does.Contain("Hạng 2").And.Contain("5 triệu Zen").And.Contain("7 × thứ không có trong mùa này +9"));
+        Assert.That(cut.FindAll(".guild-reward")[1].TextContent, Does.Contain("Hạng 2").And.Contain("5 triệu Zen").And.Contain("7 × thứ không có trong season này +9"));
         for (var i = 0; i < 4; i++)
         {
             cut.FindAll(".guild-reward")[i].TriggerEvent("ontoggle", EventArgs.Empty);

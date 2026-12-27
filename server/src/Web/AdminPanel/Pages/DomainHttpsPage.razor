@@ -55,7 +55,7 @@
             {
                 <h3 class="h6 mb-1"><span class="oi oi-lock-locked me-2" aria-hidden="true"></span>@L("Sign in with Google to use this page", "Đăng nhập Google để dùng trang này")</h3>
                 <p class="small mb-2">@L("Using your own web address (domain) is for servers with a Google account. What you set here before is kept.", "Dùng địa chỉ web riêng (tên miền) dành cho server có tài khoản Google. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
-                <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ server")</a>
             }
         </div>
     }
@@ -136,7 +136,7 @@
 
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <button type="button" class="btn btn-success" id="btn-tunnel-start"
-                    title="@L("Start the Cloudflare Tunnel process on this host", "Bật tiến trình Cloudflare Tunnel trên máy chủ này")"
+                    title="@L("Start the Cloudflare Tunnel process on this host", "Bật tiến trình Cloudflare Tunnel trên server này")"
                     disabled="@(!this.CanEditOwnDomain || this._busy || this._status?.Running == true)"
                     @onclick="this.StartTunnelAsync">
                 @L("Turn on tunnel", "Bật tunnel")
@@ -439,7 +439,7 @@
                         }
                         else
                         {
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-apply-website" title="@L("Update the public website link saved for your host", "Cập nhật liên kết website công khai cho máy chủ")" disabled="@(!this.CanEditOwnDomain || this._busy)" @onclick='() => this.RequestConfirm("website")'>@L("Update website links", "Cập nhật liên kết website")</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-apply-website" title="@L("Update the public website link saved for your host", "Cập nhật liên kết website công khai cho server")" disabled="@(!this.CanEditOwnDomain || this._busy)" @onclick='() => this.RequestConfirm("website")'>@L("Update website links", "Cập nhật liên kết website")</button>
                         }
                     </div>
                 </div>
@@ -532,7 +532,7 @@
                         <input id="inp-r2-secret" type="password" autocomplete="off" class="form-control form-control-sm font-monospace" disabled="@(!this.CanEditOwnDomain)" @bind="this._r2SecretInput" />
                     </div>
                     <div class="col-12 col-md-4 d-flex align-items-end gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-primary flex-grow-1" id="btn-save-r2-secret" title="@L("Save the R2 Secret Access Key in the host credential store", "Lưu R2 Secret Access Key trong kho khóa máy chủ")" disabled="@(!this.CanEditOwnDomain || this._busy)" @onclick="this.SaveR2SecretAsync">@L("Save secret", "Lưu Secret")</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary flex-grow-1" id="btn-save-r2-secret" title="@L("Save the R2 Secret Access Key in the host credential store", "Lưu R2 Secret Access Key trong kho khoá của server")" disabled="@(!this.CanEditOwnDomain || this._busy)" @onclick="this.SaveR2SecretAsync">@L("Save secret", "Lưu Secret")</button>
                         @if (this._r2Status?.HasSecret == true)
                         {
                             <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-r2-secret" title="@L("Remove the stored R2 Secret Access Key", "Xóa R2 Secret Access Key đã lưu")" disabled="@(!this.CanEditOwnDomain || this._busy)" @onclick="this.ClearR2SecretAsync">@L("Clear", "Xóa")</button>
@@ -608,7 +608,7 @@
     </div>
     <div class="small text-muted mb-3" id="domain-upnp-manual">
         <strong>@L("Open ports by hand on the router:", "Mở cổng thủ công trên router:")</strong>
-        @L($"Forward TCP Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 per enabled season), Game 45901–45906 (+100/+200/+300 per enabled season), and Chat 45980 (+100/+200/+300 per enabled season) to this computer's LAN IP.", $"Mở TCP cổng Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 theo season đang bật), Game 45901–45906 (+100/+200/+300 theo season đang bật) và Chat 45980 (+100/+200/+300 theo season đang bật) trỏ về IP LAN của máy chủ này.")
+        @L($"Forward TCP Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 per enabled season), Game 45901–45906 (+100/+200/+300 per enabled season), and Chat 45980 (+100/+200/+300 per enabled season) to this computer's LAN IP.", $"Mở TCP cổng Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 theo season đang bật), Game 45901–45906 (+100/+200/+300 theo season đang bật) và Chat 45980 (+100/+200/+300 theo season đang bật) trỏ về IP LAN của máy chạy HNMO.")
     </div>
 </div>
 

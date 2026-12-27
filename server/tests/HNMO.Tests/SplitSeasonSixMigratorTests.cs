@@ -120,6 +120,7 @@ public class SplitSeasonSixMigratorTests
     [TestCase("data", "HnmoArenaFuture", true, false)]
     [TestCase("data", "HnmoOnlinePlayer", true, false)]
     [TestCase("data", "HnmoLicensedLogin", true, false)]
+    [TestCase("data", "HnmoSeasonLogin", true, false)]
     [TestCase("data", "HnmoCrossWhisper", true, false)]
     [TestCase("data", "Account", true, true)]
     [TestCase("data", "AccountExternalLink", true, true)]

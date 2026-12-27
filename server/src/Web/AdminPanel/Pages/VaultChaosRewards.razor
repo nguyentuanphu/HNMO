@@ -172,7 +172,7 @@ else
                                             <option value="">@L("No items", "Không có")</option>
                                             @if (r.ItemRewardGroupId is { } missing && this._dropGroups.All(g => g.Id != missing))
                                             {
-                                                <option value="@missing">@L("Unknown in this season", "Không có trong mùa này")</option>
+                                                <option value="@missing">@L("Unknown in this season", "Không có trong season này")</option>
                                             }
                                             @foreach (var g in this._dropGroups)
                                             {

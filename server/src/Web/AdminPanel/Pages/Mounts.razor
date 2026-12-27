@@ -35,7 +35,7 @@ else
                 <AmountField Id="mc-chance" TValue="int" Label="@L("A golden boss drops shards in", "Boss Hoàng Kim rơi mảnh với tỷ lệ")" Unit="%" Min="1" Max="100" @bind-Value="c.GoldenDropChancePercent" />
                 <AmountField Id="mc-shards" TValue="int" Label="@L("Shards from one boss", "Số mảnh mỗi boss")" Unit="@L("shards", "mảnh")" Min="1" Max="50" @bind-Value="c.ShardsPerGoldenBoss" />
                 <div>
-                    <label class="form-label" for="mc-file" title="@L("The server keeps the players' shards and mounts under this name. Leave it as it is.", "Máy chủ lưu mảnh và thú cưỡi của người chơi theo tên này. Hãy giữ nguyên.")">@L("File of the collection", "Tệp bộ sưu tập")</label>
+                    <label class="form-label" for="mc-file" title="@L("The server keeps the players' shards and mounts under this name. Leave it as it is.", "Server lưu mảnh và thú cưỡi của người chơi theo tên này. Hãy giữ nguyên.")">@L("File of the collection", "Tệp bộ sưu tập")</label>
                     <input class="form-control form-control-sm" id="mc-file" @bind="c.FileName" />
                 </div>
                 <div class="event-fields__all"><ObjectsField Id="mc-bosses" Kind="GamePictureKind.Monster" Label="@L("Monsters which drop shards", "Quái rơi mảnh")" AddText="@L("Add a monster", "Thêm quái")" Objects="c.GoldenMonsterNumbers.Select(number => (0, number)).ToList()" OnAdd="@(monster => { if (!c.GoldenMonsterNumbers.Contains(monster.Number)) { c.GoldenMonsterNumbers.Add(monster.Number); } })" OnRemove="monster => c.GoldenMonsterNumbers.Remove(monster.Number)" /></div>

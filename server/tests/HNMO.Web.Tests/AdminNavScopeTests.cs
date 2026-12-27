@@ -168,8 +168,8 @@ public class AdminNavScopeTests
         Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Shared · all seasons"));
         Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("This season only"));
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
-        Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Dùng chung · mọi mùa"));
-        Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("Chỉ mùa đang chọn"));
+        Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Dùng chung · mọi season"));
+        Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("Chỉ season đang chọn"));
         Assert.That(AdminNavScopeBadge.ForSeason(HnmoSeasonInstance.SeasonNine).LocalizedText, Is.EqualTo("Chỉ Season 9"));
         Assert.That(AdminNavScopeBadge.ForSeason(HnmoSeasonInstance.Arena).LocalizedText, Is.EqualTo("Chỉ Đấu trường"));
     }

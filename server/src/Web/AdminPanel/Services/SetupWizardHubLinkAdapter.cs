@@ -47,12 +47,13 @@ public sealed class SetupWizardHubLinkAdapter : ISetupWizardHubLinkAdapter
     public async Task<SetupWizardHubLinkPollResult> PollLinkAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         var poll = await this._hubLinkService.PollLinkAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var isRefused = string.Equals(poll.Status, "refused", StringComparison.OrdinalIgnoreCase);
         return new SetupWizardHubLinkPollResult(
             Status: poll.Status,
             RetryAfterSeconds: poll.RetryAfterSeconds,
             LinkStatus: poll.LinkStatus is { } linked ? ToWizardStatus(linked) : null,
-            ErrorEn: poll.Error,
-            ErrorVi: poll.Error);
+            ErrorEn: isRefused ? "The HNMO Hub link request was refused. Please try again." : poll.Error,
+            ErrorVi: isRefused ? "Yêu cầu liên kết HNMO Hub đã bị từ chối. Hãy thử lại." : poll.Error);
     }
 
     /// <inheritdoc />

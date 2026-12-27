@@ -38,7 +38,7 @@ else
                 </div>
                 <AmountField Id="po-len" TValue="int" Label="@L("Longest password", "Mật khẩu dài nhất")" Unit="@L("characters", "ký tự")" Min="2" Max="24" @bind-Value="c.MaxPasswordLength" />
                 <div>
-                    <label class="form-label" for="po-file" title="@L("The server keeps the offers under this name. Leave it as it is.", "Máy chủ lưu các tin theo tên này. Hãy giữ nguyên.")">@L("File of the offers", "Tệp dữ liệu tin đăng")</label>
+                    <label class="form-label" for="po-file" title="@L("The server keeps the offers under this name. Leave it as it is.", "Server lưu các tin theo tên này. Hãy giữ nguyên.")">@L("File of the offers", "Tệp dữ liệu tin đăng")</label>
                     <input class="form-control form-control-sm" id="po-file" @bind="c.FileName" />
                 </div>
                 <div class="event-fields__all" id="po-spots">

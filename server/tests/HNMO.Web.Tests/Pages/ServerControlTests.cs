@@ -259,7 +259,7 @@ public sealed class ServerControlTests
     /// <param name="culture">Target UI culture.</param>
     /// <param name="hint">Part of the hint.</param>
     [TestCase("en", "Stop game servers")]
-    [TestCase("vi", "Tắt máy chủ game")]
+    [TestCase("vi", "Tắt server game")]
     public void OnlySeasonCannotBeStoppedAloneAndSaysWhatToUse(string culture, string hint)
     {
         foreach (var only in new[] { "s6", "s9", "classic" })

@@ -73,7 +73,7 @@ public static class HostSettingsValidator
 
         if (managementPort == OldClientServerListPort)
         {
-            return ("server list for the old Season 6.3 game program", "danh sách máy chủ cho bản game Season 6.3 cũ");
+            return ("server list for the old Season 6.3 game program", "danh sách server cho bản game Season 6.3 cũ");
         }
 
         foreach (var season in HnmoSeasonInstance.AllSeasons)
@@ -87,12 +87,12 @@ public static class HostSettingsValidator
 
             if (season.PortOffset > 0 && managementPort == settings.ConnectServerPort + season.PortOffset)
             {
-                return ($"server list of {season.Name}", $"danh sách máy chủ của {season.DisplayNameVi}");
+                return ($"server list of {season.Name}", $"danh sách server của {season.DisplayNameVi}");
             }
 
             if (managementPort - season.PortOffset is (>= FirstGameServerPort and <= LastGameServerPort) or ChatServerPort)
             {
-                return ($"game servers of {season.Name}", $"máy chủ game của {season.DisplayNameVi}");
+                return ($"game servers of {season.Name}", $"server game của {season.DisplayNameVi}");
             }
         }
 
@@ -353,7 +353,7 @@ public static class HostSettingsValidator
         {
             if (requireName)
             {
-                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên máy chủ là bắt buộc (1–60 ký tự)."));
+                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên server là bắt buộc (1–60 ký tự)."));
             }
 
             return errors;
@@ -364,7 +364,7 @@ public static class HostSettingsValidator
         {
             if (requireName)
             {
-                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên máy chủ là bắt buộc (1–60 ký tự)."));
+                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên server là bắt buộc (1–60 ký tự)."));
             }
         }
         else
@@ -374,7 +374,7 @@ public static class HostSettingsValidator
                 errors.Add(Pick(
                     isVi,
                     $"Server name cannot exceed {HostBrandSettings.MaxNameLength} characters.",
-                    $"Tên máy chủ không được dài quá {HostBrandSettings.MaxNameLength} ký tự."));
+                    $"Tên server không được dài quá {HostBrandSettings.MaxNameLength} ký tự."));
             }
 
             if (name.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '<' || c == '>' || c == '\\'))
@@ -382,14 +382,14 @@ public static class HostSettingsValidator
                 errors.Add(Pick(
                     isVi,
                     "Server name cannot contain control/hidden characters, '<', '>', or '\\'.",
-                    "Tên máy chủ không được chứa ký tự điều khiển/ẩn, '<', '>' hoặc '\\'."));
+                    "Tên server không được chứa ký tự điều khiển/ẩn, '<', '>' hoặc '\\'."));
             }
             else if (!name.Any(char.IsLetterOrDigit))
             {
                 errors.Add(Pick(
                     isVi,
                     "Server name must contain at least one letter or digit.",
-                    "Tên máy chủ phải có ít nhất một chữ cái hoặc chữ số."));
+                    "Tên server phải có ít nhất một chữ cái hoặc chữ số."));
             }
         }
 
@@ -455,7 +455,7 @@ public static class HostSettingsValidator
             issues.Add(new RealmCombinationError(
                 "classicStandaloneUnsupported",
                 "Classic-only configurations are not supported on this build without a Classic server program (enable Season 6.3 or Season 9).",
-                "Chưa hỗ trợ chạy riêng máy chủ Classic trên bản này khi chưa có chương trình Classic (hãy bật Season 6.3 hoặc Season 9)."));
+                "Chưa hỗ trợ chạy riêng server Classic trên bản này khi chưa có chương trình Classic (hãy bật Season 6.3 hoặc Season 9)."));
         }
         else if (!settings.HasEnabledPlayableRealm)
         {
@@ -465,8 +465,8 @@ public static class HostSettingsValidator
                     ? "Enable at least one playable season (Season 6.3, Season 9, or Classic)."
                     : "At least one regular season (Season 6.3 or Season 9) must stay enabled.",
                 HnmoSeasonInstance.SupportsClassicStandalone
-                    ? "Phải bật ít nhất một máy chủ chính (Season 6.3, Season 9 hoặc Classic)."
-                    : "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
+                    ? "Phải bật ít nhất một season chính (Season 6.3, Season 9 hoặc Classic)."
+                    : "Phải bật ít nhất một season chính (Season 6.3 hoặc Season 9)."));
         }
 
         if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
@@ -871,10 +871,10 @@ public static class HostSettingsValidator
         [nameof(HostSettings.VendorPath)] = "Thư mục thư viện ngoài",
         [nameof(HostSettings.PostgresPath)] = "Thư mục PostgreSQL",
         [nameof(HostSettings.SavePath)] = "Thư mục lưu",
-        [nameof(HostSettings.ServerPath)] = "Thư mục máy chủ",
+        [nameof(HostSettings.ServerPath)] = "Thư mục server",
         [nameof(HostSettings.LicenseFilePath)] = "Đường dẫn tệp gói",
-        [nameof(HostSettings.ServerProgram)] = "Chương trình máy chủ",
-        [nameof(HostSettings.TimeZoneId)] = "Múi giờ máy chủ",
+        [nameof(HostSettings.ServerProgram)] = "Chương trình server",
+        [nameof(HostSettings.TimeZoneId)] = "Múi giờ server",
         [nameof(HostSettings.HostUpdateQuietTime)] = "Giờ yên tĩnh để cập nhật",
         [nameof(HostSettings.AdminGoogleSignInMode)] = "Chế độ đăng nhập Google quản trị",
         [nameof(HostSettings.AdminGoogleAllowedOrigin)] = "Origin công khai được phép cho Google",

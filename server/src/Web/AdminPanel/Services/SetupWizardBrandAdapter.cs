@@ -116,7 +116,7 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
             errors.Add(L(
                 isVi,
                 "Server name must be 1–60 characters without <, > or \\.",
-                "Tên máy chủ phải từ 1–60 ký tự và không chứa <, > hoặc \\."));
+                "Tên server phải từ 1–60 ký tự và không chứa <, > hoặc \\."));
         }
 
         if (description.Length > 200 || HasDisallowedSyntax(description, disallowBackslash: false))

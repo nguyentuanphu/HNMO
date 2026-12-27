@@ -62,11 +62,11 @@
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi");
     private ServerAnnouncementsConfiguration.Announcement? _new;
 
-    private static string Title => L("Server announcements", "Thông báo máy chủ");
+    private static string Title => L("Server announcements", "Thông báo server");
 
     private static string HelpText => L(
         "Messages shown to every player of this season in turn, one each interval (at least 10 seconds), then from the first again. Each message has an English and a Vietnamese text and a way to show it (for example golden text in the middle). Switch it on and Save. For one message right now, use the message box on the Dashboard; for news on the website, use News & Announcements.",
-        "Các thông báo hiện lần lượt cho mọi người chơi của mùa này, mỗi chu kỳ một thông báo (ít nhất 10 giây), hết thì quay lại thông báo đầu. Mỗi thông báo có nội dung tiếng Anh và tiếng Việt và cách hiển thị (ví dụ chữ vàng giữa màn hình). Bật lên rồi Lưu. Để gửi một thông báo ngay, dùng ô thông báo ở Tổng quan; để đăng tin trên website, dùng Tin tức & Thông báo.");
+        "Các thông báo hiện lần lượt cho mọi người chơi của season này, mỗi chu kỳ một thông báo (ít nhất 10 giây), hết thì quay lại thông báo đầu. Mỗi thông báo có nội dung tiếng Anh và tiếng Việt và cách hiển thị (ví dụ chữ vàng giữa màn hình). Bật lên rồi Lưu. Để gửi một thông báo ngay, dùng ô thông báo ở Tổng quan; để đăng tin trên website, dùng Tin tức & Thông báo.");
 
     private static string MessageTitle(ServerAnnouncementsConfiguration.Announcement message) =>
         message.Text.GetTranslation(CultureInfo.CurrentUICulture) is { Length: > 0 } text ? text : L("No text yet: players see nothing.", "Chưa có nội dung: người chơi không thấy gì.");
@@ -83,7 +83,7 @@
         var every = seconds >= 60
             ? string.Format(L("{0:0.##} minute(s)", "{0:0.##} phút"), seconds / 60)
             : string.Format(L("{0:0} seconds", "{0:0} giây"), seconds);
-        return string.Format(L("Every {0} all players of this season see the next of {1} message(s).", "Cứ {0}, mọi người chơi của mùa này thấy thông báo tiếp theo trong {1} thông báo."), every, c.Messages.Count);
+        return string.Format(L("Every {0} all players of this season see the next of {1} message(s).", "Cứ {0}, mọi người chơi của season này thấy thông báo tiếp theo trong {1} thông báo."), every, c.Messages.Count);
     }
 
     // The game shows one line, and "||" separates the languages in the stored text.
