@@ -102,8 +102,8 @@ public sealed class LauncherFailureMessageTests
         var en = CoreLocalization.Get("ErrorGameMissing", LauncherLanguage.English);
         var vi = CoreLocalization.Get("ErrorGameMissing", LauncherLanguage.Vietnamese);
 
-        Assert.That(en, Does.Contain("Verify & repair game files"));
-        Assert.That(vi, Does.Contain("Kiểm tra & sửa tệp game"));
+        Assert.That(en, Does.Contain("Repair files"));
+        Assert.That(vi, Does.Contain("Sửa lỗi tệp game"));
     }
 
     /// <summary>File in use (sharing/lock violation) tells the player to close the game and retry.</summary>

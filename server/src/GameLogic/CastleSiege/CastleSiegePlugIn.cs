@@ -101,7 +101,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
             return;
         }
 
-        if (!context.IsRunningOn(player.GameContext))
+        if (!context.IsRunningOn(player.GameContext) && !context.IsBattleMapInstance(map))
         {
             if (context.IsInitialized)
             {
@@ -130,7 +130,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
 
         if (removedObject is not Player player
             || this._siege is not { } context
-            || !context.IsRunningOn(player.GameContext))
+            || (!context.IsRunningOn(player.GameContext) && !context.IsBattleMapInstance(map)))
         {
             return;
         }
@@ -160,7 +160,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
             return;
         }
 
-        if (!context.IsRunningOn(player.GameContext))
+        if (!context.IsRunningOn(player.GameContext) && !context.IsOnBattleMap(player))
         {
             if (currentState == PlayerState.EnteredWorld && player.CurrentMap is { } otherMap)
             {
@@ -270,7 +270,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     public void CheckTeleport(Player player, Point target, CancelEventArgs eventArgs)
     {
         if (this.GetContext(player.GameContext) is { } context
-            && context.IsRunningOn(player.GameContext)
+            && context.IsOnBattleMap(player)
             && player.CurrentMap?.Definition.Number == context.Configuration.CastleSiegeMapDefinition?.Number
             && context.NpcController.IsLineBlockedByClosedGate(player.Position, target))
         {

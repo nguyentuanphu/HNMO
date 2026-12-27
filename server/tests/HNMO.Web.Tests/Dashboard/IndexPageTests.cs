@@ -28,6 +28,7 @@ using HNMO.Web.Tests.Mcp;
 /// Tests for the dashboard on the start page (<see cref="Index"/>).
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class IndexPageTests
 {
     /// <summary>
@@ -299,6 +300,79 @@ public class IndexPageTests
         Assert.That(hostIndex, Is.GreaterThan(checklistIndex));
         Assert.That(page.Find("#checklist-hub-link").TextContent, Does.Contain("HNMO Hub (Google): Not linked"));
         Assert.That(page.Find("#checklist-hub-link").TextContent, Does.Not.Contain(":Not linked"));
+    }
+
+    /// <summary>The Hub donation strip (<c>i308</c>) renders on the dashboard start page for administrators only.</summary>
+    /// <param name="isAdministrator">Whether the signed-in user is an administrator.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ShowsDonationStripToAdministratorsOnly(bool isAdministrator)
+    {
+        var savedHubEnv = Environment.GetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName);
+        var savedStateFile = HNMO.GameLogic.DeveloperHub.StateFile;
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-index-donate-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        try
+        {
+            HNMO.GameLogic.DeveloperHub.ResetShopCache();
+            HNMO.GameLogic.DeveloperHub.StateFile = System.IO.Path.Combine(tempDir, "developer-hub.json");
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+            HNMO.GameLogic.DeveloperHub.ChangeState(s =>
+            {
+                s.PackagesFetchedUtc = DateTime.UtcNow;
+                s.PackagesJson = """
+                {
+                  "packages": [],
+                  "providers": {"stripe": true, "payos": true, "bank": true},
+                  "donate": {
+                    "enabled": true,
+                    "methods": {"qr": true, "transfer": true, "other": true},
+                    "amounts": [50000, 100000],
+                    "stripTitle": {"en": "Support HNMO", "vi": "Ủng hộ HNMO"},
+                    "stripMessage": {"en": "Help keep HNMO updated.", "vi": "Chung tay duy trì cập nhật HNMO."},
+                    "buttonLabel": {"en": "Donate", "vi": "Ủng hộ"},
+                    "thankYou": {"en": "Thank you for your support!", "vi": "Cảm ơn bạn đã ủng hộ!"}
+                  }
+                }
+                """;
+            });
+
+            using var context = CreateContext(isAdministrator);
+            var page = context.Render<Index>();
+
+            if (isAdministrator)
+            {
+                page.WaitForAssertion(() =>
+                {
+                    Assert.That(page.FindAll("#dashboard-donation-strip"), Has.Count.EqualTo(1));
+                    Assert.That(page.Find("#donate-strip-title").TextContent, Is.EqualTo("Support HNMO"));
+                    Assert.That(page.Find("#donate-strip-open"), Is.Not.Null);
+                });
+            }
+            else
+            {
+                Assert.That(page.FindAll("#dashboard-donation-strip"), Is.Empty);
+            }
+        }
+        finally
+        {
+            HNMO.GameLogic.DeveloperHub.ResetShopCache();
+            HNMO.GameLogic.DeveloperHub.StateFile = savedStateFile;
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName, savedHubEnv);
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                try
+                {
+                    System.IO.Directory.Delete(tempDir, recursive: true);
+                }
+                catch (System.IO.IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
     }
 
     private static BunitContext CreateContext(bool isAdministrator)

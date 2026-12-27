@@ -8,10 +8,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// A season endpoint offered by an HNMO server.
@@ -197,6 +197,10 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets a value indicating whether this entry was discovered on LAN.</summary>
     public bool IsLanDiscovered { get; set; }
 
+    /// <summary>Gets or sets values of a newer launcher, which are kept as they are.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string, JsonElement>? MoreValues { get; set; }
+
     /// <summary>Gets the stable key used for credential storage and deduplication.</summary>
     public string Key => !string.IsNullOrWhiteSpace(this.ServerId)
         ? this.ServerId
@@ -248,37 +252,62 @@ public static class ServerCatalog
     /// <summary>Gets or sets an in-process user-data directory override for tests.</summary>
     internal static string? UserDataDirectoryOverrideForTests { get; set; }
 
-    /// <summary>Loads saved servers from <paramref name="path"/>.</summary>
-    public static List<SavedServerEntry> Load(string? path = null)
+    /// <summary>Loads saved servers from <paramref name="path"/>, without entries which name no host.</summary>
+    /// <param name="path">The file, or null for the player's own list.</param>
+    /// <param name="onlyLook">True for a reader which never saves the list.</param>
+    public static List<SavedServerEntry> Load(string? path = null, bool onlyLook = false)
     {
-        var target = path ?? DefaultPath;
-        try
-        {
-            if (!File.Exists(target))
-            {
-                return new List<SavedServerEntry>();
-            }
-
-            var json = File.ReadAllText(target, Encoding.UTF8);
-            return JsonSerializer.Deserialize<List<SavedServerEntry>>(json, JsonOptions) ?? new List<SavedServerEntry>();
-        }
-        catch (Exception)
-        {
-            return new List<SavedServerEntry>();
-        }
+        _ = UserFile.ReadJson<List<SavedServerEntry>>(path ?? DefaultPath, JsonOptions, out var entries, onlyLook);
+        return KeepValid(entries);
     }
 
-    /// <summary>Saves the server list to <paramref name="path"/>.</summary>
-    public static void Save(IReadOnlyList<SavedServerEntry> entries, string? path = null)
+    /// <summary>
+    /// Saves the server list to <paramref name="path"/>. A list which could not be read before is kept as a copy. If it
+    /// was only busy and can be read now, its servers are added to <paramref name="entries"/>, so that none is lost.
+    /// </summary>
+    public static void Save(IList<SavedServerEntry> entries, string? path = null)
     {
-        var target = path ?? DefaultPath;
-        var dir = Path.GetDirectoryName(target);
-        if (!string.IsNullOrEmpty(dir))
+        var file = path ?? DefaultPath;
+        if (!entries.IsReadOnly && UserFile.TryReadMissedJson<List<SavedServerEntry>>(file, JsonOptions, out var missed))
         {
-            Directory.CreateDirectory(dir);
+            foreach (var entry in KeepValid(missed))
+            {
+                if (entries.FirstOrDefault(e => IsSameServer(e, entry)) is { } current)
+                {
+                    TakeOver(current, entry);
+                }
+                else
+                {
+                    entries.Add(entry);
+                }
+            }
         }
 
-        File.WriteAllText(target, JsonSerializer.Serialize(entries, JsonOptions), Encoding.UTF8);
+        UserFile.WriteJson(file, entries, JsonOptions);
+    }
+
+    private static List<SavedServerEntry> KeepValid(List<SavedServerEntry>? entries) =>
+        entries?.Where(e => !string.IsNullOrWhiteSpace(e?.Host)).ToList() ?? new List<SavedServerEntry>();
+
+    // The port follows the chosen realm, so a server without an id is also known by the ports of its realms.
+    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b) =>
+        !string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId)
+            ? string.Equals(a.ServerId, b.ServerId, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
+                && (a.Port == b.Port || HasRealmPort(a, b.Port) || HasRealmPort(b, a.Port));
+
+    private static bool HasRealmPort(SavedServerEntry entry, int port) => entry.Seasons?.Any(s => s?.Port == port) is true;
+
+    // The realm and its port stay the ones on the screen.
+    private static void TakeOver(SavedServerEntry current, SavedServerEntry saved)
+    {
+        current.ServerId = string.IsNullOrWhiteSpace(current.ServerId) ? saved.ServerId : current.ServerId;
+        current.WebsiteUrl ??= saved.WebsiteUrl;
+        current.LogoUrl ??= saved.LogoUrl;
+        current.AccentColor ??= saved.AccentColor;
+        current.LastPlayedUtc ??= saved.LastPlayedUtc;
+        current.LastPlayedSeason ??= saved.LastPlayedSeason;
+        current.MoreValues ??= saved.MoreValues;
     }
 
     /// <summary>Inserts or updates a server from an <c>hnmo://join?...</c> link.</summary>
@@ -649,9 +678,12 @@ public static class ServerCatalog
 
     /// <summary>Returns the real OS per-user HNMO launcher data directory (<c>%LocalAppData%\HNMO</c>).</summary>
     /// <returns>The real <c>%LocalAppData%\HNMO</c> directory path.</returns>
-    internal static string GetRealUserDataDirectory() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HNMO");
+    internal static string GetRealUserDataDirectory() => LauncherPaths.TryResolveUserDataDirectory(
+        Environment.GetEnvironmentVariable("LOCALAPPDATA"),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))
+        ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "HNMO");
 
     /// <summary>Returns the real un-isolated default catalog file path (<c>%LocalAppData%\HNMO\servers.json</c>) for tests.</summary>
     /// <returns>The real <c>servers.json</c> file path.</returns>

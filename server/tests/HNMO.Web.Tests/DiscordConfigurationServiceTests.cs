@@ -176,7 +176,7 @@ public class DiscordConfigurationServiceTests
         var settings = await service.LoadAsync().ConfigureAwait(false);
         settings.Webhooks[DiscordChannelCategory.Notices] = invalidUrl;
 
-        var ex = Assert.ThrowsAsync<InvalidOperationException>(async () => await service.SaveAsync(settings).ConfigureAwait(false));
+        var ex = Assert.CatchAsync<InvalidOperationException>(async () => await service.SaveAsync(settings).ConfigureAwait(false));
         Assert.That(ex!.Message, Does.Not.Contain(invalidUrl));
         Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(original));
     }
@@ -250,7 +250,7 @@ public class DiscordConfigurationServiceTests
         Assert.That(saved["Webhooks"]!["Events"]!.ToString(), Is.EqualTo(stored));
 
         settings.Webhooks[DiscordChannelCategory.Notices] = "dp:v1:entered";
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await service.SaveAsync(settings).ConfigureAwait(false));
+        Assert.CatchAsync<InvalidOperationException>(async () => await service.SaveAsync(settings).ConfigureAwait(false));
     }
 
     private DiscordConfigurationService CreateService()

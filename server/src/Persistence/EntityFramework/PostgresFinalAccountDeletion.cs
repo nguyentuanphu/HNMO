@@ -75,7 +75,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
                 AND @accountN <> '' AND starts_with(lower(p.scope_id), lower(@accountN) || ':'))
             OR (p.feature IN ('giftCodes.owed', 'missions.char', 'onboarding.char', 'onboarding.owed', 'resets.char', 's9.muun', 'talismans.character', 'topRaces.seen', 'topRaces.owed', 'worldBosses.owed')
                 AND lower(p.scope_id) = ANY(@charIdTexts))
-            OR (p.feature IN ('offlineWhispers.queue', 'customRanks.character', 'gm.permissions', 'community.owed')
+            OR (p.feature IN ('offlineWhispers.queue', 'customRanks.character', 'playerRanking.character', 'gm.permissions', 'community.owed')
                 AND lower(p.scope_id) = ANY(@charNamesLower))
             OR (p.feature = 'community.entry'
                 AND split_part(lower(p.scope_id), '|', 3) = ANY(@charNamesLower))

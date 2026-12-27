@@ -38,8 +38,8 @@ public static class CastleSiegeParticipantTracker
     /// </summary>
     /// <param name="context">The Castle Siege context.</param>
     /// <remarks>
-    /// Guild-score awarding follows the current single-game-server Castle Siege deployment model.
-    /// A future multi-server event coordinator must invoke the shared guild-score award exactly once.
+    /// The prize is given to eligible participants who are online on any game server of the season.
+    /// Guild-score awarding runs once, on the game server which runs the siege.
     /// </remarks>
     /// <returns>A task that represents the asynchronous reward operation.</returns>
     public static async ValueTask AwardRewardsAsync(CastleSiegeContext context)
@@ -47,7 +47,7 @@ public static class CastleSiegeParticipantTracker
         var eligibleParticipants = context.ParticipantTracking.Values
             .Where(participant => participant.ParticipationTime.TotalSeconds >= context.Configuration.ParticipantRewardMinSeconds)
             .ToList();
-        var onlinePlayers = (await context.GameContext.GetPlayersAsync().ConfigureAwait(false))
+        var onlinePlayers = (await context.GetPlayersOfAllServersAsync().ConfigureAwait(false))
             .Where(player => player.SelectedCharacter is not null)
             .GroupBy(player => player.SelectedCharacter!.Id)
             .ToDictionary(group => group.Key, group => group.First());
