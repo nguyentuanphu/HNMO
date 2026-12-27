@@ -604,7 +604,7 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     {
         rows.clear();
         SyncField(b, &TimetableRmlModel::emptyLabel, "empty_label",
-                  Tx("The host has switched the timetable off.", "Máy chủ đang tắt lịch sự kiện."));
+                  Tx("The host has switched the timetable off.", "Server đang tắt lịch sự kiện."));
     }
 
     SyncField(b, &TimetableRmlModel::loading, "loading", false);
@@ -701,7 +701,7 @@ void CHnmoLuckyNumberWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
     SyncField(b, &LuckyNumberRmlModel::offLabel, "off_label",
-              Tx("The host has switched the lucky number off.", "Máy chủ đang tắt con số may mắn."));
+              Tx("The host has switched the lucky number off.", "Server đang tắt con số may mắn."));
     SyncField(b, &LuckyNumberRmlModel::owedHead, "owed_head",
               Tx("Jewels waiting for room in your bag", "Ngọc đang chờ chỗ trống trong túi"));
     SyncField(b, &LuckyNumberRmlModel::drawsHead, "draws_head", Tx("Recent draws", "Kết quả quay gần đây"));

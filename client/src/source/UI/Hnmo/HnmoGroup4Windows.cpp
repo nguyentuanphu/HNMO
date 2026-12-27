@@ -360,7 +360,7 @@ void CHnmoJewelBankWindow::RefreshLabels()
     SyncField(b, &JewelBankRmlModel::title, "title", Tx("Jewel Bank", "Ngân hàng ngọc"));
     SyncField(b, &JewelBankRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &JewelBankRmlModel::offLabel, "off_label",
-              Tx("The jewel bank is off on this server.", "Ngân hàng ngọc đang tắt trên máy chủ này."));
+              Tx("The jewel bank is off on this server.", "Ngân hàng ngọc đang tắt trên server này."));
     SyncField(b, &JewelBankRmlModel::amountLabel, "amount_label", Tx("Jewels to withdraw at once:", "Số ngọc rút mỗi lần:"));
     SyncField(b, &JewelBankRmlModel::withdrawLabel, "withdraw_label", Tx("Withdraw", "Rút"));
     SyncField(b, &JewelBankRmlModel::withdrawBoundLabel, "withdraw_bound_label", Tx("Withdraw bound", "Rút ngọc khóa"));
@@ -507,6 +507,47 @@ void CHnmoMarketWindow::Close()
     m_Open = false;
     m_BuyingId.clear();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
+}
+
+void CHnmoMarketWindow::ResetSession()
+{
+    if (m_Open)
+        Close();
+    m_CanBuy = false;
+    m_CanSell = false;
+    m_Tab = Tab::Browse;
+    m_Filter = -1;
+    m_SellCurrency = 0;
+    m_ChosenSlot = -1;
+    m_FeePercent = 0.0;
+    m_ListingFee = 0;
+    m_BuyingId.clear();
+    m_Currencies.clear();
+    m_Listings.clear();
+    m_Bag.clear();
+    auto& b = m_View.Binder();
+    SyncField(b, &MarketRmlModel::loading, "loading", true);
+    SyncField(b, &MarketRmlModel::ready, "ready", false);
+    SyncField(b, &MarketRmlModel::isOff, "is_off", false);
+    SyncField(b, &MarketRmlModel::isBrowse, "is_browse", true);
+    SyncField(b, &MarketRmlModel::isSell, "is_sell", false);
+    SyncField(b, &MarketRmlModel::isMine, "is_mine", false);
+    SyncField(b, &MarketRmlModel::isEmpty, "is_empty", true);
+    SyncField(b, &MarketRmlModel::hasAccessBar, "has_access_bar", false);
+    SyncField(b, &MarketRmlModel::offersSelling, "offers_selling", false);
+    SyncField(b, &MarketRmlModel::offersBuying, "offers_buying", false);
+    SyncField(b, &MarketRmlModel::hasClaim, "has_claim", false);
+    SyncField(b, &MarketRmlModel::confirming, "confirming", false);
+    SyncField(b, &MarketRmlModel::canList, "can_list", false);
+    SyncField(b, &MarketRmlModel::statusText, "status_text", Rml::String());
+    SyncField(b, &MarketRmlModel::searchInput, "search_input", Rml::String());
+    SyncField(b, &MarketRmlModel::accessText, "access_text", Rml::String());
+    SyncField(b, &MarketRmlModel::claimText, "claim_text", Rml::String());
+    SyncField(b, &MarketRmlModel::confirmText, "confirm_text", Rml::String());
+    SyncField(b, &MarketRmlModel::priceInput, "price_input", Rml::String());
+    SyncField(b, &MarketRmlModel::previewText, "preview_text", Rml::String());
+    SyncField(b, &MarketRmlModel::rows, "rows", std::vector<MarketRowItem>{});
+    SyncField(b, &MarketRmlModel::bag, "bag", std::vector<MarketBagRowItem>{});
 }
 
 void CHnmoMarketWindow::Send(const MarketCommand& command)
@@ -712,7 +753,7 @@ void CHnmoMarketWindow::RefreshLabels()
     auto& b = m_View.Binder();
     SyncField(b, &MarketRmlModel::title, "title", Tx("Player Market", "Chợ người chơi"));
     SyncField(b, &MarketRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &MarketRmlModel::offLabel, "off_label", Tx("The player market is off on this server.", "Chợ người chơi đang tắt trên máy chủ này."));
+    SyncField(b, &MarketRmlModel::offLabel, "off_label", Tx("The player market is off on this server.", "Chợ người chơi đang tắt trên server này."));
     SyncField(b, &MarketRmlModel::browseTab, "browse_tab", Tx("Buy", "Mua"));
     SyncField(b, &MarketRmlModel::sellTab, "sell_tab", Tx("Sell", "Bán"));
     SyncField(b, &MarketRmlModel::mineTab, "mine_tab", Tx("Mine", "Của tôi"));
@@ -954,6 +995,40 @@ std::string EscrowStatusName(int status)
     }
 }
 
+std::string TradeCreditCashOutStatusName(const std::string& status)
+{
+    if (status == "Queued")
+        return Tx("Queued", "Chờ xử lý");
+    if (status == "Pending")
+        return Tx("Pending", "Đang chờ");
+    if (status == "Paid")
+        return Tx("Paid", "Đã chi trả");
+    if (status == "Refused")
+        return Tx("Refused", "Từ chối");
+    return status;
+}
+
+std::string TradeCreditLedgerKindName(const std::string& kind)
+{
+    if (kind == "TopUp")
+        return Tx("Top-up", "Nạp");
+    if (kind == "CashSaleSpend")
+        return Tx("Contract payment", "Thanh toán hợp đồng");
+    if (kind == "CashSaleProceeds" || kind == "EscrowProceeds")
+        return Tx("Sale proceeds", "Tiền bán hàng");
+    if (kind == "ConvertToCoins")
+        return Tx("Convert to coins", "Đổi sang xu");
+    if (kind == "CashOutRequest")
+        return Tx("Cash-out request", "Yêu cầu rút tiền");
+    if (kind == "CashOutPaid")
+        return Tx("Cash-out paid", "Đã chi trả rút tiền");
+    if (kind == "CashOutRefused")
+        return Tx("Cash-out refused", "Từ chối rút tiền");
+    if (kind == "Fee")
+        return Tx("Fee", "Phí");
+    return kind;
+}
+
 std::string JoinGoods(const std::vector<std::string>& goods)
 {
     std::string text;
@@ -1010,6 +1085,110 @@ void CHnmoEscrowWindow::Close()
     Leave();
     SyncField(m_View.Binder(), &EscrowRmlModel::pinInput, "pin_input", Rml::String());
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
+}
+
+void CHnmoEscrowWindow::ResetSession()
+{
+    if (m_Open)
+        Close();
+    Leave();
+    m_Tab = Tab::Open;
+    m_CreateMode = CreateMode::InGame;
+    m_Jewel = 0;
+    m_BankIndex = 0;
+    m_QrIndex = 0;
+    m_Currency.clear();
+    m_FeePayer.clear();
+    m_FeePercent = 0.0;
+    m_LowestFee = 0;
+    m_HighestFee = 0;
+    m_DirectVndEnabled = false;
+    m_DirectVndServiceFeeCurrency = "WCoinC";
+    m_DirectVndServiceFeeCoins = 0;
+    m_DirectVndServiceFeePercent = 0.0;
+    m_DirectVndFeePayer = "Seller";
+    m_DirectVndMaxSellerBondCoins = 0;
+    m_HostVndEnabled = false;
+    m_HostVndFeePercent = 0.0;
+    m_HostVndMinFeeVnd = 0;
+    m_HostVndMaxFeeVnd = 0;
+    m_HostVndPayoutDays = 3;
+    m_TradeCreditEnabled = false;
+    m_TradeCreditVndPerUnit = 1000;
+    m_TradeCreditToCoinRate = 1;
+    m_TradeCreditHoldHours = 72;
+    m_TradeCreditFeePercent = 0.0;
+    m_TradeCreditMinFeeUnits = 0;
+    m_TcSpendableUnits = 0;
+    m_TcGeneralUnits = 0;
+    m_TcEligibleCashOutUnits = 0;
+    m_TcLockedCashOutUnits = 0;
+    m_TcBankLocked = false;
+    m_TcVerifiedBankName.clear();
+    m_TcVerifiedBankAccountNumber.clear();
+    m_TcVerifiedBankAccountName.clear();
+    m_UnansweredCommand.clear();
+    m_UnansweredId.clear();
+    m_CreateSent = false;
+    m_ChosenSlots.clear();
+    m_Currencies.clear();
+    m_JewelBalances.clear();
+    m_Contracts.clear();
+    m_Lapsed.clear();
+    m_History.clear();
+    m_TcCashOuts.clear();
+    m_TcLedger.clear();
+    m_Bag.clear();
+    m_LastQrKey.clear();
+    m_QrImage.Set({}, {});
+
+    auto& b = m_View.Binder();
+    SyncField(b, &EscrowRmlModel::loading, "loading", true);
+    SyncField(b, &EscrowRmlModel::ready, "ready", false);
+    SyncField(b, &EscrowRmlModel::isOff, "is_off", false);
+    SyncField(b, &EscrowRmlModel::isOpenTab, "is_open_tab", true);
+    SyncField(b, &EscrowRmlModel::isCreate, "is_create", false);
+    SyncField(b, &EscrowRmlModel::isHistory, "is_history", false);
+    SyncField(b, &EscrowRmlModel::isEmpty, "is_empty", true);
+    SyncField(b, &EscrowRmlModel::needsPin, "needs_pin", false);
+    SyncField(b, &EscrowRmlModel::hasClaim, "has_claim", false);
+    SyncField(b, &EscrowRmlModel::hasWebNote, "has_web_note", false);
+    SyncField(b, &EscrowRmlModel::confirming, "confirming", false);
+    SyncField(b, &EscrowRmlModel::canCreate, "can_create", false);
+    SyncField(b, &EscrowRmlModel::hasQr, "has_qr", false);
+    SyncField(b, &EscrowRmlModel::hasMultiQr, "has_multi_qr", false);
+    SyncField(b, &EscrowRmlModel::hasNoteRow, "has_note_row", false);
+    SyncField(b, &EscrowRmlModel::showModeButton, "show_mode_button", false);
+    SyncField(b, &EscrowRmlModel::isInGameMode, "is_in_game_mode", true);
+    SyncField(b, &EscrowRmlModel::isVndMode, "is_vnd_mode", false);
+    SyncField(b, &EscrowRmlModel::isDirectVndMode, "is_direct_vnd_mode", false);
+    SyncField(b, &EscrowRmlModel::hasTradeCredit, "has_trade_credit", false);
+    SyncField(b, &EscrowRmlModel::tcBankLocked, "tc_bank_locked", false);
+    SyncField(b, &EscrowRmlModel::statusText, "status_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::searchInput, "search_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::pinInput, "pin_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::claimText, "claim_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::confirmText, "confirm_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::qrSrc, "qr_src", Rml::String());
+    SyncField(b, &EscrowRmlModel::qrTitleText, "qr_title_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::qrDetailsText, "qr_details_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::noteInput, "note_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::binInput, "bin_input", Rml::String("970436"));
+    SyncField(b, &EscrowRmlModel::bankAcctInput, "bank_acct_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::bankHolderInput, "bank_holder_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::bondInput, "bond_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::webhookInput, "webhook_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::zenInput, "zen_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::jewelInput, "jewel_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::buyerInput, "buyer_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::priceInput, "price_input", Rml::String());
+    SyncField(b, &EscrowRmlModel::hoursInput, "hours_input", Rml::String("24"));
+    SyncField(b, &EscrowRmlModel::previewText, "preview_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::tcSummaryText, "tc_summary_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::tcLockedText, "tc_locked_text", Rml::String());
+    SyncField(b, &EscrowRmlModel::tcUnitsInput, "tc_units_input", Rml::String("10"));
+    SyncField(b, &EscrowRmlModel::rows, "rows", std::vector<EscrowRowItem>{});
+    SyncField(b, &EscrowRmlModel::bag, "bag", std::vector<EscrowBagRowItem>{});
 }
 
 void CHnmoEscrowWindow::Leave()
@@ -1621,7 +1800,7 @@ void CHnmoEscrowWindow::RefreshLabels()
     auto& b = m_View.Binder();
     SyncField(b, &EscrowRmlModel::title, "title", Tx("Escrow", "Ký quỹ"));
     SyncField(b, &EscrowRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &EscrowRmlModel::offLabel, "off_label", Tx("Escrow is off on this server.", "Ký quỹ đang tắt trên máy chủ này."));
+    SyncField(b, &EscrowRmlModel::offLabel, "off_label", Tx("Escrow is off on this server.", "Ký quỹ đang tắt trên server này."));
     SyncField(b, &EscrowRmlModel::openTab, "open_tab", Tx("Open", "Đang mở"));
     SyncField(b, &EscrowRmlModel::createTab, "create_tab", Tx("New", "Tạo mới"));
     SyncField(b, &EscrowRmlModel::historyTab, "history_tab", Tx("History", "Lịch sử"));
@@ -1834,14 +2013,17 @@ void CHnmoEscrowWindow::ShowRows()
     {
         for (const TradeCreditCashOut& req : m_TcCashOuts)
         {
-            rows.push_back({req.requestId, Fill(Tx("Cash-Out [%s]", "Rút tiền [%s]"), {req.status}),
+            rows.push_back({req.requestId,
+                            Fill(Tx("Cash-Out [%s]", "Rút tiền [%s]"), {TradeCreditCashOutStatusName(req.status)}),
                             Fill(Tx("%s u (%s VND)", "%s đv (%s VNĐ)"), {Grouped(req.netUnits), Grouped(req.netVnd)}),
                             req.payoutReference.empty() ? req.when : (req.when + " (" + req.payoutReference + ")")});
         }
         for (const TradeCreditLedgerEntry& entry : m_TcLedger)
         {
             const std::string sign = entry.units > 0 ? ("+" + std::to_string(entry.units)) : std::to_string(entry.units);
-            rows.push_back({entry.entryId, entry.kind + " (" + sign + " u)", entry.summary, entry.when});
+            rows.push_back({entry.entryId,
+                            Fill(Tx("%s (%s u)", "%s (%s đv)"), {TradeCreditLedgerKindName(entry.kind), sign}),
+                            entry.summary, entry.when});
         }
         for (const Contract& contract : m_History)
         {
@@ -2361,7 +2543,8 @@ bool CHnmoEscrowWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     }
     RefreshLabels();
     const std::string notice = JsonBoth(j, "notice");
-    if (readable && !notice.empty() && !JsonBool(j, "isError"))
+    const bool isError = JsonBool(j, "isError");
+    if (readable && !notice.empty() && !isError)
     {
         // The last command was done: the next one is a new one, even with the same fields.
         m_UnansweredCommand.clear();
@@ -2374,8 +2557,9 @@ bool CHnmoEscrowWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
             SyncField(b, &EscrowRmlModel::bondInput, "bond_input", Rml::String());
             SyncField(b, &EscrowRmlModel::webhookInput, "webhook_input", Rml::String());
         }
-        m_CreateSent = false;
     }
+    if (readable)
+        m_CreateSent = false;
     std::erase_if(m_ChosenSlots, [this](int slot) {
         return std::none_of(m_Bag.begin(), m_Bag.end(), [slot](const BagItem& item) { return item.slot == slot; });
     });
@@ -2486,7 +2670,7 @@ void CHnmoLeftoversWindow::RefreshLabels()
     auto& b = m_View.Binder();
     SyncField(b, &LeftoversRmlModel::title, "title", Tx("Leftovers", "Đổi đồ dư"));
     SyncField(b, &LeftoversRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &LeftoversRmlModel::offLabel, "off_label", Tx("Combining leftovers is off on this server.", "Đổi đồ dư đang tắt trên máy chủ này."));
+    SyncField(b, &LeftoversRmlModel::offLabel, "off_label", Tx("Combining leftovers is off on this server.", "Đổi đồ dư đang tắt trên server này."));
     SyncField(b, &LeftoversRmlModel::combineTab, "combine_tab", Tx("Boxes", "Nâng hộp"));
     SyncField(b, &LeftoversRmlModel::exchangeTab, "exchange_tab", Tx("Exchange", "Đổi đồ"));
     SyncField(b, &LeftoversRmlModel::emptyLabel, "empty_label", Tx("Nothing is offered here.", "Chưa có gì để đổi."));
@@ -2549,8 +2733,8 @@ bool CHnmoLeftoversWindow::HandlePacket(const std::uint8_t* data, std::size_t si
             row.enabled = read.Flag(recipe, "canCombine");
             const std::string box = std::to_string(read.Number(recipe, "requiredStageBoxLevel"));
             const std::string reason = JsonStr(recipe, "playerBlockReason");
-            row.reason = reason == "recipeDisabled" ? Tx("Switched off by the server.", "Máy chủ đang tắt công thức này.")
-                         : reason == "adminCap"     ? Fill(Tx("Box +%s is not allowed on this server.", "Máy chủ chưa cho phép hộp +%s."), {box})
+            row.reason = reason == "recipeDisabled" ? Tx("Switched off by the server.", "Server đang tắt công thức này.")
+                         : reason == "adminCap"     ? Fill(Tx("Box +%s is not allowed on this server.", "Server chưa cho phép hộp +%s."), {box})
                          : reason == "seasonCap"    ? Fill(Tx("Opens with box +%s of the season.", "Mở khi mùa tới mốc hộp +%s."), {box})
                          : reason == "zen"          ? Tx("Not enough Zen.", "Không đủ Zen.")
                          : reason == "materials"    ? Tx("Materials are missing.", "Thiếu nguyên liệu.")

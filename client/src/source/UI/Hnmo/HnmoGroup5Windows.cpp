@@ -170,6 +170,38 @@ void CHnmoCommunityWindow::Close()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
+void CHnmoCommunityWindow::ResetSession()
+{
+    if (m_Open)
+        Close();
+    m_DiscordClaimSent = false;
+    m_LinkCode.clear();
+    m_Note.clear();
+    m_State = nlohmann::json::object();
+    auto& b = m_View.Binder();
+    SyncField(b, &CommunityRmlModel::loading, "loading", true);
+    SyncField(b, &CommunityRmlModel::discordOn, "discord_on", false);
+    SyncField(b, &CommunityRmlModel::canLink, "can_link", false);
+    SyncField(b, &CommunityRmlModel::canClaimDiscord, "can_claim_discord", false);
+    SyncField(b, &CommunityRmlModel::discordDone, "discord_done", false);
+    SyncField(b, &CommunityRmlModel::off, "off", false);
+    SyncField(b, &CommunityRmlModel::canZalo, "can_zalo", false);
+    SyncField(b, &CommunityRmlModel::zaloDone, "zalo_done", false);
+    SyncField(b, &CommunityRmlModel::zaloOn, "zalo_on", false);
+    SyncField(b, &CommunityRmlModel::noEvents, "no_events", true);
+    SyncField(b, &CommunityRmlModel::hasCodeEvents, "has_code_events", false);
+    SyncField(b, &CommunityRmlModel::hasOwed, "has_owed", false);
+    SyncField(b, &CommunityRmlModel::discordText, "discord_text", Rml::String());
+    SyncField(b, &CommunityRmlModel::zaloText, "zalo_text", Rml::String());
+    SyncField(b, &CommunityRmlModel::discordCode, "discord_code", Rml::String());
+    SyncField(b, &CommunityRmlModel::zaloCode, "zalo_code", Rml::String());
+    SyncField(b, &CommunityRmlModel::zaloInput, "zalo_input", Rml::String());
+    SyncField(b, &CommunityRmlModel::codeInput, "code_input", Rml::String());
+    SyncField(b, &CommunityRmlModel::hintText, "hint_text", Rml::String());
+    SyncField(b, &CommunityRmlModel::events, "events", std::vector<CommunityEventItem>{});
+    SyncField(b, &CommunityRmlModel::owed, "owed", std::vector<CommunityLineItem>{});
+}
+
 void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlModel& model)
 {
     RegisterCommunityLine(c);
@@ -274,7 +306,7 @@ void CHnmoCommunityWindow::RefreshLabels()
     SyncField(b, &CommunityRmlModel::codePlaceholder, "code_placeholder", Tx("Event code", "Mã sự kiện"));
     SyncField(b, &CommunityRmlModel::offLabel, "off_label",
               Tx("There are no community rewards on this server right now.",
-                 "Hiện máy chủ này chưa có phần thưởng cộng đồng."));
+                 "Hiện server này chưa có phần thưởng cộng đồng."));
     SyncField(b, &CommunityRmlModel::enterLabel, "enter_label", Tx("Enter", "Nhập"));
     SyncField(b, &CommunityRmlModel::giftLabel, "gift_label", Tx("Gift code", "Mã quà"));
     SyncField(b, &CommunityRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
@@ -319,7 +351,7 @@ bool CHnmoCommunityWindow::HandleLinkCode(const std::uint8_t* data, std::size_t 
         m_Note = Tx("A link code was made a moment ago. Wait a little before asking again.",
                     "Mã liên kết vừa được tạo. Hãy đợi một lát rồi yêu cầu lại.");
     else
-        m_Note = Tx("Linking to Discord isn't available on this server.", "Máy chủ này chưa hỗ trợ liên kết Discord.");
+        m_Note = Tx("Linking to Discord isn't available on this server.", "Server này chưa hỗ trợ liên kết Discord.");
     m_View.Ensure();
     Fill();
     return true;
@@ -611,6 +643,32 @@ void CHnmoMarriageWindow::Close()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
+void CHnmoMarriageWindow::ResetSession()
+{
+    if (m_Open)
+        Close();
+    m_DivorceAsked = false;
+    auto& b = m_View.Binder();
+    SyncField(b, &MarriageRmlModel::loading, "loading", true);
+    SyncField(b, &MarriageRmlModel::on, "on", false);
+    SyncField(b, &MarriageRmlModel::married, "married", false);
+    SyncField(b, &MarriageRmlModel::single, "single", false);
+    SyncField(b, &MarriageRmlModel::hasProposal, "has_proposal", false);
+    SyncField(b, &MarriageRmlModel::canTitle, "can_title", false);
+    SyncField(b, &MarriageRmlModel::canWarp, "can_warp", false);
+    SyncField(b, &MarriageRmlModel::hasCouples, "has_couples", false);
+    SyncField(b, &MarriageRmlModel::answerText, "answer_text", Rml::String());
+    SyncField(b, &MarriageRmlModel::rulesText, "rules_text", Rml::String());
+    SyncField(b, &MarriageRmlModel::bonusRulesText, "bonus_rules_text", Rml::String());
+    SyncField(b, &MarriageRmlModel::statusText, "status_text", Rml::String());
+    SyncField(b, &MarriageRmlModel::bonusText, "bonus_text", Rml::String());
+    SyncField(b, &MarriageRmlModel::proposalText, "proposal_text", Rml::String());
+    SyncField(b, &MarriageRmlModel::waitingText, "waiting_text", Rml::String());
+    SyncField(b, &MarriageRmlModel::partnerInput, "partner_input", Rml::String());
+    SyncField(b, &MarriageRmlModel::titleInput, "title_input", Rml::String());
+    SyncField(b, &MarriageRmlModel::couples, "couples", std::vector<CommunityLineItem>{});
+}
+
 void CHnmoMarriageWindow::BindModel(Rml::DataModelConstructor& c, MarriageRmlModel& model)
 {
     RegisterCommunityLine(c);
@@ -740,7 +798,7 @@ bool CHnmoMarriageWindow::HandlePacket(const std::uint8_t* data, std::size_t siz
     SyncField(b, &MarriageRmlModel::answerText, "answer_text",
               Rml::String(on ? JsonBoth(Part(j, "event"), "text")
                              : std::string(Tx("Marriage is currently turned off on this server.",
-                                              "Tính năng Kết hôn hiện đang tắt trên máy chủ."))));
+                                              "Tính năng Kết hôn hiện đang tắt trên server."))));
     SyncField(b, &MarriageRmlModel::rulesText, "rules_text", Rml::String(requirements));
     SyncField(b, &MarriageRmlModel::bonusRulesText, "bonus_rules_text",
               Rml::String(Fill(Tx("Hunting together in a party: +%s% EXP and +%s defense. Divorce fee: %s Zen, then a wait of %s hours.",
@@ -788,6 +846,24 @@ void CHnmoPartyOptionsWindow::Close()
 {
     m_Open = false;
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
+}
+
+void CHnmoPartyOptionsWindow::ResetSession()
+{
+    if (m_Open)
+        Close();
+    auto& b = m_View.Binder();
+    SyncField(b, &PartyOptionsRmlModel::loading, "loading", true);
+    SyncField(b, &PartyOptionsRmlModel::on, "on", false);
+    SyncField(b, &PartyOptionsRmlModel::canPassword, "can_password", false);
+    SyncField(b, &PartyOptionsRmlModel::isLeader, "is_leader", false);
+    SyncField(b, &PartyOptionsRmlModel::hasOwnAd, "has_own_ad", false);
+    SyncField(b, &PartyOptionsRmlModel::noAds, "no_ads", true);
+    SyncField(b, &PartyOptionsRmlModel::answerText, "answer_text", Rml::String());
+    SyncField(b, &PartyOptionsRmlModel::passwordInput, "password_input", Rml::String());
+    SyncField(b, &PartyOptionsRmlModel::spotInput, "spot_input", Rml::String());
+    SyncField(b, &PartyOptionsRmlModel::adPasswordInput, "ad_password_input", Rml::String());
+    SyncField(b, &PartyOptionsRmlModel::ads, "ads", std::vector<PartyAdItem>{});
 }
 
 void CHnmoPartyOptionsWindow::BindModel(Rml::DataModelConstructor& c, PartyOptionsRmlModel& model)
@@ -1415,9 +1491,9 @@ bool CHnmoArenaWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     SyncField(b, &ArenaRmlModel::loading, "loading", false);
     SyncField(b, &ArenaRmlModel::travelText, "travel_text",
               m_InArena ? Tx("To go home, leave the game and choose your own server in the server list.",
-                             "Để về nhà, hãy thoát ra và chọn máy chủ của bạn trong danh sách máy chủ.")
+                             "Để về nhà, hãy thoát ra và chọn server của bạn trong danh sách server.")
                         : Tx("To fight, leave the game and choose the Arena in the server list, when it is open.",
-                             "Để thi đấu, hãy thoát ra và chọn Đấu trường trong danh sách máy chủ khi Đấu trường mở."));
+                             "Để thi đấu, hãy thoát ra và chọn Đấu trường trong danh sách server khi Đấu trường mở."));
     if (const std::string message = JsonStr(j, "message"); !message.empty())
         SyncField(b, &ArenaRmlModel::answerText, "answer_text", Rml::String(message));
     else if (part("shop") && !m_ShopReady)

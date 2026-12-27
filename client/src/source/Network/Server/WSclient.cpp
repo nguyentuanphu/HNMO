@@ -1280,8 +1280,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
         GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
         mu::ui::hnmo::CloseHnmoWindows();
-        mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
-        mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().ResetSession();
+        mu::ui::hnmo::ResetHnmoSessions();
         g_csMapServer.Init();
         InitGame();
         break;
@@ -1343,8 +1342,7 @@ void ResetClientToLoginScene()
     GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
     GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
     mu::ui::hnmo::CloseHnmoWindows();
-    mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
-    mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().ResetSession();
+    mu::ui::hnmo::ResetHnmoSessions();
     g_csMapServer.Init();
     InitGame();
 

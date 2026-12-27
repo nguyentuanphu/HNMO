@@ -12,6 +12,7 @@
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoMoneyAnswer.h"
 #include "UI/Hnmo/HnmoVietQr.h"
+#include "UI/Hnmo/HnmoWindowList.h"
 
 #include <array>
 #include <cstdint>
@@ -1381,6 +1382,17 @@ TEST_CASE("Trade Credit wallet bank registration, conversion and cash-out work o
     CHECK_FALSE(model.tcBankLocked);
     CHECK(model.tcSummaryText.find("Spendable: 120") != std::string::npos);
     REQUIRE(model.rows.size() == 3); // cash-out + ledger + closed contract
+    CHECK(model.rows[0].goods == "Cash-Out [Pending]");
+    CHECK(model.rows[1].goods == "Sale proceeds (+100 u)");
+
+    {
+        Language vietnamese(L"vi");
+        REQUIRE(ShowText(window, 0x4D, s.dump()));
+        REQUIRE(model.rows.size() == 3);
+        CHECK(model.rows[0].goods == "R\xC3\xBAt ti\xE1\xBB\x81n [\xC4\x90\x61ng ch\xE1\xBB\x9D]");
+        CHECK(model.rows[1].goods == "Ti\xE1\xBB\x81n b\xC3\xA1n h\xC3\xA0ng (+100 \xC4\x91v)");
+    }
+    REQUIRE(ShowText(window, 0x4D, s.dump()));
 
     CHnmoEscrowWindow::Typed typed;
     typed.pin = "0000";
@@ -1415,4 +1427,104 @@ TEST_CASE("Trade Credit wallet bank registration, conversion and cash-out work o
     CHECK(sent.commands.back() == EscrowCommand{EscrowAction::RequestTradeCreditCashOut, R"({"pin":"0000","units":50})"});
     window.TypeForTesting({});
     window.ShowTab(Tab::Open);
+}
+
+TEST_CASE("escrow error answer clears pending create flag and session reset clears market and escrow state [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoEscrowWindow;
+    using mu::ui::hnmo::CHnmoMarketWindow;
+    using mu::ui::hnmo::EscrowAction;
+    using mu::ui::hnmo::EscrowCommand;
+    using mu::ui::hnmo::MarketCommand;
+    Language english(L"Eng");
+
+    auto& market = CHnmoMarketWindow::Instance();
+    Sent<CHnmoMarketWindow, MarketCommand> marketSent(market);
+    REQUIRE(ShowText(market, 0x39, Answer("market")));
+    market.TypeForTesting("bow", "12345");
+    CHECK_FALSE(market.ModelForTesting().loading);
+    CHECK_FALSE(market.ModelForTesting().rows.empty());
+
+    auto& escrow = CHnmoEscrowWindow::Instance();
+    const auto& escrowModel = escrow.ModelForTesting();
+    Sent<CHnmoEscrowWindow, EscrowCommand> escrowSent(escrow);
+    escrow.ShowTab(CHnmoEscrowWindow::Tab::Create);
+    const std::string base = Answer("escrow");
+    REQUIRE(ShowText(escrow, 0x4D, base));
+
+    CHnmoEscrowWindow::Typed typed;
+    typed.pin = "0000";
+    typed.zen = "5000";
+    typed.price = "100";
+    typed.hours = "24";
+    typed.bankAcct = "0123456789";
+    typed.bankHolder = "TEST USER";
+    typed.webhook = "token-value";
+    escrow.TypeForTesting(typed);
+    escrow.Create();
+    REQUIRE(escrowModel.confirming);
+    escrow.Confirm();
+    REQUIRE(escrowSent.commands.size() == 1);
+    CHECK(escrowSent.commands[0].action == EscrowAction::Create);
+
+    // Failed create preserves user draft fields for correction, and subsequent non-error refresh leaves them intact.
+    auto errJson = nlohmann::json::parse(base);
+    errJson["isError"] = true;
+    errJson["noticeEn"] = "Invalid PIN.";
+    errJson["noticeVi"] = "Sai ma PIN.";
+    REQUIRE(ShowText(escrow, 0x4D, errJson.dump()));
+    CHECK(escrowModel.zenInput == "5000");
+    CHECK(escrowModel.priceInput == "100");
+
+    auto okRefreshJson = nlohmann::json::parse(base);
+    okRefreshJson["isError"] = false;
+    okRefreshJson["noticeEn"] = "Updated.";
+    okRefreshJson["noticeVi"] = "Da cap nhat.";
+    REQUIRE(ShowText(escrow, 0x4D, okRefreshJson.dump()));
+    CHECK(escrowModel.zenInput == "5000");
+    CHECK(escrowModel.priceInput == "100");
+
+    // Capture a fresh in-flight Create request id right before ResetHnmoSessions(), with an error response
+    // so only ResetHnmoSessions() clears the pending idempotency key.
+    escrow.Create();
+    REQUIRE(escrowModel.confirming);
+    escrow.Confirm();
+    REQUIRE(escrowSent.commands.size() == 2);
+    const std::string pendingReqId = nlohmann::json::parse(escrowSent.commands.back().payload).at("clientRequestId");
+    REQUIRE(ShowText(escrow, 0x4D, errJson.dump()));
+
+    // Session reset clears cached listings, bags, form fields and request tracking across both windows.
+    mu::ui::hnmo::ResetHnmoSessions();
+
+    CHECK(market.ModelForTesting().loading);
+    CHECK_FALSE(market.ModelForTesting().ready);
+    CHECK(market.ModelForTesting().rows.empty());
+    CHECK(market.ModelForTesting().bag.empty());
+    CHECK(market.ModelForTesting().searchInput.empty());
+    CHECK(market.ModelForTesting().priceInput.empty());
+
+    CHECK(escrowModel.loading);
+    CHECK_FALSE(escrowModel.ready);
+    CHECK(escrowModel.isOpenTab);
+    CHECK(escrowModel.rows.empty());
+    CHECK(escrowModel.bag.empty());
+    CHECK(escrowModel.pinInput.empty());
+    CHECK(escrowModel.bankAcctInput.empty());
+    CHECK(escrowModel.bankHolderInput.empty());
+    CHECK(escrowModel.webhookInput.empty());
+    CHECK(escrowModel.zenInput.empty());
+    CHECK(escrowModel.priceInput.empty());
+    CHECK(escrowModel.statusText.empty());
+    CHECK(escrowModel.qrSrc.empty());
+
+    escrow.ShowTab(CHnmoEscrowWindow::Tab::Create);
+    REQUIRE(ShowText(escrow, 0x4D, base));
+    escrow.TypeForTesting(typed);
+    escrow.Create();
+    escrow.Confirm();
+    REQUIRE(escrowSent.commands.size() == 3);
+    const std::string secondReqId = nlohmann::json::parse(escrowSent.commands.back().payload).at("clientRequestId");
+    CHECK(secondReqId != pendingReqId);
+    escrow.TypeForTesting({});
+    escrow.ShowTab(CHnmoEscrowWindow::Tab::Open);
 }

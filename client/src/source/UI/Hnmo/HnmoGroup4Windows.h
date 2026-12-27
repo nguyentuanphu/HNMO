@@ -249,6 +249,7 @@ public:
     static CHnmoMarketWindow& Instance();
     void Open();
     void Close();
+    void ResetSession();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
@@ -491,6 +492,7 @@ public:
     static CHnmoEscrowWindow& Instance();
     void Open();
     void Close();
+    void ResetSession();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 

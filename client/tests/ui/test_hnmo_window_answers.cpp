@@ -13,8 +13,12 @@
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoMoneyAnswer.h"
+#include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoRewards.h"
+#include "UI/Hnmo/HnmoStatWindows.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
+#include "UI/Hnmo/HnmoWindowList.h"
 
 namespace
 {
@@ -79,6 +83,8 @@ TEST_CASE("the timetable shows the server's events, the open one first [ui][hnmo
     REQUIRE(Show(window, 0x33, "timetable-off"));
     CHECK(model.isEmpty);
     CHECK(model.emptyLabel.find("t\xE1\xBA\xAFt") != std::string::npos); // switched off
+    CHECK(model.emptyLabel.find("M\xC3\xA1y ch\xE1\xBB\xA7") == std::string::npos);
+    CHECK(model.emptyLabel.find("m\xC3\xA1y ch\xE1\xBB\xA7") == std::string::npos);
 }
 
 TEST_CASE("the world boss window shows the fight, the next spawn and the waiting rewards [ui][hnmo]")
@@ -506,6 +512,8 @@ TEST_CASE("the Arena window offers what can be joined or left [ui][hnmo]")
         REQUIRE(Show(window, 0x53, "arena-waiting"));
         CHECK(model.introText.find("server nhà") != std::string::npos);
         CHECK(model.introText.find("máy chủ nhà") == std::string::npos);
+        CHECK(model.travelText.find("server") != std::string::npos);
+        CHECK(model.travelText.find("m\xC3\xA1y ch\xE1\xBB\xA7") == std::string::npos);
         REQUIRE(model.sections.size() == 4);
         const auto& warVi = model.sections[0];
         CHECK(warVi.head == "Bang chiến");
@@ -521,5 +529,115 @@ TEST_CASE("the Arena window offers what can be joined or left [ui][hnmo]")
         REQUIRE(window.HandlePacket(packet.data(), packet.size()));
         CHECK(model.sections[0].rules.find("Thung lũng Loren, Thứ Bảy lúc 21:00") == 0);
         CHECK(model.sections[0].rules.find("Saturday") == std::string::npos);
+
+        REQUIRE(Show(window, 0x53, "arena-home"));
+        CHECK(model.travelText.find("server") != std::string::npos);
+        CHECK(model.travelText.find("m\xC3\xA1y ch\xE1\xBB\xA7") == std::string::npos);
     }
+}
+
+TEST_CASE("session reset clears community, marriage and party options state [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& community = mu::ui::hnmo::CHnmoCommunityWindow::Instance();
+    REQUIRE(Show(community, 0x15, "community-new-account"));
+    const std::uint8_t code[16] = {0xC1, 16, 0xF5, 0x05, 0, 'A', 'B', '1', '2', '3', '4', 0, 0, 0, 0, 10};
+    REQUIRE(community.HandleLinkCode(code, sizeof(code)));
+    CHECK_FALSE(community.ModelForTesting().loading);
+    CHECK(community.ModelForTesting().discordCode == "AB1234");
+    CHECK_FALSE(community.ModelForTesting().events.empty());
+
+    auto& marriage = mu::ui::hnmo::CHnmoMarriageWindow::Instance();
+    REQUIRE(Show(marriage, 0x37, "marriage"));
+    CHECK_FALSE(marriage.ModelForTesting().loading);
+    CHECK(marriage.ModelForTesting().on);
+    CHECK(marriage.ModelForTesting().titleInput == "Eternal Flame");
+    CHECK_FALSE(marriage.ModelForTesting().couples.empty());
+
+    auto& party = mu::ui::hnmo::CHnmoPartyOptionsWindow::Instance();
+    REQUIRE(Show(party, 0x45, "party-options"));
+    CHECK_FALSE(party.ModelForTesting().loading);
+    CHECK(party.ModelForTesting().on);
+    CHECK_FALSE(party.ModelForTesting().spotInput.empty());
+    CHECK_FALSE(party.ModelForTesting().ads.empty());
+
+    mu::ui::hnmo::ResetHnmoSessions();
+
+    CHECK(community.ModelForTesting().loading);
+    CHECK(community.ModelForTesting().discordCode.empty());
+    CHECK(community.ModelForTesting().hintText.empty());
+    CHECK(community.ModelForTesting().events.empty());
+    CHECK(community.ModelForTesting().owed.empty());
+    CHECK(marriage.ModelForTesting().loading);
+    CHECK_FALSE(marriage.ModelForTesting().on);
+    CHECK(marriage.ModelForTesting().titleInput.empty());
+    CHECK(marriage.ModelForTesting().couples.empty());
+    CHECK(party.ModelForTesting().loading);
+    CHECK_FALSE(party.ModelForTesting().on);
+    CHECK(party.ModelForTesting().spotInput.empty());
+    CHECK(party.ModelForTesting().ads.empty());
+
+    REQUIRE(Show(community, 0x15, "community-new-account"));
+    CHECK(community.ModelForTesting().discordCode.empty());
+}
+
+TEST_CASE("disabled HNMO window notices use server wording in Vietnamese [ui][hnmo]")
+{
+    Language vietnamese(L"vi");
+    const auto checkNoOldWording = [](const std::string& text) {
+        CAPTURE(text);
+        CHECK_FALSE(text.empty());
+        CHECK(text.find("m\xC3\xA1y ch\xE1\xBB\xA7") == std::string::npos);
+        CHECK(text.find("M\xC3\xA1y ch\xE1\xBB\xA7") == std::string::npos);
+    };
+
+    const auto showRaw = [](auto& window, std::uint8_t subCode, const std::string& json) {
+        const auto packet = AnswerPacket(subCode, json);
+        REQUIRE(window.HandlePacket(packet.data(), packet.size()));
+    };
+
+    auto& community = mu::ui::hnmo::CHnmoCommunityWindow::Instance();
+    showRaw(community, 0x15, R"({"discord":{"on":false},"zalo":{"on":false},"events":[]})");
+    checkNoOldWording(community.ModelForTesting().offLabel);
+    const std::uint8_t unavailable[16] = {0xC1, 16, 0xF5, 0x05, 1, 0};
+    REQUIRE(community.HandleLinkCode(unavailable, sizeof(unavailable)));
+    checkNoOldWording(community.ModelForTesting().hintText);
+
+    auto& marriage = mu::ui::hnmo::CHnmoMarriageWindow::Instance();
+    showRaw(marriage, 0x37, R"({"enabled":false})");
+    checkNoOldWording(marriage.ModelForTesting().answerText);
+
+    auto& lucky = mu::ui::hnmo::CHnmoLuckyNumberWindow::Instance();
+    showRaw(lucky, 0x35, R"({"enabled":false})");
+    checkNoOldWording(lucky.ModelForTesting().offLabel);
+
+    auto& ranking = mu::ui::hnmo::CHnmoRankingWindow::Instance();
+    showRaw(ranking, 0x47, R"({"enableRankings":false})");
+    checkNoOldWording(ranking.ModelForTesting().offLabel);
+
+    auto& milestones = mu::ui::hnmo::CHnmoTopUpMilestonesWindow::Instance();
+    showRaw(milestones, 0x31, R"({"v":1,"enabled":false,"totalVnd":0,"steps":[]})");
+    checkNoOldWording(milestones.ModelForTesting().offLabel);
+
+    auto& mountChain = mu::ui::hnmo::CHnmoMountChainWindow::Instance();
+    showRaw(mountChain, 0x43, R"({"enabled":false})");
+    checkNoOldWording(mountChain.ModelForTesting().offLabel);
+
+    auto& jewelBank = mu::ui::hnmo::CHnmoJewelBankWindow::Instance();
+    REQUIRE(Show(jewelBank, 0x3B, "jewel-bank-off"));
+    checkNoOldWording(jewelBank.ModelForTesting().offLabel);
+
+    auto& market = mu::ui::hnmo::CHnmoMarketWindow::Instance();
+    REQUIRE(Show(market, 0x39, "market-off"));
+    checkNoOldWording(market.ModelForTesting().offLabel);
+
+    auto& escrow = mu::ui::hnmo::CHnmoEscrowWindow::Instance();
+    showRaw(escrow, 0x4D, R"({"enabled":false})");
+    checkNoOldWording(escrow.ModelForTesting().offLabel);
+
+    auto& leftovers = mu::ui::hnmo::CHnmoLeftoversWindow::Instance();
+    showRaw(leftovers, 0x41, R"({"enabled":false})");
+    checkNoOldWording(leftovers.ModelForTesting().offLabel);
+
+    checkNoOldWording(mu::ui::hnmo::UnreadableAnswer());
 }
