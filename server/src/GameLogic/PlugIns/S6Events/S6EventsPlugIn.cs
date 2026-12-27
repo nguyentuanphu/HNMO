@@ -53,6 +53,9 @@ public sealed class S6EventsPlugIn :
     /// <summary>GrantedBy identifier recorded on CashShopCoinGrant records.</summary>
     public const string GrantedBy = "HNMO S6 Events";
 
+    /// <summary>Monster definition number of Erohim (wave 3 Special Raid boss of Loren Deep).</summary>
+    internal const short LorenDeepBossNumber = 295;
+
     private static readonly HashSet<int> GoldenMonsterNumbers = [.. new MountChain.MountChainConfiguration().GoldenMonsterNumbers];
 
     private readonly object _roundLock = new();
@@ -68,6 +71,7 @@ public sealed class S6EventsPlugIn :
     private bool _lorenActive;
     private LorenDeepEngine.AssaultType _lorenType;
     private int _lorenWave;
+    private string _lorenRunId = string.Empty;
     private DateTime _lorenStartedUtc = DateTime.MinValue;
     private DateTime _lorenDeadlineUtc = DateTime.MinValue;
     private S6EventsStore? _store;
@@ -322,6 +326,29 @@ public sealed class S6EventsPlugIn :
             ItemTraceHelper.RecordFloorDrop(dropped, HNMO.Interfaces.ItemOriginKinds.Event, origin, map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
             var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(dropped, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
+        }
+
+        if (killed is Monster lorenMob
+            && this._lorenActive
+            && this._lorenMobs.TryRemove(lorenMob, out _)
+            && cfg.LorenDeepEnabled
+            && lorenMob.Definition.Number == LorenDeepBossNumber
+            && killer.GetResponsiblePlayer() is { } lorenBossSlayer
+            && !Bots.BotFairnessRules.IsBot(lorenBossSlayer))
+        {
+            var lorenRunId = string.IsNullOrEmpty(this._lorenRunId)
+                ? this._lorenStartedUtc.Ticks.ToString(CultureInfo.InvariantCulture)
+                : this._lorenRunId;
+            await EventExtraPrizeService.GrantForEventAsync(
+                lorenBossSlayer.GameContext,
+                cfg.LorenDeepExtraPrize,
+                "s6-lorendeep",
+                lorenRunId,
+                [lorenBossSlayer],
+                [lorenBossSlayer],
+                hasSeparateWinner: false,
+                "Loren Deep Boss (Erohim)",
+                "Boss Xâm Lăng Loren Deep (Erohim)").ConfigureAwait(false);
         }
 
         if (!cfg.LmsEnabled || this._lmsPhase != LmsPhase.Fighting)
@@ -1153,6 +1180,7 @@ public sealed class S6EventsPlugIn :
     {
         this._lorenType = LorenDeepEngine.SelectAssaultType(cfg.LorenDeepCommonAssaultWeight, cfg.LorenDeepSpecialRaidWeight, Rand.NextDouble());
         this._lorenWave = 1;
+        this._lorenRunId = Guid.NewGuid().ToString("N")[..12];
         this._lorenStartedUtc = nowUtc;
         this._lorenDeadlineUtc = nowUtc.AddMinutes(Math.Clamp(cfg.LorenDeepDurationMinutes, 5, 120));
         this._lorenActive = true;
@@ -1357,6 +1385,7 @@ public sealed class S6EventsPlugIn :
         var charName = winner.SelectedCharacter?.Name ?? "Hero";
         var loginName = winner.Account?.LoginName ?? string.Empty;
 
+        var lmsRunId = string.IsNullOrEmpty(this._activeRoundId) ? Guid.NewGuid().ToString("N") : this._activeRoundId;
         await this.DeliverRewardAsync(
             gameContext,
             winner,
@@ -1373,6 +1402,17 @@ public sealed class S6EventsPlugIn :
             "Phần Thưởng Vô Địch Chiến Trường Sinh Tử",
             cfg,
             $"s6-lms-{this._activeRoundId}").ConfigureAwait(false);
+
+        await EventExtraPrizeService.GrantForEventAsync(
+            gameContext,
+            cfg.LmsExtraPrize,
+            "s6-lms",
+            lmsRunId,
+            [winner],
+            survivors.Select(s => s.Key).ToList(),
+            hasSeparateWinner: true,
+            "Last Man Standing",
+            "Chiến Trường Sinh Tử (LMS)").ConfigureAwait(false);
 
         this.GetStore(cfg).RecordLmsWin(new S6EventsLmsWinEntry
         {

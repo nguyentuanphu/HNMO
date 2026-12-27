@@ -4,6 +4,9 @@
 
 namespace HNMO.GameLogic.CastleSiege;
 
+using System.ComponentModel;
+using HNMO.GameLogic.PlugIns.EventRewards;
+
 /// <summary>
 /// Defines which game server runs the Castle Siege, and how much damage the sides do to each other.
 /// </summary>
@@ -32,4 +35,10 @@ public class CastleSiegeServerConfiguration
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Name), Description = nameof(PlugInResources.CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Description))]
     [Range(0, MaximumDamageReductionPercent)]
     public int OpposingSideDamageReductionPercent { get; set; } = 40;
+
+    /// <summary>
+    /// Gets or sets an optional extra prize awarded at the end of a Castle Siege battle.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 }

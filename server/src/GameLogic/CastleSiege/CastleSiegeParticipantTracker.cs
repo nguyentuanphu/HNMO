@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic.CastleSiege;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.EventRewards;
+using HNMO.Persistence;
 
 /// <summary>
 /// Tracks Castle Siege participation and awards the configured post-battle rewards.
@@ -130,6 +132,41 @@ public static class CastleSiegeParticipantTracker
         }
     }
 
+    internal static async ValueTask<(IReadOnlyList<EventExtraPrizeService.ExtraPrizeRecipient> Winners, IReadOnlyList<EventExtraPrizeService.ExtraPrizeRecipient> AllFinishers)> BuildExtraPrizeRecipientsAsync(CastleSiegeContext context)
+    {
+        var eligible = context.ParticipantTracking.Values
+            .Where(participant => participant.ParticipationTime.TotalSeconds >= context.Configuration.ParticipantRewardMinSeconds)
+            .ToList();
+        if (eligible.Count == 0)
+        {
+            return ([], []);
+        }
+
+        var onlinePlayers = (await context.GameContext.GetPlayersAsync().ConfigureAwait(false))
+            .Where(player => player.SelectedCharacter is not null)
+            .GroupBy(player => player.SelectedCharacter!.Id)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        var ownerGuild = context.GetBattleOwner();
+        var winners = new List<EventExtraPrizeService.ExtraPrizeRecipient>();
+        var allFinishers = new List<EventExtraPrizeService.ExtraPrizeRecipient>(eligible.Count);
+        foreach (var participant in eligible)
+        {
+            onlinePlayers.TryGetValue(participant.CharacterId, out var onlinePlayer);
+            var accountId = onlinePlayer?.Account is { } acc ? acc.GetId() : participant.AccountId;
+            var loginName = onlinePlayer?.Account?.LoginName ?? participant.LoginName;
+            var charName = onlinePlayer?.SelectedCharacter?.Name ?? participant.CharacterName;
+            var entry = new EventExtraPrizeService.ExtraPrizeRecipient(onlinePlayer, accountId, loginName, charName);
+            allFinishers.Add(entry);
+            if (ownerGuild is not null && context.GetFinalGuild(participant.GuildId)?.Side == ownerGuild.Side)
+            {
+                winners.Add(entry);
+            }
+        }
+
+        return (winners, allFinishers);
+    }
+
     private static void UpdateParticipant(
         CastleSiegeContext context,
         Player player,
@@ -148,6 +185,8 @@ public static class CastleSiegeParticipantTracker
             return;
         }
 
+        var accountId = player.Account is { } acc ? acc.GetId() : Guid.Empty;
+        var loginName = player.Account?.LoginName ?? string.Empty;
         context.ParticipantTracking.AddOrUpdate(
             character.Id,
             _ => new CastleSiegeParticipant
@@ -155,6 +194,8 @@ public static class CastleSiegeParticipantTracker
                 CharacterId = character.Id,
                 CharacterName = character.Name,
                 GuildId = guildStatus.GuildId,
+                AccountId = accountId,
+                LoginName = loginName,
                 LastUpdateUtc = utcNow,
                 IsTracking = isTracking,
             },
@@ -171,6 +212,8 @@ public static class CastleSiegeParticipantTracker
                     CharacterId = character.Id,
                     CharacterName = character.Name,
                     GuildId = guildStatus.GuildId,
+                    AccountId = accountId != Guid.Empty ? accountId : participant.AccountId,
+                    LoginName = !string.IsNullOrEmpty(loginName) ? loginName : participant.LoginName,
                     ParticipationTime = participationTime,
                     LastUpdateUtc = utcNow,
                     IsTracking = isTracking,

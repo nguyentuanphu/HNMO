@@ -34,7 +34,7 @@
                 else
                 {
                     <p class="extra-prize__fixed-recipient small text-muted mb-0" id="@($"{this.Id}-recipients-fixed")">
-                        @EventText.L("Who gets it: everybody who finished.", "Người nhận: mọi người hoàn thành sự kiện.")
+                        @this.FixedRecipientText
                     </p>
                 }
 
@@ -104,6 +104,10 @@
     [Parameter]
     public bool HasWinnerChoice { get; set; } = true;
 
+    /// <summary>Gets or sets which fixed recipient wording applies when <see cref="HasWinnerChoice"/> is <see langword="false"/>.</summary>
+    [Parameter]
+    public ExtraPrizeFixedRecipient FixedRecipient { get; set; } = ExtraPrizeFixedRecipient.AllFinishers;
+
     /// <summary>Gets or sets the season's game configuration for item lookup and level clamping.</summary>
     [Parameter]
     public GameConfiguration? Game { get; set; }
@@ -150,11 +154,14 @@
             }
 
             var winnersOnly = this.HasWinnerChoice && this.Prize.Recipients == ExtraEventPrizeRecipients.Winners;
+            var template = winnersOnly || (!this.HasWinnerChoice && this.FixedRecipient == ExtraPrizeFixedRecipient.Winner)
+                ? EventText.L("Winners get: {0}.", "Người thắng nhận: {0}.")
+                : !this.HasWinnerChoice && this.FixedRecipient == ExtraPrizeFixedRecipient.BossKiller
+                    ? EventText.L("The one who kills the boss gets: {0}.", "Người hạ gục boss nhận: {0}.")
+                    : EventText.L("Everybody who finished gets: {0}.", "Mọi người hoàn thành nhận: {0}.");
             return string.Format(
                 CultureInfo.CurrentCulture,
-                winnersOnly
-                    ? EventText.L("Winners get: {0}.", "Người thắng nhận: {0}.")
-                    : EventText.L("Everybody who finished gets: {0}.", "Mọi người hoàn thành nhận: {0}."),
+                template,
                 EventText.And(parts));
         }
     }
@@ -164,6 +171,13 @@
     {
         // Keep the backing model untouched until the host actually edits a field so simply opening the page never marks it dirty.
     }
+
+    private string FixedRecipientText => this.FixedRecipient switch
+    {
+        ExtraPrizeFixedRecipient.BossKiller => EventText.L("Who gets it: the one who kills the boss.", "Người nhận: người hạ gục boss."),
+        ExtraPrizeFixedRecipient.Winner => EventText.L("Who gets it: winners.", "Người nhận: người thắng."),
+        _ => EventText.L("Who gets it: everybody who finished.", "Người nhận: mọi người hoàn thành sự kiện."),
+    };
 
     private GameWords Words()
     {
@@ -194,7 +208,7 @@
     {
         if (Enum.TryParse<ExtraEventPrizeRecipients>(args.Value?.ToString(), out var mode))
         {
-            this.Prize.Recipients = this.HasWinnerChoice ? mode : ExtraEventPrizeRecipients.AllFinishers;
+            this.Prize.Recipients = this.HasWinnerChoice ? mode : this.DefaultFixedRecipientValue();
         }
 
         return this.NotifyChangedAsync();
@@ -243,9 +257,14 @@
     {
         if (!this.HasWinnerChoice)
         {
-            this.Prize.Recipients = ExtraEventPrizeRecipients.AllFinishers;
+            this.Prize.Recipients = this.DefaultFixedRecipientValue();
         }
 
         return this.Changed.InvokeAsync();
     }
+
+    private ExtraEventPrizeRecipients DefaultFixedRecipientValue() =>
+        this.FixedRecipient == ExtraPrizeFixedRecipient.Winner
+            ? ExtraEventPrizeRecipients.Winners
+            : ExtraEventPrizeRecipients.AllFinishers;
 }
