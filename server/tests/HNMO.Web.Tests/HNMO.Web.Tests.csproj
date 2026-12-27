@@ -38,6 +38,8 @@
     <Compile Include="..\..\..\client\web\bridge\RealmEndpointCatalog.cs" Link="Bridge\RealmEndpointCatalog.cs" />
     <Compile Include="..\..\..\client\web\bridge\UpnpPortAllowlist.cs" Link="Bridge\UpnpPortAllowlist.cs" />
     <Compile Include="..\..\..\client\web\bridge\UpnpGatewayProtocol.cs" Link="Bridge\UpnpGatewayProtocol.cs" />
+    <Compile Include="..\..\..\client\web\bridge\HostLock.cs" Link="Bridge\HostLock.cs" />
+    <Compile Include="..\..\..\client\web\bridge\LiveEventStream.cs" Link="Bridge\LiveEventStream.cs" />
   </ItemGroup>
 
   <ItemGroup>
