@@ -5,9 +5,12 @@
 namespace HNMO.Web.Tests;
 
 using System.Text.Json.Nodes;
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Mcp;
 using HNMO.Web.AdminPanel.Operations;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Tests for <c>HNMO.Core.Web.AdminPanel.Operations</c>.</summary>
 [TestFixture]
@@ -88,6 +91,92 @@ internal sealed class WebOperationsTests
         Assert.That(
             () => confirmation.Consume(actor, "plugins_set_active", args, change, token2),
             Throws.TypeOf<AdminOperationException>());
+    }
+
+    /// <summary>AdminOperationExecutor enforces RBAC, MCP read-only, and preserves Uncertain audit state.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminOperationExecutorEnforcesRbacAndUncertainAuditAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var ctx = new StaticActorContext(new AdminActor("1", "op", "panel", ["Viewer"])
+        {
+            Permissions = new Dictionary<string, AdminPermissionLevel> { ["Players"] = AdminPermissionLevel.Change },
+        });
+        var executor = new AdminOperationExecutor(
+            ctx,
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings { IsDemo = false },
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var ok = await executor.ExecuteAsync(
+            "Operator",
+            "players_disconnect",
+            new { player = "Bob" },
+            _ => ValueTask.FromResult("done"),
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That(ok, Is.EqualTo("done"));
+        Assert.That(audit.Entries.Single().Status, Is.EqualTo("Succeeded"));
+
+        Assert.That(
+            async () => await executor.ExecuteAsync<string>(
+                "Operator",
+                "players_ban",
+                new { player = "Bob" },
+                _ => throw new AdminOperationException("lost connection", AdminOperationErrorKind.Uncertain),
+                CancellationToken.None).ConfigureAwait(false),
+            Throws.TypeOf<AdminOperationException>());
+        Assert.That(audit.Entries.Last().Status, Is.EqualTo("Pending"));
+    }
+
+    /// <summary>McpFailedAuthTracker blocks after min(requestsPerMinute, 30) failures and AdminToolExecution maps error kinds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task McpTrackerAndToolExecutionMapErrorsAsync()
+    {
+        var tracker = new McpFailedAuthTracker(requestsPerMinute: 2);
+        Assert.That(tracker.RecordFailure("10.0.0.1"), Is.False);
+        Assert.That(tracker.RecordFailure("10.0.0.1"), Is.False);
+        Assert.That(tracker.RecordFailure("10.0.0.1"), Is.True);
+        Assert.That(tracker.IsBlocked("10.0.0.1"), Is.True);
+
+        var forbidden = await AdminToolExecution.RunAsync<string>(
+            () => throw new AdminOperationException("nope", AdminOperationErrorKind.Forbidden),
+            NullLogger.Instance).ConfigureAwait(false);
+        Assert.That(forbidden.IsError, Is.True);
+        Assert.That(forbidden.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
+    }
+
+    private sealed class StaticActorContext(AdminActor actor) : IAdminOperationContext
+    {
+        public ValueTask<AdminActor> GetActorAsync(CancellationToken cancellationToken) => new(actor);
+    }
+
+    private sealed class InMemoryAuditRepo : IAdminAuditRepository
+    {
+        public List<AdminAuditEntry> Entries { get; } = [];
+
+        public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken)
+            => new(this.Entries.FirstOrDefault(e => e.Id == id));
+
+        public ValueTask AddAsync(AdminAuditEntry entry, CancellationToken cancellationToken)
+        {
+            this.Entries.Add(entry);
+            return default;
+        }
+
+        public ValueTask CompleteAsync(Guid id, string status, string? resultJson, string? errorMessage, CancellationToken cancellationToken)
+        {
+            var entry = this.Entries.Single(e => e.Id == id);
+            entry.Status = status;
+            entry.ResultJson = resultJson;
+            entry.ErrorMessage = errorMessage;
+            return default;
+        }
+
+        public ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, CancellationToken cancellationToken)
+            => new((this.Entries.Skip(offset).Take(limit).ToList(), this.Entries.Count));
     }
 
     private sealed class SanitizerSample

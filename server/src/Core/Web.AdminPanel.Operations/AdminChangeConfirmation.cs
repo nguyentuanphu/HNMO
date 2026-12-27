@@ -15,6 +15,7 @@ using Nito.AsyncEx;
 public sealed class AdminChangeConfirmation(TimeProvider? time = null)
 {
     private const int MaxPendingTokens = 1024;
+    private const int MaxPendingPerActor = 64;
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(5);
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -40,13 +41,15 @@ public sealed class AdminChangeConfirmation(TimeProvider? time = null)
         lock (this._sync)
         {
             this.PruneExpiredLocked(this._time.GetUtcNow());
-            if (this._tokens.Count >= MaxPendingTokens)
+            var actorCount = this._tokens.Values.Count(v =>
+                string.Equals(v.ActorId, actor.Id, StringComparison.Ordinal)
+                && string.Equals(v.Frontend, actor.Frontend, StringComparison.Ordinal));
+            if (this._tokens.Count >= MaxPendingTokens || actorCount >= MaxPendingPerActor)
             {
-                var oldest = this._tokens.OrderBy(kvp => kvp.Value.ExpiresAt).First().Key;
-                this._tokens.Remove(oldest);
+                throw new AdminOperationException("Too many outstanding previews. Wait for them to expire.", AdminOperationErrorKind.Unavailable);
             }
 
-            this._tokens[token] = new PendingToken(digest, expiresAt);
+            this._tokens[token] = new PendingToken(digest, expiresAt, actor.Id, actor.Frontend);
         }
 
         return new JsonObject
@@ -120,5 +123,5 @@ public sealed class AdminChangeConfirmation(TimeProvider? time = null)
         }
     }
 
-    private sealed record PendingToken(string Digest, DateTimeOffset ExpiresAt);
+    private sealed record PendingToken(string Digest, DateTimeOffset ExpiresAt, string ActorId, string Frontend);
 }
