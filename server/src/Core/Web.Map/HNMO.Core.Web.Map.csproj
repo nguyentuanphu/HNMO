@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>HNMO.Web.Map</RootNamespace>
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GameLogic\HNMO.Core.GameLogic.csproj" />
+    <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
+    <ProjectReference Include="..\Web.Shared\HNMO.Core.Web.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

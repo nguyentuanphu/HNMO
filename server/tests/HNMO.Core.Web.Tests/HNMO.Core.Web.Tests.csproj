@@ -34,6 +34,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Core\Web.ItemEditor\HNMO.Core.Web.ItemEditor.csproj" />
+    <ProjectReference Include="..\..\src\Core\Web.Map\HNMO.Core.Web.Map.csproj" />
     <ProjectReference Include="..\..\src\Core\Web.Shared\HNMO.Core.Web.Shared.csproj" />
   </ItemGroup>
 
