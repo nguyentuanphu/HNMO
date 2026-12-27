@@ -449,6 +449,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized BotGearLevelUpdatePlugIn_Description text.</summary>
         public static string BotGearLevelUpdatePlugIn_Description => ResourceManager.GetString("BotGearLevelUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotIncludeBotsInLoadUpdatePlugIn_Name text.</summary>
+        public static string BotIncludeBotsInLoadUpdatePlugIn_Name => ResourceManager.GetString("BotIncludeBotsInLoadUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotIncludeBotsInLoadUpdatePlugIn_Description text.</summary>
+        public static string BotIncludeBotsInLoadUpdatePlugIn_Description => ResourceManager.GetString("BotIncludeBotsInLoadUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized AddMaximumAllianceSizeUpdatePlugInSeason6_Name text.</summary>
         public static string AddMaximumAllianceSizeUpdatePlugInSeason6_Name => ResourceManager.GetString("AddMaximumAllianceSizeUpdatePlugInSeason6_Name", resourceCulture)!;
 

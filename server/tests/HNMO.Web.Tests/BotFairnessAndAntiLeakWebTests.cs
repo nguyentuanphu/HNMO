@@ -453,7 +453,7 @@ public class BotFairnessAndAntiLeakWebTests
     }
 
     /// <summary>
-    /// Should-Fix #3: Under default <see cref="BotConfiguration"/> (<c>IncludeBotsInLoadIndicators = true</c>),
+    /// Should-Fix #3: Under default <see cref="BotConfiguration"/> (<c>IncludeBotsInLoadIndicators = false</c>),
     /// <c>/api/status</c> reconciles <c>players</c> with <c>playersList</c> following <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/>,
     /// while Website endpoints always stay humans-only and <see cref="IGameServer.CurrentConnections"/> matches load indicators.
     /// </summary>
@@ -482,7 +482,7 @@ public class BotFairnessAndAntiLeakWebTests
             },
         };
 
-        // Use default BotConfiguration (IncludeBotsInLoadIndicators = true).
+        // Use default BotConfiguration (IncludeBotsInLoadIndicators = false).
         var botConfig = new BotConfiguration();
         var plugInManager = new PlugInManager(
             [
@@ -557,16 +557,22 @@ public class BotFairnessAndAntiLeakWebTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-        // 1. Default config (IncludeBotsInLoadIndicators = true):
-        // /api/status follows IncludeBotsInLoadIndicators (2, matching playersList), admin CurrentConnections tracks 2,
-        // and public Website endpoints stay humans-only (1).
-        Assert.That(gameServer.CurrentConnections, Is.EqualTo(2));
+        // 1. Default config (IncludeBotsInLoadIndicators = false):
+        // /api/status follows IncludeBotsInLoadIndicators (1, matching playersList), admin CurrentConnections tracks 1
+        // while LoggedInPlayerCount keeps accurate total (2) = 1 human + 1 bot, and Website stays humans-only (1).
+        Assert.Multiple(() =>
+        {
+            Assert.That(gameServer.CurrentConnections, Is.EqualTo(1));
+            Assert.That(gameServer.Context.LoggedInPlayerCount, Is.EqualTo(2));
+            Assert.That(gameServer.Context.HumanLoggedInPlayerCount, Is.EqualTo(1));
+            Assert.That(gameServer.Context.BotLoggedInPlayerCount, Is.EqualTo(1));
+        });
 
         var statusRes = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
         using (var statusDoc = JsonDocument.Parse((string)statusRes.Value!))
         {
             var playersList = statusDoc.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
-            Assert.That(playersList, Is.EquivalentTo(new[] { "VisibleHero", "HiddenBot" }));
+            Assert.That(playersList, Is.EquivalentTo(new[] { "VisibleHero" }));
             Assert.That(statusDoc.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(playersList.Length));
         }
 
@@ -589,16 +595,17 @@ public class BotFairnessAndAntiLeakWebTests
             Assert.That(launcherDoc.RootElement.GetProperty("playersOnline").GetInt32(), Is.EqualTo(1));
         }
 
-        // 2. When IncludeBotsInLoadIndicators = false, load-indicator CurrentConnections follows the toggle (1)
-        // while admin LoggedInPlayerCount keeps accurate total (2) = 1 human + 1 bot.
-        activeBotConfig.IncludeBotsInLoadIndicators = false;
-        Assert.Multiple(() =>
+        // 2. When IncludeBotsInLoadIndicators = true, load-indicator CurrentConnections and /api/status follow the toggle (2),
+        // while Website endpoints remain humans-only (1).
+        activeBotConfig.IncludeBotsInLoadIndicators = true;
+        Assert.That(gameServer.CurrentConnections, Is.EqualTo(2));
+        var statusOnRes = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
+        using (var statusOnDoc = JsonDocument.Parse((string)statusOnRes.Value!))
         {
-            Assert.That(gameServer.CurrentConnections, Is.EqualTo(1));
-            Assert.That(gameServer.Context.LoggedInPlayerCount, Is.EqualTo(2));
-            Assert.That(gameServer.Context.HumanLoggedInPlayerCount, Is.EqualTo(1));
-            Assert.That(gameServer.Context.BotLoggedInPlayerCount, Is.EqualTo(1));
-        });
+            var playersListOn = statusOnDoc.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.That(playersListOn, Is.EquivalentTo(new[] { "VisibleHero", "HiddenBot" }));
+            Assert.That(statusOnDoc.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(playersListOn.Length));
+        }
     }
 
     /// <summary>
@@ -1213,8 +1220,8 @@ public class BotFairnessAndAntiLeakWebTests
     }
 
     /// <summary>
-    /// G3 (Owner spec): Verifies both states of <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/> (default <c>true</c>
-    /// and <c>false</c>) across in-game load, admin totals, Website, Hub/plan limit, and real-player server capacity.
+    /// G3 (Owner spec): Verifies both states of <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/> (default <c>false</c>
+    /// and <c>true</c>) across in-game load, admin totals, Website, Hub/plan limit, and real-player server capacity.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -1245,9 +1252,9 @@ public class BotFairnessAndAntiLeakWebTests
                 },
             };
 
-            // Default BotConfiguration must keep IncludeBotsInLoadIndicators = true.
+            // Default BotConfiguration must keep IncludeBotsInLoadIndicators = false.
             var defaultBotConfig = new BotConfiguration();
-            Assert.That(defaultBotConfig.IncludeBotsInLoadIndicators, Is.True);
+            Assert.That(defaultBotConfig.IncludeBotsInLoadIndicators, Is.False);
 
             var plugInManager = new PlugInManager(
                 [
@@ -1602,29 +1609,29 @@ public class BotFairnessAndAntiLeakWebTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-        // Default ON (IncludeBotsInLoadIndicators = true): /api/status follows IncludeBotsInLoadIndicators while Website stays humans-only.
-        var resOn = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
-        using (var docOn = JsonDocument.Parse((string)resOn.Value!))
-        {
-            var listOn = docOn.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
-            Assert.That(docOn.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(2));
-            Assert.That(listOn, Is.EquivalentTo(new[] { "StatusHero", "StatusBot" }));
-        }
-
-        var webOn = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
-        using (var webDocOn = JsonDocument.Parse(JsonSerializer.Serialize(webOn.Value!)))
-        {
-            Assert.That(webDocOn.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
-        }
-
-        // Switch OFF (IncludeBotsInLoadIndicators = false): /api/status reports humans-only (0 bots).
-        activeBotConfig.IncludeBotsInLoadIndicators = false;
+        // Default OFF (IncludeBotsInLoadIndicators = false): /api/status reports humans-only (0 bots) and Website stays humans-only.
         var resOff = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
         using (var docOff = JsonDocument.Parse((string)resOff.Value!))
         {
             var listOff = docOff.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
             Assert.That(docOff.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(1));
             Assert.That(listOff, Is.EqualTo(new[] { "StatusHero" }));
+        }
+
+        var webOff = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
+        using (var webDocOff = JsonDocument.Parse(JsonSerializer.Serialize(webOff.Value!)))
+        {
+            Assert.That(webDocOff.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
+        }
+
+        // Switch ON (IncludeBotsInLoadIndicators = true): /api/status follows IncludeBotsInLoadIndicators while Website stays humans-only.
+        activeBotConfig.IncludeBotsInLoadIndicators = true;
+        var resOn = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
+        using (var docOn = JsonDocument.Parse((string)resOn.Value!))
+        {
+            var listOn = docOn.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.That(docOn.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(2));
+            Assert.That(listOn, Is.EquivalentTo(new[] { "StatusHero", "StatusBot" }));
         }
     }
 

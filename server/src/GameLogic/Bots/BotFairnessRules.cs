@@ -178,7 +178,7 @@ public static class BotFairnessRules
     /// <param name="gameContext">The game context.</param>
     /// <returns><c>true</c> if bots count toward load.</returns>
     public static bool ShouldIncludeBotsInLoadIndicators(IGameContext? gameContext)
-        => gameContext is null || (BotFeaturePlugIn.GetConfiguration(gameContext)?.IncludeBotsInLoadIndicators ?? true);
+        => gameContext is not null && (BotFeaturePlugIn.GetConfiguration(gameContext)?.IncludeBotsInLoadIndicators ?? false);
 
     /// <summary>
     /// Returns whether a Group 4 weapon is a Crossbow (LeftHand weapon using Bolts) rather than a Bow (RightHand weapon using Arrows).

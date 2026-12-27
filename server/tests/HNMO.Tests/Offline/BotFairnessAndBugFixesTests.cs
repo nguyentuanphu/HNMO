@@ -86,7 +86,7 @@ public class BotFairnessAndBugFixesTests
             Assert.That(config.AllowExcellentGear, Is.True);
             Assert.That(config.AllowAncientGear, Is.False);
             Assert.That(config.AutoEquipMilestoneWings, Is.True);
-            Assert.That(config.IncludeBotsInLoadIndicators, Is.True);
+            Assert.That(config.IncludeBotsInLoadIndicators, Is.False);
             Assert.That(config.GetEffectiveMaxWearItemLevel(), Is.EqualTo(15));
         });
 
@@ -1057,7 +1057,7 @@ public class BotFairnessAndBugFixesTests
                 plugInManager,
                 new ConfigurationChangeMediator());
             var activeBotConfig = BotFeaturePlugIn.GetConfiguration(gameServer.Context)!;
-            Assert.That(activeBotConfig.IncludeBotsInLoadIndicators, Is.True);
+            Assert.That(activeBotConfig.IncludeBotsInLoadIndicators, Is.False);
 
             var csSettings = new Mock<IConnectServerSettings>();
             csSettings.SetupGet(s => s.ServerId).Returns(1);

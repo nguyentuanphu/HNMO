@@ -1421,10 +1421,10 @@
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Bang hội của bot</value></data>
   <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bot tự lập các bang nhỏ (tối đa 10 thành viên) và lần lượt vào bang theo thời gian. Các bang này không tham gia chiến bang hội, liên minh hay công thành, và người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt mục này.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
-    <value>Tính bot vào chỉ số tải server</value>
+    <value>Tính bot vào số người chơi</value>
   </data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
-    <value>Khi bật, bot đang online được tính vào mức tải server và số lượng kết nối.</value>
+    <value>Thay đổi số người chơi ở danh sách server, tổng quan admin và Discord.</value>
   </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>Bot tự vệ</value>
