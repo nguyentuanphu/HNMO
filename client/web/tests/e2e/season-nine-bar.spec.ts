@@ -13,16 +13,17 @@ async function open(page: Page, season: string, language: string): Promise<void>
     return existsSync(file) ? route.fulfill({ body: readFileSync(file) }) : route.fulfill({ status: 404 });
   });
   await page.goto('/index.html');
+  await page.waitForFunction(() => Boolean((window as unknown as { __game?: { debug?: { Hud?: unknown } } }).__game?.debug?.Hud), null, { timeout: 60_000 });
   await page.evaluate(async ({ season, language }) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the page's own modules, without their types
-    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
-    await (await load('i18n')).setLanguage(language);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the page's own bundle, without its types
+    const debug = (window as unknown as { __game: { debug: Record<string, any> } }).__game.debug;
+    debug.setSeason(season);
+    await debug.setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const stats = { life: 50, maxLife: 100, mana: 25, maxMana: 100, shield: 100, maxShield: 100, ability: 10, maxAbility: 40, level: 100, masterLevel: 0, experience: 5, nextExperience: 10, onChange: () => () => undefined };
-    const hud = new (await load('ui/hud')).Hud(stats, {}, { item: () => null, count: () => 0, use: () => undefined });
+    const hud = new debug.Hud(stats, {}, { item: () => null, count: () => 0, use: () => undefined });
     await hud.open(document.body);
-    const chat = new (await load('game/chat')).Chat({ parent: document.body });
+    const chat = new debug.Chat({ parent: document.body });
     chat.enable(() => undefined);
     await chat.ready;
     chat.add('hello', 'chat', 'Friend');
@@ -96,21 +97,18 @@ test('Season 9: skill tooltips follow the bar size while Season 6.3 and Classic 
   async function setupHudWithSkills(season: string, themeName: string, vp: { width: number; height: number }): Promise<number> {
     await page.setViewportSize(vp);
     await page.goto('/index.html');
+    await page.waitForFunction(() => Boolean((window as unknown as { __game?: { debug?: { Hud?: unknown } } }).__game?.debug?.Hud), null, { timeout: 60_000 });
     return page.evaluate(async ({ season, themeName }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the page's own modules
-      const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-      (await load('ui/rml')).setTheme(themeName);
-      (await load('dataRoot')).setSeason(season);
-      await (await load('i18n')).setLanguage('en');
-      await (await load('game/skills')).loadSkillData();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the page's own bundle, without its types
+      const debug = (window as unknown as { __game: { debug: Record<string, any> } }).__game.debug;
+      debug.setTheme(themeName);
+      debug.setSeason(season);
+      await debug.setLanguage('en');
+      await debug.loadSkillData();
       for (const el of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) el.style.display = 'none';
       const stats = { level: 400, strength: 1000, agility: 500, energy: 500, leadership: 0, life: 50, maxLife: 100, mana: 25, maxMana: 100, shield: 100, maxShield: 100, ability: 10, maxAbility: 40, masterLevel: 0, experience: 5, nextExperience: 10, onChange: () => () => undefined };
       const conn = { onPacket: () => () => undefined, send: () => undefined };
-      const { SkillList } = await load('game/skills');
-      const { skillTooltipLines } = await load('game/skillTooltip');
-      const { ItemTooltipView } = await load('ui/itemTooltipView');
-      const { Hud } = await load('ui/hud');
-      const { hudScale } = await load('ui/nativeText');
+      const { SkillList, skillTooltipLines, ItemTooltipView, Hud, hudScale } = debug;
       const list = new SkillList(conn, 1, () => undefined);
       list.handle(new Uint8Array([0xc1, 14, 0xf3, 0x11, 2, 0, 0, 41, 0, 1, 1, 42, 0, 1]));
       const cfg = new Uint8Array(20).fill(0xff);
