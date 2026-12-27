@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -2149,7 +2149,7 @@
     <value>Maps forbidden for bots</value>
   </data>
   <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
-    <value>Maps bots never warp to: no hunting, following or events there, and a bot which logs in on one leaves it. Players are not affected.</value>
+    <value>Maps bots never warp to: no hunting or following there, and a bot which logs in on one leaves it. Players are not affected.</value>
   </data>
   <data name="LearnSkillsByLevelPlugIn_Name" xml:space="preserve">
     <value>Learn skills by level</value>

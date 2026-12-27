@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -2372,7 +2372,7 @@
     <value>Bản đồ cấm bot</value>
   </data>
   <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
-    <value>Bản đồ bot không bao giờ đến: không săn, theo hay tham gia sự kiện ở đó, và bot đăng nhập ở đó sẽ rời đi. Không ảnh hưởng người chơi.</value>
+    <value>Bản đồ bot không bao giờ đến: không săn hay đi theo ở đó, và bot đăng nhập ở đó sẽ rời đi. Không ảnh hưởng người chơi.</value>
   </data>
   <data name="LearnSkillsByLevelPlugIn_Name" xml:space="preserve">
     <value>Học kỹ năng theo cấp</value>

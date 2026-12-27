@@ -1441,7 +1441,7 @@
     <value>Für Bots gesperrte Karten</value>
   </data>
   <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
-    <value>Karten, auf die sich Bots nie teleportieren: dort jagen sie nicht, folgen keinem Gruppenleiter und nehmen an keinen Events teil; ein Bot, der sich dort anmeldet, verlässt sie. Spieler sind nicht betroffen.</value>
+    <value>Karten, auf die sich Bots nie teleportieren: dort jagen sie nicht und folgen keinem Gruppenleiter; ein Bot, der sich dort anmeldet, verlässt sie. Spieler sind nicht betroffen.</value>
   </data>
   <data name="BotConfiguration_PotionStockCharges_Name" xml:space="preserve">
     <value>Trankvorrat (Ladungen)</value>
