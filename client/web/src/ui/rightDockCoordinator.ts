@@ -103,6 +103,23 @@ const CLOSE_ONBOARDING_ON_OPEN = new Set<DockWindowId>([
   'npc_quest',
 ]);
 
+/** Windows initiated directly by a player action (`fromPlayer = true` by default). */
+const DEFAULT_FROM_PLAYER = new Set<DockWindowId>([
+  'character',
+  'pet',
+  'party',
+  'command',
+  'command_list',
+  'guild_info',
+  'gens_ranking',
+  'mu_helper',
+  'my_quest',
+  'inventory',
+  'inventory_extension',
+  'cash_shop',
+  'master_level',
+]);
+
 const NPC_AND_ZONE_CLOSE_IDS: readonly DockWindowId[] = [
   'my_quest',
   'npc_dialogue',
@@ -145,7 +162,7 @@ export class RightDockCoordinator {
   }
 
   /** Closes conflicting windows before `openingId` mounts (`CloseForOpening` / `HideAllGroupA`). */
-  willOpen(openingId: DockWindowId, fromPlayer = false): void {
+  willOpen(openingId: DockWindowId, fromPlayer = DEFAULT_FROM_PLAYER.has(openingId)): void {
     const keep = KEEP_ON_OPEN[openingId];
     this.options.closeExternal?.(fromPlayer);
     for (const [id, entry] of this.entries) {

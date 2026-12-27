@@ -2791,7 +2791,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     close: () => { itemWindows.closeSecondary(); },
   });
   itemWindows.onWillOpen = (kind) => {
-    coordinator.willOpen(kind === 'bag' ? 'inventory' : kind === 'extension' ? 'inventory_extension' : 'inventory_secondary', kind === 'bag');
+    coordinator.willOpen(kind === 'bag' ? 'inventory' : kind === 'extension' ? 'inventory_extension' : 'inventory_secondary', kind !== 'secondary');
   };
   const closeGroupA = (except?: 'cashShop' | 'quests', fromPlayer = false) => {
     if (except === 'cashShop') coordinator.closeGroupA('cash_shop', fromPlayer);

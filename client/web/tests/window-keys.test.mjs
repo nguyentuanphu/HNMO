@@ -3,7 +3,9 @@
 // Run: node --test client/web/tests/*.test.mjs (after npm run build).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import fs, { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { OLD_WINDOW_KEYS, WINDOW_KEYS, installWindowKeys, isPlainKey, isTyping, windowForKey } from '../public/js/game/windowKeys.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -166,24 +168,548 @@ test('Classic opens no window it does not have, by key or by menu event', () => 
   }
 });
 
-test('closeGroupA closes NPC entry windows with server notice only for player-opened windows', () => {
-  assert.match(main, /closeExternal:\s*\(fromPlayer\)\s*=>\s*state\.fieldEvents\?\.senior\.window\.close\(fromPlayer\)/);
-  assert.match(main, /state\.fieldEvents\?\.guard\.window\.close\(fromPlayer\)/);
-  assert.match(main, /state\.instanceEvents\?\.templeEntry\.close\(fromPlayer\)/);
-  assert.match(main, /state\.instanceEvents\?\.doppelgangerEntry\.close\(fromPlayer\)/);
-  assert.match(main, /state\.instanceEvents\?\.imperialEntry\.close\(fromPlayer\)/);
-  assert.match(main, /close:\s*\(fromPlayer\s*=\s*false\)\s*=>\s*kanturuGateway\.close\(fromPlayer\)/);
-  assert.match(main, /if\s*\(fromPlayer\)\s*state\.duelAndGens\?\.watchList\.close\(\);\s*\n\s*else\s*state\.duelAndGens\?\.watchList\.hide\(\);/);
-  assert.match(main, /close:\s*\(\)\s*=>\s*state\.events\?\.close\(false\)/);
-  assert.match(main, /itemWindows\.onWillOpen\s*=\s*\(kind\)\s*=>\s*\{\s*\n\s*coordinator\.willOpen\(kind === 'bag' \? 'inventory' : kind === 'extension' \? 'inventory_extension' : 'inventory_secondary',\s*kind === 'bag'\);\s*\n\s*\};/);
-  assert.match(main, /closeGroupA\('cashShop',\s*true\)/);
-  for (const id of ['pet', 'character', 'mu_helper', 'party', 'command', 'command_list', 'master_level']) {
-    assert.match(main, new RegExp(`coordinator\\.willOpen\\('${id}',\\s*true\\)`), `${id} should pass fromPlayer=true`);
+function installBehavioralWindowEnv() {
+  const keys = [
+    'window', 'document', 'Element', 'HTMLElement', 'HTMLInputElement', 'HTMLSelectElement', 'HTMLCanvasElement',
+    'ShadowRoot', 'Node', 'DOMParser', 'localStorage', 'getComputedStyle', 'matchMedia', 'requestAnimationFrame',
+    'cancelAnimationFrame', 'devicePixelRatio', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'fetch',
+    'MutationObserver',
+  ];
+  const prev = Object.fromEntries(keys.map((k) => [k, globalThis[k]]));
+  const intervals = new Set();
+  const timeouts = new Set();
+  const windowListeners = new Map();
+  const storage = new Map();
+  const webRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+
+  class MiniClassList {
+    constructor(el) { this.el = el; this.set = new Set(); }
+    _syncFromString(str) { this.set = new Set(String(str || '').split(/\s+/).filter(Boolean)); }
+    _syncToEl() { this.el._className = [...this.set].join(' '); }
+    add(...tokens) { for (const t of tokens) if (t) this.set.add(t); this._syncToEl(); }
+    remove(...tokens) { for (const t of tokens) this.set.delete(t); this._syncToEl(); }
+    toggle(token, force) {
+      const want = force === undefined ? !this.set.has(token) : Boolean(force);
+      if (want) this.set.add(token); else this.set.delete(token);
+      this._syncToEl();
+      return want;
+    }
+    contains(token) { return this.set.has(token); }
+    [Symbol.iterator]() { return this.set.values(); }
   }
-  assert.match(main, /closeDocked:\s*\(opening\)\s*=>\s*coordinator\.willOpen\(opening === 'guildMake' \? 'guild_make' : 'guild_info',\s*opening !== 'guildMake'\)/);
-  assert.match(main, /beforeOpen:\s*\(\)\s*=>\s*dockCoordinator\?\.willOpen\('inventory_secondary',\s*false\)/);
-  assert.match(main, /closeOthers:\s*\(\)\s*=>\s*coordinator\.willOpen\('blood_castle_enter',\s*false\)/);
-  assert.match(main, /closeOthers:\s*\(opening\)\s*=>\s*coordinator\.willOpen\(opening === 'doppelganger' \? 'doppelganger_enter' : opening === 'imperialGuardian' \? 'empire_guardian_enter' : 'cursed_temple_entry',\s*false\)/);
-  assert.match(main, /closeOthers:\s*\(\)\s*=>\s*coordinator\.willOpen\('kanturu_enter',\s*false\)/);
-  assert.match(main, /closeOthers:\s*\(\)\s*=>\s*coordinator\.closeGroupA\(\['guard', 'gatekeeper', 'gate_switch', 'catapult'\],\s*false\)/);
+  class MiniStyle {
+    constructor() { this.props = new Map(); }
+    setProperty(k, v) { this.props.set(k, String(v)); }
+    getPropertyValue(k) { return this.props.get(k) ?? ''; }
+    removeProperty(k) { this.props.delete(k); }
+  }
+  const styleProxy = (backing) => new Proxy(backing, {
+    get: (target, prop) => (prop in target ? (typeof target[prop] === 'function' ? target[prop].bind(target) : target[prop]) : target.props.get(String(prop)) ?? ''),
+    set: (target, prop, value) => { if (prop === 'props') target.props = value; else target.props.set(String(prop), String(value)); return true; },
+  });
+  class MiniNode {
+    constructor() { this.childNodes = []; this.parentNode = null; this.parentElement = null; }
+    get isConnected() { let cur = this; while (cur) { if (cur === docObj.body || cur === docObj.documentElement) return true; cur = cur.parentNode ?? cur.host ?? null; } return false; }
+    append(...nodes) { for (const n of nodes) { const node = typeof n === 'string' ? new MiniText(n) : n; if (!node) continue; node.parentNode = this; node.parentElement = this instanceof MiniElement ? this : null; this.childNodes.push(node); } }
+    prepend(...nodes) { for (const n of [...nodes].reverse()) { const node = typeof n === 'string' ? new MiniText(n) : n; if (!node) continue; node.parentNode = this; node.parentElement = this instanceof MiniElement ? this : null; this.childNodes.unshift(node); } }
+    replaceChildren(...nodes) { this.childNodes = []; this.append(...nodes); }
+    after(...nodes) {
+      if (!this.parentNode) return;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      const added = nodes.map((n) => (typeof n === 'string' ? new MiniText(n) : n)).filter(Boolean);
+      for (const n of added) { n.parentNode = this.parentNode; n.parentElement = this.parentElement; }
+      this.parentNode.childNodes.splice(idx + 1, 0, ...added);
+    }
+    replaceWith(...nodes) {
+      if (!this.parentNode) return;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      const added = nodes.map((n) => (typeof n === 'string' ? new MiniText(n) : n)).filter(Boolean);
+      for (const n of added) { n.parentNode = this.parentNode; n.parentElement = this.parentElement; }
+      this.parentNode.childNodes.splice(idx, 1, ...added);
+      this.parentNode = null; this.parentElement = null;
+    }
+    remove() { if (!this.parentNode) return; const i = this.parentNode.childNodes.indexOf(this); if (i >= 0) this.parentNode.childNodes.splice(i, 1); this.parentNode = null; this.parentElement = null; }
+    cloneNode(deep = false) {
+      if (this instanceof MiniText) return new MiniText(this.nodeValue);
+      const copy = new MiniElement(this.tagName);
+      copy._className = this._className; copy.classList._syncFromString(this._className); copy.id = this.id;
+      for (const [k, v] of this.attrs) copy.attrs.set(k, v);
+      if (deep) copy.append(...this.childNodes.map((c) => c.cloneNode(true)));
+      return copy;
+    }
+    getRootNode() { let cur = this; while (cur.parentNode) cur = cur.parentNode; return cur; }
+    get textContent() { return this.childNodes.map((c) => (c instanceof MiniText ? c.nodeValue : c.textContent)).join(''); }
+    set textContent(v) { this.childNodes = v ? [new MiniText(String(v))] : []; }
+  }
+  class MiniText extends MiniNode {
+    constructor(v) { super(); this.nodeValue = String(v); this.nodeType = 3; }
+    get textContent() { return this.nodeValue; }
+    set textContent(v) { this.nodeValue = String(v); }
+  }
+  function matchesSimple(el, selector) {
+    const s = selector.trim();
+    if (!s) return false;
+    if (s.includes(',')) return s.split(',').some((p) => matchesSimple(el, p));
+    if (s.includes('>') || s.includes(' ')) return matchesSimple(el, s.split(/[\s>]+/).filter(Boolean).pop() ?? '');
+    let rest = s;
+    const tag = /^([a-zA-Z0-9_-]+)/.exec(rest);
+    if (tag) { if (el.tagName.toLowerCase() !== tag[1].toLowerCase()) return false; rest = rest.slice(tag[1].length); }
+    for (const m of rest.matchAll(/#([a-zA-Z0-9_-]+)/g)) if (el.id !== m[1]) return false;
+    for (const m of rest.matchAll(/\.([a-zA-Z0-9_-]+)/g)) if (!el.classList.contains(m[1])) return false;
+    for (const m of rest.matchAll(/\[([^\]=]+)(?:="([^"]*)")?\]/g)) {
+      if (!el.hasAttribute(m[1])) return false;
+      if (m[2] !== undefined && el.getAttribute(m[1]) !== m[2]) return false;
+    }
+    return true;
+  }
+  function collectAll(root, selector, out = []) {
+    for (const ch of root.childNodes) if (ch instanceof MiniElement) { if (matchesSimple(ch, selector)) out.push(ch); collectAll(ch, selector, out); }
+    return out;
+  }
+  class MiniElement extends MiniNode {
+    constructor(tag) {
+      super();
+      this.nodeType = 1; this.tagName = tag.toUpperCase(); this._className = ''; this.classList = new MiniClassList(this);
+      this.style = styleProxy(new MiniStyle()); this.dataset = {}; this.attrs = new Map(); this.listeners = new Map();
+      this.id = ''; this.title = ''; this.hidden = false; this.shadowRoot = null;
+      this.offsetWidth = 190; this.offsetHeight = 429; this.clientWidth = 190; this.clientHeight = 429; this.scrollHeight = 429; this.offsetLeft = 0; this.offsetTop = 0;
+    }
+    get className() { return this._className; }
+    set className(v) { this._className = String(v || ''); this.classList._syncFromString(this._className); }
+    get children() { return this.childNodes.filter((c) => c instanceof MiniElement); }
+    get attributes() {
+      const list = [...this.attrs.entries()].map(([name, value]) => ({ name, value }));
+      if (this.id) list.push({ name: 'id', value: this.id });
+      if (this._className) list.push({ name: 'class', value: this._className });
+      return list;
+    }
+    setAttribute(k, v) { const val = String(v); this.attrs.set(k, val); if (k === 'id') this.id = val; else if (k === 'class') this.className = val; }
+    getAttribute(k) { return k === 'id' ? (this.id || null) : k === 'class' ? (this._className || null) : (this.attrs.get(k) ?? null); }
+    hasAttribute(k) { return k === 'id' ? Boolean(this.id) : k === 'class' ? Boolean(this._className) : this.attrs.has(k); }
+    removeAttribute(k) { this.attrs.delete(k); if (k === 'id') this.id = ''; if (k === 'class') this.className = ''; }
+    attachShadow() { this.shadowRoot = new MiniShadowRoot(this); return this.shadowRoot; }
+    querySelector(sel) { return collectAll(this, sel)[0] ?? null; }
+    querySelectorAll(sel) { return collectAll(this, sel); }
+    getElementById(id) { return this.querySelector(`#${id}`); }
+    addEventListener(type, fn) { const l = this.listeners.get(type) ?? []; l.push(fn); this.listeners.set(type, l); }
+    removeEventListener(type, fn) { const l = this.listeners.get(type); if (l) { const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); } }
+    getBoundingClientRect() { const l = parseFloat(this.style.left) || 0, t = parseFloat(this.style.top) || 0; return { left: l, top: t, width: this.offsetWidth, height: this.offsetHeight, right: l + this.offsetWidth, bottom: t + this.offsetHeight }; }
+    closest(sel) { let cur = this; while (cur instanceof MiniElement) { if (matchesSimple(cur, sel)) return cur; cur = cur.parentElement; } return null; }
+    contains(other) { let cur = other; while (cur) { if (cur === this) return true; cur = cur.parentNode; } return false; }
+    matches(sel) { return matchesSimple(this, sel); }
+    focus() {}
+    blur() {}
+  }
+  class MiniShadowRoot extends MiniElement { constructor(host) { super('shadow-root'); this.host = host; } }
+  class MiniCanvas extends MiniElement {
+    constructor() { super('canvas'); this.width = 1; this.height = 1; }
+    getContext() { return { clearRect() {}, drawImage() {}, fillRect() {}, measureText: (t) => ({ width: String(t ?? '').length * 6 }), font: '', textRendering: '' }; }
+    toDataURL() { return 'data:image/png;base64,'; }
+  }
+  function parseHtml(html) {
+    const doc = {
+      head: new MiniElement('head'), body: new MiniElement('body'), documentElement: new MiniElement('html'),
+      getElementById(id) { return this.body.getElementById(id) ?? this.head.getElementById(id); },
+      querySelector(sel) { return this.body.querySelector(sel) ?? this.head.querySelector(sel); },
+      querySelectorAll(sel) { return [...this.head.querySelectorAll(sel), ...this.body.querySelectorAll(sel)]; },
+      importNode(node, deep) { return node.cloneNode(deep); },
+    };
+    const bodyMatch = /<body([^>]*)>([\s\S]*?)<\/body>/i.exec(html);
+    for (const m of (bodyMatch?.[1] ?? '').matchAll(/(\w[\w-]*)="([^"]*)"/g)) doc.body.setAttribute(m[1], m[2]);
+    const stack = [doc.body];
+    for (const m of (bodyMatch?.[2] ?? html).matchAll(/<\/?([a-zA-Z0-9_-]+)([^>]*)>|([^<]+)/g)) {
+      if (m[3]) { if (m[3].trim()) stack[stack.length - 1].append(new MiniText(m[3])); continue; }
+      const tag = m[1].toLowerCase();
+      if (m[0].startsWith('</')) { if (stack.length > 1) stack.pop(); continue; }
+      if (tag === 'head' || tag === 'rml' || tag === 'link') continue;
+      const el = new MiniElement(tag);
+      for (const a of (m[2] ?? '').matchAll(/([\w:-]+)="([^"]*)"/g)) el.setAttribute(a[1], a[2]);
+      stack[stack.length - 1].append(el);
+      if (!m[0].endsWith('/>')) stack.push(el);
+    }
+    return doc;
+  }
+  const docObj = {
+    head: new MiniElement('head'), documentElement: new MiniElement('html'), body: new MiniElement('body'), activeElement: null,
+    fonts: { load: async () => [], addEventListener() {} },
+    createElement(tag) { return tag.toLowerCase() === 'canvas' ? new MiniCanvas() : new MiniElement(tag.toLowerCase()); },
+    importNode(node, deep) { return node.cloneNode(deep); },
+    getElementById(id) { return this.body.getElementById(id); },
+    querySelector(sel) { return this.body.querySelector(sel); },
+    querySelectorAll(sel) { return this.body.querySelectorAll(sel); },
+  };
+  docObj.documentElement.append(docObj.head, docObj.body);
+  const winObj = {
+    innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
+    setInterval: (...args) => globalThis.setInterval(...args), clearInterval: (id) => globalThis.clearInterval(id),
+    setTimeout: (...args) => globalThis.setTimeout(...args), clearTimeout: (id) => globalThis.clearTimeout(id),
+    addEventListener(type, fn) { const s = windowListeners.get(type) ?? new Set(); s.add(fn); windowListeners.set(type, s); },
+    removeEventListener(type, fn) { windowListeners.get(type)?.delete(fn); },
+    dispatchEvent(event) { for (const fn of [...(windowListeners.get(event.type) ?? [])]) fn(event); return true; },
+    matchMedia: (query) => ({ matches: false, media: query }),
+  };
+  Object.assign(globalThis, {
+    Element: MiniElement, HTMLElement: MiniElement, HTMLInputElement: MiniElement, HTMLSelectElement: MiniElement,
+    HTMLCanvasElement: MiniCanvas, ShadowRoot: MiniShadowRoot, Node: MiniNode,
+    DOMParser: class { parseFromString(s) { return parseHtml(s); } },
+    document: docObj, window: winObj, devicePixelRatio: 1,
+    localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
+    getComputedStyle: (el) => ({ fontFamily: 'sans-serif', lineHeight: '14px', fontWeight: '400', fontSize: '12px', display: el?.style?.display || 'block', visibility: 'visible', getPropertyValue: (k) => el?.style?.getPropertyValue?.(k) ?? '' }),
+    matchMedia: winObj.matchMedia, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    MutationObserver: class { observe() {} disconnect() {} },
+    setInterval: (...args) => { const id = prev.setInterval(...args); id?.unref?.(); intervals.add(id); return id; },
+    clearInterval: (id) => { intervals.delete(id); prev.clearInterval(id); },
+    setTimeout: (...args) => { const id = prev.setTimeout(...args); id?.unref?.(); timeouts.add(id); return id; },
+    clearTimeout: (id) => { timeouts.delete(id); prev.clearTimeout(id); },
+    fetch: async (input) => {
+      const url = String(input);
+      if (url.endsWith('.rml')) return new Response('<rml><head></head><body><div id="panel"><div id="content_root"></div><div id="item_view"></div><div id="item_grid"></div><div class="entry-item-box"></div><div id="btn_exit"></div><div id="frame_corner_close"></div></div></body></rml>', { status: 200 });
+      if (url.startsWith('/data/')) {
+        const rel = url.replace(/^\/+/, '');
+        for (const p of [path.join(webRoot, 'public', rel), path.resolve(webRoot, '..', 'src', 'bin', 'Data', rel.slice('data/'.length))]) {
+          if (fs.existsSync(p)) return new Response(fs.readFileSync(p), { status: 200 });
+        }
+      }
+      return new Response('', { status: 404 });
+    },
+  });
+  return {
+    webRoot,
+    cleanup() {
+      for (const id of intervals) prev.clearInterval(id);
+      for (const id of timeouts) prev.clearTimeout(id);
+      intervals.clear(); timeouts.clear();
+      Object.assign(globalThis, prev);
+    },
+  };
+}
+
+test('RightDockCoordinator closes NPC entry/siege/Kanturu/duel watch with CloseNpcRequest once only on player-opened transitions', async () => {
+  const env = installBehavioralWindowEnv();
+  const jsUrl = (rel) => pathToFileURL(path.resolve(env.webRoot, 'public/js', rel)).href;
+  let kanturu = null;
+  let setSeason = null;
+  let parseSeason = null;
+  try {
+    ({ setSeason, parseSeason } = await import(jsUrl('dataRoot.js')));
+    setSeason(parseSeason('s6'));
+    const { RightDockCoordinator } = await import(jsUrl('ui/rightDockCoordinator.js'));
+    const { Inventory, NpcWindow } = await import(jsUrl('game/inventory.js'));
+    const { ItemWindows } = await import(jsUrl('ui/itemWindows.js'));
+    const { Party } = await import(jsUrl('game/party.js'));
+    const { PartyWindow } = await import(jsUrl('ui/partyWindow.js'));
+    const { setUpEvents } = await import(jsUrl('ui/eventWindows.js'));
+    const { setUpInstanceEvents } = await import(jsUrl('ui/instanceEventWindows.js'));
+    const { KanturuGateway } = await import(jsUrl('ui/kanturuWindow.js'));
+    const { setUpDuelAndGens } = await import(jsUrl('ui/duelAndGens.js'));
+    const { CastleSiege } = await import(jsUrl('game/castleSiege.js'));
+    const { GuardWindow, SeniorWindow, GatekeeperWindow, GateSwitchWindow, CatapultWindow } = await import(jsUrl('ui/castleSiegeWindows.js'));
+    const { QuestWindows } = await import(jsUrl('ui/questWindows.js'));
+    const { QuestLog } = await import(jsUrl('game/quests.js'));
+
+    const listeners = [];
+    const sent = [];
+    const connection = {
+      playerId: 1,
+      onPacket(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; },
+      send(group, name, fields) { sent.push({ group, name, fields }); },
+      dispatch(bytes) { for (const fn of [...listeners]) fn(new Uint8Array(bytes)); },
+    };
+    const countPackets = (packetName) => sent.filter((p) => p.group === 'ClientToServer' && p.name === packetName).length;
+    const clearPackets = () => { sent.length = 0; };
+    const hasDoc = (cls) => Boolean(document.querySelector(`.${cls}`));
+    const waitUntil = async (pred, label) => {
+      for (let i = 0; i < 100; i++) {
+        if (pred()) return;
+        await Promise.resolve();
+        await new Promise((r) => setTimeout(r, 2));
+      }
+      assert.ok(pred(), `Timed out waiting for ${label}`);
+    };
+
+    const inventory = new Inventory(connection, { money: 10000 });
+    const itemWindows = new ItemWindows({ inventory, parent: document.body });
+    const party = new Party(connection, () => 'Hero');
+    let senior = null;
+    const coordinator = new RightDockCoordinator({
+      applyToItemWindows: (dockedRight, widthPx) => {
+        itemWindows.dockedRight = dockedRight;
+        itemWindows.dockedRightWidth = widthPx;
+        itemWindows.placeAll();
+      },
+      leftColumnsWidth: () => itemWindows.leftColumnsWidth,
+      closeExternal: (fromPlayer) => senior?.window.close(fromPlayer),
+    });
+    coordinator.register('inventory', { isOpen: () => itemWindows.bag.isOpen, close: () => itemWindows.closeAll() });
+    coordinator.register('inventory_secondary', { isOpen: () => itemWindows.shop.isOpen || itemWindows.vault.isOpen, close: () => itemWindows.closeSecondary() });
+    itemWindows.onWillOpen = (kind) => coordinator.willOpen(kind === 'bag' ? 'inventory' : kind === 'extension' ? 'inventory_extension' : 'inventory_secondary', kind !== 'secondary');
+
+    const partyWindow = new PartyWindow({
+      connection, party, heroName: 'Hero', mapName: () => 'Lorencia',
+      onOpen: () => coordinator.willOpen('party', true),
+      onToggle: (open) => coordinator.setOpen('party', open, partyWindow.dockedWidth),
+    });
+    coordinator.register('party', { slotOrder: 1, isOpen: () => partyWindow.isOpen, dockedWidth: () => partyWindow.dockedWidth, close: () => partyWindow.close(), place: () => partyWindow.place() });
+
+    const audio = { play: () => {}, stop: () => {} };
+    const events = setUpEvents({
+      connection, heroName: 'Hero', hero: () => ({ level: 400, classIndex: 0, master: false }),
+      mapNumber: () => 0, flags: () => null, safeZone: () => true, message: () => {}, audio,
+      closeOthers: () => coordinator.willOpen('blood_castle_enter', false),
+      dockRight: () => coordinator.rightOffsetFor('blood_castle_enter'),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onEntryToggle: (open, w) => coordinator.setOpen('blood_castle_enter', open, w),
+      bag: itemWindows.bag, inventory,
+    });
+    coordinator.register('blood_castle_enter', {
+      slotOrder: 1, isOpen: () => events.entry.isOpen, dockedWidth: () => events.entry.dockedWidth,
+      close: () => events.close(false), place: () => events.entry.place(),
+    });
+
+    const instanceEvents = setUpInstanceEvents({
+      connection, events, heroName: 'Hero', hero: () => ({ level: 400, classIndex: 0, master: false }),
+      heroCharacter: () => null, heroId: () => 1, characters: () => [], mapNumber: () => 0,
+      message: () => {}, audio, sounds: { eventMusicState: null },
+      closeOthers: (opening) => coordinator.willOpen(opening === 'doppelganger' ? 'doppelganger_enter' : opening === 'imperialGuardian' ? 'empire_guardian_enter' : 'cursed_temple_entry', false),
+      dockRight: (w) => coordinator.rightOffsetFor(w === 'doppelganger' ? 'doppelganger_enter' : 'empire_guardian_enter'),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onEntryToggle: (w, open, width) => coordinator.setOpen(w === 'doppelganger' ? 'doppelganger_enter' : 'empire_guardian_enter', open, width),
+      bag: itemWindows.bag, inventory, online: {}, pickPlayer: () => null,
+    });
+    coordinator.register('cursed_temple_entry', { isOpen: () => instanceEvents.templeEntry.isOpen, close: (fromPlayer = false) => instanceEvents.templeEntry.close(fromPlayer) });
+    coordinator.register('doppelganger_enter', { slotOrder: 1, isOpen: () => instanceEvents.doppelgangerEntry.isOpen, dockedWidth: () => instanceEvents.doppelgangerEntry.dockedWidth, close: (fromPlayer = false) => instanceEvents.doppelgangerEntry.close(fromPlayer), place: () => instanceEvents.doppelgangerEntry.place() });
+    coordinator.register('empire_guardian_enter', { slotOrder: 1, isOpen: () => instanceEvents.imperialEntry.isOpen, dockedWidth: () => instanceEvents.imperialEntry.dockedWidth, close: (fromPlayer = false) => instanceEvents.imperialEntry.close(fromPlayer), place: () => instanceEvents.imperialEntry.place() });
+
+    kanturu = new KanturuGateway({
+      connection, ok: () => {}, messageBoxOpen: () => false, equipment: () => new Map(), tagsOf: () => [],
+      hero: () => null, heroAlive: () => true, click: () => {},
+      closeOthers: () => coordinator.willOpen('kanturu_enter', false),
+    });
+    coordinator.register('kanturu_enter', { isOpen: () => kanturu.isOpen, close: (fromPlayer = false) => kanturu.close(fromPlayer) });
+
+    const duelAndGens = setUpDuelAndGens({
+      connection, heroName: 'Hero', hero: () => ({ id: 1, cell: { x: 0, y: 0 }, group: {} }), players: () => [],
+      level: () => 400, mapNumber: () => 0,
+      chat: { add: () => {}, send: undefined }, buffs: { has: () => false, onChange: () => () => {} },
+      quests: { gensInfluence: () => 0, gensAnswered: () => {} },
+      camera: {}, canvas: document.createElement('canvas'), click: () => {}, sound: () => {}, duelBlocked: () => false,
+      closeOthers: (opening, fromPlayer = false) => coordinator.willOpen(opening === 'gens' ? 'gens_ranking' : 'duel_watch', fromPlayer),
+      dockRight: (w) => coordinator.rightOffsetFor(w === 'gens' ? 'gens_ranking' : 'duel_watch'),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onDockedToggle: (w, open, width) => coordinator.setOpen(w === 'gens' ? 'gens_ranking' : 'duel_watch', open, width),
+      earlyPackets: [],
+    });
+    coordinator.register('duel_watch', {
+      slotOrder: 1, isOpen: () => duelAndGens.watchList.isOpen, dockedWidth: () => duelAndGens.watchList.dockedWidth,
+      close: (fromPlayer = false) => { if (fromPlayer) duelAndGens.watchList.close(); else duelAndGens.watchList.hide(); },
+      place: () => duelAndGens.watchList.place(),
+    });
+    coordinator.register('gens_ranking', { slotOrder: 1, isOpen: () => duelAndGens.gensWindow.isOpen, dockedWidth: () => duelAndGens.gensWindow.dockedWidth, close: () => duelAndGens.gensWindow.close(), place: () => duelAndGens.gensWindow.place() });
+
+    const siege = new CastleSiege(connection, {
+      mapNumber: () => 30, message: () => {}, notice: () => {}, ok: () => {}, progress: () => {}, clearProgress: () => {},
+      object: () => null, setNoMove: () => {}, gateMoved: () => {}, catapultFired: () => {}, battleTerrain: () => {},
+      open: () => {}, ownerMark: () => {}, taxRate: () => {},
+    });
+    let guard = null, gatekeeper = null, gateSwitch = null, catapult = null;
+    const siegeOpts = {
+      siege, dialogs: { ok: async () => true, isOpen: false }, click: () => {},
+      closeNpc: () => { connection.send('ClientToServer', 'CloseNpcRequest', {}); },
+      closeCrafting: () => { connection.send('ClientToServer', 'CraftingDialogCloseRequest', {}); },
+      closeOthers: () => {
+        coordinator.closeGroupA(['guard', 'gatekeeper', 'gate_switch', 'catapult'], false);
+        for (const w of [guard, senior, gatekeeper, gateSwitch, catapult]) w?.window.close(false);
+      },
+      hero: () => ({ level: 400, classIndex: 0, money: 1000, guildStatus: 0, guildName: '', allianceName: '' }),
+      bag: () => new Map(), openStore: () => false,
+      dockRight: (w) => coordinator.rightOffsetFor(w === 'gateSwitch' ? 'gate_switch' : w),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onDockedToggle: (w, open, width) => coordinator.setOpen(w === 'gateSwitch' ? 'gate_switch' : w, open, width),
+    };
+    guard = new GuardWindow(siegeOpts);
+    senior = new SeniorWindow(siegeOpts);
+    gatekeeper = new GatekeeperWindow(siegeOpts);
+    gateSwitch = new GateSwitchWindow(siegeOpts);
+    catapult = new CatapultWindow(siegeOpts);
+    coordinator.register('guard', { slotOrder: 1, isOpen: () => guard.isOpen, dockedWidth: () => guard.window.dockedWidth, close: (fromPlayer = false) => guard.window.close(fromPlayer) });
+    coordinator.register('gatekeeper', { slotOrder: 1, isOpen: () => gatekeeper.isOpen, dockedWidth: () => gatekeeper.window.dockedWidth, close: (fromPlayer = false) => gatekeeper.window.close(fromPlayer) });
+    coordinator.register('gate_switch', { slotOrder: 1, isOpen: () => gateSwitch.isOpen, dockedWidth: () => gateSwitch.window.dockedWidth, close: (fromPlayer = false) => gateSwitch.window.close(fromPlayer) });
+    coordinator.register('catapult', { slotOrder: 1, isOpen: () => catapult.isOpen, dockedWidth: () => catapult.window.dockedWidth, close: (fromPlayer = false) => catapult.window.close(fromPlayer) });
+
+    const quests = new QuestWindows({
+      connection, hero: { name: 'Hero', baseClass: 0, level: () => 400, money: () => 0, bagItems: () => [] }, message: () => {},
+      closeOthers: (opening, fromPlayer = false) => coordinator.willOpen(opening ?? 'npc_dialogue', fromPlayer),
+      dockRight: (k) => coordinator.rightOffsetFor(k), dockTotalWidth: () => coordinator.totalRowWidth(),
+      onDockedChange: (k, open, width) => coordinator.setOpen(k, open, width),
+    });
+    await waitUntil(() => Boolean(quests.log) || true, 'quests init');
+    quests.log ??= new QuestLog(connection, { words: new Map(), dialogues: new Map(), progress: new Map(), legacy: [] }, quests.hero, quests);
+    for (const k of ['my_quest', 'npc_dialogue', 'quest_progress', 'quest_progress_etc', 'npc_quest']) {
+      coordinator.register(k, { slotOrder: k === 'my_quest' || k === 'quest_progress_etc' ? 10 : 1, isOpen: () => quests.isKindOpen(k), dockedWidth: () => quests.dockedWidthOf(k), close: () => quests.closeKind(k) });
+    }
+
+    // 1. Blood Castle: openEntry already sends 1 CloseNpcRequest; player-opened Bag/Party OR server-opened Shop keeps it at exactly 1 (never 2).
+    clearPackets();
+    connection.dispatch([0xc3, 4, 0x30, 6]);
+    await waitUntil(() => events.entry.isOpen, 'blood_castle_enter open');
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'Blood Castle openEntry sends 1 CloseNpcRequest');
+    await itemWindows.toggle(); // player opens Bag
+    assert.equal(events.entry.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'player-opened Bag closes Blood Castle without sending a second CloseNpcRequest');
+    itemWindows.closeAll();
+    clearPackets();
+    connection.dispatch([0xc3, 4, 0x30, 6]);
+    await waitUntil(() => events.entry.isOpen, 'blood_castle_enter reopen');
+    await partyWindow.open(); // player opens Party
+    assert.equal(events.entry.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'player-opened Party closes Blood Castle without duplicate CloseNpcRequest');
+    partyWindow.close();
+    clearPackets();
+    connection.dispatch([0xc3, 4, 0x30, 6]);
+    await waitUntil(() => events.entry.isOpen, 'blood_castle_enter reopen 2');
+    inventory.openWindow = NpcWindow.MERCHANT;
+    await itemWindows.syncVault(); // server opens Shop
+    assert.equal(events.entry.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'server-opened Shop closes Blood Castle with total CloseNpcRequest=1');
+    inventory.openWindow = null;
+    itemWindows.closeAll();
+
+    // 2. Illusion Temple (`cursed_temple_entry`): Bag/Party (player) send exactly 1 CloseNpcRequest; Shop (server) sends 0.
+    clearPackets();
+    connection.dispatch([0xc3, 6, 0x30, 0x14, 0, 0]);
+    await waitUntil(() => hasDoc('rml-cursed_temple_enter'), 'temple open');
+    assert.equal(countPackets('CloseNpcRequest'), 0);
+    await itemWindows.toggle();
+    assert.equal(instanceEvents.templeEntry.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'player-opened Bag sends 1 CloseNpcRequest for Illusion Temple');
+    coordinator.closeNpcWindows();
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'closeNpcWindows never sends a duplicate CloseNpcRequest');
+    itemWindows.closeAll();
+    clearPackets();
+    connection.dispatch([0xc3, 6, 0x30, 0x14, 0, 0]);
+    await waitUntil(() => hasDoc('rml-cursed_temple_enter'), 'temple reopen');
+    inventory.openWindow = NpcWindow.MERCHANT;
+    await itemWindows.syncVault();
+    assert.equal(instanceEvents.templeEntry.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 0, 'server-opened Shop closes Illusion Temple silently');
+    inventory.openWindow = null;
+    itemWindows.closeAll();
+
+    // 3. Kanturu (`kanturu_enter`): Bag (player) sends 1; Shop (server) sends 0.
+    clearPackets();
+    kanturu.talkedTo({ monsterNumber: 367 });
+    connection.dispatch([0xc1, 12, 0xd1, 0x00, 1, 1, 1, 0, 0, 0, 0, 0]);
+    await waitUntil(() => hasDoc('rml-kanturu_enter'), 'kanturu open');
+    assert.equal(countPackets('CloseNpcRequest'), 0);
+    await itemWindows.toggle();
+    assert.equal(kanturu.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'player-opened Bag sends 1 CloseNpcRequest for Kanturu');
+    itemWindows.closeAll();
+    clearPackets();
+    kanturu.talkedTo({ monsterNumber: 367 });
+    connection.dispatch([0xc1, 12, 0xd1, 0x00, 1, 1, 1, 0, 0, 0, 0, 0]);
+    await waitUntil(() => hasDoc('rml-kanturu_enter'), 'kanturu reopen');
+    inventory.openWindow = NpcWindow.MERCHANT;
+    await itemWindows.syncVault();
+    assert.equal(kanturu.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 0, 'server-opened Shop closes Kanturu silently');
+    inventory.openWindow = null;
+    itemWindows.closeAll();
+
+    // 4. Siege NPC windows (`guard`, `gatekeeper`, `gate_switch`, `catapult`), Duel Watch, and Doppelganger:
+    // keep Bag open (`0`), send 1 CloseNpcRequest when player opens Party (or MyQuest), 0 when closed by server Shop/QuestDialogue.
+    for (const entry of [
+      { name: 'guard_window', open: () => { guard.open(); }, isOpen: () => guard.isOpen, isMounted: () => hasDoc('rml-guard_window') },
+      { name: 'gateman', open: () => { gatekeeper.open(); }, isOpen: () => gatekeeper.isOpen, isMounted: () => hasDoc('rml-gateman') },
+      { name: 'gate_switch', open: () => { gateSwitch.open(); }, isOpen: () => gateSwitch.isOpen, isMounted: () => hasDoc('rml-gate_switch') },
+      { name: 'catapult', open: () => { catapult.open(); }, isOpen: () => catapult.isOpen, isMounted: () => hasDoc('rml-catapult') },
+      { name: 'duel_watch', open: () => { connection.dispatch([0xc3, 4, 0x30, 0x21]); }, isOpen: () => duelAndGens.watchList.isOpen, isMounted: () => duelAndGens.watchList.isOpen },
+      { name: 'doppelganger_enter', open: () => { connection.dispatch([0xc3, 6, 0x30, 0x23, 0, 0]); }, isOpen: () => instanceEvents.doppelgangerEntry.isOpen, isMounted: () => instanceEvents.doppelgangerEntry.isOpen },
+    ]) {
+      clearPackets();
+      entry.open();
+      await waitUntil(entry.isMounted, `${entry.name} open`);
+      await itemWindows.toggle(); // player opens Bag: keeps coexisting NPC open beside Bag
+      assert.equal(entry.isOpen(), true, `${entry.name} stays open beside Bag`);
+      assert.equal(countPackets('CloseNpcRequest'), 0);
+      await partyWindow.open(); // player opens Party: closes coexisting NPC with 1 CloseNpcRequest
+      assert.equal(entry.isOpen(), false, `${entry.name} closed by player Party`);
+      assert.equal(countPackets('CloseNpcRequest'), 1, `${entry.name} sends 1 CloseNpcRequest when closed by player Party`);
+      partyWindow.close();
+      assert.equal(countPackets('CloseNpcRequest'), 1, `${entry.name} never sends a second CloseNpcRequest`);
+
+      clearPackets();
+      entry.open();
+      await waitUntil(entry.isMounted, `${entry.name} reopen`);
+      inventory.openWindow = NpcWindow.MERCHANT;
+      await itemWindows.syncVault(); // server opens Shop: closes silently
+      assert.equal(entry.isOpen(), false, `${entry.name} closed by server Shop`);
+      assert.equal(countPackets('CloseNpcRequest'), 0, `${entry.name} closes silently when server opens Shop`);
+      inventory.openWindow = null;
+      itemWindows.closeAll();
+    }
+
+    // Empire Guardian (`empire_guardian_enter`): intentionally never sends CloseNpcRequest even when closed by player.
+    clearPackets();
+    connection.dispatch([0xc3, 4, 0x30, 0x24]);
+    await waitUntil(() => instanceEvents.imperialEntry.isOpen, 'imperial open');
+    await partyWindow.open();
+    assert.equal(instanceEvents.imperialEntry.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 0, 'CEmpireGuardianNPC never sends CloseNpcRequest');
+    partyWindow.close();
+
+    // 5. Castle Senior (`castle_window`): player-opened Bag/Party closes with CraftingDialogCloseRequest (1), server Shop closes silently (0).
+    clearPackets();
+    senior.open();
+    await waitUntil(() => hasDoc('rml-castle_window'), 'castle_window open');
+    await itemWindows.toggle();
+    assert.equal(senior.isOpen, false);
+    assert.equal(countPackets('CraftingDialogCloseRequest'), 1, 'player-opened Bag closes castle_window with CraftingDialogCloseRequest');
+    itemWindows.closeAll();
+    clearPackets();
+    senior.open();
+    await waitUntil(() => hasDoc('rml-castle_window'), 'castle_window reopen');
+    inventory.openWindow = NpcWindow.MERCHANT;
+    await itemWindows.syncVault();
+    assert.equal(senior.isOpen, false);
+    assert.equal(countPackets('CraftingDialogCloseRequest'), 0, 'server-opened Shop closes castle_window silently');
+    inventory.openWindow = null;
+    itemWindows.closeAll();
+
+    // 6. QuestWindows: player toggleMyQuest (`T`) sends 1 CloseNpcRequest over open guard_window, while server openDialogue sends 0.
+    clearPackets();
+    guard.open();
+    await waitUntil(() => hasDoc('rml-guard_window'), 'guard before my_quest');
+    quests.toggleMyQuest();
+    await waitUntil(() => quests.isMyQuestOpen, 'my_quest open');
+    assert.equal(guard.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 1, 'player MyQuest sends 1 CloseNpcRequest');
+    quests.closeAll();
+    clearPackets();
+    guard.open();
+    await waitUntil(() => hasDoc('rml-guard_window'), 'guard before npc_dialogue');
+    quests.openDialogue(0);
+    await waitUntil(() => quests.isDialogueOpen, 'npc_dialogue open');
+    assert.equal(guard.isOpen, false);
+    assert.equal(countPackets('CloseNpcRequest'), 0, 'server NpcDialogue closes guard silently');
+    quests.closeAll();
+
+    // 7. Negative controls verifying failures prevented by `fromPlayer` + silent Blood Castle close:
+    clearPackets();
+    connection.dispatch([0xc3, 4, 0x30, 0x21]); // DuelWatch open
+    await waitUntil(() => duelAndGens.watchList.isOpen, 'neg duel open');
+    coordinator.willOpen('party', false); // broken caller without fromPlayer=true
+    assert.equal(countPackets('CloseNpcRequest'), 0, 'negative control: ignoring fromPlayer drops CloseNpcRequest when player opens Party');
+
+    clearPackets();
+    connection.dispatch([0xc3, 4, 0x30, 6]); // Blood Castle open (sends 1 on open)
+    await waitUntil(() => events.entry.isOpen, 'neg bc open');
+    events.close(true); // broken close forwarding notify=true
+    assert.equal(countPackets('CloseNpcRequest'), 2, 'negative control: unguarded events.close(true) sends duplicate CloseNpcRequest (2)');
+  } finally {
+    if (setSeason && parseSeason) setSeason(parseSeason('s6'));
+    kanturu?.close(false);
+    await new Promise((r) => setTimeout(r, 25));
+    env.cleanup();
+  }
 });
