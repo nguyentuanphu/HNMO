@@ -1,4 +1,4 @@
-// <copyright file="CastleSteps.cs" company="HNMO">
+﻿// <copyright file="CastleSteps.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -59,9 +59,7 @@ internal static class CastleSteps
         {
             Assert.That((game.State, player.IsAlive), Is.EqualTo((MiniGameState.Playing, true)), "The state before the weapon is there");
             var targets = map.GetObjects().OfType<Monster>().Where(x => x.IsAlive).OrderBy(x => GetDistance(x.Position, player.Position)).Cast<IAttackable>().ToList();
-            var objective = Find(Gate) ?? Find(Statue) ?? (hosted.NextChange is { Target: KillTarget.Specific, TargetDefinition: { } needed } ? Find(needed.Number) : null);
-            var canTryObjective = objective is not null && (!hasBlocked || !ReferenceEquals(objective, blockedTarget) || !ReferenceEquals(hosted.NextChange, blockedAt) || targets.Count == 0);
-            var candidates = canTryObjective ? targets.Prepend(objective!) : targets;
+            var (objective, candidates) = SelectCandidates(hosted.NextChange, targets, Find, hasBlocked, blockedTarget, blockedAt);
             var moved = false;
             foreach (var target in candidates)
             {
@@ -190,4 +188,28 @@ internal static class CastleSteps
     }
 
     private static bool IsWeapon(Item item) => item.Definition is { Group: 13, Number: 19 };
+
+    /// <summary>Orders candidate targets so the current gate, statue, or required specific kill objective precedes ordinary bridge monsters unless currently blocked.</summary>
+    /// <param name="nextChange">The pending mini-game change event, if any.</param>
+    /// <param name="nearestTargets">Alive monsters ordered by distance from the player.</param>
+    /// <param name="findByNumber">Looks up a live target by monster definition number.</param>
+    /// <param name="hasBlocked">Whether approaching the previous objective failed.</param>
+    /// <param name="blockedTarget">The objective that was previously unreachable.</param>
+    /// <param name="blockedAt">The pending change event active when the objective was blocked.</param>
+    /// <returns>The resolved objective (if any) and the ordered candidate targets.</returns>
+    internal static (IAttackable? Objective, IEnumerable<IAttackable> Candidates) SelectCandidates(
+        MiniGameChangeEvent? nextChange,
+        IReadOnlyList<IAttackable> nearestTargets,
+        Func<short, IAttackable?> findByNumber,
+        bool hasBlocked = false,
+        IAttackable? blockedTarget = null,
+        MiniGameChangeEvent? blockedAt = null)
+    {
+        var objective = findByNumber(Gate)
+            ?? findByNumber(Statue)
+            ?? (nextChange is { Target: KillTarget.Specific, TargetDefinition: { } needed } ? findByNumber(needed.Number) : null);
+        var canTryObjective = objective is not null
+            && (!hasBlocked || !ReferenceEquals(objective, blockedTarget) || !ReferenceEquals(nextChange, blockedAt) || nearestTargets.Count == 0);
+        return (objective, canTryObjective ? nearestTargets.Prepend(objective!) : nearestTargets);
+    }
 }
