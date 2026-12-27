@@ -454,22 +454,36 @@ public class DatabaseConnectionLimitTests
 
             for (var i = 0; i < 4; i++)
             {
-                blockers.Add(RunPsqlAsync(bin, port, "SELECT pg_sleep(5)"));
+                blockers.Add(RunPsqlAsync(bin, port, "SELECT pg_sleep(10)"));
             }
+
+            await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
 
             string probeError = string.Empty;
             var saturated = false;
             for (var i = 0; i < 100; i++)
             {
+                for (var b = 0; b < blockers.Count; b++)
+                {
+                    if (blockers[b].IsCompleted)
+                    {
+                        blockers[b] = RunPsqlAsync(bin, port, "SELECT pg_sleep(10)");
+                    }
+                }
+
                 var (exitCode, _, error) = await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(error))
+                {
+                    probeError = error;
+                }
+
                 if (exitCode != 0 && error.Contains("too many clients", StringComparison.OrdinalIgnoreCase))
                 {
                     saturated = true;
-                    probeError = error;
                     break;
                 }
 
-                await Task.Delay(TimeSpan.FromMilliseconds(20)).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false);
             }
 
             Assert.That(saturated, Is.True, $"Expected saturated connections, got: {probeError}");
