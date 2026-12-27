@@ -134,11 +134,11 @@ public sealed class TopUpMilestonesPageTests
         Assert.That(JsonSerializer.Serialize(saved), Is.EqualTo(JsonSerializer.Serialize(before)));
     }
 
-    /// <summary>Verifies the page, help and validation use the requested language.</summary>
+    /// <summary>Verifies the page, help and validation use EN+VI only and fall back other cultures to English.</summary>
     [TestCase("en", "Top-up milestones", "Configure cumulative VND", "Invalid item syntax", "Enter login name")]
     [TestCase("vi", "Thưởng mốc nạp", "mốc", "Cú pháp vật phẩm không hợp lệ", "Nhập tên tài khoản")]
-    [TestCase("de", "Aufladestufen", "kumulierte VND-Aufladungen", "Ungültige Gegenstandsangabe", "Kontoname")]
-    [TestCase("zh-CN", "充值里程碑", "累计充值奖励", "物品格式无效", "请输入登录账号")]
+    [TestCase("de", "Top-up milestones", "Turn Active on", "Invalid item syntax", "Enter login name")]
+    [TestCase("zh-CN", "Top-up milestones", "Turn Active on", "Invalid item syntax", "Enter login name")]
     public void LocalizesMilestoneControlsAndValidation(string culture, string title, string help, string invalidItem, string invalidTransfer)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);

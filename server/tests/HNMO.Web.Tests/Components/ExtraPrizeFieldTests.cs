@@ -180,4 +180,33 @@ public sealed class ExtraPrizeFieldTests
 
         Assert.That(cut.Find(".extra-prize__warning").TextContent, Does.Contain(expectedWarning));
     }
+
+    /// <summary>Verifies boss-killer and fixed-winner recipient wordings in English and Vietnamese.</summary>
+    [TestCase("en", ExtraPrizeFixedRecipient.BossKiller, "Who gets it: the one who kills the boss.", "The one who kills the boss gets:")]
+    [TestCase("vi", ExtraPrizeFixedRecipient.BossKiller, "Người nhận: người hạ gục boss.", "Người hạ gục boss nhận:")]
+    [TestCase("en", ExtraPrizeFixedRecipient.Winner, "Who gets it: winners.", "Winners get:")]
+    [TestCase("vi", ExtraPrizeFixedRecipient.Winner, "Người nhận: người thắng.", "Người thắng nhận:")]
+    public void FixedRecipientWordings_ShowLocalizedNoticeAndSummaryWithoutDropdown(
+        string language,
+        ExtraPrizeFixedRecipient mode,
+        string expectedNotice,
+        string expectedSummaryPrefix)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var prize = new ExtraEventPrize { Enabled = true, Zen = 25_000 };
+
+        var cut = this._context.Render<ExtraPrizeField>(parameters => parameters
+            .Add(p => p.Id, "ep-fixed")
+            .Add(p => p.Prize, prize)
+            .Add(p => p.HasWinnerChoice, false)
+            .Add(p => p.FixedRecipient, mode)
+            .Add(p => p.Game, this._game));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("#ep-fixed-recipients"), Is.Empty);
+            Assert.That(cut.Find("#ep-fixed-recipients-fixed").TextContent, Is.EqualTo(expectedNotice));
+            Assert.That(cut.Find("#ep-fixed-summary").TextContent, Does.StartWith(expectedSummaryPrefix));
+        });
+    }
 }

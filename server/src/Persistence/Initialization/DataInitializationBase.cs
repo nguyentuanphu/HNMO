@@ -1,4 +1,4 @@
-﻿// <copyright file="DataInitializationBase.cs" company="HNMO">
+// <copyright file="DataInitializationBase.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -378,7 +378,7 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
                      ?? clients.FirstOrDefault(c => c.Season >= 6)
                      ?? clients.First();
         var endPoint = this.Context.CreateNew<ChatServerEndpoint>();
-        server.SetGuid(0);
+        endPoint.SetGuid(0);
         endPoint.Client = client;
         endPoint.NetworkPort = 45980;
         server.Endpoints.Add(endPoint);

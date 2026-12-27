@@ -72,7 +72,7 @@ ${P} {
 ${P}::before { display: none; }
 ${P}-head { height: 73px; min-height: 0; }
 ${P}-title {
-  position: absolute; left: 50px; right: 50px; top: 45px; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  position: absolute; left: 58px; right: 58px; top: 45px; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: #ffe0a0; font-size: 12px; line-height: 17px; text-align: center;
 }
 /* A finger or a mouse gets more room than the small cross, while keeping the 19x19 picture at x=272, y=42. */
@@ -140,6 +140,20 @@ ${P}-body::-webkit-scrollbar-button:single-button:vertical:increment { backgroun
   ${P} :is(.hnmo-btn:not(.rummy-slot):not(.muun-slot), .hnmo-tab, input:not([type="checkbox"], [type="radio"]), select) { zoom: 1; height: calc(44px / var(--hnmo-window-scale)); font-size: 13px; line-height: calc(44px / var(--hnmo-window-scale)); }
   ${P} :is(input:not([type="checkbox"], [type="radio"]), select) { font-size: 16px; }
 }
+.hnmo-vault-pages.hnmo-s9 { border: 6px solid transparent; padding: 4px; color: #d8d0c0; background: #14100c; border-image: ${at('box')} 10 fill / 10px stretch; }
+.hnmo-vault-pages.hnmo-s9 .hnmo-vault-pages-label { color: #ffe0a0; }
+.hnmo-vault-pages.hnmo-s9 .hnmo-vault-page { height: 28px; min-width: 28px; border: 0 solid transparent; border-width: 0 8px; background: none; color: #d8c8a0; line-height: 28px; ${tab('miniwindow_tap01')} }
+.hnmo-vault-pages.hnmo-s9 .hnmo-vault-page[aria-pressed="true"] { color: #ffffff; font-weight: bold; ${tab('miniwindow_tap02')} }
+.hnmo-vault-pages.hnmo-s9 :is(.hnmo-vault-page-buy, .hnmo-stacks-button) { min-width: 32px; height: 28px; border: 0 solid transparent; border-width: 0 10px; background: none; color: #d8c8a0; line-height: 28px; ${button('btn_s01')} }
+.hnmo-vault-pages.hnmo-s9 :is(.hnmo-vault-page-buy, .hnmo-stacks-button):hover:not(:disabled) { color: #ffffff; ${button('btn_s02')} }
+.hnmo-vault-pages.hnmo-s9 :is(.hnmo-vault-page-buy, .hnmo-stacks-button):active:not(:disabled) { ${button('btn_s03')} }
+.hnmo-vault-pages.hnmo-s9 :is(.hnmo-vault-page-buy, .hnmo-stacks-button):disabled { color: #8f8a80; opacity: 1; ${button('btn_s04')} }
+.hnmo-vault-pages.hnmo-s9 .hnmo-vault-page-buy { color: #ffe0a0; }
+${W} .hnmo-stacks-on { color: #9be09e; }
+@media (pointer: coarse) {
+  .hnmo-vault-pages.hnmo-s9 :is(.hnmo-btn, .hnmo-tab) { zoom: 1; height: 34px; line-height: 34px; font-size: 12px; }
+}
+body.hnmo-modern-hud .hnmo-vault-pages.hnmo-s9 :is(.hnmo-btn, .hnmo-tab) { zoom: 1; height: 34px; line-height: 34px; font-size: 12px; }
 `;
 }
 
@@ -147,6 +161,7 @@ let preparing: Promise<void> | null = null;
 
 /** Loads the pictures once; a failed try is made again at the next opening. */
 function prepare(): Promise<void> {
+  if (typeof document === 'undefined' || !document.head || typeof fetch !== 'function' || typeof Image !== 'function') return Promise.resolve();
   preparing ??= (async () => {
     const names = [...PICTURES, ...Object.keys(JOINED)];
     const urls = await Promise.all(names.map((name) => (JOINED[name] ? joined(name) : seasonNinePicture(name))));
@@ -161,10 +176,20 @@ function prepare(): Promise<void> {
     const scale = () => { document.documentElement.style.setProperty('--hnmo-s9-scale', seasonNineScale().toFixed(3)); };
     scale();
     window.addEventListener('resize', scale);
-    document.head.append(style);
+    document.head?.append(style);
   })();
   preparing.catch(() => { preparing = null; });
   return preparing;
+}
+
+/** Applies or clears the Season 9 frame/tab/button look on a standalone bar container. */
+export function syncSeasonNineLook(element: HTMLElement): void {
+  const wanted = currentSeason() === 's9';
+  element.classList?.toggle?.(LOOK_CLASS, wanted);
+  if (!wanted) return;
+  void prepare().then(() => {
+    element.classList?.toggle?.(LOOK_CLASS, currentSeason() === 's9');
+  }).catch((error: unknown) => { console.warn('Season 9 interface', error); });
 }
 
 /** A window of Season 9: HNMO's shared frame, which gets the season's own pictures in a Season 9 realm. */

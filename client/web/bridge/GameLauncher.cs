@@ -170,14 +170,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     // How long a start or a shutdown of PostgreSQL is waited for.
-    private static readonly TimeSpan DatabaseAnswerTimeout = TimeSpan.FromMinutes(1);
+    internal static TimeSpan DatabaseAnswerTimeout { get; set; } = TimeSpan.FromMinutes(1);
 
-    // With a closed port it has ended already, and only the system doesn't know it yet.
-    private static readonly TimeSpan DatabaseEndTimeout = TimeSpan.FromSeconds(1);
-
-    // HNMO makes its database with --locale=C, so PostgreSQL says this in English.
-    private static readonly string[] DatabaseIsClosedMessages = ["is shutting down", "is starting up", "not yet accepting connections", "in recovery mode", "Connection refused"];
-    private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
+    // HNMO makes its database with --locale=C, so PostgreSQL prints FATAL: in English; any FATAL line
+    // other than starting, stopping, recovery, or not-yet-accepting proves PostgreSQL is up and answering.
+    private static readonly string[] DatabaseNotReadyFatalMessages = ["is shutting down", "is starting up", "in recovery mode", "not yet accepting connections"];
+    internal static TimeSpan ServerStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private static readonly TimeSpan DefaultGracefulSaveTimeout = TimeSpan.FromSeconds(60);
@@ -908,6 +906,47 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         };
     }
 
+    private string? _lastObservedFileDatabasePassword = LoadLiveHostSettings(options)?.DatabasePassword;
+
+    internal string CurrentDatabasePassword()
+    {
+        var livePassword = LoadLiveHostSettings(options)?.DatabasePassword;
+        if (!string.IsNullOrWhiteSpace(livePassword)
+            && !string.Equals(livePassword, this._lastObservedFileDatabasePassword, StringComparison.Ordinal))
+        {
+            this._lastObservedFileDatabasePassword = livePassword;
+            options.DatabasePassword = livePassword;
+            return livePassword;
+        }
+
+        return options.DatabasePassword;
+    }
+
+    internal void ApplyChildDatabaseEnvironment(IDictionary<string, string?> environment)
+    {
+        var currentPassword = this.CurrentDatabasePassword();
+        var externalEnvPassword = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+        var liveSettings = LoadLiveHostSettings(options);
+        var hasLiveSettingsFile = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            && File.Exists(options.SettingsFilePath)
+            && liveSettings is not null
+            && string.Equals(liveSettings.DatabasePassword, currentPassword, StringComparison.Ordinal);
+
+        // HandOverSettingsFile already passes HNMO_SETTINGS_FILE so the child HNMO.Startup process reads
+        // DatabasePassword from HostSettings. Passing DB_ADMIN_PW unconditionally would stick to the old value
+        // if the host later changes the database password in AdminPanel without restarting the launcher.
+        if (!string.IsNullOrWhiteSpace(externalEnvPassword) || !hasLiveSettingsFile)
+        {
+            environment["DB_ADMIN_PW"] = !string.IsNullOrWhiteSpace(externalEnvPassword)
+                ? externalEnvPassword
+                : currentPassword;
+        }
+        else
+        {
+            environment.Remove("DB_ADMIN_PW");
+        }
+    }
+
     private IEnumerable<SecondaryProgram> AllRealmSlots()
         => this.IsStandaloneSharedHostMode()
             ? [this._standaloneSeasonSix, .. this._secondary]
@@ -1216,7 +1255,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             Port = options.DatabasePort,
             Database = database,
             Username = username,
-            Password = options.DatabasePassword,
+            Password = this.CurrentDatabasePassword(),
         }.ConnectionString;
     }
 
@@ -4149,6 +4188,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             if (this._databaseStarted)
             {
+                this.RemoveDatabasePidOfAnotherProgram();
                 var pgCtl = this.PostgresTool("pg_ctl");
                 var alive = File.Exists(pgCtl)
                     ? await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false)
@@ -4172,51 +4212,79 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     }
 
     // PostgreSQL still counts as running for a moment after it was ended, and while it shuts down. Whoever believed that went
-    // on without a database until the next start of HNMO. So wait until it answers, or until it is really gone.
+    // on without a database until the next start of HNMO. So wait until it answers, or until it is really gone (or until
+    // answerUntil expires, throwing a plain error rather than pretending it runs).
     private async Task<bool> WaitUntilDatabaseAnswersOrEndsAsync(CancellationToken cancellationToken)
     {
         var answerUntil = DateTime.UtcNow + DatabaseAnswerTimeout;
-        DateTime? endUntil = null;
         while (true)
         {
             if (await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
             {
-                endUntil = null;
                 if (await this.DoesDatabaseAnswerAsync(cancellationToken).ConfigureAwait(false))
                 {
                     return true;
                 }
             }
-            else
+            else if (this.RemoveDatabasePidOfAnotherProgram())
             {
-                endUntil ??= DateTime.UtcNow + DatabaseEndTimeout;
+                return false;
             }
 
-            if (DateTime.UtcNow > (endUntil ?? answerUntil))
-            {
-                return true;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
             if (!await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }
+
+            if (DateTime.UtcNow >= answerUntil)
+            {
+                var seconds = Math.Max(1, (int)Math.Ceiling(DatabaseAnswerTimeout.TotalSeconds));
+                var message = $"The database did not answer or finish shutting down within {seconds} seconds on port {options.DatabasePort}. / "
+                    + $"Cơ sở dữ liệu không phản hồi hoặc chưa tắt xong trong {seconds} giây trên cổng {options.DatabasePort}.";
+                logger.LogError("{Message}", message);
+                throw new InvalidOperationException(message);
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
         }
     }
 
     private async Task<bool> DoesDatabaseAnswerAsync(CancellationToken cancellationToken)
     {
+        var psql = this.PostgresTool("psql");
+        if (!File.Exists(psql))
+        {
+            return true;
+        }
+
         try
         {
-            await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-tAc", "SELECT 1"], cancellationToken).ConfigureAwait(false);
+            await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-tAc", "SELECT 1"], cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Any other refusal (a password, a missing psql) is an answer too, and is reported where the database is used.
-            return !DatabaseIsClosedMessages.Any(m => ex.Message.Contains(m, StringComparison.OrdinalIgnoreCase));
+            return IsDatabaseAnswerError(ex.Message);
         }
+    }
+
+    internal static bool IsDatabaseAnswerError(string? message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return false;
+        }
+
+        foreach (var line in message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+                && !DatabaseNotReadyFatalMessages.Any(m => line.Contains(m, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void RotateLogsIfNeeded()
@@ -4238,10 +4306,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     public async Task RunVacuumAnalyzeAsync(CancellationToken cancellationToken)
     {
         var psql = this.PostgresTool("psql");
-        var databases = await DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+        var databases = await DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), cancellationToken).ConfigureAwait(false);
         foreach (var db in databases)
         {
-            await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken).ConfigureAwait(false);
+            await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -4465,7 +4533,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 hasDatabaseSql ? this.PostgresTool("pg_dump") : null,
                 ct => this.EnsureDatabaseRunningUnlockedAsync(ct),
                 options.DatabasePort,
-                options.DatabasePassword,
+                this.CurrentDatabasePassword(),
                 p => OwnerOnlyPermissions.RestrictDirectory(p, logger),
                 p => OwnerOnlyPermissions.RestrictFile(p, logger),
                 runId => Volatile.Write(ref this._activeRestoreRunId, runId),
@@ -4636,12 +4704,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 var psql = this.PostgresTool("psql");
                 foreach (var created in newlyCreatedDbs)
                 {
-                    await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, created, CancellationToken.None).ConfigureAwait(false);
+                    await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), created, CancellationToken.None).ConfigureAwait(false);
                 }
 
                 foreach (var (db, file) in dbFiles)
                 {
-                    await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, file, CancellationToken.None).ConfigureAwait(false);
+                    await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), db, file, CancellationToken.None).ConfigureAwait(false);
                     dbRestored = true;
                 }
             }
@@ -4703,7 +4771,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var psql = this.PostgresTool("psql");
             var pgDump = this.PostgresTool("pg_dump");
 
-            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), cancellationToken).ConfigureAwait(false);
             var existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
 
             var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(
@@ -4729,7 +4797,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     foreach (var db in toSnapshot)
                     {
                         var snapPath = Path.Combine(dbSnapDir, $"{db}.sql.gz");
-                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger)).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, this.CurrentDatabasePassword(), db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger)).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
                 }
@@ -4754,7 +4822,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     isMultiSection,
                     psql,
                     options.DatabasePort,
-                    options.DatabasePassword,
+                    this.CurrentDatabasePassword(),
                     existingSet,
                     mutatedExisting,
                     createdNew,
@@ -4784,7 +4852,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     try
                     {
-                        await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, createdNew[i], CancellationToken.None).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), createdNew[i], CancellationToken.None).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -4803,7 +4871,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
                     try
                     {
-                        await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, snapPath, CancellationToken.None).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), db, snapPath, CancellationToken.None).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -6898,8 +6966,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return (true, null);
             }
 
-            var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
-            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
+            var pgStopSeconds = Math.Max(5, (int)DatabaseStopTimeout.TotalSeconds);
+            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 5_000, int.MaxValue);
             using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", DatabasePath.For(this.DatabaseDirectory), "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
@@ -7197,13 +7265,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return DetailedLifecycleOutcome.Success();
             }
 
-            if (!standalone && options.MovesWorldData && await this.IsWorldDataMovedAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false) == true)
+            if (await this.TryAdoptAlreadyMovedModeAtStartUnlockedAsync(standalone, cancellationToken).ConfigureAwait(false))
             {
-                // The settings file is older than the data (a restored file, HNMO ended at the last step of the move).
-                logger.LogWarning("The Season 6.3 data has its own database already; HNMO starts in the mode for it.");
-                this.SetSeparateMode(true);
-                this.RememberWorldDataMove(WorldDataMoveState.Done, new WorldDataMoveReportResult(true, "already-done"));
-                this._startsInOtherMode = true;
                 return DetailedLifecycleOutcome.Success();
             }
 
@@ -7650,7 +7713,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
             logger.LogInformation("Creating the save game database in {Directory} (staging: {StagingDirectory})...", this.DatabaseDirectory, stagingDir);
             var passwordFile = Path.Combine(this.Full(options.SavePath), $"db-password-{Guid.NewGuid():N}.tmp");
-            await File.WriteAllTextAsync(passwordFile, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(passwordFile, this.CurrentDatabasePassword(), cancellationToken).ConfigureAwait(false);
             try
             {
                 await WithProgressAsync(
@@ -7697,6 +7760,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             this._databaseStarted = true;
             this._databaseMaxConnections = await this.ReadMaxConnectionsAsync(cancellationToken).ConfigureAwait(false);
             await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+            await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -7731,11 +7795,20 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogInformation("Database path exceeds macOS socket path limit ({MaxBytes} bytes); using private socket directory {SocketDirectory}.", MacOsUnixSocketPathMaxBytes, socketDirectory);
         }
 
-        Task StartAsync(int? maxConnections)
+        async Task StartAsync(int? maxConnections)
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), socketDirectoryOverride: socketDirectory);
-            // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
+            using var startTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            startTimeoutCts.CancelAfter(DatabaseStartTimeout + TimeSpan.FromSeconds(10));
+            try
+            {
+                // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
+                await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], startTimeoutCts.Token, killProcessTreeOnCancel: false)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && startTimeoutCts.IsCancellationRequested)
+            {
+                throw new InvalidOperationException($"pg_ctl start timed out after {DatabaseStartTimeout.TotalSeconds:0}s.", ex);
+            }
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(
@@ -7749,6 +7822,38 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
         await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+        await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task SettleOpenCoinChangesBeforeLaunchAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var owner = new NpgsqlConnectionStringBuilder(this.BuildOwnerConnectionString());
+            var host = string.IsNullOrWhiteSpace(owner.Host) ? "127.0.0.1" : owner.Host;
+            if (!await LocalPortProbe.IsOpenAsync(host, owner.Port, TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false))
+            {
+                logger.LogDebug("Skipped pre-launch open coin check because PostgreSQL is not listening on {Host}:{Port}.", host, owner.Port);
+                return;
+            }
+
+            var settled = await OpenCoinChanges.SettleStoppedOnLaunchAsync(
+                host,
+                owner.Port,
+                owner.Username ?? "postgres",
+                owner.Password ?? string.Empty,
+                owner.Database ?? MainDatabaseName,
+                cancellationToken).ConfigureAwait(false);
+            if (settled > 0)
+            {
+                logger.LogInformation("Settled {Count} open coin change(s) from stopped seasons or prior logins before launch.", settled);
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is NpgsqlException or TimeoutException)
+        {
+            // Mock/fake-script database tests or unreachable local endpoints skip pre-launch Npgsql settlement cleanly.
+            logger.LogDebug(ex, "Skipped pre-launch open coin check because PostgreSQL could not be reached.");
+        }
     }
 
     private static bool IsNonEmptyDirectory(string path) =>
@@ -7930,7 +8035,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         try
         {
             var psql = this.PostgresTool("psql");
-            var shown = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-t", "-A", "-c", "SHOW max_connections;"], cancellationToken).ConfigureAwait(false);
+            var shown = await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-t", "-A", "-c", "SHOW max_connections;"], cancellationToken).ConfigureAwait(false);
             return int.TryParse(shown.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -8090,7 +8195,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             try
             {
                 var psql = this.PostgresTool("psql");
-                var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
+                var found = await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
                 if (found.Trim() != "1")
                 {
                     if (await this.HasCopyOfInterruptedRestoreAsync(database, cancellationToken).ConfigureAwait(false))
@@ -8099,7 +8204,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         return false;
                     }
 
-                    await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
+                    await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
                     logger.LogInformation("The {Database} database is created (empty; the game server builds its tables).", database);
                     return true;
                 }
@@ -8129,7 +8234,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var found = await RunPsqlAsync(
             this.PostgresTool("psql"),
             options.DatabasePort,
-            options.DatabasePassword,
+            this.CurrentDatabasePassword(),
             "postgres",
             ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 'copy' FROM pg_database WHERE datname ~ '{SnapshotCopyNames.GetOldCopyPattern(database)}' LIMIT 1;"],
             cancellationToken).ConfigureAwait(false);
@@ -8142,7 +8247,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         try
         {
-            var found = await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
+            var found = await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
             return found.Trim() != "1" && await this.HasCopyOfInterruptedRestoreAsync(database, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -8178,13 +8283,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     // Fails closed (returns true) on probe errors so --init-world is never passed to split s6 on an upgrading host.
     private async Task<bool> DoesDatabaseHaveLegacyWorldAsync(string database, CancellationToken cancellationToken)
     {
+        if (this.DoesDatabaseHaveLegacyWorldForTests is { } forTests)
+        {
+            return await forTests(database, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             var psql = this.PostgresTool("psql");
             var exists = await RunPsqlAsync(
                 psql,
                 options.DatabasePort,
-                options.DatabasePassword,
+                this.CurrentDatabasePassword(),
                 "postgres",
                 ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"],
                 cancellationToken).ConfigureAwait(false);
@@ -8197,7 +8307,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var hasTables = await RunPsqlAsync(
                 psql,
                 options.DatabasePort,
-                options.DatabasePassword,
+                this.CurrentDatabasePassword(),
                 database,
                 ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT (to_regclass('public.\"__EFMigrationsHistory\"') IS NOT NULL AND to_regclass('config.\"GameConfiguration\"') IS NOT NULL)::text;"],
                 cancellationToken).ConfigureAwait(false);
@@ -8209,7 +8319,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var hasRows = await RunPsqlAsync(
                 psql,
                 options.DatabasePort,
-                options.DatabasePassword,
+                this.CurrentDatabasePassword(),
                 database,
                 ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT EXISTS (SELECT 1 FROM config.\"GameConfiguration\")::text;"],
                 cancellationToken).ConfigureAwait(false);
@@ -8822,7 +8932,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             effectiveProgramCount,
             this.IsStandaloneSharedHostMode() ? "shared host" : DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
 
-        start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+        this.ApplyChildDatabaseEnvironment(start.Environment);
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
         ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
         if (ServerStartArguments.IsGatewayMode(gameAddress))
@@ -9096,7 +9206,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     effectiveProgramCount,
                     DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
 
-                start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+                this.ApplyChildDatabaseEnvironment(start.Environment);
                 start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
                 start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
                 ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);

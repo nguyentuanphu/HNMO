@@ -65,8 +65,8 @@ export function ownerFromCharacter(character: Character, options: CharacterOwner
       return character.group.matrix.clone().multiply(matrix);
     },
     boneCount: () => character.model.matrices.length,
-    currentAction: () => character.oneShot?.action ?? character.action,
-    animationFrame: () => character.time,
+    currentAction: () => character.skillPose?.action ?? character.oneShot?.action ?? character.action,
+    animationFrame: () => character.skillPose?.time ?? character.time,
     playSpeed: (action) => (character.keysPerSecond(action) ?? 6) / TICKS_PER_SECOND,
     weapon: () => {
       const held = character.attachments.find((attachment) => attachment.slot === 'rightHand');

@@ -312,20 +312,21 @@ internal static class ClientUpdateTransactionStore
         }
 
         var fullDir = Path.GetFullPath(clientDir);
+        var queryDir = HNMO.Interfaces.DiskSpaceHelper.ResolveDriveQueryDirectory(fullDir);
+        if (string.IsNullOrWhiteSpace(queryDir))
+        {
+            return;
+        }
+
         long availableBytes;
         if (AvailableFreeSpaceProviderForTests is { } testProvider)
         {
-            availableBytes = testProvider(fullDir);
+            availableBytes = testProvider(queryDir);
         }
         else
         {
-            var root = Path.GetPathRoot(fullDir);
-            if (string.IsNullOrWhiteSpace(root))
-            {
-                return;
-            }
-
-            availableBytes = new DriveInfo(root).AvailableFreeSpace;
+            // Query the resolved target/ancestor directory rather than Path.GetPathRoot so Linux mounts don't read '/'.
+            availableBytes = new DriveInfo(queryDir).AvailableFreeSpace;
         }
 
         if (availableBytes < requiredBytes)

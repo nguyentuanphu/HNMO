@@ -4,8 +4,11 @@
 
 namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Configuration data for a periodic invasion event.
@@ -19,8 +22,8 @@ public class PeriodicInvasionConfiguration : PeriodicTaskConfiguration
     /// </summary>
     public PeriodicInvasionConfiguration()
     {
-        this.StartMessage = "Invasion has started!";
-        this.EndMessage = "Invasion has ended!";
+        this.StartMessage = LocalizedString.WithVietnamese("Invasion has started!", "Quái vật xâm lăng đã bắt đầu!");
+        this.EndMessage = LocalizedString.WithVietnamese("Invasion has ended!", "Đợt quái vật xâm lăng đã kết thúc.");
     }
 
     /// <summary>
@@ -37,4 +40,10 @@ public class PeriodicInvasionConfiguration : PeriodicTaskConfiguration
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.PeriodicInvasionConfiguration_Mobs_Name), Order = 101, ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public IList<InvasionSpawnConfiguration> Mobs { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets an optional extra prize awarded when winning or defeating the featured boss of this invasion.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 }

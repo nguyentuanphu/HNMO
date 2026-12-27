@@ -229,4 +229,26 @@ internal class ClassicChatServerClientUpdateTest
 
         return output.ToArray();
     }
+
+    /// <summary>
+    /// Fresh initialization assigns a deterministic <see cref="Guid"/> to the chat server endpoint via <c>SetGuid(0)</c>
+    /// rather than leaving a random <see cref="Guid"/> when <see cref="ChatServerEndpoint"/> is created.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ChatServerEndpointUsesDeterministicGuidAcrossInitializationsAsync()
+    {
+        var firstProvider = new InMemoryPersistenceContextProvider();
+        await new VersionSeasonSix.DataInitialization(firstProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        var secondProvider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(secondProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+
+        using var firstCtx = firstProvider.CreateNewContext();
+        using var secondCtx = secondProvider.CreateNewContext();
+        var firstEndpoint = (HNMO.Persistence.IIdentifiable)(await firstCtx.GetAsync<ChatServerDefinition>().ConfigureAwait(false)).SelectMany(s => s.Endpoints).Single();
+        var secondEndpoint = (HNMO.Persistence.IIdentifiable)(await secondCtx.GetAsync<ChatServerDefinition>().ConfigureAwait(false)).SelectMany(s => s.Endpoints).Single();
+
+        Assert.That(firstEndpoint.Id, Is.Not.EqualTo(Guid.Empty));
+        Assert.That(secondEndpoint.Id, Is.EqualTo(firstEndpoint.Id));
+    }
 }

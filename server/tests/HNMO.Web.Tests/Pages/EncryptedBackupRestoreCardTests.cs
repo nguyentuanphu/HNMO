@@ -283,6 +283,86 @@ public sealed class EncryptedBackupRestoreCardTests
         }
     }
 
+    /// <summary>
+    /// Linux T7: <see cref="EncryptedBackupRestoreCard.TryGetHostFreeDiskBytes"/> queries the resolved save directory
+    /// (or nearest existing ancestor on a fresh install) rather than <c>Path.GetPathRoot</c> (<c>/</c> on Linux).
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void TryGetHostFreeDiskBytes_QueriesSettingsDirectoryOrNearestAncestorInsteadOfRoot()
+    {
+        var prevSettingsEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-enc-disk-" + Guid.NewGuid().ToString("N"));
+        var appRoot = Path.Combine(tempRoot, "app");
+        var serverDir = Path.Combine(appRoot, "server");
+        var saveDir = Path.Combine(appRoot, "save");
+        Directory.CreateDirectory(appRoot);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, null);
+            var probed = new List<string>();
+
+            // 1. Neither server/ nor ../save exists yet -> ResolveDefaultPath returns <app>/server/save/hnmo-settings.json -> climbs to existing <app>.
+            var okMissingAll = EncryptedBackupRestoreCard.TryGetHostFreeDiskBytes(
+                out var missingAllFree,
+                serverDir,
+                queryDir =>
+                {
+                    probed.Add(queryDir);
+                    return (true, 200_000_000_000L, 45_000_000_000L);
+                });
+
+            // 2. server/ exists without ../save -> ResolveDefaultPath returns <app>/server/save/hnmo-settings.json -> climbs to existing <server>.
+            Directory.CreateDirectory(serverDir);
+            var okMissingSave = EncryptedBackupRestoreCard.TryGetHostFreeDiskBytes(
+                out var missingSaveFree,
+                serverDir,
+                queryDir =>
+                {
+                    probed.Add(queryDir);
+                    return (true, 200_000_000_000L, 40_000_000_000L);
+                });
+
+            // 3. ../save exists -> ResolveDefaultPath returns <app>/save/hnmo-settings.json -> probes <save> directly.
+            Directory.CreateDirectory(saveDir);
+            var okExistingSave = EncryptedBackupRestoreCard.TryGetHostFreeDiskBytes(
+                out var existingSaveFree,
+                serverDir,
+                queryDir =>
+                {
+                    probed.Add(queryDir);
+                    return (true, 200_000_000_000L, 35_000_000_000L);
+                });
+
+            var okLive = EncryptedBackupRestoreCard.TryGetHostFreeDiskBytes(out var liveFree, serverDir);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(okMissingAll, Is.True);
+                Assert.That(missingAllFree, Is.EqualTo(45_000_000_000L));
+                Assert.That(okMissingSave, Is.True);
+                Assert.That(missingSaveFree, Is.EqualTo(40_000_000_000L));
+                Assert.That(okExistingSave, Is.True);
+                Assert.That(existingSaveFree, Is.EqualTo(35_000_000_000L));
+                Assert.That(okLive, Is.True);
+                Assert.That(liveFree, Is.GreaterThan(0L));
+                Assert.That(probed, Has.Count.EqualTo(3));
+                Assert.That(probed[0], Is.Not.EqualTo(Path.GetPathRoot(saveDir)));
+                Assert.That(Path.GetFileName(probed[0]), Is.EqualTo("app"));
+                Assert.That(probed[1], Is.Not.EqualTo(Path.GetPathRoot(saveDir)));
+                Assert.That(Path.GetFileName(probed[1]), Is.EqualTo("server"));
+                Assert.That(probed[2], Is.Not.EqualTo(Path.GetPathRoot(saveDir)));
+                Assert.That(Path.GetFileName(probed[2]), Is.EqualTo("save"));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, prevSettingsEnv);
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class LargeStubBrowserFile(string name, long size, Action onOpened) : IBrowserFile
     {
         public string Name => name;

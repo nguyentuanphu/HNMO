@@ -25,6 +25,19 @@ public class WebShellCacheTests
     public void OnlyThePageTheWorkerAndTheModulesAreRevalidated(string path, bool expected)
         => Assert.That(WebShellCache.MustRevalidate(new PathString(path)), Is.EqualTo(expected));
 
+    [TestCase("/live-watch.html", true)]
+    [TestCase("/LIVE-WATCH.HTML", true)]
+    [TestCase("/index.html", false)]
+    [TestCase("/js/live/liveWatchPage.js", false)]
+    public void OnlyTheLiveViewMayNotBeFramedByOtherSites(string path, bool expected)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        WebShellCache.Apply(context);
+        Assert.That(context.Response.Headers.ContentSecurityPolicy.ToString(), Is.EqualTo(expected ? "frame-ancestors 'self'" : string.Empty));
+        Assert.That(context.Response.Headers.XFrameOptions.ToString(), Is.EqualTo(expected ? "SAMEORIGIN" : string.Empty));
+    }
+
     [Test]
     public async Task StaticFilesAnswerNoCacheWithValidatorsAndOtherFilesDoNot()
     {

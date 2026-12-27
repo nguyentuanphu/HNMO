@@ -17,8 +17,10 @@ using NpgsqlTypes;
 /// settings in <c>hnmo.shared_plugin_setting</c>. The table is created by <see cref="PostgresBootstrap.SharedSchemaSql"/>.
 /// </summary>
 /// <param name="connectionString">The connection string of the shared <c>hnmo</c> database.</param>
-public sealed class PostgresSharedPlugInSettingsStore(string connectionString) : ISharedPlugInSettingsStore
+/// <param name="resolveConnectionString">Optional resolver returning the current connection string after live credential changes.</param>
+public sealed class PostgresSharedPlugInSettingsStore(string connectionString, Func<string>? resolveConnectionString = null) : ISharedPlugInSettingsStore
 {
+    private string CurrentConnectionString => resolveConnectionString?.Invoke() ?? connectionString;
     private const string SelectByIdSql = """
         SELECT type_id, is_active, custom_configuration, updated_utc
         FROM hnmo.shared_plugin_setting
@@ -50,7 +52,7 @@ public sealed class PostgresSharedPlugInSettingsStore(string connectionString) :
     /// <inheritdoc />
     public async Task<SharedPlugInSettingRecord?> GetAsync(Guid typeId, CancellationToken cancellationToken = default)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = new NpgsqlConnection(this.CurrentConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = SelectByIdSql;
@@ -68,7 +70,7 @@ public sealed class PostgresSharedPlugInSettingsStore(string connectionString) :
     /// <inheritdoc />
     public async Task<IReadOnlyList<SharedPlugInSettingRecord>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = new NpgsqlConnection(this.CurrentConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = SelectAllSql;
@@ -86,7 +88,7 @@ public sealed class PostgresSharedPlugInSettingsStore(string connectionString) :
     /// <inheritdoc />
     public async Task<DateTime?> GetLastChangeAsync(CancellationToken cancellationToken = default)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = new NpgsqlConnection(this.CurrentConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = SelectLastChangeSql;
@@ -97,7 +99,7 @@ public sealed class PostgresSharedPlugInSettingsStore(string connectionString) :
     public async Task UpsertAsync(SharedPlugInSettingRecord record, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = new NpgsqlConnection(this.CurrentConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = UpsertSql;
@@ -112,7 +114,7 @@ public sealed class PostgresSharedPlugInSettingsStore(string connectionString) :
     /// <inheritdoc />
     public async Task<bool> DeleteAsync(Guid typeId, CancellationToken cancellationToken = default)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = new NpgsqlConnection(this.CurrentConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = DeleteSql;

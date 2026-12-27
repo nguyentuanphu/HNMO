@@ -1,4 +1,4 @@
-﻿// <copyright file="DatabaseSnapshotService.cs" company="HNMO">
+// <copyright file="DatabaseSnapshotService.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -148,6 +148,8 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         AdminRbacMigration.SchemaSql,
         PostgresGiftItemStore.EnsureTableSql,
         PostgresGmCommandLogStore.EnsureTableSql,
+        PostgresItemAuctionStore.SchemaSql,
+        PostgresSharedLoginTicketStore.CreateTable,
         PostgresArenaShared.SchemaSql,
         PostgresMissedWelcomeCoins.SchemaSql);
 

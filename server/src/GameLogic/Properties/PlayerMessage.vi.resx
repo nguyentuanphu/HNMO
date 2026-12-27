@@ -1286,4 +1286,7 @@ Mở rộng hành trang: {18}</value>
   <data name="QuestRequiredToEnterMap" xml:space="preserve">
     <value>Bạn cần nhận nhiệm vụ tương ứng trước khi vào.</value>
   </data>
+  <data name="CharacterClassRequiresLevelFormat" xml:space="preserve">
+    <value>{0}: cần một nhân vật cấp {1} trước.</value>
+  </data>
 </root>
