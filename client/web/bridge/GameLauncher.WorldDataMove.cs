@@ -46,6 +46,12 @@ internal sealed partial class GameLauncher
     /// <summary>Gets or sets whether the update is confirmed (tests).</summary>
     internal Func<bool>? IsUpdateConfirmedForTests { get; set; }
 
+    /// <summary>Gets or sets an override for <see cref="IsWorldDataMovedAsync"/> (tests).</summary>
+    internal Func<string, CancellationToken, Task<bool?>>? IsWorldDataMovedForTests { get; set; }
+
+    /// <summary>Gets or sets an override for <see cref="DoesDatabaseHaveLegacyWorldAsync"/> (tests).</summary>
+    internal Func<string, CancellationToken, Task<bool>>? DoesDatabaseHaveLegacyWorldForTests { get; set; }
+
     // Whether the start holds all seasons back until the installer has confirmed the update.
     private volatile bool _waitsForConfirmedUpdate;
 
@@ -201,18 +207,16 @@ internal sealed partial class GameLauncher
             this.TryWriteWorldDataMove(returned); // otherwise the next start does it, see PrepareWorldDataMove
             text = WorldDataMoveTexts.Notice(returned);
             this._startsInOtherMode = true;
-            logger.LogInformation("{Message}", text.En);
+            this.EmitWorldDataMoveNotice(LogLevel.Information, text);
         }
         else
         {
             this.RememberWorldDataMove(WorldDataMoveState.Done, new WorldDataMoveReportResult(true, "already-done"));
             text = WorldDataMoveTexts.NotReturned(result);
             this.WorldDataNotReturned = text;
-            logger.LogWarning("{Message} ({Reason}: {Detail})", text.En, result.Reason, result.Detail);
+            this.EmitWorldDataMoveNotice(LogLevel.Warning, text, result.Reason, result.Detail);
         }
 
-        Console.WriteLine(text.En);
-        Console.WriteLine(text.Vi);
         HostRecentEvents.Record($"{text.En} / {text.Vi}", options.SettingsFilePath);
         return result.Ok;
     }
@@ -298,11 +302,30 @@ internal sealed partial class GameLauncher
         LoadLiveHostSettings(options)?.SharedHostDatabaseName is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : MainDatabaseName;
 
     /// <summary>
+    /// Checks whether Season 6.3's data already resides in its own database while starting in the older mode,
+    /// switching into split mode and notifying the host in the active UI/locale language on both console and log outputs.
+    /// </summary>
+    internal async Task<bool> TryAdoptAlreadyMovedModeAtStartUnlockedAsync(bool standalone, CancellationToken cancellationToken)
+    {
+        if (standalone || !options.MovesWorldData || await this.IsWorldDataMovedAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false) != true)
+        {
+            return false;
+        }
+
+        // The settings file is older than the data (a restored file, HNMO ended at the last step of the move).
+        this.EmitWorldDataMoveNotice(LogLevel.Warning, WorldDataMoveTexts.AlreadyMoved);
+        this.SetSeparateMode(true);
+        this.RememberWorldDataMove(WorldDataMoveState.Done, new WorldDataMoveReportResult(true, "already-done"));
+        this._startsInOtherMode = true;
+        return true;
+    }
+
+    /// <summary>
     /// After the shared host started: moves the data, before any game opens. Without success the shared host is stopped, the
     /// settings say the old mode again and <see cref="_startsInOtherMode"/> is set.
     /// </summary>
     /// <returns><c>true</c>, when the games can open in the new mode.</returns>
-    private async Task<bool> MoveWorldDataAtStartUnlockedAsync(bool seasonSixStarts, LaunchProgressReporter progress, CancellationToken cancellationToken)
+    internal async Task<bool> MoveWorldDataAtStartUnlockedAsync(bool seasonSixStarts, LaunchProgressReporter progress, CancellationToken cancellationToken)
     {
         var shared = this.SharedDatabaseName();
         WorldDataMoveReportResult result;
@@ -321,7 +344,7 @@ internal sealed partial class GameLauncher
                     : new WorldDataMoveReportResult(true, "later");
                 if (result.Ok)
                 {
-                    logger.LogInformation("Season 6.3 is off; its data is moved into its own database when it's switched on.");
+                    this.EmitWorldDataMoveNotice(LogLevel.Information, WorldDataMoveTexts.DeferredUntilSeasonSixStarts);
                 }
             }
             else if (!await this.WaitForConfirmedUpdateAsync(progress, cancellationToken).ConfigureAwait(false))
@@ -330,7 +353,7 @@ internal sealed partial class GameLauncher
             }
             else
             {
-                Console.WriteLine("The Season 6.3 data gets its own database now. All games stay closed until it's done; the old data is kept.");
+                this.EmitWorldDataMoveNotice(LogLevel.Information, WorldDataMoveTexts.StartingMove);
                 result = await this.RunWorldDataMoveAsync(progress, cancellationToken).ConfigureAwait(false);
                 result = result.Ok ? result with { Reason = WorldDataMoveTexts.Moved } : result;
             }
@@ -354,7 +377,7 @@ internal sealed partial class GameLauncher
     }
 
     /// <summary>Goes on in the old mode at the same start, and says why.</summary>
-    private async Task ReturnToOldModeUnlockedAsync(WorldDataMoveReportResult result, CancellationToken cancellationToken)
+    internal async Task ReturnToOldModeUnlockedAsync(WorldDataMoveReportResult result, CancellationToken cancellationToken)
     {
         await this.StopPrimaryUnlockedAsync(forRestart: true, cancellationToken).ConfigureAwait(false);
         if (this._server is { HasExited: false })
@@ -364,13 +387,26 @@ internal sealed partial class GameLauncher
 
         this.SetSeparateMode(false);
         var state = this.RememberWorldDataMove(WorldDataMoveState.Failed, result);
-        var (en, vi) = WorldDataMoveTexts.Notice(state);
-        logger.LogWarning("{Message} ({Reason}: {Detail})", en, result.Reason, result.Detail);
-        Console.WriteLine(en);
-        Console.WriteLine(vi);
-        HostRecentEvents.Record($"{en} / {vi}", options.SettingsFilePath);
+        var notice = WorldDataMoveTexts.Notice(state);
+        this.EmitWorldDataMoveNotice(LogLevel.Warning, notice, result.Reason, result.Detail);
+        HostRecentEvents.Record($"{notice.En} / {notice.Vi}", options.SettingsFilePath);
         this._triesWorldDataMove = false;
         this._startsInOtherMode = true;
+    }
+
+    private void EmitWorldDataMoveNotice(LogLevel level, (string En, string Vi) notice, string? reason = null, string? detail = null)
+    {
+        var message = WorldDataMoveTexts.Pick(notice);
+        if (reason is not null)
+        {
+            logger.Log(level, LauncherConsoleLoggerProvider.ProgressEvent, "{Message} ({Reason}: {Detail})", message, reason, detail);
+        }
+        else
+        {
+            logger.Log(level, LauncherConsoleLoggerProvider.ProgressEvent, "{Message}", message);
+        }
+
+        Console.WriteLine(message);
     }
 
     private WorldDataMoveState RememberWorldDataMove(string state, WorldDataMoveReportResult result)
@@ -591,6 +627,11 @@ internal sealed partial class GameLauncher
     /// <returns><c>null</c>, when the database couldn't be asked.</returns>
     private async Task<bool?> IsWorldDataMovedAsync(string sharedDatabase, CancellationToken cancellationToken)
     {
+        if (this.IsWorldDataMovedForTests is { } forTests)
+        {
+            return await forTests(sharedDatabase, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             var psql = this.PostgresTool("psql");

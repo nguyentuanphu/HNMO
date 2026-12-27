@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
 using System.Collections.Concurrent;
 using System.Linq;
+using System.Threading;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
@@ -18,6 +19,7 @@ public class InvasionGameServerState : PeriodicTaskGameServerState
     private readonly Dictionary<ushort, ushort> _selectedMaps = [];
     private readonly List<ushort> _announcedMapIds = [];
     private readonly ConcurrentDictionary<Monster, byte> _monsters = new();
+    private Task? _lastExtraPrizeTask;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InvasionGameServerState"/> class.
@@ -51,6 +53,21 @@ public class InvasionGameServerState : PeriodicTaskGameServerState
     /// so the message always points players at a map that really contains it.
     /// </summary>
     public IReadOnlyList<ushort> AnnouncedMapIds => this._announcedMapIds;
+
+    /// <summary>
+    /// Gets the unique run identifier of this invasion run for once-per-run extra-prize deduplication.
+    /// </summary>
+    internal string RunId { get; private set; } = Guid.NewGuid().ToString("N")[..12];
+
+    /// <summary>
+    /// Gets the latest asynchronous boss extra-prize task triggered in this invasion run.
+    /// </summary>
+    internal Task LastExtraPrizeTask => Volatile.Read(ref this._lastExtraPrizeTask) ?? Task.CompletedTask;
+
+    /// <summary>
+    /// Records the latest boss extra-prize delivery task so shutdown or tests can observe completion.
+    /// </summary>
+    internal void TrackExtraPrizeTask(Task task) => Volatile.Write(ref this._lastExtraPrizeTask, task);
 
     /// <summary>
     /// Sets the maps named in the broadcast message and the single <see cref="MapId"/> used
@@ -88,6 +105,7 @@ public class InvasionGameServerState : PeriodicTaskGameServerState
     internal void Reset()
     {
         this.MapId = null;
+        this.RunId = Guid.NewGuid().ToString("N")[..12];
         this._mapIds.Clear();
         this._selectedMaps.Clear();
         this._announcedMapIds.Clear();

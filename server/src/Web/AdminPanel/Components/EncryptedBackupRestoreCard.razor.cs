@@ -124,9 +124,12 @@ public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
         return request;
     }
 
-    private static bool TryGetHostFreeDiskBytes(out long freeBytes)
+    internal static bool TryGetHostFreeDiskBytes(
+        out long freeBytes,
+        string? baseDirectoryOverride = null,
+        Func<string, (bool IsReady, long TotalBytes, long AvailableFreeBytes)>? driveInfoProvider = null)
     {
-        if (FreeDiskBytesForTests?.Invoke() is { } mocked)
+        if (baseDirectoryOverride is null && driveInfoProvider is null && FreeDiskBytesForTests?.Invoke() is { } mocked)
         {
             freeBytes = Math.Max(0L, mocked);
             return true;
@@ -134,17 +137,12 @@ public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
 
         try
         {
-            var settingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-            var dir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? AppContext.BaseDirectory;
-            var root = Path.GetPathRoot(dir) ?? dir;
-            var drive = new DriveInfo(root);
-            if (drive.IsReady && drive.TotalSize > 0)
-            {
-                freeBytes = Math.Max(0L, drive.AvailableFreeSpace);
-                return true;
-            }
+            var baseDir = baseDirectoryOverride ?? AppContext.BaseDirectory;
+            var settingsPath = HostSettingsStore.ResolveDefaultPath(baseDir);
+            var dir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? baseDir;
+            return DiskSpaceHelper.TryGetAvailableFreeBytes(dir, out freeBytes, driveInfoProvider);
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
         }
 

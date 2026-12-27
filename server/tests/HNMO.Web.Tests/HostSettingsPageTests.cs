@@ -284,6 +284,42 @@ public class HostSettingsPageTests
         }
     }
 
+    /// <summary>
+    /// Verifies <see cref="HostSettings.PostgresPath"/> is trimmed before validation and persistence so
+    /// leading/trailing whitespace around a valid Linux PostgreSQL bin directory is not stored in settings.
+    /// </summary>
+    [Test]
+    public void PostgresPathIsTrimmedBeforeValidationAndSave()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        cut.Find("#host-settings-postgres-path").Change(" /usr/lib/postgresql/16/bin ");
+        cut.Find("#save-host-settings-btn").Click();
+
+        Assert.That(cut.FindAll("#host-settings-errors"), Is.Empty);
+        Assert.That(cut.FindAll("#host-settings-status"), Has.Count.EqualTo(1));
+        Assert.That(fakeService.SavedSettings?.PostgresPath, Is.EqualTo("/usr/lib/postgresql/16/bin"));
+
+        // Negative control: untrimmed invalid directory still fails after trimming and is never saved.
+        using var badCtx = new BunitContext();
+        var badService = new FakeHostSettingsService();
+        badCtx.Services.AddSingleton<IHostSettingsService>(badService);
+        badCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        badCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var badCut = badCtx.Render<HostSettingsPage>();
+        badCut.Find("#host-settings-postgres-path").Change(" /usr/bin ");
+        badCut.Find("#save-host-settings-btn").Click();
+
+        Assert.That(badCut.Find("#host-settings-errors").TextContent, Does.Contain(nameof(HostSettings.PostgresPath)));
+        Assert.That(badService.SavedSettings, Is.Null);
+    }
+
     /// <summary>The host computer's own request, or the same one forwarded by the website's admin path.</summary>
     private static Microsoft.AspNetCore.Http.HttpContextAccessor HostRequest(bool forwarded)
     {

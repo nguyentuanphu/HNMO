@@ -4,8 +4,11 @@
 
 namespace HNMO.Launcher.Tests;
 
+using System.Globalization;
 using System.Text.Json;
 using HNMO.Interfaces;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 /// <summary>
@@ -145,5 +148,206 @@ public class WorldDataMoveTests
             Assert.That(end, Is.EqualTo(94));
             Assert.That(ports, Is.GreaterThanOrEqualTo(95));
         });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="WorldDataMoveTexts.Pick"/> resolves English and Vietnamese cleanly from both
+    /// <see cref="CultureInfo.CurrentUICulture"/> and Unix <c>LC_ALL</c>/<c>LANG</c> when running with invariant globalization.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void WorldDataMoveTextsResolveCultureAndLocaleFallback()
+    {
+        var originalUiCulture = CultureInfo.CurrentUICulture;
+        var originalLcAll = Environment.GetEnvironmentVariable("LC_ALL");
+        var originalLang = Environment.GetEnvironmentVariable("LANG");
+        try
+        {
+            Environment.SetEnvironmentVariable("LC_ALL", null);
+            Environment.SetEnvironmentVariable("LANG", null);
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            Assert.That(WorldDataMoveTexts.IsVietnamese(), Is.False);
+            Assert.That(WorldDataMoveTexts.Pick(WorldDataMoveTexts.DeferredUntilSeasonSixStarts), Is.EqualTo(WorldDataMoveTexts.DeferredUntilSeasonSixStarts.En));
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi-VN");
+            Assert.That(WorldDataMoveTexts.IsVietnamese(), Is.True);
+            Assert.That(WorldDataMoveTexts.Pick(WorldDataMoveTexts.DeferredUntilSeasonSixStarts), Is.EqualTo(WorldDataMoveTexts.DeferredUntilSeasonSixStarts.Vi));
+
+            // Packaged launcher runs with InvariantGlobalization (CurrentUICulture.Name == ""), falling back to LC_ALL/LANG.
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            Environment.SetEnvironmentVariable("LANG", "vi_VN.UTF-8");
+            Assert.That(WorldDataMoveTexts.IsVietnamese(), Is.True);
+            Assert.That(WorldDataMoveTexts.Pick(WorldDataMoveTexts.AlreadyMoved), Is.EqualTo(WorldDataMoveTexts.AlreadyMoved.Vi));
+
+            Environment.SetEnvironmentVariable("LC_ALL", "en_US.UTF-8");
+            Assert.That(WorldDataMoveTexts.IsVietnamese(), Is.False);
+            Assert.That(WorldDataMoveTexts.Pick(WorldDataMoveTexts.StartingMove), Is.EqualTo(WorldDataMoveTexts.StartingMove.En));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalUiCulture;
+            Environment.SetEnvironmentVariable("LC_ALL", originalLcAll);
+            Environment.SetEnvironmentVariable("LANG", originalLang);
+        }
+    }
+
+    /// <summary>
+    /// Verifies all Season 6.3 data-move startup notices are localized in English and Vietnamese
+    /// and emitted to both <see cref="Console.Out"/> and <see cref="ILogger"/>.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public async Task StartupDataMoveNoticesAreLocalizedAndEmittedToBothConsoleAndLoggerAsync()
+    {
+        var originalUiCulture = CultureInfo.CurrentUICulture;
+        var originalLcAll = Environment.GetEnvironmentVariable("LC_ALL");
+        var originalLang = Environment.GetEnvironmentVariable("LANG");
+        var originalOut = Console.Out;
+        var root = Directory.CreateTempSubdirectory("hnmo-move-notices-");
+        try
+        {
+            var cases = new[]
+            {
+                ("en-US", (string?)null, (string?)null, false),
+                ("vi-VN", (string?)null, (string?)null, true),
+                (string.Empty, (string?)null, "vi_VN.UTF-8", true),
+            };
+
+            for (var i = 0; i < cases.Length; i++)
+            {
+                var (uiCulture, lcAll, lang, expectVi) = cases[i];
+                CultureInfo.CurrentUICulture = string.IsNullOrEmpty(uiCulture)
+                    ? CultureInfo.InvariantCulture
+                    : CultureInfo.GetCultureInfo(uiCulture);
+                Environment.SetEnvironmentVariable("LC_ALL", lcAll);
+                Environment.SetEnvironmentVariable("LANG", lang);
+
+                var caseRoot = Path.Combine(root.FullName, $"case-{i}");
+                var webDir = Path.Combine(caseRoot, "web");
+                var saveDir = Path.Combine(caseRoot, "save");
+                var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
+                Directory.CreateDirectory(webDir);
+                Directory.CreateDirectory(saveDir);
+                HostSettingsStore.Save(settingsPath, new HostSettings());
+
+                var consoleOut = new StringWriter();
+                Console.SetOut(consoleOut);
+                var logger = new CapturingLogger<GameLauncher>();
+                var options = new LauncherOptions
+                {
+                    Enabled = true,
+                    SavePath = saveDir,
+                    ServerPath = Path.Combine(caseRoot, "server"),
+                    SettingsFilePath = settingsPath,
+                    MovesWorldData = true,
+                };
+                var launcher = new GameLauncher(options, webDir, new NoopLifetime(), logger)
+                {
+                    IsUpdateConfirmedForTests = () => true,
+                    IsWorldDataMovedForTests = (_, _) => Task.FromResult<bool?>(false),
+                    DoesDatabaseHaveLegacyWorldForTests = (_, _) => Task.FromResult(true),
+                    MoveWorldDataForTests = (_, _) => Task.FromResult(new WorldDataMoveReportResult(true, "ok")),
+                };
+                using var progress = new LaunchProgressReporter(TextWriter.Null, interactive: false);
+
+                // 1. Season 6.3 off -> deferred move notice (previously EN-only & log-only).
+                Assert.That(await launcher.MoveWorldDataAtStartUnlockedAsync(seasonSixStarts: false, progress, CancellationToken.None).ConfigureAwait(false), Is.True);
+                var expectedDeferred = expectVi ? WorldDataMoveTexts.DeferredUntilSeasonSixStarts.Vi : WorldDataMoveTexts.DeferredUntilSeasonSixStarts.En;
+                var unexpectedDeferred = expectVi ? WorldDataMoveTexts.DeferredUntilSeasonSixStarts.En : WorldDataMoveTexts.DeferredUntilSeasonSixStarts.Vi;
+                AssertConsoleAndLoggerContain(consoleOut, logger, expectedDeferred, unexpectedDeferred);
+
+                // 2. Starting move notice (previously EN-only & Console-only).
+                ClearCaptured(consoleOut, logger);
+                Assert.That(await launcher.MoveWorldDataAtStartUnlockedAsync(seasonSixStarts: true, progress, CancellationToken.None).ConfigureAwait(false), Is.True);
+                var expectedStart = expectVi ? WorldDataMoveTexts.StartingMove.Vi : WorldDataMoveTexts.StartingMove.En;
+                var unexpectedStart = expectVi ? WorldDataMoveTexts.StartingMove.En : WorldDataMoveTexts.StartingMove.Vi;
+                AssertConsoleAndLoggerContain(consoleOut, logger, expectedStart, unexpectedStart);
+
+                // 3. Already moved at startup -> adopts split mode (previously EN-only & log-only).
+                ClearCaptured(consoleOut, logger);
+                launcher.IsWorldDataMovedForTests = (_, _) => Task.FromResult<bool?>(true);
+                Assert.That(await launcher.TryAdoptAlreadyMovedModeAtStartUnlockedAsync(standalone: false, CancellationToken.None).ConfigureAwait(false), Is.True);
+                var expectedAlreadyMoved = expectVi ? WorldDataMoveTexts.AlreadyMoved.Vi : WorldDataMoveTexts.AlreadyMoved.En;
+                var unexpectedAlreadyMoved = expectVi ? WorldDataMoveTexts.AlreadyMoved.En : WorldDataMoveTexts.AlreadyMoved.Vi;
+                AssertConsoleAndLoggerContain(consoleOut, logger, expectedAlreadyMoved, unexpectedAlreadyMoved, expectedLevel: LogLevel.Warning);
+
+                // 4. Return to old mode failure notice -> localized EN/VI on both Console and ILogger (previously logged EN-only and printed both).
+                ClearCaptured(consoleOut, logger);
+                var failure = new WorldDataMoveReportResult(false, "disk-full", "space-check", 900, 12);
+                await launcher.ReturnToOldModeUnlockedAsync(failure, CancellationToken.None).ConfigureAwait(false);
+                var expectedFailurePair = WorldDataMoveTexts.Notice(new WorldDataMoveState(WorldDataMoveState.Failed, 1, null, failure.Reason, failure.Detail, failure.NeededMegabytes, failure.FreeMegabytes));
+                var expectedFailure = expectVi ? expectedFailurePair.Vi : expectedFailurePair.En;
+                var unexpectedFailure = expectVi ? expectedFailurePair.En : expectedFailurePair.Vi;
+                AssertConsoleAndLoggerContain(consoleOut, logger, expectedFailure, unexpectedFailure, expectedLevel: LogLevel.Warning);
+            }
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            CultureInfo.CurrentUICulture = originalUiCulture;
+            Environment.SetEnvironmentVariable("LC_ALL", originalLcAll);
+            Environment.SetEnvironmentVariable("LANG", originalLang);
+            if (root.Exists)
+            {
+                root.Delete(recursive: true);
+            }
+        }
+    }
+
+    private static void ClearCaptured(StringWriter consoleOut, CapturingLogger<GameLauncher> logger)
+    {
+        consoleOut.GetStringBuilder().Clear();
+        logger.Entries.Clear();
+    }
+
+    private static void AssertConsoleAndLoggerContain(
+        StringWriter consoleOut,
+        CapturingLogger<GameLauncher> logger,
+        string expectedText,
+        string unexpectedOtherLanguageText,
+        LogLevel expectedLevel = LogLevel.Information)
+    {
+        var consoleText = consoleOut.ToString();
+        Assert.That(consoleText, Does.Contain(expectedText));
+        Assert.That(consoleText, Does.Not.Contain(unexpectedOtherLanguageText));
+        Assert.That(
+            logger.Entries.Any(e => e.Level == expectedLevel && e.EventId.Id == LauncherConsoleLoggerProvider.ProgressEvent.Id && e.Message.Contains(expectedText, StringComparison.Ordinal)),
+            Is.True,
+            $"Expected {expectedLevel} ProgressEvent log entry containing: {expectedText}");
+        Assert.That(
+            logger.Entries.Any(e => e.Message.Contains(unexpectedOtherLanguageText, StringComparison.Ordinal)),
+            Is.False,
+            $"Did not expect log entry in the other language: {unexpectedOtherLanguageText}");
+    }
+
+    private sealed class NoopLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, EventId EventId, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => this.Entries.Add((logLevel, eventId, formatter(state, exception)));
     }
 }

@@ -53,6 +53,7 @@ public sealed class LiveViewPageTests
     {
         using var context = CreateContext(isAllowed: true, out var toasts);
         var page = context.Render<LiveView>();
+        Assert.That(page.Markup, Does.Not.Contain("signed in with Google").And.Not.Contain("bằng Google"));
         page.Find("#lv-enabled").Change(false);
         page.Find("#lv-watch").Change("3");
         page.Find("#lv-map").Change("0");
@@ -79,6 +80,7 @@ public sealed class LiveViewPageTests
     {
         using var context = CreateContext(isAllowed: false, out var toasts);
         var page = context.Render<LiveView>();
+        Assert.That(page.Markup, Does.Not.Contain("signed in with Google").And.Not.Contain("bằng Google"));
         page.Find("#lv-enabled").Change(false);
         page.Find("#lv-save").Click();
         page.WaitForAssertion(() => toasts.Verify(t => t.ShowError(It.IsAny<string>()), Times.Once()));

@@ -40,9 +40,9 @@ test('No page, style or script loads a font from another site, and every font fi
   // The Vietnamese letters have a file of their own for each weight.
   for (const file of css.match(/\w+-[\w-]+(?=-latin\.woff2)/g)) assert.ok(css.includes(`${file}-vietnamese.woff2`), file);
 
-  // Every page which has the website's look gets the fonts with it.
+  // Every page which has the website's look gets the fonts with it (live-watch.html is the 3D frame, not a website page, and loads DejaVu Sans via loadThemeFonts()).
   for (const name of ['website-themes.css', 'account-profile-preview.css']) assert.ok(readFileSync(root + 'public/' + name, 'utf8').startsWith('@import url("/website-fonts.css");'), name);
-  for (const name of readdirSync(root + 'public').filter(file => file.endsWith('.html'))) {
+  for (const name of readdirSync(root + 'public').filter(file => file.endsWith('.html') && file !== 'live-watch.html')) {
     assert.match(readFileSync(root + 'public/' + name, 'utf8'), /href="\/(?:website-themes|account-profile-preview)\.css"/, name);
   }
 });

@@ -41,6 +41,9 @@
 }
 
 <section class="card mb-3" id="licence-current">
+    @{
+        var hostRules = HostFeatureSource.Current();
+    }
     <div class="card-body">
         @if (this._status is { IsValid: true } status)
         {
@@ -63,7 +66,7 @@
                 {
                     @this.RenderAdmissionSeasons()
                 }
-                <li>@L("All features included", "Bao gồm mọi tính năng")</li>
+                <li id="server-plan-features">@ServerPlanText.FeaturesLimitLine(hostRules, IsVi)</li>
                 @if (this.DeveloperMachineExempt)
                 {
                     <li id="server-plan-developer-machine">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</li>
@@ -76,9 +79,13 @@
         {
             <h2 class="h5" id="server-plan-name">@L("Current plan: Community", "Gói hiện tại: Cộng đồng")</h2>
             <ul class="mb-2" id="server-plan-limits">
-                <li>@L($"Up to {LicensedPlayerLimit.DefaultMaximum} players at once", $"Tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc")</li>
+                <li id="server-plan-players">@ServerPlanText.CommunityPlayerLimitLine(hostRules, IsVi)</li>
                 @this.RenderAdmissionSeasons()
-                <li>@L("All features included", "Bao gồm mọi tính năng")</li>
+                @if (ServerPlanText.CommunityBotLimitLine(hostRules, IsVi) is { Length: > 0 } botLine)
+                {
+                    <li id="server-plan-bots">@botLine</li>
+                }
+                <li id="server-plan-features">@ServerPlanText.FeaturesLimitLine(hostRules, IsVi)</li>
                 @if (this.DeveloperMachineExempt)
                 {
                     <li id="server-plan-developer-machine">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</li>
@@ -126,7 +133,7 @@
                 else
                 {
                     <div class="alert alert-secondary mb-2" role="status">
-                        @L($"Current plan: Community: up to {license.MaximumPlayers} players at once.", $"Gói hiện tại: Cộng đồng: tối đa {license.MaximumPlayers} người chơi cùng lúc.")
+                        @ServerPlanText.LicenseStatusCommunityLine(license, hostRules, IsVi)
                         @if (license.Exists)
                         {
                             var (problemEn, problemVi) = ServerPlanText.Problem(license, freeLimitsNow: false);
@@ -384,7 +391,15 @@ else
             }
             else if (this.GrandfatheredSeasonNames() is { Count: >= 2 } grandfathered)
             {
-                @L($"Seasons: {string.Join(", ", grandfathered)} (kept from earlier setup)", $"Season: {string.Join(", ", grandfathered)} (giữ nguyên từ cấu hình trước)")
+                @if (ServerPlanText.NoticeEndsUtc(HostFeatureSource.Current()) is { } cutoff)
+                {
+                    var d = ServerPlanText.NoticeDateText(cutoff, IsVi);
+                    @L($"Seasons: {string.Join(", ", grandfathered)} (kept from earlier setup until {d}, then 1 without a Google account)", $"Season: {string.Join(", ", grandfathered)} (giữ nguyên từ cấu hình trước đến ngày {d}, sau đó còn 1 nếu chưa có tài khoản Google)")
+                }
+                else
+                {
+                    @L($"Seasons: {string.Join(", ", grandfathered)} (kept from earlier setup)", $"Season: {string.Join(", ", grandfathered)} (giữ nguyên từ cấu hình trước)")
+                }
             }
             else
             {
