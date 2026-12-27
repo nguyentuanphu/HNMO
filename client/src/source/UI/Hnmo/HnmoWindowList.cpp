@@ -98,6 +98,17 @@ bool CloseHnmoWindows()
     return closed;
 }
 
+void ResetHnmoSessions()
+{
+    CHnmoVipWindow::Instance().ResetSession();
+    CHnmoGiftBoxWindow::Instance().ResetSession();
+    CHnmoCommunityWindow::Instance().ResetSession();
+    CHnmoMarriageWindow::Instance().ResetSession();
+    CHnmoPartyOptionsWindow::Instance().ResetSession();
+    CHnmoMarketWindow::Instance().ResetSession();
+    CHnmoEscrowWindow::Instance().ResetSession();
+}
+
 void KeepOneHnmoWindow()
 {
     static const HnmoWindow* s_Shown = nullptr;

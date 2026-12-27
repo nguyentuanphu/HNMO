@@ -49,6 +49,9 @@ void ToggleHnmoWindow(const HnmoWindow& window);
 // Closes the open HNMO windows; false when none was open.
 bool CloseHnmoWindows();
 
+// Resets per-session HNMO window state on disconnect or logout.
+void ResetHnmoSessions();
+
 // They share one place on the screen: when another one opens, by key, menu, link or packet, the one before it closes.
 // Runs once per frame.
 void KeepOneHnmoWindow();

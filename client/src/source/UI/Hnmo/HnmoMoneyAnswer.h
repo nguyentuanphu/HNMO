@@ -94,7 +94,7 @@ inline std::string ShortNumber(double value)
 inline Rml::String UnreadableAnswer()
 {
     return Tx("The server's answer could not be read completely, so nothing can be sent from here. Try Refresh.",
-              "Không đọc được đầy đủ dữ liệu từ máy chủ, nên không gửi lệnh nào từ đây. Hãy bấm Làm mới.");
+              "Không đọc được đầy đủ dữ liệu từ server, nên không gửi lệnh nào từ đây. Hãy bấm Làm mới.");
 }
 
 // A command of a window whose rows are named by a text id: leftovers and mount chain.

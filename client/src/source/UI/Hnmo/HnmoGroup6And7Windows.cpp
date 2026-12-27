@@ -317,7 +317,7 @@ void CHnmoMountChainWindow::RefreshLabels()
     auto& b = m_View.Binder();
     SyncField(b, &MountChainRmlModel::title, "title", Tx("Mount chain", "Bộ sưu tập thú cưỡi"));
     SyncField(b, &MountChainRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &MountChainRmlModel::offLabel, "off_label", Tx("The mount chain is off on this server.", "Bộ sưu tập thú cưỡi đang tắt trên máy chủ này."));
+    SyncField(b, &MountChainRmlModel::offLabel, "off_label", Tx("The mount chain is off on this server.", "Bộ sưu tập thú cưỡi đang tắt trên server này."));
     SyncField(b, &MountChainRmlModel::helpText, "help_text", Tx("Golden Bosses and spare mounts give shards. Forging takes shards, Zen and the mount of the tier before from your bag.", "Boss Hoàng Kim và thú dư cho mảnh. Chế tạo cần mảnh, Zen và thú của bậc trước trong túi."));
     SyncField(b, &MountChainRmlModel::craftLabel, "craft_label", Tx("Forge", "Chế tạo"));
     SyncField(b, &MountChainRmlModel::activateLabel, "activate_label", Tx("Activate", "Kích hoạt"));
@@ -476,7 +476,7 @@ bool CHnmoVipWindow::SendVipAction(const std::string& action, const std::string&
         SyncField(b, &VipRmlModel::loading, "loading", false);
         SyncField(b, &VipRmlModel::hasStatus, "has_status", true);
         SyncField(b, &VipRmlModel::statusText, "status_text",
-                  Tx("Not connected to game server.", "Chưa kết nối với máy chủ game."));
+                  Tx("Not connected to game server.", "Chưa kết nối với server game."));
         return false;
     }
 

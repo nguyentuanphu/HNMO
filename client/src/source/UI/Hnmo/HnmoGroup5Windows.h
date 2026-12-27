@@ -84,6 +84,7 @@ public:
     static CHnmoCommunityWindow& Instance();
     void Open();
     void Close();
+    void ResetSession();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
     bool IsOpen() const { return m_Open; }
     /// The one-time code for linking the account to Discord (C1 F5 05).
@@ -204,6 +205,7 @@ public:
     static CHnmoMarriageWindow& Instance();
     void Open();
     void Close();
+    void ResetSession();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
     bool IsOpen() const { return m_Open; }
     const MarriageRmlModel& ModelForTesting() const { return m_View.GetModel(); }
@@ -264,6 +266,7 @@ public:
     static CHnmoPartyOptionsWindow& Instance();
     void Open();
     void Close();
+    void ResetSession();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
     bool IsOpen() const { return m_Open; }
     const PartyOptionsRmlModel& ModelForTesting() const { return m_View.GetModel(); }

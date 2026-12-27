@@ -327,7 +327,7 @@ void CHnmoTopUpMilestonesWindow::RefreshLabels()
     SyncField(b, &TopUpMilestonesRmlModel::title, "title", Tx("Top-up milestones", "Thưởng mốc nạp"));
     SyncField(b, &TopUpMilestonesRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &TopUpMilestonesRmlModel::offLabel, "off_label",
-              Tx("The top-up milestones are off on this server.", "Thưởng mốc nạp đang tắt trên máy chủ này."));
+              Tx("The top-up milestones are off on this server.", "Thưởng mốc nạp đang tắt trên server này."));
     SyncField(b, &TopUpMilestonesRmlModel::hintText, "hint_text",
               Tx("Top up on the website to raise your total.", "Nạp trên website để tăng tổng nạp."));
     SyncField(b, &TopUpMilestonesRmlModel::takeLabel, "take_label", Tx("Take", "Nhận"));
