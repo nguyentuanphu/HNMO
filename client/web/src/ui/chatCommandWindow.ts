@@ -360,6 +360,7 @@ export class ChatCommandWindow {
     const doc = await openDocument('chat_command', this.model, { parent: document.body, scale: uiScale() });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
+    doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';

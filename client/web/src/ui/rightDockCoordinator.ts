@@ -38,7 +38,8 @@ export interface DockWindowEntry {
   readonly slotOrder?: number;
   readonly isOpen: () => boolean;
   readonly dockedWidth?: () => number;
-  readonly close: () => void;
+  readonly dockedHeight?: () => number;
+  readonly close: (fromPlayer?: boolean) => void;
   readonly place?: () => void;
 }
 
@@ -49,6 +50,8 @@ export interface RightDockCoordinatorOptions {
   leftColumnsWidth: () => number;
   /** Closes onboarding if open when quest/helper windows open. */
   closeOnboarding?: () => void;
+  /** Closes external (non-coordinator) Group A/NPC panels (e.g. `castle_window`) respecting `fromPlayer`. */
+  closeExternal?: (fromPlayer: boolean) => void;
 }
 
 const DEFAULT_DOCK_WIDTH = 190;
@@ -66,7 +69,7 @@ const KEEP_ON_OPEN: Partial<Record<DockWindowId, ReadonlySet<DockWindowId>>> = {
   my_quest: new Set<DockWindowId>(['character']),
   // QuestProgressEtc closes Inventory and MyQuest (`workspace.rml`), keeping Character if open.
   quest_progress_etc: new Set<DockWindowId>(['character']),
-  // Inventory closes Party/GuildInfo/Command/CommandList/Gens/MuHelper/MyQuest + modals; keeps Character, Pet, GuildMake, and NPC/Event slots to its right (`workspace.rml`).
+  // Inventory closes Party/GuildInfo/Command/CommandList/Gens/MuHelper/MyQuest/BloodCastle/IllusionTemple + modals; keeps Character, Pet, GuildMake, and coexisting NPC slots to its right (`workspace.rml`).
   inventory: new Set<DockWindowId>([
     'character',
     'pet',
@@ -81,7 +84,6 @@ const KEEP_ON_OPEN: Partial<Record<DockWindowId, ReadonlySet<DockWindowId>>> = {
     'gate_switch',
     'catapult',
     'duel_watch',
-    'blood_castle_enter',
     'doppelganger_enter',
     'empire_guardian_enter',
     'guild_make',
@@ -143,12 +145,13 @@ export class RightDockCoordinator {
   }
 
   /** Closes conflicting windows before `openingId` mounts (`CloseForOpening` / `HideAllGroupA`). */
-  willOpen(openingId: DockWindowId): void {
+  willOpen(openingId: DockWindowId, fromPlayer = false): void {
     const keep = KEEP_ON_OPEN[openingId];
+    this.options.closeExternal?.(fromPlayer);
     for (const [id, entry] of this.entries) {
       if (id === openingId || keep?.has(id)) continue;
       this.openRightWidths.delete(id);
-      entry.close();
+      entry.close(fromPlayer);
     }
     if (CLOSE_ONBOARDING_ON_OPEN.has(openingId)) this.options.closeOnboarding?.();
     this.syncLayout();
@@ -197,6 +200,17 @@ export class RightDockCoordinator {
     return this.rightOccupiedWidth() + this.options.leftColumnsWidth();
   }
 
+  /** Tallest reference height among currently open right-docked panels (`429` minimum). */
+  rightMaxHeight(): number {
+    this.reconcileClosed();
+    let max = 429;
+    for (const id of this.openRightWidths.keys()) {
+      const h = this.entries.get(id)?.dockedHeight?.() ?? 0;
+      if (h > max) max = h;
+    }
+    return max;
+  }
+
   /** Repositions already-open right-docked panels passively (safe to call from `itemWindows.onPlaced` without looping). */
   repositionRightDocked(): void {
     if (this.syncing) return;
@@ -234,30 +248,33 @@ export class RightDockCoordinator {
   }
 
   /** Closes all Group A windows except optional IDs, guaranteeing `dockedRight` drops cleanly. */
-  closeGroupA(except?: DockWindowId | readonly DockWindowId[]): void {
+  closeGroupA(except?: DockWindowId | readonly DockWindowId[], fromPlayer = false): void {
+    this.options.closeExternal?.(fromPlayer);
     const keep = except === undefined ? null : new Set(Array.isArray(except) ? except : [except]);
     for (const [id, entry] of this.entries) {
       if (keep?.has(id)) continue;
       this.openRightWidths.delete(id);
-      entry.close();
+      entry.close(fromPlayer);
     }
     this.syncLayout();
   }
 
   /** Closes NPC / zone-bound dialogs on map warp or respawn (`UpdateSendMoveInterface`). */
   closeNpcWindows(): void {
+    this.options.closeExternal?.(false);
     for (const id of NPC_AND_ZONE_CLOSE_IDS) {
       this.openRightWidths.delete(id);
-      this.entries.get(id)?.close();
+      this.entries.get(id)?.close(false);
     }
     this.syncLayout();
   }
 
   /** Closes every coordinated window on disconnect / shutdown. */
   closeAll(): void {
+    this.options.closeExternal?.(false);
     for (const [id, entry] of this.entries) {
       this.openRightWidths.delete(id);
-      entry.close();
+      entry.close(false);
     }
     this.syncLayout();
   }

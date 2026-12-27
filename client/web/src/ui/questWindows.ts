@@ -100,7 +100,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
         const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
         if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
         this.doc = doc;
-        doc.host.style.zIndex = '30';
+        doc.host.style.zIndex = '28';
         addWebStyle(doc, TALK_CSS);
         this.opened(doc);
         this.place();
@@ -189,7 +189,7 @@ export interface QuestWindowsOptions {
   hero: QuestHero;
   message: (text: string) => void;
   /** HideAllGroupA / partial close rules: called before opening a quest window. */
-  closeOthers?: (opening?: QuestWindowKind) => void;
+  closeOthers?: (opening?: QuestWindowKind, fromPlayer?: boolean) => void;
   /** Reference px occupied to the right of `kind` (e.g. CharacterWindow width for `my_quest`). */
   dockRight?: (kind: QuestWindowKind) => number;
   /** Combined reference width of adjacent docked windows for narrow viewport scaling. */
@@ -599,7 +599,7 @@ class MyQuestWindow {
           );
           return;
         }
-        void this.quests.showProgress(this.selected, true);
+        void this.quests.showProgress(this.selected, true, true);
       },
       myquest_click_giveup: () => {
         this.quests.click();
@@ -1091,10 +1091,10 @@ export class QuestWindows implements QuestEvents {
   }
 
   /** HideAllGroupA: the other windows close without their closing process; only one quest window stays open. */
-  private hideGroupA(except?: QuestWindow): number {
-    for (const window of this.windows()) if (window !== except) window.view.close();
-    this.options.closeOthers?.(this.kindOf(except));
+  private hideGroupA(except?: QuestWindow, fromPlayer = false): number {
     const epoch = ++this.openEpoch;
+    this.options.closeOthers?.(this.kindOf(except), fromPlayer);
+    for (const window of this.windows()) if (window !== except) window.view.close();
     this.hideItem();
     this.questAlertChanged();
     return epoch;
@@ -1122,7 +1122,7 @@ export class QuestWindows implements QuestEvents {
     if (!this.log) return;
     if (this.myQuest.view.isOpen) this.hide(this.myQuest);
     else {
-      const epoch = this.hideGroupA(this.myQuest);
+      const epoch = this.hideGroupA(this.myQuest, true);
       this.click();
       void this.myQuest.opening().then(() => {
         if (epoch !== this.openEpoch) { this.myQuest.view.close(); return; }
@@ -1148,9 +1148,9 @@ export class QuestWindows implements QuestEvents {
   /** GensJoinAnswered / GensLeaveAnswered / GensRewardAnswered: dropped when the dialogue has closed. */
   gensAnswered(state: number): void { this.dialogue.gensAnswered(state); }
 
-  showProgress(index: number, byEtc: boolean): Promise<void> {
+  showProgress(index: number, byEtc: boolean, fromPlayer = false): Promise<void> {
     const window = byEtc ? this.progressEtc : this.progress;
-    const epoch = this.hideGroupA(window);
+    const epoch = this.hideGroupA(window, fromPlayer);
     if (window.view.isOpen) { window.setContents(index); this.placeAll(); return Promise.resolve(); }
     this.sound('SOUND_INTERFACE01');
     window.index = index;

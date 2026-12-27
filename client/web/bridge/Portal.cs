@@ -1967,7 +1967,7 @@ internal sealed class Portal(
                 HNMO.Interfaces.HnmoSeasonInstance.Classic => classicEnabled,
                 _ => false,
             };
-            if (!enabled)
+            if (!enabled || !hostSettings.IsSeasonVisible(id))
             {
                 continue;
             }
@@ -2093,6 +2093,10 @@ internal sealed class Portal(
             }
         }
 
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
         var effectiveReadiness = this.WebReadiness ?? readiness ?? requestReadiness;
         var readinessStates = effectiveReadiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
         var merged = new JsonArray();
@@ -2101,6 +2105,12 @@ internal sealed class Portal(
 
         foreach (var (id, defaultName, offset) in CanonicalRealms)
         {
+            if (hostSettings is not null && !hostSettings.IsSeasonVisible(id))
+            {
+                seen.Add(id);
+                continue;
+            }
+
             // Keep disabled host seasons (such as S6.3 on S9-only / Classic-only hosts) hidden when omitted upstream and disabled in readiness.
             var enabledInReadiness = readinessStates is not null && readinessStates.TryGetValue(id, out var readyState) && readyState.Enabled;
             if (upstreamById.Count > 0 && !upstreamById.ContainsKey(id) && !enabledInReadiness)
@@ -2147,6 +2157,12 @@ internal sealed class Portal(
 
         foreach (var key in upstreamOrder)
         {
+            if (hostSettings is not null && !hostSettings.IsSeasonVisible(key))
+            {
+                seen.Add(key);
+                continue;
+            }
+
             if (seen.Add(key) && upstreamById.TryGetValue(key, out var extra))
             {
                 var clone = extra.DeepClone().AsObject();

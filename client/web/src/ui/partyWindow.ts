@@ -100,6 +100,7 @@ export class PartyWindow {
     const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, 429) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
+    doc.host.style.zIndex = '28';
     addWebStyle(doc, WEB_CSS);
     const panel = doc.$('#panel');
     if (panel) {

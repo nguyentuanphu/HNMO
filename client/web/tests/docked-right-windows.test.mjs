@@ -554,16 +554,25 @@ test('negative control: ad-hoc boolean dockedRight overwrites drift and miss non
   let syncedWidthFn = () => 0;
   let invBag = false;
   const openState = new Map();
+  const externalCloseCalls = [];
   const coordinator = new RightDockCoordinator({
     applyToItemWindows: (dockedRight, widthPx) => { syncedRight = dockedRight; syncedWidthFn = widthPx; },
     leftColumnsWidth: () => (invBag ? 190 : 0),
+    closeExternal: (fromPlayer) => { externalCloseCalls.push(fromPlayer); },
   });
-  for (const id of ['character', 'pet', 'party', 'command', 'guild_info', 'guild_make', 'my_quest', 'mu_helper', 'guard', 'gens_ranking', 'duel_watch', 'blood_castle_enter', 'doppelganger_enter']) {
+  const npcCloseCalls = [];
+  for (const id of ['character', 'pet', 'party', 'command', 'guild_info', 'guild_make', 'my_quest', 'mu_helper', 'guard', 'gens_ranking', 'duel_watch', 'blood_castle_enter', 'cursed_temple_entry', 'doppelganger_enter']) {
     coordinator.register(id, {
       slotOrder: id === 'character' ? 0 : (id === 'my_quest' || id === 'pet') ? 10 : 1,
       isOpen: () => openState.get(id) ?? false,
       dockedWidth: () => (id === 'mu_helper' ? 280 : 190),
-      close: () => { if (openState.get(id)) { openState.set(id, false); coordinator.setOpen(id, false); } },
+      close: (fromPlayer = false) => {
+        if (openState.get(id)) {
+          if (id === 'cursed_temple_entry' || id === 'duel_watch') npcCloseCalls.push({ id, fromPlayer });
+          openState.set(id, false);
+          coordinator.setOpen(id, false);
+        }
+      },
     });
   }
   coordinator.register('inventory', { isOpen: () => invBag, close: () => { invBag = false; } });
@@ -633,9 +642,29 @@ test('negative control: ad-hoc boolean dockedRight overwrites drift and miss non
   assert.equal(secCloseCalls, 1);
   assert.equal(invBag, true, 'closeNpcWindows leaves bag intact');
   secOpen = true;
-  coordinator.willOpen('party');
+  coordinator.willOpen('party', true);
   assert.equal(secOpen, false, 'Opening party closes inventory_secondary');
   assert.equal(invBag, false, 'Opening party closes bag');
+
+  // fromPlayer & Blood Castle / Illusion Temple / external castle_window close rules (`cae05d645` + `docked-windows-layout.spec.ts`):
+  externalCloseCalls.length = 0;
+  npcCloseCalls.length = 0;
+  openState.set('blood_castle_enter', true);
+  coordinator.setOpen('blood_castle_enter', true, 190);
+  openState.set('cursed_temple_entry', true);
+  coordinator.setOpen('cursed_temple_entry', true, 0);
+  coordinator.willOpen('inventory', true);
+  assert.equal(openState.get('blood_castle_enter'), false, 'inventory closes blood_castle_enter cleanly');
+  assert.equal(openState.get('cursed_temple_entry'), false, 'inventory closes cursed_temple_entry cleanly');
+  assert.deepEqual(npcCloseCalls, [{ id: 'cursed_temple_entry', fromPlayer: true }], 'player-opened inventory passes fromPlayer=true to cursed_temple_entry');
+  assert.equal(externalCloseCalls.at(-1), true, 'player-opened inventory closes external castle_window with fromPlayer=true');
+  npcCloseCalls.length = 0;
+  externalCloseCalls.length = 0;
+  openState.set('duel_watch', true);
+  coordinator.setOpen('duel_watch', true, 190);
+  coordinator.willOpen('inventory_secondary', false);
+  assert.deepEqual(npcCloseCalls, [{ id: 'duel_watch', fromPlayer: false }], 'server-opened shop/mix closes duel_watch silently with fromPlayer=false');
+  assert.equal(externalCloseCalls.at(-1), false, 'server-opened secondary closes external castle_window with fromPlayer=false');
 });
 
 // ---------- 2. Live compiled UI classes across all 7 non-castle_window groups + existing docked windows ----------
@@ -896,8 +925,8 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
       { name: 'catapult', width: 190, coexistsBag: true, open: async () => { catapultWindow.open(); await waitUntil(() => Boolean(catapultWindow.window.document), 'catapult open'); }, close: () => catapultWindow.window.close() },
       { name: 'gens_ranking', width: 190, coexistsBag: false, open: () => gensWindow.open(), close: () => gensWindow.close() },
       { name: 'duel_watch', width: 190, coexistsBag: true, open: () => duelWatch.open(), close: () => duelWatch.hide() },
-      { name: 'blood_castle_enter', width: 190, coexistsBag: true, open: () => eventEntry.open('bloodCastle'), close: () => eventEntry.close(false) },
-      { name: 'devil_square_enter', width: 190, coexistsBag: true, open: () => eventEntry.open('devilSquare'), close: () => eventEntry.close(false) },
+      { name: 'blood_castle_enter', width: 190, coexistsBag: false, open: () => eventEntry.open('bloodCastle'), close: () => eventEntry.close(false) },
+      { name: 'devil_square_enter', width: 190, coexistsBag: false, open: () => eventEntry.open('devilSquare'), close: () => eventEntry.close(false) },
       { name: 'doppelganger_enter', width: 190, coexistsBag: true, open: () => doppelgangerEntry.open(), close: () => doppelgangerEntry.close(false) },
       { name: 'empire_guardian_enter', width: 190, coexistsBag: true, open: () => imperialEntry.open(), close: () => imperialEntry.close(false) },
       { name: 'mu_helper_config', width: 280, coexistsBag: false, open: () => muHelperWindow.open(), close: () => muHelperWindow.close() },

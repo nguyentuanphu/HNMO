@@ -165,3 +165,25 @@ test('Classic opens no window it does not have, by key or by menu event', () => 
     }
   }
 });
+
+test('closeGroupA closes NPC entry windows with server notice only for player-opened windows', () => {
+  assert.match(main, /closeExternal:\s*\(fromPlayer\)\s*=>\s*state\.fieldEvents\?\.senior\.window\.close\(fromPlayer\)/);
+  assert.match(main, /state\.fieldEvents\?\.guard\.window\.close\(fromPlayer\)/);
+  assert.match(main, /state\.instanceEvents\?\.templeEntry\.close\(fromPlayer\)/);
+  assert.match(main, /state\.instanceEvents\?\.doppelgangerEntry\.close\(fromPlayer\)/);
+  assert.match(main, /state\.instanceEvents\?\.imperialEntry\.close\(fromPlayer\)/);
+  assert.match(main, /close:\s*\(fromPlayer\s*=\s*false\)\s*=>\s*kanturuGateway\.close\(fromPlayer\)/);
+  assert.match(main, /if\s*\(fromPlayer\)\s*state\.duelAndGens\?\.watchList\.close\(\);\s*\n\s*else\s*state\.duelAndGens\?\.watchList\.hide\(\);/);
+  assert.match(main, /close:\s*\(\)\s*=>\s*state\.events\?\.close\(false\)/);
+  assert.match(main, /itemWindows\.onWillOpen\s*=\s*\(kind\)\s*=>\s*\{\s*\n\s*coordinator\.willOpen\(kind === 'bag' \? 'inventory' : kind === 'extension' \? 'inventory_extension' : 'inventory_secondary',\s*kind === 'bag'\);\s*\n\s*\};/);
+  assert.match(main, /closeGroupA\('cashShop',\s*true\)/);
+  for (const id of ['pet', 'character', 'mu_helper', 'party', 'command', 'command_list', 'master_level']) {
+    assert.match(main, new RegExp(`coordinator\\.willOpen\\('${id}',\\s*true\\)`), `${id} should pass fromPlayer=true`);
+  }
+  assert.match(main, /closeDocked:\s*\(opening\)\s*=>\s*coordinator\.willOpen\(opening === 'guildMake' \? 'guild_make' : 'guild_info',\s*opening !== 'guildMake'\)/);
+  assert.match(main, /beforeOpen:\s*\(\)\s*=>\s*dockCoordinator\?\.willOpen\('inventory_secondary',\s*false\)/);
+  assert.match(main, /closeOthers:\s*\(\)\s*=>\s*coordinator\.willOpen\('blood_castle_enter',\s*false\)/);
+  assert.match(main, /closeOthers:\s*\(opening\)\s*=>\s*coordinator\.willOpen\(opening === 'doppelganger' \? 'doppelganger_enter' : opening === 'imperialGuardian' \? 'empire_guardian_enter' : 'cursed_temple_entry',\s*false\)/);
+  assert.match(main, /closeOthers:\s*\(\)\s*=>\s*coordinator\.willOpen\('kanturu_enter',\s*false\)/);
+  assert.match(main, /closeOthers:\s*\(\)\s*=>\s*coordinator\.closeGroupA\(\['guard', 'gatekeeper', 'gate_switch', 'catapult'\],\s*false\)/);
+});

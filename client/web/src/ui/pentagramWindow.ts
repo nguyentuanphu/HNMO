@@ -307,7 +307,7 @@ export class PentagramWindow {
       host.className = 'rml-document hnmo-pentagram-window';
       host.setAttribute('role', 'dialog');
       Object.assign(host.style, {
-        position: 'fixed', zIndex: '27', width: `${SIZE.width}px`, height: `${SIZE.height}px`, transformOrigin: 'left top',
+        position: 'fixed', zIndex: '28', width: `${SIZE.width}px`, height: `${SIZE.height}px`, transformOrigin: 'left top',
         color: '#e6dcc8', font: `12px ${FONT_FAMILY}, sans-serif`, userSelect: 'none', touchAction: 'manipulation',
       });
       host.addEventListener('pointerdown', (event) => { event.stopPropagation(); });

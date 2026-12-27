@@ -10,6 +10,9 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.Views.World;
 using HNMO.GameServer;
 using HNMO.GameServer.MessageHandler;
@@ -141,8 +144,8 @@ public class CharacterMoveTest
 
     /// <summary>
     /// Tests if a reported stop position which the current walk doesn't pass through, and which
-    /// isn't next to our position, ends the walk where we are and tells the player, so it can't be used
-    /// to leave the path and the client doesn't stay apart from us.
+    /// is further away than a walk may start from us, ends the walk where we are and tells the player,
+    /// so it can't be used to leave the path and the client doesn't stay apart from us.
     /// </summary>
     [Test]
     public async ValueTask TestStopPositionOutsideOfTheWalkEndsTheWalkAndResynchronizesAsync()
@@ -150,7 +153,7 @@ public class CharacterMoveTest
         var player = await this.DoTheSlowWalkAsync().ConfigureAwait(false);
         var walkPoints = await GetWalkPointsAsync(player).ConfigureAwait(false);
         var position = player.Position;
-        var offPathPoint = new Point(position.X, (byte)(position.Y - 2));
+        var offPathPoint = new Point(position.X, (byte)(position.Y - 6));
         Assert.That(walkPoints, Does.Not.Contain(offPathPoint), "The test needs a position the walk doesn't pass through.");
 
         await HandleStopPacketAsync(player, offPathPoint).ConfigureAwait(false);
@@ -162,6 +165,51 @@ public class CharacterMoveTest
         });
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
             .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests if a reported stop position which the current walk doesn't pass through, and which is
+    /// within the offset a walk may start from us, ends the walk where we are without pulling the
+    /// player back: the difference is plausible with some network lag, and everybody in view would see
+    /// the character slide.
+    /// </summary>
+    [Test]
+    public async ValueTask TestStopPositionOutsideOfTheWalkWithinTheStartOffsetIsToleratedAsync()
+    {
+        var player = await this.DoTheSlowWalkAsync().ConfigureAwait(false);
+        var walkPoints = await GetWalkPointsAsync(player).ConfigureAwait(false);
+        var position = player.Position;
+        var offPathPoint = new Point(position.X, (byte)(position.Y - 3));
+        Assert.That(walkPoints, Does.Not.Contain(offPathPoint), "The test needs a position the walk doesn't pass through.");
+
+        await HandleStopPacketAsync(player, offPathPoint).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.IsWalking, Is.False);
+            Assert.That(player.Position, Is.EqualTo(position));
+        });
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests if a player standing still isn't told anything when its client reports a position
+    /// up to the offset a walk may start from us: every swing reports the position, and a correction
+    /// would drop the attack animation.
+    /// </summary>
+    [Test]
+    public async ValueTask TestStandingPlayerReportingAPositionWithinTheStartOffsetIsLeftAloneAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 3), StartPoint.Y)).ConfigureAwait(false);
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 5), StartPoint.Y)).ConfigureAwait(false);
+
+        Assert.That(player.Position, Is.EqualTo(StartPoint));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Verify(p => p.ObjectMovedAsync(player, It.IsAny<MoveType>()), Times.Never);
     }
 
     /// <summary>
@@ -233,7 +281,7 @@ public class CharacterMoveTest
 
     /// <summary>
     /// Tests if a player standing still is told where we have it, when its client reports a
-    /// position further away than the next tile.
+    /// position further away than a walk may start from us.
     /// </summary>
     [Test]
     public async ValueTask TestStandingPlayerReportingAnotherPositionIsResynchronizedAsync()
@@ -241,7 +289,7 @@ public class CharacterMoveTest
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Position = StartPoint;
 
-        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 3), StartPoint.Y)).ConfigureAwait(false);
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 6), StartPoint.Y)).ConfigureAwait(false);
 
         Assert.That(player.Position, Is.EqualTo(StartPoint));
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
@@ -440,5 +488,118 @@ public class CharacterMoveTest
         await moveHandler.HandlePacketAsync(player, packet).ConfigureAwait(false);
 
         return player;
+    }
+
+    /// <summary>
+    /// Tests that a stopped player whose position stayed 4 tiles behind a tolerated stop offset still lands a melee hit.
+    /// </summary>
+    [Test]
+    public async ValueTask MeleeHitAfterToleratedStopOffsetCountsAsync()
+    {
+        var (player, monster) = await CreatePlayerAndMonsterFourTilesApartAsync().ConfigureAwait(false);
+        player.Attributes!.AddElement(new SimpleElement(50, AggregateType.AddRaw), Stats.MinimumPhysBaseDmg);
+        player.Attributes.AddElement(new SimpleElement(60, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
+        player.Attributes.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.AttackRatePvm);
+        player.Attributes.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.AttackDamageIncrease);
+        var beforeHp = monster.Health;
+
+        var hitAction = new HitAction();
+        await hitAction.HitAsync(player, monster, 0, Direction.East).ConfigureAwait(false);
+
+        Assert.That(monster.Health, Is.LessThan(beforeHp));
+    }
+
+    /// <summary>
+    /// Tests that a stopped player whose position stayed 4 tiles behind a tolerated stop offset is put right at the first short-skill hit.
+    /// </summary>
+    [Test]
+    public async ValueTask ShortSkillAfterToleratedStopOffsetPutsPlayerRightAsync()
+    {
+        var (player, monster) = await CreatePlayerAndMonsterFourTilesApartAsync().ConfigureAwait(false);
+        var skill = new Skill { Number = 19, Range = 1, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+
+        var plugIn = new TargetedSkillDefaultPlugin();
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that an out-of-range skill resync is sent at most once a second per player and not repeated without moving.
+    /// </summary>
+    [Test]
+    public async ValueTask OutOfRangeSkillResyncIsThrottledAndNotRepeatedWithoutMovingAsync()
+    {
+        var (player, monster) = await CreatePlayerAndMonsterFourTilesApartAsync().ConfigureAwait(false);
+        var skill = new Skill { Number = 19, Range = 1, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+
+        var clock = new SteppingTimeProvider(TimeSpan.FromSeconds(10));
+        var plugIn = new TargetedSkillDefaultPlugin { TimeProvider = clock };
+        var movedView = Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!);
+
+        // First out-of-range hit at t=10s sends the player's position.
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+
+        // Even after >1 second (t=12s), if the player has not moved, it is not sent again.
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+
+        // After a new move (>1s since t=10s), it sends once at t=12s.
+        var walkNext = new Point((byte)(StartPoint.X + 1), StartPoint.Y);
+        await player.WalkToAsync(walkNext, new WalkingStep[] { new() { From = StartPoint, To = walkNext, Direction = Direction.East } }).ConfigureAwait(false);
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 4), StartPoint.Y)).ConfigureAwait(false);
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(2));
+
+        // After another tolerated stop within 1 second (t=12.5s), the 1-second throttle prevents sending again.
+        await player.WalkToAsync(walkNext, new WalkingStep[] { new() { From = StartPoint, To = walkNext, Direction = Direction.East } }).ConfigureAwait(false);
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 4), StartPoint.Y)).ConfigureAwait(false);
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(2));
+
+        // Once 1 second has elapsed since the previous send (t=13.1s), the new move's position is sent.
+        clock.Advance(TimeSpan.FromMilliseconds(600));
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(3));
+    }
+
+    private sealed class SteppingTimeProvider(TimeSpan initial) : TimeProvider
+    {
+        private long _ticks = initial.Ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => this._ticks;
+
+        public void Advance(TimeSpan delta) => this._ticks += delta.Ticks;
+    }
+
+    private static async ValueTask<(Player Player, Monster Monster)> CreatePlayerAndMonsterFourTilesApartAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.MoveAsync(StartPoint).ConfigureAwait(false);
+        var walkTarget = new Point((byte)(StartPoint.X + 1), StartPoint.Y);
+        await player.WalkToAsync(walkTarget, new WalkingStep[] { new() { From = StartPoint, To = walkTarget, Direction = Direction.East } }).ConfigureAwait(false);
+        var stopAt = new Point((byte)(StartPoint.X + 4), StartPoint.Y);
+        await HandleStopPacketAsync(player, stopAt).ConfigureAwait(false);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!).Invocations.Clear();
+
+        var map = player.CurrentMap!;
+        var definition = new HNMO.Persistence.BasicModel.MonsterDefinition { Number = 0, Designation = "Bull", AttackDelay = TimeSpan.FromMilliseconds(400), MoveDelay = TimeSpan.FromMilliseconds(400) };
+        definition.Attributes.Add(new HNMO.Persistence.BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1000 });
+        var monsterPoint = new Point((byte)(StartPoint.X + 4), StartPoint.Y);
+        var area = new MonsterSpawnArea { MonsterDefinition = definition, GameMap = map.Definition, X1 = monsterPoint.X, X2 = monsterPoint.X, Y1 = monsterPoint.Y, Y2 = monsterPoint.Y, Quantity = 1 };
+        var monster = new Monster(area, definition, map, NullDropGenerator.Instance, new NullMonsterIntelligence(), player.GameContext.PlugInManager, player.GameContext.PathFinderPool);
+        monster.Initialize();
+        monster.OnSpawn();
+        await map.AddAsync(monster).ConfigureAwait(false);
+        await monster.AddObserverAsync(player).ConfigureAwait(false);
+        return (player, monster);
     }
 }

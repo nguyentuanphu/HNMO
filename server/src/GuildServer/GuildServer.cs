@@ -23,7 +23,7 @@ public class GuildServer : IGuildServer
     /// <summary>
     /// The server id value that is used to indicate that the guild member is offline.
     /// </summary>
-    public static readonly byte OfflineServerId = 0xFF;
+    public static readonly byte OfflineServerId = IGuildServer.OfflineServerId;
 
     private readonly ILogger<GuildServer> _logger;
 
@@ -139,6 +139,7 @@ public class GuildServer : IGuildServer
     /// <inheritdoc />
     public async ValueTask IncreaseGuildScoreAsync(uint guildId, int amount)
     {
+        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         if (amount > 0
             && this._guildDictionary.TryGetValue(guildId, out var guildContainer))
         {
@@ -178,6 +179,7 @@ public class GuildServer : IGuildServer
     /// <inheritdoc/>
     public async ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
     {
+        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         try
         {
             if (this._guildDictionary.TryGetValue(guildId, out var guild))
@@ -209,6 +211,7 @@ public class GuildServer : IGuildServer
     /// <inheritdoc/>
     public async ValueTask ChangeGuildMemberPositionAsync(uint guildId, Guid characterId, GuildPosition role)
     {
+        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         try
         {
             if (!IsRoleAssignable(role))
@@ -251,6 +254,7 @@ public class GuildServer : IGuildServer
     /// <inheritdoc/>
     public async ValueTask<bool> ChangeGuildMemberPositionByNameAsync(uint guildId, string characterName, GuildPosition role, int masterTotalLevel)
     {
+        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         try
         {
             if (!IsRoleAssignable(role))
@@ -289,6 +293,67 @@ public class GuildServer : IGuildServer
         }
     }
 
+    /// <inheritdoc/>
+    public async ValueTask<bool> PassLeadershipAsync(uint guildId, string masterName, string successorName)
+    {
+        byte notifyServerId;
+        string? notifyName;
+        using (await this._relationshipChangeLock.LockAsync().ConfigureAwait(false))
+        {
+            if (this.GetGuildContainer(guildId, successorName) is not { } guild
+                || this.FindGuildMember(guild, guildId, masterName) is not { Status: GuildPosition.GuildMaster } master
+                || this.FindGuildMember(guild, guildId, successorName) is not { } successor
+                || successor.Id == master.Id
+                || !guild.Members.TryGetValue(master.Id, out var masterEntry)
+                || !guild.Members.TryGetValue(successor.Id, out var successorEntry)
+                || masterEntry.ServerId != OfflineServerId)
+            {
+                return false;
+            }
+
+            var previousRole = successor.Status;
+            var isSaved = false;
+            try
+            {
+                master.Status = GuildPosition.NormalMember;
+                successor.Status = GuildPosition.GuildMaster;
+                isSaved = await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Error when passing guild {GuildId} to another member.", guildId);
+            }
+
+            if (!isSaved)
+            {
+                // Otherwise the next save of this guild would store it silently.
+                master.Status = GuildPosition.GuildMaster;
+                successor.Status = previousRole;
+                return false;
+            }
+
+            masterEntry.PlayerPosition = GuildPosition.NormalMember;
+            successorEntry.PlayerPosition = GuildPosition.GuildMaster;
+            notifyServerId = successorEntry.ServerId;
+            notifyName = successorEntry.PlayerName;
+        }
+
+        if (notifyServerId != OfflineServerId && notifyName is not null)
+        {
+            try
+            {
+                await this._changePublisher.AssignGuildToPlayerAsync(notifyServerId, notifyName, new GuildMemberStatus(guildId, GuildPosition.GuildMaster)).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // It's saved: the player gets the position at the next login.
+                this._logger.LogError(ex, "Couldn't tell the game server about the new master of guild {GuildId}.", guildId);
+            }
+        }
+
+        return true;
+    }
+
     /// <inheritdoc />
     public async ValueTask PlayerEnteredGameAsync(Guid characterId, string characterName, byte serverId)
     {
@@ -296,18 +361,18 @@ public class GuildServer : IGuildServer
         var guildMember = await tempContext.GetByIdAsync<GuildMember>(characterId).ConfigureAwait(false); // we use the same id for Character.Id and GuildMemberInfo.Id
         if (guildMember is not null)
         {
-            if (await this.GuildMemberEnterGameAsync(guildMember.GuildId, guildMember.Id, characterName, serverId).ConfigureAwait(false) is not { } guildId)
+            if (await this.GuildMemberEnterGameAsync(guildMember, characterName, serverId).ConfigureAwait(false) is { } status)
+            {
+                await this.PublishGuildOfPlayerAsync(guildMember.Id, characterName, serverId, status).ConfigureAwait(false);
+            }
+            else
             {
                 // The member of a guild which doesn't exist anymore (a store without cascading deletes keeps the
                 // members of a disbanded guild): it has no guild. Left in place, every later entry failed.
                 this._logger.LogWarning("Character {CharacterName} was a member of guild {GuildId}, which doesn't exist anymore; the membership is removed.", characterName, guildMember.GuildId);
                 await tempContext.DeleteAsync(guildMember).ConfigureAwait(false);
                 await tempContext.SaveChangesAsync().ConfigureAwait(false);
-                return;
             }
-
-            var status = new GuildMemberStatus(guildId, guildMember.Status);
-            await this._changePublisher.AssignGuildToPlayerAsync(serverId, characterName, status).ConfigureAwait(false);
         }
     }
 
@@ -344,24 +409,34 @@ public class GuildServer : IGuildServer
     /// <inheritdoc/>
     public async ValueTask KickMemberAsync(uint guildId, string playerName)
     {
+        if (await this.RemoveMemberAsync(guildId, playerName).ConfigureAwait(false))
+        {
+            await this._changePublisher.GuildPlayerKickedAsync(playerName).ConfigureAwait(false);
+        }
+    }
+
+    // Returns whether the player has to be told: not when the whole guild was deleted.
+    private async ValueTask<bool> RemoveMemberAsync(uint guildId, string playerName)
+    {
+        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         if (!this._guildDictionary.TryGetValue(guildId, out var guildContainer))
         {
             this._logger.LogWarning($"Guild {guildId} not found, so Player {playerName} can't be kicked.");
-            return;
+            return false;
         }
 
         var kvp = guildContainer.Members.FirstOrDefault(m => m.Value.PlayerName == playerName);
         if (default(KeyValuePair<Guid, GuildListEntry>).Equals(kvp))
         {
             this._logger.LogWarning($"Guild {guildId} and Player {playerName} not found, so it can't be kicked.");
-            return;
+            return false;
         }
 
         var member = kvp.Value;
         if (member.PlayerPosition == GuildPosition.GuildMaster)
         {
-            await this.DeleteGuildAsync(guildContainer).ConfigureAwait(false);
-            return;
+            await this.DeleteGuildCoreAsync(guildContainer).ConfigureAwait(false);
+            return false;
         }
 
         guildContainer.Members.Remove(kvp.Key);
@@ -373,7 +448,7 @@ public class GuildServer : IGuildServer
             await guildContainer.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
         }
 
-        await this._changePublisher.GuildPlayerKickedAsync(playerName).ConfigureAwait(false);
+        return true;
     }
 
     /// <inheritdoc />
@@ -746,9 +821,9 @@ public class GuildServer : IGuildServer
     /// by player interaction.
     /// </summary>
     /// <param name="guildContainer">The container of the guild which should be deleted.</param>
-    private async ValueTask DeleteGuildAsync(GuildContainer guildContainer)
+    // The caller holds the lock.
+    private async ValueTask DeleteGuildCoreAsync(GuildContainer guildContainer)
     {
-        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         var previousRivalries = this.GetRivalGuildPairs();
 
         // If this guild is alliance master, disband the alliance first
@@ -773,20 +848,54 @@ public class GuildServer : IGuildServer
         // TODO: Inform game servers that a guild war ended.
     }
 
-    private async ValueTask<uint?> GuildMemberEnterGameAsync(Guid guildId, Guid characterId, string characterName, byte serverId)
+    // Not under the lock: a player nearby with a bad connection would hold up all guilds. Instead, a change which came
+    // meanwhile is told afterwards, so that the player always ends with the current state.
+    private async ValueTask PublishGuildOfPlayerAsync(Guid memberId, string characterName, byte serverId, GuildMemberStatus status)
+    {
+        while (status.Position != GuildPosition.Undefined)
+        {
+            await this._changePublisher.AssignGuildToPlayerAsync(serverId, characterName, status).ConfigureAwait(false);
+
+            GuildPosition current;
+            using (await this._relationshipChangeLock.LockAsync().ConfigureAwait(false))
+            {
+                current = this._guildDictionary.TryGetValue(status.GuildId, out var guild) && guild.Members.TryGetValue(memberId, out var entry)
+                    ? entry.PlayerPosition
+                    : GuildPosition.Undefined;
+            }
+
+            if (current == status.Position)
+            {
+                return;
+            }
+
+            if (current == GuildPosition.Undefined)
+            {
+                await this._changePublisher.GuildPlayerKickedAsync(characterName).ConfigureAwait(false);
+                return;
+            }
+
+            status = new GuildMemberStatus(status.GuildId, current);
+        }
+    }
+
+    // Returns null when the guild doesn't exist anymore, and an undefined position for a member who was removed meanwhile.
+    private async ValueTask<GuildMemberStatus?> GuildMemberEnterGameAsync(GuildMember member, string characterName, byte serverId)
     {
         using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
-        var guild = await this.GetOrCreateGuildContainerCoreAsync(guildId).ConfigureAwait(false);
+        var guild = await this.GetOrCreateGuildContainerCoreAsync(member.GuildId).ConfigureAwait(false);
         if (guild is null)
         {
             return null;
         }
 
-        guild.SetServerId(characterId, serverId);
+        guild.SetServerId(member.Id, serverId);
 
         // The name may have changed while the guild stayed loaded (e.g. renamed by the admin panel).
-        guild.SetPlayerName(characterId, characterName);
-        return guild.Id;
+        guild.SetPlayerName(member.Id, characterName);
+
+        // The loaded guild knows the current position; the member was read before the lock.
+        return new GuildMemberStatus(guild.Id, guild.Members.TryGetValue(member.Id, out var entry) ? entry.PlayerPosition : GuildPosition.Undefined);
     }
 
     private bool TryGetCachedAllianceGuilds(uint guildId, out Guid masterGuid, out IImmutableList<AllianceGuildEntry> guilds)

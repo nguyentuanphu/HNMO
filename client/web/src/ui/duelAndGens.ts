@@ -37,7 +37,7 @@ export interface DuelAndGensOptions {
   /** IsImpossibleDuelInterface: the mix or the vault window is open (a duel request is refused at once). */
   duelBlocked: () => boolean;
   /** HideAllGroupA: the inventory, character, party and NPC windows close. */
-  closeOthers: (opening?: 'duelWatch' | 'gens') => void;
+  closeOthers: (opening?: 'duelWatch' | 'gens', fromPlayer?: boolean) => void;
   dockRight?: (which: 'duelWatch' | 'gens') => number;
   dockTotalWidth?: (which: 'duelWatch' | 'gens') => number;
   onDockedToggle?: (which: 'duelWatch' | 'gens', open: boolean, widthPx: number) => void;
@@ -69,7 +69,7 @@ export function setUpDuelAndGens(options: DuelAndGensOptions): DuelAndGens {
   const watchList = new DuelWatchWindow({
     duel,
     click: options.click,
-    closeOthers: () => options.closeOthers('duelWatch'),
+    closeOthers: () => options.closeOthers('duelWatch', false),
     dockRight: options.dockRight ? () => options.dockRight!('duelWatch') : undefined,
     dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('duelWatch') : undefined,
     onToggle: (open, width) => options.onDockedToggle?.('duelWatch', open, width),
@@ -138,7 +138,7 @@ export function setUpDuelAndGens(options: DuelAndGensOptions): DuelAndGens {
   };
   const gensWindow = new GensRankingWindow({
     gens, message, click: options.click,
-    closeOthers: () => options.closeOthers('gens'),
+    closeOthers: () => options.closeOthers('gens', true),
     dockRight: options.dockRight ? () => options.dockRight!('gens') : undefined,
     dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('gens') : undefined,
     onToggle: (open, width) => options.onDockedToggle?.('gens', open, width),

@@ -150,7 +150,7 @@ class TempleEntryWindow {
     const doc = await openDocument('cursed_temple_enter', this.model, { parent: document.body, scale: screenScale() }).finally(() => { this.opening = false; });
     if (epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
-    doc.host.style.zIndex = '30';
+    doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));
     this.place();
   }
@@ -552,7 +552,7 @@ export class ItemEntryWindow {
     const doc = await openDocument(this.options.document, this.model, { parent: document.body, scale: screenScale() });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
-    doc.host.style.zIndex = '30';
+    doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));
     this.place();
     this.reportedOpen = true;
@@ -771,6 +771,7 @@ export interface InstanceEventSystem {
   doppelgangerHud: DoppelgangerHud;
   imperialEntry: ItemEntryWindow;
   imperialTimer: ImperialTimerHud;
+  close(sendClose?: boolean): void;
 }
 
 const MERCHANT_OR_VAULT = [0, 1, 2];
@@ -867,7 +868,14 @@ export function setUpInstanceEvents(options: InstanceEventOptions): InstanceEven
   });
   const doppelgangerHud = new DoppelgangerHud(events, options.heroId);
   const imperialTimer = new ImperialTimerHud(events);
-  windows = { events, templeEntry: templeEntryWindow, templeHud, templeResult, sacredItem, doppelgangerEntry, doppelgangerHud, imperialEntry, imperialTimer };
+  windows = {
+    events, templeEntry: templeEntryWindow, templeHud, templeResult, sacredItem, doppelgangerEntry, doppelgangerHud, imperialEntry, imperialTimer,
+    close: (sendClose = false) => {
+      templeEntryWindow.close(sendClose);
+      doppelgangerEntry.close(sendClose);
+      imperialEntry.close(sendClose);
+    },
+  };
 
   // The tickets in the bag (not while a merchant or the vault is open).
   const previous = options.bag.interceptRightClick;

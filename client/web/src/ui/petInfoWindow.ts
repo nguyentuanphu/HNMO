@@ -179,6 +179,11 @@ export class PetInfoWindow {
 
   get isOpen(): boolean { return this.doc !== null; }
   get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
+  get dockedHeight(): number {
+    const frame = this.doc?.seasonNine;
+    if (!frame) return PANEL_HEIGHT;
+    return frame.height * (frame.canvasDp ? 1 : SEASON_NINE_UNIT);
+  }
 
   async toggle(): Promise<void> {
     this.options.click?.();
@@ -275,6 +280,7 @@ export class PetInfoWindow {
     const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(fitW, PANEL_HEIGHT) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
+    doc.host.style.zIndex = '28';
     this.stopLang = onLanguageChange(() => {
       this.syncLabels();
       this.refresh();

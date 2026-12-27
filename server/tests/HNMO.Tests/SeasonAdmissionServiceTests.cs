@@ -642,6 +642,39 @@ public sealed class SeasonAdmissionServiceTests
         return kp.PublicPem;
     }
 
+    [Test]
+    public void TurningOffLastVisibleEnabledSeasonWhileOthersAreHiddenIsRefused()
+    {
+        var dir = CreateTempSaveDir();
+        try
+        {
+            var service = new SeasonAdmissionService(
+                dir,
+                linkStatusReader: () => new HostHubLinkStatus(true, "ho***@example.test", "acc", ["google"], DateTimeOffset.UtcNow, "Linked"));
+            var current = new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                HiddenSeasons = [HnmoSeasonInstance.SeasonNine],
+            };
+            var proposed = current.CloneAdmissionSnapshot();
+            proposed.SeasonSixEnabled = false;
+
+            var decision = service.EvaluateSave(proposed, current);
+            Assert.Multiple(() =>
+            {
+                Assert.That(decision.Allowed, Is.False);
+                Assert.That(decision.ReasonKey, Is.EqualTo(HostSettings.LastVisibleSeasonErrorKey));
+                Assert.That(decision.ReasonEn, Is.EqualTo(HostSettings.LastVisibleSeasonMessageEn));
+                Assert.That(decision.ReasonVi, Is.EqualTo(HostSettings.LastVisibleSeasonMessageVi));
+            });
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
     private sealed class TestEd25519KeyPair : IDisposable
     {
         private readonly Ed25519PrivateKeyParameters _private;

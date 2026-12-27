@@ -189,10 +189,10 @@ public class PlayerTextsTests
     [TestCase("eyebrow", "A world worth returning to", "Thế giới luôn chờ bạn trở lại")]
     [TestCase("hero", "Your legend.\\nYour next chapter.", "Huyền thoại của bạn.\\nHành trình mới.")]
     [TestCase("play", "Enter the game →", "Vào trò chơi →")]
-    [TestCase("explore", "Explore the realm", "Khám phá máy chủ")]
+    [TestCase("explore", "Explore the realm", "Khám phá server")]
     [TestCase("downloadClient", "Download PC client", "Tải bản PC")]
     [TestCase("browser", "Play directly in your browser with the game launcher.", "Chơi ngay trên trình duyệt thông qua trình khởi chạy.")]
-    [TestCase("newsOff", "News feed is switched off on this server.", "Mục tin tức đang tắt trên máy chủ này.")]
+    [TestCase("newsOff", "News feed is switched off on this server.", "Mục tin tức đang tắt trên server này.")]
     [TestCase("newsPinned", "Pinned", "Ghim")]
     [TestCase("newsAtSydney", "%s Sydney", "%s giờ Sydney")]
     [TestCase("missionsReward", "Reward", "Phần thưởng")]
@@ -211,7 +211,7 @@ public class PlayerTextsTests
     [TestCase("newSteps", "Guide steps", "Các bước hướng dẫn")]
     [TestCase("newOptional", "optional", "không bắt buộc")]
     [TestCase("newFinal", "When every step is done", "Khi xong mọi bước")]
-    [TestCase("newOff", "The new-player guide and starter kit are switched off on this server.", "Máy chủ này đang tắt hướng dẫn tân thủ và quà tân thủ.")]
+    [TestCase("newOff", "The new-player guide and starter kit are switched off on this server.", "Server này đang tắt hướng dẫn tân thủ và quà tân thủ.")]
     [TestCase("newLevel", "Characters up to level %d count as new too.", "Nhân vật tới cấp %d cũng được tính là mới.")]
     public void TheWebsiteStillHasTheseWords(string key, string english, string vietnamese) =>
         AssertContains("website.ts", PreviewHarness.ReadRepositoryFile("client", "web", "src", "website.ts"), $"{key}: \"{english}\"", $"{key}: \"{vietnamese}\"");

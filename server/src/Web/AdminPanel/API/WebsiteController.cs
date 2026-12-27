@@ -213,7 +213,8 @@ public sealed class WebsiteController(
         var allWorlds = registry.BuildGroupedSnapshot(registered, nowUtc, GetPublicPlayerCount);
         var visibleWorlds = allWorlds
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
-                && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
+                && HnmoSeasonInstance.IsEnabled(hostSettings, canonical)
+                && hostSettings.IsSeasonVisible(canonical))
             .ToArray();
         var playersOnline = registered.Sum(GetPublicPlayerCount);
 

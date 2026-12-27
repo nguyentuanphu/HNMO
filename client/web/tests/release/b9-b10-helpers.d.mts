@@ -4,6 +4,8 @@ export function parseExpectedRealms(raw: string | undefined): string[];
 
 export function assertLoopbackHttpUrl(rawUrl: string, label?: string): string;
 
+export function loopbackHubOrOff(inherited: string | undefined): string;
+
 export function runTcpChurnAndSlowlorisFlood(options: {
   host?: string;
   port: number;

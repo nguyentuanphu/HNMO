@@ -34,7 +34,7 @@ function render(): void {
   if (!data?.enabled) {
     status.textContent = failed
       ? copy('The PvP log is temporarily unavailable.', 'Nhật ký PvP tạm thời không có.')
-      : data ? copy('The host has disabled the PvP log.', 'Máy chủ đã tắt nhật ký PvP.') : copy('Loading PvP records…', 'Đang tải nhật ký PvP…');
+      : data ? copy('The host has disabled the PvP log.', 'Server đã tắt nhật ký PvP.') : copy('Loading PvP records…', 'Đang tải nhật ký PvP…');
     return;
   }
 
@@ -70,7 +70,7 @@ function render(): void {
       actors.textContent = copy(`${entry.winner ?? unknown} defeated ${entry.defeated ?? unknown}`, `${entry.winner ?? unknown} hạ ${entry.defeated ?? unknown}`);
       row.append(actors);
     }
-    const location = [entry.serverId === null ? '' : copy(`Server ${(entry.serverId % 20) + 1}`, `Máy chủ ${(entry.serverId % 20) + 1}`),
+    const location = [entry.serverId === null ? '' : copy(`Server ${(entry.serverId % 20) + 1}`, `Server ${(entry.serverId % 20) + 1}`),
       entry.mapNumber === null ? '' : copy(`Map ${entry.mapNumber}`, `Bản đồ ${entry.mapNumber}`)].filter(Boolean);
     if (location.length) {
       const place = document.createElement('p');

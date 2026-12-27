@@ -3,7 +3,7 @@
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
 import { translate } from '../i18n.js';
-import { addWebStyle, openDocument, prepareDocument } from './rml.js';
+import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
 import { drawItem } from './itemIcons.js';
@@ -238,6 +238,9 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 
   /** How wide the window is in the docked row, in reference pixels. */
   get dockedWidth(): number { return this.size.width * this.size.unit; }
+
+  /** How tall the window is in the docked row, in reference pixels. */
+  get dockedHeight(): number { return this.size.height * this.size.unit; }
 
   /** A Season 9 frame's own place: how far below the screen's top and how tall, in reference pixels. */
   get dockedLine(): { top: number; height: number } | null {
@@ -1299,6 +1302,9 @@ export class ItemWindows {
   /** How wide one of them is, in reference pixels: a Season 9 frame is wider than the page's own panels. */
   dockedRightWidth: () => number = () => PANEL.width;
 
+  /** How tall the panel docked at the right edge before these windows is, in reference pixels. */
+  dockedRightHeight: () => number = () => 0;
+
   /** The windows that stand left of the bag, one at a time. */
   private get secondary(): ItemWindow<ItemWindowModel>[] {
     return [this.vault, this.shop, this.trade, ...this.docked.map((d) => d.window)] as unknown as ItemWindow<ItemWindowModel>[];
@@ -1315,6 +1321,15 @@ export class ItemWindows {
     return this.dockedRight * this.dockedRightWidth() + this.leftColumnsWidth;
   }
 
+  /** Tallest docked row height across all currently open right-edge and item windows, in reference pixels. */
+  get dockedRowHeight(): number {
+    const openHeights = [this.bag, this.extension, ...this.secondary]
+      .filter((window) => window.isOpen)
+      .map((window) => window.dockedLine?.height ?? window.dockedHeight);
+    if (this.dockedRight > 0) openHeights.push(this.dockedRightHeight());
+    return Math.max(PANEL.height, ...openHeights);
+  }
+
   placeAll(): void {
     const right = this.dockedRight * this.dockedRightWidth();
     // Each window has its own width: a Season 9 frame is wider than the page's own panels.
@@ -1322,9 +1337,10 @@ export class ItemWindows {
     const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;
     const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
     const totalWidth = right + (this.bag.isOpen ? bagWidth : 0) + extWidth + secondaryWidth;
-    // The frames beside the bag stand on the bag's line, with room for the tallest of them.
+    // The frames beside the bag stand on the bag's line, with room for the tallest of them (and the right-edge window).
     const lines = [this.bag, this.extension, ...this.secondary].map((window) => window.dockedLine).filter((line) => line !== null);
-    const line = lines.length ? { top: lines[0]!.top, height: Math.max(...lines.map((one) => one.height)) } : null;
+    const rightHeight = this.dockedRight > 0 ? this.dockedRightHeight() : 0;
+    const line = lines.length ? { top: lines[0]!.top, height: Math.max(rightHeight, ...lines.map((one) => one.height)) } : null;
     this.bag.place(right, totalWidth, line);
     this.extension.place(right + bagWidth, totalWidth, line);
     this.vault.place(right + bagWidth + extWidth, totalWidth, line);
@@ -1337,6 +1353,7 @@ export class ItemWindows {
     this.shop.refresh();
     this.trade.refresh();
     this.onPlaced();
+    syncDockedRightClearance();
   }
 
   refresh(): void {

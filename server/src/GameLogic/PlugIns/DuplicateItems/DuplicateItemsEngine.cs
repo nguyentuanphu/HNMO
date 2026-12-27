@@ -13,7 +13,8 @@ public static class DuplicateItemsEngine
 {
     /// <summary>
     /// Records the duplicates of a scan: a serial seen for the first time is a new open case; an open case gets the
-    /// items as found now; a case an administrator decided stays decided (the items stay as they were allowed).
+    /// items as found now; a case an administrator decided stays decided (the items stay as they were allowed), unless
+    /// only one copy was left then: another copy since is a new case.
     /// </summary>
     /// <param name="data">The stored data (changed).</param>
     /// <param name="rows">The duplicate items the scan found.</param>
@@ -47,6 +48,17 @@ public static class DuplicateItemsEngine
                 data.Cases.Add(found);
                 added.Add(found);
             }
+            else if (IsCleaned(existing))
+            {
+                existing.Resolved = false;
+                existing.IsCleaned = false;
+                existing.ResolvedAtUtc = null;
+                existing.ResolvedBy = string.Empty;
+                existing.Note = string.Empty;
+                existing.FoundAtUtc = utcNow;
+                existing.Items = entries;
+                added.Add(existing);
+            }
             else if (!existing.Resolved)
             {
                 existing.Items = entries;
@@ -64,6 +76,37 @@ public static class DuplicateItemsEngine
     {
         ArgumentNullException.ThrowIfNull(data);
         return data.Cases.Where(c => !c.Resolved).Select(c => c.Serial).ToHashSet();
+    }
+
+    /// <summary>Gets the serials whose copies an administrator allowed to stay.</summary>
+    /// <param name="data">The stored data.</param>
+    /// <returns>The serials.</returns>
+    public static HashSet<Guid> AllowedSerials(DuplicateItemsData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return data.Cases.Where(c => c.Resolved && !IsCleaned(c)).Select(c => c.Serial).ToHashSet();
+    }
+
+    /// <summary>Closes the open cases of which only one copy is left, so that this one isn't frozen any more.</summary>
+    /// <param name="data">The stored data (changed).</param>
+    /// <param name="serials">The serials which aren't duplicates any more.</param>
+    /// <param name="by">Who removed the copies.</param>
+    /// <param name="note">The note.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns><c>true</c>, if a case was closed.</returns>
+    public static bool CloseCleanedCases(DuplicateItemsData data, IReadOnlySet<Guid> serials, string by, string note, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(serials);
+        var closed = false;
+        foreach (var open in data.Cases.Where(c => !c.Resolved && serials.Contains(c.Serial)).ToList())
+        {
+            Resolve(data, open.Serial, by, note, utcNow);
+            open.IsCleaned = true;
+            closed = true;
+        }
+
+        return closed;
     }
 
     /// <summary>Marks a case decided: its items aren't frozen any more.</summary>
@@ -87,4 +130,6 @@ public static class DuplicateItemsEngine
         open.Note = note ?? string.Empty;
         return true;
     }
+
+    private static bool IsCleaned(DuplicateItemCase found) => found.Resolved && found.IsCleaned;
 }
