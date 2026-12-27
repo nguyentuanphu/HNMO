@@ -552,6 +552,14 @@ public sealed class EventExtraPrizePart2Tests
             bless.IsActive = true;
             cfg.Items.Add(bless);
 
+            var lorenciaDef = setup.CreateNew<BasicModel.GameMapDefinition>();
+            lorenciaDef.Number = 0;
+            lorenciaDef.Name = "Lorencia";
+            lorenciaDef.IsActive = true;
+            lorenciaDef.TerrainData = new byte[ushort.MaxValue + 3];
+            lorenciaDef.SafezoneMap = lorenciaDef;
+            cfg.Maps.Add(lorenciaDef);
+
             var mapDef = setup.CreateNew<BasicModel.GameMapDefinition>();
             mapDef.Number = 30;
             mapDef.Name = "Valley of Loren";
@@ -647,6 +655,9 @@ public sealed class EventExtraPrizePart2Tests
         var winPlayer = await CreateAccountPlayerAsync(game, "cs-win", "WinKnight").ConfigureAwait(false);
         var losePlayer = await CreateAccountPlayerAsync(game, "cs-lose", "LoseKnight").ConfigureAwait(false);
         var shortPlayer = await CreateAccountPlayerAsync(game, "cs-short", "ShortKnight").ConfigureAwait(false);
+        await game.AddPlayerAsync(winPlayer).ConfigureAwait(false);
+        await game.AddPlayerAsync(losePlayer).ConfigureAwait(false);
+        await game.AddPlayerAsync(shortPlayer).ConfigureAwait(false);
         var offlineAccount = await CreatePersistedAccountAsync(persistence, cfg, "cs-offline").ConfigureAwait(false);
 
         siegeCtx.ParticipantTracking[winPlayer.SelectedCharacter!.Id] = new CastleSiegeParticipant
@@ -1207,6 +1218,11 @@ public sealed class EventExtraPrizePart2Tests
             LoginName = login,
         };
         player.SelectedCharacter!.Name = charName;
+        if (player.SelectedCharacter.Id == Guid.Empty)
+        {
+            player.SelectedCharacter.Id = Guid.NewGuid();
+        }
+
         return player;
     }
 
