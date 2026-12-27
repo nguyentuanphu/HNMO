@@ -594,15 +594,50 @@ function showMessage(key: AccountTextKey): void {
   message.className = tone === 'error' ? 'message error' : tone === 'ok' ? 'message ok' : 'message';
 }
 
-function table(headers: readonly string[], rows: readonly (readonly string[])[]): HTMLElement {
+const expandedAccountTables = new Set<string>();
+
+function table(headers: readonly string[], rows: readonly (readonly string[])[], tableKey?: string): HTMLElement {
   const scroll = node('div'); scroll.className = 'account-scroll';
   const grid = node('table');
   const head = node('thead'); const heading = node('tr');
   for (const label of headers) { const cell = node('th', label); cell.scope = 'col'; heading.append(cell); }
   head.append(heading); grid.append(head);
   const body = node('tbody');
-  for (const values of rows) { const row = node('tr'); for (const value of values) row.append(node('td', value)); body.append(row); }
-  grid.append(body); scroll.append(grid); return scroll;
+  const extraRows: HTMLTableRowElement[] = [];
+  let expanded = tableKey ? expandedAccountTables.has(tableKey) : false;
+  rows.forEach((values, rowIndex) => {
+    const row = node('tr');
+    values.forEach((value, colIndex) => {
+      const cell = node('td', value);
+      if (headers[colIndex] && String(value).trim().length > 0) cell.dataset.label = headers[colIndex];
+      row.append(cell);
+    });
+    if (rowIndex >= 5) {
+      row.hidden = !expanded;
+      extraRows.push(row);
+    }
+    body.append(row);
+  });
+  grid.append(body); scroll.append(grid);
+  if (extraRows.length > 0) {
+    const label = () => expanded ? (language === 'vi' ? 'Thu gọn' : 'Show less') : (language === 'vi' ? 'Xem thêm' : 'See more');
+    const btn = node('button', label());
+    btn.type = 'button';
+    btn.title = label();
+    btn.className = 'secondary table-more';
+    btn.addEventListener('click', () => {
+      expanded = !expanded;
+      if (tableKey) {
+        if (expanded) expandedAccountTables.add(tableKey); else expandedAccountTables.delete(tableKey);
+      }
+      for (const r of extraRows) r.hidden = !expanded;
+      const next = label();
+      btn.textContent = next;
+      btn.title = next;
+    });
+    scroll.append(btn);
+  }
+  return scroll;
 }
 
 function sydney(value: string): string {
@@ -623,6 +658,8 @@ function balances(): HTMLElement {
 function renderOverview(): void {
   if (!snapshot) return;
   const root = element('account-overview');
+  const activeElement = document.activeElement;
+  const focusedId = activeElement instanceof HTMLElement && root.contains(activeElement) ? activeElement.id : '';
   const playPanel = integrations?.play ?? document.getElementById('play');
   const header = node('div');
   header.className = 'account-profile-banner';
@@ -644,12 +681,13 @@ function renderOverview(): void {
   characters.tabIndex = -1;
   root.append(quick, characters);
   root.append(snapshot.characters.length ? table([t('character'), t('className'), t('level'), t('resetCount'), t('map'), t('status')],
-    snapshot.characters.map(c => [c.name, (language === 'vi' ? c.classNameVi || c.className : c.className) || t('unknown'), String(c.level), String(c.resets), c.map === null ? t('unknown') : mapName(c.map), t(c.online === true ? 'online' : c.online === false ? 'offline' : 'presenceUnknown')])) : node('p', t('noCharacters')));
+    snapshot.characters.map(c => [c.name, (language === 'vi' ? c.classNameVi || c.className : c.className) || t('unknown'), String(c.level), String(c.resets), c.map === null ? t('unknown') : mapName(c.map), t(c.online === true ? 'online' : c.online === false ? 'offline' : 'presenceUnknown')]), 'overview-characters') : node('p', t('noCharacters')));
   const vipLabel = snapshot.vipLevel > 0
     ? ((language === 'vi' ? snapshot.vipNameVi : snapshot.vipNameEn) || `VIP ${snapshot.vipLevel}`)
     : (language === 'vi' ? 'Không' : 'None');
   root.append(node('p', t('lastSeenNote')), node('p', `VIP: ${vipLabel}`));
   if (playPanel) root.append(playPanel);
+  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
 }
 
 function renderStoredItems(): void {
@@ -1094,7 +1132,8 @@ async function loadDashboardRealms(): Promise<void> {
     switcher.id = 'accountRealmSwitcher';
     switcher.className = 'langs';
     switcher.setAttribute('role', 'group');
-    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm máy chủ' : 'Choose realm');
+    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm server' : 'Choose realm');
+    switcher.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center';
     const currentSeason = getWebsitePortalSeason() ?? 's6';
     for (const s of seasons) {
       const id = String(s.id || 's6').toLowerCase();

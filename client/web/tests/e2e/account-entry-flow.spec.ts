@@ -120,10 +120,12 @@ test('an unavailable session check asks to retry rather than forcing another log
   await expect(page.locator('#game-arrival')).toBeVisible(); expect(fixture.calls).not.toContain('POST'); expect(fixture.calls).not.toContain('DELETE');
 });
 
-test('each existing public page has a floating route to the home top', async ({ page }) => {
+test('each existing public subpage has a floating route to the home top while home.html omits it', async ({ page }) => {
   await sessionFixture(page, false);
   await page.route('**/js/main.js', route => route.fulfill({ body: '', contentType: 'text/javascript' }));
-  for (const route of ['/home.html', '/account.html', '/topup.html', '/guide.html', '/calculator.html']) {
+  await page.goto('/home.html');
+  await expect(page.locator('.website-back-home')).toHaveCount(0);
+  for (const route of ['/account.html', '/topup.html', '/guide.html', '/calculator.html']) {
     await page.goto(route); const home = page.locator('.website-back-home');
     await expect(home).toBeVisible(); await expect(home).toHaveAttribute('href', '/home.html');
     await home.click(); await expect(page).toHaveURL(/home\.html$/);
@@ -240,7 +242,7 @@ test('loading shows neutral waiting text, red only for errors, and server busy o
   await expect(retry).toHaveText('Try again');
 
   await page.locator('header [data-account-language=vi]').click();
-  await expect(msg).toHaveText('Máy chủ đang bận. Vui lòng thử lại.');
+  await expect(msg).toHaveText('Server đang bận. Vui lòng thử lại.');
   await expect(retry).toHaveText('Thử lại');
 
   mode = 'ok';

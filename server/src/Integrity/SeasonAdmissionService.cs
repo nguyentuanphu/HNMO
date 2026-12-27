@@ -162,6 +162,19 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                 LinkStatus: linkStatus);
         }
 
+        if (!isStart && !proposed.HasAnyVisibleEnabledSeason())
+        {
+            return new SeasonAdmissionDecision(
+                false,
+                HostSettings.LastVisibleSeasonErrorKey,
+                HostSettings.LastVisibleSeasonMessageEn,
+                HostSettings.LastVisibleSeasonMessageVi,
+                IsGrandfathered: false,
+                EnabledCount: enabledCount,
+                MaxAllowed: maxAllowed,
+                LinkStatus: linkStatus);
+        }
+
         if (isStart && !string.IsNullOrWhiteSpace(targetSeason))
         {
             if (!HnmoSeasonInstance.TryParse(targetSeason, out var canonical))

@@ -102,6 +102,59 @@ internal sealed record HostWindowTheme(
             DisabledBorder: p.BorderMuted,
             IsBranded: true);
     }
+
+    /// <summary>One built-in theme preset shown in the server launcher Options/Settings tab.</summary>
+    public sealed record PresetOption(
+        string Key,
+        string EnglishName,
+        string VietnameseName,
+        string? AccentHex,
+        string? BackgroundHex,
+        string? PanelHex,
+        string? TextHex);
+
+    /// <summary>The five theme presets shared between HVR and both host windows (<c>green</c> through <c>violet</c>).</summary>
+    public static IReadOnlyList<PresetOption> Presets { get; } =
+    [
+        new("green", "Green", "Xanh lá", null, null, null, null),
+        new("blue", "Blue", "Xanh dương", "#7dd3fc", "#070b12", "#0e1624", "#f1f5f9"),
+        new("gold", "Gold", "Vàng", "#fef08a", "#15130f", "#1e1b15", "#f4efe6"),
+        new("red", "Red", "Đỏ", "#f49bb4", "#161111", "#201818", "#f4eceb"),
+        new("violet", "Violet", "Tím", "#c4b5fd", "#121018", "#1a1724", "#f0edf7"),
+    ];
+
+    /// <summary>Returns the canonical theme key (<c>green</c> when missing or unknown).</summary>
+    public static string NormalizePresetKey(string? key)
+    {
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            var trimmed = key.Trim().ToLowerInvariant();
+            foreach (var preset in Presets)
+            {
+                if (string.Equals(preset.Key, trimmed, StringComparison.Ordinal))
+                {
+                    return preset.Key;
+                }
+            }
+        }
+
+        return "green";
+    }
+
+    /// <summary>Resolves the <see cref="HostWindowTheme"/> for one of the five built-in preset keys.</summary>
+    public static HostWindowTheme ForPreset(string? key)
+    {
+        var normalized = NormalizePresetKey(key);
+        foreach (var preset in Presets)
+        {
+            if (string.Equals(preset.Key, normalized, StringComparison.Ordinal))
+            {
+                return Resolve(preset.AccentHex, preset.BackgroundHex, preset.PanelHex, preset.TextHex);
+            }
+        }
+
+        return Default;
+    }
 }
 
 /// <summary>

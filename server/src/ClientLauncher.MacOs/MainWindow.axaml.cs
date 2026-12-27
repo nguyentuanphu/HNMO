@@ -88,6 +88,9 @@ public sealed partial class MainWindow : Window
     private Border? _topBarBrandBadge;
     private TextBlock? _topBarBrandGlyph;
     private Border? _langSwitchBorder;
+
+    /// <summary>Optional user config directory override for deterministic tests.</summary>
+    internal string? UserConfigRootForTests { get; set; }
     private Border? _heroCardBorder;
     private Border? _selectedServerCardBorder;
     private Border? _serverMonogramBorder;
@@ -341,6 +344,12 @@ public sealed partial class MainWindow : Window
 
         var activeRoot = this.ResolveActiveClientRoot();
         var workDir = GameLauncher.ResolveGameWorkingDirectory(gameExe, activeRoot);
+        var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            activeRoot,
+            legacyExeDirectory: System.IO.Path.Combine(activeRoot, "HNMO-game.app", "Contents", "MacOS"),
+            userConfigRoot: this.UserConfigRootForTests);
+        var launcherLang = this._language == LauncherLanguage.Vietnamese ? "vi" : "en";
+        ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, launcherLang);
         var username = this._selectedServer.LastUsername;
         var ticket = this._selectedServer.PendingTicket;
 
@@ -901,7 +910,7 @@ public sealed partial class MainWindow : Window
             if (this._noticePreviewSummaryText is not null)
             {
                 this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
-                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? "NoNewsSummaryNotReady" : "NoNewsSummary",
                     this._language);
             }
 
@@ -990,7 +999,7 @@ public sealed partial class MainWindow : Window
             if (this._noticePreviewSummaryText is not null)
             {
                 this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
-                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? "NoNewsSummaryNotReady" : "NoNewsSummary",
                     this._language);
             }
         }
@@ -1106,7 +1115,12 @@ public sealed partial class MainWindow : Window
             ? (server.Seasons is { Count: > 0 } ? server.Seasons : ServerCatalog.BuildOfflineFallbackSeasons(server.Port, server.SelectedSeason, server.Status))
             : ServerCatalog.BuildOfflineFallbackSeasons(44406, "s6", "unknown");
 
-        this._seasonChipsGrid.Columns = seasons.Count <= 1 ? 1 : 2;
+        this._seasonChipsGrid.Columns = seasons.Count switch
+        {
+            <= 1 => 1,
+            3 => 3,
+            _ => 2,
+        };
         var activeKey = server is not null ? UriSchemeRegistrar.NormalizeSeason(server.SelectedSeason) : "s6";
 
         foreach (var season in seasons)

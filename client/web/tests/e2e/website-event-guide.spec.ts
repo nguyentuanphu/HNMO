@@ -72,8 +72,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     expect(await guide.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await mkdir('test-results/screenshots/event-guide', { recursive: true });
     await guide.screenshot({ path: `test-results/screenshots/event-guide/guide-${language}-${viewport.width}.png` });
-    await guide.getByLabel(vi ? 'Máy chủ' : 'Server', { exact: true }).selectOption('7');
-    await expect(guide).toContainText(vi ? 'Máy chủ này chưa công bố sự kiện theo lịch.' : 'This server reports no scheduled events.');
+    await guide.getByLabel('Server', { exact: true }).selectOption('7');
+    await expect(guide).toContainText(vi ? 'Server này chưa công bố sự kiện theo lịch.' : 'This server reports no scheduled events.');
     await expect(event).toHaveCount(0);
   });
 }

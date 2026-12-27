@@ -59,7 +59,7 @@ public sealed class ActivityLogTrackerPostgresTests
         }
     }
 
-    /// <summary>Binds a fresh activity log store key to the real PostgreSQL backend before each test.</summary>
+    /// <summary>Binds a fresh activity log store key to the emptied real PostgreSQL backend before each test.</summary>
     [SetUp]
     public void SetUp()
     {
@@ -68,6 +68,11 @@ public sealed class ActivityLogTrackerPostgresTests
         this._storeKey = Path.Combine(Path.GetTempPath(), $"actlog-pg-{Guid.NewGuid():N}.jsonl");
         var resolved = HnmoStateStore.ResolveStateFilePath(this._storeKey)!;
         HnmoPlayerStateRowStoreRegistry.RegisterBackend(resolved, this._backend);
+
+        using var conn = new NpgsqlConnection(this._dbConn);
+        conn.Open();
+        using var cmd = new NpgsqlCommand("DELETE FROM hnmo.player_feature_state", conn);
+        cmd.ExecuteNonQuery();
     }
 
     /// <summary>Resets static caches after each test.</summary>
@@ -294,11 +299,169 @@ public sealed class ActivityLogTrackerPostgresTests
         }));
     }
 
+    /// <summary>
+    /// The filters of a log query run in the database, and the result is the same as if all rows were loaded and filtered
+    /// afterwards: same entries, same order. That includes other letters than ASCII, the wildcards of the database, many
+    /// entries of the same time, and entries which aren't written yet.
+    /// </summary>
+    [Test]
+    public void FilteredQueryReturnsTheSameAsFilteringAllRows()
+    {
+        var random = new Random(37);
+        var from = new DateTime(2026, 12, 17, 2, 0, 0, DateTimeKind.Utc);
+        var serials = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+        string[] names = ["Hero", "HERO_1", "heroX1", "Đức Anh", "đức anh", "50%off", "50xoff", "back\\slash", "Ánh", "bot", " spaced ", string.Empty];
+        string[] items = ["Wings +9", "wings +9", "Kiếm Rồng", "KIẾM RỒNG", "100% luck", "Jewel_of_Bless", "Jewel of Bless", string.Empty];
+        T Pick<T>(IReadOnlyList<T> values) => values[random.Next(values.Count)];
+
+        ActivityLogEntry NewEntry(int i) => new()
+        {
+            Id = $"{Pick(new[] { "a", "B", "_", "é" })}-{i:D5}",
+
+            // Many share a time, and some differ by less than the microsecond which the database keeps.
+            TimestampUtc = from.AddSeconds(random.Next(300)).AddTicks(random.Next(12)),
+            Kind = Pick(new[] { ActivityKind.Trade, ActivityKind.Loot, ActivityKind.PvpKill }),
+            PvpMode = Pick(new ActivityPvpMode?[] { null, ActivityPvpMode.Field, ActivityPvpMode.Arena }),
+            Account = Pick(names),
+            PartnerAccount = Pick(names),
+            Character = Pick(names),
+            PartnerCharacter = Pick(names),
+            ItemSummary = Pick(items),
+            Details = Pick(items),
+            ItemSerials = string.Join(',', serials.Take(random.Next(4)).Select(s => s.ToString("N"))),
+            IsBot = random.Next(4) == 0,
+        };
+
+        var store = ActivityLogStore.Open(this._storeKey);
+        var entries = Enumerable.Range(0, 3000).Select(NewEntry).ToList();
+        foreach (var entry in entries.Take(2900))
+        {
+            Assert.That(store.Enqueue(entry, 30), Is.True);
+        }
+
+        Assert.That(store.FlushPending(), Is.EqualTo(2900));
+        foreach (var entry in entries.Skip(2900))
+        {
+            Assert.That(store.Enqueue(entry, 30), Is.True); // stay in the queue
+        }
+
+        // A store which can't filter in the database loads all rows, as before.
+        var recorder = new RecordingBackend(this._backend);
+        var allRowsKey = Path.Combine(Path.GetTempPath(), $"actlog-all-{Guid.NewGuid():N}.jsonl");
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(HnmoStateStore.ResolveStateFilePath(allRowsKey)!, recorder);
+        var allRowsStore = ActivityLogStore.Open(allRowsKey);
+        foreach (var entry in entries.Skip(2900))
+        {
+            Assert.That(allRowsStore.Enqueue(entry, 30), Is.True);
+        }
+
+        var texts = names.Concat(items).Concat(["he", "ero_", "%", "_", "\\", "đức", "ĐỨC", "rồng", "ánh", "off", "none at all", serials[1].ToString("N").ToUpperInvariant()]).ToArray();
+        var found = 0;
+        for (var i = 0; i < 400; i++)
+        {
+            string? MaybeText() => random.Next(4) == 0 ? Pick(texts) : null;
+            var query = new ActivityLogQuery
+            {
+                Account = MaybeText(),
+                PairAccount = MaybeText(),
+                Character = MaybeText(),
+                Item = MaybeText(),
+                ItemSerial = random.Next(6) == 0 ? Pick(serials) : null,
+                Kind = random.Next(4) == 0 ? ActivityKind.Trade : null,
+                PvpMode = random.Next(6) == 0 ? ActivityPvpMode.Arena : null,
+                FromUtc = random.Next(3) == 0 ? from.AddSeconds(random.Next(300)).AddTicks(random.Next(12)) : null,
+                ToUtc = random.Next(3) == 0 ? from.AddSeconds(random.Next(300)).AddTicks(random.Next(12)) : null,
+                ExcludeBots = random.Next(4) == 0,
+                RequireAccount = random.Next(4) == 0,
+                ExcludedAccounts = random.Next(6) == 0 ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "bot" } : null,
+                AllowedKinds = random.Next(6) == 0 ? new HashSet<ActivityKind> { ActivityKind.Loot, ActivityKind.Trade } : null,
+                MaxResults = Pick(new[] { 0, 1, 3, 99, 100, 250, 2000 }),
+                Unlimited = random.Next(5) == 0,
+            };
+
+            var expected = allRowsStore.Query(query).Select(e => (e.Id, e.TimestampUtc)).ToList();
+            Assert.That(
+                store.Query(query).Select(e => (e.Id, e.TimestampUtc)).ToList(),
+                Is.EqualTo(expected),
+                System.Text.Json.JsonSerializer.Serialize(query));
+            found += expected.Count > 0 ? 1 : 0;
+        }
+
+        Assert.That(found, Is.GreaterThan(100), "enough of the queries find something");
+        Assert.That(recorder.LoadAllCalls, Is.EqualTo(400));
+    }
+
+    /// <summary>A log query doesn't load the whole log: only rows which match, and no more pages than the result needs.</summary>
+    [Test]
+    public void FilteredQueryLoadsOnlyTheRowsItNeeds()
+    {
+        var recorder = new RecordingBackend(this._backend) { CanFilter = true };
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(HnmoStateStore.ResolveStateFilePath(this._storeKey)!, recorder);
+        var store = ActivityLogStore.Open(this._storeKey);
+        var from = new DateTime(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        for (var i = 0; i < 1000; i++)
+        {
+            store.Enqueue(
+                new ActivityLogEntry { TimestampUtc = from.AddSeconds(i), Kind = ActivityKind.Loot, Account = i % 100 == 0 ? "needle_acc" : "needleXacc", ItemSummary = "Wings" },
+                30);
+        }
+
+        store.FlushPending();
+
+        var rare = store.Query(new ActivityLogQuery { Account = "NEEDLE_", FromUtc = from });
+        Assert.That(rare, Has.Count.EqualTo(10));
+        Assert.That(recorder.LoadedRows, Is.EqualTo(10), "only the matching rows are read");
+
+        recorder.LoadedRows = 0;
+        var newest = store.Query(new ActivityLogQuery { FromUtc = from, MaxResults = 250 });
+        Assert.That(newest, Has.Count.EqualTo(250));
+        Assert.That(newest[0].TimestampUtc, Is.EqualTo(from.AddSeconds(999)));
+        Assert.That(recorder.LoadedRows, Is.LessThanOrEqualTo(251), "older rows are left in the database");
+        Assert.That(recorder.LoadAllCalls, Is.Zero);
+    }
+
     private async Task ExecMaintenanceAsync(string sql)
     {
         await using var conn = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(this._baseConn) { Database = "postgres" }.ConnectionString);
         await conn.OpenAsync().ConfigureAwait(false);
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Counts what is read from the database, and can hide that it filters.</summary>
+    private sealed class RecordingBackend(PostgresHnmoPlayerStateRowBackend inner) : IHnmoPlayerStateRowQueryBackend
+    {
+        public bool CanFilter { get; init; }
+
+        public int LoadAllCalls { get; private set; }
+
+        public int LoadedRows { get; set; }
+
+        public void EnsureSchema() => inner.EnsureSchema();
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature)
+        {
+            this.LoadAllCalls++;
+            return inner.LoadAll(feature);
+        }
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityFilteredPage(HnmoActivityRowFilter filter, HnmoFeatureRow? after, int limit)
+        {
+            var rows = this.CanFilter ? inner.LoadActivityFilteredPage(filter, after, limit) : null;
+            this.LoadedRows += rows?.Count ?? 0;
+            return rows;
+        }
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes) => inner.UpsertBatch(upserts, deletes);
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => inner.ArchiveExpired(cutoffUtc, feature);
+
+        public int CountRows(string? feature = null) => inner.CountRows(feature);
+
+        public int CountArchivedRows(string? feature = null) => inner.CountArchivedRows(feature);
+
+        public HnmoFeatureRow? FindRow(string feature, string scopeId) => inner.FindRow(feature, scopeId);
+
+        public IReadOnlyList<HnmoFeatureRow> LoadScopePage(string feature, string scopePrefix, int offset, int limit) => inner.LoadScopePage(feature, scopePrefix, offset, limit);
     }
 }

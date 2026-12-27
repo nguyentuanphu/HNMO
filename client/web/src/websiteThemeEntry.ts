@@ -61,6 +61,8 @@ function mountScrollableTables(): void {
       if (table.closest('.website-table-scroll, .account-scroll, .safety-scroll, .preview-scroll')) continue;
       const scroll = document.createElement('div');
       scroll.className = 'website-table-scroll';
+      scroll.tabIndex = 0;
+      scroll.setAttribute('role', 'region');
       table.before(scroll); scroll.append(table);
     }
   };

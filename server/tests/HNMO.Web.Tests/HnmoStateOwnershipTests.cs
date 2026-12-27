@@ -25,7 +25,7 @@ public sealed class HnmoStateOwnershipTests
     /// <summary>The state of each season. New state belongs here or in <see cref="HnmoStateOwnership"/>.</summary>
     private static readonly string[] SeasonState =
     [
-        "accountSafety", "activityLog.entry", "antiCheatAudit", "arena", "bugReports", "catchupCap", "combiningLeftovers", "community",
+        "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "arena", "bugReports", "catchupCap", "combiningLeftovers", "community",
         "customRanks", "duplicateItems", "economy.dailySnapshot", "escrow", "eventAlerts", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
         "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "hostWindow", "itemMarket", "itemStacks.account",
         "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "mountChain", "multiVault.account", "multiVault.storage",

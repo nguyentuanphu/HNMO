@@ -52,7 +52,8 @@
       "connectServerPort": 44406,
       "adminPort": 8099,
       "uptimeSeconds": 3590,
-      "crashRestarts24h": 0
+      "crashRestarts24h": 0,
+      "visible": true
     },
     {
       "realm": "s9",
@@ -66,7 +67,8 @@
       "connectServerPort": 44506,
       "adminPort": 8096,
       "uptimeSeconds": 3590,
-      "crashRestarts24h": 0
+      "crashRestarts24h": 0,
+      "visible": true
     },
     {
       "realm": "arena",
@@ -80,7 +82,8 @@
       "connectServerPort": 44606,
       "adminPort": 8097,
       "uptimeSeconds": 3590,
-      "crashRestarts24h": 0
+      "crashRestarts24h": 0,
+      "visible": true
     },
     {
       "realm": "classic",
@@ -94,7 +97,16 @@
       "connectServerPort": 44706,
       "adminPort": 8098,
       "uptimeSeconds": 3590,
-      "crashRestarts24h": 0
+      "crashRestarts24h": 0,
+      "visible": true
     }
-  ]
+  ],
+  "crashState": {
+    "crashed": false,
+    "reasonCode": null,
+    "messageEn": null,
+    "messageVi": null,
+    "stoppedAtUtc": null
+  },
+  "faults": []
 }

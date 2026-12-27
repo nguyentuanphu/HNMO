@@ -603,6 +603,72 @@ public sealed class GameLauncherAndIniTests
         });
     }
 
+    [Test]
+    public void ConfigIniSettingsStore_Load_DefaultsToLauncherLocale_WhenNoSavedChoiceExists()
+    {
+        var missingPath = Path.Combine(_tempDir, "missing-client.ini");
+        var unsetPath = Path.Combine(_tempDir, "unset-client.ini");
+        File.WriteAllText(unsetPath, "[Window]\nWidth=1280\nHeight=720\nWindowed=1\n");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ConfigIniSettingsStore.Load(missingPath, "vi").Locale, Is.EqualTo("vi"));
+            Assert.That(ConfigIniSettingsStore.Load(missingPath, "en").Locale, Is.EqualTo("en"));
+            Assert.That(ConfigIniSettingsStore.Load(unsetPath, "vi").Locale, Is.EqualTo("vi"));
+            Assert.That(ConfigIniSettingsStore.Load(unsetPath, "en").Locale, Is.EqualTo("en"));
+        });
+    }
+
+    [Test]
+    public void ConfigIniSettingsStore_Load_SavedChoiceWinsOverLauncherLocale()
+    {
+        var savedEnPath = Path.Combine(_tempDir, "saved-en.ini");
+        File.WriteAllText(savedEnPath, "[UI]\nLocale=en\n");
+
+        var savedViPath = Path.Combine(_tempDir, "saved-vi.ini");
+        File.WriteAllText(savedViPath, "[UI]\nLocale=vi\n");
+
+        var legacyEnPath = Path.Combine(_tempDir, "legacy-en.ini");
+        File.WriteAllText(legacyEnPath, "[LOGIN]\nLanguageSelection=Eng\n");
+
+        var legacyViPath = Path.Combine(_tempDir, "legacy-vi.ini");
+        File.WriteAllText(legacyViPath, "[LOGIN]\nLanguageSelection=Vi\n");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ConfigIniSettingsStore.Load(savedEnPath, "vi").Locale, Is.EqualTo("en"));
+            Assert.That(ConfigIniSettingsStore.Load(savedViPath, "en").Locale, Is.EqualTo("vi"));
+            Assert.That(ConfigIniSettingsStore.Load(legacyEnPath, "vi").Locale, Is.EqualTo("en"));
+            Assert.That(ConfigIniSettingsStore.Load(legacyViPath, "en").Locale, Is.EqualTo("vi"));
+        });
+    }
+
+    [Test]
+    public void ConfigIniSettingsStore_EnsureDefaultLocaleBeforeLaunch_WritesOnlyWhenUnset()
+    {
+        var missingPath = Path.Combine(_tempDir, "launch-missing.ini");
+        var unsetPath = Path.Combine(_tempDir, "launch-unset.ini");
+        File.WriteAllText(unsetPath, "[Window]\nWidth=1280\nHeight=720\n");
+
+        var savedEnPath = Path.Combine(_tempDir, "launch-saved-en.ini");
+        const string savedEnRaw = "[UI]\nLocale=en\n# untouched-marker\n";
+        File.WriteAllText(savedEnPath, savedEnRaw);
+
+        var wroteMissing = ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(missingPath, "vi");
+        var wroteUnset = ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(unsetPath, "vi");
+        var wroteSaved = ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(savedEnPath, "vi");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wroteMissing, Is.True);
+            Assert.That(ConfigIniSettingsStore.Load(missingPath).Locale, Is.EqualTo("vi"));
+            Assert.That(wroteUnset, Is.True);
+            Assert.That(ConfigIniSettingsStore.Load(unsetPath).Locale, Is.EqualTo("vi"));
+            Assert.That(wroteSaved, Is.False);
+            Assert.That(File.ReadAllText(savedEnPath), Is.EqualTo(savedEnRaw));
+        });
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

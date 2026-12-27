@@ -74,7 +74,7 @@ async function initializeGamePreview(): Promise<void> {
     const vi = i18n.currentLanguage() === 'vi';
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-lang]')) button.setAttribute('aria-pressed', String(button.dataset.lang === i18n.currentLanguage()));
     title.textContent = vi ? 'Chọn nhân vật · dữ liệu mẫu' : 'Choose a character · sample records';
-    detail.textContent = selected ? (vi ? `${selected}: bản xem chưa nối máy chủ game thật.` : `${selected}: no live gameplay server is connected to this preview.`) : (vi ? 'Phiên mẫu đã được giữ; không cần nhập mật khẩu lần nữa.' : 'Your sample session is retained; no second password is needed.');
+    detail.textContent = selected ? (vi ? `${selected}: bản xem chưa nối server game thật.` : `${selected}: no live gameplay server is connected to this preview.`) : (vi ? 'Phiên mẫu đã được giữ; không cần nhập mật khẩu lần nữa.' : 'Your sample session is retained; no second password is needed.');
     for (const { button, character } of cards) button.textContent = `${character.name} · ${vi ? character.classNameVi : character.className} · ${vi ? 'Cấp' : 'Level'} ${character.level}`;
     exit.textContent = vi ? 'Đăng xuất tài khoản mẫu' : 'Sign out of the sample account';
     exit.title = vi ? 'Kết thúc phiên xem tài khoản mẫu trên website.' : 'End the sample account session on this website.';
@@ -97,7 +97,7 @@ function banner(): void {
   if (user instanceof HTMLInputElement && secret instanceof HTMLInputElement) { user.value = 'Explorer'; secret.value = 'example-only'; user.readOnly = true; secret.readOnly = true; }
   if (previewPage === '/game') {
     const login = document.getElementById('login');
-    if (login) { login.style.cssText = 'position:relative;inset:auto;min-height:calc(100svh - 100px);box-sizing:border-box;padding:20px 16px;display:flex;flex-direction:column;gap:16px'; const explanation = document.createElement('p'); explanation.textContent = 'Chỉ xem giao diện đăng nhập; không có máy chủ gameplay ở bản xem. / Login appearance only; no gameplay server is connected.'; explanation.style.cssText = 'padding:16px;background:#10151ef0;color:#eee;margin:0;font:14px/1.5 system-ui;max-width:600px;box-sizing:border-box'; login.prepend(explanation); }
+    if (login) { login.style.cssText = 'position:relative;inset:auto;min-height:calc(100svh - 100px);box-sizing:border-box;padding:20px 16px;display:flex;flex-direction:column;gap:16px'; const explanation = document.createElement('p'); explanation.textContent = 'Chỉ xem giao diện đăng nhập; không có server gameplay ở bản xem. / Login appearance only; no gameplay server is connected.'; explanation.style.cssText = 'padding:16px;background:#10151ef0;color:#eee;margin:0;font:14px/1.5 system-ui;max-width:600px;box-sizing:border-box'; login.prepend(explanation); }
     document.querySelector('form')?.addEventListener('submit', event => event.preventDefault());
     void initializeGamePreview();
   }
