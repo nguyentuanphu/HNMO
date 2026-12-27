@@ -605,7 +605,19 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
                 {
                     lock (Gate)
                     {
-                        File.AppendAllLines(path, new[] { line });
+                        for (int attempt = 0; attempt < 500; attempt++)
+                        {
+                            try
+                            {
+                                using var lockStream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                                File.AppendAllLines(path, new[] { line });
+                                return;
+                            }
+                            catch (IOException) when (attempt < 499)
+                            {
+                                System.Threading.Thread.Sleep(10);
+                            }
+                        }
                     }
                 }
 
