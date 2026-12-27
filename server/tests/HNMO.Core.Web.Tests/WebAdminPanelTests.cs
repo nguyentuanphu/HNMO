@@ -4,17 +4,22 @@
 
 namespace HNMO.Web.Tests;
 
+using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using Model = HNMO.Persistence.BasicModel;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -382,6 +387,123 @@ internal sealed class WebAdminPanelTests
         await badHandler.InitializeAsync(scheme, badCtx).ConfigureAwait(false);
         var badRes = await badHandler.AuthenticateAsync().ConfigureAwait(false);
         Assert.That(badRes.Succeeded, Is.False);
+    }
+
+    /// <summary>OnlinePlayerChart computes SVG coordinates in 600x160 viewport and returns null for fewer than 2 samples.</summary>
+    [Test]
+    public void OnlinePlayerChartBuildsSvgAndHandlesMinimumSamples()
+    {
+        var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
+        Assert.That(OnlinePlayerChart.Build([new OnlinePlayerSample(now, 5)], now), Is.Null);
+
+        var chart = OnlinePlayerChart.Build(
+        [
+            new OnlinePlayerSample(now.AddHours(-25), 99),
+            new OnlinePlayerSample(now.AddHours(-12), 5),
+            new OnlinePlayerSample(now, 10),
+        ],
+        now);
+
+        Assert.That(chart, Is.Not.Null);
+        Assert.That(chart!.Peak, Is.EqualTo(10));
+        Assert.That(chart.Low, Is.EqualTo(5));
+        Assert.That(chart.PolylinePoints, Is.EqualTo("300,87.3 600,14.5"));
+        Assert.That(chart.AreaPoints, Is.EqualTo("300,160 300,87.3 600,14.5 600,160"));
+    }
+
+    /// <summary>ServerStatistics sums online players and started game server capacity.</summary>
+    [Test]
+    public void ServerStatisticsAggregatesPlayersAndCapacity()
+    {
+        IManageableServer[] servers =
+        [
+            new StubServer(1, ServerType.GameServer, ServerState.Started, current: 12, max: 100),
+            new StubServer(2, ServerType.GameServer, ServerState.Stopped, current: 3, max: 50),
+            new StubServer(3, ServerType.GameServer, ServerState.Timeout, current: 99, max: 100),
+            new StubServer(4, ServerType.ConnectServer, ServerState.Started, current: 50, max: 500),
+        ];
+
+        Assert.That(ServerStatistics.GetOnlinePlayerCount(servers), Is.EqualTo(15));
+        Assert.That(ServerStatistics.GetPlayerCapacity(servers), Is.EqualTo(100));
+
+        IManageableServer[] unlimited =
+        [
+            new StubServer(1, ServerType.GameServer, ServerState.Started, current: 1, max: int.MaxValue),
+        ];
+        Assert.That(ServerStatistics.GetPlayerCapacity(unlimited), Is.Null);
+    }
+
+    /// <summary>CashShopCatalogCheck enforces Classic 0.97d precedence, sellability, and ordered EN/VI issues.</summary>
+    [Test]
+    public void CashShopCatalogCheckValidatesClassicAndIssues()
+    {
+        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration((GameConfiguration?)null), Is.False);
+        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("classic"), Is.True);
+        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("Classic"), Is.False);
+
+        var cfg = new Model.GameConfiguration();
+        var s6Map = new Model.GameMapDefinition { IsActive = true, IntroducedIn = GameVersion.Season6Episode3 };
+        var classicClass = new Model.CharacterClass { IsActive = true, IntroducedIn = GameVersion.Version097d };
+        cfg.Maps.Add(s6Map);
+        cfg.CharacterClasses.Add(classicClass);
+        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(cfg), Is.False);
+
+        cfg.Maps.Clear();
+        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(cfg), Is.True);
+
+        var s6Item = new Model.ItemDefinition { Group = 0, Number = 1, Name = "Archangel", IsActive = true, IntroducedIn = GameVersion.Season6Episode3 };
+        var pkg = new Model.CashShopPackage { PackageSequence = 1, IsForSale = true, IsBundle = true, Price = -5 };
+        pkg.Products.Add(new Model.CashShopProduct { PriceSequence = 2, Price = 10, Quantity = 1, ItemDefinition = s6Item });
+        pkg.Products.Add(new Model.CashShopProduct { PriceSequence = 1, Price = 10, Quantity = 0, ItemDefinition = null });
+
+        Assert.That(CashShopCatalogCheck.IsSellable(pkg, classicOnly: true), Is.False);
+
+        var prevCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            var enIssues = CashShopCatalogCheck.GetIssues(cfg, pkg, classicOnly: true);
+            Assert.That(enIssues.Last(), Is.EqualTo("Product 2 (Archangel) is not allowed in Classic 0.97d."));
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi-VN");
+            var viIssues = CashShopCatalogCheck.GetIssues(cfg, pkg, classicOnly: true);
+            Assert.That(viIssues.Last(), Is.EqualTo("Sản phẩm 2 (Archangel) không thuộc Classic 0.97d."));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevCulture;
+        }
+    }
+
+    private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
+    {
+        event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public int Id => id;
+
+        public Guid ConfigurationId => Guid.Empty;
+
+        public string Description => $"Server {id}";
+
+        public ServerType Type => type;
+
+        public ServerState ServerState => state;
+
+        public int MaximumConnections => max;
+
+        public int CurrentConnections => current;
+
+        public ValueTask StartAsync() => ValueTask.CompletedTask;
+
+        public ValueTask ShutdownAsync() => ValueTask.CompletedTask;
+
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset initial) : TimeProvider
