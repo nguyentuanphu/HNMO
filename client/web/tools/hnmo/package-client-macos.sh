@@ -631,7 +631,7 @@ macOS asks only once. Later you open HNMO with a normal double-click.
 Support & Maintenance
 ---------------------
 - Options: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
-- Support -> Verify & repair game files: re-hashes Data/hnmo.pak against its signed manifest.
+- Support -> Repair files: re-hashes Data/hnmo.pak against its signed manifest.
 - Support -> Export problem report (.zip): creates a redacted diagnostic archive without passwords/tickets.
 
 

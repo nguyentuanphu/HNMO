@@ -380,7 +380,7 @@ public sealed class ClassicU1ToU6AndNavTests
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find(".hn-brand__text").TextContent, Does.Contain("HostClassicMU"));
-            Assert.That(cut.Find("#season-switch-classic").TextContent, Is.EqualTo(cultureName == "vi" ? "Classic 0.97d" : "Classic 0.97d"));
+            Assert.That(cut.Find("#season-switch-classic").TextContent, Is.EqualTo("Classic 0.97d"));
             Assert.That(cut.Find("#admin-footer").TextContent, Does.Contain(expectedDisclaimer));
         });
     }
@@ -424,7 +424,7 @@ public sealed class ClassicU1ToU6AndNavTests
         ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
 
         var switchCut = ctx.Render<CashShopSwitch>();
-        Assert.That(switchCut.Find("#cash-shop-note").TextContent, Does.Contain("Classic 0.97d").Or.Contain("Classic 0.97d"));
+        Assert.That(switchCut.Find("#cash-shop-note").TextContent, Does.Contain("Classic 0.97d"));
 
         var catalogCut = ctx.Render<CashShopCatalog>();
         catalogCut.WaitForState(() => catalogCut.FindAll("#cash-shop-classic-notice").Count == 1 && catalogCut.FindAll("#cash-shop-off-notice").Count == 1, TimeSpan.FromSeconds(5));
@@ -497,7 +497,7 @@ public sealed class ClassicU1ToU6AndNavTests
 
             var page = ctrlCtx.Render<ServerControl>(p => p.Add(c => c.Client, client));
             var classicCard = page.Find("[data-realm='classic']");
-            Assert.That(classicCard.TextContent, Does.Contain("Classic 0.97d").Or.Contain("Classic 0.97d"));
+            Assert.That(classicCard.TextContent, Does.Contain("Classic 0.97d"));
             Assert.That(classicCard.TextContent, Does.Not.Contain("Season 9"));
             Assert.That(page.Find("#realm-status-s6").TextContent, Is.EqualTo(cultureName == "vi" ? "Tắt" : "Off"));
         }

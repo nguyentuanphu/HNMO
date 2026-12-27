@@ -344,7 +344,7 @@ public sealed class WebsiteController(
                 online = SeasonOnline(HnmoSeasonInstance.Classic, classicEnabled)
                     || (classicEnabled && visibleWorlds.Any(w => string.Equals(w.WorldId, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w))),
                 descriptionEn = "Classic 0.97d realm: 4 classic classes (DW, DK, Elf, MG), Blood Castle & Devil Square.",
-                descriptionVi = "Server Classic 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
+                descriptionVi = "Máy chủ Classic 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
             });
         }
 

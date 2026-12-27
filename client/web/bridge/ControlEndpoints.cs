@@ -858,7 +858,9 @@ internal static class ControlEndpoints
                 panelColor = windowColours.Surface ?? string.Empty,
                 textColor = windowColours.Text ?? string.Empty,
                 classicEnabled = hostSettings?.ClassicEnabled ?? false,
-                version = PackageBuildInfo.Running?.Version ?? "1.0.7",
+                version = PackageBuildInfo.Running?.Version is { Length: > 0 } runningVersion
+                    ? runningVersion
+                    : typeof(ControlEndpoints).Assembly.GetName().Version?.ToString(3) ?? string.Empty,
                 database = dbUp,
                 webGame = s6Readiness?.WebReady ?? false,
                 webGameState = s6Readiness?.State,

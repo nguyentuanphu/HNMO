@@ -488,12 +488,12 @@ internal sealed partial class HostWindow
         this._runningBelow.Text = realms.Count > 0 ? string.Join(" · ", realms.Select(r => r.Name)) : this.WaitingText();
         var last = this._data?.LastBackup;
         this._backup.Text = last is null ? "—" : TrayState.FormatBackupClockTime(last.Created);
-        this._backupBelow.Text = last is null ? this.T("Host local time", "Giờ trên server") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
+        this._backupBelow.Text = last is null ? this.T("No backup yet", "Chưa có bản sao lưu") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
         this.SetText("online-players", $"Online players ({this._data?.Online ?? 0})", $"Người chơi online ({this._data?.Online ?? 0})");
     }
 
     private string WaitingText() => this._data is not null
-        ? this.T("No realms are set up yet.", "Chưa có season nào được cài đặt.")
+        ? this.T("No seasons are set up yet.", "Chưa có season nào được cài đặt.")
         : this._summaryError is { } error
             ? TrayState.SummaryErrorText(error, this.Language)
             : this.T("Waiting for host status...", "Đang chờ trạng thái server...");
@@ -719,7 +719,7 @@ internal sealed partial class HostWindow
             $"{this.T("Database", "Cơ sở dữ liệu")}: {(data?.DatabaseUp == true ? this.T("healthy", "bình thường") : this.T("not answering", "không phản hồi"))}\n"
             + $"{this.T("Free disk", "Ổ đĩa còn trống")}: {disk}  ·  RAM: {ram}"
             + (web || string.IsNullOrWhiteSpace(data?.WebGameReason) ? string.Empty : $"\n{this.T("Web game reason", "Lý do game web")}: {data.WebGameReason}")
-            + (desktop || data is null ? string.Empty : $"\n{this.T("No realm accepts desktop players yet.", "Chưa có realm nhận người chơi desktop.")}");
+            + (desktop || data is null ? string.Empty : $"\n{this.T("No season accepts desktop players yet.", "Chưa có season nhận người chơi desktop.")}");
     }
 
     private void ShowPhone(PhoneAddresses phone)
@@ -787,7 +787,7 @@ internal sealed partial class HostWindow
 
         this._restoreCard.IsVisible = this.HasInterruptedRestore;
         var time = TrayState.FormatOrDash(this._data?.InterruptedRestoreTime);
-        this._restoreText.Text = this.T($"The realms can't start now. Your data from before the restore ({time}) is safe.", $"Hiện chưa bật được cụm nào. Dữ liệu trước khi khôi phục ({time}) vẫn còn.");
+        this._restoreText.Text = this.T($"The seasons can't start now. Your data from before the restore ({time}) is safe.", $"Hiện chưa bật được season nào. Dữ liệu trước khi khôi phục ({time}) vẫn còn.");
         this._signUpCard.IsVisible = this.NoHostAccount;
         this._relayText.Text = this.T("Web relay not ready. Desktop players can still connect.", "Kết nối game web chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
         this._relayBanner.IsVisible = this._data is { DesktopReady: true, WebGameReady: false } && this.HnmoUp;

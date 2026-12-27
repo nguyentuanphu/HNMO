@@ -574,7 +574,7 @@ $null = $process.Handle
 
 $icon = New-Object System.Windows.Forms.NotifyIcon
 try { $icon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($(if (Test-Path $exe) { $exe } else { $dotnet })) } catch { $icon.Icon = [System.Drawing.SystemIcons]::Application }
-$icon.Text = if ($ports.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Shared Host (0 season khả dụng)' } else { 'HNMO' }
+$icon.Text = if ($ports.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Chương trình chung (0 season khả dụng)' } else { 'HNMO' }
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $script:stopping = $false
 $script:stopMenuItem = $null
@@ -615,7 +615,7 @@ function Start-TrayStopWorker([bool]$useForce, [int]$portArg) {
       $script:stopping = $false
       if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $true }
       $curPorts = Get-Ports
-      $icon.Text = if ($curPorts.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Shared Host (0 season khả dụng)' } else { 'HNMO' }
+      $icon.Text = if ($curPorts.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Chương trình chung (0 season khả dụng)' } else { 'HNMO' }
       return
     }
 
@@ -627,7 +627,7 @@ function Start-TrayStopWorker([bool]$useForce, [int]$portArg) {
       $script:stopping = $false
       if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $true }
       $curPorts = Get-Ports
-      $icon.Text = if ($curPorts.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Shared Host (0 season khả dụng)' } else { 'HNMO' }
+      $icon.Text = if ($curPorts.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Chương trình chung (0 season khả dụng)' } else { 'HNMO' }
     }
   }.GetNewClosure())
   $stopTimer.Start()

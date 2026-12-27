@@ -616,7 +616,7 @@ public partial class SeasonsPage : IDisposable
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
         var displayName = season.ToLowerInvariant() switch
         {
-            HnmoSeasonInstance.Classic => isVi ? "Classic 0.97d" : "Classic 0.97d",
+            HnmoSeasonInstance.Classic => "Classic 0.97d",
             HnmoSeasonInstance.SeasonNine => "Season 9",
             HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
             _ => "Season 6.3",

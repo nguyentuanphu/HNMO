@@ -299,7 +299,7 @@ internal sealed partial class HostWindow
             }
             else if (key == "restoreMissingRealms" && !missing)
             {
-                more = missing = await this.ConfirmAsync(TrayState.BuildMissingRealmsRestorePrompt(file, null, this.Language), this.T("Missing realm database", "Thiếu cơ sở dữ liệu cụm"), warning: true).ConfigureAwait(true);
+                more = missing = await this.ConfirmAsync(TrayState.BuildMissingRealmsRestorePrompt(file, null, this.Language), this.T("Missing season database", "Thiếu cơ sở dữ liệu season"), warning: true).ConfigureAwait(true);
             }
             else
             {

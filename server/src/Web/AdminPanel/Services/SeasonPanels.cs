@@ -79,11 +79,8 @@ public static class SeasonPanels
                 new SeasonPanel(HnmoSeasonInstance.SeasonSix, seasonSixOn ? Url(settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true)) : null, current == HnmoSeasonInstance.SeasonSix),
                 new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
                 new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
+                new SeasonPanel(HnmoSeasonInstance.Classic, classicOn ? Url(settings.AdminPort + 3) : null, current == HnmoSeasonInstance.Classic),
             };
-            if (classicOn)
-            {
-                sharedList.Add(new SeasonPanel(HnmoSeasonInstance.Classic, Url(settings.AdminPort + 3), current == HnmoSeasonInstance.Classic));
-            }
 
             return sharedList;
         }
@@ -141,11 +138,8 @@ public static class SeasonPanels
                 new SeasonPanel(HnmoSeasonInstance.SeasonSix, seasonSixOn ? root + "s6/" : null, current == HnmoSeasonInstance.SeasonSix),
                 new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? root + "s9/" : null, current == HnmoSeasonInstance.SeasonNine),
                 new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? root + "arena/" : null, current == HnmoSeasonInstance.Arena),
+                new SeasonPanel(HnmoSeasonInstance.Classic, classicOn ? root + "classic/" : null, current == HnmoSeasonInstance.Classic),
             };
-            if (classicOn)
-            {
-                sharedList.Add(new SeasonPanel(HnmoSeasonInstance.Classic, root + "classic/", current == HnmoSeasonInstance.Classic));
-            }
 
             return sharedList;
         }
