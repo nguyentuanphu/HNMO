@@ -557,3 +557,148 @@ test('an owned saved item displays and filters captured activity when requested'
   await expect(dialog).toBeHidden();
   expect(requests).toBe(1);
 });
+
+for (const [language, width] of [['en', 1440], ['vi', 1440], ['en', 390], ['vi', 390]] as const) {
+  test(`saved storage groups by character once, aligns buttons in one straight column, fits 390px, and hides tracker privacy (${language}, ${width}px)`, async ({ page }) => {
+    const isVi = language === 'vi';
+    const sectionName = isVi ? 'Vật phẩm và kho' : 'Items and vault';
+    const serialA = '0123456789abcdef0123456789abcdef';
+    const serialB = 'fedcba9876543210fedcba9876543210';
+    await page.setViewportSize({ width, height: 900 });
+    await mockAccount(page, language);
+    await page.route('**/portal/account/email/state', route =>
+      route.fulfill({ json: { enabled: true, email: 'ann@example.test' } }));
+    await page.route('**/portal/account/tracker/privacy', route =>
+      route.fulfill({ json: { optedOut: false } }));
+    await page.route('**/portal/account/overview', async route => {
+      const body = route.request().postDataJSON() as { page: number };
+      await route.fulfill({ json: {
+        loginName: 'ann', accountOnline: false, balances: { wCoinC: 150, wCoinP: 20, goblinPoints: 30 }, vipLevel: 0,
+        characters: [
+          { name: 'AnnKnight', className: 'Knight', classNameVi: 'Chiến binh', level: 400, resets: 5, map: 0, online: false },
+          { name: 'AnnMage', className: 'Mage', classNameVi: 'Pháp sư', level: 320, resets: 2, map: 2, online: false },
+        ],
+        storedItems: {
+          inventory: {
+            truncated: false,
+            items: [
+              { character: 'AnnKnight', slot: 0, level: 15, name: 'Archangel Absolute Ancient Crystal Sword of Destruction', nameVi: 'Kiếm Đại Thiên Sứ Cổ Đại Tuyệt Đỉnh Cực Phẩm', serial: serialA },
+              { character: 'AnnKnight', slot: 1, level: 13, name: 'Dragon Armor', nameVi: 'Giáp Rồng Đỏ', serial: serialB },
+              { character: 'AnnKnight', slot: 2, level: 11, name: 'Wings of Dragon', nameVi: 'Cánh Rồng', serial: null },
+              { character: 'AnnKnight', slot: 3, level: 9, name: 'Ring of Ice', nameVi: 'Nhẫn Băng', serial: null },
+              { character: 'AnnKnight', slot: 4, level: 0, name: 'Jewel of Bless', nameVi: 'Ngọc Ước Nguyện', serial: null },
+              { character: 'AnnMage', slot: 0, level: 15, name: 'Grand Soul Staff of Eternal Light', nameVi: 'Gậy Triệu Hồn Ánh Sáng Vĩnh Cửu', serial: serialA },
+              { character: 'AnnMage', slot: 1, level: 13, name: 'Legendary Shield', nameVi: 'Khiên Ma Thuật', serial: null },
+              { character: 'AnnMage', slot: 2, level: 9, name: 'Pendant of Lightning', nameVi: 'Dây Chuyền Sét', serial: null },
+            ],
+          },
+          vault: {
+            truncated: false,
+            items: [
+              { character: null, slot: 0, level: 15, name: 'Blessed Divine Staff of the Archangelic Citadel', nameVi: 'Quyền Trượng Thiên Sứ Thành Trì Phù Hộ Cực Đại', serial: serialB },
+              { character: null, slot: 1, level: 13, name: 'Dark Phoenix Helm', nameVi: 'Mũ Phượng Hoàng Bóng Tối', serial: null },
+              { character: null, slot: 2, level: 13, name: 'Dark Phoenix Armor', nameVi: 'Áo Phượng Hoàng Bóng Tối', serial: serialA },
+              { character: null, slot: 3, level: 11, name: 'Wings of Soul', nameVi: 'Cánh Thiên Thần', serial: null },
+              { character: null, slot: 4, level: 7, name: 'Horn of Dinorant', nameVi: 'Sừng Kỳ Lân Đỏ', serial: null },
+              { character: null, slot: 5, level: 0, name: 'Jewel of Soul', nameVi: 'Ngọc Tâm Linh', serial: null },
+              { character: null, slot: 6, level: 0, name: 'Jewel of Chaos', nameVi: 'Ngọc Hỗn Nguyên', serial: null },
+              { character: null, slot: 7, level: 0, name: 'Rena', nameVi: 'Đồng Rena', serial: null },
+            ],
+          },
+        },
+        history: [],
+        page: body.page, hasMore: false,
+      } });
+    });
+
+    await signIn(page);
+
+    // Wait for Security modules to mount, capture before/after screenshot, and record tracker privacy absence.
+    await section(page, width, 5, language);
+    await expect(page.locator('#accountPasswordChange')).toBeVisible();
+    await expect(page.locator('#accountEmailChange')).toBeVisible();
+    await expect(page.locator('#accountEmailChange')).toContainText('ann@example.test');
+    if (process.env.ACCOUNT_ITEMS_SHOT_DIR && process.env.ACCOUNT_ITEMS_PHASE && width === 1440) {
+      await page.screenshot({ path: `${process.env.ACCOUNT_ITEMS_SHOT_DIR}/security-${language}-${process.env.ACCOUNT_ITEMS_PHASE}.png`, fullPage: true });
+    }
+    const trackerPrivacyCount = await page.locator('#accountTrackerPrivacy').count();
+
+    await chooseAccountSection(page, width, 'items', sectionName);
+    const storage = page.locator('#account-items');
+    await expect(storage.locator('li')).toHaveCount(16);
+
+    if (process.env.ACCOUNT_ITEMS_SHOT_DIR && process.env.ACCOUNT_ITEMS_PHASE) {
+      const formFactor = width <= 600 ? 'phone' : 'desktop';
+      await page.screenshot({
+        path: `${process.env.ACCOUNT_ITEMS_SHOT_DIR}/items-${formFactor}-${language}-${process.env.ACCOUNT_ITEMS_PHASE}.png`,
+        fullPage: true,
+      });
+    }
+
+    expect(trackerPrivacyCount).toBe(0);
+    expect(await storage.getByRole('heading', { name: 'AnnKnight', exact: true }).count()).toBe(1);
+    expect(await storage.getByRole('heading', { name: 'AnnMage', exact: true }).count()).toBe(1);
+
+    const rowTexts = await storage.locator('li').allInnerTexts();
+    expect(rowTexts.length).toBe(16);
+    for (const txt of rowTexts) {
+      expect(txt).not.toContain('AnnKnight ·');
+      expect(txt).not.toContain('AnnMage ·');
+    }
+
+    const ulStyles = await storage.locator('ul').evaluateAll(uls => uls.map(u => getComputedStyle(u).listStyleType));
+    expect(ulStyles.length).toBeGreaterThanOrEqual(3);
+    for (const style of ulStyles) expect(style).toBe('none');
+
+    const metrics = await storage.evaluate(rootEl => {
+      const buttons = [...rootEl.querySelectorAll<HTMLButtonElement>('li button')].map(btn => {
+        const r = btn.getBoundingClientRect();
+        const cs = getComputedStyle(btn);
+        return {
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          height: r.height,
+          paddingTop: parseFloat(cs.paddingTop),
+          ariaLabel: btn.getAttribute('aria-label') ?? '',
+        };
+      });
+      const rows = [...rootEl.querySelectorAll<HTMLElement>('li')].map(li => {
+        const r = li.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, right: r.right };
+      });
+      return {
+        buttons,
+        rows,
+        docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        viewportWidth: window.innerWidth,
+      };
+    });
+
+    expect(metrics.docOverflow).toBe(false);
+    expect(metrics.buttons.length).toBe(16);
+    const lefts = metrics.buttons.map(b => b.left);
+    const rights = metrics.buttons.map(b => b.right);
+    expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(1.5);
+    expect(Math.max(...rights) - Math.min(...rights)).toBeLessThan(1.5);
+
+    const expectedPrefix = isVi ? 'Chi tiết vật phẩm · ' : 'Item details · ';
+    for (const btn of metrics.buttons) {
+      expect(btn.ariaLabel.startsWith(expectedPrefix)).toBe(true);
+      expect(btn.right).toBeLessThanOrEqual(metrics.viewportWidth + 0.5);
+      if (width <= 600) {
+        expect(btn.height).toBeGreaterThanOrEqual(44);
+      } else {
+        expect(btn.paddingTop).toBeLessThan(8);
+      }
+    }
+
+    for (let i = 1; i < metrics.rows.length; i++) {
+      expect(metrics.rows[i].right).toBeLessThanOrEqual(metrics.viewportWidth + 0.5);
+      if (metrics.rows[i].top > metrics.rows[i - 1].top) {
+        expect(metrics.rows[i].top - metrics.rows[i - 1].bottom).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+}
