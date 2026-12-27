@@ -4,12 +4,16 @@
 
 #include "Core/Utilities/StringUtils.h"
 #include "Data/GameConfig/GameConfig.h"
+#include "GameShop/HostWebsite.h"
+#include "GameShop/InGameShop.h"
 #include "RmlLayoutFixture.h"
+#include "Scenes/SceneCore.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "json.hpp"
 #include <RmlUi/Core/Element.h>
 
+#include <cstdlib>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -286,4 +290,113 @@ TEST_CASE("CHnmoVipWindow localizes Vietnamese diacritics, unknown status, UTF-8
 
     vip.ResetSession();
     vip.SetRequestSenderForTesting({});
+}
+
+namespace
+{
+class ScopedEnvOverride
+{
+public:
+    ScopedEnvOverride(const char* name, const char* value) : m_name(name)
+    {
+        if (const char* current = std::getenv(name); current != nullptr)
+        {
+            m_hadPrevious = true;
+            m_previous = current;
+        }
+        Apply(value);
+    }
+
+    ~ScopedEnvOverride()
+    {
+        Apply(m_hadPrevious ? m_previous.c_str() : nullptr);
+    }
+
+    ScopedEnvOverride(const ScopedEnvOverride&) = delete;
+    ScopedEnvOverride& operator=(const ScopedEnvOverride&) = delete;
+
+private:
+    void Apply(const char* value) const
+    {
+#ifdef _WIN32
+        _putenv_s(m_name, value != nullptr ? value : "");
+#else
+        if (value != nullptr)
+            ::setenv(m_name, value, 1);
+        else
+            ::unsetenv(m_name);
+#endif
+    }
+
+    const char* m_name;
+    bool m_hadPrevious = false;
+    std::string m_previous;
+};
+} // namespace
+
+TEST_CASE("Cash shop host website endpoint honours WebHost and HNMO_WEB overrides [ui][ingameshop]")
+{
+    GameConfig& config = GameConfig::GetInstance();
+    const wchar_t* const savedHost = szServerIpAddress;
+    const std::wstring savedWebHost = config.GetWebHost();
+    const int savedWebPort = config.GetWebPort();
+    struct RestoreState
+    {
+        const wchar_t* host;
+        std::wstring webHost;
+        int webPort;
+        ~RestoreState()
+        {
+            szServerIpAddress = host;
+            GameConfig::GetInstance().SetWebHost(webHost);
+            GameConfig::GetInstance().SetWebPort(webPort);
+        }
+    } restore{savedHost, savedWebHost, savedWebPort};
+
+    SUBCASE("WebHost in GameConfig separates the cash shop website from ServerIP")
+    {
+        const ScopedEnvOverride envHost("HNMO_WEB_HOST", nullptr);
+        const ScopedEnvOverride envScheme("HNMO_WEB_SCHEME", "https");
+        const ScopedEnvOverride envPort("HNMO_WEB_PORT", nullptr);
+
+        szServerIpAddress = L"127.0.0.1";
+        config.SetWebHost(L"play.example.com");
+        config.SetWebPort(8443);
+
+        const auto settings = GameLogic::SeasonNine::BuildMetadataEndpointSettings(szServerIpAddress, config);
+        CHECK(settings.host == "127.0.0.1");
+        CHECK(settings.webHost == "play.example.com");
+        CHECK(settings.port == 8443);
+
+        const auto endpoint = mu::ui::window::CInGameShop::ResolveHostWebsiteEndpoint();
+        REQUIRE(endpoint.ok);
+        CHECK(endpoint.scheme == GameLogic::SeasonNine::WebScheme::Https);
+        CHECK(endpoint.urlHost == "play.example.com");
+        CHECK(endpoint.port == 8443);
+        CHECK(endpoint.BaseUrl() == "https://play.example.com:8443");
+
+        for (const char* season : {"s6", "s9", "arena", "classic"})
+        {
+            CHECK(GameShop::HostWebsite::PageUrl(endpoint.BaseUrl(), GameShop::HostWebsite::kTopUpPath, season) ==
+                  std::string("https://play.example.com:8443/topup.html?season=") + season);
+        }
+    }
+
+    SUBCASE("HNMO_WEB_* environment overrides take precedence for cash shop website calls")
+    {
+        const ScopedEnvOverride envHost("HNMO_WEB_HOST", "127.0.0.1");
+        const ScopedEnvOverride envScheme("HNMO_WEB_SCHEME", "http");
+        const ScopedEnvOverride envPort("HNMO_WEB_PORT", "18080");
+
+        szServerIpAddress = L"10.0.0.5";
+        config.SetWebHost(L"stale.example.com");
+        config.SetWebPort(8443);
+
+        const auto endpoint = mu::ui::window::CInGameShop::ResolveHostWebsiteEndpoint();
+        REQUIRE(endpoint.ok);
+        CHECK(endpoint.scheme == GameLogic::SeasonNine::WebScheme::Http);
+        CHECK(endpoint.urlHost == "127.0.0.1");
+        CHECK(endpoint.port == 18080);
+        CHECK(endpoint.BaseUrl() == "http://127.0.0.1:18080");
+    }
 }

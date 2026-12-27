@@ -58,19 +58,6 @@ std::vector<Rml::String> Names(const type_listName& names)
 // shop of another service. RmlUi reads a leading '/' as the working directory.
 constexpr const char* OwnBannerSource = "/Data/Interface/InGameShop/ingame_banner.jpg";
 
-// The website of the server the player is on.
-GameLogic::SeasonNine::MetadataEndpoint ResolveHostWebsiteEndpoint()
-{
-    const auto& config = GameConfig::GetInstance();
-    GameLogic::SeasonNine::MetadataEndpointSettings settings;
-    settings.host = StringUtils::WideToNarrow(szServerIpAddress);
-    settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
-    settings.localWebHttp = config.GetLocalWebHttp();
-    settings.port = config.GetWebPort();
-    settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
-    return GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
-}
-
 std::string ActiveSeasonKey()
 {
     const auto realm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
@@ -80,7 +67,7 @@ std::string ActiveSeasonKey()
 // Opens a page of the host's website; nothing when `path` isn't one of its own.
 void OpenHostPage(std::string_view path)
 {
-    const auto endpoint = ResolveHostWebsiteEndpoint();
+    const auto endpoint = mu::ui::window::CInGameShop::ResolveHostWebsiteEndpoint();
     if (!endpoint.ok)
     {
         CreateOkMessageBoxWithTitle(I18N::Game::Error, I18N::Game::TheHostWebsiteIsNotAvailable);
@@ -91,6 +78,12 @@ void OpenHostPage(std::string_view path)
         leaf::OpenExplorer(StringUtils::NarrowToWide(url.c_str()));
 }
 } // namespace
+
+GameLogic::SeasonNine::MetadataEndpoint CInGameShop::ResolveHostWebsiteEndpoint()
+{
+    return GameLogic::SeasonNine::ResolveMetadataEndpoint(
+        GameLogic::SeasonNine::BuildMetadataEndpointSettings(szServerIpAddress, GameConfig::GetInstance()));
+}
 
 CInGameShop::CInGameShop()
 {
