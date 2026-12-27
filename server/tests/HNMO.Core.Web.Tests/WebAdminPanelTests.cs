@@ -829,6 +829,30 @@ internal sealed class WebAdminPanelTests
         Assert.That(assign.Count, Is.Zero);
     }
 
+    /// <summary>LogFiles.ReadTailLines caps output at 300 lines from the tail 102,400 bytes.</summary>
+    [Test]
+    public void LogFilesReadTailLinesCapsAt300Lines()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-logtail-{Guid.NewGuid():N}.log");
+        try
+        {
+            var lines = Enumerable.Range(1, 350).Select(i => $"line-{i:D3}");
+            File.WriteAllText(path, string.Join('\n', lines));
+
+            var tail = HNMO.Web.AdminPanel.Pages.LogFiles.ReadTailLines(path);
+            Assert.That(tail, Has.Count.EqualTo(HNMO.Web.AdminPanel.Pages.LogFiles.MaxLines));
+            Assert.That(tail[0], Is.EqualTo("line-051"));
+            Assert.That(tail[^1], Is.EqualTo("line-350"));
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged

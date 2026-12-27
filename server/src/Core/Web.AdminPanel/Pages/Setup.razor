@@ -1,0 +1,11 @@
+@page "/setup"
+
+<PageTitle>Setup - HNMO AdminPanel</PageTitle>
+
+<h1>Initial Setup</h1>
+<p>Create the first administrator account or restore a bounded database backup.</p>
+
+@code {
+    /// <summary>Bounded maximum archive upload size (128 MiB, §6 / OQ-6).</summary>
+    public const long MaxBackupUploadBytes = 128L * 1024 * 1024;
+}

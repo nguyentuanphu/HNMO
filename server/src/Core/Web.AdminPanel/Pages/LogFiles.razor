@@ -1,0 +1,40 @@
+@page "/server-logs"
+@using System.IO
+
+<PageTitle>Server Logs - HNMO AdminPanel</PageTitle>
+
+<h1>Server Logs</h1>
+
+<pre>@string.Join('\n', this._lines)</pre>
+
+@code {
+    /// <summary>Maximum tail bytes read per refresh (102,400 bytes, §4.4).</summary>
+    public const int TailBytesLimit = 102_400;
+
+    /// <summary>Maximum displayed log lines (300 lines, §4.4).</summary>
+    public const int MaxLines = 300;
+
+    /// <summary>Live polling interval (2,000 ms, §4.4).</summary>
+    public const int LivePollIntervalMs = 2_000;
+
+    private IReadOnlyList<string> _lines = [];
+
+    /// <summary>Reads up to <see cref="MaxLines"/> from the tail <see cref="TailBytesLimit"/> bytes of <paramref name="logPath"/>.</summary>
+    /// <param name="logPath">The log file path.</param>
+    /// <returns>The tail lines.</returns>
+    public static IReadOnlyList<string> ReadTailLines(string logPath)
+    {
+        if (!File.Exists(logPath))
+        {
+            return [];
+        }
+
+        using var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var start = Math.Max(0, stream.Length - TailBytesLimit);
+        stream.Seek(start, SeekOrigin.Begin);
+        using var reader = new StreamReader(stream);
+        var content = reader.ReadToEnd();
+        var all = content.Split('\n');
+        return all.Length <= MaxLines ? all : all[^MaxLines..];
+    }
+}

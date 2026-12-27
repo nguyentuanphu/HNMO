@@ -1,0 +1,24 @@
+@page "/"
+@inject OnlinePlayerHistory PlayerHistory
+
+<PageTitle>HNMO AdminPanel</PageTitle>
+
+<h1>HNMO AdminPanel</h1>
+
+@if (this._chart is not null)
+{
+    <svg viewBox="0 0 600 160" width="600" height="160" role="img" aria-label="24h online players">
+        <polygon points="@this._chart.AreaPoints" fill="rgba(0, 123, 255, 0.2)" />
+        <polyline points="@this._chart.PolylinePoints" fill="none" stroke="#007bff" stroke-width="2" />
+    </svg>
+}
+
+@code {
+    private OnlinePlayerChart.ChartData? _chart;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this._chart = OnlinePlayerChart.Build(this.PlayerHistory.GetSnapshot(), DateTime.UtcNow);
+    }
+}
