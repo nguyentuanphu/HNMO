@@ -229,4 +229,44 @@ public sealed class CollapsibleSectionAndEventCardTests
             Directory.Delete(tempDir, true);
         }
     }
+
+    /// <summary>
+    /// Verifies shared forms.css suppresses the stray open-details ::before icon on EventCard and
+    /// CollapsibleSection titles and hides empty EditRow picture boxes outside media queries (desktop = mobile).
+    /// </summary>
+    [Test]
+    public void FormsCss_SuppressesStrayCardHeaderIcons_And_HidesEmptyEditRowPicturesOnDesktopAndMobile()
+    {
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir is not null && !(Directory.Exists(Path.Combine(dir.FullName, "server")) && Directory.Exists(Path.Combine(dir.FullName, "client"))))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.That(dir, Is.Not.Null, "Could not locate repository root.");
+        var cssPath = Path.Combine(dir!.FullName, "server", "src", "Web", "Shared", "wwwroot", "css", "forms.css");
+        var css = File.ReadAllText(cssPath);
+
+        var openSummaryRuleIndex = css.IndexOf("details[open] > summary::before", StringComparison.Ordinal);
+        var suppressRule = "details.event-card > summary::before,\r\ndetails[open].event-card > summary::before,\r\ndetails > summary.collapsible-section__header::before,\r\ndetails[open] > summary.collapsible-section__header::before";
+        var normalizedCss = css.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var suppressRuleIndex = normalizedCss.IndexOf(suppressRule.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(openSummaryRuleIndex, Is.GreaterThanOrEqualTo(0));
+            Assert.That(suppressRuleIndex, Is.GreaterThan(openSummaryRuleIndex), "Suppression rule must follow details[open] > summary::before.");
+
+            var afterSuppress = normalizedCss[suppressRuleIndex..];
+            var closeBrace = afterSuppress.IndexOf('}');
+            Assert.That(afterSuppress[..closeBrace], Does.Contain("content: none"));
+
+            var mediaIndex = normalizedCss.IndexOf("@media", StringComparison.Ordinal);
+            Assert.That(mediaIndex, Is.GreaterThan(0));
+            var baseCss = normalizedCss[..mediaIndex];
+            var mobileCss = normalizedCss[mediaIndex..];
+            Assert.That(baseCss, Does.Contain(".edit-row__picture:empty { display: none; }"), "Desktop CSS must also hide empty edit-row picture placeholders.");
+            Assert.That(mobileCss, Does.Not.Contain(".edit-row__picture:empty"), "Duplicate mobile-only empty picture rule should not be needed.");
+        });
+    }
 }
