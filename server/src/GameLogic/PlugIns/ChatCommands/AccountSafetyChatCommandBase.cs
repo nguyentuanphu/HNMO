@@ -49,7 +49,7 @@ public abstract class AccountSafetyChatCommandBase : ChatCommandPlugInBase<Accou
             var vietnamese = player.Culture.TwoLetterISOLanguageName == "vi";
             if (AccountSafetyPlugIn.Get(player.GameContext) is not { } safety)
             {
-                await player.ShowBlueMessageAsync(vietnamese ? "Máy chủ này chưa bật bảo vệ tài khoản." : "Account safety isn't on for this server.").ConfigureAwait(false);
+                await player.ShowBlueMessageAsync(vietnamese ? "Server này chưa bật bảo vệ tài khoản." : "Account safety isn't on for this server.").ConfigureAwait(false);
                 return;
             }
 
@@ -60,7 +60,7 @@ public abstract class AccountSafetyChatCommandBase : ChatCommandPlugInBase<Accou
                 if (!allowExistingPinUnlock)
                 {
                     await player.ShowBlueMessageAsync(vietnamese
-                        ? "Tính năng bảo vệ tài khoản hiện không khả dụng trên máy chủ này."
+                        ? "Tính năng bảo vệ tài khoản hiện không khả dụng trên server này."
                         : "Account safety isn't enabled on this server.").ConfigureAwait(false);
                     return;
                 }

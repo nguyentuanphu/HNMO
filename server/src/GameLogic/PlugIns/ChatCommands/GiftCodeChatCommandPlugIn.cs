@@ -50,7 +50,7 @@ public class GiftCodeChatCommandPlugIn : ChatCommandPlugInBase<GiftCodeChatComma
         var vietnamese = player.Culture.TwoLetterISOLanguageName == "vi";
         if (GiftCodesPlugIn.Get(player.GameContext) is not { } giftCodes)
         {
-            await player.ShowBlueMessageAsync(vietnamese ? "Máy chủ này chưa bật gift code." : "Gift codes aren't on for this server.").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(vietnamese ? "Server này chưa bật gift code." : "Gift codes aren't on for this server.").ConfigureAwait(false);
             return;
         }
 

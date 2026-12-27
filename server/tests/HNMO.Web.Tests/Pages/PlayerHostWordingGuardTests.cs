@@ -198,6 +198,83 @@ public sealed partial class PlayerHostWordingGuardTests
             + string.Join(Environment.NewLine, violations));
     }
 
+    /// <summary>
+    /// Ensures GameLogic player-facing strings and Vietnamese resource files use <c>server</c> rather than retired <c>máy chủ</c>.
+    /// </summary>
+    [Test]
+    public void GameLogicVietnameseCopy_DoesNotUseRetiredServerTerm()
+    {
+        var repoRoot = FindRepoRoot();
+        var gameLogicDir = Path.Combine(repoRoot, "server", "src", "GameLogic");
+        Assert.That(Directory.Exists(gameLogicDir), Is.True, "Expected server/src/GameLogic directory.");
+
+        var violations = new List<string>();
+        foreach (var fullPath in Directory.EnumerateFiles(gameLogicDir, "*.*", SearchOption.AllDirectories)
+                     .OrderBy(static p => p, StringComparer.Ordinal))
+        {
+            if (fullPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                var relPath = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
+                var lines = File.ReadAllLines(fullPath);
+                var inLoggerStatement = false;
+                for (var index = 0; index < lines.Length; index++)
+                {
+                    var line = lines[index];
+                    var trimmed = line.Trim();
+                    if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("///", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (IsLoggerCallStart(trimmed))
+                    {
+                        inLoggerStatement = !trimmed.EndsWith(';');
+                        continue;
+                    }
+
+                    if (inLoggerStatement)
+                    {
+                        if (trimmed.EndsWith(';'))
+                        {
+                            inLoggerStatement = false;
+                        }
+
+                        continue;
+                    }
+
+                    foreach (Match match in DoubleQuotedLiteralRegex().Matches(line))
+                    {
+                        var scrubbed = InterpolationRegex().Replace(match.Groups[1].Value, " ");
+                        if (RetiredVietnameseServerRegex().IsMatch(scrubbed))
+                        {
+                            violations.Add($"{relPath}:{index + 1}: \"{match.Groups[1].Value}\"");
+                        }
+                    }
+                }
+            }
+            else if (fullPath.EndsWith(".vi.resx", StringComparison.OrdinalIgnoreCase))
+            {
+                var relPath = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
+                var lines = File.ReadAllLines(fullPath);
+                for (var index = 0; index < lines.Length; index++)
+                {
+                    var scrubbed = InterpolationRegex().Replace(lines[index], " ");
+                    if (RetiredVietnameseServerRegex().IsMatch(scrubbed))
+                    {
+                        violations.Add($"{relPath}:{index + 1}: {lines[index].Trim()}");
+                    }
+                }
+            }
+        }
+
+        Assert.That(
+            violations,
+            Is.Empty,
+            "Found retired 'máy chủ' wording in server/src/GameLogic (use 'server' or 'máy chạy HNMO' as appropriate):"
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, violations));
+    }
+
     private static List<string> CollectTargetFiles(string repoRoot)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
@@ -279,4 +356,7 @@ public sealed partial class PlayerHostWordingGuardTests
 
     [GeneratedRegex("(?<![\\p{L}\\p{N}_])(cụm|máy\\s+chủ|realms?)(?![\\p{L}\\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RetiredTermRegex();
+
+    [GeneratedRegex("(?<![\\p{L}\\p{N}_])máy\\s+chủ(?![\\p{L}\\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RetiredVietnameseServerRegex();
 }

@@ -81,7 +81,7 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         var entry = items[index];
         if (player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number) is not { } definition)
         {
-            return ("That item isn't in this server's game data.", "Máy chủ không có món này.");
+            return ("That item isn't in this server's game data.", "Server không có món này.");
         }
 
         var temporary = GameMasterItemFactory.CreateItem(definition, new ItemSpecification(entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel)));
