@@ -11,6 +11,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GiftBox;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -37,7 +38,8 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
     private readonly ConditionalWeakTable<Player, StrongBox<DateTime>> _countingSince = new();
     private readonly ConditionalWeakTable<Player, ConcurrentDictionary<string, byte>> _pendingReceiptRefs = new();
 
-    private DateTime _nextRunUtc = DateTime.UtcNow;
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
 
     /// <inheritdoc />
     public GoblinPointsForPlayTimeConfiguration? Configuration { get; set; }
@@ -45,13 +47,12 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var now = DateTime.UtcNow;
-        if (now < this._nextRunUtc)
+        if (!this._schedule.TryStartRun(gameContext, CheckInterval))
         {
             return;
         }
 
-        this._nextRunUtc = now + CheckInterval;
+        var now = DateTime.UtcNow;
         if (CashShopFeaturePlugIn.GetSettings(gameContext) is null)
         {
             return;
@@ -80,7 +81,7 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
     /// <inheritdoc />
     public void ForceStart()
     {
-        this._nextRunUtc = DateTime.UtcNow;
+        this._schedule.ForceStart();
     }
 
     /// <inheritdoc />

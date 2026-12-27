@@ -26,7 +26,7 @@ for (const width of [390, 1440]) for (const language of ['en', 'vi'] as const) {
     await page.route('**/website/server-guide', route => route.fulfill(available ? { json: view } : { status: 503 }));
     await page.goto('/home.html');
     const guide = page.locator('#server-guide');
-    await expect(guide).toContainText(language === 'vi' ? 'Thông tin máy chủ' : 'Server rules at a glance');
+    await expect(guide).toContainText(language === 'vi' ? 'Thông tin server' : 'Server rules at a glance');
     await expect(page.locator('#upcoming time')).toHaveCount(1);
     await expect(page.locator('#upcoming time')).toContainText('11:00');
     await expect(page.locator('#upcoming time')).toContainText('19:00');

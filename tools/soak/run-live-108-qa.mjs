@@ -412,6 +412,10 @@ function runCli() {
   let failureMessage = null;
 
   try {
+    if (!plan.length) {
+      throw new Error(`Nothing to test: no step for realms ${opts.realms.join(', ')} with phases ${opts.phases.join(', ')}.`);
+    }
+
     for (const step of plan) {
       const stepStart = Date.now();
       rssSamplesMb.push(Math.round(process.memoryUsage().rss / (1024 * 1024)));

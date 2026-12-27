@@ -29,14 +29,14 @@ type Snapshot = { enabled: false } | { enabled: true; serverId: number; servers:
 type Selection = { serverId?: number; group?: number; page?: number; number?: number; mixPage?: number; mixIndex?: number };
 
 const copy = {
-  heading: ['Items, drops and mixes', 'Vật phẩm, nguồn rơi và ép đồ'], server: ['Server', 'Máy chủ'], group: ['Item group', 'Nhóm vật phẩm'],
+  heading: ['Items, drops and mixes', 'Vật phẩm, nguồn rơi và ép đồ'], server: ['Server', 'Server'], group: ['Item group', 'Nhóm vật phẩm'],
   items: ['Items and boxes', 'Vật phẩm và hộp'], item: ['Item', 'Vật phẩm'], mixes: ['Mix recipes', 'Công thức ép'], mix: ['Recipe', 'Công thức'],
   previous: ['Previous', 'Trang trước'], next: ['Next', 'Trang sau'], page: ['Page', 'Trang'],
   loading: ['Loading item and mix configuration…', 'Đang tải cấu hình vật phẩm và ép đồ…'],
-  off: ['The host has turned off the live item and mix guide.', 'Máy chủ đã tắt hướng dẫn vật phẩm và ép đồ trực tiếp.'],
+  off: ['The host has turned off the live item and mix guide.', 'Server đã tắt hướng dẫn vật phẩm và ép đồ trực tiếp.'],
   unavailable: ['Item and mix configuration is unavailable.', 'Chưa đọc được cấu hình vật phẩm và ép đồ.'], retry: ['Try again', 'Thử lại'],
-  noItems: ['This server reports no active items.', 'Máy chủ này chưa công bố vật phẩm đang hoạt động.'],
-  noMixes: ['This server reports no recipes at active NPCs.', 'Máy chủ này chưa công bố công thức ở NPC đang hoạt động.'],
+  noItems: ['This server reports no active items.', 'Server này chưa công bố vật phẩm đang hoạt động.'],
+  noMixes: ['This server reports no recipes at active NPCs.', 'Server này chưa công bố công thức ở NPC đang hoạt động.'],
   slot: ['Equipment slot', 'Ô trang bị'], cap: ['Maximum enhancement', 'Cấp nâng tối đa'], classes: ['Eligible classes', 'Lớp có thể dùng'],
   requirements: ['Configured requirements', 'Yêu cầu đã cấu hình'], fromLevel: ['from item level', 'từ cấp vật phẩm'],
   drop: ['Configured drop sources', 'Nguồn rơi đã cấu hình'], dropBand: ['Item monster-level interval', 'Khoảng cấp quái của vật phẩm'],

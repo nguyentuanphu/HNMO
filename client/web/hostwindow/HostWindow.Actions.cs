@@ -525,6 +525,16 @@ internal sealed partial class HostWindow
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
+    private async Task ShowRealmAgainAsync(string season, string name)
+    {
+        await this.RunAsync(
+            $"realm-show:{season}",
+            this.T($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            () => this.PostAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/visibility", new { visible = true }),
+            this.T($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
+        await this._session.RefreshAsync().ConfigureAwait(true);
+    }
+
     private async Task ToggleRealmAsync(SwitchRow choice, CheckBox box)
     {
         box.IsChecked = choice.Enabled; // it only moves once HNMO accepted the change
@@ -765,4 +775,30 @@ internal sealed partial class HostWindow
             return result;
         },
         this.T("HNMO Hub unlinked.", "Đã hủy liên kết HNMO Hub."));
+
+    private async Task SetWindowThemeAsync(string theme)
+    {
+        var key = HostWindowTheme.NormalizePresetKey(theme);
+        var preset = HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+        var label = this.T(preset.EnglishName, preset.VietnameseName);
+        if (await this.RunAsync(
+            "settings-theme",
+            this.T($"Applying {label}…", $"Đang đổi sang {label}…"),
+            () => this.PostAsync("/api/control/host-window/theme", new { theme = key }),
+            this.T($"Window colour: {label}.", $"Màu cửa sổ: {label}.")).ConfigureAwait(true))
+        {
+            this._windowTheme = key;
+            if (!this._hasCustomBrand)
+            {
+                this._themeKey = $"{preset.AccentHex}|{preset.BackgroundHex}|{preset.PanelHex}|{preset.TextHex}";
+                this.ApplyTheme(HostWindowTheme.ForPreset(key));
+            }
+            else
+            {
+                this.ApplyThemeButtons();
+            }
+
+            await this._session.RefreshAsync().ConfigureAwait(true);
+        }
+    }
 }

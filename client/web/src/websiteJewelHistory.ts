@@ -38,8 +38,8 @@ function render(): void {
     status.textContent = failed
       ? copy('Jewel data is temporarily unavailable.', 'Dữ liệu ngọc tạm thời không có.')
       : stats?.enabled
-        ? copy('The host has no verified jewel snapshot yet.', 'Máy chủ chưa có bản chụp dữ liệu ngọc đã xác minh.')
-        : stats ? copy('The host has disabled this tracker.', 'Máy chủ đã tắt mục theo dõi này.') : copy('Loading jewel data…', 'Đang tải dữ liệu ngọc…');
+        ? copy('The host has no verified jewel snapshot yet.', 'Server chưa có bản chụp dữ liệu ngọc đã xác minh.')
+        : stats ? copy('The host has disabled this tracker.', 'Server đã tắt mục theo dõi này.') : copy('Loading jewel data…', 'Đang tải dữ liệu ngọc…');
     return;
   }
 
@@ -60,7 +60,7 @@ function render(): void {
   );
   document.querySelector('#jewel-hunters-heading')!.textContent = copy('Recorded jewel hunters', 'Thợ săn ngọc đã ghi nhận');
   document.querySelector('#jewel-hunter-note')!.textContent = !stats.showHunters
-    ? copy('The host has hidden character names.', 'Máy chủ đã ẩn tên nhân vật.')
+    ? copy('The host has hidden character names.', 'Server đã ẩn tên nhân vật.')
     : !stats.hunterWindowAvailable
       ? copy('The hunter records are outside the current retention window.', 'Bản ghi thợ săn đã ngoài thời hạn lưu hiện tại.')
       : stats.logWindowCapped

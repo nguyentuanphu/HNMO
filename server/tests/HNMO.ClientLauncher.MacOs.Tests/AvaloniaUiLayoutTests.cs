@@ -132,6 +132,70 @@ public sealed class AvaloniaUiLayoutTests
     }
 
     [Test]
+    public void TryLaunchSelectedServer_SeedsClientLanguageFromLauncher_UnlessAlreadySaved()
+    {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"hnmo-launch-lang-{Guid.NewGuid():N}");
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        var configDir = Path.Combine(tempRoot, "cfg");
+        Directory.CreateDirectory(Path.Combine(clientDir, "HNMO-game.app", "Contents", "MacOS"));
+        Directory.CreateDirectory(Path.Combine(clientDir, "Data"));
+        Directory.CreateDirectory(userDir);
+        Directory.CreateDirectory(configDir);
+        File.WriteAllBytes(Path.Combine(clientDir, "HNMO-game.app", "Contents", "MacOS", "Main"), new byte[] { 1, 2, 3 });
+        File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), new byte[] { 1 });
+        File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8\n");
+
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                processStarter: _ => null,
+                autoRefreshOnOpen: false)
+            {
+                UserConfigRootForTests = configDir,
+            };
+
+            win.SwitchLanguage(LauncherLanguage.Vietnamese);
+            Assert.That(win.HandleIncomingJoinUri("hnmo://join?host=realm.hnmo.vn&port=44406&name=Alpha&season=classic"), Is.True);
+            Assert.That(win.TryLaunchSelectedServer(), Is.True);
+
+            var iniPath = Path.Combine(configDir, ConfigIniSettingsStore.UserConfigFileName);
+            Assert.That(ConfigIniSettingsStore.Load(iniPath).Locale, Is.EqualTo("vi"));
+
+            const string savedEnContent = "[UI]\nLocale=en\n# player-saved\n";
+            File.WriteAllText(iniPath, savedEnContent);
+            Assert.That(win.TryLaunchSelectedServer(), Is.True);
+            Assert.That(File.ReadAllText(iniPath), Is.EqualTo(savedEnContent));
+            Assert.That(ConfigIniSettingsStore.Load(iniPath).Locale, Is.EqualTo("en"));
+
+            win.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    [Test]
     public void DeveloperCredit_CoreAndMacOsMarkupParity_UsesStandardizedEnViText()
     {
         const string expectedEn = "Powered by HNMO, developed by HenryN";
@@ -706,6 +770,8 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(File.ReadAllText(Path.Combine(macOsDir, "SupportWindow.axaml.cs")), Does.Contain("SupportSaveLogin"));
             Assert.That(themeCs, Does.Contain("ExpanderHeaderBackground"));
             Assert.That(mainCs, Does.Contain("NoNewsSummaryNotReady"));
+            Assert.That(mainCs, Does.Contain("this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? \"NoNewsSummaryNotReady\" : \"NoNewsSummary\""));
+            Assert.That(mainCs, Does.Contain("3 => 3,"));
             Assert.That(mainCs, Does.Contain("new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language, this._palette)"));
             Assert.That(mainCs, Does.Contain("new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir, this._palette)"));
             Assert.That(mainCs, Does.Contain("new NewsModalWindow(this._selectedServer, this._language, this._palette)"));

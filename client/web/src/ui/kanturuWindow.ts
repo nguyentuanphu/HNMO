@@ -104,7 +104,7 @@ export class KanturuGateway {
     this.opening = true;
     const doc = await openDocument('kanturu_enter', this.model, { parent: document.body, scale: uiScale() }).finally(() => { this.opening = false; });
     this.doc = doc;
-    doc.host.style.zIndex = '30';
+    doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));
     this.place();
   }
@@ -176,11 +176,12 @@ export class KanturuGateway {
     this.npc = null;
   }
 
-  close(): void {
+  close(notify = true): void {
+    const hadUi = this.doc !== null || this.entering !== null;
     this.doc?.close();
     this.doc = null;
     this.stopEntering();
-    if (!this.enterRequested) this.release();
+    if (notify && hadUi && !this.enterRequested) this.release();
   }
 
   /** Each quarter second: the periodic refresh while open, and leaving the machine's range closes the dialog. */

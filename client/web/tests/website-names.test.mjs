@@ -31,7 +31,7 @@ test('topup VIP link has an English and Vietnamese accessible name', () => {
 
 test('websiteCombatGuide server picker has English and Vietnamese accessible names', () => {
   const src = fs.readFileSync(path.join(webRoot, 'src', 'websiteCombatGuide.ts'), 'utf8');
-  assert.match(src, /picker\.setAttribute\('aria-label',\s*label\('Game server',\s*'Máy chủ'\)\)/);
+  assert.match(src, /picker\.setAttribute\('aria-label',\s*label\('Game server',\s*'Server'\)\)/);
   assert.match(src, /serverLabel\.setAttribute\('for',\s*picker\.id\)/);
 });
 

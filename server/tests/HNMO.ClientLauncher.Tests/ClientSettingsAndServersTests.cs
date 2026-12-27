@@ -133,6 +133,33 @@ public class ClientSettingsAndServersTests
         });
     }
 
+    /// <summary>Verifies that game language follows launcher language when no saved choice exists, and saved choice always wins.</summary>
+    [Test]
+    public void ClientSettingsDialog_DefaultsGameLanguageToLauncherLanguage_UnlessSavedInIni()
+    {
+        var unsetIniPath = Path.Combine(this._tempDir, "unset.ini");
+        File.WriteAllText(unsetIniPath, "[Window]\nWidth=1280\nHeight=720\nWindowed=1\n");
+
+        using var viUnsetDialog = new ClientSettingsDialog("vi", unsetIniPath);
+        using var enUnsetDialog = new ClientSettingsDialog("en", unsetIniPath);
+
+        var savedEnIniPath = Path.Combine(this._tempDir, "saved-en.ini");
+        File.WriteAllText(savedEnIniPath, "[UI]\nLocale=en\n");
+        using var viWithSavedEnDialog = new ClientSettingsDialog("vi", savedEnIniPath);
+
+        var savedViIniPath = Path.Combine(this._tempDir, "saved-vi.ini");
+        File.WriteAllText(savedViIniPath, "[UI]\nLocale=vi\n");
+        using var enWithSavedViDialog = new ClientSettingsDialog("en", savedViIniPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viUnsetDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("vi"));
+            Assert.That(enUnsetDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("en"));
+            Assert.That(viWithSavedEnDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("en"));
+            Assert.That(enWithSavedViDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("vi"));
+        });
+    }
+
     /// <summary>Verifies Edit and Remove saved server actions, localization in EN/VI, and catalog persistence.</summary>
     [Test]
     public void MainForm_EditAndRemoveSavedServer_UpdatesUiAndPersistsCatalog()

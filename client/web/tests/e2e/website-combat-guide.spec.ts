@@ -35,7 +35,7 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     if (vi) await page.locator('[data-site-language="vi"]').last().click();
     const guide = page.locator('#combat-guide');
     await expect(guide.getByRole('heading', { name: vi ? 'Quy tắc PvP và chiến lợi phẩm' : 'PvP and loot rules' })).toBeVisible();
-    const picker = guide.getByLabel(vi ? 'Máy chủ' : 'Game server', { exact: true });
+    const picker = guide.getByLabel(vi ? 'Server' : 'Game server', { exact: true });
     await expect(picker).toHaveValue('1');
     await expect(guide).toContainText('43%');
     await expect(guide).toContainText('75%');
@@ -49,7 +49,7 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await picker.selectOption('2');
     await expect(guide).toContainText(vi ? 'trong trận, hai phe gây ít sát thương cho nhau hơn 27%' : 'the sides do 27% less damage to each other during the battle');
     await expect(guide).toContainText(vi ? 'Người kết liễu hoặc nhóm của họ có quyền nhặt ban đầu.' : 'The finishing player or their party gets initial pickup rights.');
-    await expect(guide).toContainText(vi ? 'Máy chủ này chưa cấu hình boss thế giới.' : 'No world bosses are configured on this server.');
+    await expect(guide).toContainText(vi ? 'Server này chưa cấu hình boss thế giới.' : 'No world bosses are configured on this server.');
   });
 }
 

@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true, bool Visible = true);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
 internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
@@ -176,6 +176,10 @@ internal sealed class HostWindowForm : Form
     private Image? _customLogoImage;
     private HostWindowTheme _theme = HostWindowTheme.Default;
     private string _themeKey = string.Empty;
+    private string _windowTheme = "green";
+    private bool _hasCustomBrand;
+    private readonly Dictionary<string, Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Label _themeHintLabel;
     private byte[]? _customLogoBytes;
     private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
     private string _lastVersion = "—";
@@ -781,6 +785,28 @@ internal sealed class HostWindowForm : Form
         langCard.AddRow(langRow);
         AddRow(settings, langCard);
 
+        var themeCard = new CardPanel();
+        themeCard.AddRow(this.CardTitle("Window colour", "Màu cửa sổ"));
+        this._themeHintLabel = this.Hint(
+            "Custom brand colours are currently active and take priority over the preset.",
+            "Màu thương hiệu riêng đang được bật và ưu tiên hơn bộ màu sẵn.");
+        this._themeHintLabel.Visible = false;
+        themeCard.AddRow(this._themeHintLabel);
+        var themeRow = NewFlow();
+        foreach (var preset in HostWindowTheme.Presets)
+        {
+            var p = preset;
+            var btn = this.CreateButton(this.T(p.EnglishName, p.VietnameseName), BgButton, TextLight, ButtonBorder);
+            this.Loc(btn, p.EnglishName, p.VietnameseName);
+            btn.Click += async (_, _) => await this.SetWindowThemeAsync(p.Key).ConfigureAwait(true);
+            this.RegisterAction("settings-theme", btn);
+            this._themeButtons[p.Key] = btn;
+            themeRow.Controls.Add(btn);
+        }
+
+        themeCard.AddRow(themeRow);
+        AddRow(settings, themeCard);
+
         var backupCard = new CardPanel();
         backupCard.AddRow(this.CardTitle("Backups and files", "Sao lưu và tệp"));
         this._backupTotalLabel = NewText(this.T("No backups yet.", "Chưa có bản sao lưu."), 9f, TextMuted);
@@ -856,6 +882,7 @@ internal sealed class HostWindowForm : Form
         this.SelectSection(SectionOverview);
         this.RenderAllLists();
         this.ApplyLanguageButtons();
+        this.ApplyThemeButtons();
         this.UpdateHeaderBadgeAndBanners();
         this.CaptureInitialThemeRoles(this);
         this.ResumeLayout(true);
@@ -1116,6 +1143,11 @@ internal sealed class HostWindowForm : Form
         this._lastVersion = summary.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "—" : "—";
         this._serverTitleLabel.Text = this._gameName;
         this.Text = this._gameName;
+        this._windowTheme = summary.TryGetProperty("windowTheme", out var wt) && wt.ValueKind == JsonValueKind.String
+            ? HostWindowTheme.NormalizePresetKey(wt.GetString())
+            : "green";
+        this._hasCustomBrand = summary.TryGetProperty("hasCustomBrand", out var hcb) && hcb.ValueKind == JsonValueKind.True;
+        this._themeHintLabel.Visible = this._hasCustomBrand;
         this.ApplyBrand(
             summary.TryGetProperty("logoUrl", out var lu) && lu.ValueKind == JsonValueKind.String ? lu.GetString() : null,
             summary.TryGetProperty("accentColor", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
@@ -1244,7 +1276,8 @@ internal sealed class HostWindowForm : Form
                 var closedEn = r.TryGetProperty("closedPortsEn", out var closedEnEl) && closedEnEl.ValueKind == JsonValueKind.String ? closedEnEl.GetString() : null;
                 var closedVi = r.TryGetProperty("closedPortsVi", out var closedViEl) && closedViEl.ValueKind == JsonValueKind.String ? closedViEl.GetString() : null;
                 this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True,
-                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False)));
+                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False),
+                    !(r.TryGetProperty("visible", out var visibleEl) && visibleEl.ValueKind == JsonValueKind.False)));
             }
         }
 
@@ -1411,6 +1444,7 @@ internal sealed class HostWindowForm : Form
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
         this.ApplyLanguageButtons();
+        this.ApplyThemeButtons();
 
         if (this._lastSummary is { } summary)
         {
@@ -1435,6 +1469,14 @@ internal sealed class HostWindowForm : Form
         var vi = this.CurrentLanguage == "vi";
         StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
         StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
+    }
+
+    private void ApplyThemeButtons()
+    {
+        foreach (var (key, btn) in this._themeButtons)
+        {
+            StyleButton(btn, string.Equals(key, this._windowTheme, StringComparison.OrdinalIgnoreCase) ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
+        }
     }
 
     private void FillRestartMinutes()
@@ -1908,7 +1950,7 @@ internal sealed class HostWindowForm : Form
 
     private void RenderRealmRows()
     {
-        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(this._switches.Select(s => s.ToString()));
+        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}|{r.Visible}").Concat(this._switches.Select(s => s.ToString()));
         if (this.RowsChanged("realms", $"{this.CurrentLanguage}|{this._summaryError}|{this._lastSummary is null}\n{string.Join('\n', rows)}"))
         {
             using var pause = new PaintPause(this._sections[this._selectedSection]);
@@ -2061,6 +2103,16 @@ internal sealed class HostWindowForm : Form
         }
 
         row.AddRow(buttons);
+
+        if (realm is { Visible: false })
+        {
+            var hiddenRow = NewFlow();
+            hiddenRow.Controls.Add(NewText(this.T("Hidden from players", "Đang ẩn với người chơi"), 8.75f, AmberAccent));
+            var showBtn = this.ActionButton($"realm-show:{season}", "Show again", "Hiện lại", ButtonKind.Normal, localize: false);
+            showBtn.Click += async (_, _) => await this.ShowRealmAgainAsync(season, display).ConfigureAwait(true);
+            hiddenRow.Controls.Add(showBtn);
+            row.AddRow(hiddenRow);
+        }
 
         var formattedDownReason = TrayState.DownReasonText(realm?.DownReason, this._tray.Settings.Language);
         if (!string.IsNullOrWhiteSpace(formattedDownReason) && realm?.ClosedPortsEn is null) // the ports are named below
@@ -2617,6 +2669,20 @@ internal sealed class HostWindowForm : Form
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
+    private async Task ShowRealmAgainAsync(string season, string name)
+    {
+        await this.RunActionAsync(
+            $"realm-show:{season}",
+            this.T($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            async () =>
+            {
+                var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/visibility", new { visible = true }).ConfigureAwait(true);
+                return (res.IsSuccess, res.ErrorMessage);
+            },
+            this.T($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
     /// <summary>Gets or sets how often an accepted (HTTP 202) realm action is checked (tests shorten it).</summary>
     internal static TimeSpan OperationPollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -2954,6 +3020,37 @@ internal sealed class HostWindowForm : Form
                 return res;
             },
             now ? this.T("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.") : this.T("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    internal async Task SetWindowThemeAsync(string theme)
+    {
+        var key = HostWindowTheme.NormalizePresetKey(theme);
+        var preset = HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+        var label = this.T(preset.EnglishName, preset.VietnameseName);
+        await this.RunActionAsync(
+            "settings-theme",
+            this.T($"Applying {label}…", $"Đang đổi sang {label}…"),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/theme", new { theme = key }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this._windowTheme = key;
+                    if (!this._hasCustomBrand)
+                    {
+                        this._themeKey = $"{preset.AccentHex}|{preset.BackgroundHex}|{preset.PanelHex}|{preset.TextHex}";
+                        this.ApplyTheme(HostWindowTheme.ForPreset(key));
+                    }
+                    else
+                    {
+                        this.ApplyThemeButtons();
+                    }
+                }
+
+                return res;
+            },
+            this.T($"Window colour: {label}.", $"Màu cửa sổ: {label}.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
@@ -4330,6 +4427,10 @@ internal sealed class HostWindowForm : Form
             var resolved = HostWindowTheme.Resolve(accentColor, backgroundColor, panelColor, textColor);
             this.ApplyTheme(resolved);
         }
+        else
+        {
+            this.ApplyThemeButtons();
+        }
 
         this.ApplyLogo(logoUrl);
     }
@@ -4425,6 +4526,7 @@ internal sealed class HostWindowForm : Form
                 nextTextPrimary,
                 nextTextMuted);
             this.ApplyLanguageButtons();
+            this.ApplyThemeButtons();
             this._creditFooterLabel.ForeColor = nextTextMuted;
             this._creditFooterLabel.Visible = true;
             this._creditFooterPanel.Visible = true;

@@ -2,6 +2,7 @@
 // Uses only genuine client/server interactions — zero synthetic packet byte injection.
 
 import { expect, type Browser, type Page } from '@playwright/test';
+import { dropCells } from './dropCells.mjs';
 import { BAG, dismissOnboarding, moveAndLand, openInventory } from './helpers.js';
 import { openAdmin, saveAdmin, withAdminPage } from './server-config-fixture.js';
 
@@ -890,17 +891,20 @@ export async function restoreBagExtras(
   isUndroppable: (item: BagSnapshotItem) => boolean = (item) => item.group === 13 && item.number === 61,
 ): Promise<void> {
   const beforeSet = new Set(before.map((b) => `${b.slot}:${b.group}:${b.number}:${b.level}`));
+  let attempt = 0;
   await expect(async () => {
     const extras = (await bagSnapshot(page)).filter(
       (i) => !beforeSet.has(`${i.slot}:${i.group}:${i.number}:${i.level}`) && !isUndroppable(i),
     );
-    for (const item of extras) {
-      await page.evaluate((s) => {
-        const g = (window as unknown as LiveGameWindow).__game;
-        const c = g.online.hero.cell;
-        g.inventory.dropToGround(s, { x: c.x + 1, y: c.y });
-      }, item.slot);
+    // The server refuses a drop on a blocked tile: each item and each attempt takes the next tile around the hero.
+    const cells = dropCells(await page.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.cell));
+    for (const [index, item] of extras.entries()) {
+      const cell = cells[(attempt + index) % cells.length]!;
+      await page.evaluate(([slot, target]) => {
+        (window as unknown as LiveGameWindow).__game.inventory.dropToGround(slot, target);
+      }, [item.slot, cell] as const);
     }
+    attempt += 1;
     const left = (await bagSnapshot(page)).filter(
       (i) => !beforeSet.has(`${i.slot}:${i.group}:${i.number}:${i.level}`) && !isUndroppable(i),
     );

@@ -1759,6 +1759,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 connectServerPort = s6ConnectPort,
                 adminUrl = SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standalone), live),
                 startedForPrograms = startedFor.GetValueOrDefault(HnmoSeasonInstance.SeasonSix),
+                visible = live.IsSeasonVisible(HnmoSeasonInstance.SeasonSix),
             },
         };
 
@@ -1810,6 +1811,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 connectServerPort = s.ConnectPort(),
                 adminUrl = s.AdminUrl(),
                 startedForPrograms = startedFor.GetValueOrDefault(s.Season),
+                visible = live.IsSeasonVisible(s.Season),
             });
         }
 

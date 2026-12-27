@@ -73,10 +73,10 @@ function render(): void {
 
   const server = Array.isArray(guide.servers) ? (guide.servers.find(candidate => candidate.id === selectedServer) ?? guide.servers[0]) : undefined;
   if (!server) return;
-  const serverLabel = text('label', label('Game server', 'Máy chủ'));
+  const serverLabel = text('label', label('Game server', 'Server'));
   const picker = document.createElement('select');
   picker.id = 'combat-guide-server';
-  picker.setAttribute('aria-label', label('Game server', 'Máy chủ'));
+  picker.setAttribute('aria-label', label('Game server', 'Server'));
   serverLabel.setAttribute('for', picker.id);
   for (const candidate of guide.servers) {
     picker.add(new Option(websiteServerName(candidate.id, candidate.name, vi ? 'vi' : 'en'), String(candidate.id)));
@@ -113,7 +113,7 @@ function render(): void {
   text('h3', label('Damage modifiers', 'Điều chỉnh sát thương'));
   text('p', label(
     `The duel opponent takes ${percent.format(hit.duelFactor)} of the damage at the duel adjustment step. Class tuning, skills, shield, and the following host limits can affect the final damage.`,
-    `Ở bước điều chỉnh đấu tay đôi, sát thương lên đối thủ được nhân với ${percent.format(hit.duelFactor)}. Cân bằng lớp, kỹ năng, khiên và giới hạn máy chủ có thể thay đổi sát thương cuối cùng.`,
+    `Ở bước điều chỉnh đấu tay đôi, sát thương lên đối thủ được nhân với ${percent.format(hit.duelFactor)}. Cân bằng lớp, kỹ năng, khiên và giới hạn server có thể thay đổi sát thương cuối cùng.`,
   ));
   const { limits, siegeSidesReduction } = server;
   if (limits || siegeSidesReduction) {
@@ -128,7 +128,7 @@ function render(): void {
   const { loot } = server;
   text('h3', label('Monster experience and drops', 'Kinh nghiệm và đồ rơi từ quái'));
   text('p', loot.splitExpByDamage
-    ? label('The server divides experience by damage, grouping party members before distributing the party share.', 'Máy chủ chia kinh nghiệm theo sát thương, gộp thành viên cùng nhóm trước khi phân bổ phần của nhóm.')
+    ? label('The server divides experience by damage, grouping party members before distributing the party share.', 'Server chia kinh nghiệm theo sát thương, gộp thành viên cùng nhóm trước khi phân bổ phần của nhóm.')
     : label('Experience goes to the finishing player or their party.', 'Kinh nghiệm thuộc về người kết liễu hoặc nhóm của họ.'));
   text('p', loot.dropToTopDamageDealer
     ? label('The highest damage dealer gets initial pickup rights. The last hit wins a tie when the finishing player is tied. Party members share those pickup rights.', 'Người gây nhiều sát thương nhất có quyền nhặt ban đầu. Khi người kết liễu đồng hạng cao nhất, người đó được ưu tiên. Thành viên cùng nhóm có chung quyền nhặt.')
@@ -141,7 +141,7 @@ function render(): void {
 
   const bossHeading = label('World boss MVP and reward rules', 'Quy tắc MVP và thưởng boss thế giới');
   text('h3', bossHeading);
-  if (!server.bosses.length) text('p', label('No world bosses are configured on this server.', 'Máy chủ này chưa cấu hình boss thế giới.'));
+  if (!server.bosses.length) text('p', label('No world bosses are configured on this server.', 'Server này chưa cấu hình boss thế giới.'));
   const bosses = text('div', '');
   bosses.className = 'cards';
   for (const boss of server.bosses) {
@@ -167,7 +167,7 @@ function render(): void {
     }
     if (boss.hasLastHit) text('p', label('A separate last-hit reward is configured.', 'Có thưởng riêng cho người kết liễu.'), card);
   }
-  if (server.moreBosses) text('p', label('There are more configured world bosses on this server.', 'Máy chủ này còn boss thế giới khác đã được cấu hình.'));
+  if (server.moreBosses) text('p', label('There are more configured world bosses on this server.', 'Server này còn boss thế giới khác đã được cấu hình.'));
 }
 
 onLanguageChange(render);

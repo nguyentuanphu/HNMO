@@ -80,6 +80,9 @@ internal sealed class PlayerMovement : IDisposable
     /// <see cref="GetTimeSincePositionChange"/>.
     /// </summary>
     private long _lastPositionChangeTimestamp = TimeProvider.System.GetTimestamp();
+    private long _positionSequence;
+    private long _lastNotifiedPositionSequence = -1;
+    private long _lastNotifiedPositionTimestamp;
 
     /// <summary>
     /// The distance of small position corrections which was not charged to the walk speed check yet.
@@ -326,6 +329,10 @@ internal sealed class PlayerMovement : IDisposable
         if (moveType is MoveType.Instant or MoveType.Teleport)
         {
             this.MarkPositionChanged();
+            if (notifyMovedObject)
+            {
+                Volatile.Write(ref this._lastNotifiedPositionSequence, Volatile.Read(ref this._positionSequence));
+            }
         }
     }
 
@@ -362,8 +369,9 @@ internal sealed class PlayerMovement : IDisposable
     /// The reported position is taken when it belongs to the walk which is currently running and is
     /// no further from our position than the time since our last step allows. A position next to ours
     /// is also accepted, because the client rounds positions between two tiles. Anything else ends the
-    /// walk where we are and tells everybody, the player included, so the difference is closed at once.
-    /// Neither can be used to travel: the player never gets further than the lag allows.
+    /// walk where we are. The player itself is only told when the difference is bigger than the one
+    /// which is tolerated at the start of a walk; the next walk request closes a smaller one.
+    /// Neither can be used to travel: the player never gets further than these limits allow.
     /// The same correction is sent when we already stood still and the client reports another tile.
     /// The moving player is not notified when its position is taken: it told us where it stopped, and
     /// confirming it would make its client pull the character onto the tile centre and drop the attack
@@ -402,6 +410,15 @@ internal sealed class PlayerMovement : IDisposable
         var walkTarget = this.WalkTarget;
         await this._walker.StopAsync().ConfigureAwait(false);
         var position = this._player.Position;
+        if (stopPoint.EuclideanDistanceTo(position) <= this.GetTolerableStopOffset())
+        {
+            // The client is only a few tiles apart, which is plausible with some lag. The walk ends at our
+            // position and only the others in view are told, so the player isn't pulled back.
+            this._player.Logger.LogDebug("StopWalkAtAsync: Player reported it stopped walking at {0}, which can't be taken (walk to {1}). Ended the walk at {2}; the difference is tolerated.", stopPoint, walkTarget, position);
+            await this.MoveOnMapAsync(currentMap, position, MoveType.Instant, notifyMovedObject: false).ConfigureAwait(false);
+            return;
+        }
+
         this._player.Logger.LogWarning("StopWalkAtAsync: Player reported it stopped walking at {0}, which can't be taken (walk to {1}). Ended the walk at {2} and resynchronized the client.", stopPoint, walkTarget, position);
         await this.MoveOnMapAsync(currentMap, position, MoveType.Instant).ConfigureAwait(false);
     }
@@ -437,8 +454,36 @@ internal sealed class PlayerMovement : IDisposable
         return steps.Length;
     }
 
+    /// <summary>
+    /// Claims a position resync notification for an out-of-range skill hit, at most once per second and not
+    /// again if the player's position was already sent since the last move.
+    /// </summary>
+    /// <param name="timeProvider">The time provider.</param>
+    /// <returns><c>true</c> if the resync notification should be sent.</returns>
+    public bool TryClaimOutOfRangeResync(TimeProvider? timeProvider = null)
+    {
+        var sequence = Volatile.Read(ref this._positionSequence);
+        if (sequence == Volatile.Read(ref this._lastNotifiedPositionSequence))
+        {
+            return false;
+        }
+
+        var provider = timeProvider ?? TimeProvider.System;
+        var now = provider.GetTimestamp();
+        var last = Volatile.Read(ref this._lastNotifiedPositionTimestamp);
+        if (last != 0 && provider.GetElapsedTime(last, now) < TimeSpan.FromSeconds(1))
+        {
+            return false;
+        }
+
+        Volatile.Write(ref this._lastNotifiedPositionSequence, sequence);
+        Volatile.Write(ref this._lastNotifiedPositionTimestamp, now);
+        return true;
+    }
+
     private void MarkPositionChanged()
     {
+        Interlocked.Increment(ref this._positionSequence);
         Volatile.Write(ref this._lastPositionChangeTimestamp, TimeProvider.System.GetTimestamp());
     }
 
@@ -563,10 +608,10 @@ internal sealed class PlayerMovement : IDisposable
         }
 
         var offset = stopPoint.EuclideanDistanceTo(this._player.Position);
-        var maxOffset = this.GetMaxAllowedLagOffset();
+        var maxOffset = Math.Max(this.GetMaxAllowedLagOffset(), this.GetMaxAllowedWalkStartOffset());
         if (offset > maxOffset)
         {
-            this._player.Logger.LogWarning("StopWalkAtAsync: Player reported it stopped walking at {0}, which is {1:F1} tiles away from the server position, exceeding the allowed offset of {2:F1}. Keeping the walk.", stopPoint, offset, maxOffset);
+            this._player.Logger.LogWarning("StopWalkAtAsync: Player reported it stopped walking at {0}, which is {1:F1} tiles away from the server position, exceeding the allowed offset of {2:F1}. Not taking it over.", stopPoint, offset, maxOffset);
             return false;
         }
 
@@ -588,14 +633,14 @@ internal sealed class PlayerMovement : IDisposable
 
     /// <summary>
     /// The player stood still and its client reports another position. If it's further than
-    /// the next tile, everybody (the player included) is told where we have it.
+    /// the tolerated offset, everybody (the player included) is told where we have it.
     /// </summary>
     /// <param name="map">The current map.</param>
     /// <param name="reportedPoint">The position the client reports.</param>
     private async ValueTask ResynchronizeIfApartAsync(GameMap map, Point reportedPoint)
     {
         var position = this._player.Position;
-        if (reportedPoint.EuclideanDistanceTo(position) <= NextTileDistance)
+        if (reportedPoint.EuclideanDistanceTo(position) <= this.GetTolerableStopOffset())
         {
             return;
         }
@@ -634,7 +679,8 @@ internal sealed class PlayerMovement : IDisposable
         // is lower than that right after a step, so the rounding tolerance is the lower limit.
         // On the server's own walk the client may be one step further ahead: it sends the next part of a long walk when
         // it reaches the end of the previous one, while the server, a little behind, still walks towards that end.
-        var maxOffset = Math.Max(NextTileDistance, isOnCurrentWalk ? this.GetMaxAllowedLagOffset() + NextPartLead : this.GetMaxAllowedWalkStartOffset());
+        // A start on the current walk is never bound tighter than one which has nothing to do with it.
+        var maxOffset = Math.Max(NextTileDistance, Math.Max(isOnCurrentWalk ? this.GetMaxAllowedLagOffset() + NextPartLead : 0.0, this.GetMaxAllowedWalkStartOffset()));
         if (offset > maxOffset)
         {
             this._player.Logger.LogWarning(
@@ -698,6 +744,17 @@ internal sealed class PlayerMovement : IDisposable
     {
         var config = this._player.GameContext.FeaturePlugIns.GetPlugIn<SpeedHackDetectPlugIn>()?.Configuration;
         return config?.MaxAllowedWalkStartOffset ?? DefaultMaxAllowedWalkStartOffset;
+    }
+
+    /// <summary>
+    /// Gets the distance a reported stop position may be away from the server position without
+    /// correcting the client. It's the walk start offset, because a client which is that far from us
+    /// when it starts a walk is accepted as well, but at least the next tile.
+    /// </summary>
+    /// <returns>The maximum tolerated offset in tiles.</returns>
+    private double GetTolerableStopOffset()
+    {
+        return Math.Max(NextTileDistance, this.GetMaxAllowedWalkStartOffset());
     }
 
     /// <summary>

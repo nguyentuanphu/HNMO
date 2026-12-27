@@ -29,7 +29,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
   },
   vi: {
     title: 'Chơi trên trình duyệt',
-    intro: 'Đăng nhập tại đây một lần, rồi bấm Chơi ngay để vào thẳng phần chọn máy chủ mà không cần nhập lại mật khẩu.',
+    intro: 'Đăng nhập tại đây một lần, rồi bấm Chơi ngay để vào thẳng phần chọn server mà không cần nhập lại mật khẩu.',
     account: 'Tên tài khoản',
     password: 'Mật khẩu',
     login: 'Đăng nhập',
@@ -41,14 +41,14 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     downloadDesktop: 'Tải game máy tính',
     seasonLabel: 'Phiên bản',
     seasonStopped: 'Hiện không chạy',
-    realmLabel: 'Chọn máy chủ (Realm)',
+    realmLabel: 'Chọn server (Realm)',
     pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
     signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
     loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
     blocked: 'Tài khoản này đang bị khóa.',
     busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy đợi một phút.',
-    setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.',
-    server: 'Máy chủ game không trả lời. Hãy thử lại sau.',
+    setup: 'Trang web chưa được kết nối. Trên server: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.',
+    server: 'Server game không trả lời. Hãy thử lại sau.',
   },
 };
 

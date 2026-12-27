@@ -400,6 +400,104 @@ public sealed class LauncherInfoTests
         }
     }
 
+    [Test]
+    public async Task FallbackLauncherInfo_And_MergedUpstream_OmitHiddenSeasonsAsync()
+    {
+        var packageRoot = Path.Combine(Path.GetTempPath(), "hnmo-launcher-hidden-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(packageRoot, "web");
+        var saveDir = Path.Combine(packageRoot, "save");
+        Directory.CreateDirectory(webRoot);
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            var settingsPath = Path.Combine(saveDir, HNMO.Interfaces.HostSettingsStore.FileName);
+            HNMO.Interfaces.HostSettingsStore.Save(settingsPath, new HNMO.Interfaces.HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+                HiddenSeasons = ["s9"],
+                ConnectServerPort = 44410,
+            });
+
+            var upstream = new SwitchableUpstreamHandler(new
+            {
+                serverId = "abc",
+                name = "HNMO",
+                status = "online",
+                version = "1.0.9",
+                connectPort = 44410,
+                seasons = new[]
+                {
+                    new { id = "s6", name = "Season 6.3", port = 44410, online = true },
+                    new { id = "s9", name = "Season 9", port = 44510, online = true },
+                    new { id = "classic", name = "Classic 0.97d", port = 44710, online = true },
+                },
+            }) { UpstreamDown = true };
+            using var api = new HttpClient(upstream);
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 1000; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRouting();
+            app.UseRateLimiter();
+
+            var portal = new Portal(
+                new PortalOptions
+                {
+                    ApiBaseUrl = "http://api.test/",
+                    ApiKeyFile = Path.Combine(saveDir, "api-key.txt"),
+                    ConnectServerPort = 44410,
+                    SettingsFilePath = settingsPath,
+                },
+                webRoot,
+                api,
+                NullLogger<Portal>.Instance);
+            Portal.Map(app, portal);
+
+            await app.StartAsync();
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var browser = new HttpClient { BaseAddress = new Uri(address) };
+
+                // 1. Fallback path omits hidden s9 while keeping s6 and classic.
+                using (var fallbackDoc = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info")))
+                {
+                    var ids = fallbackDoc.RootElement.GetProperty("seasons").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToList();
+                    Assert.That(ids, Is.EqualTo(new[] { "s6", "classic" }));
+                }
+
+                // 2. Upstream merge path also omits hidden s9 even when upstream lists it.
+                upstream.UpstreamDown = false;
+                using (var mergedDoc = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info")))
+                {
+                    var ids = mergedDoc.RootElement.GetProperty("seasons").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToList();
+                    Assert.That(ids, Is.EqualTo(new[] { "s6", "classic" }));
+                }
+
+                // 3. Making s9 visible again restores it.
+                var restored = HNMO.Interfaces.HostSettingsStore.LoadToSave(settingsPath);
+                restored.SetSeasonVisible("s9", true);
+                HNMO.Interfaces.HostSettingsStore.Save(settingsPath, restored);
+                using (var shownDoc = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info")))
+                {
+                    var ids = shownDoc.RootElement.GetProperty("seasons").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToList();
+                    Assert.That(ids, Is.EqualTo(new[] { "s6", "s9", "classic" }));
+                }
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            Directory.Delete(packageRoot, true);
+        }
+    }
+
     private static Portal CreatePortal(string webRoot, HttpClient api, RealmReadiness readiness) =>
         new(new PortalOptions { ApiBaseUrl = "http://api.test/", ApiKeyFile = "key" }, webRoot, api, NullLogger<Portal>.Instance, readiness);
 

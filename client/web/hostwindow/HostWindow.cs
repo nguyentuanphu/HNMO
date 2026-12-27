@@ -89,6 +89,8 @@ internal sealed partial class HostWindow : Window
     private readonly Button _english = Ui.Button("English");
     private readonly Button _vietnamese = Ui.Button("Tiếng Việt");
     private readonly TextBlock _keepRunningHint;
+    private readonly Dictionary<string, Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TextBlock _themeHint = Ui.Text(string.Empty, 12, Ui.Muted);
     private readonly List<TextBlock> _lockHints = [];
     private readonly List<Control> _lockedRows = [];
 
@@ -107,6 +109,8 @@ internal sealed partial class HostWindow : Window
     private string _logoUrl = string.Empty;
     private HostWindowTheme _theme = HostWindowTheme.Default;
     private string _themeKey = string.Empty;
+    private string _windowTheme = "green";
+    private bool _hasCustomBrand;
     private byte[]? _customLogoBytes;
     private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
 
@@ -295,6 +299,21 @@ internal sealed partial class HostWindow : Window
             Ui.Muted);
         this._keepRunningHint.Margin = new Thickness(26, 0, 0, 4);
         this._keepRunningHint.IsVisible = !OperatingSystem.IsMacOS();
+        this.Localize(
+            this._themeHint,
+            "Custom brand colours are currently active and take priority over the preset.",
+            "Màu thương hiệu riêng đang được bật và ưu tiên hơn bộ màu sẵn.");
+        this._themeHint.IsVisible = false;
+        var themeFlow = Ui.Flow();
+        foreach (var preset in HostWindowTheme.Presets)
+        {
+            var p = preset;
+            var btn = this.Action("settings-theme", p.EnglishName, p.VietnameseName, () => this.SetWindowThemeAsync(p.Key));
+            this._themeButtons[p.Key] = btn;
+            themeFlow.Children.Add(btn);
+        }
+
+        var themeCard = Ui.CardOf(Ui.Card, this.Heading("Window colour", "Màu cửa sổ"), this._themeHint, themeFlow);
         var options = this.LockablePage(
             Ui.CardOf(
                 Ui.Card,
@@ -306,6 +325,7 @@ internal sealed partial class HostWindow : Window
                 this.Setting("Desktop alert: disk low", "Thông báo trên máy: ổ đĩa sắp đầy", settings.AlertDiskLow, v => settings.AlertDiskLow = v),
                 this.Setting("Desktop alert: update ready", "Thông báo trên máy: có bản cập nhật", settings.AlertUpdateReady, v => settings.AlertUpdateReady = v)),
             language,
+            themeCard,
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Backups and files", "Sao lưu và tệp"),
@@ -318,6 +338,7 @@ internal sealed partial class HostWindow : Window
                 this._backupRows),
             Ui.CardOf(Ui.Card, this.Heading("HNMO Hub (Google)", "HNMO Hub (Google)"), this._hubText, Ui.Flow(this._hubLink, this._hubUnlink)));
         this._lockedRows.Remove(language); // the language can be changed before the host account exists
+        this.ApplyThemeButtons();
 
         this._pages = [overview, players, seasons, connection, events, options];
         var body = new Panel { ClipToBounds = true };

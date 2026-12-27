@@ -20,13 +20,28 @@
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 10px; }
     label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
     input, select { background: #151a26; color: var(--text); border: 1px solid #2c3446; border-radius: 6px; padding: 7px 9px; font: inherit; width: 100%; min-width: 0; box-sizing: border-box; }
-    button { font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer; border: 1px solid var(--line); background: #151a26; color: var(--text); }
+    button { font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer; border: 1px solid var(--line); background: #151a26; color: var(--text); box-sizing: border-box; }
     button.primary { background: var(--gold); color: #161208; border-color: var(--gold); font-weight: 700; }
     button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); color: #161208; font-weight: 700; }
     .help-box { background: #142238; border: 1px solid #3c6ea8; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #cde4ff; }
     .item-row { display: grid; grid-template-columns: 90px 1fr 64px 64px auto auto auto auto; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,.02); font-size: 12px; min-width: 0; }
     .item-row > * { min-width: 0; }
-    @media (max-width: 780px) { .item-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .item-flags { display: contents; }
+    .item-flags label { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; color: var(--text); }
+    .item-flags input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 auto; margin: 0; }
+    @media (max-width: 1060px) {
+      .item-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .item-row > span, .item-row > select { grid-column: 1 / -1; }
+      .item-row > span { font-weight: 600; }
+      .item-flags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+      .item-flags label { font-size: 13px; }
+    }
+    @media (max-width: 850px), (pointer: coarse) {
+      .item-flags label { min-height: 44px; }
+      input:not([type="checkbox"], [type="radio"]), select { min-height: 44px; }
+      button { min-height: 44px; min-width: 44px; }
+      .lang a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 6px; box-sizing: border-box; }
+    }
     @media (pointer: coarse) { body { background-attachment: scroll; } input:not([type="checkbox"], [type="radio"]), select { font-size: 16px; } }
     .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 10px; }
     .stat-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: rgba(255,255,255,.03); min-width: 0; overflow-wrap: anywhere; }
@@ -46,7 +61,7 @@
       <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> · <span id="calc-title">Stats &amp; Build Calculator</span></h1>
       <div class="lang">
         <button type="button" id="calc-lang-en" data-lang="en">EN</button>
-        <button type="button" id="calc-lang-vi" data-lang="vi">VN</button>
+        <button type="button" id="calc-lang-vi" data-lang="vi">VI</button>
         <button type="button" id="calc-help-btn" title="How to use this calculator">?</button>
         <a href="/home.html" id="calc-home">Home</a>
         <a href="/account.html?play=1" data-enter-game id="calc-play">Play →</a>

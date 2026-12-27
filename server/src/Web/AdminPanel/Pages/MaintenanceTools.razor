@@ -16,7 +16,7 @@
         <li>@L("Timestamps are displayed in Sydney time. For full backup/restore schedules, use the Server Control page.", "Thời gian hiển thị theo giờ Sydney. Để sao lưu/khôi phục toàn phần, vào trang Điều khiển server.")</li>
     </ul>
 </PageHelp>
-<p class="text-muted">@L("Inspect inactive or empty accounts, duplicated item GUIDs, experience anomalies, and database backups. Always run a dry-run preview before applying changes; every apply writes an admin audit entry.", "Kiểm tra tài khoản không hoạt động/trống, vật phẩm trùng mã GUID, lỗi kinh nghiệm và sao lưu dữ liệu. Luôn chạy xem trước trước khi áp dụng; mọi thao tác đều ghi nhật ký kiểm toán.")</p>
+<p class="text-muted">@L("Inspect inactive or empty accounts, duplicate items, experience anomalies, and database backups. Always run a dry-run preview before applying changes; every apply writes an admin audit entry.", "Kiểm tra tài khoản không hoạt động/trống, vật phẩm trùng, lỗi kinh nghiệm và sao lưu dữ liệu. Luôn chạy xem trước trước khi áp dụng; mọi thao tác đều ghi nhật ký kiểm toán.")</p>
 
 <section class="card mb-3" id="mt-backup-card">
     <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -28,17 +28,13 @@
     </div>
 </section>
 
-@if (!this.Operations.IsAvailable)
-{
-    <div class="alert alert-warning" id="mt-off" role="status">@MaintenanceToolsOperations.UnavailableReason</div>
-}
-
 <section class="card mb-3" id="mt-inactive-card">
     <div class="card-body">
         <h2 class="h5">@L("1. Inactive & empty accounts", "1. Tài khoản không hoạt động / trống")</h2>
+        <p class="text-muted small mb-2">@L("Accounts belong to all seasons. An account with a character in any season, or with coins, Zen, VIP time, stored jewels or an additional storage, is never listed, also when that season is switched off. For hosts updating from 1.0.8, accounts do not have a last sign-in time yet, so their registration date counts instead.", "Tài khoản dùng chung cho tất cả các season. Tài khoản có nhân vật ở bất kỳ season nào, hoặc còn xu, Zen, thời hạn VIP, ngọc đã gửi hay rương phụ, đều không bị liệt kê, kể cả khi season đó đang tắt. Với các server cập nhật từ bản 1.0.8, tài khoản chưa có thời điểm đăng nhập cuối, nên ngày đăng ký sẽ được tính thay.")</p>
         <div class="row g-2 align-items-end mb-2">
             <div class="col-sm-3">
-                <label class="form-label" for="mt-days" title="@L("Minimum days since account registration", "Số ngày tối thiểu kể từ khi đăng ký")">@L("Inactive at least (days)", "Không hoạt động ít nhất (ngày)")</label>
+                <label class="form-label" for="mt-days" title="@L("Minimum days since the last sign-in to the game, or since registration if none is known", "Số ngày tối thiểu kể từ lần đăng nhập game gần nhất, hoặc từ khi đăng ký nếu chưa có dữ liệu")">@L("Inactive at least (days)", "Không hoạt động ít nhất (ngày)")</label>
                 <input class="form-control form-control-sm" id="mt-days" type="number" min="1" max="36500" @bind="this._minInactiveDays" />
             </div>
             <div class="col-sm-3">
@@ -48,10 +44,11 @@
                 </div>
             </div>
             <div class="col-sm-6 d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-primary" id="mt-inactive-preview" disabled="@(this._isBusy || !this.Operations.IsAvailable)" title="@L("Scan matching accounts without deleting anything", "Quét tài khoản phù hợp mà không xóa gì")" @onclick="this.PreviewInactiveAsync">@L("Preview dry-run", "Xem trước")</button>
-                <button type="button" class="btn btn-sm btn-danger" id="mt-inactive-apply" disabled="@(this._isBusy || !this.Operations.IsAvailable || this._inactiveCandidates.Count == 0)" title="@L("Delete all previewed inactive accounts (audited)", "Xóa các tài khoản đã xem trước (có ghi kiểm toán)")" @onclick="this.PurgeInactiveAsync">@L($"Apply purge ({this._inactiveCandidates.Count})", $"Xóa ({this._inactiveCandidates.Count})")</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="mt-inactive-preview" disabled="@this._isBusy" title="@L("Scan matching accounts without deleting anything", "Quét tài khoản phù hợp mà không xóa gì")" @onclick="this.PreviewInactiveAsync">@L("Preview dry-run", "Xem trước")</button>
+                <button type="button" class="btn btn-sm btn-danger" id="mt-inactive-apply" disabled="@(this._isBusy || this._inactiveCandidates.Count == 0)" title="@L("Delete all previewed inactive accounts (audited)", "Xóa các tài khoản đã xem trước (có ghi kiểm toán)")" @onclick="this.AskPurgeInactive">@L($"Apply purge ({this._inactiveCandidates.Count})", $"Xóa ({this._inactiveCandidates.Count})")</button>
             </div>
         </div>
+        @this.ConfirmPanel("inactive")
         @if (this._inactivePreviewed)
         {
             @if (this._inactiveCandidates.Count == 0)
@@ -92,39 +89,47 @@
 
 <section class="card mb-3" id="mt-dupe-card">
     <div class="card-body">
-        <h2 class="h5">@L("2. Duplicate item serial / GUID check", "2. Kiểm tra vật phẩm trùng mã GUID")</h2>
-        <div class="d-flex gap-2 mb-2">
-            <button type="button" class="btn btn-sm btn-outline-primary" id="mt-dupe-preview" disabled="@(this._isBusy || !this.Operations.IsAvailable)" title="@L("Scan vaults and character inventories for identical item GUIDs", "Quét rương và túi đồ để tìm mã GUID vật phẩm bị trùng")" @onclick="this.PreviewDuplicatesAsync">@L("Preview dry-run", "Xem trước")</button>
-            <button type="button" class="btn btn-sm btn-warning" id="mt-dupe-apply" disabled="@(this._isBusy || !this.Operations.IsAvailable || this._duplicateItems.Count == 0)" title="@L("Keep first copy and remove extra duplicate items (audited)", "Giữ bản đầu tiên và xóa các bản sao trùng (có ghi kiểm toán)")" @onclick="this.RemoveDuplicatesAsync">@L($"Remove extra copies ({this._duplicateItems.Count})", $"Xóa bản trùng ({this._duplicateItems.Count})")</button>
+        <h2 class="h5">@L("2. Duplicate items", "2. Vật phẩm trùng")</h2>
+        <p class="text-muted small mb-2">@this.OnlyThisSeason @L("Every item has its own serial; two items with the same one are suspicious. Tick the copies which shall go, or remove all marked ones. Of each item one copy always stays.", "Mỗi vật phẩm có số serial riêng; hai món trùng serial là đáng ngờ. Hãy chọn từng bản cần xóa, hoặc xóa tất cả bản được đánh dấu. Mỗi món luôn giữ lại một bản.")</p>
+        <div class="d-flex flex-wrap gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="mt-dupe-preview" disabled="@this._isBusy" title="@L("Search the bags and vaults for items with the same serial", "Tìm vật phẩm trùng serial trong túi đồ và rương")" @onclick="this.PreviewDuplicatesAsync">@L("Preview dry-run", "Xem trước")</button>
+            <button type="button" class="btn btn-sm btn-outline-danger" id="mt-dupe-apply-picked" disabled="@(this._isBusy || this._pickedItems.Count == 0)" title="@L("Remove the ticked items (audited)", "Xóa các món đã chọn (có ghi kiểm toán)")" @onclick="this.AskRemovePicked">@L($"Remove ticked ({this._pickedItems.Count})", $"Xóa món đã chọn ({this._pickedItems.Count})")</button>
+            <button type="button" class="btn btn-sm btn-danger" id="mt-dupe-apply" disabled="@(this._isBusy || !this._duplicateItems.Any(i => i.IsSuspicious))" title="@L("Remove every item marked as a copy (audited)", "Xóa mọi món được đánh dấu là bản sao (có ghi kiểm toán)")" @onclick="this.AskRemoveAllDuplicates">@L($"Remove all copies ({this._duplicateItems.Count(i => i.IsSuspicious)})", $"Xóa tất cả bản sao ({this._duplicateItems.Count(i => i.IsSuspicious)})")</button>
+            <a class="btn btn-sm btn-outline-secondary" href="duplicate-items" title="@L("Allow copies which are fine", "Cho phép các bản sao hợp lệ")">@L("Allow copies", "Cho phép bản sao")</a>
         </div>
+        @this.ConfirmPanel("dupe")
         @if (this._dupePreviewed)
         {
             @if (this._duplicateItems.Count == 0)
             {
-                <p class="mb-0 text-muted small" id="mt-dupe-none">@L("No duplicate item GUIDs detected.", "Không phát hiện vật phẩm nào trùng GUID.")</p>
+                <p class="mb-0 text-muted small" id="mt-dupe-none">@L("No items with the same serial were found.", "Không có vật phẩm nào trùng serial.")</p>
             }
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-sm table-striped mb-0" id="mt-dupe-table">
+                    <table class="table table-sm mb-0" id="mt-dupe-table">
                         <thead>
                             <tr>
-                                <th>@L("Item GUID", "Mã GUID")</th>
+                                <th>@L("Item", "Vật phẩm")</th>
                                 <th>@L("Account", "Tài khoản")</th>
                                 <th>@L("Location", "Vị trí")</th>
-                                <th>@L("Item", "Vật phẩm")</th>
-                                <th>@L("Slot", "Ô")</th>
+                                <th>@L("Mark", "Đánh dấu")</th>
+                                <th>@L("Serial", "Serial")</th>
+                                <th>@L("Remove", "Xóa")</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach (var item in this._duplicateItems)
                             {
                                 <tr>
-                                    <td class="small">@item.ItemId.ToString("N")</td>
+                                    <td>@item.ItemName +@item.Level</td>
                                     <td>@item.AccountLogin</td>
-                                    <td>@item.LocationLabel</td>
-                                    <td>@item.ItemSummary</td>
-                                    <td>@item.Slot</td>
+                                    <td>@PlaceLabel(item)</td>
+                                    <td>@MarkLabel(item)</td>
+                                    <td class="small"><code>@item.Serial.ToString("N")</code></td>
+                                    <td>
+                                        <input type="checkbox" class="form-check-input mt-dupe-pick" checked="@this._pickedItems.Contains(item.ItemId)" disabled="@(this._isBusy || !item.IsRemovable)" title="@L("Tick this one for removal", "Chọn món này để xóa")" aria-label="@L("Tick this one for removal", "Chọn món này để xóa")" @onchange="e => this.Pick(item.ItemId, e.Value is true)" />
+                                    </td>
                                 </tr>
                             }
                         </tbody>
@@ -138,10 +143,12 @@
 <section class="card" id="mt-exp-card">
     <div class="card-body">
         <h2 class="h5">@L("3. Character experience fixer", "3. Sửa lỗi kinh nghiệm nhân vật")</h2>
+        <p class="text-muted small mb-2">@this.OnlyThisSeason</p>
         <div class="d-flex gap-2 mb-2">
-            <button type="button" class="btn btn-sm btn-outline-primary" id="mt-exp-preview" disabled="@(this._isBusy || !this.Operations.IsAvailable)" title="@L("Find characters whose XP falls outside their level range", "Tìm nhân vật có điểm kinh nghiệm lệch khỏi khoảng của cấp hiện tại")" @onclick="this.PreviewExpAsync">@L("Preview dry-run", "Xem trước")</button>
-            <button type="button" class="btn btn-sm btn-success" id="mt-exp-apply" disabled="@(this._isBusy || !this.Operations.IsAvailable || this._expIssues.Count == 0)" title="@L("Clamp mismatched experience into valid level bounds (audited)", "Chỉnh lại kinh nghiệm về đúng khoảng cấp (có ghi kiểm toán)")" @onclick="this.FixExpAsync">@L($"Apply fix ({this._expIssues.Count})", $"Áp dụng sửa ({this._expIssues.Count})")</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="mt-exp-preview" disabled="@this._isBusy" title="@L("Find characters whose XP falls outside their level range", "Tìm nhân vật có điểm kinh nghiệm lệch khỏi khoảng của cấp hiện tại")" @onclick="this.PreviewExpAsync">@L("Preview dry-run", "Xem trước")</button>
+            <button type="button" class="btn btn-sm btn-success" id="mt-exp-apply" disabled="@(this._isBusy || this._expIssues.Count == 0)" title="@L("Clamp mismatched experience into valid level bounds (audited)", "Chỉnh lại kinh nghiệm về đúng khoảng cấp (có ghi kiểm toán)")" @onclick="this.AskFixExp">@L($"Apply fix ({this._expIssues.Count})", $"Áp dụng sửa ({this._expIssues.Count})")</button>
         </div>
+        @this.ConfirmPanel("exp")
         @if (this._expPreviewed)
         {
             @if (this._expIssues.Count == 0)
@@ -171,7 +178,7 @@
                                     <td>@item.Level</td>
                                     <td>@item.CurrentExperience</td>
                                     <td>@item.FixedExperience</td>
-                                    <td>@item.Reason</td>
+                                    <td>@(item.CurrentExperience < item.FixedExperience ? L("Too low for the level", "Thấp hơn mức của cấp") : L("Too high for the level", "Cao hơn mức của cấp"))</td>
                                 </tr>
                             }
                         </tbody>
@@ -181,3 +188,16 @@
         }
     </div>
 </section>
+
+@code {
+    private RenderFragment ConfirmPanel(string tool) => @<text>
+        @if (this._pending is { } pending && pending.Tool == tool)
+        {
+            <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" role="alertdialog" id="mt-confirm">
+                <span>@pending.Question @L("A backup of all databases is made first.", "Bản sao lưu toàn bộ cơ sở dữ liệu sẽ được tạo trước.")</span>
+                <button type="button" class="btn btn-sm btn-danger" id="mt-confirm-yes" disabled="@this._isBusy" @onclick="this.ConfirmAsync">@L("Yes, make the backup and continue", "Có, sao lưu rồi tiếp tục")</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="mt-confirm-no" @onclick="() => this._pending = null">@L("Cancel", "Huỷ")</button>
+            </div>
+        }
+    </text>;
+}
