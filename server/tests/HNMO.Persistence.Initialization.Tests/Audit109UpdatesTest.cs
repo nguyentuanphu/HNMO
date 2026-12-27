@@ -74,6 +74,8 @@ internal class Audit109UpdatesTest
         extraCrown.Y1 = 212;
         extraCrown.Y2 = 212;
         extraCrown.Quantity = 1;
+        extraCrown.Direction = Direction.SouthWest;
+        extraCrown.SpawnTrigger = SpawnTrigger.Automatic;
         loren.MonsterSpawns.Add(extraCrown);
 
         Assert.That(loren.MonsterSpawns.Count(s => s.MonsterDefinition?.Number == 216), Is.EqualTo(2));
@@ -154,6 +156,95 @@ internal class Audit109UpdatesTest
         Assert.That(gameConfiguration.MagicEffects, Does.Contain(iced10));
         Assert.That(skill.MagicEffectDef, Is.SameAs(poison20));
         Assert.That(item.ConsumeEffect, Is.SameAs(iced10));
+    }
+
+    /// <summary>
+    /// Verifies that host-customized Poisoned/Iced effects (different name, send flags, or power-up boost values)
+    /// and host-customized Valley of Loren Crown spawns (different quantity, direction, or trigger) are preserved.
+    /// </summary>
+    [Test]
+    public async Task HostCustomizedEffectsAndCrownSpawnArePreservedAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var context = provider.CreateNewContext();
+        var gameConfiguration = context.CreateNew<GameConfiguration>();
+
+        var poisonedAttr = context.CreateNew<AttributeDefinition>(Stats.IsPoisoned.Id, Stats.IsPoisoned.Designation, Stats.IsPoisoned.Description);
+        gameConfiguration.Attributes.Add(poisonedAttr);
+
+        MagicEffectDefinition CreateCustomEffect(string name, bool informObservers, float boostValue)
+        {
+            var effect = context.CreateNew<MagicEffectDefinition>();
+            effect.Number = (short)MagicEffectNumber.Poisoned;
+            effect.Name = name;
+            effect.SubType = 0xFB;
+            effect.InformObservers = informObservers;
+            effect.Duration = context.CreateNew<PowerUpDefinitionValue>();
+            effect.Duration.ConstantValue.Value = 10f;
+            var pu = context.CreateNew<PowerUpDefinition>();
+            pu.TargetAttribute = poisonedAttr;
+            pu.Boost = context.CreateNew<PowerUpDefinitionValue>();
+            pu.Boost.ConstantValue.Value = boostValue;
+            effect.PowerUpDefinitions.Add(pu);
+            gameConfiguration.MagicEffects.Add(effect);
+            return effect;
+        }
+
+        var baseline = CreateCustomEffect("Poisoned", true, 1f);
+        var baselineDup = CreateCustomEffect("Poisoned", true, 1f);
+        var customName = CreateCustomEffect("Custom Poison", true, 1f);
+        var customSend = CreateCustomEffect("Poisoned", false, 1f);
+        var customBoost = CreateCustomEffect("Poisoned", true, 2f);
+
+        var dedupUpdate = new DeduplicatePoisonAndIceEffectsUpdatePlugInSeason6();
+        await dedupUpdate.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(gameConfiguration.MagicEffects, Does.Contain(baseline));
+        Assert.That(gameConfiguration.MagicEffects, Does.Not.Contain(baselineDup));
+        Assert.That(gameConfiguration.MagicEffects, Does.Contain(customName));
+        Assert.That(gameConfiguration.MagicEffects, Does.Contain(customSend));
+        Assert.That(gameConfiguration.MagicEffects, Does.Contain(customBoost));
+        Assert.That(gameConfiguration.MagicEffects.Count(e => e.Number == (short)MagicEffectNumber.Poisoned), Is.EqualTo(4));
+
+        var loren = context.CreateNew<GameMapDefinition>();
+        loren.Number = VersionSeasonSix.Maps.ValleyOfLoren.Number;
+        gameConfiguration.Maps.Add(loren);
+
+        var crownDef = context.CreateNew<MonsterDefinition>();
+        crownDef.Number = 216;
+        gameConfiguration.Monsters.Add(crownDef);
+
+        MonsterSpawnArea CreateCrownSpawn(short quantity, Direction direction, SpawnTrigger trigger)
+        {
+            var spawn = context.CreateNew<MonsterSpawnArea>();
+            spawn.GameMap = loren;
+            spawn.MonsterDefinition = crownDef;
+            spawn.X1 = 176;
+            spawn.X2 = 176;
+            spawn.Y1 = 212;
+            spawn.Y2 = 212;
+            spawn.Quantity = quantity;
+            spawn.Direction = direction;
+            spawn.SpawnTrigger = trigger;
+            loren.MonsterSpawns.Add(spawn);
+            return spawn;
+        }
+
+        var crownOriginal = CreateCrownSpawn(1, Direction.SouthWest, SpawnTrigger.Automatic);
+        var crownExactDup = CreateCrownSpawn(1, Direction.SouthWest, SpawnTrigger.Automatic);
+        var crownCustomQty = CreateCrownSpawn(2, Direction.SouthWest, SpawnTrigger.Automatic);
+        var crownCustomDir = CreateCrownSpawn(1, Direction.NorthEast, SpawnTrigger.Automatic);
+        var crownCustomTrigger = CreateCrownSpawn(1, Direction.SouthWest, SpawnTrigger.OnceAtEventStart);
+
+        var crownUpdate = new SwampMedusaAndLorenCrownUpdatePlugIn();
+        await crownUpdate.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(loren.MonsterSpawns, Does.Contain(crownOriginal));
+        Assert.That(loren.MonsterSpawns, Does.Not.Contain(crownExactDup));
+        Assert.That(loren.MonsterSpawns, Does.Contain(crownCustomQty));
+        Assert.That(loren.MonsterSpawns, Does.Contain(crownCustomDir));
+        Assert.That(loren.MonsterSpawns, Does.Contain(crownCustomTrigger));
+        Assert.That(loren.MonsterSpawns.Count, Is.EqualTo(4));
     }
 
     private static async Task<(IContext Context, GameConfiguration GameConfiguration)> CreateSeason6ConfigurationAsync()

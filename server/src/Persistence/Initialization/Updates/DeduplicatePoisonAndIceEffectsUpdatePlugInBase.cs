@@ -36,12 +36,7 @@ public abstract class DeduplicatePoisonAndIceEffectsUpdatePlugInBase : UpdatePlu
     {
         var groups = gameConfiguration.MagicEffects
             .Where(e => e.Number is (short)MagicEffectNumber.Poisoned or (short)MagicEffectNumber.Iced)
-            .GroupBy(e => (
-                e.Number,
-                e.SubType,
-                Duration: e.Duration?.ConstantValue.Value ?? 0f,
-                Chance: e.Chance?.ConstantValue.Value ?? 0f,
-                TargetAttributeId: e.PowerUpDefinitions.FirstOrDefault()?.TargetAttribute?.Id))
+            .GroupBy(BuildEffectSignature)
             .Where(g => g.Count() > 1)
             .ToList();
 
@@ -64,5 +59,60 @@ public abstract class DeduplicatePoisonAndIceEffectsUpdatePlugInBase : UpdatePlu
                 await context.DeleteAsync(duplicate).ConfigureAwait(false);
             }
         }
+    }
+
+    private static string BuildEffectSignature(MagicEffectDefinition effect)
+    {
+        return string.Join(
+            '|',
+            effect.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            effect.Name.Value ?? string.Empty,
+            effect.SubType.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            effect.InformObservers ? "1" : "0",
+            effect.StopByDeath ? "1" : "0",
+            effect.SendDuration ? "1" : "0",
+            effect.DurationDependsOnTargetLevel ? "1" : "0",
+            effect.MonsterTargetLevelDivisor.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            effect.PlayerTargetLevelDivisor.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            SerializeValue(effect.Chance),
+            SerializeValue(effect.ChancePvp),
+            SerializeValue(effect.Duration),
+            SerializeValue(effect.DurationPvp),
+            SerializePowerUps(effect.PowerUpDefinitions),
+            SerializePowerUps(effect.PowerUpDefinitionsPvp));
+    }
+
+    private static string SerializePowerUps(IEnumerable<HNMO.DataModel.Attributes.PowerUpDefinition>? powerUps)
+    {
+        if (powerUps is null)
+        {
+            return string.Empty;
+        }
+
+        var entries = powerUps
+            .Select(p => $"{p.TargetAttribute?.Id.ToString() ?? string.Empty}={SerializeValue(p.Boost)}")
+            .OrderBy(s => s, StringComparer.Ordinal);
+        return string.Join(';', entries);
+    }
+
+    private static string SerializeValue(HNMO.DataModel.Attributes.PowerUpDefinitionValue? value)
+    {
+        if (value is null)
+        {
+            return "null";
+        }
+
+        var constant = value.ConstantValue is { } c
+            ? $"{c.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{(int)c.AggregateType}"
+            : "none";
+        var max = value.MaximumValue?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "none";
+        var related = value.RelatedValues is { Count: > 0 }
+            ? string.Join(
+                ',',
+                value.RelatedValues
+                    .Select(r => $"{r.InputAttribute?.Id.ToString() ?? string.Empty}:{(int)r.InputOperator}:{r.InputOperand.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{(int)r.AggregateType}")
+                    .OrderBy(s => s, StringComparer.Ordinal))
+            : string.Empty;
+        return $"{constant}/{max}/[{related}]";
     }
 }

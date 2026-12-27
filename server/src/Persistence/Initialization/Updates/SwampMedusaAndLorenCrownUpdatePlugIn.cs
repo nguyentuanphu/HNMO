@@ -120,7 +120,16 @@ public class SwampMedusaAndLorenCrownUpdatePlugIn : UpdatePlugInBase
         }
 
         var duplicates = loren.MonsterSpawns
-            .Where(s => s.MonsterDefinition?.Number == CrownNumber && s.X1 == 176 && s.Y1 == 212 && s.X2 == 176 && s.Y2 == 212)
+            .Where(s => s.MonsterDefinition?.Number == CrownNumber
+                && s.X1 == 176
+                && s.Y1 == 212
+                && s.X2 == 176
+                && s.Y2 == 212
+                && s.Quantity == 1
+                && s.Direction == Direction.SouthWest
+                && s.SpawnTrigger == SpawnTrigger.Automatic
+                && s.WaveNumber == 0
+                && s.MaximumHealthOverride is null)
             .Skip(1)
             .ToList();
 
