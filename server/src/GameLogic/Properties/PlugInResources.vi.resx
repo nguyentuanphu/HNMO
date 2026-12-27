@@ -1315,10 +1315,10 @@
     <value>Lịch</value>
   </data>
   <data name="PeriodicTaskConfiguration_AllowedServerIds_Name" xml:space="preserve">
-    <value>Chạy trên máy chủ</value>
+    <value>Chạy trên server</value>
   </data>
   <data name="PeriodicTaskConfiguration_AllowedServerIds_Description" xml:space="preserve">
-    <value>Giới hạn sự kiện ở các game server đã chọn. Không chọn gì nghĩa là sự kiện chạy trên mọi máy chủ.</value>
+    <value>Giới hạn sự kiện ở các game server đã chọn. Không chọn gì nghĩa là sự kiện chạy trên mọi server.</value>
   </data>
   <data name="PeriodicTaskConfiguration_PreStartMessageDelay_Name" xml:space="preserve">
     <value>Thông báo trước khi bắt đầu</value>
@@ -1483,7 +1483,7 @@
     <value>Bật</value>
   </data>
   <data name="BotConfiguration_Enabled_Description" xml:space="preserve">
-    <value>Nếu bật, bot xuất hiện sau khi máy chủ khởi động.</value>
+    <value>Nếu bật, bot xuất hiện sau khi server khởi động.</value>
   </data>
   <data name="BotConfiguration_ResetBots_Name" xml:space="preserve">
     <value>Đặt lại bot</value>
@@ -1613,25 +1613,25 @@
     <value>Bot tự vệ</value>
   </data>
   <data name="BotSelfDefensePlugIn_Description" xml:space="preserve">
-    <value>Cho bot phía máy chủ đánh trả khi bị người chơi tấn công.</value>
+    <value>Cho bot phía server đánh trả khi bị người chơi tấn công.</value>
   </data>
   <data name="BotRevengePlugIn_Name" xml:space="preserve">
     <value>Bot trả thù</value>
   </data>
   <data name="BotRevengePlugIn_Description" xml:space="preserve">
-    <value>Cho bot phía máy chủ quay lại nơi bị giết và trả thù người chơi đã giết nó.</value>
+    <value>Cho bot phía server quay lại nơi bị giết và trả thù người chơi đã giết nó.</value>
   </data>
   <data name="BotSkillProgressionPlugIn_Name" xml:space="preserve">
     <value>Bot phát triển kỹ năng</value>
   </data>
   <data name="BotSkillProgressionPlugIn_Description" xml:space="preserve">
-    <value>Cộng điểm chỉ số và dạy bot phía máy chủ các kỹ năng mới phù hợp lớp và cấp khi lên cấp.</value>
+    <value>Cộng điểm chỉ số và dạy bot phía server các kỹ năng mới phù hợp lớp và cấp khi lên cấp.</value>
   </data>
   <data name="BotFeaturePlugIn_Name" xml:space="preserve">
     <value>Bot</value>
   </data>
   <data name="BotFeaturePlugIn_Description" xml:space="preserve">
-    <value>Tạo bot phía máy chủ đi săn quái trên các bản đồ. Cấu hình tài khoản để điều khiển và bật tính năng.</value>
+    <value>Tạo bot phía server đi săn quái trên các bản đồ. Cấu hình tài khoản để điều khiển và bật tính năng.</value>
   </data>
   <data name="MaximumConnectionsPerIpPlugIn_Name" xml:space="preserve">
     <value>Số kết nối tối đa mỗi IP</value>
@@ -1667,7 +1667,7 @@
     <value>Kundun hồi máu</value>
   </data>
   <data name="KundunHealthRefillPlugIn_Description" xml:space="preserve">
-    <value>Kundun (Kalima 7) hồi máu: 400 mỗi giây và 15.000 mỗi 10 phút, như trong bộ máy chủ Season 6/9.</value>
+    <value>Kundun (Kalima 7) hồi máu: 400 mỗi giây và 15.000 mỗi 10 phút, như trong bộ server Season 6/9.</value>
   </data>
   <data name="KundunHealthRefillConfiguration_MonsterNumber_Caption" xml:space="preserve">
     <value>Số quái</value>
@@ -2174,7 +2174,7 @@
     <value>Phát sự kiện game</value>
   </data>
   <data name="GameEventPublisherPlugIn_Description" xml:space="preserve">
-    <value>Phát các sự kiện của game, như sự kiện nhỏ, xâm lăng, thay đổi trạng thái Công thành chiến và đồ hiếm rơi, ra toàn máy chủ, ví dụ cho tích hợp Discord.</value>
+    <value>Phát các sự kiện của game, như sự kiện nhỏ, xâm lăng, thay đổi trạng thái Công thành chiến và đồ hiếm rơi, ra toàn server, ví dụ cho tích hợp Discord.</value>
   </data>
   <data name="GameEventPublisherConfiguration_PublishMiniGameEvents_Name" xml:space="preserve">
     <value>Phát sự kiện mini game</value>
@@ -2213,7 +2213,7 @@
     <value>Đặt giá một vật phẩm trong cửa hàng cá nhân của mình bằng một loại tiền tệ được bật, ví dụ '/shopprice 1 10 bless'. Không có tham số thì liệt kê các giá.</value>
   </data>
   <data name="ServerAnnouncementsPlugIn_Name" xml:space="preserve">
-    <value>Thông báo máy chủ</value>
+    <value>Thông báo server</value>
   </data>
   <data name="ServerAnnouncementsPlugIn_Description" xml:space="preserve">
     <value>Hiển thị lần lượt một danh sách thông báo đã cấu hình cho mọi người chơi của game server, theo chu kỳ cố định.</value>
@@ -2291,7 +2291,7 @@
     <value>Tích hợp Discord của client</value>
   </data>
   <data name="DiscordIntegrationFeaturePlugIn_Description" xml:space="preserve">
-    <value>Cho game client nào hỏi biết máy chủ kết nối với Discord thế nào (link mời, ứng dụng Rich Presence, liên kết tài khoản, chat được sao), cho người chơi liên kết tài khoản từ client, và gửi cho họ tin nhắn viết trong Discord.</value>
+    <value>Cho game client nào hỏi biết server kết nối với Discord thế nào (link mời, ứng dụng Rich Presence, liên kết tài khoản, chat được sao), cho người chơi liên kết tài khoản từ client, và gửi cho họ tin nhắn viết trong Discord.</value>
   </data>
   <data name="EliteHealingPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Xử lý dùng bình máu Elite</value>
@@ -2504,7 +2504,7 @@
     <value>Địa chỉ trang quản trị</value>
   </data>
   <data name="WebsiteConfiguration_AdminPath_Description" xml:space="preserve">
-    <value>Website mở trang quản trị tại https://your-site/&lt;this&gt;. Hãy đổi thành chuỗi khó đoán (3 đến 40 chữ cái, chữ số, - hoặc _). Để trống: trang quản trị chỉ mở trên máy chủ. Website nhận thay đổi trong vòng 30 giây. Ở đó trang quản trị luôn yêu cầu đăng nhập quản trị, và đóng cho đến khi có người quản trị.</value>
+    <value>Website mở trang quản trị tại https://your-site/&lt;this&gt;. Hãy đổi thành chuỗi khó đoán (3 đến 40 chữ cái, chữ số, - hoặc _). Để trống: trang quản trị chỉ mở trên máy chạy HNMO. Website nhận thay đổi trong vòng 30 giây. Ở đó trang quản trị luôn yêu cầu đăng nhập quản trị, và đóng cho đến khi có người quản trị.</value>
   </data>
   <data name="WebsiteConfiguration_GoogleClientId_Caption" xml:space="preserve">
     <value>Client id Google</value>
@@ -2555,7 +2555,7 @@
     <value>Thì thầm khi ngoại tuyến</value>
   </data>
   <data name="OfflineWhisperPlugIn_Description" xml:space="preserve">
-    <value>Giữ tin thì thầm gửi tới nhân vật không ở trong game và chuyển tới, có đánh dấu "(ngoại tuyến)", khi nhân vật vào game. Người gửi được báo rằng người nhận đang ngoại tuyến. Tin được lưu trong một tệp ở thư mục máy chủ nên vẫn còn sau khi khởi động lại.</value>
+    <value>Giữ tin thì thầm gửi tới nhân vật không ở trong game và chuyển tới, có đánh dấu "(ngoại tuyến)", khi nhân vật vào game. Người gửi được báo rằng người nhận đang ngoại tuyến. Tin được lưu trong một tệp ở thư mục server nên vẫn còn sau khi khởi động lại.</value>
   </data>
   <data name="OfflineWhisperConfiguration_MaximumPerReceiver_Name" xml:space="preserve">
     <value>Tối đa mỗi người nhận</value>
@@ -2573,7 +2573,7 @@
     <value>Tệp</value>
   </data>
   <data name="OfflineWhisperConfiguration_FileName_Description" xml:space="preserve">
-    <value>Tệp trong thư mục máy chủ giữ các tin đang chờ qua các lần khởi động lại; để trống thì chỉ giữ trong bộ nhớ.</value>
+    <value>Tệp trong thư mục server giữ các tin đang chờ qua các lần khởi động lại; để trống thì chỉ giữ trong bộ nhớ.</value>
   </data>
   <data name="ChatLogPlugIn_Name" xml:space="preserve">
     <value>Nhật ký chat</value>
@@ -2621,7 +2621,7 @@
     <value>HNMO: hướng dẫn tân thủ và quà tân thủ</value>
   </data>
   <data name="OnboardingPlugIn_Description" xml:space="preserve">
-    <value>Nửa giờ đầu có hướng dẫn cho nhân vật mới: các bước (nói chuyện với NPC, đi tới một nơi, hạ quái, dùng bình thuốc hoặc kỹ năng, đạt cấp, vào tổ đội, cộng điểm, mở cửa hàng xu hoặc cửa sổ nhiệm vụ), mỗi bước do máy chủ kiểm tra và có phần thưởng, phần thưởng cuối, và quà tân thủ (vật phẩm, Zen, xu, điểm cộng, bùa tăng kinh nghiệm) tặng một lần cho mỗi nhân vật hoặc tài khoản mới. Người chơi xem trong bảng hướng dẫn của trò chơi web và có thể bỏ qua. Chỉnh sửa ở trang Hướng dẫn tân thủ và quà tân thủ (menu trò chơi). Tiến độ được lưu trong một tệp ở thư mục save.</value>
+    <value>Nửa giờ đầu có hướng dẫn cho nhân vật mới: các bước (nói chuyện với NPC, đi tới một nơi, hạ quái, dùng bình thuốc hoặc kỹ năng, đạt cấp, vào tổ đội, cộng điểm, mở cửa hàng xu hoặc cửa sổ nhiệm vụ), mỗi bước do server kiểm tra và có phần thưởng, phần thưởng cuối, và quà tân thủ (vật phẩm, Zen, xu, điểm cộng, bùa tăng kinh nghiệm) tặng một lần cho mỗi nhân vật hoặc tài khoản mới. Người chơi xem trong bảng hướng dẫn của trò chơi web và có thể bỏ qua. Chỉnh sửa ở trang Hướng dẫn tân thủ và quà tân thủ (menu trò chơi). Tiến độ được lưu trong một tệp ở thư mục save.</value>
   </data>
   <data name="GuildsPlugIn_Name" xml:space="preserve">
     <value>HNMO: cấp bang hội và bảng xếp hạng</value>
@@ -2669,7 +2669,7 @@
     <value>HNMO: lệnh chat /autoreset</value>
   </data>
   <data name="DelegatedResetChatCommandPlugIn_Description" xml:space="preserve">
-    <value>Bật hoặc tắt ủy thác reset: /autoreset on|off (máy chủ tự reset nhân vật khi treo máy offline).</value>
+    <value>Bật hoặc tắt ủy thác reset: /autoreset on|off (server tự reset nhân vật khi treo máy offline).</value>
   </data>
   <data name="DelegatedResetViChatCommandPlugIn_Name" xml:space="preserve">
     <value>HNMO: lệnh chat /uythac</value>
@@ -2750,7 +2750,7 @@
   <data name="StartGuildWarChatCommandPlugIn_Name" xml:space="preserve"><value>Lệnh chat: /startguildwar (Đấu trường HNMO)</value></data>
   <data name="StartGuildWarChatCommandPlugIn_Description" xml:space="preserve"><value>Game master trong Đấu trường mở đăng ký bang chiến ngay, tới lúc bắt đầu: /startguildwar [số giây tới lúc bắt đầu, mặc định 120].</value></data>
   <data name="ArenaScheduleNoticesPlugIn_Name" xml:space="preserve"><value>Thông báo trận Đấu trường HNMO</value></data>
-  <data name="ArenaScheduleNoticesPlugIn_Description" xml:space="preserve"><value>Ở máy chủ nhà: báo đấu sinh tồn và bang chiến của Đấu trường trong game trước 10 phút và lúc bắt đầu, theo lịch Đấu trường công bố.</value></data>
+  <data name="ArenaScheduleNoticesPlugIn_Description" xml:space="preserve"><value>Ở server nhà: báo đấu sinh tồn và bang chiến của Đấu trường trong game trước 10 phút và lúc bắt đầu, theo lịch Đấu trường công bố.</value></data>
   <data name="CrossSeasonFriendsPlugIn_Name" xml:space="preserve"><value>Bạn bè khác season HNMO</value></data>
   <data name="CrossSeasonFriendsPlugIn_Description" xml:space="preserve"><value>Bạn bè đang chơi ở chương trình HNMO khác (Season 6.3, Season 9, Đấu trường) hiện nơi họ đang chơi trong danh sách bạn, và thì thầm tới được họ. Không giao dịch giữa các season.</value></data>
   <data name="GuildLimitsConfiguration_MinimumCreateLevel_Caption" xml:space="preserve">
@@ -2796,7 +2796,7 @@
     <value>Đốt một phần khiên (SD) của người chơi mục tiêu, không trừ máu. Chỉ chạy ở realm Season 9 khi bật hệ thống và kỹ năng Season 9.</value>
   </data>
   <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Name" xml:space="preserve"><value>Dùng tỷ lệ dòng Hoàn Hảo theo trọng số</value></data>
-  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Description" xml:space="preserve"><value>Chọn dòng Hoàn Hảo theo trọng số bộ máy chủ Season 6/9 (10% / 20% / 20% / 20% / 20% / 10%) thay vì chọn đều.</value></data>
+  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Description" xml:space="preserve"><value>Chọn dòng Hoàn Hảo theo trọng số bộ server Season 6/9 (10% / 20% / 20% / 20% / 20% / 10%) thay vì chọn đều.</value></data>
   <data name="SpellOfProtectionSkillPlugIn_Name" xml:space="preserve">
     <value>Kỹ năng Season 9: Phép Bảo Hộ</value>
   </data>
@@ -3041,7 +3041,7 @@
     <value>Sự kiện tăng tỷ lệ (Giờ vàng)</value>
   </data>
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
-    <value>Thưởng EXP, tỷ lệ rơi đồ và Zen theo lịch giờ Sydney cho từng bản đồ hoặc toàn máy chủ kèm thông báo chat.</value>
+    <value>Thưởng EXP, tỷ lệ rơi đồ và Zen theo lịch giờ Sydney cho từng bản đồ hoặc toàn server kèm thông báo chat.</value>
   </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>Tỷ lệ máy xoay Chaos</value>
@@ -3197,7 +3197,7 @@
     <value>Bật hoặc tắt tự động từ chối lời mời giao dịch, tổ đội và thách đấu.</value>
   </data>
   <data name="SrvInfoChatCommandPlugIn_Name" xml:space="preserve">
-    <value>Lệnh thông tin máy chủ (/srvinfo)</value>
+    <value>Lệnh thông tin server (/srvinfo)</value>
   </data>
   <data name="SrvInfoChatCommandPlugIn_Description" xml:space="preserve">
     <value>Hiển thị tỷ lệ XP/rơi đồ/Zen trực tiếp, giới hạn và số coin tài khoản.</value>

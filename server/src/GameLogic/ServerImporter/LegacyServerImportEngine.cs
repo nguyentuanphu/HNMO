@@ -132,7 +132,7 @@ public static class LegacyServerImportEngine
             preview.Categories.Add(new LegacyPreviewCategory
             {
                 NameEn = "Server Rates (EXP / Drop / Zen)",
-                NameVi = "Tỉ Lệ Máy Chủ (EXP / Rơi Đồ / Zen)",
+                NameVi = "Tỉ Lệ Server (EXP / Rơi Đồ / Zen)",
                 MappedCount = mapped,
                 Details = details,
             });

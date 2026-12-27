@@ -243,7 +243,7 @@ public sealed class MarketPlugIn :
 
         if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
         {
-            await this.NotifyAsync(player, "TestSpeedUp", "A test account can't trade on the Item Market after the speed-up was used on this server.", "Tài khoản thử không thể mua bán trên Chợ Vật Phẩm sau khi máy chủ này đã dùng tăng tốc.").ConfigureAwait(false);
+            await this.NotifyAsync(player, "TestSpeedUp", "A test account can't trade on the Item Market after the speed-up was used on this server.", "Tài khoản thử không thể mua bán trên Chợ Vật Phẩm sau khi server này đã dùng tăng tốc.").ConfigureAwait(false);
             return;
         }
 
@@ -454,7 +454,7 @@ public sealed class MarketPlugIn :
 
         if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
         {
-            await this.NotifyAsync(player, "TestSpeedUp", "A test account can't trade on the Item Market after the speed-up was used on this server.", "Tài khoản thử không thể mua bán trên Chợ Vật Phẩm sau khi máy chủ này đã dùng tăng tốc.").ConfigureAwait(false);
+            await this.NotifyAsync(player, "TestSpeedUp", "A test account can't trade on the Item Market after the speed-up was used on this server.", "Tài khoản thử không thể mua bán trên Chợ Vật Phẩm sau khi server này đã dùng tăng tốc.").ConfigureAwait(false);
             return;
         }
 

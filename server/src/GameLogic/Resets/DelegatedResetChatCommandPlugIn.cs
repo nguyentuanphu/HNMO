@@ -44,7 +44,7 @@ public class DelegatedResetChatCommandPlugIn : IChatCommandPlugIn
     {
         if (ResetOptionsPlugIn.Get(player.GameContext) is not { } options)
         {
-            await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi" ? "Máy chủ này chưa bật ủy thác reset." : "Delegated resets aren't on for this server.").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi" ? "Server này chưa bật ủy thác reset." : "Delegated resets aren't on for this server.").ConfigureAwait(false);
             return;
         }
 

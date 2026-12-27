@@ -118,7 +118,7 @@ public static class ResetTexts
     /// <param name="vietnamese">Whether in Vietnamese.</param>
     /// <returns>The text.</returns>
     public static string AwayText(int count, int resets, bool vietnamese) => vietnamese
-        ? $"Ủy thác reset: máy chủ đã reset {count} lần khi bạn treo máy. Số lần reset hiện tại: {resets}."
+        ? $"Ủy thác reset: server đã reset {count} lần khi bạn treo máy. Số lần reset hiện tại: {resets}."
         : $"Delegated reset: the server did {count} resets while you were offline leveling. Resets now: {resets}.";
 
     /// <summary>
@@ -128,6 +128,6 @@ public static class ResetTexts
     /// <param name="vietnamese">Whether in Vietnamese.</param>
     /// <returns>The text.</returns>
     public static string DelegatedText(bool on, bool vietnamese) => on
-        ? (vietnamese ? "Đã bật ủy thác reset: khi treo máy (/offlevel) máy chủ sẽ tự reset khi đủ cấp." : "Delegated reset is on: while offline leveling (/offlevel), the server resets you when you reach the level.")
+        ? (vietnamese ? "Đã bật ủy thác reset: khi treo máy (/offlevel) server sẽ tự reset khi đủ cấp." : "Delegated reset is on: while offline leveling (/offlevel), the server resets you when you reach the level.")
         : (vietnamese ? "Đã tắt ủy thác reset." : "Delegated reset is off.");
 }

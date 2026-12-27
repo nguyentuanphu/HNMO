@@ -139,7 +139,7 @@ public sealed class OfflineTradePlugIn :
             OfflineTradeDenialReason.NotInSafeZone => isVi ? "Bạn cần đứng trong vùng an toàn (trong thành) để bật /offtrade." : "You must stand inside a town safe zone to start /offtrade.",
             OfflineTradeDenialReason.MapNotAllowed => isVi ? "Bản đồ này không cho phép treo cửa hàng offline." : "Offline trade is not allowed on this map.",
             OfflineTradeDenialReason.LevelTooLow => isVi ? $"Cần tối thiểu cấp {Math.Max(1, cfg.MinimumLevel)} để dùng /offtrade." : $"You need at least level {Math.Max(1, cfg.MinimumLevel)} to use /offtrade.",
-            OfflineTradeDenialReason.CoinCurrenciesNotAllowed => isVi ? "Máy chủ chỉ cho phép /offtrade bán bằng Zen." : "Server settings allow Zen-only shops in offline trade.",
+            OfflineTradeDenialReason.CoinCurrenciesNotAllowed => isVi ? "Server chỉ cho phép /offtrade bán bằng Zen." : "Server settings allow Zen-only shops in offline trade.",
             OfflineTradeDenialReason.NotEnoughZen => isVi ? $"Cần {fee:N0} Zen phí mở cửa hàng offline." : $"You need {fee:N0} Zen to start offline trade.",
             _ => isVi ? "Không thể bật /offtrade." : "Cannot start offline trade.",
         };
