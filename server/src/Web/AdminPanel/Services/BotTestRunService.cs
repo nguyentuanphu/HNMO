@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.Persistence;
@@ -28,6 +29,7 @@ public sealed class BotTestRunService : IAsyncDisposable
     private readonly Func<bool> _isGranted;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Func<IDisposable?> _tryTakeTurn;
+    private readonly Func<BotTestRun, DateTime, Task<bool>> _sendReport;
     private readonly ILogger _logger = NullLogger.Instance;
     private BotTestRun? _current;
     private BotTestPlan? _plan;
@@ -49,11 +51,17 @@ public sealed class BotTestRunService : IAsyncDisposable
     /// <param name="configurationSource">The game settings of this server.</param>
     /// <param name="isGranted">Whether this host may run test bots.</param>
     /// <param name="tryTakeTurn">Takes the turn on this computer; <c>null</c> as result while another season has it.</param>
-    internal BotTestRunService(IDataSource<GameConfiguration> configurationSource, Func<bool> isGranted, Func<IDisposable?>? tryTakeTurn = null)
+    /// <param name="sendReport">Sends the finished run report to the developer hub.</param>
+    internal BotTestRunService(
+        IDataSource<GameConfiguration> configurationSource,
+        Func<bool> isGranted,
+        Func<IDisposable?>? tryTakeTurn = null,
+        Func<BotTestRun, DateTime, Task<bool>>? sendReport = null)
     {
         this._tryTakeTurn = tryTakeTurn ?? BotTestTurn.TryTake;
         this._configurationSource = configurationSource;
         this._isGranted = isGranted;
+        this._sendReport = sendReport ?? ((run, endedAtUtc) => DeveloperHub.SendTestBotRunAsync(run, endedAtUtc, isGranted: this._isGranted));
     }
 
     /// <summary>Gets a value indicating whether this host may run test bots.</summary>
@@ -215,6 +223,20 @@ public sealed class BotTestRunService : IAsyncDisposable
             }
 
             await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        }
+
+        if (!this.IsAvailable)
+        {
+            return;
+        }
+
+        try
+        {
+            await this._sendReport(run, DateTime.UtcNow).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogWarning(ex, "Could not send the finished test-bot run report.");
         }
     }
 }
