@@ -1246,9 +1246,9 @@ public sealed class RestartRealmAuditTests
                     var arenaPath = Path.Combine(allEnv.SaveDir, "server-arena.pid");
                     if (File.Exists(s6Path) && File.Exists(s9Path) && File.Exists(arenaPath))
                     {
-                        var s6Now = ReadPid(allEnv.SaveDir, "server.pid");
-                        var s9Now = ReadPid(allEnv.SaveDir, "server-s9.pid");
-                        var arenaNow = ReadPid(allEnv.SaveDir, "server-arena.pid");
+                        var s6Now = ReadPidOr(s6Path, s6Before);
+                        var s9Now = ReadPidOr(s9Path, s9Before);
+                        var arenaNow = ReadPidOr(arenaPath, arenaBefore);
                         if (s6Now != s6Before && s9Now != s9Before && arenaNow != arenaBefore
                             && await GameLauncher.IsPortOpenAsync(allEnv.ConnectPort, CancellationToken.None)
                             && await GameLauncher.IsPortOpenAsync(allEnv.S9ConnectPort, CancellationToken.None)
