@@ -128,4 +128,85 @@ public class MasterSkillSeasonsTests
         await new DarkSideMasteryRangeUpdatePlugIn(() => false).ApplyUpdateAsync(context, config).ConfigureAwait(false);
         Assert.That(mastery.Range, Is.EqualTo(7));
     }
+
+    /// <summary>Verifies <see cref="MasterSkillProcs.ApplyAsync"/> applies 200/s in Season 9 and 100/s in Season 6.3/Arena for 561 and 562.</summary>
+    /// <param name="skillNumber">The skill number (561 or 562).</param>
+    /// <param name="isSeasonNine">Whether the realm is Season 9.</param>
+    /// <param name="expectedTickDamage">Expected damage per 1-second bleeding tick.</param>
+    /// <returns>A task.</returns>
+    [TestCase((short)SkillNumber.DragonRoarMastery, true, 200)]
+    [TestCase((short)SkillNumber.DragonRoarMastery, false, 100)]
+    [TestCase((short)SkillNumber.ChainDriveMastery, true, 200)]
+    [TestCase((short)SkillNumber.ChainDriveMastery, false, 100)]
+    public async Task DragonRoarAndChainDriveMasteryApplyBleedingBySeasonAsync(short skillNumber, bool isSeasonNine, int expectedTickDamage)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        var mapInit = new MapInitializer(config, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var gameContext = new GameContext(config, new InMemoryPersistenceContextProvider(), mapInit, new NullLoggerFactory(), new PlugInManager(null, new NullLoggerFactory(), null, null), NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInit.PlugInManager = gameContext.PlugInManager;
+        mapInit.PathFinderPool = gameContext.PathFinderPool;
+
+        var rfClass = config.CharacterClasses.First(c => c.Number == 25);
+        var attackerChar = PlayerTestHelper.CreateCharacter(gameContext);
+        attackerChar.CharacterClass = rfClass;
+        attackerChar.Attributes.Clear();
+        foreach (var definition in rfClass.StatAttributes)
+        {
+            attackerChar.Attributes.Add(new Persistence.BasicModel.StatAttribute(definition.Attribute!, definition.BaseValue));
+        }
+
+        attackerChar.LearnedSkills.Add(new Persistence.BasicModel.SkillEntry { Skill = config.Skills.Single(s => s.Number == skillNumber), Level = 10 });
+        var attacker = new TestPlayer(gameContext);
+        await PlayerTestHelper.EnterWorldAsync(attacker, attackerChar).ConfigureAwait(false);
+        attacker.IsAlive = true;
+
+        var targetChar = PlayerTestHelper.CreateCharacter(gameContext);
+        targetChar.CharacterClass = rfClass;
+        targetChar.Attributes.Clear();
+        foreach (var definition in rfClass.StatAttributes)
+        {
+            targetChar.Attributes.Add(new Persistence.BasicModel.StatAttribute(definition.Attribute!, definition.BaseValue));
+        }
+
+        var target = new TestPlayer(gameContext);
+        await PlayerTestHelper.EnterWorldAsync(target, targetChar).ConfigureAwait(false);
+        attacker.Position = new Pathfinding.Point(185, 128);
+        target.Position = new Pathfinding.Point(185, 128);
+        target.IsAlive = true;
+        target.Attributes![HNMO.GameLogic.Attributes.Stats.MaximumHealth] = 5000;
+        target.Attributes[HNMO.GameLogic.Attributes.Stats.CurrentHealth] = 5000;
+        target.Attributes[HNMO.GameLogic.Attributes.Stats.CurrentShield] = 0;
+
+        try
+        {
+            MasterSkillProcs.IsSeasonNineRealm = () => isSeasonNine;
+            MasterSkillProcs.Roll = _ => true;
+            var skill = attacker.SkillList!.GetSkill((ushort)skillNumber);
+            Assert.That(skill, Is.Not.Null);
+            var applied = await MasterSkillProcs.ApplyAsync(attacker, target, skill!).ConfigureAwait(false);
+
+            Assert.That(applied, Is.EquivalentTo(new[] { skillNumber }));
+            Assert.That(target.MagicEffectList.ContainsEffect(0x4B), Is.True);
+            var bleeding = target.MagicEffectList.VisibleEffects.OfType<BleedingMagicEffect>().Single();
+            Assert.That(bleeding.DamagePerTick, Is.EqualTo(expectedTickDamage));
+        }
+        finally
+        {
+            await target.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
+    private sealed class TestPlayer : Player
+    {
+        public TestPlayer(IGameContext gameContext)
+            : base(gameContext)
+        {
+        }
+
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
+    }
 }
