@@ -535,4 +535,48 @@ public partial class HostSettingsPage
 
         return uris;
     }
+
+    private IReadOnlyList<string> GetDatabaseEnvOverrides()
+    {
+        if (this._settings is null)
+        {
+            return [];
+        }
+
+        var overrides = new List<string>();
+        var envHost = Environment.GetEnvironmentVariable("DB_HOST")?.Trim();
+        if (!string.IsNullOrEmpty(envHost)
+            && !string.Equals(envHost, this._settings.DatabaseHost?.Trim(), StringComparison.Ordinal))
+        {
+            overrides.Add($"DB_HOST = {envHost}");
+        }
+
+        var envUser = Environment.GetEnvironmentVariable("DB_ADMIN_USER")?.Trim();
+        if (!string.IsNullOrEmpty(envUser)
+            && !string.Equals(envUser, this._settings.DatabaseUser?.Trim(), StringComparison.Ordinal))
+        {
+            overrides.Add($"DB_ADMIN_USER = {envUser}");
+        }
+
+        if (this.HasExternalDatabasePasswordOverride())
+        {
+            overrides.Add(L(
+                "DB_ADMIN_PW = in force (value hidden, overrides saved password)",
+                "DB_ADMIN_PW = đang áp dụng (ẩn giá trị, ghi đè mật khẩu đã lưu)"));
+        }
+
+        return overrides;
+    }
+
+    private bool HasExternalDatabasePasswordOverride()
+    {
+        if (this._settings is null)
+        {
+            return false;
+        }
+
+        var envPassword = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+        return !string.IsNullOrWhiteSpace(envPassword)
+            && !string.Equals(envPassword, this._settings.DatabasePassword, StringComparison.Ordinal);
+    }
 }

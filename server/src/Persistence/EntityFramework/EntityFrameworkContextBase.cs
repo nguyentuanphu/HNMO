@@ -1,4 +1,4 @@
-﻿// <copyright file="EntityFrameworkContextBase.cs" company="HNMO">
+// <copyright file="EntityFrameworkContextBase.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -54,6 +54,8 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
     private readonly ILogger _logger;
 
     private IDbContextTransaction? _configurationEditTransaction;
+
+    private bool _hasFailedConfigurationEdit;
 
     private bool _isDisposed;
 
@@ -152,6 +154,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         }
 
         this._configurationEditTransaction = await this.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        this._hasFailedConfigurationEdit = false;
     }
 
     /// <inheritdoc />
@@ -167,6 +170,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         // instead of failing the whole save - which would otherwise leave the session unpersisted and
         // roll the player back on relog.
         const int maxAttempts = 3;
+        var inConfigurationEdit = this._configurationEditTransaction is not null;
         var attempt = 0;
         while (true)
         {
@@ -175,7 +179,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             {
                 return await this.SaveChangesCoreAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (attempt < maxAttempts && this._configurationEditTransaction is null && IsTransientConcurrencyConflict(ex is PersistenceConflictException conflict ? conflict.InnerException! : ex))
+            catch (Exception ex) when (attempt < maxAttempts && !inConfigurationEdit && !this._hasFailedConfigurationEdit && IsTransientConcurrencyConflict(ex is PersistenceConflictException conflict ? conflict.InnerException! : ex))
             {
                 this._logger.LogWarning(ex, "Transient concurrency conflict while saving (attempt {Attempt}/{MaxAttempts}); retrying.", attempt, maxAttempts);
                 await Task.Delay(attempt * 10, cancellationToken).ConfigureAwait(false);
@@ -206,8 +210,14 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             return true;
         }
 
+        if (this._hasFailedConfigurationEdit)
+        {
+            throw new InvalidOperationException("A previous configuration edit save failed and rolled back its transaction. Begin a new configuration edit before saving again on this context.");
+        }
+
         var ownTransaction = this._configurationEditTransaction is null;
         var transaction = this._configurationEditTransaction ?? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var committed = false;
         object? sender = null;
         SavedChangesEventArgs? args = null;
         if (this._changeListener is { })
@@ -226,6 +236,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                     origins,
                     cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                committed = true;
                 this.Context.ChangeTracker.AcceptAllChanges();
                 if (!ownTransaction)
                 {
@@ -239,7 +250,21 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             }
             finally
             {
-                if (ownTransaction || this._configurationEditTransaction is null)
+                if (!committed && !ownTransaction)
+                {
+                    this._hasFailedConfigurationEdit = true;
+                    this._configurationEditTransaction = null;
+                    try
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        this._logger.LogWarning(rollbackException, "Error while rolling back configuration edit transaction after failed save.");
+                    }
+                }
+
+                if (ownTransaction || !committed || this._configurationEditTransaction is null)
                 {
                     await transaction.DisposeAsync().ConfigureAwait(false);
                 }
@@ -763,6 +788,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             return false;
         }
 
+        if (this._hasFailedConfigurationEdit)
+        {
+            throw new InvalidOperationException("A previous configuration edit save failed and rolled back its transaction. Begin a new configuration edit before saving again on this context.");
+        }
+
         // when we have a change publisher attached, we want to get the changed entries before accepting them.
         // Otherwise, we can accept them.
         var acceptChanges = true;
@@ -788,12 +818,40 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                     this._configurationEditTransaction = null;
                 }
             }
-            catch (Exception exception) when (IsRejectedSave(exception))
+            catch (Exception exception)
             {
-                this.LogConcurrencyConflicts(exception);
+                if (this._configurationEditTransaction is { } failedTransaction)
+                {
+                    this._hasFailedConfigurationEdit = true;
+                    this._configurationEditTransaction = null;
+                    try
+                    {
+                        await failedTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        this._logger.LogWarning(rollbackException, "Error while rolling back configuration edit transaction after failed save.");
+                    }
 
-                // Classify only explicit server rejections, never a lost connection during commit.
-                throw new PersistenceConflictException(exception);
+                    try
+                    {
+                        await failedTransaction.DisposeAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception disposeException)
+                    {
+                        this._logger.LogWarning(disposeException, "Error while disposing configuration edit transaction after failed save.");
+                    }
+                }
+
+                if (IsRejectedSave(exception))
+                {
+                    this.LogConcurrencyConflicts(exception);
+
+                    // Classify only explicit server rejections, never a lost connection during commit.
+                    throw new PersistenceConflictException(exception);
+                }
+
+                throw;
             }
 
             if (args is not null)

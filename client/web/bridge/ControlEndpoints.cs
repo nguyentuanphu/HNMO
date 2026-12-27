@@ -2175,7 +2175,7 @@ internal static class ControlEndpoints
                 {
                     dumped = await DumpDatabaseAsync(
                         dumpPath,
-                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
+                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else

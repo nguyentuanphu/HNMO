@@ -213,6 +213,83 @@ internal class SplitSeasonSixMigratorPostgresTests
         }
     }
 
+    /// <summary>
+    /// Simulates a 1.0.8 database that already created <c>hnmo.one_time_job</c> and <c>data."HnmoArenaAccount"</c>
+    /// before bootstrap, then runs <see cref="PostgresBootstrap.EnsureSharedSchemaAsync(string, CancellationToken)"/> and splits Season 6.3.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task Upgrades108DatabaseWithPreExistingSharedTablesAndMigratesSplitSeasonSixAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        var (sourceConn, targetConn) = BuildIsolatedDatabasePair();
+        try
+        {
+            await PostgresBootstrap.CreateDatabaseAsync(sourceConn, CancellationToken.None).ConfigureAwait(false);
+            await using (var ef = new EntityDataContext { ConnectionStringOverride = sourceConn })
+            {
+                await ef.Database.MigrateAsync().ConfigureAwait(false);
+            }
+
+            await using (var preConn = new NpgsqlConnection(sourceConn))
+            {
+                await preConn.OpenAsync().ConfigureAwait(false);
+                await using var preCmd = preConn.CreateCommand();
+                preCmd.CommandText = PostgresArenaShared.SchemaSql + Environment.NewLine + PostgresMissedWelcomeCoins.SchemaSql + """
+                    INSERT INTO data."HnmoArenaAccount" ("Login", "Points") VALUES ('legacy1', 55);
+                    INSERT INTO hnmo.one_time_job (name, done_utc) VALUES ('welcome.missed.coins', now());
+                    """;
+                await preCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            PostgresBootstrap.InvalidateSharedSchemaCache(sourceConn);
+            await PostgresBootstrap.EnsureSharedSchemaAsync(sourceConn).ConfigureAwait(false);
+            await SeedSampleLegacyRowsAsync(sourceConn).ConfigureAwait(false);
+
+            await using (var auctionSeed = new NpgsqlConnection(sourceConn))
+            {
+                await auctionSeed.OpenAsync().ConfigureAwait(false);
+                await using var cmd = auctionSeed.CreateCommand();
+                cmd.CommandText = """
+                    INSERT INTO hnmo.item_auctions (id, seller_login, seller_character, item_json, currency, start_price, current_bid, bid_count, created_at_utc, ends_at_utc, status)
+                    VALUES ('auc-1', 'legacy1', 'Hero', '{"serial":"11111111-1111-1111-1111-111111111111"}'::jsonb, 0, 100, 120, 1, now(), now() + interval '1 day', 0);
+                    INSERT INTO hnmo.item_auction_bids (id, auction_id, bidder_login, bidder_character, amount, placed_at_utc)
+                    VALUES ('bid-1', 'auc-1', 'buyer1', 'Buyer', 120, now());
+                    """;
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            var moved = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
+                new SplitSeasonSixMigrationOptions(
+                    SourceConnectionString: sourceConn,
+                    TargetConnectionString: targetConn,
+                    SplitEnabled: true,
+                    IsSeasonSixRealm: true,
+                    Logger: NullLogger.Instance)).ConfigureAwait(false);
+
+            Assert.That(moved.Outcome, Is.EqualTo(SplitMigrationOutcome.Migrated));
+
+            await using var targetVerify = new NpgsqlConnection(targetConn);
+            await targetVerify.OpenAsync().ConfigureAwait(false);
+            Assert.Multiple(async () =>
+            {
+                Assert.That(await ScalarIntAsync(targetVerify, "SELECT COUNT(*) FROM hnmo.item_auctions;").ConfigureAwait(false), Is.EqualTo(1));
+                Assert.That(await ScalarIntAsync(targetVerify, "SELECT COUNT(*) FROM hnmo.item_auction_bids;").ConfigureAwait(false), Is.EqualTo(1));
+                Assert.That(await ScalarIntAsync(targetVerify, "SELECT COUNT(*) FROM hnmo.item_auction_deliveries;").ConfigureAwait(false), Is.Zero);
+                Assert.That(await ScalarIntAsync(targetVerify, "SELECT COUNT(*) FROM hnmo.item_auction_payouts;").ConfigureAwait(false), Is.Zero);
+            });
+        }
+        finally
+        {
+            await DropDatabaseIfExistsAsync(targetConn).ConfigureAwait(false);
+            await DropDatabaseIfExistsAsync(sourceConn).ConfigureAwait(false);
+        }
+    }
+
     internal static (string SourceConn, string TargetConn) BuildIsolatedDatabasePair()
     {
         if (!ConnectionConfigurator.IsInitialized)

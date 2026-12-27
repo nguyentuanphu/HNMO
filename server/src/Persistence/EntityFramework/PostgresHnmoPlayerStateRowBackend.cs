@@ -16,15 +16,16 @@ using NpgsqlTypes;
 public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQueryBackend, IHnmoVersionedRowBackend, IArchivedActivityCleanupBackend
 {
     private readonly string _connectionString;
+    private readonly Func<string>? _resolveConnectionString;
 
-    internal string ConnectionString => this._connectionString;
+    internal string ConnectionString => this._resolveConnectionString?.Invoke() ?? this._connectionString;
 
     /// <inheritdoc />
     public Task<ArchivedActivityCleanupPreview> PreviewArchivedActivityAsync(
         string seasonName,
         int olderThanDays,
         CancellationToken cancellationToken = default)
-        => ArchivedActivityCleanup.PreviewAsync(this._connectionString, seasonName, olderThanDays, cancellationToken);
+        => ArchivedActivityCleanup.PreviewAsync(this.ConnectionString, seasonName, olderThanDays, cancellationToken);
 
     /// <inheritdoc />
     public Task<ArchivedActivityCleanupResult> CleanupArchivedActivityAsync(
@@ -34,7 +35,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         int batchSize = ArchivedActivityCleanup.DefaultBatchSize,
         CancellationToken cancellationToken = default)
         => ArchivedActivityCleanup.CleanupAsync(
-            this._connectionString,
+            this.ConnectionString,
             seasonName,
             backupDirectory,
             olderThanDays,
@@ -49,10 +50,12 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     /// Initializes a new instance of the <see cref="PostgresHnmoPlayerStateRowBackend"/> class.
     /// </summary>
     /// <param name="connectionString">Npgsql connection string.</param>
-    public PostgresHnmoPlayerStateRowBackend(string connectionString)
+    /// <param name="resolveConnectionString">Optional resolver returning the current connection string after live credential changes.</param>
+    public PostgresHnmoPlayerStateRowBackend(string connectionString, Func<string>? resolveConnectionString = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         this._connectionString = connectionString;
+        this._resolveConnectionString = resolveConnectionString;
     }
 
     /// <inheritdoc />
@@ -70,7 +73,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
                 return;
             }
 
-            PostgresBootstrap.EnsureSharedSchema(this._connectionString);
+            PostgresBootstrap.EnsureSharedSchema(this.ConnectionString);
             this._schemaEnsured = true;
         }
     }
@@ -79,7 +82,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature)
     {
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -109,7 +112,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         ArgumentException.ThrowIfNullOrWhiteSpace(feature);
         ArgumentException.ThrowIfNullOrWhiteSpace(scopeId);
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -134,7 +137,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         }
 
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -170,7 +173,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
 
         EnsureWritableHere(upserts.Select(static r => r.Feature).Concat(deletes.Select(static d => d.Feature)));
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var tx = conn.BeginTransaction();
         using var batch = new NpgsqlBatch(conn, tx);
@@ -210,7 +213,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     public IReadOnlyList<HnmoVersionedRow> LoadAllVersioned(string feature)
     {
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -233,7 +236,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     public HnmoVersionedRow? FindVersioned(string feature, string scopeId)
     {
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -252,7 +255,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     {
         ArgumentNullException.ThrowIfNull(scopePrefix);
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -286,7 +289,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
 
         EnsureWritableHere(rows.Select(static r => r.Feature));
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var tx = conn.BeginTransaction();
         foreach (var row in rows)
@@ -321,7 +324,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
             .Concat(deletes.Select(static d => d.Feature))
             .Concat(write is null ? [] : [write.Row.Feature]));
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var tx = conn.BeginTransaction();
         if (write is not null)
@@ -411,7 +414,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     public int ArchiveExpired(DateTime cutoffUtc, string? feature = null)
     {
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
@@ -508,7 +511,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     {
         const string feature = "economy.dailySnapshot";
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 3;
@@ -672,7 +675,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     {
         const string feature = "activityLog.entry";
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 3;
@@ -763,7 +766,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
     private int CountFromTable(string table, string? feature)
     {
         this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
+        using var conn = new NpgsqlConnection(this.ConnectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = feature is null

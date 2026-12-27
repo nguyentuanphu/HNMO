@@ -437,6 +437,19 @@ public sealed class AccountWriteOperations(
                         AdminOperationErrorKind.InvalidInput);
                 }
 
+                var hostSettings = AdminGiftAuthorityService.LoadHostSettings();
+                foreach (var name in loginNames.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (AdminGiftAuthorityService.IsHostGameAccount(name?.Trim() ?? string.Empty, hostSettings))
+                    {
+                        throw new AdminOperationException(
+                            IsVietnamese
+                                ? $"Không thể xóa tạm tài khoản game của chủ server '{name}'."
+                                : $"Host game account '{name}' cannot be soft-deleted.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+                }
+
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var now = DateTime.UtcNow;

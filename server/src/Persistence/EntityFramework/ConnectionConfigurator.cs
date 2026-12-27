@@ -1,4 +1,4 @@
-﻿// <copyright file="ConnectionConfigurator.cs" company="HNMO">
+// <copyright file="ConnectionConfigurator.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -110,6 +110,16 @@ public static class ConnectionConfigurator
         var previous = _provider;
         _provider = provider;
         return new Nito.Disposables.Disposable(() => _provider = previous);
+    }
+
+    /// <summary>
+    /// Drops cached connection settings and clears idle PostgreSQL pools so new connections immediately use
+    /// updated host database settings (such as a newly changed password).
+    /// </summary>
+    public static void Reload()
+    {
+        _provider?.Reload();
+        NpgsqlConnection.ClearAllPools();
     }
 
     /// <summary>
