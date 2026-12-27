@@ -1588,32 +1588,52 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             }
             """);
 
+        var dbController = new StubDatabasePortController(dbPort);
         CompileStubExe(
             pgBin,
             "pg_ctl.exe",
             $$"""
             using System;
             using System.IO;
+            using System.Net;
+            using System.Net.Sockets;
+            using System.Text;
             class Program {
+                static void Tell(int port, string command) {
+                    using (var client = new TcpClient()) {
+                        client.Connect(IPAddress.Loopback, port);
+                        var bytes = Encoding.ASCII.GetBytes(command + "\n");
+                        var stream = client.GetStream();
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush();
+                        var buf = new byte[8];
+                        stream.Read(buf, 0, buf.Length);
+                    }
+                }
                 static int Main(string[] args) {
                     string cmd = args.Length > 0 ? args[0] : "";
                     string flag = @"{{pgRunningFlag}}";
                     string pmPid = @"{{Path.Combine(dbDir, "postmaster.pid")}}";
                     string log = @"{{pgLogPath}}";
+                    int ctrlPort = {{dbController.ControlPort}};
                     if (cmd == "start") {
                         string parentDir = Path.GetDirectoryName(flag);
                         if (!string.IsNullOrEmpty(parentDir)) Directory.CreateDirectory(parentDir);
                         File.WriteAllText(flag, "RUNNING");
                         File.WriteAllText(pmPid, "0\n");
+                        Tell(ctrlPort, "START");
                         File.AppendAllText(log, "PG_START\n");
                         return 0;
                     }
                     if (cmd == "status") {
-                        return File.Exists(flag) ? 0 : 1;
+                        if (File.Exists(flag)) return 0;
+                        try { Tell(ctrlPort, "STOP"); } catch { }
+                        return 1;
                     }
                     if (cmd == "stop") {
                         if (File.Exists(flag)) File.Delete(flag);
                         if (File.Exists(pmPid)) File.Delete(pmPid);
+                        Tell(ctrlPort, "STOP");
                         File.AppendAllText(log, "PG_STOP\n");
                         return 0;
                     }
@@ -1669,7 +1689,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             SeasonNineDataAvailable = s9DataAvailable,
         };
 
-        return new StubMultiRealmEnv(work, webDir, saveDir, pgRunningFlag, behaviorPath, options, connectPort);
+        return new StubMultiRealmEnv(work, webDir, saveDir, pgRunningFlag, behaviorPath, options, connectPort, dbController);
     }
 
     private static void CompileStubServer(string serverDir)
@@ -1908,6 +1928,171 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             throw new NotSupportedException();
     }
 
+    internal sealed class StubDatabasePortController : IDisposable
+    {
+        private readonly int _dbPort;
+        private readonly TcpListener _ctrlListener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly object _gate = new();
+        private readonly SemaphoreSlim _startedSignal = new(0);
+        private TcpListener? _dbListener;
+        private volatile bool _disposed;
+
+        public int ControlPort { get; }
+
+        public StubDatabasePortController(int dbPort)
+        {
+            this._dbPort = dbPort;
+            this._ctrlListener = new TcpListener(IPAddress.Loopback, 0);
+            this._ctrlListener.Start();
+            this.ControlPort = ((IPEndPoint)this._ctrlListener.LocalEndpoint).Port;
+            _ = Task.Run(() => this.RunControlLoopAsync());
+            _ = Task.Run(() => this.RunAcceptLoopAsync());
+        }
+
+        private async Task RunControlLoopAsync()
+        {
+            while (!this._cts.IsCancellationRequested)
+            {
+                TcpClient? client = null;
+                try
+                {
+                    client = await this._ctrlListener.AcceptTcpClientAsync(this._cts.Token).ConfigureAwait(false);
+                    using (client)
+                    using (var reader = new StreamReader(client.GetStream(), Encoding.ASCII, leaveOpen: true))
+                    using (var writer = new StreamWriter(client.GetStream(), Encoding.ASCII, leaveOpen: true) { AutoFlush = true })
+                    {
+                        var cmd = await reader.ReadLineAsync(this._cts.Token).ConfigureAwait(false);
+                        if (string.Equals(cmd, "START", StringComparison.OrdinalIgnoreCase))
+                        {
+                            this.StartDbListener();
+                        }
+                        else if (string.Equals(cmd, "STOP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            this.StopDbListener();
+                        }
+
+                        await writer.WriteLineAsync("OK").ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch
+                {
+                    client?.Dispose();
+                }
+            }
+        }
+
+        private async Task RunAcceptLoopAsync()
+        {
+            while (!this._cts.IsCancellationRequested)
+            {
+                TcpListener? listener;
+                lock (this._gate)
+                {
+                    listener = this._dbListener;
+                }
+
+                if (listener is null)
+                {
+                    try
+                    {
+                        await this._startedSignal.WaitAsync(this._cts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    using var incoming = await listener.AcceptTcpClientAsync(this._cts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch
+                {
+                    // Listener stopped during STOP or Dispose.
+                }
+            }
+        }
+
+        private void StartDbListener()
+        {
+            lock (this._gate)
+            {
+                if (this._disposed || this._dbListener is not null)
+                {
+                    return;
+                }
+
+                var listener = new TcpListener(IPAddress.Loopback, this._dbPort);
+                listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                listener.Start();
+                this._dbListener = listener;
+            }
+
+            if (this._startedSignal.CurrentCount == 0)
+            {
+                this._startedSignal.Release();
+            }
+        }
+
+        private void StopDbListener()
+        {
+            lock (this._gate)
+            {
+                if (this._dbListener is { } listener)
+                {
+                    this._dbListener = null;
+                    try
+                    {
+                        listener.Stop();
+                        listener.Dispose();
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (this._gate)
+            {
+                if (this._disposed)
+                {
+                    return;
+                }
+
+                this._disposed = true;
+            }
+
+            this._cts.Cancel();
+            this.StopDbListener();
+            try
+            {
+                this._ctrlListener.Stop();
+                this._ctrlListener.Dispose();
+            }
+            catch
+            {
+            }
+
+            this._cts.Dispose();
+            this._startedSignal.Dispose();
+        }
+    }
+
     private sealed class StubMultiRealmEnv(
         string workDir,
         string webDir,
@@ -1915,7 +2100,8 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         string pgRunningFlagPath,
         string behaviorPath,
         LauncherOptions options,
-        int connectPort) : IDisposable
+        int connectPort,
+        StubDatabasePortController dbController) : IDisposable
     {
         public string WebDir { get; } = webDir;
         public string SaveDir { get; } = saveDir;
@@ -1948,6 +2134,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             {
             }
 
+            dbController.Dispose();
             KillPidFilesBestEffort(this.SaveDir);
             DeleteTempFolder(workDir);
         }

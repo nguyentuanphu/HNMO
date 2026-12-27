@@ -1617,25 +1617,44 @@ public sealed class RestartRealmAuditTests
             Path.Combine(serverDir, "stub-config.txt"),
             $"{eventsPath}\n{adminPort}\n{connectPort}\n{pgRunningFlag}\n{behaviorPath}\n");
 
+        var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
         CompileStubExe(
             pgBin,
             "pg_ctl.exe",
             $$"""
             using System;
             using System.IO;
+            using System.Net;
+            using System.Net.Sockets;
+            using System.Text;
             class Program {
+                static void Tell(int port, string command) {
+                    using (var client = new TcpClient()) {
+                        client.Connect(IPAddress.Loopback, port);
+                        var bytes = Encoding.ASCII.GetBytes(command + "\n");
+                        var stream = client.GetStream();
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush();
+                        var buf = new byte[8];
+                        stream.Read(buf, 0, buf.Length);
+                    }
+                }
                 static int Main(string[] args) {
                     string cmd = args.Length > 0 ? args[0] : "";
                     string flag = @"{{pgRunningFlag}}";
                     string log = @"{{pgLogPath}}";
                     string failStop = @"{{pgFailStopFlag}}";
+                    int ctrlPort = {{dbController.ControlPort}};
                     if (cmd == "start") {
                         File.WriteAllText(flag, "RUNNING");
+                        Tell(ctrlPort, "START");
                         File.AppendAllText(log, "PG_START\n");
                         return 0;
                     }
                     if (cmd == "status") {
-                        return File.Exists(flag) ? 0 : 1;
+                        if (File.Exists(flag)) return 0;
+                        try { Tell(ctrlPort, "STOP"); } catch { }
+                        return 1;
                     }
                     if (cmd == "stop") {
                         if (File.Exists(failStop)) {
@@ -1644,6 +1663,7 @@ public sealed class RestartRealmAuditTests
                             return 1;
                         }
                         if (File.Exists(flag)) File.Delete(flag);
+                        Tell(ctrlPort, "STOP");
                         File.AppendAllText(log, "PG_STOP\n");
                         return 0;
                     }
@@ -1844,7 +1864,7 @@ public sealed class RestartRealmAuditTests
             SeasonNineDataAvailable = s9DataAvailable,
         };
 
-        return new StubMultiRealmEnv(work, webDir, saveDir, eventsPath, pgLogPath, pgRunningFlag, pgFailStopFlag, behaviorPath, options, connectPort);
+        return new StubMultiRealmEnv(work, webDir, saveDir, eventsPath, pgLogPath, pgRunningFlag, pgFailStopFlag, behaviorPath, options, connectPort, dbController);
     }
 
     private static string CompileStubExe(string folder, string exeName, string csharpSource) =>
@@ -1860,7 +1880,8 @@ public sealed class RestartRealmAuditTests
         string pgFailStopFlagPath,
         string behaviorPath,
         LauncherOptions options,
-        int connectPort) : IDisposable
+        int connectPort,
+        MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController dbController) : IDisposable
     {
         public string WebDir { get; } = webDir;
         public string SaveDir { get; } = saveDir;
@@ -1895,6 +1916,8 @@ public sealed class RestartRealmAuditTests
             catch
             {
             }
+
+            dbController.Dispose();
 
             // Ensure no stub child process remains alive if a test aborted mid-failure.
             foreach (var pidFile in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })
