@@ -6,7 +6,7 @@
 <AdminPageTitle>@L("Host profile", "Hồ sơ server")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Host profile", "Hồ sơ server")" />
 <h1>@L("Host profile", "Hồ sơ server")</h1>
-@if (HNMO.Integrity.HostFeatureSource.IsAllowed(HNMO.Integrity.HostFeatureKeys.AdminTeam))
+@if (HNMO.GameLogic.HostFeatureSource.IsAllowed(HNMO.Integrity.HostFeatureKeys.AdminTeam))
 {
     <p><a class="btn btn-sm btn-outline-primary" href="/team">@L("Team & permissions", "Nhóm & phân quyền")</a></p>
 }
