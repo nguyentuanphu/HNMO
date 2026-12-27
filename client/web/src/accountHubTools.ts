@@ -18,7 +18,7 @@ const words = {
   dateFrom: ['From date (Sydney)', 'Từ ngày (Sydney)'], dateTo: ['To date (Sydney)', 'Đến ngày (Sydney)'],
   compare: ['Compare equipment', 'So sánh trang bị'], left: ['Current choice', 'Lựa chọn hiện tại'], right: ['Alternative', 'Phương án khác'],
   attack: ['Attack', 'Tấn công'], defense: ['Defense', 'Phòng thủ'], speed: ['Speed', 'Tốc độ'], delta: ['Difference', 'Chênh lệch'],
-  sampleStats: ['Sample item values only. Real totals depend on character and server rules.', 'Chỉ số vật phẩm mẫu. Tổng chỉ số thật phụ thuộc nhân vật và quy tắc máy chủ.'],
+  sampleStats: ['Sample item values only. Real totals depend on character and server rules.', 'Chỉ số vật phẩm mẫu. Tổng chỉ số thật phụ thuộc nhân vật và quy tắc server.'],
   journal: ['Adventure journal', 'Nhật ký hành trình'], journalNote: ['Sample progression and party activity; only events actually recorded can appear in the live account.', 'Tiến trình và hoạt động tổ đội mẫu; bản chính thức chỉ hiện sự kiện đã được ghi nhận.'],
   support: ['Support report', 'Báo cáo hỗ trợ'], report: ['Download support report', 'Tải báo cáo hỗ trợ'], issue: ['What happened?', 'Mô tả sự việc'],
   safeExport: ['Includes the selected item reference and public event details. Never enter a password or PIN.', 'Kèm mã vật phẩm đã chọn và thông tin sự kiện công khai. Không nhập mật khẩu hoặc mã PIN.'],
@@ -29,7 +29,7 @@ const words = {
   anyDate: ['Any date', 'Mọi ngày'], clear: ['Clear filters', 'Xóa bộ lọc'],
   result: ['matching records', 'bản ghi phù hợp'], details: ['View item history', 'Xem lịch sử vật phẩm'],
   sessions: ['Example active sessions', 'Phiên hoạt động mẫu'], endSession: ['End example session', 'Kết thúc phiên mẫu'], ended: ['Example session ended locally', 'Đã kết thúc phiên mẫu trên trình duyệt'],
-  sessionsNote: ['Local simulation only. Real session revocation and MFA need server support.', 'Chỉ mô phỏng cục bộ. Thu hồi phiên thật và MFA cần máy chủ hỗ trợ.'],
+  sessionsNote: ['Local simulation only. Real session revocation and MFA need server support.', 'Chỉ mô phỏng cục bộ. Thu hồi phiên thật và MFA cần server hỗ trợ.'],
   preference: ['Preview preferences are saved in this browser only.', 'Tùy chọn xem thử chỉ được lưu trong trình duyệt này.'],
   density: ['Display density', 'Độ gọn giao diện'], comfortable: ['Comfortable', 'Thoáng'], compact: ['Compact', 'Gọn'],
 } as const;

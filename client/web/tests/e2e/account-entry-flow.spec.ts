@@ -242,7 +242,7 @@ test('loading shows neutral waiting text, red only for errors, and server busy o
   await expect(retry).toHaveText('Try again');
 
   await page.locator('header [data-account-language=vi]').click();
-  await expect(msg).toHaveText('Máy chủ đang bận. Vui lòng thử lại.');
+  await expect(msg).toHaveText('Server đang bận. Vui lòng thử lại.');
   await expect(retry).toHaveText('Thử lại');
 
   mode = 'ok';
