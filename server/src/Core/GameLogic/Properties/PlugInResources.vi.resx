@@ -3158,6 +3158,7 @@
   </data>
   <data name="XMasChatCommandPlugIn_Name" xml:space="preserve">
     <value>Sự kiện Giáng Sinh (/xmas)</value>
+  </data>
   <data name="BankTopUpAccount_Active_Caption" xml:space="preserve">
     <value>Kích hoạt</value>
   </data>
@@ -3433,6 +3434,7 @@
   </data>
   <data name="UnlockItemChatCommandPlugIn_Name" xml:space="preserve">
     <value>Mở khóa vật phẩm (/unlockitem)</value>
+  </data>
   <data name="ArenaShopConfiguration_Items_Description" xml:space="preserve">
     <value>Danh sách vật phẩm có thể đổi bằng điểm vinh dự Arena.</value>
   </data>

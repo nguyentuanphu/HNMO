@@ -3159,6 +3159,7 @@
   </data>
   <data name="XMasChatCommandPlugIn_Name" xml:space="preserve">
     <value>Christmas Event (/xmas)</value>
+  </data>
   <data name="BankTopUpAccount_Active_Caption" xml:space="preserve">
     <value>Active</value>
   </data>
@@ -3434,6 +3435,7 @@
   </data>
   <data name="UnlockItemChatCommandPlugIn_Name" xml:space="preserve">
     <value>Unlock Item (/unlockitem)</value>
+  </data>
   <data name="ArenaShopConfiguration_Items_Description" xml:space="preserve">
     <value>Items available for purchase with Arena honor points.</value>
   </data>

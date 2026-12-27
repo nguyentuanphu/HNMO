@@ -1172,6 +1172,7 @@
   </data>
   <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
     <value>Đội ngũ quản trị sẽ không bao giờ hỏi mật khẩu của bạn.</value>
+  </data>
   <data name="OfflineTradeDeniedCoinCurrenciesNotAllowed" xml:space="preserve">
     <value>Không thể treo /offtrade với cửa hàng đang định giá bằng coin hoặc ngọc.</value>
   </data>

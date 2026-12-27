@@ -1328,6 +1328,7 @@
   </data>
   <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
     <value>Our team will never ask you for your password.</value>
+  </data>
   <data name="OfflineTradeDeniedCoinCurrenciesNotAllowed" xml:space="preserve">
     <value>Offline trade is disabled for personal stores priced in coins or jewels.</value>
   </data>
