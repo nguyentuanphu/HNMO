@@ -88,6 +88,7 @@ internal sealed partial class HostWindow : Window
     private readonly Button _hubUnlink;
     private readonly Button _english = Ui.Button("English");
     private readonly Button _vietnamese = Ui.Button("Tiếng Việt");
+    private readonly TextBlock _keepRunningHint;
     private readonly List<TextBlock> _lockHints = [];
     private readonly List<Control> _lockedRows = [];
 
@@ -191,16 +192,16 @@ internal sealed partial class HostWindow : Window
         }
 
         // ---------- Overview ----------
-        this._runningBelow.Text = this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
+        this._runningBelow.Text = this.T("Waiting for host status...", "Đang chờ trạng thái server...");
         var overview = Ui.Page(
             Ui.Thirds(
-                Ui.CardOf(Ui.Card, this.Say("Players online", "Người chơi online", 12, Ui.Muted), this._online, this.Say("Across running realms", "Tổng các realm đang chạy", 11.5, Ui.Muted)),
-                Ui.CardOf(Ui.Card, this.Say("Realms running", "Realm đang chạy", 12, Ui.Muted), this._running, this._runningBelow),
+                Ui.CardOf(Ui.Card, this.Say("Players online", "Người chơi online", 12, Ui.Muted), this._online, this.Say("Across running realms", "Tổng các season đang chạy", 11.5, Ui.Muted)),
+                Ui.CardOf(Ui.Card, this.Say("Realms running", "Season đang chạy", 12, Ui.Muted), this._running, this._runningBelow),
                 Ui.CardOf(Ui.Card, this.Say("Last backup", "Sao lưu gần nhất", 12, Ui.Muted), this._backup, this._backupBelow)),
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Seasons", "Season"),
-                this.Hint("Start, restart or stop each realm. Turn realms on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng realm. Chọn realm chạy cùng HNMO trong mục Season."),
+                this.Hint("Start, restart or stop each realm. Turn realms on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng season. Chọn season chạy cùng HNMO trong mục Season."),
                 this._overviewRealms),
             Ui.CardOf(
                 Ui.Card,
@@ -233,7 +234,7 @@ internal sealed partial class HostWindow : Window
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Seasons", "Season"),
-                this.Hint("\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a realm on or off also starts or stops it now.", "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt realm cũng khởi động hoặc dừng realm ngay."),
+                this.Hint("\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a realm on or off also starts or stops it now.", "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt season cũng khởi động hoặc dừng season ngay."),
                 this._seasonRealms),
             Ui.CardOf(
                 Ui.Card,
@@ -287,11 +288,19 @@ internal sealed partial class HostWindow : Window
         this.Register("settings-language", this._english);
         this.Register("settings-language", this._vietnamese);
         var language = Ui.CardOf(Ui.Card, this.Heading("Language", "Ngôn ngữ"), Ui.Flow(this._english, this._vietnamese));
+        this._keepRunningHint = this.Say(
+            "Open HNMO again to show this window again.",
+            "Mở lại HNMO để hiện lại cửa sổ này.",
+            11.5,
+            Ui.Muted);
+        this._keepRunningHint.Margin = new Thickness(26, 0, 0, 4);
+        this._keepRunningHint.IsVisible = !OperatingSystem.IsMacOS();
         var options = this.LockablePage(
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Window and alerts", "Cửa sổ và thông báo"),
                 this.Setting("Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", settings.KeepRunningOnClose, v => settings.KeepRunningOnClose = v),
+                this._keepRunningHint,
                 this.Setting("Desktop alert: realm stopped or restarted", "Thông báo trên máy: realm dừng hoặc khởi động lại", settings.AlertRealmStoppedOrRestarted, v => settings.AlertRealmStoppedOrRestarted = v),
                 this.Setting("Desktop alert: backup failed", "Thông báo trên máy: sao lưu thất bại", settings.AlertBackupFailed, v => settings.AlertBackupFailed = v),
                 this.Setting("Desktop alert: disk low", "Thông báo trên máy: ổ đĩa sắp đầy", settings.AlertDiskLow, v => settings.AlertDiskLow = v),
@@ -382,6 +391,10 @@ internal sealed partial class HostWindow : Window
 
     /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
     internal IReadOnlyList<string> SeasonsNotOpen => this._data?.Realms.Where(r => r.NotOpen).Select(r => r.Name).ToList() ?? [];
+
+    internal TextBlock KeepRunningHintControl => this._keepRunningHint;
+
+    internal void SetTrayAvailable(bool available) => this._keepRunningHint.IsVisible = !available;
 
     private bool HnmoUp => !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
@@ -529,7 +542,7 @@ internal sealed partial class HostWindow : Window
         this._restartIn.ItemsSource = new[] { this.T("in 5 minutes", "sau 5 phút"), this.T("in 10 minutes", "sau 10 phút"), this.T("in 30 minutes", "sau 30 phút") };
         this._restartIn.SelectedIndex = selected;
         this._playerSearch.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
-        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.");
+        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.");
         Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
         Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
         this.ShowHubLink(this._hubLinked, this._hubEmail);
