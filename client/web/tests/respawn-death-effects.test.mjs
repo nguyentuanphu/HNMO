@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { DeathEffects } from '../public/js/game/combatEffects.js';
 import { OnlineWorld } from '../public/js/game/online.js';
 import { Character } from '../public/js/game/characters.js';
+import { MonsterActions } from '../public/js/game/combatLook.js';
 
 const worlds = [];
 afterEach(() => { for (const w of worlds.splice(0)) clearInterval(w.pingTimer); });
@@ -164,4 +165,34 @@ test('removeDead guards ID reuse and live entities, and DeathEffects never despa
   assert.equal(env.online.characters.get(playerId), playerEntry.character);
   assert.equal(playerEntry.character.group.parent, env.root);
   assert.equal(playerEntry.releases.count, 0);
+});
+
+test('the ice monster bursts where it died, although vanishing hands it back for the next monster', () => {
+  const root = new THREE.Group();
+  const { character } = makeCharacter(700, 'monster');
+  root.add(character.group);
+  character.placeAt(150, 160);
+  character.dead = true;
+  character.oneShot = { action: MonsterActions.DIE, hold: true };
+  character.time = 1;
+  const diedAt = character.position.clone();
+
+  const piecesAt = [];
+  let despawned = 0;
+  const deaths = new DeathEffects(root, {
+    heightAt: (x, y) => { piecesAt.push({ x, y }); return 0; },
+    onDespawn: (_id, gone) => { despawned++; gone.placeAt(10, 10); },
+  });
+  deaths.died(character, 22);
+  deaths.dying.get(character).look = {
+    slot: 'MONSTER_MODEL_ICE_MONSTER', playerModel: false, headBone: 0, bloodDone: false, deathEffectArmed: false, parts: [],
+  };
+
+  deaths.update(1 / 60); // bursts
+  deaths.update(1 / 60); // the pieces fly
+  assert.equal(despawned, 1);
+  assert.ok(piecesAt.length > 0, 'the ice pieces are there');
+  for (const { x, y } of piecesAt) {
+    assert.ok(Math.hypot(x - diedAt.x, y - diedAt.y) < 200, `a piece at ${x}, ${y} is far from the monster's place`);
+  }
 });

@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.API;
 
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -83,6 +84,18 @@ public sealed class WebsiteLuckyNumberController(
         if (await this.AccountAsync(gameConfig, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
+        }
+
+        if (engine.Configuration.EntryCostZen > 0)
+        {
+            var enCost = engine.Configuration.EntryCostZen.ToString("N0", CultureInfo.GetCultureInfo("en-US"));
+            var viCost = engine.Configuration.EntryCostZen.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"));
+            return this.StatusCode(403, new
+            {
+                error = "game_only",
+                messageEn = $"A pick costs {enCost} Zen, please pick in the game",
+                messageVi = $"Mỗi lượt chọn tốn {viCost} Zen, hãy chọn trong game",
+            });
         }
 
         var outcome = engine.Pick(account.LoginName, account.LoginName, request.Number, DateTime.UtcNow, "website");

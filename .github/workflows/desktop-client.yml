@@ -124,29 +124,59 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Install build tools
+      - name: Build static x86_64 libraries from source
         run: |
-          missing=()
-          for formula in cmake ninja openssl@3 jpeg-turbo brotli glslang spirv-cross cryptopp ccache; do
-            brew list --formula "$formula" >/dev/null 2>&1 || missing+=("$formula")
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            brew install --quiet "${missing[@]}"
+          echo "cmake: $(command -v cmake || echo MISSING)"
+          cmake --version
+          if command -v ninja >/dev/null 2>&1; then
+            echo "ninja: $(command -v ninja) ($(ninja --version))"
+          else
+            echo "ninja: not installed; will fall back to Unix Makefiles"
           fi
+          if command -v pkg-config >/dev/null 2>&1; then
+            echo "pkg-config: $(command -v pkg-config) ($(pkg-config --version))"
+          elif command -v pkgconf >/dev/null 2>&1; then
+            echo "pkgconf: $(command -v pkgconf) ($(pkgconf --version))"
+          else
+            echo "pkg-config/pkgconf: MISSING"
+            exit 1
+          fi
+          echo "perl: $(command -v perl)"
+          clang++ --version
+          bash client/tools/build-macos-x64-libs.sh \
+            --prefix "$RUNNER_TEMP/macos-x64-libs" \
+            --work-dir "$RUNNER_TEMP/macos-x64-libs-work"
       - name: Configure and build
-        # The libraries of the build tools are linked into the game: other Macs don't have them.
+        # All third-party libraries are built static into $RUNNER_TEMP/macos-x64-libs: other Macs don't have them.
         working-directory: client
+        env:
+          LIBS_DIR: ${{ runner.temp }}/macos-x64-libs
         run: |
-          cmake --preset macos-x64 -DBUILD_TESTING=OFF \
-            -DOPENSSL_USE_STATIC_LIBS=TRUE \
-            "-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" \
-            "-DTURBOJPEG_LIBRARY=$(brew --prefix jpeg-turbo)/lib/libturbojpeg.a"
-          cmake --build --preset macos-x64-release
+          export PKG_CONFIG_PATH="$LIBS_DIR/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          if command -v ninja >/dev/null 2>&1; then
+            echo "Using Ninja Multi-Config generator (preset macos-x64)"
+            cmake --preset macos-x64 -DBUILD_TESTING=OFF \
+              "-DCMAKE_PREFIX_PATH=$LIBS_DIR" \
+              -DOPENSSL_USE_STATIC_LIBS=TRUE \
+              "-DOPENSSL_ROOT_DIR=$LIBS_DIR" \
+              "-DTURBOJPEG_LIBRARY=$LIBS_DIR/lib/libturbojpeg.a"
+            cmake --build --preset macos-x64-release -- -v
+            echo "GAME_BIN_DIR=client/out/build/macos-x64/src/Release" >> "$GITHUB_ENV"
+          else
+            echo "ninja not found; falling back to Unix Makefiles generator"
+            cmake --preset macos-x64 -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+              "-DCMAKE_PREFIX_PATH=$LIBS_DIR" \
+              -DOPENSSL_USE_STATIC_LIBS=TRUE \
+              "-DOPENSSL_ROOT_DIR=$LIBS_DIR" \
+              "-DTURBOJPEG_LIBRARY=$LIBS_DIR/lib/libturbojpeg.a"
+            cmake --build out/build/macos-x64 --parallel -- VERBOSE=1
+            echo "GAME_BIN_DIR=client/out/build/macos-x64/src" >> "$GITHUB_ENV"
+          fi
       - name: Launcher and HNMO.app
         run: |
           dotnet publish server/src/ClientLauncher.MacOs/HNMO.ClientLauncher.MacOs.csproj -c Release -r osx-x64 --self-contained \
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:ci=true -o "$RUNNER_TEMP/launcher"
-          client/web/tools/hnmo/package-client-macos.sh -b client/out/build/macos-x64/src/Release -l "$RUNNER_TEMP/launcher" \
+          client/web/tools/hnmo/package-client-macos.sh -b "$GAME_BIN_DIR" -l "$RUNNER_TEMP/launcher" \
             -v "$(tr -d '[:space:]' < VERSION)" -o "$RUNNER_TEMP/out" -z "$RUNNER_TEMP/out/HNMO-client-macos-x64-unsigned.zip"
       - name: Nothing in the app needs a library of the build machine
         run: |

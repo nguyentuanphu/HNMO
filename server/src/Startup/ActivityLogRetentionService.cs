@@ -47,19 +47,13 @@ internal sealed class ActivityLogRetentionService : BackgroundService
             return 0;
         }
 
-        var defaultKey = HnmoStateStore.ResolveStateFilePath(null);
-        var defaultBackend = string.IsNullOrWhiteSpace(defaultKey)
-            ? null
-            : HnmoPlayerStateRowStoreRegistry.GetBackend(defaultKey);
-
-        var archived = HnmoPlayerStateRowStoreRegistry.ArchiveAll(utcNow, ActivityLogStore.FeatureKey);
-        if (defaultBackend is not null && archived == 0)
+        // Getting the backend of the default database registers it, so that ArchiveAll covers it.
+        if (HnmoStateStore.ResolveStateFilePath(null) is { } defaultKey && !string.IsNullOrWhiteSpace(defaultKey))
         {
-            // Ensure default realm DB key was materialized and checked.
-            _ = defaultBackend;
+            _ = HnmoPlayerStateRowStoreRegistry.GetBackend(defaultKey);
         }
 
-        return archived;
+        return HnmoPlayerStateRowStoreRegistry.ArchiveAll(utcNow, ActivityLogStore.FeatureKey);
     }
 
     /// <inheritdoc />

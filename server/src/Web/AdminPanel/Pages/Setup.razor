@@ -1,4 +1,4 @@
-﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
+@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/setup"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Persistence
@@ -65,6 +65,12 @@ else
   <button title="@HelpResources.PageHelpHintReinstall" class="btn btn-warning" @onclick="this.OnReInstallClickAsync">@Resources.ReInstall</button>
 }
 
+@if (!this._isSharedHost && !this.ShowInstall)
+{
+  <div class="mt-3">
+    <EncryptedBackupRestoreCard OnRestored="this.LoadDataStateAsync" />
+  </div>
+}
 
 @if (this.SetupService.IsInstalled)
 {

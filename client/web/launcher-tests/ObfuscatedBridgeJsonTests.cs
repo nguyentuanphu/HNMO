@@ -31,6 +31,7 @@ public sealed class ObfuscatedBridgeJsonTests
             typeof(HostWindowMessageDto),
             typeof(HostWindowKickDto),
             typeof(HostWindowToggleDto),
+            typeof(HostWindowThemeDto),
             typeof(HostWindowCountdownDto),
             typeof(HostRecentEvent),
             typeof(HostWindowRealmEnabledDto),

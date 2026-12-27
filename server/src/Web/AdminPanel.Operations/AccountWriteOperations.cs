@@ -570,6 +570,23 @@ public sealed class AccountWriteOperations(
                         throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
                     }
 
+                    if (record.DeletedBy == AccountDeletionStore.MaintenanceActor
+                        && await MustBeKeptAsync(
+                            context,
+                            record,
+                            account,
+                            persistence is not null
+                                ? await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false)
+                                : new Dictionary<string, SeasonAccountContent>(),
+                            cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{record.LoginName}' do công cụ dọn dẹp đánh dấu xóa nhưng có thể vẫn còn nhân vật, vật phẩm hoặc xu, nên không bị xóa. Hãy khôi phục tài khoản."
+                                : $"Account '{record.LoginName}' was marked by the clean-up of inactive accounts but may still own characters, items or coins, so it was not deleted. Restore the account.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
                     if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
                     {
@@ -646,6 +663,11 @@ public sealed class AccountWriteOperations(
                     return await this.PurgeInAllSeasonsAsync(expired, now, cancellationToken).ConfigureAwait(false);
                 }
 
+                // The clean-up of earlier versions called accounts empty which own characters in another season.
+                var elsewhere = persistence is not null && expired.Any(r => r.DeletedBy == AccountDeletionStore.MaintenanceActor)
+                    ? await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false)
+                    : new Dictionary<string, SeasonAccountContent>();
+
                 var (_, _, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var purged = new List<string>();
@@ -667,7 +689,9 @@ public sealed class AccountWriteOperations(
                             continue;
                         }
 
-                        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
+                        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false)
+                            || (record.DeletedBy == AccountDeletionStore.MaintenanceActor
+                                && await MustBeKeptAsync(context, record, account, elsewhere, cancellationToken).ConfigureAwait(false)))
                         {
                             kept.Add(record.LoginName);
                             continue;
@@ -727,12 +751,22 @@ public sealed class AccountWriteOperations(
             cancellationToken);
 
     /// <summary>
-    /// Whether the clean-up of inactive accounts wrote this note. It took real players for empty accounts, so its notes
-    /// must never lead to the final deletion.
+    /// Whether an account which the clean-up marked must not be deleted: it has characters in any season, vault items in
+    /// a season other than Season 6.3, or other valuables, or the note comes from a version which took real players for empty accounts.
     /// </summary>
+    private static async ValueTask<bool> MustBeKeptAsync(
+        IPlayerContext context,
+        AccountDeletionStore.DeletedAccountRecord record,
+        Account account,
+        IReadOnlyDictionary<string, SeasonAccountContent> elsewhere,
+        CancellationToken cancellationToken)
+        => IsOldNoteOfTheCleanUp(record)
+            || account.Characters.Count > 0
+            || elsewhere.ContainsKey(account.LoginName)
+            || await AccountValuables.HasAnyAsync(context, account, cancellationToken).ConfigureAwait(false);
+
     private static bool IsOldNoteOfTheCleanUp(AccountDeletionStore.DeletedAccountRecord record)
-        => string.Equals(record.DeletedBy, "maintenance", StringComparison.Ordinal)
-            && record.Reason.StartsWith("Inactive account cleanup (", StringComparison.Ordinal);
+        => record.DeletedBy == AccountDeletionStore.MaintenanceActor && !record.AllSeasonsChecked;
 
     private static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 

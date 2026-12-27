@@ -68,8 +68,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(recipePanel).not.toContainText('61%');
     await itemPanel.getByRole('button', { name: vi ? 'Trang sau' : 'Next', exact: true }).click();
     await expect(itemPanel.getByRole('heading', { name: vi ? 'Giáp thử nghiệm' : 'Test armor', exact: true })).toBeVisible();
-    await guide.getByLabel(vi ? 'Máy chủ' : 'Server', { exact: true }).selectOption('2');
-    await expect(guide).toContainText(vi ? 'Máy chủ này chưa công bố vật phẩm đang hoạt động.' : 'This server reports no active items.');
+    await guide.getByLabel('Server', { exact: true }).selectOption('2');
+    await expect(guide).toContainText(vi ? 'Server này chưa công bố vật phẩm đang hoạt động.' : 'This server reports no active items.');
     await expect(recipePanel).not.toContainText('444 Zen');
   });
 }

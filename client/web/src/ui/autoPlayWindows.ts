@@ -549,8 +549,10 @@ export class AutoPlaySettingsWindow {
     this.configDoc = configDoc;
     this.detailDoc = detailDoc;
     this.pickerDoc = pickerDoc;
-    // The flyout stays above the docked panels (the desktop's stacking order 5.2 over 3.4).
-    pickerDoc.host.style.zIndex = '1';
+    // Docked panels sit at layer 28 above the HUD (20) and touch bar (25); the flyout stays above them (29).
+    configDoc.host.style.zIndex = '28';
+    detailDoc.host.style.zIndex = '28';
+    pickerDoc.host.style.zIndex = '29';
 
     // Every event refreshes all three: they show the one staged copy.
     for (const doc of [configDoc, detailDoc, pickerDoc]) {
@@ -661,6 +663,19 @@ export class AutoPlaySettingsWindow {
     if (configPanel && this.configDoc.seasonNine) {
       const s9Scale = placeSeasonNineDocked(this.configDoc, configPanel, right);
       if (s9Scale !== null) {
+        const detailPanel = this.detailDoc.$('#panel');
+        if (detailPanel) {
+          const configLeft = configPanel.getBoundingClientRect().left;
+          const baseScale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
+          const fitRoom = configLeft > 40 ? Math.max(0.45, Math.min(baseScale, (configLeft - 8) / PANEL_WIDTH)) : baseScale;
+          Object.assign(detailPanel.style, {
+            left: `${Math.max(0, configLeft - PANEL_WIDTH * fitRoom)}px`,
+            top: `${fittedDockTop(429, fitRoom)}px`,
+            transform: `scale(${fitRoom})`,
+            transformOrigin: 'left top',
+          });
+          this.detailDoc.setScale(fitRoom);
+        }
         this.pickerDoc.setScale(s9Scale);
         this.configModel.text_px = this.detailModel.text_px = textPx(s9Scale);
         this.refresh();

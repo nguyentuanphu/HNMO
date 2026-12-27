@@ -604,6 +604,40 @@ public partial class SeasonsPage : IDisposable
         }
     }
 
+    private async Task ShowSeasonAgainAsync(string season)
+    {
+        if (!this.IsHostComputer || this._switching || this._settings is null)
+        {
+            return;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+        var displayName = season.ToLowerInvariant() switch
+        {
+            HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
+            HnmoSeasonInstance.SeasonNine => "Season 9",
+            HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
+            _ => "Season 6.3",
+        };
+
+        this._errors.Clear();
+        try
+        {
+            var latest = this.SettingsService.LoadToSave();
+            latest.SetSeasonVisible(season, true);
+            await this.SettingsService.SaveAsync(latest, newDatabasePassword: null).ConfigureAwait(true);
+            this._settings = latest;
+            this._statusMessage = isVi
+                ? $"{displayName} đã hiện lại với người chơi."
+                : $"{displayName} is visible to players again.";
+        }
+        catch (Exception ex) when (ex is HostSettingsUnreadableException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            this._statusMessage = null;
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.ShowSeasonAgainAsync failed"));
+        }
+    }
+
     private async Task RestartRealmAsync(string season)
     {
         if (!this.IsHostComputer
