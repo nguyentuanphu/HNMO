@@ -30,6 +30,15 @@ export const LETTER_COST = 1000;
 const MAX_LETTER_TEXT = 1000;
 const MAX_SUBJECT_LENGTH = 32;
 
+export interface ChatRoomConnection {
+  ip: string;
+  roomId: number;
+  token: number;
+  type: number;
+  friendName: string;
+  success: boolean;
+}
+
 export type MessengerEvent =
   | { kind: 'friends' }
   | { kind: 'letters' }
@@ -38,7 +47,9 @@ export type MessengerEvent =
   | { kind: 'letterFailed'; windowId: number; notice: string }
   | { kind: 'notice'; text: string }
   | { kind: 'friendRequest'; name: string }
-  | { kind: 'newLetter' };
+  | { kind: 'newLetter' }
+  | { kind: 'chatRoomCreated'; room: ChatRoomConnection }
+  | { kind: 'chatRoomInviteResult'; success: boolean; requestId: number };
 
 const decoder = new TextDecoder();
 function text(bytes: Uint8Array, at: number, length: number): string {
@@ -135,6 +146,8 @@ export class Messenger {
         } else this.emit({ kind: 'notice', text: localText("Couldn't delete letter.") });
         break;
       }
+      case 0xca: this.chatRoomConnectionInfo(bytes); break;
+      case 0xcb: this.friendInvitationResult(bytes); break;
       default:
     }
   }
@@ -173,6 +186,8 @@ export class Messenger {
       case 0x04: this.emit({ kind: 'notice', text: `${name}: ${localText('is already registered.')}` }); break;
       case 0x05: this.emit({ kind: 'notice', text: localText('You cannot register your own ID.') }); break;
       case 0x06: this.emit({ kind: 'notice', text: localText('The other character must be over level 6.') }); break;
+      case 0xca: this.chatRoomConnectionInfo(bytes); break;
+      case 0xcb: this.friendInvitationResult(bytes); break;
       default:
     }
   }
@@ -270,6 +285,46 @@ export class Messenger {
     const length = new TextEncoder().encode(message).length;
     this.connection.send('ClientToServer', 'LetterSendRequest', {
       LetterId: windowId, Receiver: receiver, Title: subject, Rotation: rotation, Animation: animation, MessageLength: length, Message: message,
+    });
+  }
+
+  private chatRoomConnectionInfo(bytes: Uint8Array): void {
+    if (bytes.length < 36) return;
+    const room: ChatRoomConnection = {
+      ip: text(bytes, 3, 15),
+      roomId: bytes[18] | (bytes[19] << 8),
+      token: (bytes[20] | (bytes[21] << 8) | (bytes[22] << 16) | (bytes[23] << 24)) >>> 0,
+      type: bytes[24],
+      friendName: text(bytes, 25, 10),
+      success: bytes[35] !== 0,
+    };
+    this.emit({ kind: 'chatRoomCreated', room });
+    if (!room.success) {
+      this.emit({ kind: 'notice', text: localText("Couldn't create chat room.") });
+    }
+  }
+
+  private friendInvitationResult(bytes: Uint8Array): void {
+    if (bytes.length < 8) return;
+    const success = bytes[3] !== 0;
+    const requestId = ((bytes[4] << 24) | (bytes[5] << 16) | (bytes[6] << 8) | bytes[7]) >>> 0;
+    this.emit({ kind: 'chatRoomInviteResult', success, requestId });
+    if (!success) {
+      this.emit({ kind: 'notice', text: localText("Couldn't invite friend to chat room.") });
+    }
+  }
+
+  /** Requests the game server to create a private friend chat room (0xCA). */
+  createChatRoom(friendName: string): void {
+    this.connection.send('ClientToServer', 'ChatRoomCreateRequest', { FriendName: friendName });
+  }
+
+  /** Invites a friend into an existing chat room (0xCB). */
+  inviteToChatRoom(friendName: string, roomId: number, requestId: number): void {
+    this.connection.send('ClientToServer', 'ChatRoomInvitationRequest', {
+      FriendName: friendName,
+      RoomId: roomId,
+      RequestId: requestId,
     });
   }
 
