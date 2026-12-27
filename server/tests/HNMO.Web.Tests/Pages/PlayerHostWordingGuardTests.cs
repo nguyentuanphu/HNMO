@@ -359,4 +359,27 @@ public sealed partial class PlayerHostWordingGuardTests
 
     [GeneratedRegex("(?<![\\p{L}\\p{N}_])máy\\s+chủ(?![\\p{L}\\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RetiredVietnameseServerRegex();
+
+    /// <summary>
+    /// Ensures <c>BotConfiguration_MapsForbiddenForBots_Description</c> matches <c>BotMiniGameHandler</c>
+    /// (bots stay out of events everywhere, so the forbidden-map help text does not imply otherwise).
+    /// </summary>
+    [Test]
+    public void BotForbiddenMapsDescription_DoesNotClaimEventParticipation()
+    {
+        var repoRoot = FindRepoRoot();
+        foreach (var file in new[] { "PlugInResources.resx", "PlugInResources.vi.resx", "PlugInResources.de.resx", "PlugInResources.zh-CN.resx" })
+        {
+            var path = Path.Combine(repoRoot, "server", "src", "GameLogic", "Properties", file);
+            var content = File.ReadAllText(path);
+            var marker = "name=\"BotConfiguration_MapsForbiddenForBots_Description\"";
+            var start = content.IndexOf(marker, StringComparison.Ordinal);
+            Assert.That(start, Is.GreaterThanOrEqualTo(0), $"Missing {marker} in {file}");
+            var end = content.IndexOf("</data>", start, StringComparison.Ordinal);
+            var block = content[start..end];
+            Assert.That(block, Does.Not.Contain("events").IgnoreCase, $"{file} should not claim bots join events.");
+            Assert.That(block, Does.Not.Contain("sự kiện").IgnoreCase, $"{file} should not claim bots join events.");
+            Assert.That(block, Does.Not.Contain("活动"), $"{file} should not claim bots join events.");
+        }
+    }
 }
