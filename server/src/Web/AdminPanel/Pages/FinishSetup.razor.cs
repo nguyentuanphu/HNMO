@@ -666,7 +666,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             }
 
             var poll = await this.PollAndApplyAsync(sessionId, token).ConfigureAwait(false);
-            if (poll is null || poll.Status is "linked" or "expired" or "error")
+            if (poll is null || poll.Status is "linked" or "expired" or "refused" or "invalid" or "replay" or "not_found" or "error")
             {
                 return;
             }
@@ -696,8 +696,19 @@ public partial class FinishSetup : ComponentBase, IDisposable
                     this._hubMessage = L("Hub account linked! All 4 seasons are now unlocked.", "Đã liên kết tài khoản Hub! Cả 4 mùa giải đã được mở khóa.");
                     this.CancelHubPolling();
                 }
-                else if (poll.Status is "expired" or "error")
+                else if (poll.Status == "refused")
                 {
+                    this._hubSessionId = null;
+                    this._hubStartUrl = null;
+                    this._hubMessage = IsVi
+                        ? (poll.ErrorVi ?? "Yêu cầu liên kết HNMO Hub đã bị từ chối. Hãy thử lại.")
+                        : (poll.ErrorEn ?? "The HNMO Hub link request was refused. Please try again.");
+                    this.CancelHubPolling();
+                }
+                else if (poll.Status is "expired" or "invalid" or "replay" or "not_found" or "error")
+                {
+                    this._hubSessionId = null;
+                    this._hubStartUrl = null;
                     this._hubMessage = IsVi
                         ? (poll.ErrorVi ?? "Phiên liên kết đã hết hạn. Hãy thử lại.")
                         : (poll.ErrorEn ?? "The link session expired. Try again.");
