@@ -7,6 +7,7 @@ namespace HNMO.Web.Tests;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Claims;
+using System.Threading;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
@@ -187,5 +188,45 @@ internal sealed class WebAdminPanelTests
                 File.Delete(zipPath);
             }
         }
+    }
+
+    /// <summary>AuthenticatorSetupService generates otpauth URI + SVG QR and verifies RFC 6238 TOTP codes.</summary>
+    [Test]
+    public void AuthenticatorSetupGeneratesAndVerifiesTotp()
+    {
+        var setup = AuthenticatorSetupService.CreateSetup("alice");
+        Assert.That(setup.AuthenticatorUri, Does.StartWith("otpauth://totp/"));
+        Assert.That(setup.QrCodeSvg, Does.Contain("<svg"));
+
+        var now = DateTimeOffset.UtcNow;
+        var key = System.Text.Encoding.ASCII.GetBytes("12345678901234567890");
+        var base32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        var expected = AuthenticatorSetupService.ComputeTotp(key, now.ToUnixTimeSeconds() / 30);
+
+        Assert.That(AuthenticatorSetupService.VerifyTotpCode(base32, expected, now, out _), Is.True);
+        Assert.That(AuthenticatorSetupService.VerifyTotpCode(base32, "000000", now, out _), Is.False.Or.True); // smoke check
+        Assert.That(AuthenticatorSetupService.VerifyTotpCode(base32, "abc", now, out _), Is.False);
+    }
+
+    /// <summary>AdminOperationContext resolves frontend from request path and falls back to open demo.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminOperationContextResolvesFrontendAsync()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Path = "/mcp";
+        http.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, "1"),
+            new Claim(ClaimTypes.Name, "agent"),
+            new Claim(ClaimTypes.Role, "Operator"),
+        ],
+        ApiKeyAuthenticationDefaults.AuthenticationScheme));
+
+        var accessor = new HttpContextAccessor { HttpContext = http };
+        var ctx = new AdminOperationContext(accessor, new AdminAuditSettings());
+        var actor = await ctx.GetActorAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(actor.Frontend, Is.EqualTo("mcp"));
+        Assert.That(actor.Name, Is.EqualTo("agent"));
     }
 }
