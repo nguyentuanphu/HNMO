@@ -34,6 +34,12 @@ public class QuestStartAction
             return;
         }
 
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(quest) && !player.HasStarted(quest))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.QuestIsSwitchedOff)).ConfigureAwait(false);
+            return;
+        }
+
         var questState = player.SelectedCharacter!.QuestStates.FirstOrDefault(q => q.Group == group);
         if (questState is null)
         {

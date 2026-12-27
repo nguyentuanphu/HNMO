@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -11,6 +11,8 @@ internal sealed record HostWindowMessageDto(string? Season, string? PlayerName, 
 internal sealed record HostWindowKickDto(string? Season, string PlayerName);
 
 internal sealed record HostWindowToggleDto(bool Enabled);
+
+internal sealed record HostWindowThemeDto(string? Theme);
 
 internal sealed record HostWindowCountdownDto(int Minutes);
 
@@ -214,9 +216,47 @@ internal sealed record ControlRestoreRequest(string FileName, string? InstallId 
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Confirm = false);
 
+internal sealed record ControlConfirmBackupKeyRequest(string? KeyId);
+
 
 internal static class ControlEndpoints
 {
+    /// <summary>Gets or sets a test override returning simulated free disk bytes for a save directory.</summary>
+    internal static Func<string, long?>? FreeDiskBytesForTests { get; set; }
+
+    internal static long RequiredEncryptedImportDiskBytes(long uploadBytes)
+        => checked((Math.Max(0L, uploadBytes) * 2L) + (16L * 1024L * 1024L));
+
+    internal static bool TryGetAvailableFreeDiskBytes(string saveDirectory, out long freeBytes)
+    {
+        if (FreeDiskBytesForTests is not null)
+        {
+            if (FreeDiskBytesForTests(saveDirectory) is { } mocked)
+            {
+                freeBytes = Math.Max(0L, mocked);
+                return true;
+            }
+        }
+
+        try
+        {
+            var fullSave = Path.GetFullPath(saveDirectory);
+            var root = Path.GetPathRoot(fullSave) ?? fullSave;
+            var drive = new DriveInfo(root);
+            if (drive.IsReady && drive.TotalSize > 0)
+            {
+                freeBytes = Math.Max(0L, drive.AvailableFreeSpace);
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+        }
+
+        freeBytes = 0;
+        return false;
+    }
+
     /// <summary>Gets the Tailscale address which is offered to phones; <c>null</c> without Tailscale, or when this host doesn't have the function.</summary>
     /// <param name="saveDirectory">The save folder.</param>
     /// <param name="detect">Finds the address of this computer (tests).</param>
@@ -783,6 +823,73 @@ internal static class ControlEndpoints
             return ToOperationHttpResult(op);
         });
 
+        app.MapPost("/api/control/realms/{season}/visibility", async (string season, HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(season, out var normalized))
+            {
+                return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            var (tooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, 1024, ctx.RequestAborted).ConfigureAwait(false);
+            if (tooLarge)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "payload_too_large",
+                    "Request body is too large.",
+                    "Nội dung yêu cầu quá lớn.");
+            }
+
+            bool visible = true;
+            if (bodyBytes.Length > 0 && !bodyBytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(bodyBytes);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        return ControlV2Endpoints.BuildErrorResult(
+                            StatusCodes.Status400BadRequest,
+                            "invalid_json",
+                            "Request body must be a JSON object.",
+                            "Nội dung yêu cầu phải là JSON hợp lệ.");
+                    }
+
+                    if (doc.RootElement.TryGetProperty("visible", out var visEl))
+                    {
+                        if (visEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        {
+                            return ControlV2Endpoints.BuildErrorResult(
+                                StatusCodes.Status400BadRequest,
+                                "invalid_visibility",
+                                "Set visible to true or false.",
+                                "Hãy đặt visible là true hoặc false.");
+                        }
+
+                        visible = visEl.GetBoolean();
+                    }
+                }
+                catch (JsonException)
+                {
+                    return ControlV2Endpoints.BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_json",
+                        "Request body must be a JSON object.",
+                        "Nội dung yêu cầu phải là JSON hợp lệ.");
+                }
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, HostSettingsStore.FileName);
+            return ControlV2Endpoints.SetRealmVisibility(settingsPath, options.SettingsFilePath, normalized, visible, logger, "host window");
+        });
+
         app.MapGet("/api/control/host-window/summary", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -853,6 +960,8 @@ internal static class ControlEndpoints
                 interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
+                windowTheme = HostWindowColours.ThemeOf(hostSettings),
+                hasCustomBrand = HostWindowColours.BrandOf(hostSettings, saveDir) is not null,
                 accentColor = windowColours.Accent ?? string.Empty,
                 backgroundColor = windowColours.Background ?? string.Empty,
                 panelColor = windowColours.Surface ?? string.Empty,
@@ -1089,6 +1198,55 @@ internal static class ControlEndpoints
 
             HostRecentEvents.Record(body.Enabled ? "Players see the Tailscale address." : "Players no longer see the Tailscale address.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
+        });
+
+        app.MapPost("/api/control/host-window/theme", (HttpContext ctx, HostWindowThemeDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var theme = body.Theme?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (!HostWindowColours.IsTheme(theme))
+            {
+                const string invalidEn = "There is no such colour theme.";
+                const string invalidVi = "Không có bộ màu này.";
+                return Results.Json(new { ok = false, error = "invalid_theme", message = $"{invalidEn} / {invalidVi}", messageEn = invalidEn, messageVi = invalidVi }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            HostSettings savedSettings;
+            try
+            {
+                var settings = HostSettingsStore.LoadToSave(settingsPath);
+                settings.WindowTheme = theme;
+                HostSettingsStore.Save(settingsPath, settings);
+                savedSettings = settings;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+            {
+                logger.LogError(ex, "Could not save the theme of the server launcher.");
+                const string messageEn = "This wasn't saved: the settings file can't be written now. Try again.";
+                const string messageVi = "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.";
+                return Results.Json(new { ok = false, error = "settings_not_saved", message = $"{messageEn} / {messageVi}", messageEn, messageVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var windowColours = HostWindowColours.Of(savedSettings, saveDir);
+            var hasCustomBrand = HostWindowColours.BrandOf(savedSettings, saveDir) is not null;
+            HostRecentEvents.Record($"Changed launcher theme to {theme}.", options.SettingsFilePath);
+            return Results.Ok(new
+            {
+                ok = true,
+                theme,
+                hasCustomBrand,
+                accentColor = windowColours.Accent ?? string.Empty,
+                backgroundColor = windowColours.Background ?? string.Empty,
+                panelColor = windowColours.Surface ?? string.Empty,
+                textColor = windowColours.Text ?? string.Empty,
+            });
         });
 
         app.MapPost("/api/control/host-window/weekend-boost", async (HttpContext ctx, HostWindowToggleDto body) =>
@@ -1566,6 +1724,7 @@ internal static class ControlEndpoints
             }
 
             var redeemed = pairedDevices.RedeemPairing(code, name, rateKey, rateLimitAlreadyChecked: true);
+            var backupKey = redeemed.Status == PairingRedeemStatus.Ok ? RemoteBackupExport.TryReadKey(saveDir, logger) : null;
             return redeemed.Status switch
             {
                 PairingRedeemStatus.Ok when redeemed.Device is { } d => Results.Ok(new
@@ -1575,6 +1734,9 @@ internal static class ControlEndpoints
                     role = d.Role,
                     token = d.Token,
                     createdUtc = d.CreatedUtc,
+                    backupKeyId = backupKey?.Id,
+                    backupKeySaved = backupKey?.IsSaved,
+                    serverName = GameLauncher.TryReadSetupGameName(saveDir),
                 }),
                 PairingRedeemStatus.RateLimited => ControlV2Endpoints.BuildErrorResult(
                     StatusCodes.Status429TooManyRequests,
@@ -1623,6 +1785,83 @@ internal static class ControlEndpoints
                     "device_not_found",
                     "Paired device not found.",
                     "Không tìm thấy thiết bị đã ghép nối.");
+        });
+
+        app.MapGet("/api/control/remote-backup-key/status", (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var state = RemoteBackup.GetOrCreateKey(saveDir);
+            return Results.Ok(new
+            {
+                keyId = RemoteBackup.GetKeyId(state.RecoveryKey),
+                saved = state.IsSaved,
+            });
+        });
+
+        app.MapGet("/api/control/remote-backup-key", (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var state = RemoteBackup.GetOrCreateKey(saveDir);
+            HostRecentEvents.Record("Recovery key viewed in Admin Panel.", options.SettingsFilePath);
+            return Results.Ok(new
+            {
+                key = state.RecoveryKey,
+                keyId = RemoteBackup.GetKeyId(state.RecoveryKey),
+                saved = state.IsSaved,
+            });
+        });
+
+        app.MapPost("/api/control/remote-backup-key/saved", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            ControlConfirmBackupKeyRequest? req = null;
+            try
+            {
+                req = await ctx.Request.ReadFromJsonAsync<ControlConfirmBackupKeyRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "invalidJson",
+                    message = "Request body must be valid JSON.",
+                    messageEn = "Request body must be valid JSON.",
+                    messageVi = "Nội dung yêu cầu phải là JSON hợp lệ.",
+                });
+            }
+
+            if (!RemoteBackup.ConfirmKeySaved(saveDir, req?.KeyId))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "keyMismatch",
+                    message = "The recovery key changed. Reload this page and save the current key.",
+                    messageEn = "The recovery key changed. Reload this page and save the current key.",
+                    messageVi = "Khóa khôi phục đã thay đổi. Hãy tải lại trang và lưu khóa hiện tại.",
+                });
+            }
+
+            var state = RemoteBackup.GetOrCreateKey(saveDir);
+            return Results.Ok(new
+            {
+                ok = true,
+                keyId = RemoteBackup.GetKeyId(state.RecoveryKey),
+                saved = state.IsSaved,
+            });
         });
 
         ControlV2Endpoints.Map(
@@ -1994,6 +2233,269 @@ internal static class ControlEndpoints
                 }
             }
         });
+
+        app.MapPost("/api/control/backups/import-encrypted", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+            {
+                bodyLimit.MaxRequestBodySize = null;
+            }
+
+            var hnmoRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (updater.IsBusy || (launcher?.IsRestoreBlockedByUpdate(null, saveDir) ?? UpdateApplier.IsForwardUpdateActive(hnmoRoot)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "restoreBlockedByUpdate",
+                    messageEn = "Cannot restore an encrypted backup while an update is in progress.",
+                    messageVi = "Không thể khôi phục bản sao lưu mã hóa trong khi đang cập nhật.",
+                    message = "Cannot restore an encrypted backup while an update is in progress. / Không thể khôi phục bản sao lưu mã hóa trong khi đang cập nhật.",
+                });
+            }
+
+            if (ControlOperations.IsRestoreInProgress || ControlOperations.IsBackupInProgress)
+            {
+                var backupBusy = ControlOperations.IsBackupInProgress;
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = backupBusy ? "backupInProgress" : "restoreInProgress",
+                    messageEn = backupBusy
+                        ? "Another backup is in progress. Wait for it to finish and try again."
+                        : "Another restore is already in progress.",
+                    messageVi = backupBusy
+                        ? "Đang có một tiến trình sao lưu khác. Hãy chờ xong rồi thử lại."
+                        : "Đang có một tiến trình khôi phục khác.",
+                    message = backupBusy
+                        ? "Another backup is in progress. / Đang có một tiến trình sao lưu khác."
+                        : "Another restore is already in progress. / Đang có một tiến trình khôi phục khác.",
+                });
+            }
+
+            if (!Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var mediaType)
+                || !mediaType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "missingBackupFile",
+                    messageEn = "Choose an encrypted backup file (.enc) and enter the recovery key.",
+                    messageVi = "Hãy chọn tệp sao lưu mã hóa (.enc) và nhập khóa khôi phục.",
+                    message = "Choose an encrypted backup file (.enc) and enter the recovery key. / Hãy chọn tệp sao lưu mã hóa (.enc) và nhập khóa khôi phục.",
+                });
+            }
+
+            var boundary = Microsoft.Net.Http.Headers.HeaderUtilities.RemoveQuotes(mediaType.Boundary).Value;
+            if (string.IsNullOrWhiteSpace(boundary))
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "encryptedBackupInvalid",
+                    messageEn = "Could not read the uploaded encrypted backup file.",
+                    messageVi = "Không đọc được tệp sao lưu mã hóa đã tải lên.",
+                    message = "Could not read the uploaded encrypted backup file. / Không đọc được tệp sao lưu mã hóa đã tải lên.",
+                });
+            }
+
+            static IResult InsufficientDiskResult(long requiredBytes, long availableBytes)
+            {
+                var neededGb = Math.Max(0.1, requiredBytes / (1024.0 * 1024.0 * 1024.0));
+                var freeGb = Math.Max(0.0, availableBytes / (1024.0 * 1024.0 * 1024.0));
+                var en = $"Not enough free disk space on this drive ({freeGb:0.1} GB free; about {neededGb:0.1} GB needed). Free up some space and try again.";
+                var vi = $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.1} GB; cần khoảng {neededGb:0.1} GB). Hãy dọn bớt dung lượng rồi thử lại.";
+                return Results.Json(
+                    new
+                    {
+                        ok = false,
+                        messageKey = "insufficientDiskSpace",
+                        messageEn = en,
+                        messageVi = vi,
+                        message = $"{en} / {vi}",
+                    },
+                    statusCode: StatusCodes.Status507InsufficientStorage);
+            }
+
+            var hasDiskInfo = TryGetAvailableFreeDiskBytes(saveDir, out var freeDiskBytes);
+            if (hasDiskInfo && ctx.Request.ContentLength is > 0)
+            {
+                var required = RequiredEncryptedImportDiskBytes(ctx.Request.ContentLength.Value);
+                if (freeDiskBytes < required)
+                {
+                    return InsufficientDiskResult(required, freeDiskBytes);
+                }
+            }
+
+            var backupsDir = Path.Combine(saveDir, "backups");
+            Directory.CreateDirectory(backupsDir);
+            var tempEncPath = Path.Combine(backupsDir, $".hnmo-enc-upload-{Guid.NewGuid():N}.tmp");
+            try
+            {
+                var reader = new Microsoft.AspNetCore.WebUtilities.MultipartReader(boundary, ctx.Request.Body)
+                {
+                    BodyLengthLimit = null,
+                    HeadersLengthLimit = 16 * 1024,
+                };
+
+                var recoveryKey = string.Empty;
+                long fileBytesWritten = 0;
+                var buffer = new byte[81_920];
+                Microsoft.AspNetCore.WebUtilities.MultipartSection? section;
+                while ((section = await reader.ReadNextSectionAsync(ctx.RequestAborted).ConfigureAwait(false)) is not null)
+                {
+                    if (!Microsoft.Net.Http.Headers.ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var cd))
+                    {
+                        continue;
+                    }
+
+                    var fieldName = Microsoft.Net.Http.Headers.HeaderUtilities.RemoveQuotes(cd.Name).Value;
+                    if (string.Equals(fieldName, "recoveryKey", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using var limitReader = new StreamReader(section.Body, leaveOpen: true);
+                        var keyBuf = new char[1025];
+                        var totalChars = 0;
+                        while (totalChars < keyBuf.Length)
+                        {
+                            var readChars = await limitReader.ReadAsync(
+                                keyBuf.AsMemory(totalChars, keyBuf.Length - totalChars),
+                                ctx.RequestAborted).ConfigureAwait(false);
+                            if (readChars == 0)
+                            {
+                                break;
+                            }
+
+                            totalChars += readChars;
+                        }
+
+                        if (totalChars > 1024)
+                        {
+                            return Results.BadRequest(new
+                            {
+                                ok = false,
+                                messageKey = "invalidRecoveryKey",
+                                messageEn = "Invalid recovery key format. Check every character and try again.",
+                                messageVi = "Định dạng khóa khôi phục không hợp lệ. Hãy kiểm tra lại từng ký tự rồi thử lại.",
+                                message = "Invalid recovery key format. / Định dạng khóa khôi phục không hợp lệ.",
+                            });
+                        }
+
+                        recoveryKey = new string(keyBuf, 0, totalChars).Trim();
+                    }
+                    else if (string.Equals(fieldName, "file", StringComparison.OrdinalIgnoreCase) && fileBytesWritten == 0)
+                    {
+                        await using var target = new FileStream(tempEncPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: buffer.Length, useAsync: true);
+                        int read;
+                        while ((read = await section.Body.ReadAsync(buffer.AsMemory(0, buffer.Length), ctx.RequestAborted).ConfigureAwait(false)) > 0)
+                        {
+                            fileBytesWritten += read;
+                            if (hasDiskInfo)
+                            {
+                                var needed = RequiredEncryptedImportDiskBytes(fileBytesWritten);
+                                if (needed > freeDiskBytes)
+                                {
+                                    return InsufficientDiskResult(needed, freeDiskBytes);
+                                }
+                            }
+
+                            await target.WriteAsync(buffer.AsMemory(0, read), ctx.RequestAborted).ConfigureAwait(false);
+                        }
+
+                        await target.FlushAsync(ctx.RequestAborted).ConfigureAwait(false);
+                    }
+                }
+
+                if (RemoteBackup.ParseKey(recoveryKey) is null)
+                {
+                    return Results.BadRequest(new
+                    {
+                        ok = false,
+                        messageKey = "invalidRecoveryKey",
+                        messageEn = "Invalid recovery key format. Check every character and try again.",
+                        messageVi = "Định dạng khóa khôi phục không hợp lệ. Hãy kiểm tra lại từng ký tự rồi thử lại.",
+                        message = "Invalid recovery key format. / Định dạng khóa khôi phục không hợp lệ.",
+                    });
+                }
+
+                if (fileBytesWritten <= 0)
+                {
+                    return Results.BadRequest(new
+                    {
+                        ok = false,
+                        messageKey = "missingBackupFile",
+                        messageEn = "Choose a non-empty encrypted backup file (.enc).",
+                        messageVi = "Hãy chọn tệp sao lưu mã hóa (.enc) hợp lệ và không rỗng.",
+                        message = "Choose a non-empty encrypted backup file (.enc). / Hãy chọn tệp sao lưu mã hóa (.enc) hợp lệ.",
+                    });
+                }
+
+                if (TryGetAvailableFreeDiskBytes(saveDir, out var liveFreeBytes))
+                {
+                    var requiredNow = RequiredEncryptedImportDiskBytes(fileBytesWritten);
+                    if (liveFreeBytes < requiredNow)
+                    {
+                        return InsufficientDiskResult(requiredNow, liveFreeBytes);
+                    }
+                }
+
+                var imported = ControlOperations.ImportEncryptedBackup(saveDir, tempEncPath, recoveryKey);
+                HostRecentEvents.Record($"Imported encrypted backup {imported.Backup.FileName} in Admin Panel.", options.SettingsFilePath);
+                return Results.Ok(new
+                {
+                    ok = true,
+                    fileName = imported.Backup.FileName,
+                    databases = imported.Backup.Databases,
+                    hasDatabaseDump = imported.Backup.HasDatabaseDump,
+                    fromOtherFolder = imported.Origin.FromOtherFolder,
+                    backupHasInstallId = imported.Origin.BackupHasInstallId,
+                    thisFolderHasInstallId = imported.Origin.ThisFolderHasInstallId,
+                    isLegacyUnverified = imported.IsLegacyUnverified,
+                });
+            }
+            catch (Exception ex) when (ex is InvalidDataException or Microsoft.AspNetCore.Http.BadHttpRequestException)
+            {
+                if (ex is InvalidDataException)
+                {
+                    return Results.BadRequest(new
+                    {
+                        ok = false,
+                        messageKey = "encryptedBackupInvalid",
+                        messageEn = "This file is not a valid or intact HNMO encrypted backup.",
+                        messageVi = "Tệp này không phải bản sao lưu mã hóa HNMO hợp lệ hoặc đã bị hỏng.",
+                        message = "This file is not a valid or intact HNMO encrypted backup. / Tệp này không phải bản sao lưu mã hóa HNMO hợp lệ hoặc đã bị hỏng.",
+                    });
+                }
+
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "encryptedBackupInvalid",
+                    messageEn = "Could not read the uploaded encrypted backup file.",
+                    messageVi = "Không đọc được tệp sao lưu mã hóa đã tải lên.",
+                    message = "Could not read the uploaded encrypted backup file. / Không đọc được tệp sao lưu mã hóa đã tải lên.",
+                });
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "encryptedBackupDecryptFailed",
+                    messageEn = "Could not open this encrypted backup. Check that the recovery key is right and the file is complete (not cut off).",
+                    messageVi = "Không thể mở bản sao lưu mã hóa này. Hãy kiểm tra lại khóa khôi phục có đúng không và tệp có đầy đủ, không bị cắt dở hay không.",
+                    message = "Could not open this encrypted backup. Check that the recovery key is right and the file is complete (not cut off).",
+                });
+            }
+            finally
+            {
+                TryDeleteFile(tempEncPath);
+            }
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.DisableRequestSizeLimitAttribute());
 
         app.MapGet("/api/control/backup-origin", (HttpContext ctx, string file) =>
         {

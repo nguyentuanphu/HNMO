@@ -132,6 +132,11 @@ public sealed class WorldsOperations(
             new { request.SourceWorldId, request.NewWorldId, request.DatabaseName, request.Mode, request.OpeningSydneyText, request.TransferEnabled },
             async _ =>
             {
+                if (request.Mode == WorldTemplateMode.CopiedCharacters && !worldRegistry.IsCharacterTransferAvailable)
+                {
+                    throw new AdminOperationException("Copying characters to another world isn't available yet. All characters stay where they are.", AdminOperationErrorKind.Conflict);
+                }
+
                 if (worldRegistry.GetWorldContextProvider(request.SourceWorldId) is null && string.Equals(request.SourceWorldId, "main", StringComparison.OrdinalIgnoreCase))
                 {
                     worldRegistry.RegisterWorldContextProvider("main", persistenceProvider);
@@ -142,6 +147,13 @@ public sealed class WorldsOperations(
                 return AdminReadResult.From(new { created.WorldId, created.DatabaseName, created.TemplateMode, openingSydney = created.FormatOpeningSydney() });
             },
             cancellationToken);
+
+    /// <summary>Gets a value indicating whether characters can be moved or copied to another world.</summary>
+    public bool IsCharacterTransferAvailable
+    {
+        [NotExposedToAgents("It only tells the page whether the choice is there; the operations refuse by themselves.")]
+        get => worldRegistry.IsCharacterTransferAvailable;
+    }
 
     /// <summary>Performs a one-off character transfer between two isolated world databases.</summary>
     /// <param name="sourceWorldId">Source world ID.</param>
@@ -163,6 +175,11 @@ public sealed class WorldsOperations(
             new { sourceWorldId, targetWorldId, accountLogin, characterName },
             async _ =>
             {
+                if (!worldRegistry.IsCharacterTransferAvailable)
+                {
+                    throw new AdminOperationException("Moving a character to another world isn't available yet. The character stays where it is.", AdminOperationErrorKind.Conflict);
+                }
+
                 // The account must be offline, and stays unable to log in while its character moves: a character
                 // in play would be copied with stale progress, and a save after the move could bring it back.
                 var login = accountLogin.Trim();

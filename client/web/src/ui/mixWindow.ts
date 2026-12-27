@@ -324,6 +324,8 @@ export interface ChaosMachineOptions {
   character?: () => TooltipCharacter | null;
   /** Plays one of the game's sounds by its id (SOUND_MIX01, …). */
   play?: (id: string) => void;
+  /** Closes conflicting docked panels before opening mix and inventory. */
+  beforeOpen?: () => void;
 }
 
 const u8 = (bytes: Uint8Array, at: number): number => bytes[at] ?? 0;
@@ -420,6 +422,7 @@ export class ChaosMachine {
 
   /** Shows the mix window of a mix type next to the inventory (OpeningProcess). */
   async open(type: MixType): Promise<void> {
+    this.options.beforeOpen?.();
     const { itemWindows, connection } = this.options;
     const [recipes] = await Promise.all([loadMixRecipes(), loadTooltipData(), loadItemValueData(), prepareDocument('mix_inventory')]);
     this.window.recipesByType = recipes.map((list) => new MixRecipes(list));

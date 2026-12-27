@@ -33,17 +33,17 @@ type Guide = { events: EventRow[]; eventsTruncated: boolean; quests: Quest[]; qu
 type Snapshot = { enabled: false } | { enabled: true; serverId: number; servers: { id: number; name: string | null }[]; guide: Guide };
 
 const copy = {
-  heading: ['Events and quests', 'Sự kiện và nhiệm vụ'], server: ['Server', 'Máy chủ'], next: ['Next start', 'Lần bắt đầu kế tiếp'],
+  heading: ['Events and quests', 'Sự kiện và nhiệm vụ'], server: ['Server', 'Server'], next: ['Next start', 'Lần bắt đầu kế tiếp'],
   scheduled: ['Events and invasions', 'Sự kiện và xâm lăng'], quests: ['NPC quests', 'Nhiệm vụ NPC'],
   loading: ['Loading event and quest configuration…', 'Đang tải cấu hình sự kiện và nhiệm vụ…'],
-  off: ['The host has turned off the live event and quest guide.', 'Máy chủ đã tắt hướng dẫn sự kiện và nhiệm vụ trực tiếp.'],
+  off: ['The host has turned off the live event and quest guide.', 'Server đã tắt hướng dẫn sự kiện và nhiệm vụ trực tiếp.'],
   unavailable: ['The event and quest configuration is unavailable.', 'Chưa đọc được cấu hình sự kiện và nhiệm vụ.'],
-  noEvents: ['This server reports no scheduled events.', 'Máy chủ này chưa công bố sự kiện theo lịch.'],
-  noQuests: ['This server reports no NPC quests.', 'Máy chủ này chưa công bố nhiệm vụ NPC.'],
+  noEvents: ['This server reports no scheduled events.', 'Server này chưa công bố sự kiện theo lịch.'],
+  noQuests: ['This server reports no NPC quests.', 'Server này chưa công bố nhiệm vụ NPC.'],
   noStart: ['Next start unavailable', 'Chưa có giờ bắt đầu kế tiếp'], retry: ['Try again', 'Thử lại'],
   current: ['Running now', 'Đang diễn ra'], ends: ['Ends', 'Kết thúc'], sydney: ['Sydney', 'Sydney'], visitor: ['Your time', 'Giờ của bạn'],
   showVisitor: ['Show my time', 'Hiển thị giờ của tôi'],
-  event: ['Event', 'Sự kiện'], invasion: ['Invasion', 'Xâm lăng'], boss: ['World boss', 'Boss thế giới'], custom: ['Host event', 'Sự kiện máy chủ'],
+  event: ['Event', 'Sự kiện'], invasion: ['Invasion', 'Xâm lăng'], boss: ['World boss', 'Boss thế giới'], custom: ['Host event', 'Sự kiện server'],
   details: ['Entry and rewards', 'Điều kiện vào và phần thưởng'], tier: ['Tier', 'Bậc'], map: ['Map', 'Bản đồ'],
   levels: ['Level', 'Cấp'], specialLevels: ['Special class levels', 'Cấp của lớp đặc biệt'], master: ['Master class required', 'Yêu cầu lớp Master'],
   fee: ['Entry fee', 'Phí tham gia'], startMoney: ['Quest start fee', 'Phí nhận nhiệm vụ'], duration: ['Duration', 'Thời lượng'], seconds: ['seconds', 'giây'],

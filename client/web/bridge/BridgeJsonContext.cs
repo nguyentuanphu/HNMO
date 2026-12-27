@@ -15,6 +15,7 @@ using HNMO.Web;
 [JsonSerializable(typeof(HostWindowMessageDto))]
 [JsonSerializable(typeof(HostWindowKickDto))]
 [JsonSerializable(typeof(HostWindowToggleDto))]
+[JsonSerializable(typeof(HostWindowThemeDto))]
 [JsonSerializable(typeof(HostWindowCountdownDto))]
 [JsonSerializable(typeof(HostRecentEvent))]
 [JsonSerializable(typeof(IReadOnlyList<HostRecentEvent>))]

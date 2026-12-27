@@ -9,8 +9,10 @@ using Moq;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using BasicModel = HNMO.Persistence.BasicModel;
@@ -150,6 +152,54 @@ public class LoginServerRegistrationTest
         finally
         {
             await gameContext.OfflinePlayerManager.StopAsync(LoginName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// A sign-in is remembered for the clean-up of inactive accounts. When that fails the player still gets in.
+    /// </summary>
+    /// <param name="storeWorks">Whether the time can be saved.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask SignInTimeIsRecordedAndNeverStopsTheLoginAsync([Values] bool storeWorks)
+    {
+        var saved = new TaskCompletionSource<HnmoFeatureRow>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new Mock<IHnmoPlayerStateRowBackend>();
+        store.Setup(s => s.LoadAll(It.IsAny<string>())).Returns([]);
+        store.Setup(s => s.UpsertBatch(It.IsAny<IReadOnlyList<HnmoFeatureRow>>(), It.IsAny<IReadOnlyList<(string Feature, string ScopeId)>>()))
+            .Callback<IReadOnlyList<HnmoFeatureRow>, IReadOnlyList<(string Feature, string ScopeId)>>((rows, _) =>
+            {
+                if (rows.FirstOrDefault(r => r.Feature == AccountLastLogin.FeatureKey) is not { } row)
+                {
+                    return;
+                }
+
+                saved.TrySetResult(row);
+                if (!storeWorks)
+                {
+                    throw new InvalidOperationException("The database is away.");
+                }
+            });
+        var key = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName) ?? System.IO.Path.GetFullPath(HnmoStateStore.StateFileName);
+        var previousStore = HnmoPlayerStateRowStoreRegistry.GetBackend(key);
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(key, store.Object);
+        try
+        {
+            var gameContext = await this.CreateGameServerContextAsync(new HNMO.LoginServer.LoginServer()).ConfigureAwait(false);
+            var player = new LoginTestPlayer(gameContext);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+
+            await new LoginAction().LoginAsync(player, LoginName, Password).ConfigureAwait(false);
+
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+            var row = await saved.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            Assert.That(row.ScopeId, Is.EqualTo(LoginName));
+            Assert.That(row.PayloadJson, Does.Contain("lastLoginUtc"));
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.RegisterBackend(key, previousStore);
         }
     }
 

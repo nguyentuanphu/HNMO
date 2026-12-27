@@ -255,6 +255,7 @@ export class PetInfoWindow {
     const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    doc.host.style.zIndex = '28';
     this.stopLang = onLanguageChange(() => {
       this.syncLabels();
       this.refresh();
