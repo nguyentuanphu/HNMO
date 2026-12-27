@@ -2692,4 +2692,472 @@
   <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve">
     <value>Tormented Square (/tsquare)</value>
   </data>
+  <data name="BonusEventEntry_DaysOfWeek_Description" xml:space="preserve">
+    <value>Days of the week when this bonus event runs (empty means every day).</value>
+  </data>
+  <data name="BonusEventEntry_DaysOfWeek_Name" xml:space="preserve">
+    <value>Days of week</value>
+  </data>
+  <data name="BonusEventEntry_DurationMinutes_Description" xml:space="preserve">
+    <value>Duration of the bonus event in minutes (1 to 1440).</value>
+  </data>
+  <data name="BonusEventEntry_DurationMinutes_Name" xml:space="preserve">
+    <value>Duration (minutes)</value>
+  </data>
+  <data name="BonusEventEntry_Enabled_Description" xml:space="preserve">
+    <value>Whether this bonus event rule is active.</value>
+  </data>
+  <data name="BonusEventEntry_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="BonusEventEntry_ExpBonusPercent_Description" xml:space="preserve">
+    <value>Additive experience bonus percentage (-90 to 2000).</value>
+  </data>
+  <data name="BonusEventEntry_ExpBonusPercent_Name" xml:space="preserve">
+    <value>EXP bonus (%)</value>
+  </data>
+  <data name="BonusEventEntry_Id_Description" xml:space="preserve">
+    <value>Unique identifier for this bonus event rule.</value>
+  </data>
+  <data name="BonusEventEntry_Id_Name" xml:space="preserve">
+    <value>Rule ID</value>
+  </data>
+  <data name="BonusEventEntry_ItemDropBonusPercent_Description" xml:space="preserve">
+    <value>Additive item drop bonus percentage (-90 to 2000).</value>
+  </data>
+  <data name="BonusEventEntry_ItemDropBonusPercent_Name" xml:space="preserve">
+    <value>Item drop bonus (%)</value>
+  </data>
+  <data name="BonusEventEntry_MapNumber_Description" xml:space="preserve">
+    <value>Optional map number filter; leave empty to apply to all maps.</value>
+  </data>
+  <data name="BonusEventEntry_MapNumber_Name" xml:space="preserve">
+    <value>Map number</value>
+  </data>
+  <data name="BonusEventEntry_NameEn_Description" xml:space="preserve">
+    <value>English display name shown in announcements and timetables.</value>
+  </data>
+  <data name="BonusEventEntry_NameEn_Name" xml:space="preserve">
+    <value>Name (English)</value>
+  </data>
+  <data name="BonusEventEntry_NameVi_Description" xml:space="preserve">
+    <value>Vietnamese display name shown in announcements and timetables.</value>
+  </data>
+  <data name="BonusEventEntry_NameVi_Name" xml:space="preserve">
+    <value>Name (Vietnamese)</value>
+  </data>
+  <data name="BonusEventEntry_StartTimeSydney_Description" xml:space="preserve">
+    <value>Daily start time (HH:mm) in the configured time zone.</value>
+  </data>
+  <data name="BonusEventEntry_StartTimeSydney_Name" xml:space="preserve">
+    <value>Start time</value>
+  </data>
+  <data name="BonusEventEntry_ZenDropBonusPercent_Description" xml:space="preserve">
+    <value>Additive Zen drop bonus percentage (-90 to 2000).</value>
+  </data>
+  <data name="BonusEventEntry_ZenDropBonusPercent_Name" xml:space="preserve">
+    <value>Zen drop bonus (%)</value>
+  </data>
+  <data name="BonusEventsConfiguration_AnnounceInChat_Description" xml:space="preserve">
+    <value>Sends localized start and end notices in chat when bonus events toggle.</value>
+  </data>
+  <data name="BonusEventsConfiguration_AnnounceInChat_Name" xml:space="preserve">
+    <value>Announce in chat</value>
+  </data>
+  <data name="BonusEventsConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Enables scheduled EXP, item drop, and Zen drop bonus events.</value>
+  </data>
+  <data name="BonusEventsConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="BonusEventsConfiguration_Events_Description" xml:space="preserve">
+    <value>List of scheduled bonus event rules.</value>
+  </data>
+  <data name="BonusEventsConfiguration_Events_Name" xml:space="preserve">
+    <value>Scheduled events</value>
+  </data>
+  <data name="BonusEventsConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>IANA or Windows time zone ID used to evaluate schedules.</value>
+  </data>
+  <data name="BonusEventsConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Time zone</value>
+  </data>
+  <data name="BonusEventsPlugIn_Description" xml:space="preserve">
+    <value>Applies scheduled EXP, item drop, and Zen drop bonuses per map or server-wide.</value>
+  </data>
+  <data name="BonusEventsPlugIn_Name" xml:space="preserve">
+    <value>Bonus Events (Schedule)</value>
+  </data>
+  <data name="TimetableConfiguration_CustomEntries_Description" xml:space="preserve">
+    <value>Custom or override timetable entries merged by ID.</value>
+  </data>
+  <data name="TimetableConfiguration_CustomEntries_Name" xml:space="preserve">
+    <value>Custom entries</value>
+  </data>
+  <data name="TimetableConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON state file path for persisted Find-the-GM winner history.</value>
+  </data>
+  <data name="TimetableConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="TimetableConfiguration_ShowInvasions_Description" xml:space="preserve">
+    <value>Include active monster invasions in the player timetable.</value>
+  </data>
+  <data name="TimetableConfiguration_ShowInvasions_Name" xml:space="preserve">
+    <value>Show invasions</value>
+  </data>
+  <data name="TimetableConfiguration_ShowMiniGames_Description" xml:space="preserve">
+    <value>Include active mini-games (Blood Castle, Devil Square, Chaos Castle).</value>
+  </data>
+  <data name="TimetableConfiguration_ShowMiniGames_Name" xml:space="preserve">
+    <value>Show mini-games</value>
+  </data>
+  <data name="TimetableConfiguration_ShowWorldBosses_Description" xml:space="preserve">
+    <value>Include active world bosses in the player timetable.</value>
+  </data>
+  <data name="TimetableConfiguration_ShowWorldBosses_Name" xml:space="preserve">
+    <value>Show world bosses</value>
+  </data>
+  <data name="TimetableConfiguration_TimeZoneId_Description" xml:space="preserve">
+    <value>Time zone ID used to evaluate daily timetable schedules.</value>
+  </data>
+  <data name="TimetableConfiguration_TimeZoneId_Name" xml:space="preserve">
+    <value>Time zone</value>
+  </data>
+  <data name="TimetableCustomEntry_Category_Description" xml:space="preserve">
+    <value>Entry category: event, invasion, boss, or custom.</value>
+  </data>
+  <data name="TimetableCustomEntry_Category_Name" xml:space="preserve">
+    <value>Category</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsEn_Description" xml:space="preserve">
+    <value>English summary of notable drops or rewards.</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsEn_Name" xml:space="preserve">
+    <value>Drops (English)</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsVi_Description" xml:space="preserve">
+    <value>Vietnamese summary of notable drops or rewards.</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsVi_Name" xml:space="preserve">
+    <value>Drops (Vietnamese)</value>
+  </data>
+  <data name="TimetableCustomEntry_DurationMinutes_Description" xml:space="preserve">
+    <value>Duration of each scheduled occurrence in minutes (1 to 720).</value>
+  </data>
+  <data name="TimetableCustomEntry_DurationMinutes_Name" xml:space="preserve">
+    <value>Duration (minutes)</value>
+  </data>
+  <data name="TimetableCustomEntry_Enabled_Description" xml:space="preserve">
+    <value>Whether this timetable entry is visible to players.</value>
+  </data>
+  <data name="TimetableCustomEntry_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="TimetableCustomEntry_Id_Description" xml:space="preserve">
+    <value>Unique identifier used to add or override a built-in entry.</value>
+  </data>
+  <data name="TimetableCustomEntry_Id_Name" xml:space="preserve">
+    <value>Entry ID</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsEn_Description" xml:space="preserve">
+    <value>English map names where the event takes place.</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsEn_Name" xml:space="preserve">
+    <value>Maps (English)</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsVi_Description" xml:space="preserve">
+    <value>Vietnamese map names where the event takes place.</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsVi_Name" xml:space="preserve">
+    <value>Maps (Vietnamese)</value>
+  </data>
+  <data name="TimetableCustomEntry_NameEn_Description" xml:space="preserve">
+    <value>English display title for this timetable entry.</value>
+  </data>
+  <data name="TimetableCustomEntry_NameEn_Name" xml:space="preserve">
+    <value>Name (English)</value>
+  </data>
+  <data name="TimetableCustomEntry_NameVi_Description" xml:space="preserve">
+    <value>Vietnamese display title for this timetable entry.</value>
+  </data>
+  <data name="TimetableCustomEntry_NameVi_Name" xml:space="preserve">
+    <value>Name (Vietnamese)</value>
+  </data>
+  <data name="TimetableCustomEntry_ScheduleTimes_Description" xml:space="preserve">
+    <value>Comma- or semicolon-separated daily HH:mm start times.</value>
+  </data>
+  <data name="TimetableCustomEntry_ScheduleTimes_Name" xml:space="preserve">
+    <value>Schedule times</value>
+  </data>
+  <data name="TimetablePlugIn_Description" xml:space="preserve">
+    <value>Sends an event, invasion, and world boss timetable snapshot to players.</value>
+  </data>
+  <data name="TimetablePlugIn_Name" xml:space="preserve">
+    <value>HNMO Timetable</value>
+  </data>
+  <data name="ArenaScheduleNoticesPlugIn_Description" xml:space="preserve">
+    <value>Broadcasts upcoming and starting Arena battle notices on home realms.</value>
+  </data>
+  <data name="ArenaScheduleNoticesPlugIn_Name" xml:space="preserve">
+    <value>Arena Schedule Notices</value>
+  </data>
+  <data name="ArenaTeamRulesPlugIn_Description" xml:space="preserve">
+    <value>Enforces Arena battle attack restrictions, PK penalty exemptions, and respawn gates.</value>
+  </data>
+  <data name="ArenaTeamRulesPlugIn_Name" xml:space="preserve">
+    <value>Arena Team Rules</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Description" xml:space="preserve">
+    <value>Cleans up Season 9 party and guild matching listings when a player leaves world.</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Name" xml:space="preserve">
+    <value>Season 9 Matching Session</value>
+  </data>
+  <data name="LuckyNumberConfiguration_AllowWebsite_Description" xml:space="preserve">
+    <value>Allow players to submit lucky number picks from the website.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_AllowWebsite_Name" xml:space="preserve">
+    <value>Allow website picks</value>
+  </data>
+  <data name="LuckyNumberConfiguration_DrawTime_Description" xml:space="preserve">
+    <value>Daily draw time (HH:mm) in the configured time zone.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_DrawTime_Name" xml:space="preserve">
+    <value>Draw time</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EnableLastDigitPrize_Description" xml:space="preserve">
+    <value>Award a consolation prize for non-exact picks matching the last digit.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EnableLastDigitPrize_Name" xml:space="preserve">
+    <value>Enable last-digit prize</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EntryCostZen_Description" xml:space="preserve">
+    <value>Zen charged per in-game pick (0 for free).</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EntryCostZen_Name" xml:space="preserve">
+    <value>Entry cost (Zen)</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoins_Description" xml:space="preserve">
+    <value>Coins awarded for an exact winning number match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoins_Name" xml:space="preserve">
+    <value>Exact match coins</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoinType_Description" xml:space="preserve">
+    <value>Coin currency awarded for an exact match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoinType_Name" xml:space="preserve">
+    <value>Exact match coin type</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelCount_Description" xml:space="preserve">
+    <value>Number of jewels queued for an exact match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelCount_Name" xml:space="preserve">
+    <value>Exact match jewel count</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelGroup_Description" xml:space="preserve">
+    <value>Item group of the jewel awarded for an exact match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelGroup_Name" xml:space="preserve">
+    <value>Exact match jewel group</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelNumber_Description" xml:space="preserve">
+    <value>Item number of the jewel awarded for an exact match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelNumber_Name" xml:space="preserve">
+    <value>Exact match jewel number</value>
+  </data>
+  <data name="LuckyNumberConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON state file path for picks, owed jewels, and recent draws.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoins_Description" xml:space="preserve">
+    <value>Coins awarded for a last-digit match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoins_Name" xml:space="preserve">
+    <value>Last-digit coins</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoinType_Description" xml:space="preserve">
+    <value>Coin currency awarded for a last-digit match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoinType_Name" xml:space="preserve">
+    <value>Last-digit coin type</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelCount_Description" xml:space="preserve">
+    <value>Number of jewels queued for a last-digit match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelCount_Name" xml:space="preserve">
+    <value>Last-digit jewel count</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelGroup_Description" xml:space="preserve">
+    <value>Item group of the jewel awarded for a last-digit match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelGroup_Name" xml:space="preserve">
+    <value>Last-digit jewel group</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelNumber_Description" xml:space="preserve">
+    <value>Item number of the jewel awarded for a last-digit match.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelNumber_Name" xml:space="preserve">
+    <value>Last-digit jewel number</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxNumber_Description" xml:space="preserve">
+    <value>Maximum selectable number in the daily draw.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxNumber_Name" xml:space="preserve">
+    <value>Maximum number</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Description" xml:space="preserve">
+    <value>Maximum number picks allowed per account each day.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Name" xml:space="preserve">
+    <value>Max picks per day</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MinNumber_Description" xml:space="preserve">
+    <value>Minimum selectable number in the daily draw.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MinNumber_Name" xml:space="preserve">
+    <value>Minimum number</value>
+  </data>
+  <data name="LuckyNumberConfiguration_TimeZoneId_Description" xml:space="preserve">
+    <value>Time zone ID used to evaluate daily rounds and draw time.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_TimeZoneId_Name" xml:space="preserve">
+    <value>Time zone</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Description" xml:space="preserve">
+    <value>Runs a daily lucky number draw with coin and queued jewel rewards.</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Name" xml:space="preserve">
+    <value>HNMO Lucky Number</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceInGame_Description" xml:space="preserve">
+    <value>Broadcasts world boss spawn, kill, and escape notices in game.</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceInGame_Name" xml:space="preserve">
+    <value>Announce in game</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceOnDiscord_Description" xml:space="preserve">
+    <value>Posts world boss notices to Discord when configured.</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceOnDiscord_Name" xml:space="preserve">
+    <value>Announce on Discord</value>
+  </data>
+  <data name="WorldBossesConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON state file path for weekly rankings and owed boss rewards.</value>
+  </data>
+  <data name="WorldBossesConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="WorldBossesConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>Time zone ID used for boss schedules and weekly rollovers.</value>
+  </data>
+  <data name="WorldBossesConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Time zone</value>
+  </data>
+  <data name="WorldBossesPlugIn_Description" xml:space="preserve">
+    <value>Spawns scheduled world bosses, ranks damage, and pays weekly hunt rankings.</value>
+  </data>
+  <data name="WorldBossesPlugIn_Name" xml:space="preserve">
+    <value>HNMO World Bosses</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceInGame_Description" xml:space="preserve">
+    <value>Broadcasts race start and end notices in game.</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceInGame_Name" xml:space="preserve">
+    <value>Announce in game</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceOnCommunity_Description" xml:space="preserve">
+    <value>Posts race notices to community channels when configured.</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceOnCommunity_Name" xml:space="preserve">
+    <value>Announce on community</value>
+  </data>
+  <data name="TopRacesConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON state file path for active race standings, history, and owed rewards.</value>
+  </data>
+  <data name="TopRacesConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="TopRacesConfiguration_HistoryKept_Description" xml:space="preserve">
+    <value>Number of finished race records retained (1 to 500).</value>
+  </data>
+  <data name="TopRacesConfiguration_HistoryKept_Name" xml:space="preserve">
+    <value>History kept</value>
+  </data>
+  <data name="TopRacesConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>Time zone ID used to evaluate daily, weekly, monthly, and custom windows.</value>
+  </data>
+  <data name="TopRacesConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Time zone</value>
+  </data>
+  <data name="TopRacesPlugIn_Description" xml:space="preserve">
+    <value>Tracks periodic competitive races across resets, levels, bosses, events, and PK.</value>
+  </data>
+  <data name="TopRacesPlugIn_Name" xml:space="preserve">
+    <value>HNMO Top Races</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Cherry Blossom branch exchange info (/blossom).</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Cherry Blossom (/blossom)</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Last Man Standing schedule and entry info (/lms).</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Last Man Standing (/lms)</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Loren Deep event schedule and status (/loren).</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Loren Deep (/loren)</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Delgado Lucky Coin exchange info (/luckycoin).</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lucky Coin (/luckycoin)</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Opens or queries Season 9 Mu Rummy (/rummy).</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mu Rummy (/rummy)</value>
+  </data>
+  <data name="S6EventsConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Enables Season 6 events, exchanges, Pandora mining, Mu Rummy, and Christmas.</value>
+  </data>
+  <data name="S6EventsConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="S6EventsConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON state file path for Season 6 event counters.</value>
+  </data>
+  <data name="S6EventsConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="S6EventsConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>Time zone ID used for daily event schedules.</value>
+  </data>
+  <data name="S6EventsConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Time zone</value>
+  </data>
+  <data name="S6EventsPlugIn_Description" xml:space="preserve">
+    <value>Coordinates Season 6 events: LMS, Cherry Blossom, Lucky Coin, Loren Deep, Mining, Mu Rummy, and XMas.</value>
+  </data>
+  <data name="S6EventsPlugIn_Name" xml:space="preserve">
+    <value>Season 6 Events</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Christmas event status (/xmas).</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Christmas Event (/xmas)</value>
+  </data>
 </root>

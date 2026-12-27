@@ -52,9 +52,18 @@ public class WanderingMerchantsPlugIn : PeriodicTaskBasePlugIn<WanderingMerchant
         (state.LastRunUtc, state.NextRunUtc) = (now, now + this.Settings.TaskDuration);
         foreach (var merchant in state.Merchants)
         {
-            if (now >= merchant.NextWanderingAt && merchant.PossibleSpawns.Count > 1)
+            if (now >= merchant.NextWanderingAt)
             {
-                await this.MoveAsync(gameContext, merchant, now).ConfigureAwait(false);
+                if (merchant.PossibleSpawns.Count > 1)
+                {
+                    await this.MoveAsync(gameContext, merchant, now).ConfigureAwait(false);
+                }
+                else
+                {
+                    var min = (int)this.Settings.MinimumSpawnDuration.TotalMinutes;
+                    var max = (int)this.Settings.MaximumSpawnDuration.TotalMinutes;
+                    merchant.NextWanderingAt = now + TimeSpan.FromMinutes(Math.Min(min, max));
+                }
             }
         }
     }
@@ -92,7 +101,19 @@ public class WanderingMerchantsPlugIn : PeriodicTaskBasePlugIn<WanderingMerchant
             await gameContext.MapInitializer.InitializeSpawnAsync(map, place, null, merchant.Merchants.Add).ConfigureAwait(false);
         }
 
-        var minutes = this.Random.NextInt((int)this.Settings.MinimumSpawnDuration.TotalMinutes, (int)this.Settings.MaximumSpawnDuration.TotalMinutes);
-        merchant.NextWanderingAt = now + TimeSpan.FromMinutes(minutes);
+        merchant.NextWanderingAt = this.NextWanderingTime(now);
+    }
+
+    private DateTime NextWanderingTime(DateTime now)
+    {
+        var minMinutes = (int)this.Settings.MinimumSpawnDuration.TotalMinutes;
+        var maxMinutes = (int)this.Settings.MaximumSpawnDuration.TotalMinutes;
+        if (minMinutes > maxMinutes)
+        {
+            (minMinutes, maxMinutes) = (maxMinutes, minMinutes);
+        }
+
+        var minutes = minMinutes == maxMinutes ? minMinutes : this.Random.NextInt(minMinutes, maxMinutes);
+        return now + TimeSpan.FromMinutes(minutes);
     }
 }

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns;
 
 using System.ComponentModel.DataAnnotations;
 using HNMO.GameLogic.Properties;
+using HNMO.Interfaces;
 
 /// <summary>The settings for messages which are shown now and then.</summary>
 public class ServerAnnouncementsConfiguration
@@ -20,5 +21,5 @@ public class ServerAnnouncementsConfiguration
 
     /// <summary>Creates the default settings.</summary>
     /// <returns>The settings.</returns>
-    public static ServerAnnouncementsConfiguration CreateDefault() => new() { Messages = [new() { Text = "Our team will never ask you for your password." }] };
+    public static ServerAnnouncementsConfiguration CreateDefault() => new() { Messages = [new() { Text = LocalizedString.FromResource(() => PlayerMessage.ServerAnnouncementsDefaultMessage) }] };
 }

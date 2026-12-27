@@ -2691,4 +2691,472 @@
   <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve">
     <value>Quảng trường Đọa Đày (/tsquare)</value>
   </data>
+  <data name="BonusEventEntry_DaysOfWeek_Description" xml:space="preserve">
+    <value>Các ngày trong tuần áp dụng sự kiện (để trống = mỗi ngày).</value>
+  </data>
+  <data name="BonusEventEntry_DaysOfWeek_Name" xml:space="preserve">
+    <value>Ngày trong tuần</value>
+  </data>
+  <data name="BonusEventEntry_DurationMinutes_Description" xml:space="preserve">
+    <value>Thời lượng sự kiện tính bằng phút (1 đến 1440).</value>
+  </data>
+  <data name="BonusEventEntry_DurationMinutes_Name" xml:space="preserve">
+    <value>Thời lượng (phút)</value>
+  </data>
+  <data name="BonusEventEntry_Enabled_Description" xml:space="preserve">
+    <value>Bật hoặc tắt quy tắc sự kiện thưởng này.</value>
+  </data>
+  <data name="BonusEventEntry_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="BonusEventEntry_ExpBonusPercent_Description" xml:space="preserve">
+    <value>Phần trăm kinh nghiệm cộng thêm (-90 đến 2000).</value>
+  </data>
+  <data name="BonusEventEntry_ExpBonusPercent_Name" xml:space="preserve">
+    <value>Thưởng EXP (%)</value>
+  </data>
+  <data name="BonusEventEntry_Id_Description" xml:space="preserve">
+    <value>Mã định danh duy nhất cho quy tắc sự kiện thưởng.</value>
+  </data>
+  <data name="BonusEventEntry_Id_Name" xml:space="preserve">
+    <value>Mã quy tắc</value>
+  </data>
+  <data name="BonusEventEntry_ItemDropBonusPercent_Description" xml:space="preserve">
+    <value>Phần trăm tỷ lệ rơi vật phẩm cộng thêm (-90 đến 2000).</value>
+  </data>
+  <data name="BonusEventEntry_ItemDropBonusPercent_Name" xml:space="preserve">
+    <value>Thưởng rơi đồ (%)</value>
+  </data>
+  <data name="BonusEventEntry_MapNumber_Description" xml:space="preserve">
+    <value>Lọc theo số bản đồ; để trống để áp dụng cho mọi bản đồ.</value>
+  </data>
+  <data name="BonusEventEntry_MapNumber_Name" xml:space="preserve">
+    <value>Số bản đồ</value>
+  </data>
+  <data name="BonusEventEntry_NameEn_Description" xml:space="preserve">
+    <value>Tên hiển thị tiếng Anh trong thông báo và lịch sự kiện.</value>
+  </data>
+  <data name="BonusEventEntry_NameEn_Name" xml:space="preserve">
+    <value>Tên (Tiếng Anh)</value>
+  </data>
+  <data name="BonusEventEntry_NameVi_Description" xml:space="preserve">
+    <value>Tên hiển thị tiếng Việt trong thông báo và lịch sự kiện.</value>
+  </data>
+  <data name="BonusEventEntry_NameVi_Name" xml:space="preserve">
+    <value>Tên (Tiếng Việt)</value>
+  </data>
+  <data name="BonusEventEntry_StartTimeSydney_Description" xml:space="preserve">
+    <value>Giờ bắt đầu hằng ngày (HH:mm) theo múi giờ đã cấu hình.</value>
+  </data>
+  <data name="BonusEventEntry_StartTimeSydney_Name" xml:space="preserve">
+    <value>Giờ bắt đầu</value>
+  </data>
+  <data name="BonusEventEntry_ZenDropBonusPercent_Description" xml:space="preserve">
+    <value>Phần trăm tỷ lệ rơi Zen cộng thêm (-90 đến 2000).</value>
+  </data>
+  <data name="BonusEventEntry_ZenDropBonusPercent_Name" xml:space="preserve">
+    <value>Thưởng rơi Zen (%)</value>
+  </data>
+  <data name="BonusEventsConfiguration_AnnounceInChat_Description" xml:space="preserve">
+    <value>Gửi thông báo bắt đầu và kết thúc song ngữ khi sự kiện thay đổi trạng thái.</value>
+  </data>
+  <data name="BonusEventsConfiguration_AnnounceInChat_Name" xml:space="preserve">
+    <value>Thông báo trong chat</value>
+  </data>
+  <data name="BonusEventsConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật lịch sự kiện thưởng EXP, rơi đồ và rơi Zen.</value>
+  </data>
+  <data name="BonusEventsConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="BonusEventsConfiguration_Events_Description" xml:space="preserve">
+    <value>Danh sách các quy tắc sự kiện thưởng theo lịch.</value>
+  </data>
+  <data name="BonusEventsConfiguration_Events_Name" xml:space="preserve">
+    <value>Sự kiện theo lịch</value>
+  </data>
+  <data name="BonusEventsConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>Mã múi giờ IANA hoặc Windows dùng để tính lịch.</value>
+  </data>
+  <data name="BonusEventsConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Múi giờ</value>
+  </data>
+  <data name="BonusEventsPlugIn_Description" xml:space="preserve">
+    <value>Áp dụng thưởng EXP, rơi vật phẩm và rơi Zen theo lịch cho từng bản đồ hoặc toàn máy chủ.</value>
+  </data>
+  <data name="BonusEventsPlugIn_Name" xml:space="preserve">
+    <value>Sự kiện thưởng (Theo lịch)</value>
+  </data>
+  <data name="TimetableConfiguration_CustomEntries_Description" xml:space="preserve">
+    <value>Các mục lịch tùy chỉnh hoặc ghi đè theo mã định danh.</value>
+  </data>
+  <data name="TimetableConfiguration_CustomEntries_Name" xml:space="preserve">
+    <value>Mục tùy chỉnh</value>
+  </data>
+  <data name="TimetableConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu lịch sử người thắng Tìm GM.</value>
+  </data>
+  <data name="TimetableConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="TimetableConfiguration_ShowInvasions_Description" xml:space="preserve">
+    <value>Hiển thị các đợt xâm lăng quái đang bật trong bảng lịch.</value>
+  </data>
+  <data name="TimetableConfiguration_ShowInvasions_Name" xml:space="preserve">
+    <value>Hiện xâm lăng</value>
+  </data>
+  <data name="TimetableConfiguration_ShowMiniGames_Description" xml:space="preserve">
+    <value>Hiển thị các mini-game đang bật (Huyết Lâu, Quảng Trường Quỷ, Hỗn Nguyên Lâu).</value>
+  </data>
+  <data name="TimetableConfiguration_ShowMiniGames_Name" xml:space="preserve">
+    <value>Hiện mini-game</value>
+  </data>
+  <data name="TimetableConfiguration_ShowWorldBosses_Description" xml:space="preserve">
+    <value>Hiển thị các boss thế giới đang bật trong bảng lịch.</value>
+  </data>
+  <data name="TimetableConfiguration_ShowWorldBosses_Name" xml:space="preserve">
+    <value>Hiện boss thế giới</value>
+  </data>
+  <data name="TimetableConfiguration_TimeZoneId_Description" xml:space="preserve">
+    <value>Mã múi giờ dùng để tính lịch sự kiện hằng ngày.</value>
+  </data>
+  <data name="TimetableConfiguration_TimeZoneId_Name" xml:space="preserve">
+    <value>Múi giờ</value>
+  </data>
+  <data name="TimetableCustomEntry_Category_Description" xml:space="preserve">
+    <value>Phân loại mục: event, invasion, boss hoặc custom.</value>
+  </data>
+  <data name="TimetableCustomEntry_Category_Name" xml:space="preserve">
+    <value>Phân loại</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsEn_Description" xml:space="preserve">
+    <value>Mô tả tiếng Anh các vật phẩm rơi hoặc phần thưởng nổi bật.</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsEn_Name" xml:space="preserve">
+    <value>Phần thưởng (Tiếng Anh)</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsVi_Description" xml:space="preserve">
+    <value>Mô tả tiếng Việt các vật phẩm rơi hoặc phần thưởng nổi bật.</value>
+  </data>
+  <data name="TimetableCustomEntry_DropsVi_Name" xml:space="preserve">
+    <value>Phần thưởng (Tiếng Việt)</value>
+  </data>
+  <data name="TimetableCustomEntry_DurationMinutes_Description" xml:space="preserve">
+    <value>Thời lượng mỗi lần diễn ra tính bằng phút (1 đến 720).</value>
+  </data>
+  <data name="TimetableCustomEntry_DurationMinutes_Name" xml:space="preserve">
+    <value>Thời lượng (phút)</value>
+  </data>
+  <data name="TimetableCustomEntry_Enabled_Description" xml:space="preserve">
+    <value>Bật hoặc tắt hiển thị mục lịch này cho người chơi.</value>
+  </data>
+  <data name="TimetableCustomEntry_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="TimetableCustomEntry_Id_Description" xml:space="preserve">
+    <value>Mã duy nhất dùng để thêm mới hoặc ghi đè mục có sẵn.</value>
+  </data>
+  <data name="TimetableCustomEntry_Id_Name" xml:space="preserve">
+    <value>Mã mục</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsEn_Description" xml:space="preserve">
+    <value>Tên bản đồ tiếng Anh nơi diễn ra sự kiện.</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsEn_Name" xml:space="preserve">
+    <value>Bản đồ (Tiếng Anh)</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsVi_Description" xml:space="preserve">
+    <value>Tên bản đồ tiếng Việt nơi diễn ra sự kiện.</value>
+  </data>
+  <data name="TimetableCustomEntry_MapsVi_Name" xml:space="preserve">
+    <value>Bản đồ (Tiếng Việt)</value>
+  </data>
+  <data name="TimetableCustomEntry_NameEn_Description" xml:space="preserve">
+    <value>Tên hiển thị tiếng Anh cho mục lịch này.</value>
+  </data>
+  <data name="TimetableCustomEntry_NameEn_Name" xml:space="preserve">
+    <value>Tên (Tiếng Anh)</value>
+  </data>
+  <data name="TimetableCustomEntry_NameVi_Description" xml:space="preserve">
+    <value>Tên hiển thị tiếng Việt cho mục lịch này.</value>
+  </data>
+  <data name="TimetableCustomEntry_NameVi_Name" xml:space="preserve">
+    <value>Tên (Tiếng Việt)</value>
+  </data>
+  <data name="TimetableCustomEntry_ScheduleTimes_Description" xml:space="preserve">
+    <value>Các giờ bắt đầu hằng ngày (HH:mm) cách nhau bởi dấu phẩy hoặc chấm phẩy.</value>
+  </data>
+  <data name="TimetableCustomEntry_ScheduleTimes_Name" xml:space="preserve">
+    <value>Giờ diễn ra</value>
+  </data>
+  <data name="TimetablePlugIn_Description" xml:space="preserve">
+    <value>Gửi bảng lịch sự kiện, xâm lăng và boss thế giới cho người chơi.</value>
+  </data>
+  <data name="TimetablePlugIn_Name" xml:space="preserve">
+    <value>Bảng lịch sự kiện HNMO</value>
+  </data>
+  <data name="ArenaScheduleNoticesPlugIn_Description" xml:space="preserve">
+    <value>Phát thông báo lịch đấu Arena sắp diễn ra và đang bắt đầu trên máy chủ chính.</value>
+  </data>
+  <data name="ArenaScheduleNoticesPlugIn_Name" xml:space="preserve">
+    <value>Thông báo lịch đấu Arena</value>
+  </data>
+  <data name="ArenaTeamRulesPlugIn_Description" xml:space="preserve">
+    <value>Áp dụng luật tấn công, miễn trừ PK và cổng hồi sinh trong các trận đấu Arena.</value>
+  </data>
+  <data name="ArenaTeamRulesPlugIn_Name" xml:space="preserve">
+    <value>Luật đấu đội Arena</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Description" xml:space="preserve">
+    <value>Dọn dẹp danh sách tìm tổ đội và bang hội Season 9 khi người chơi rời thế giới.</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Name" xml:space="preserve">
+    <value>Phiên tìm đội Season 9</value>
+  </data>
+  <data name="LuckyNumberConfiguration_AllowWebsite_Description" xml:space="preserve">
+    <value>Cho phép người chơi chọn số may mắn từ website.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_AllowWebsite_Name" xml:space="preserve">
+    <value>Cho phép chọn trên web</value>
+  </data>
+  <data name="LuckyNumberConfiguration_DrawTime_Description" xml:space="preserve">
+    <value>Giờ quay số hằng ngày (HH:mm) theo múi giờ đã cấu hình.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_DrawTime_Name" xml:space="preserve">
+    <value>Giờ quay số</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EnableLastDigitPrize_Description" xml:space="preserve">
+    <value>Trao giải khuyến khích cho số trùng chữ số cuối (không trùng hoàn toàn).</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EnableLastDigitPrize_Name" xml:space="preserve">
+    <value>Bật giải số cuối</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EntryCostZen_Description" xml:space="preserve">
+    <value>Số Zen thu cho mỗi lượt chọn số trong game (0 = miễn phí).</value>
+  </data>
+  <data name="LuckyNumberConfiguration_EntryCostZen_Name" xml:space="preserve">
+    <value>Phí tham gia (Zen)</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoins_Description" xml:space="preserve">
+    <value>Số xu thưởng khi trúng chính xác số quay.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoins_Name" xml:space="preserve">
+    <value>Xu trúng chính xác</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoinType_Description" xml:space="preserve">
+    <value>Loại xu thưởng khi trúng chính xác.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchCoinType_Name" xml:space="preserve">
+    <value>Loại xu trúng chính xác</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelCount_Description" xml:space="preserve">
+    <value>Số ngọc thưởng khi trúng chính xác.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelCount_Name" xml:space="preserve">
+    <value>Số ngọc trúng chính xác</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelGroup_Description" xml:space="preserve">
+    <value>Nhóm vật phẩm ngọc thưởng khi trúng chính xác.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelGroup_Name" xml:space="preserve">
+    <value>Nhóm ngọc trúng chính xác</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelNumber_Description" xml:space="preserve">
+    <value>Mã vật phẩm ngọc thưởng khi trúng chính xác.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_ExactMatchJewelNumber_Name" xml:space="preserve">
+    <value>Mã ngọc trúng chính xác</value>
+  </data>
+  <data name="LuckyNumberConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu lượt chọn, ngọc chờ nhận và kết quả gần đây.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoins_Description" xml:space="preserve">
+    <value>Số xu thưởng khi trúng chữ số cuối.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoins_Name" xml:space="preserve">
+    <value>Xu trúng số cuối</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoinType_Description" xml:space="preserve">
+    <value>Loại xu thưởng khi trúng chữ số cuối.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitCoinType_Name" xml:space="preserve">
+    <value>Loại xu trúng số cuối</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelCount_Description" xml:space="preserve">
+    <value>Số ngọc thưởng khi trúng chữ số cuối.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelCount_Name" xml:space="preserve">
+    <value>Số ngọc trúng số cuối</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelGroup_Description" xml:space="preserve">
+    <value>Nhóm vật phẩm ngọc thưởng khi trúng chữ số cuối.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelGroup_Name" xml:space="preserve">
+    <value>Nhóm ngọc trúng số cuối</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelNumber_Description" xml:space="preserve">
+    <value>Mã vật phẩm ngọc thưởng khi trúng chữ số cuối.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_LastDigitJewelNumber_Name" xml:space="preserve">
+    <value>Mã ngọc trúng số cuối</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxNumber_Description" xml:space="preserve">
+    <value>Số lớn nhất có thể chọn trong kỳ quay.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxNumber_Name" xml:space="preserve">
+    <value>Số tối đa</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Description" xml:space="preserve">
+    <value>Số lượt chọn tối đa mỗi tài khoản trong một ngày.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MaxPicksPerAccountPerDay_Name" xml:space="preserve">
+    <value>Lượt chọn tối đa/ngày</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MinNumber_Description" xml:space="preserve">
+    <value>Số nhỏ nhất có thể chọn trong kỳ quay.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_MinNumber_Name" xml:space="preserve">
+    <value>Số tối thiểu</value>
+  </data>
+  <data name="LuckyNumberConfiguration_TimeZoneId_Description" xml:space="preserve">
+    <value>Mã múi giờ dùng để tính kỳ quay và giờ mở thưởng.</value>
+  </data>
+  <data name="LuckyNumberConfiguration_TimeZoneId_Name" xml:space="preserve">
+    <value>Múi giờ</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Description" xml:space="preserve">
+    <value>Chạy quay số may mắn hằng ngày với phần thưởng xu và ngọc chờ nhận.</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Name" xml:space="preserve">
+    <value>Số May Mắn HNMO</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceInGame_Description" xml:space="preserve">
+    <value>Phát thông báo xuất hiện, tiêu diệt và biến mất của boss thế giới trong game.</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceInGame_Name" xml:space="preserve">
+    <value>Thông báo trong game</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceOnDiscord_Description" xml:space="preserve">
+    <value>Gửi thông báo boss thế giới lên Discord khi đã cấu hình.</value>
+  </data>
+  <data name="WorldBossesConfiguration_AnnounceOnDiscord_Name" xml:space="preserve">
+    <value>Thông báo trên Discord</value>
+  </data>
+  <data name="WorldBossesConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu bảng xếp hạng tuần và phần thưởng chờ nhận.</value>
+  </data>
+  <data name="WorldBossesConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="WorldBossesConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>Mã múi giờ dùng cho lịch boss và tổng kết tuần.</value>
+  </data>
+  <data name="WorldBossesConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Múi giờ</value>
+  </data>
+  <data name="WorldBossesPlugIn_Description" xml:space="preserve">
+    <value>Tạo boss thế giới theo lịch, xếp hạng sát thương và trao thưởng tuần.</value>
+  </data>
+  <data name="WorldBossesPlugIn_Name" xml:space="preserve">
+    <value>Boss Thế Giới HNMO</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceInGame_Description" xml:space="preserve">
+    <value>Phát thông báo bắt đầu và kết thúc đua top trong game.</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceInGame_Name" xml:space="preserve">
+    <value>Thông báo trong game</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceOnCommunity_Description" xml:space="preserve">
+    <value>Gửi thông báo đua top lên kênh cộng đồng khi đã cấu hình.</value>
+  </data>
+  <data name="TopRacesConfiguration_AnnounceOnCommunity_Name" xml:space="preserve">
+    <value>Thông báo cộng đồng</value>
+  </data>
+  <data name="TopRacesConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu bảng xếp hạng, lịch sử và phần thưởng chờ nhận.</value>
+  </data>
+  <data name="TopRacesConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="TopRacesConfiguration_HistoryKept_Description" xml:space="preserve">
+    <value>Số lượng kỳ đua đã kết thúc được lưu lại (1 đến 500).</value>
+  </data>
+  <data name="TopRacesConfiguration_HistoryKept_Name" xml:space="preserve">
+    <value>Số lịch sử lưu</value>
+  </data>
+  <data name="TopRacesConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>Mã múi giờ dùng cho khung thời gian ngày, tuần, tháng và tùy chỉnh.</value>
+  </data>
+  <data name="TopRacesConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Múi giờ</value>
+  </data>
+  <data name="TopRacesPlugIn_Description" xml:space="preserve">
+    <value>Theo dõi các cuộc đua top theo chu kỳ về reset, cấp độ, boss, sự kiện và PK.</value>
+  </data>
+  <data name="TopRacesPlugIn_Name" xml:space="preserve">
+    <value>Đua Top HNMO</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem thông tin đổi Cành Hoa Anh Đào (/blossom).</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Hoa Anh Đào (/blossom)</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem lịch mở và thông tin tham gia Sinh Tồn (/lms).</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Sinh Tồn (/lms)</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem lịch mở và trạng thái sự kiện Loren Deep (/loren).</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Thung Lũng Loren (/loren)</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem thông tin đổi Đồng Xu May Mắn tại Delgado (/luckycoin).</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Đồng Xu May Mắn (/luckycoin)</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mở hoặc xem trạng thái Mu Rummy Season 9 (/rummy).</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Bài Mu Rummy (/rummy)</value>
+  </data>
+  <data name="S6EventsConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật chuỗi sự kiện Season 6, đổi thưởng, đào Pandora, Mu Rummy và Giáng Sinh.</value>
+  </data>
+  <data name="S6EventsConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="S6EventsConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu bộ đếm sự kiện Season 6.</value>
+  </data>
+  <data name="S6EventsConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="S6EventsConfiguration_TimeZone_Description" xml:space="preserve">
+    <value>Mã múi giờ dùng cho lịch sự kiện hằng ngày.</value>
+  </data>
+  <data name="S6EventsConfiguration_TimeZone_Name" xml:space="preserve">
+    <value>Múi giờ</value>
+  </data>
+  <data name="S6EventsPlugIn_Description" xml:space="preserve">
+    <value>Điều phối sự kiện Season 6: LMS, Hoa Anh Đào, Lucky Coin, Loren Deep, Đào khoáng, Mu Rummy và Giáng Sinh.</value>
+  </data>
+  <data name="S6EventsPlugIn_Name" xml:space="preserve">
+    <value>Sự kiện Season 6</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem trạng thái sự kiện Giáng Sinh (/xmas).</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Sự kiện Giáng Sinh (/xmas)</value>
+  </data>
 </root>

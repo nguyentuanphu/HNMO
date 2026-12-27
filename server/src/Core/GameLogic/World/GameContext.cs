@@ -708,8 +708,18 @@ public class GameContext : IGameContext, IAsyncDisposable
                 ? GameLogic.DropRates.Default
                 : new() { HappyHourItems = happyHour.Items, ExcellentBonus = happyHour.ExcellentBonus };
             rates = rates with { RateZen = RateBalanceTuningPlugIn.GetZenMultiplier(context) };
-            return MapRulesPlugIn.Find(context, map) is { } rule
-                ? rates with { MapItems = MapRule.GetFactor(rule.ItemDropBonusPercent), MapZen = MapRule.GetFactor(rule.ZenDropBonusPercent) }
+            var (bonusItem, bonusZen) = PlugIns.GameplayRules.BonusEventsPlugIn.GetDropMultipliers(context, map);
+            if (MapRulesPlugIn.Find(context, map) is { } rule)
+            {
+                return rates with
+                {
+                    MapItems = MapRule.GetFactor(rule.ItemDropBonusPercent) * bonusItem,
+                    MapZen = MapRule.GetFactor(rule.ZenDropBonusPercent) * bonusZen,
+                };
+            }
+
+            return bonusItem != 1.0 || bonusZen != 1.0
+                ? rates with { MapItems = bonusItem, MapZen = bonusZen }
                 : rates;
         }
 

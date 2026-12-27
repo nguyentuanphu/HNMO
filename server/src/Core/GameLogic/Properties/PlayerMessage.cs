@@ -1177,6 +1177,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>YouLackOfJewels</c>.</summary>
     public static string YouLackOfJewels => GetText(nameof(YouLackOfJewels));
 
+    /// <summary>Gets the text <c>ServerAnnouncementsDefaultMessage</c>.</summary>
+    public static string ServerAnnouncementsDefaultMessage => GetText(nameof(ServerAnnouncementsDefaultMessage));
+
     /// <summary>Gets the text <c>YourChatBanRemovedByGameMaster</c>.</summary>
     public static string YourChatBanRemovedByGameMaster => GetText(nameof(YourChatBanRemovedByGameMaster));
 

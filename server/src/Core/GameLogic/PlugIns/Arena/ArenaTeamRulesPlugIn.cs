@@ -1,0 +1,103 @@
+// <copyright file="ArenaTeamRulesPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlugIns.Arena;
+
+using System.ComponentModel.DataAnnotations;
+using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.Properties;
+
+/// <summary>Enforces Arena battle attack restrictions, PK penalty exemptions, respawn gates, and kill forwarding.</summary>
+[Guid("3F9B6E14-27C8-4A5D-B0E1-8C4D7A2F6B93")]
+[PlugIn]
+[Display(Name = nameof(PlugInResources.ArenaTeamRulesPlugIn_Name), Description = nameof(PlugInResources.ArenaTeamRulesPlugIn_Description), ResourceType = typeof(PlugInResources))]
+public class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlayerKillPenaltyExemptionPlugIn, IPlayerSpawnGateSelectionPlugIn, IAttackableGotKilledPlugIn
+{
+    private readonly Func<Player, Player, bool>? _canAttackInBattle;
+    private readonly Func<Player, ExitGate?>? _respawnGateOf;
+    private readonly Func<Player, Player, ValueTask>? _onPlayerKilledAsync;
+
+    /// <summary>Initializes a new instance of the <see cref="ArenaTeamRulesPlugIn"/> class.</summary>
+    public ArenaTeamRulesPlugIn()
+        : this(null, null, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="ArenaTeamRulesPlugIn"/> class.</summary>
+    /// <param name="canAttackInBattle">Optional battle attack predicate.</param>
+    /// <param name="respawnGateOf">Optional battle respawn gate selector.</param>
+    /// <param name="onPlayerKilledAsync">Optional battle kill callback.</param>
+    public ArenaTeamRulesPlugIn(
+        Func<Player, Player, bool>? canAttackInBattle,
+        Func<Player, ExitGate?>? respawnGateOf,
+        Func<Player, Player, ValueTask>? onPlayerKilledAsync)
+    {
+        this._canAttackInBattle = canAttackInBattle;
+        this._respawnGateOf = respawnGateOf;
+        this._onPlayerKilledAsync = onPlayerKilledAsync;
+    }
+
+    /// <inheritdoc />
+    public void PlayerAttacking(PlayerAttackingArgs args)
+    {
+        if (args.Attacker.GameContext.Realm != RealmKind.Arena)
+        {
+            return;
+        }
+
+        if (this._canAttackInBattle is not null && !this._canAttackInBattle(args.Attacker, args.Target))
+        {
+            args.Cancel = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void CheckExemption(PlayerKillPenaltyExemptionArgs args)
+    {
+        if (args.Victim.GameContext.Realm == RealmKind.Arena)
+        {
+            args.IsExempted = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask SelectSpawnGateAsync(Player player, SpawnGateSelectionArgs args)
+    {
+        if (player.GameContext.Realm != RealmKind.Arena)
+        {
+            return default;
+        }
+
+        if (this._respawnGateOf?.Invoke(player) is { } gate)
+        {
+            args.Gate = gate;
+            return default;
+        }
+
+        if (player.CurrentMap is { } map && map.Definition.ExitGates.FirstOrDefault(g => g.IsSpawnGate) is { } homeGate)
+        {
+            args.Gate = homeGate;
+        }
+
+        return default;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask AttackableGotKilledAsync(IAttackable killed, ICombatant killer)
+    {
+        if (killed is not Player victim || victim.GameContext.Realm != RealmKind.Arena)
+        {
+            return;
+        }
+
+        var killerPlayer = (killer as IPlayerSurrogate)?.Owner ?? killer as Player;
+        if (killerPlayer is not null && this._onPlayerKilledAsync is not null)
+        {
+            await this._onPlayerKilledAsync(victim, killerPlayer).ConfigureAwait(false);
+        }
+    }
+}

@@ -1170,4 +1170,7 @@
   <data name="YourChatBanRemovedByGameMaster" xml:space="preserve">
     <value>Game master đã cho phép bạn chat lại.</value>
   </data>
+  <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
+    <value>Đội ngũ quản trị sẽ không bao giờ hỏi mật khẩu của bạn.</value>
+  </data>
 </root>

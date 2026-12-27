@@ -1326,4 +1326,7 @@
   <data name="YourChatBanRemovedByGameMaster" xml:space="preserve">
     <value>A game master has allowed you to chat again.</value>
   </data>
+  <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
+    <value>Our team will never ask you for your password.</value>
+  </data>
 </root>
