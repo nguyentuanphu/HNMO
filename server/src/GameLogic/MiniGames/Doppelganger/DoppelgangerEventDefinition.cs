@@ -4,7 +4,9 @@
 
 namespace HNMO.GameLogic.MiniGames.Doppelganger;
 
+using System.ComponentModel;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -139,6 +141,12 @@ public class DoppelgangerEventDefinition
     /// Gets or sets the paths of the monsters, one for each event map.
     /// </summary>
     public IList<DoppelgangerPath> Paths { get; set; } = new List<DoppelgangerPath>();
+
+    /// <summary>
+    /// Gets or sets the optional extra prize given to everyone who completes the event.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 
     /// <summary>
     /// Creates the default definition of the event.

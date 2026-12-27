@@ -236,7 +236,7 @@ public sealed partial class SupportWindow : Window
 
         if (this._saveCredsButton is not null)
         {
-            this._saveCredsButton.Content = LauncherLocalization.Get("SettingsSave", this._uiLanguage);
+            this._saveCredsButton.Content = LauncherLocalization.Get("SupportSaveLogin", this._uiLanguage);
             this._saveCredsButton.Click += (_, _) => _ = this.SaveCredentialsAsync();
         }
 

@@ -4,6 +4,9 @@
 
 namespace HNMO.GameLogic.MiniGames.ImperialGuardian;
 
+using System.ComponentModel;
+using HNMO.GameLogic.PlugIns.EventRewards;
+
 /// <summary>
 /// Describes the run of the imperial guardian event.
 /// </summary>
@@ -196,6 +199,12 @@ public class ImperialGuardianEventDefinition
     /// Gets or sets the additional damage and defense of a boss in rage.
     /// </summary>
     public int RageBonus { get; set; } = 150;
+
+    /// <summary>
+    /// Gets or sets the optional extra prize given to everyone who completes the event.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 
     /// <summary>
     /// Gets the wave number of the monster spawns of a zone.

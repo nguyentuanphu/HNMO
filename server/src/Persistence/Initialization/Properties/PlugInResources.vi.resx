@@ -742,7 +742,7 @@
     <value>Cấu hình lính gác Công thành chiến</value>
   </data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve">
-    <value>Lính gác ở cầu của bản đồ Công thành chiến mở cửa sổ đăng ký, và lính gác ở lối vào Land of Trials thành NPC thụ động mở hộp thoại Land of Trials.</value>
+    <value>Lính gác ở cầu của bản đồ Công thành chiến mở cửa sổ đăng ký, và lính gác ở lối vào Cấm địa Hoàng gia thành NPC thụ động mở hộp thoại Cấm địa Hoàng gia.</value>
   </data>
   <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Kháng sét của quái vật (Classic)</value></data>
   <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>Kháng sét của 47 quái vật bị lưu thành kháng nước, nên kỹ năng sét bỏ qua nó. Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
