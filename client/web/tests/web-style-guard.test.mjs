@@ -64,6 +64,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['characterWindow.ts', 'tooltip lines data model (no flat window chrome)'],
   ['masterLevelWindow.ts', 'tooltip lines data model (no flat window chrome)'],
   ['buffStrip.ts', 'tooltip lines data model (no flat window chrome)'],
+  ['liveWatch.ts', 'black #000 iframe canvas backdrop for account-page live spectator view (live-watch.html)'],
 ]);
 
 // index.html selectors explicitly allowlisted (website/login portal, dimming overlays, plain text labels, scrollbars, helper panels).
