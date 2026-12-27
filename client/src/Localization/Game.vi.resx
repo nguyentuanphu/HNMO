@@ -6565,170 +6565,20 @@
   <data name="Lucky number" xml:space="preserve">
     <value>Con số may mắn</value>
   </data>
-  <data name="/Battle" xml:space="preserve">
-    <value>/war</value>
-  </data>
-  <data name="/Battle Soccer" xml:space="preserve">
-    <value>/battlesoccer</value>
-  </data>
   <data name="Storage must be closed to warp" xml:space="preserve">
     <value>Bạn phải đóng thùng đồ, sau đó mới có thể dịch chuyển</value>
   </data>
   <data name="Your level must be over %d to warp" xml:space="preserve">
     <value>Cấp độ của bạn phải đủ %d mới có thể dịch chuyển</value>
   </data>
-  <data name="/exchange" xml:space="preserve">
-    <value>/warp</value>
-  </data>
-  <data name="/warp" xml:space="preserve">
-    <value>/move</value>
-  </data>
   <data name="You can enter Altans only after joining a party." xml:space="preserve">
     <value>Phải rời khỏi Nhóm mới có thể bước vào Atlans</value>
-  </data>
-  <data name="/whisper off" xml:space="preserve">
-    <value>/whisperoff</value>
-  </data>
-  <data name="/whisper on" xml:space="preserve">
-    <value>/whisperon</value>
   </data>
   <data name="Whisper function is now off" xml:space="preserve">
     <value>Không nhận tin nhắn riêng</value>
   </data>
   <data name="Whisper function is now on" xml:space="preserve">
     <value>Bắt đầu nhắn tin nhắn riêng</value>
-  </data>
-  <data name="Hello" xml:space="preserve">
-    <value>Xin chào</value>
-  </data>
-  <data name="Hi" xml:space="preserve">
-    <value>Xin chào</value>
-  </data>
-  <data name="Welcome" xml:space="preserve">
-    <value>Hi</value>
-  </data>
-  <data name="Thanks" xml:space="preserve">
-    <value>Cảm ơn</value>
-  </data>
-  <data name="enjoy the game" xml:space="preserve">
-    <value>Chúc chơi vui</value>
-  </data>
-  <data name="Bye" xml:space="preserve">
-    <value>Tạm biệt</value>
-  </data>
-  <data name="Bye280" xml:space="preserve">
-    <value>Tạm biệt</value>
-  </data>
-  <data name="Good" xml:space="preserve">
-    <value>Tốt</value>
-  </data>
-  <data name="Wow" xml:space="preserve">
-    <value>Ồ</value>
-  </data>
-  <data name="Nice" xml:space="preserve">
-    <value>Hay lắm</value>
-  </data>
-  <data name="Here" xml:space="preserve">
-    <value>Đây</value>
-  </data>
-  <data name="Come" xml:space="preserve">
-    <value>Lại đây</value>
-  </data>
-  <data name="come on" xml:space="preserve">
-    <value>Cố lên</value>
-  </data>
-  <data name="There" xml:space="preserve">
-    <value>Đằng kia</value>
-  </data>
-  <data name="That" xml:space="preserve">
-    <value>Kia</value>
-  </data>
-  <data name="Not" xml:space="preserve">
-    <value>Không</value>
-  </data>
-  <data name="Never" xml:space="preserve">
-    <value>Không bao giờ</value>
-  </data>
-  <data name="Do not" xml:space="preserve">
-    <value>Đừng</value>
-  </data>
-  <data name="DoNot302" xml:space="preserve">
-    <value>No</value>
-  </data>
-  <data name="Sorry" xml:space="preserve">
-    <value>Ec</value>
-  </data>
-  <data name="Sad" xml:space="preserve">
-    <value>Buồn</value>
-  </data>
-  <data name="Cry" xml:space="preserve">
-    <value>T_T</value>
-  </data>
-  <data name="Huh" xml:space="preserve">
-    <value>Hm</value>
-  </data>
-  <data name="Pooh" xml:space="preserve">
-    <value>Phù</value>
-  </data>
-  <data name="Haha" xml:space="preserve">
-    <value>^_^</value>
-  </data>
-  <data name="Hihi" xml:space="preserve">
-    <value>hihi</value>
-  </data>
-  <data name="Great" xml:space="preserve">
-    <value>Tuyệt</value>
-  </data>
-  <data name="Oh Yeah" xml:space="preserve">
-    <value>Tuyệt vời</value>
-  </data>
-  <data name="OhYeah320" xml:space="preserve">
-    <value>Tuyệt vời</value>
-  </data>
-  <data name="beat it" xml:space="preserve">
-    <value>Biến đi</value>
-  </data>
-  <data name="Win" xml:space="preserve">
-    <value>Thắng cuộc!</value>
-  </data>
-  <data name="Victory" xml:space="preserve">
-    <value>Chiến thắng</value>
-  </data>
-  <data name="Sleep" xml:space="preserve">
-    <value>Ru Ngủ</value>
-  </data>
-  <data name="Tired" xml:space="preserve">
-    <value>Mệt</value>
-  </data>
-  <data name="Cold" xml:space="preserve">
-    <value>Lạnh</value>
-  </data>
-  <data name="hurt" xml:space="preserve">
-    <value>Đau</value>
-  </data>
-  <data name="Again" xml:space="preserve">
-    <value>Lần nữa</value>
-  </data>
-  <data name="Respect" xml:space="preserve">
-    <value>Kính trọng</value>
-  </data>
-  <data name="Defeated" xml:space="preserve">
-    <value>Thất bại</value>
-  </data>
-  <data name="Sir" xml:space="preserve">
-    <value>Vâng thưa ngài</value>
-  </data>
-  <data name="Rush" xml:space="preserve">
-    <value>Xông lên</value>
-  </data>
-  <data name="Go go" xml:space="preserve">
-    <value>Tiến lên</value>
-  </data>
-  <data name="Look around" xml:space="preserve">
-    <value>Nhìn quanh</value>
-  </data>
-  <data name="/mu" xml:space="preserve">
-    <value>Potay</value>
   </data>
   <data name="(%s) stat %d points have been generated." xml:space="preserve">
     <value>Đã tăng %s điểm vào %d</value>
@@ -6798,9 +6648,6 @@
   </data>
   <data name="Do you want to move your account into the divided server?" xml:space="preserve">
     <value>Bạn muốn kết nối đến máy chủ khác?</value>
-  </data>
-  <data name="Operation" xml:space="preserve">
-    <value>Vận hành</value>
   </data>
   <data name="1)After moving your account into the divided server," xml:space="preserve">
     <value>1) Sau khi chuyển tài khoản sang máy chủ đã tách,</value>
@@ -6874,9 +6721,6 @@
   <data name="Enter a new character name." xml:space="preserve">
     <value>Nhập tên nhân vật</value>
   </data>
-  <data name="Firecracker688" xml:space="preserve">
-    <value>/PhaoHoa</value>
-  </data>
   <data name="Unlock Vault" xml:space="preserve">
     <value>Mở khóa nhà kho</value>
   </data>
@@ -6901,17 +6745,11 @@
   <data name="LorenIsTheNameOfA" xml:space="preserve">
     <value>Loren là tên của vương quốc sinh ra những kỵ sỹ tài năng và kiếm thuật điêu luyện</value>
   </data>
-  <data name="Quest Item" xml:space="preserve">
-    <value>Món đồ làm nhiệm vụ</value>
-  </data>
   <data name="Summon" xml:space="preserve">
     <value>Triệu Tập</value>
   </data>
   <data name="You have exchanged Dinorants" xml:space="preserve">
     <value>Bạn đã đổi Dinorant</value>
-  </data>
-  <data name="/filter" xml:space="preserve">
-    <value>Lệnh Filter</value>
   </data>
   <data name="filter word" xml:space="preserve">
     <value>Lọc từ ngữ</value>
@@ -6924,18 +6762,6 @@
   </data>
   <data name="Reserve : MFGS" xml:space="preserve">
     <value>Đặt trước: MFGS</value>
-  </data>
-  <data name="/Scissor" xml:space="preserve">
-    <value>/Keo</value>
-  </data>
-  <data name="/Rock" xml:space="preserve">
-    <value>/Bao</value>
-  </data>
-  <data name="/Paper" xml:space="preserve">
-    <value>/Bua</value>
-  </data>
-  <data name="Hustle" xml:space="preserve">
-    <value>hối hả</value>
   </data>
   <data name="Reserver : Emoticon" xml:space="preserve">
     <value>Đặt trước: Chức năng biểu cảm</value>
@@ -7018,12 +6844,6 @@
   <data name="Dark Stone" xml:space="preserve">
     <value>Viên Ngọc Cổ</value>
   </data>
-  <data name="/DuelChallenge" xml:space="preserve">
-    <value>/Moidau</value>
-  </data>
-  <data name="/DuelCancel" xml:space="preserve">
-    <value>/Huydau</value>
-  </data>
   <data name="5 shot skill (Mana: %d)" xml:space="preserve">
     <value>Kỹ năng 5 phát (Mana: %d)</value>
   </data>
@@ -7099,23 +6919,11 @@
   <data name="Can't be refunded." xml:space="preserve">
     <value>Không thể hoàn tiền.</value>
   </data>
-  <data name="PersonalStore1117" xml:space="preserve">
-    <value>/Shop</value>
-  </data>
-  <data name="/Buy" xml:space="preserve">
-    <value>/Mua</value>
-  </data>
   <data name="Enter store name." xml:space="preserve">
     <value>Đặt tên cửa hàng</value>
   </data>
   <data name="Wrong store name." xml:space="preserve">
     <value>Sai tên cửa hàng</value>
-  </data>
-  <data name="/View store on" xml:space="preserve">
-    <value>/ps on</value>
-  </data>
-  <data name="/View store off" xml:space="preserve">
-    <value>/ps off</value>
   </data>
   <data name="Castle" xml:space="preserve">
     <value>Lâu đài</value>
@@ -7329,15 +7137,6 @@
   </data>
   <data name="Not appropriate for guild alliance." xml:space="preserve">
     <value>Không phù hợp để lập liên minh Hội.</value>
-  </data>
-  <data name="Alliance1354" xml:space="preserve">
-    <value>/lienminh</value>
-  </data>
-  <data name="/Hostilities" xml:space="preserve">
-    <value>/doidich</value>
-  </data>
-  <data name="SuspendHostilities1357" xml:space="preserve">
-    <value>/huydoidich</value>
   </data>
   <data name="Request to %s to join the guild alliance." xml:space="preserve">
     <value>Yêu cầu tạo liên minh với Hội %s</value>
@@ -7912,9 +7711,6 @@
   <data name="You haven't paid the subscription." xml:space="preserve">
     <value>Bạn chưa trả phí thuê bao.</value>
   </data>
-  <data name="the forehead" xml:space="preserve">
-    <value>Trán</value>
-  </data>
   <data name="Blessing of Jack O'Lantern" xml:space="preserve">
     <value>Lời chúc phúc của Jack o Lantern</value>
   </data>
@@ -7944,9 +7740,6 @@
   </data>
   <data name="ToBeatAgainstKundunMoreOrganizational" xml:space="preserve">
     <value>Để thách đấu với Kuntun thì di chuyển cẩn thận là điều cần thiết. Trong ý nghĩa như thế thì phương thức tồn tại là quan trọng nhất.</value>
-  </data>
-  <data name="Christmas" xml:space="preserve">
-    <value>giáng sinh</value>
   </data>
   <data name="Unable to increase combination rate any further." xml:space="preserve">
     <value>Không thể tăng thêm nữa</value>
@@ -8280,12 +8073,6 @@
   </data>
   <data name="CharacterNamesMustStartWithA" xml:space="preserve">
     <value>Tên nhân vật phải được viết hoa chữ cái đầu tiên. Tối đa là 10 ký tự</value>
-  </data>
-  <data name="/Party battle request" xml:space="preserve">
-    <value>/Yêu cầu chiến đấu của nhóm</value>
-  </data>
-  <data name="/Party battle cancellation" xml:space="preserve">
-    <value>/Hủy bỏ trận chiến nhóm</value>
   </data>
   <data name="%s has accepted your request for party battle." xml:space="preserve">
     <value>%s đồng ý vào nhóm</value>
