@@ -123,6 +123,11 @@ public class CashShopActions
     /// <param name="player">The player.</param>
     internal static void Leave(Player player) => Visits.GetOrCreateValue(player).IsOpen = false;
 
+    /// <summary>Gets a value indicating whether <paramref name="player"/> currently has the cash shop open.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if the cash shop is open.</returns>
+    internal static bool IsShopOpen(Player player) => IsVisiting(player);
+
     private static ValueTask<bool> IsRefusedAsync(Player player) => player.GameContext.Restrictions.RefuseInRealmAsync(player, RestrictedAction.CashShop);
 
     private static bool CanVisit(Player player)

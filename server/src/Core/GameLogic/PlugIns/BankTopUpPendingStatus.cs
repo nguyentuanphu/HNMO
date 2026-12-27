@@ -15,7 +15,4 @@ public enum BankTopUpPendingStatus
 
     /// <summary>Rejected by an administrator (can still transition to <see cref="Credited"/> if a delayed webhook arrives).</summary>
     Rejected = 2,
-
-    /// <summary>Expired past the 24-hour pending lifetime.</summary>
-    Expired = 3,
 }

@@ -9,17 +9,59 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 /// <summary>Resolves persistent state file paths inside the <c>save/</c> directory and migrates legacy state files.</summary>
-public static class HnmoSaveFolder
+public sealed class HnmoSaveFolder
 {
     /// <summary>Gets the default state file name.</summary>
     public const string DefaultStateFileName = "hnmo-state.json";
 
+    /// <summary>Gets the subdirectory name for archived legacy state files.</summary>
+    public const string OldDirectoryName = "old";
+
+    /// <summary>Gets the file name storing world/realm configuration.</summary>
+    public const string WorldsFileName = "hnmo-worlds.json";
+
+    /// <summary>Gets the subdirectory name for state archives.</summary>
+    public const string ArchivesDirectoryName = "archives";
+
     private static readonly string[] SecondaryRealms = ["s9", "arena", "classic"];
+
+    /// <summary>Initializes a new instance of the <see cref="HnmoSaveFolder"/> class.</summary>
+    /// <param name="directory">The target <c>save/</c> directory.</param>
+    /// <param name="programFolders">Candidate legacy program folders to scan for old state files.</param>
+    /// <param name="relativeTo">Base directory used to resolve relative paths.</param>
+    public HnmoSaveFolder(string directory, IEnumerable<string> programFolders, string relativeTo)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentNullException.ThrowIfNull(programFolders);
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativeTo);
+
+        this.RelativeTo = Path.GetFullPath(relativeTo);
+        this.Directory = Path.IsPathRooted(directory)
+            ? Path.GetFullPath(directory)
+            : Path.GetFullPath(Path.Combine(this.RelativeTo, directory));
+        this.ProgramFolders = programFolders
+            .Where(f => !string.IsNullOrWhiteSpace(f))
+            .Select(f => Path.IsPathRooted(f) ? Path.GetFullPath(f) : Path.GetFullPath(Path.Combine(this.RelativeTo, f)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    /// <summary>Gets the default <see cref="HnmoSaveFolder"/> for the running server layout.</summary>
+    public static HnmoSaveFolder Default { get; } = CreateDefault();
+
+    /// <summary>Gets the target <c>save/</c> directory.</summary>
+    public string Directory { get; }
+
+    /// <summary>Gets the candidate legacy program folders scanned during migration.</summary>
+    public IReadOnlyList<string> ProgramFolders { get; }
+
+    /// <summary>Gets the base directory used to resolve relative paths.</summary>
+    public string RelativeTo { get; }
 
     /// <summary>Resolves a configured state file path relative to the package-level <c>save/</c> folder.</summary>
     /// <param name="fileName">The configured file name or path.</param>
-    /// <param name="season">Optional realm/season identifier (<c>s9</c>, <c>arena</c>, <c>classic</c>, or empty/default).</param>
-    /// <param name="packageRootDirectory">Optional package root directory containing <c>save/</c> (and typically <c>server/</c>).</param>
+    /// <param name="season">Optional realm/season identifier.</param>
+    /// <param name="packageRootDirectory">Optional package root directory containing <c>save/</c>.</param>
     /// <returns>The resolved absolute path.</returns>
     public static string ResolveStatePath(string? fileName, string? season = null, string? packageRootDirectory = null)
     {
@@ -44,7 +86,7 @@ public static class HnmoSaveFolder
         return Path.GetFullPath(Path.Combine(saveRoot, targetRelative));
     }
 
-    /// <summary>Gets the <c>save/</c> root directory (sibling to <c>server/</c> when running from a packaged layout).</summary>
+    /// <summary>Gets the <c>save/</c> root directory.</summary>
     /// <param name="packageRootDirectory">Optional explicit package root directory.</param>
     /// <returns>The full path to the <c>save/</c> folder.</returns>
     public static string GetSaveRoot(string? packageRootDirectory = null)
@@ -69,112 +111,121 @@ public static class HnmoSaveFolder
         return Path.GetFullPath(Path.Combine(baseDir, "save"));
     }
 
-    /// <summary>Gets the upgrade migration marker path inside <c>save/old/</c> for the specified realm.</summary>
+    /// <summary>Maps a relative or rooted state file path into <see cref="Directory"/>.</summary>
+    /// <param name="path">The file name or path.</param>
+    /// <returns>The resolved full path.</returns>
+    public string MapPath(string path)
+    {
+        var effective = string.IsNullOrWhiteSpace(path) ? DefaultStateFileName : path.Trim();
+        if (Path.IsPathRooted(effective))
+        {
+            return Path.GetFullPath(effective);
+        }
+
+        var normalized = effective.Replace('\\', '/');
+        if (normalized.StartsWith("save/", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = normalized["save/".Length..];
+        }
+
+        return Path.GetFullPath(Path.Combine(this.Directory, normalized));
+    }
+
+    /// <summary>Gets the upgrade migration marker path inside <c>save/old/</c> for <paramref name="season"/>.</summary>
     /// <param name="season">Optional secondary realm identifier.</param>
-    /// <param name="packageRootDirectory">Optional package root directory.</param>
     /// <returns>The full path to the marker JSON file.</returns>
-    public static string GetMigrationMarkerPath(string? season = null, string? packageRootDirectory = null)
+    public string MarkerPath(string? season)
     {
         var realm = NormalizeSecondaryRealm(season);
         var markerFile = string.IsNullOrEmpty(realm) ? "server-moved.json" : $"server-moved-{realm}.json";
-        return Path.Combine(GetSaveRoot(packageRootDirectory), "old", markerFile);
+        return Path.Combine(this.Directory, OldDirectoryName, markerFile);
     }
 
     /// <summary>
-    /// Migrates legacy <c>hnmo-state.json</c> files from <paramref name="legacySearchDirectories"/> or the current runtime layout
-    /// into <c>save/old/</c>, merges missing JSON sections into the target <c>save/</c> state file without overwriting existing sections,
-    /// and records the one-time marker only if all operations succeed.
+    /// Migrates legacy <c>hnmo-state.json</c> files from <see cref="ProgramFolders"/> into <c>save/old/</c>,
+    /// merges missing sections into the target state file without overwriting existing sections, and writes the marker.
     /// </summary>
     /// <param name="season">Optional secondary realm (<c>s9</c>, <c>arena</c>, <c>classic</c>).</param>
     /// <param name="nowUtc">The current UTC timestamp written to the marker.</param>
-    /// <param name="packageRootDirectory">Optional package root directory.</param>
-    /// <param name="legacySearchDirectories">Optional candidate legacy directories to scan.</param>
-    /// <returns><c>true</c> if migration ran cleanly (or was already marked done); <c>false</c> if any copy or parse error occurred.</returns>
-    public static bool MoveOldStateFiles(
-        string? season,
-        DateTime nowUtc,
-        string? packageRootDirectory = null,
-        IEnumerable<string>? legacySearchDirectories = null)
+    /// <returns>The archived legacy file paths created during this call (empty if already migrated or nothing found).</returns>
+    public IReadOnlyList<string> MoveOldStateFiles(string? season, DateTime nowUtc)
     {
-        var markerPath = GetMigrationMarkerPath(season, packageRootDirectory);
+        var markerPath = this.MarkerPath(season);
         if (File.Exists(markerPath))
         {
-            return true;
+            return [];
         }
 
-        var targetStatePath = ResolveStatePath(DefaultStateFileName, season, packageRootDirectory);
-        var saveRoot = GetSaveRoot(packageRootDirectory);
-        var oldRoot = Path.Combine(saveRoot, "old");
-
-        var searchDirs = legacySearchDirectories is not null
-            ? legacySearchDirectories.Where(d => !string.IsNullOrWhiteSpace(d)).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-            : GetDefaultLegacySearchDirectories(saveRoot);
-
+        var realm = NormalizeSecondaryRealm(season);
+        var targetStatePath = string.IsNullOrEmpty(realm)
+            ? Path.Combine(this.Directory, DefaultStateFileName)
+            : Path.Combine(this.Directory, realm, DefaultStateFileName);
+        var oldRoot = Path.Combine(this.Directory, OldDirectoryName);
         var archivedFiles = new List<string>();
 
-        try
+        var targetSections = LoadJsonObjectIfExists(targetStatePath);
+        var targetModified = false;
+
+        foreach (var dir in this.ProgramFolders)
         {
-            JsonObject targetSections = LoadJsonObjectIfExists(targetStatePath);
-            var targetModified = false;
-
-            foreach (var dir in searchDirs)
+            if (!System.IO.Directory.Exists(dir))
             {
-                if (!Directory.Exists(dir))
-                {
-                    continue;
-                }
-
-                var candidate = Path.Combine(dir, DefaultStateFileName);
-                if (!File.Exists(candidate))
-                {
-                    continue;
-                }
-
-                var fullCandidate = Path.GetFullPath(candidate);
-                if (string.Equals(fullCandidate, targetStatePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                var parsedLegacy = LoadJsonObjectStrict(fullCandidate);
-                foreach (var kvp in parsedLegacy)
-                {
-                    if (!targetSections.ContainsKey(kvp.Key) && kvp.Value is not null)
-                    {
-                        targetSections[kvp.Key] = kvp.Value.DeepClone();
-                        targetModified = true;
-                    }
-                }
-
-                var folderTag = SanitizeFolderName(new DirectoryInfo(dir).Name);
-                var archiveDir = Path.Combine(oldRoot, folderTag);
-                Directory.CreateDirectory(archiveDir);
-                var archiveDest = Path.Combine(archiveDir, DefaultStateFileName);
-                File.Copy(fullCandidate, archiveDest, overwrite: true);
-                archivedFiles.Add(archiveDest);
+                continue;
             }
 
-            if (targetModified)
+            var candidate = Path.Combine(dir, DefaultStateFileName);
+            if (!File.Exists(candidate))
             {
-                HnmoStateStore.WriteObjectAtomic(targetStatePath, targetSections);
+                continue;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(markerPath)!);
-            var markerPayload = new JsonObject
+            var fullCandidate = Path.GetFullPath(candidate);
+            if (string.Equals(fullCandidate, targetStatePath, StringComparison.OrdinalIgnoreCase))
             {
-                ["migratedAtUtc"] = nowUtc.ToUniversalTime(),
-                ["season"] = NormalizeSecondaryRealm(season) ?? "default",
-                ["target"] = targetStatePath,
-                ["archivedFiles"] = new JsonArray(archivedFiles.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()),
-            };
+                continue;
+            }
 
-            HnmoStateStore.WriteObjectAtomic(markerPath, markerPayload);
-            return true;
+            var parsedLegacy = LoadJsonObjectStrict(fullCandidate);
+            foreach (var kvp in parsedLegacy)
+            {
+                if (!targetSections.ContainsKey(kvp.Key) && kvp.Value is not null)
+                {
+                    targetSections[kvp.Key] = kvp.Value.DeepClone();
+                    targetModified = true;
+                }
+            }
+
+            var folderTag = SanitizeFolderName(new DirectoryInfo(dir).Name);
+            var archiveDir = Path.Combine(oldRoot, folderTag);
+            System.IO.Directory.CreateDirectory(archiveDir);
+            var archiveDest = Path.Combine(archiveDir, DefaultStateFileName);
+            File.Copy(fullCandidate, archiveDest, overwrite: true);
+            archivedFiles.Add(archiveDest);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+
+        if (targetModified)
         {
-            return false;
+            HnmoStateStore.WriteObjectAtomic(targetStatePath, targetSections);
         }
+
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(markerPath)!);
+        var markerPayload = new JsonObject
+        {
+            ["migratedAtUtc"] = nowUtc.ToUniversalTime(),
+            ["season"] = realm ?? "default",
+            ["target"] = targetStatePath,
+            ["archivedFiles"] = new JsonArray(archivedFiles.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()),
+        };
+
+        HnmoStateStore.WriteObjectAtomic(markerPath, markerPayload);
+        return archivedFiles;
+    }
+
+    private static HnmoSaveFolder CreateDefault()
+    {
+        var saveRoot = GetSaveRoot();
+        var packageParent = Path.GetDirectoryName(saveRoot) ?? AppContext.BaseDirectory;
+        return new HnmoSaveFolder(saveRoot, GetDefaultLegacySearchDirectories(saveRoot), packageParent);
     }
 
     private static List<string> GetDefaultLegacySearchDirectories(string saveRoot)
@@ -188,21 +239,14 @@ public static class HnmoSaveFolder
         }
 
         return list
-            .Where(Directory.Exists)
+            .Where(System.IO.Directory.Exists)
             .Select(Path.GetFullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
     private static JsonObject LoadJsonObjectIfExists(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return [];
-        }
-
-        return LoadJsonObjectStrict(path);
-    }
+        => File.Exists(path) ? LoadJsonObjectStrict(path) : [];
 
     private static JsonObject LoadJsonObjectStrict(string path)
     {

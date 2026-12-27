@@ -42,16 +42,17 @@ public class HnmoStateRetentionPlugIn : IFeaturePlugIn, ISupportCustomConfigurat
     public HnmoStateRetentionMetadata RecordPass(DateTime nowUtc, int archivedCount = 0)
     {
         var cfg = this.Configuration ??= new();
-        var clampedDays = Math.Clamp(cfg.ArchiveFinishedDataAfterDays, 1, 3650);
+        _ = Math.Clamp(cfg.ArchiveFinishedDataAfterDays, 1, 3650);
+        var clampedCount = Math.Max(0, archivedCount);
         return this.StateStore.Update<HnmoStateRetentionMetadata>(
             cfg.FileName,
             SectionKey,
             existing =>
             {
                 var next = existing ?? new();
-                next.LastRunUtc = nowUtc.ToUniversalTime();
-                next.ArchiveFinishedDataAfterDays = clampedDays;
-                next.LastArchivedCount = Math.Max(0, archivedCount);
+                next.LastArchivedAtUtc = nowUtc.ToUniversalTime();
+                next.LastArchivedCount = clampedCount;
+                next.TotalArchivedCount += clampedCount;
                 return next;
             });
     }

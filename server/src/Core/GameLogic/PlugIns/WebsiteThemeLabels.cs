@@ -15,6 +15,27 @@ public static class WebsiteThemeLabels
     /// <summary>Gets the localized theme field description.</summary>
     public static string Description => GetString(nameof(Properties.WebsiteTheme.Description));
 
+    /// <summary>Gets the localized global theme description.</summary>
+    public static string GlobalDescription => GetString(nameof(Properties.WebsiteTheme.GlobalDescription));
+
+    /// <summary>Gets the localized Classic theme label.</summary>
+    public static string Classic => GetString(nameof(Properties.WebsiteTheme.Classic));
+
+    /// <summary>Gets the localized Azure theme label.</summary>
+    public static string Azure => GetString(nameof(Properties.WebsiteTheme.Azure));
+
+    /// <summary>Gets the localized Ember theme label.</summary>
+    public static string Ember => GetString(nameof(Properties.WebsiteTheme.Ember));
+
+    /// <summary>Gets the localized Jade theme label.</summary>
+    public static string Jade => GetString(nameof(Properties.WebsiteTheme.Jade));
+
+    /// <summary>Gets the localized Violet theme label.</summary>
+    public static string Violet => GetString(nameof(Properties.WebsiteTheme.Violet));
+
+    /// <summary>Gets the localized Parchment theme label.</summary>
+    public static string Parchment => GetString(nameof(Properties.WebsiteTheme.Parchment));
+
     /// <summary>Gets the localized display name for <paramref name="theme"/>.</summary>
     /// <param name="theme">The website theme.</param>
     /// <param name="culture">Optional culture override.</param>

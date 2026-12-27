@@ -11,10 +11,17 @@ using System.Text.Json.Nodes;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
+using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.World;
+using HNMO.Persistence;
 using NUnit.Framework;
 using WebsiteBrandRes = HNMO.GameLogic.Properties.WebsiteBrand;
 using WebsiteServerPageRes = HNMO.GameLogic.Properties.WebsiteServerPage;
@@ -116,6 +123,9 @@ public class Group5CorePlugInsTests
         Assert.That(WebsiteBrandRes.Caption, Is.Not.EqualTo(WebsiteBrandRes.ResourceManager.GetString(nameof(WebsiteBrandRes.Caption), viCulture)));
         Assert.That(WebsiteThemeRes.Caption, Is.Not.EqualTo(WebsiteThemeRes.ResourceManager.GetString(nameof(WebsiteThemeRes.Caption), viCulture)));
         Assert.That(WebsiteServerPageRes.Description, Is.Not.EqualTo(WebsiteServerPageRes.ResourceManager.GetString(nameof(WebsiteServerPageRes.Description), viCulture)));
+        Assert.That(WebsiteBrandLabels.AccentCaption, Is.Not.Empty);
+        Assert.That(WebsiteThemeLabels.GlobalDescription, Is.Not.Empty);
+        Assert.That(WebsiteServerPageLabels.ContentRoadmapEn, Is.Not.Empty);
     }
 
     [Test]
@@ -160,18 +170,25 @@ public class Group5CorePlugInsTests
             Assert.That(resolvedS9, Is.EqualTo(Path.Combine(tempRoot, "save", "s9", "hnmo-state.json")));
             Assert.That(HnmoSaveFolder.ResolveStatePath(rootedCustom, "arena", tempRoot), Is.EqualTo(rootedCustom));
 
+            var saveFolder = new HnmoSaveFolder(Path.Combine(tempRoot, "save"), [legacyDir], tempRoot);
+            Assert.That(saveFolder.MapPath("hnmo-state.json"), Is.EqualTo(resolvedDefault));
+            Assert.That(HnmoSaveFolder.WorldsFileName, Is.EqualTo("hnmo-worlds.json"));
+            Assert.That(HnmoSaveFolder.ArchivesDirectoryName, Is.EqualTo("archives"));
+
             var badLegacy = Path.Combine(legacyDir, "hnmo-state.json");
             File.WriteAllText(badLegacy, "{ not valid json");
-            Assert.That(HnmoSaveFolder.MoveOldStateFiles(null, DateTime.UtcNow, tempRoot, [legacyDir]), Is.False);
-            Assert.That(File.Exists(HnmoSaveFolder.GetMigrationMarkerPath(null, tempRoot)), Is.False);
+            Assert.Catch<System.Text.Json.JsonException>(() => saveFolder.MoveOldStateFiles(null, DateTime.UtcNow));
+            Assert.That(File.Exists(saveFolder.MarkerPath(null)), Is.False);
 
             File.WriteAllText(badLegacy, """{"legacySection":{"count":7},"existing":{"val":"old"}}""");
             Directory.CreateDirectory(Path.GetDirectoryName(resolvedDefault)!);
             File.WriteAllText(resolvedDefault, """{"existing":{"val":"keep"}}""");
 
-            Assert.That(HnmoSaveFolder.MoveOldStateFiles(null, new DateTime(2026, 12, 28, 7, 0, 0, DateTimeKind.Utc), tempRoot, [legacyDir]), Is.True);
-            Assert.That(File.Exists(HnmoSaveFolder.GetMigrationMarkerPath(null, tempRoot)), Is.True);
+            var archived = saveFolder.MoveOldStateFiles(null, new DateTime(2026, 12, 28, 7, 0, 0, DateTimeKind.Utc));
+            Assert.That(archived, Has.Count.EqualTo(1));
+            Assert.That(File.Exists(saveFolder.MarkerPath(null)), Is.True);
             Assert.That(File.Exists(Path.Combine(tempRoot, "save", "old", "server", "hnmo-state.json")), Is.True);
+            Assert.That(saveFolder.MoveOldStateFiles(null, DateTime.UtcNow), Is.Empty);
 
             var merged = JsonNode.Parse(File.ReadAllText(resolvedDefault))!.AsObject();
             Assert.That(merged["legacySection"]?["count"]?.GetValue<int>(), Is.EqualTo(7));
@@ -183,7 +200,9 @@ public class Group5CorePlugInsTests
             };
             Assert.That(typeof(HnmoStateRetentionPlugIn).GUID, Is.EqualTo(Guid.Parse("C4A7E219-8B35-4F1D-9E60-2A8D4C7F109B")));
             var updated = retention.RecordPass(new DateTime(2026, 12, 28, 7, 1, 0, DateTimeKind.Utc), 12);
-            Assert.That(updated.ArchiveFinishedDataAfterDays, Is.EqualTo(45));
+            Assert.That(updated.LastArchivedAtUtc, Is.EqualTo(new DateTime(2026, 12, 28, 7, 1, 0, DateTimeKind.Utc)));
+            Assert.That(updated.LastArchivedCount, Is.EqualTo(12));
+            Assert.That(updated.TotalArchivedCount, Is.EqualTo(12));
             Assert.That(retention.ReadMetadata().LastArchivedCount, Is.EqualTo(12));
         }
         finally
@@ -200,8 +219,9 @@ public class Group5CorePlugInsTests
     {
         Assert.That(VietQr.Crc16CcittFalse(Encoding.ASCII.GetBytes("123456789")), Is.EqualTo((ushort)0x29B1));
         Assert.That(VietQr.SanitizeAscii("  Nguyễn   Văn   Đạt — VIP  "), Is.EqualTo("Nguyen Van Dat VIP"));
-        Assert.That(VietnameseBanks.FindByBin("970407")?.ShortName, Is.EqualTo("TCB"));
-        Assert.That(VietnameseBanks.FindByBin("970436")?.ShortName, Is.EqualTo("VCB"));
+        Assert.That(VietnameseBanks.CodeOf("970407"), Is.EqualTo("TCB"));
+        Assert.That(VietnameseBanks.CodeOf("970436"), Is.EqualTo("VCB"));
+        Assert.That(VietnameseBanks.NameOf("970407"), Is.EqualTo("Techcombank"));
 
         var dynamicQr = VietQr.BuildPayload("970407", "19031234567890", 50_000m, "Nguyễn Văn Đạt", "HNMOAB23CD");
         Assert.That(dynamicQr, Does.StartWith("00020101021238"));
@@ -232,39 +252,56 @@ public class Group5CorePlugInsTests
         Assert.That(cfg.CoinType, Is.EqualTo(CashShopCoinType.WCoinC));
         Assert.That(cfg.TransferPrefix, Is.EqualTo("HNMO"));
 
-        var store = new BankTopUpPendingStore(new InMemoryHnmoStateStore());
+        var store = new BankTopUpPendingStore(new InMemoryHnmoStateStore(), "mem");
         var t0 = new DateTime(2026, 12, 28, 7, 0, 0, DateTimeKind.Utc);
+        var account = new BankTopUpAccount { Bin = "970407", Number = " 19031234 " };
 
-        var first = store.Create("mem", "alice", "970407", " 19031234 ", 50_000, CashShopCoinType.WCoinC, "hnmo", t0, "raw-secret-ticket-1");
+        var (first, refusal1) = store.Create("alice", 50_000, 500, account, "hnmo", "raw-secret-ticket-1", t0);
+        Assert.That(refusal1, Is.EqualTo(BankTopUpPendingStore.CreateRefusal.None));
         Assert.That(first, Is.Not.Null);
         Assert.That(first!.Code, Does.Match(@"^HNMO[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$"));
         Assert.That(first.ExpiresUtc, Is.EqualTo(t0 + TimeSpan.FromHours(24)));
+        Assert.That(first.IsOpen(t0.AddHours(1)), Is.True);
+        Assert.That(first.IsOpen(t0.AddHours(24)), Is.False);
         Assert.That(first.TicketHashes, Has.Count.EqualTo(1));
         Assert.That(first.TicketHashes[0], Is.EqualTo(BankTopUpPendingStore.HashTicket("raw-secret-ticket-1")));
         Assert.That(first.TicketHashes[0], Does.Not.Contain("raw-secret"));
+        Assert.That(first.Reference, Is.EqualTo($"topup:pending:{first.Id}"));
 
         for (var i = 2; i <= 7; i++)
         {
-            var dedup = store.Create("mem", "ALICE", "970407", "19031234", 50_000, CashShopCoinType.WCoinC, "HNMO", t0.AddMinutes(i), $"raw-ticket-{i}");
+            var (dedup, _) = store.Create("ALICE", 50_000, 500, account, "HNMO", $"raw-ticket-{i}", t0.AddMinutes(i));
             Assert.That(dedup?.Id, Is.EqualTo(first.Id));
         }
 
         Assert.That(first.TicketHashes, Has.Count.EqualTo(5));
+        Assert.That(store.ForTickets(["raw-secret-ticket-1"]), Has.Count.EqualTo(1));
 
-        Assert.That(store.Create("mem", "alice", "970407", "19031234", 100_000, CashShopCoinType.WCoinC, "HNMO", t0), Is.Not.Null);
-        Assert.That(store.Create("mem", "alice", "970407", "19031234", 200_000, CashShopCoinType.WCoinC, "HNMO", t0), Is.Not.Null);
-        Assert.That(store.Create("mem", "alice", "970407", "19031234", 300_000, CashShopCoinType.WCoinC, "HNMO", t0), Is.Null);
+        Assert.That(store.Create("alice", 100_000, 1000, account, "HNMO", string.Empty, t0).TopUp, Is.Not.Null);
+        Assert.That(store.Create("alice", 200_000, 2000, account, "HNMO", string.Empty, t0).TopUp, Is.Not.Null);
+        var (fourth, refusal4) = store.Create("alice", 300_000, 3000, account, "HNMO", string.Empty, t0);
+        Assert.That(fourth, Is.Null);
+        Assert.That(refusal4, Is.EqualTo(BankTopUpPendingStore.CreateRefusal.TooManyForAccount));
 
-        var extracted = BankTopUpPendingStore.CodesIn($"Chuyen tien hnmo.{first.Code[4..]} va HNMO-{first.Code[4..]} va hnmo_ZXCV23", "hnmo");
+        var extracted = BankTopUpPendingStore.CodesIn($"Chuyen tien hnmo.{first.Code[4..]} va HNMO-{first.Code[4..]} va hnmo_ZXCV23", "hnmo").ToList();
         Assert.That(extracted, Is.EqualTo(new[] { first.Code, "HNMOZXCV23" }));
 
-        var rejected = store.Finish("mem", first.Id, BankTopUpPendingStatus.Rejected, t0.AddMinutes(5), "admin");
-        Assert.That(rejected?.Status, Is.EqualTo(BankTopUpPendingStatus.Rejected));
+        var rejected = store.Finish(first.Id, BankTopUpPendingStatus.Rejected, "admin", null, t0.AddMinutes(5));
+        Assert.That(rejected, Is.EqualTo(BankTopUpPendingStatus.Rejected));
 
-        var credited = store.Finish("mem", first.Id, BankTopUpPendingStatus.Credited, t0.AddMinutes(6), "casso-tx-1");
-        Assert.That(credited?.Status, Is.EqualTo(BankTopUpPendingStatus.Credited));
-        Assert.That(store.Finish("mem", first.Id, BankTopUpPendingStatus.Rejected, t0.AddMinutes(7), "retry"), Is.Null);
-        Assert.That(BankTopUpPendingStore.GrantReference(first.Id), Is.EqualTo($"topup:pending:{first.Id}"));
+        var credited = store.Finish(first.Id, BankTopUpPendingStatus.Credited, "casso", 50_000, t0.AddMinutes(6), "casso-tx-1");
+        Assert.That(credited, Is.EqualTo(BankTopUpPendingStatus.Credited));
+        Assert.That(store.Finish(first.Id, BankTopUpPendingStatus.Rejected, "retry", null, t0.AddMinutes(7)), Is.Null);
+        Assert.That(store.Find(first.Id)?.TransactionReference, Is.EqualTo("casso-tx-1"));
+
+        store.RecordReceipt(new BankTopUpTransferReceipt { Reference = "casso-tx-1", Provider = "Casso", AmountVnd = 50_000, Code = first.Code, ReceivedUtc = t0.AddMinutes(6) });
+        Assert.That(store.FindReceipt("other", "casso-tx-1")?.Provider, Is.EqualTo("Casso"));
+        Assert.That(store.FindRecentCrossProviderMatch("SePay", 50_000, t0.AddMinutes(10), first.Code)?.Reference, Is.EqualTo("casso-tx-1"));
+
+        var parked = store.ParkTransfer(new BankTopUpParkedTransfer { Provider = "SePay", TransactionReference = "sepay-99", AmountVnd = 50_000, Message = "no code", ReceivedUtc = t0.AddMinutes(11) });
+        Assert.That(store.FindParked(parked.Id), Is.Not.Null);
+        Assert.That(store.ResolveParked(parked.Id, "admin", "alice", 500, t0.AddMinutes(12)), Is.True);
+        Assert.That(store.DismissParked(parked.Id, "admin", t0.AddMinutes(13)), Is.False);
     }
 
     [Test]
@@ -343,5 +380,51 @@ public class Group5CorePlugInsTests
             this._sections[sectionKey] = next;
             return next;
         }
+    }
+}
+
+/// <summary>Integration tests for Group 5 admin operations.</summary>
+[TestFixture]
+internal sealed class Group5AdminOperationsTests : GameContextTestBase
+{
+    [Test]
+    public async Task CashShopCoinGrantsAdminOperation_AppliesPendingGrantsAndRefreshesOpenShopAsync()
+    {
+        var op = new CashShopCoinGrantsAdminOperationPlugIn();
+        Assert.That(typeof(CashShopCoinGrantsAdminOperationPlugIn).GUID, Is.EqualTo(Guid.Parse("5C8E3A61-0B7F-4D92-A4E6-19F2C7B83D05")));
+        Assert.That(op.Key, Is.EqualTo("cash_shop_apply_grants"));
+        Assert.That(op.Operation.MinimumRole, Is.EqualTo("Operator"));
+        Assert.That(op.Operation.ReadOnly, Is.False);
+        Assert.That(op.Operation.Destructive, Is.False);
+        Assert.That(op.Operation.Idempotent, Is.True);
+
+        var player = new Player(this.Game, new PlayerViews());
+        await this.EnterAsync(player, "CashHero").ConfigureAwait(false);
+        player.Account!.LoginName = "alice";
+
+        var grant = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.CashShopCoinGrant>();
+        grant.AccountId = player.Account.GetId();
+        grant.CoinType = CashShopCoinType.WCoinC;
+        grant.Amount = 250;
+        grant.Reference = "topup:pending:test-1";
+        grant.Reason = "test";
+        grant.CreatedAt = DateTime.UtcNow;
+        grant.AppliedAt = null;
+
+        var cashShop = new CashShopActions();
+        await cashShop.OpenAsync(player).ConfigureAwait(false);
+
+        var args = new JsonObject { ["loginName"] = "ALICE" };
+        var preview = await op.PreviewAsync(this.Game, args, default).ConfigureAwait(false);
+        Assert.That(preview["loginName"]?.GetValue<string>(), Is.EqualTo("alice"));
+        Assert.That(preview["characterName"]?.GetValue<string>(), Is.EqualTo("CashHero"));
+
+        var result = await op.ExecuteAsync(this.Game, args, preview, default).ConfigureAwait(false);
+        Assert.That(result["loginName"]?.GetValue<string>(), Is.EqualTo("alice"));
+        Assert.That(result["wCoinC"]?.GetValue<int>(), Is.EqualTo(250));
+        Assert.That(player.Account.WCoinC, Is.EqualTo(250));
+
+        Assert.ThrowsAsync<ArgumentException>(async () => await op.PreviewAsync(this.Game, new JsonObject { ["loginName"] = "missing" }, default).ConfigureAwait(false));
+        Assert.ThrowsAsync<ArgumentException>(async () => await op.PreviewAsync(this.Game, new JsonObject { ["loginName"] = "toolonglogin1" }, default).ConfigureAwait(false));
     }
 }

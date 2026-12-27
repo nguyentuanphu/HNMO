@@ -7,7 +7,23 @@ namespace HNMO.GameLogic.PlugIns;
 using System.Text.RegularExpressions;
 
 /// <summary>Sanitized public website brand metadata derived from <see cref="GameNameConfiguration"/>.</summary>
-public sealed partial class WebsiteBrand
+/// <param name="LogoUrl">The sanitized logo URL (single-leading-slash relative path or <c>https://</c> URI).</param>
+/// <param name="AccentColor">The sanitized accent color (<c>#RRGGBB</c> or empty).</param>
+/// <param name="BackgroundColor">The sanitized background color (<c>#RRGGBB</c> or empty).</param>
+/// <param name="PanelColor">The sanitized panel color (<c>#RRGGBB</c> or empty).</param>
+/// <param name="TextColor">The sanitized foreground text color (<c>#RRGGBB</c> or empty).</param>
+/// <param name="ShortDescription">The sanitized short description.</param>
+/// <param name="WebsiteLink">The sanitized public website <c>https://</c> URL.</param>
+/// <param name="DiscordLink">The sanitized Discord invite <c>https://</c> URL.</param>
+public sealed partial record WebsiteBrand(
+    string? LogoUrl,
+    string? AccentColor,
+    string? BackgroundColor,
+    string? PanelColor,
+    string? TextColor,
+    string? ShortDescription = null,
+    string? WebsiteLink = null,
+    string? DiscordLink = null)
 {
     /// <summary>The fallback game title when none is configured.</summary>
     public const string DefaultName = "HenryN Mu Online";
@@ -24,38 +40,20 @@ public sealed partial class WebsiteBrand
     /// <summary>The maximum length for the logo URL or path.</summary>
     public const int MaxLogoUrlLength = 500;
 
+    /// <summary>Initializes a new instance of the <see cref="WebsiteBrand"/> class with default empty values.</summary>
+    public WebsiteBrand()
+        : this(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty)
+    {
+    }
+
     /// <summary>Gets the sanitized game server name.</summary>
     public string Name { get; init; } = DefaultName;
-
-    /// <summary>Gets the sanitized short description.</summary>
-    public string ShortDescription { get; init; } = string.Empty;
-
-    /// <summary>Gets the sanitized public website <c>https://</c> URL.</summary>
-    public string WebsiteLink { get; init; } = string.Empty;
-
-    /// <summary>Gets the sanitized Discord invite <c>https://</c> URL.</summary>
-    public string DiscordLink { get; init; } = string.Empty;
 
     /// <summary>Gets the sanitized Zalo <c>https://</c> URL.</summary>
     public string ZaloLink { get; init; } = string.Empty;
 
     /// <summary>Gets the sanitized Facebook <c>https://</c> URL.</summary>
     public string FacebookLink { get; init; } = string.Empty;
-
-    /// <summary>Gets the sanitized logo URL (single-leading-slash relative path or <c>https://</c> URI).</summary>
-    public string LogoUrl { get; init; } = string.Empty;
-
-    /// <summary>Gets the sanitized accent color (<c>#RRGGBB</c> or empty).</summary>
-    public string AccentColor { get; init; } = string.Empty;
-
-    /// <summary>Gets the sanitized background color (<c>#RRGGBB</c> or empty).</summary>
-    public string BackgroundColor { get; init; } = string.Empty;
-
-    /// <summary>Gets the sanitized panel color (<c>#RRGGBB</c> or empty).</summary>
-    public string PanelColor { get; init; } = string.Empty;
-
-    /// <summary>Gets the sanitized foreground text color (<c>#RRGGBB</c> or empty).</summary>
-    public string TextColor { get; init; } = string.Empty;
 
     /// <summary>Builds a sanitized <see cref="WebsiteBrand"/> from raw persisted configuration.</summary>
     /// <param name="configuration">The raw configuration, or <c>null</c>.</param>
@@ -67,19 +65,19 @@ public sealed partial class WebsiteBrand
             return new WebsiteBrand();
         }
 
-        return new WebsiteBrand
+        return new WebsiteBrand(
+            LogoUrl: SanitizeLogoUrl(configuration.LogoUrl),
+            AccentColor: SanitizeHexColor(configuration.AccentColor),
+            BackgroundColor: SanitizeHexColor(configuration.BackgroundColor),
+            PanelColor: SanitizeHexColor(configuration.PanelColor),
+            TextColor: SanitizeHexColor(configuration.TextColor),
+            ShortDescription: SanitizeText(configuration.ShortDescription, MaxShortDescriptionLength, string.Empty),
+            WebsiteLink: SanitizeHttpsUrl(configuration.WebsiteLink, MaxExternalLinkLength),
+            DiscordLink: SanitizeHttpsUrl(configuration.DiscordLink, MaxExternalLinkLength))
         {
             Name = SanitizeText(configuration.Name, MaxNameLength, DefaultName),
-            ShortDescription = SanitizeText(configuration.ShortDescription, MaxShortDescriptionLength, string.Empty),
-            WebsiteLink = SanitizeHttpsUrl(configuration.WebsiteLink, MaxExternalLinkLength),
-            DiscordLink = SanitizeHttpsUrl(configuration.DiscordLink, MaxExternalLinkLength),
             ZaloLink = SanitizeHttpsUrl(configuration.ZaloLink, MaxExternalLinkLength),
             FacebookLink = SanitizeHttpsUrl(configuration.FacebookLink, MaxExternalLinkLength),
-            LogoUrl = SanitizeLogoUrl(configuration.LogoUrl),
-            AccentColor = SanitizeHexColor(configuration.AccentColor),
-            BackgroundColor = SanitizeHexColor(configuration.BackgroundColor),
-            PanelColor = SanitizeHexColor(configuration.PanelColor),
-            TextColor = SanitizeHexColor(configuration.TextColor),
         };
     }
 

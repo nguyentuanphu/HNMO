@@ -2874,4 +2874,10 @@
   <data name="WebsitePlugIn_Name" xml:space="preserve">
     <value>Website (địa chỉ quản trị, đăng nhập Google)</value>
   </data>
+  <data name="CashShopCoinGrantsAdminOperationPlugIn_Description" xml:space="preserve">
+    <value>Áp dụng các khoản cộng CashShop đang chờ cho tài khoản đang trực tuyến.</value>
+  </data>
+  <data name="CashShopCoinGrantsAdminOperationPlugIn_Name" xml:space="preserve">
+    <value>Áp dụng cộng xu CashShop</value>
+  </data>
 </root>

@@ -2755,6 +2755,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>BankTopUpPlugIn_Name</c>.</summary>
     public static string BankTopUpPlugIn_Name => GetText(nameof(BankTopUpPlugIn_Name));
 
+    /// <summary>Gets the text <c>CashShopCoinGrantsAdminOperationPlugIn_Description</c>.</summary>
+    public static string CashShopCoinGrantsAdminOperationPlugIn_Description => GetText(nameof(CashShopCoinGrantsAdminOperationPlugIn_Description));
+
+    /// <summary>Gets the text <c>CashShopCoinGrantsAdminOperationPlugIn_Name</c>.</summary>
+    public static string CashShopCoinGrantsAdminOperationPlugIn_Name => GetText(nameof(CashShopCoinGrantsAdminOperationPlugIn_Name));
+
     /// <summary>Gets the text <c>GameNameConfiguration_DiscordLink_Caption</c>.</summary>
     public static string GameNameConfiguration_DiscordLink_Caption => GetText(nameof(GameNameConfiguration_DiscordLink_Caption));
 

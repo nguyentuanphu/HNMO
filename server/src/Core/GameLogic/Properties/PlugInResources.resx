@@ -2875,4 +2875,10 @@
   <data name="WebsitePlugIn_Name" xml:space="preserve">
     <value>Website (admin address, Google sign-in)</value>
   </data>
+  <data name="CashShopCoinGrantsAdminOperationPlugIn_Description" xml:space="preserve">
+    <value>Applies pending CashShop coin grants for an online account.</value>
+  </data>
+  <data name="CashShopCoinGrantsAdminOperationPlugIn_Name" xml:space="preserve">
+    <value>Apply CashShop coin grants</value>
+  </data>
 </root>
