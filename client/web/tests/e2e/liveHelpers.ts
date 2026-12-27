@@ -890,16 +890,31 @@ export async function restoreBagExtras(
   isUndroppable: (item: BagSnapshotItem) => boolean = (item) => item.group === 13 && item.number === 61,
 ): Promise<void> {
   const beforeSet = new Set(before.map((b) => `${b.slot}:${b.group}:${b.number}:${b.level}`));
+  let pass = 0;
   await expect(async () => {
+    const attempt = pass++;
     const extras = (await bagSnapshot(page)).filter(
       (i) => !beforeSet.has(`${i.slot}:${i.group}:${i.number}:${i.level}`) && !isUndroppable(i),
     );
     for (const item of extras) {
-      await page.evaluate((s) => {
+      await page.evaluate(({ s, a }) => {
         const g = (window as unknown as LiveGameWindow).__game;
         const c = g.online.hero.cell;
-        g.inventory.dropToGround(s, { x: c.x + 1, y: c.y });
-      }, item.slot);
+        const flags = g.world?.flags;
+        const candidates = [
+          { x: c.x, y: c.y },
+          { x: c.x + 1, y: c.y },
+          { x: c.x - 1, y: c.y },
+          { x: c.x, y: c.y + 1 },
+          { x: c.x, y: c.y - 1 },
+          { x: c.x + 1, y: c.y + 1 },
+          { x: c.x - 1, y: c.y - 1 },
+          { x: c.x + 1, y: c.y - 1 },
+          { x: c.x - 1, y: c.y + 1 },
+        ].filter((pt) => pt.x >= 0 && pt.x < 256 && pt.y >= 0 && pt.y < 256 && (!flags || (flags[pt.y * 256 + pt.x] & ~0x01) === 0));
+        const target = candidates.length > 0 ? candidates[a % candidates.length] : { x: c.x, y: c.y };
+        g.inventory.dropToGround(s, target);
+      }, { s: item.slot, a: attempt });
     }
     const left = (await bagSnapshot(page)).filter(
       (i) => !beforeSet.has(`${i.slot}:${i.group}:${i.number}:${i.level}`) && !isUndroppable(i),
@@ -1163,13 +1178,26 @@ export async function sayLine(page: Page, text: string): Promise<void> {
 /** Guarantees hero stands on safezone and is not changing maps. */
 export async function moveAndSettle(page: Page, mapName: 'lorencia' | 'devias' | 'noria'): Promise<void> {
   if (mapName === 'lorencia') {
-    const alreadySettled = await page.evaluate(() => {
+    const settlement = await page.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       const cell = g.online.hero.cell;
-      if (!g.world || g.online.changingMap || g.online.hero.isWalking) return false;
-      return g.mapNumber === 0 && (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
+      if (!g.world || g.online.changingMap || g.online.hero.isWalking) return 'warp';
+      if (g.mapNumber === 0 && (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0) return 'safe';
+      if (g.mapNumber === 0 && (g.stats?.level ?? 0) < 10) return cell.x >= 176 ? 'walk-east' : 'walk-center';
+      return 'warp';
     });
-    if (alreadySettled) return;
+    if (settlement === 'safe') return;
+    if (settlement === 'walk-east' || settlement === 'walk-center') {
+      if (settlement === 'walk-east') {
+        await walkTowardCell(page, { x: 185, y: 128 }, 3, 25_000).catch(() => undefined);
+      }
+      await walkTowardCell(page, { x: 175, y: 127 }, 2, 25_000).catch(() => undefined);
+      if (!(await isHeroInSafeZone(page))) {
+        await walkTowardCell(page, { x: 146, y: 127 }, 4, 30_000);
+      }
+      await expect.poll(() => isHeroInSafeZone(page), { timeout: 20_000 }).toBe(true);
+      return;
+    }
   }
   await moveAndLand(page, mapName);
   await expect.poll(() => page.evaluate(() => {

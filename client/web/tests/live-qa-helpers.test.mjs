@@ -490,3 +490,32 @@ test('test, QA, soak, e2e, and throwaway smoke runners never report to the real 
     }
   }
 });
+
+test('restoreBagExtras and events-instance avoid blocked c.x+1 drops, and moveAndSettle handles map-0 heroes below warp level 10', () => {
+  const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
+  const restoreBlock = helpersSrc.slice(
+    helpersSrc.indexOf('export async function restoreBagExtras'),
+    helpersSrc.indexOf('export async function confirmPrimaryDialog'),
+  );
+  assert.equal(restoreBlock.includes('~0x01'), true, 'restoreBagExtras must filter drop cells with walkability bitmask ~0x01');
+  assert.equal(restoreBlock.includes('{ x: c.x, y: c.y }'), true, 'restoreBagExtras must prefer walkable hero.cell before neighbors');
+  assert.equal(restoreBlock.includes('dropToGround(s, { x: c.x + 1, y: c.y })'), false, 'restoreBagExtras must not hardcode blocked-prone { x: c.x + 1, y: c.y }');
+
+  const eventsInstanceSrc = fs.readFileSync(path.join(e2eDir, 'events-instance.spec.ts'), 'utf8');
+  assert.equal(eventsInstanceSrc.includes('~0x01'), true, 'events-instance cleanup must filter drop cells with walkability bitmask ~0x01');
+  assert.equal(eventsInstanceSrc.includes('dropToGround(s, { x: c.x + 1, y: c.y })'), false, 'events-instance cleanup must not hardcode { x: c.x + 1, y: c.y }');
+
+  const settleBlock = helpersSrc.slice(
+    helpersSrc.indexOf('export async function moveAndSettle'),
+    helpersSrc.indexOf('export async function configureEscrowForTest'),
+  );
+  assert.equal(settleBlock.includes('level ?? 0) < 10'), true, 'moveAndSettle must avoid /move lorencia on map 0 below Lv10 requirement');
+
+  const gameplaySrc = fs.readFileSync(path.join(e2eDir, 'live-gameplay-full.spec.ts'), 'utf8');
+  const partABlock = gameplaySrc.slice(
+    gameplaySrc.indexOf("test('progression & train"),
+    gameplaySrc.indexOf('// Part B:'),
+  );
+  assert.equal(partABlock.includes('stillOutside'), true, 'progression & train Part A finally must return Lv<10 heroes to Lorencia safezone');
+});
+
