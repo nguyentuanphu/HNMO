@@ -167,7 +167,7 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
       note.className = 'message';
       note.textContent = tx(
         'Host browser push key is not configured yet for Live View.',
-        'Máy chủ chưa bật khóa Push trình duyệt cho Xem trực tiếp.',
+        'Server chưa bật khóa Push trình duyệt cho Xem trực tiếp.',
       );
       wrap.append(note);
       container.append(wrap);

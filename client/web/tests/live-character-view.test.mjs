@@ -572,7 +572,7 @@ test('the character itself is not counted as another player', async () => {
 test('a server without the live view shows one sentence and nothing else of it', async () => {
   const { view } = await loadModules();
   await mounted(async ({ host, setup, page, find }) => {
-    const texts = { en: 'This server does not offer the live view.', vi: 'Máy chủ này không có phần xem trực tiếp.' };
+    const texts = { en: 'This server does not offer the live view.', vi: 'Server này không có phần xem trực tiếp.' };
     for (const language of ['en', 'vi']) {
       setup.language = language;
       page.setLanguage(language);

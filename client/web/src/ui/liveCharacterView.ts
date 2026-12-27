@@ -513,7 +513,7 @@ export function formatLiveErrorMessage(
     case 'feature_not_licensed':
       return tx(
         'This server does not offer the live view.',
-        'Máy chủ này không có phần xem trực tiếp.',
+        'Server này không có phần xem trực tiếp.',
       );
     case 'live_view_disabled':
       return tx(
@@ -533,7 +533,7 @@ export function formatLiveErrorMessage(
     case 'spectator_limit_reached':
       return tx(
         'Too many people are watching this character or this server right now. Please try again later.',
-        'Đang có quá nhiều người xem nhân vật hoặc máy chủ này. Vui lòng thử lại sau.',
+        'Đang có quá nhiều người xem nhân vật hoặc server này. Vui lòng thử lại sau.',
       );
     case 'spectator_stream_unavailable':
       return tx(
@@ -548,7 +548,7 @@ export function formatLiveErrorMessage(
     case 'character_not_found':
       return tx(
         'Character is currently offline or not found on this realm.',
-        'Nhân vật hiện đang ngoại tuyến hoặc không tìm thấy trên máy chủ này.',
+        'Nhân vật hiện đang ngoại tuyến hoặc không tìm thấy trên server này.',
       );
     case 'rate_limited': {
       const sec = extra.retryAfterSeconds ?? 3;
@@ -604,7 +604,7 @@ export function formatLiveErrorMessage(
     case 'invalid-season':
       return tx(
         'Selected realm is unavailable for Live Character View right now.',
-        'Máy chủ đã chọn hiện không khả dụng cho Xem trực tiếp.',
+        'Server đã chọn hiện không khả dụng cho Xem trực tiếp.',
       );
     case 'login':
     case 'session_expired':
@@ -618,7 +618,7 @@ export function formatLiveErrorMessage(
     case 'server':
       return tx(
         'Live server connection is temporarily unavailable. Please try again.',
-        'Kết nối máy chủ Live tạm thời gián đoạn. Vui lòng thử lại.',
+        'Kết nối server Live tạm thời gián đoạn. Vui lòng thử lại.',
       );
     default:
       return extra.fallbackMessage || tx('Unable to complete Live View request.', 'Không thể thực hiện yêu cầu Xem trực tiếp.');
