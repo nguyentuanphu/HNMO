@@ -4,13 +4,17 @@
 
 namespace HNMO.Web.Tests;
 
+using System.ComponentModel;
 using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.Web.ItemEditor;
 using HNMO.Web.Map;
 using HNMO.Web.Map.Map;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 using Microsoft.JSInterop.Infrastructure;
 using Model = HNMO.Persistence.BasicModel;
@@ -107,6 +111,83 @@ internal sealed class WebMapAndItemEditorTests
         Assert.That(moving.MoveDown(vm), Is.True);
         Assert.That(moving.ItemSlot, Is.EqualTo(23));
         Assert.That(InventoryPlacementService.FindFreeSlot([vm], moving), Is.EqualTo((byte)14));
+    }
+
+    /// <summary>JavascriptMapFactory formats container IDs, creates MapController, and registers/unregisters observer.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task JavascriptMapFactoryCreatesAndDisposesControllerAsync()
+    {
+        var state = new CircuitConnectionState();
+        var runtime = new StubJsRuntime();
+        var factory = new JavascriptMapFactory(runtime, state, NullLogger<MapController>.Instance);
+        var mapId = Guid.Parse("11223344-5566-7788-99aa-bbccddeeff00");
+
+        Assert.That(factory.GetMapContainerIdentifier(3, mapId), Is.EqualTo("map_3_112233445566778899aabbccddeeff00"));
+
+        var server = new StubObservableServer(3);
+        var controller = await factory.CreateMapAsync(server, mapId).ConfigureAwait(false);
+        Assert.That(runtime.VoidCalls, Does.Contain("CreateMap"));
+        Assert.That(server.RegisteredCount, Is.EqualTo(1));
+
+        await controller.DisposeAsync().ConfigureAwait(false);
+        Assert.That(runtime.VoidCalls, Does.Contain("DisposeMap"));
+        Assert.That(server.UnregisteredCount, Is.EqualTo(1));
+    }
+
+    /// <summary>CustomPlugInContainer stores and resolves registered view plug-ins.</summary>
+    [Test]
+    public void CustomPlugInContainerResolvesAndThrowsOnMissing()
+    {
+        var container = new CustomPlugInContainer<IViewPlugIn>();
+        var plugIn = new StubViewPlugIn();
+        container.RegisterPlugIn<IStubViewPlugIn>(plugIn);
+
+        Assert.That(container.GetPlugIn<IStubViewPlugIn>(), Is.SameAs(plugIn));
+        Assert.That(() => container.GetPlugIn<IOtherViewPlugIn>(), Throws.TypeOf<KeyNotFoundException>());
+    }
+
+    private interface IStubViewPlugIn : IViewPlugIn
+    {
+    }
+
+    private interface IOtherViewPlugIn : IViewPlugIn
+    {
+    }
+
+    private sealed class StubViewPlugIn : IStubViewPlugIn
+    {
+    }
+
+    private sealed class StubObservableServer(int id) : IObservableGameServer
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public int Id => id;
+
+        public IList<IGameMapInfo> Maps { get; } = [];
+
+        public int RegisteredCount { get; private set; }
+
+        public int UnregisteredCount { get; private set; }
+
+        public ValueTask RegisterMapObserverAsync(Guid mapId, ILocateable worldObserver)
+        {
+            if (worldObserver is ISupportIdUpdate idUpdate)
+            {
+                idUpdate.Id = 7;
+            }
+
+            this.RegisteredCount++;
+            this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(this.Maps)));
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask UnregisterMapObserverAsync(Guid mapId, ushort worldObserverId)
+        {
+            this.UnregisteredCount++;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class StubJsRuntime : IJSRuntime
