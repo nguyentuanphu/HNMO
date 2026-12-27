@@ -433,6 +433,8 @@ export class Character {
   equipment?: EquipmentAppearance;
   /** An animation played once over the standing or walking one (an attack, getting hit, dying). */
   oneShot: { action: number; keysPerSecond: number; hold: boolean } | null = null;
+  /** On-foot action and frame kept alive alongside a shorter seated mount pose so effects keep their full action and keys. */
+  skillPose: { action: number; shown: number; time: number; keysPerSecond: number } | null = null;
   /** Pets and mounts next to it (the helper slot, the Dark Raven), drawn beside its group. */
   companions: Companion[] = [];
   /** Life left as a share (0-1) from the last hit the server reported; -1 while unknown. */
@@ -653,11 +655,19 @@ export class Character {
   }
 
   // Plays an animation once, then goes back to standing or walking; hold keeps its last key (death).
-  playOnce(action: number, keysPerSecond?: number, hold = false): void {
+  playOnce(action: number, keysPerSecond?: number, hold = false, footAction?: number): void {
     this.walkGrace = 0;
     this.oneShot = { action, keysPerSecond: keysPerSecond ?? this.keysPerSecond(action) ?? 6, hold };
+    this.skillPose = footAction !== undefined && footAction !== action
+      ? { action: footAction, shown: action, time: 0, keysPerSecond: this.keysPerSecond(footAction) ?? 6 }
+      : null;
     this.action = action;
     this.time = 0;
+  }
+
+  clearOneShot(): void {
+    this.oneShot = null;
+    this.skillPose = null;
   }
 
   get isPlayingOnce(): boolean { return this.oneShot !== null; }
@@ -716,6 +726,17 @@ export class Character {
       this.action = shot.action;
       this.time = Math.min(this.time + dt * shot.keysPerSecond, keys(shot.action) - 1);
       if (this.time >= keys(shot.action) - 1 && !shot.hold) { this.oneShot = null; this.time = 0; }
+    }
+    if (this.skillPose) {
+      const interrupted = this.dead
+        || (this.oneShot !== null && this.oneShot.action !== this.skillPose.shown)
+        || (this.oneShot === null && this.isWalking);
+      if (interrupted) {
+        this.skillPose = null;
+      } else {
+        this.skillPose.time = Math.min(this.skillPose.time + dt * this.skillPose.keysPerSecond, keys(this.skillPose.action) - 1);
+        if (this.skillPose.time >= keys(this.skillPose.action) - 1) this.skillPose = null;
+      }
     }
     if (!this.oneShot) {
       const action = this.stanceAction(world);

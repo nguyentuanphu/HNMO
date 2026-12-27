@@ -21,7 +21,7 @@ import {
 } from './combatLook.js';
 import {
   areaSkillRotation, isBeastUppercut, isDarkSide, isKillingBlow, isPartyMemberSkill, isRageHalfwaySkill, rageRefusal, rageSkillAction, RAGE_BUFFS,
-  skillCastPlan, skillAnimationAction, riderAwareAction, skillRange, SkillId, type SkillCastContext, type SkillCastPlan,
+  skillCastPlan, skillAnimationPlan, riderAwareAction, skillRange, SkillId, type SkillCastContext, type SkillCastPlan,
 } from './skillCast.js';
 import { itemDefinition } from './items.js';
 import { isWalkableCell } from './pathfinding.js';
@@ -337,7 +337,7 @@ export class Combat {
     // (only its Plasma Storm calls it).
     if (data && (!rage || skill === SkillId.PLASMA_STORM_FENRIR) && !skillCooldowns.tryStart(skill, data.delay)) { this.pendingSkill = null; return; }
     if (aim) this.hero.faceTo(aim);
-    if (plan.heroAction !== null) this.hero.playOnce(plan.heroAction);
+    if (plan.heroAction !== null) this.hero.playOnce(plan.heroAction, undefined, false, plan.footAction);
     if (RAGE_BUFFS.includes(skill)) this.rageBuffFootAction = plan.footAction ?? plan.heroAction;
     const degrees = ((this.hero.angle * 180) / Math.PI + 360) % 360;
     if (plan.special === 'rageAttack' && target && target !== this.hero) {
@@ -572,8 +572,14 @@ export class Combat {
       actor.playOnce(reaction.action);
       this.events.onSwing?.(actor, victim, null);
     }
-    else if (reaction.kind === 'play') actor.playOnce(reaction.action);
-    else if (reaction.kind === 'stop') actor.oneShot = null;
+    else if (reaction.kind === 'play') {
+      const onFoot = reaction.action;
+      const action = isPlayerModel(actor)
+        ? (riderAwareAction(onFoot, shapedLook(actor, this.online.world.flags)) ?? onFoot)
+        : onFoot;
+      actor.playOnce(action, undefined, false, onFoot);
+    }
+    else if (reaction.kind === 'stop') actor.clearOneShot();
   }
 
   private nextShapedSwing(actor: Character): number {
@@ -618,14 +624,14 @@ export class Combat {
       } else if (packet.SkillId === SkillId.OCCUPY || isKillingBlow(packet.SkillId)) {
         const onFoot = packet.SkillId === SkillId.OCCUPY ? PlayerActions.ATTACK_RUSH : PlayerActions.SKILL_THRUST;
         const action = riderAwareAction(onFoot, shapedLook(caster, this.online.world.flags)) ?? onFoot;
-        if (caster.oneShot?.action !== action) caster.playOnce(action);
+        if (caster.oneShot?.action !== action) caster.playOnce(action, undefined, false, onFoot);
       }
       return;
     }
     {
       if (target && target !== caster) caster.faceTo(target.cell);
-      const action = isPlayerModel(caster) ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'targeted', ...shapedLook(caster, this.online.world.flags) }) : null;
-      if (action !== null) caster.playOnce(action);
+      const shown = isPlayerModel(caster) ? skillAnimationPlan(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'targeted', ...shapedLook(caster, this.online.world.flags) }) : { action: null };
+      if (shown.action !== null) caster.playOnce(shown.action, undefined, false, shown.footAction);
       // Others' Beast Uppercut and Dark Side make their effects with RageAttack (C3 4A), not here.
       if (caster.kind === 'player' && (isBeastUppercut(packet.SkillId) || isDarkSide(packet.SkillId))) return;
       this.events.onSkill?.(caster, packet.SkillId, target, target ? { ...target.cell } : null);
@@ -637,8 +643,8 @@ export class Combat {
     if (!caster || caster.dead || caster === this.hero) return;
     const cell = { x: packet.PointX, y: packet.PointY };
     caster.faceTo(cell);
-    const action = isPlayerModel(caster) ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'area', ...shapedLook(caster, this.online.world.flags) }) : null;
-    if (action !== null) caster.playOnce(action);
+    const shown = isPlayerModel(caster) ? skillAnimationPlan(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'area', ...shapedLook(caster, this.online.world.flags) }) : { action: null };
+    if (shown.action !== null) caster.playOnce(shown.action, undefined, false, shown.footAction);
     this.events.onSkill?.(caster, packet.SkillId, null, cell);
   }
 
@@ -655,11 +661,11 @@ export class Combat {
     const onFoot = rageSkillAction(skill);
     const action = riderAwareAction(onFoot, shapedLook(caster, this.online.world.flags));
     if (isRageHalfwaySkill(skill)) {
-      if (other && action !== null && caster.oneShot?.action !== action) caster.playOnce(action);
+      if (other && action !== null && caster.oneShot?.action !== action) caster.playOnce(action, undefined, false, onFoot ?? undefined);
       if (other && isBeastUppercut(skill)) this.events.onSkill?.(caster, skill, target, target ? { ...target.cell } : null);
     } else if (isDarkSide(skill)) {
       if (other) this.events.onSkill?.(caster, skill, target, target ? { ...target.cell } : null);
-      if (action !== null && caster.oneShot?.action !== action) caster.playOnce(action);
+      if (action !== null && caster.oneShot?.action !== action) caster.playOnce(action, undefined, false, onFoot ?? undefined);
     }
     this.events.onRageAttack?.(caster, skill, target);
   }
@@ -698,7 +704,7 @@ export class Combat {
   private respawn(packet: RespawnPacket): void {
     const hero = this.hero;
     hero.dead = false;
-    hero.oneShot = null;
+    hero.clearOneShot();
     hero.healthStatus = -1;
     this.events.onRespawn?.(packet.MapNumber, packet.PositionX, packet.PositionY);
   }
