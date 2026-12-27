@@ -1553,10 +1553,9 @@ void mu::ui::window::COptionWindow::ApplyLanguage()
     I18N::SetLocale(code);
     GameConfig::GetInstance().SetUILocale(wide);
     GameConfig::GetInstance().Save();
-    if (LogIn != 0 && SocketClient != nullptr)
+    if (LogIn != 0)
     {
-        const std::u16string wireLocale(code, code + std::strlen(code));
-        SocketClient->ToGameServer()->SendHnmoAccountLanguage(wireLocale.c_str());
+        SyncAccountLanguageToGameServer();
     }
 }
 

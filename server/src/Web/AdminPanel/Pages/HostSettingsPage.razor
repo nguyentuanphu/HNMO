@@ -179,8 +179,9 @@
                 <a class="btn btn-sm btn-outline-secondary mt-1" id="host-seasons-link" href="seasons">@Resources.SeasonsManageLink</a>
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
-                <input type="text" class="form-control" @bind="this._settings.PostgresPath" />
+                <label class="form-label" for="host-settings-postgres-path" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
+                <input id="host-settings-postgres-path" type="text" class="form-control" @bind="this._settings.PostgresPath" />
+                <div class="form-text">@L("Relative path inside the HNMO folder (e.g. ../postgres/bin) or a standard system PostgreSQL bin folder (e.g. /usr/lib/postgresql/16/bin).", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ../postgres/bin) hoặc thư mục bin PostgreSQL hệ thống chuẩn (ví dụ /usr/lib/postgresql/16/bin).")</div>
             </div>
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsSavePathHint">@L("Save folder", "Thư mục lưu dữ liệu")</label>
@@ -216,6 +217,21 @@
     <div class="card mb-3">
         <div class="card-header fw-bold">@Resources.HostSettingsDatabaseSection</div>
         <div class="card-body row g-3">
+            @if (this.GetDatabaseEnvOverrides() is { Count: > 0 } envOverrides)
+            {
+                <div id="db-env-override-note" class="col-12">
+                    <div class="alert alert-info mb-0 py-2 small" role="status">
+                        @L("Active environment variable override(s) in force instead of the saved database settings below:", "Các biến môi trường đang có hiệu lực và thay thế thiết lập cơ sở dữ liệu đã lưu bên dưới:")
+                        <strong>@string.Join("; ", envOverrides)</strong>
+                        @if (this.HasExternalDatabasePasswordOverride())
+                        {
+                            <div class="mt-1">
+                                @L("When DB_ADMIN_PW comes from outside, other running seasons keep the old value until restarted; change the variable too, then restart HNMO.", "Khi DB_ADMIN_PW được đặt từ bên ngoài, các season khác đang chạy vẫn giữ giá trị cũ cho đến khi khởi động lại; hãy đổi cả biến môi trường rồi khởi động lại HNMO.")
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
             @if (DatabaseConnectionLimits.PreparedTransactionsAreOff)
             {
                 var (noticeEn, noticeVi) = DatabaseConnectionLimits.PreparedTransactionsAreOffNotice;

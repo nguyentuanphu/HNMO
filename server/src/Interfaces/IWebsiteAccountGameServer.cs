@@ -82,6 +82,15 @@ public interface IWebsiteAccountGameServer
     string? GetLivePushPublicKey() => null;
 
     /// <summary>
+    /// Checks whether a spectator stream could open without consuming a slot.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="realmKey">The key of the season.</param>
+    /// <returns><see langword="null"/> when allowed; otherwise a machine-readable error code.</returns>
+    string? CheckLiveSpectatorCapacity(string loginName, string characterName, string realmKey) => null;
+
+    /// <summary>
     /// Starts a read-only 3D view of an owned character.
     /// </summary>
     /// <param name="loginName">The login name.</param>

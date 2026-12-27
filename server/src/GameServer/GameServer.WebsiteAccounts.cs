@@ -106,7 +106,9 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
             ActiveSeconds: tracker.ActiveSeconds,
             RareDrops: tracker.RareDrops,
             IsAutoPlayActive: LiveSessionFacts.IsAutoPlayActive(player),
-            HealingPotions: LiveSessionFacts.CountHealingPotions(player));
+            HealingPotions: LiveSessionFacts.CountHealingPotions(player),
+            ExperiencePercent: LiveSessionFacts.GetExperiencePercent(player),
+            HuntingArea: LiveSessionFacts.GetHuntingArea(player));
 
         return ValueTask.FromResult<LiveCharacterStateReply?>(new LiveCharacterStateReply(state, bag, player.IsAlive, vipLevel));
     }
@@ -205,6 +207,17 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
     {
         var settings = EventAlertsPlugIn.GetSettings(this._gameContext);
         return EventAlertStore.Open(settings.FileName).EnsureVapidKeys(settings.VapidPublicKey, settings.VapidPrivateKey).PublicKey;
+    }
+
+    /// <inheritdoc />
+    public string? CheckLiveSpectatorCapacity(string loginName, string characterName, string realmKey)
+    {
+        if (this.FindOwnedPlayerIncludingOffline(loginName, characterName) is not { SelectedCharacter: { } character })
+        {
+            return LiveErrorCodes.CharacterNotFound;
+        }
+
+        return LiveSpectators.CanJoin(realmKey, loginName, character.Name);
     }
 
     /// <inheritdoc />

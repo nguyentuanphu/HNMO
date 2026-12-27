@@ -1,4 +1,4 @@
-﻿// <copyright file="ConfigFileDatabaseConnectionStringProvider.cs" company="HNMO">
+// <copyright file="ConfigFileDatabaseConnectionStringProvider.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -21,7 +21,11 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
 {
     private readonly string _fileName;
 
+    private readonly object _settingsLock = new();
+
     private IDictionary<Type, ConnectionSetting>? _settings;
+
+    private string? _loadedStamp;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConfigFileDatabaseConnectionStringProvider"/> class.
@@ -43,14 +47,22 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     /// <inheritdoc />
     public Task? Initialization { get; private set; }
 
-    private IDictionary<Type, ConnectionSetting> Settings => this._settings ??= this.LoadSettings();
-
     /// <inheritdoc />
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        this.Initialization = Task.Run(() => this._settings = this.LoadSettings(), cancellationToken);
+        this.Initialization = Task.Run(() => this.GetOrReloadSettings(clearPoolsOnChange: false), cancellationToken);
         await this.Initialization.ConfigureAwait(false);
         ConnectionConfigurator.Initialize(this);
+    }
+
+    /// <inheritdoc />
+    public void Reload()
+    {
+        lock (this._settingsLock)
+        {
+            this._settings = null;
+            this._loadedStamp = null;
+        }
     }
 
     /// <inheritdoc />
@@ -63,12 +75,76 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     /// <inheritdoc />
     public ConnectionSetting GetConnectionSetting(Type contextType)
     {
-        if (this.Settings.TryGetValue(contextType, out var result))
+        if (this.GetOrReloadSettings(clearPoolsOnChange: true).TryGetValue(contextType, out var result))
         {
             return result;
         }
 
         throw new ArgumentException("DB Configuration not found for type {0}", contextType.FullName);
+    }
+
+    private IDictionary<Type, ConnectionSetting> GetOrReloadSettings(bool clearPoolsOnChange)
+    {
+        var baseDirectory = ResolveBaseDirectory();
+        var settingsPath = HostSettingsStore.ResolveDefaultPath(baseDirectory);
+        var stamp = BuildSettingsStamp(settingsPath);
+        bool clearPools;
+        IDictionary<Type, ConnectionSetting> snapshot;
+        lock (this._settingsLock)
+        {
+            if (this._settings is not null && string.Equals(stamp, this._loadedStamp, StringComparison.Ordinal))
+            {
+                return this._settings;
+            }
+
+            var wasLoaded = this._settings is not null;
+            snapshot = this.LoadSettings(baseDirectory, settingsPath);
+            this._settings = snapshot;
+            this._loadedStamp = stamp;
+            clearPools = clearPoolsOnChange && wasLoaded;
+        }
+
+        if (clearPools)
+        {
+            NpgsqlConnection.ClearAllPools();
+        }
+
+        return snapshot;
+    }
+
+    private static string ResolveBaseDirectory()
+    {
+#pragma warning disable IL3000
+        var assemblyLocation = typeof(ConnectionConfigurator).Assembly.Location;
+#pragma warning restore IL3000
+        return string.IsNullOrEmpty(assemblyLocation)
+            ? AppContext.BaseDirectory
+            : Path.GetDirectoryName(new Uri(assemblyLocation).LocalPath)!;
+    }
+
+    private static string BuildSettingsStamp(string settingsPath)
+    {
+        var exists = File.Exists(settingsPath);
+        var mtimeTicks = exists ? File.GetLastWriteTimeUtc(settingsPath).Ticks : 0L;
+        var length = exists ? new FileInfo(settingsPath).Length : 0L;
+        return string.Concat(
+            HostSettingsStore.SaveSequence.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "|",
+            settingsPath,
+            "|",
+            exists ? "1" : "0",
+            "|",
+            mtimeTicks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "|",
+            length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "|",
+            Environment.GetEnvironmentVariable("HNMO_SEASON") ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable("DB_HOST") ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable("DB_ADMIN_USER") ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable("DB_ADMIN_PW") ?? string.Empty);
     }
 
     private static void ApplyHostSettings(ConnectionSetting setting, HostSettings? hostSettings)
@@ -99,9 +175,14 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     /// (<see cref="HnmoSeasonInstance.DatabaseNameFor(string, string, bool)"/>). The admin panel's
     /// users stay in the configured base database: one set of administrators across all seasons.
     /// </summary>
-    private static void ApplySeason(ConnectionSetting setting, Type contextType)
+    /// <param name="setting">The connection setting to adjust.</param>
+    /// <param name="contextType">The EF context type.</param>
+    /// <param name="season">Optional explicit season override.</param>
+    internal static void ApplySeason(ConnectionSetting setting, Type contextType, string? season = null)
     {
-        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase()
+        var splitSeasonSix = HnmoSeasonInstance.IsSplitSeasonSixEnabled();
+        var targetSeason = string.IsNullOrWhiteSpace(season) ? HnmoSeasonInstance.Current : HnmoSeasonInstance.Parse(season);
+        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase(targetSeason, splitSeasonSix)
             || string.IsNullOrWhiteSpace(setting.ConnectionString)
             || contextType.Name == "AdminPanelContext")
         {
@@ -109,9 +190,9 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
         }
 
         setting.ConnectionString = SeasonConnectionString(
-            HnmoSeasonInstance.Current,
+            targetSeason,
             setting.ConnectionString,
-            HnmoSeasonInstance.IsSplitSeasonSixEnabled());
+            splitSeasonSix);
     }
 
     /// <summary>The connection string of a season's database, built from the base database connection string.</summary>
@@ -139,7 +220,7 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
         return builder.ToString();
     }
 
-    private IDictionary<Type, ConnectionSetting> LoadSettings()
+    private IDictionary<Type, ConnectionSetting> LoadSettings(string baseDirectory, string settingsPath)
     {
         var settings = new XmlReaderSettings
         {
@@ -151,17 +232,8 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
             XmlResolver = null,
         };
         var result = new Dictionary<Type, ConnectionSetting>();
-
-        // Assembly.Location is empty for a single-file build; fall back to the app base directory,
-        // where the configuration file sits next to the executable.
-#pragma warning disable IL3000
-        var assemblyLocation = typeof(ConnectionConfigurator).Assembly.Location;
-#pragma warning restore IL3000
-        var baseDirectory = string.IsNullOrEmpty(assemblyLocation)
-            ? AppContext.BaseDirectory
-            : Path.GetDirectoryName(new Uri(assemblyLocation).LocalPath)!;
         var configurationFilePath = Path.Combine(baseDirectory, this._fileName);
-        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(baseDirectory));
+        var hostSettings = HostSettingsStore.TryLoad(settingsPath);
         // A file from an earlier HNMO folder names its settings with the earlier namespace: read it the same way.
         var text = System.Text.RegularExpressions.Regex.Replace(
             File.ReadAllText(configurationFilePath),
@@ -187,16 +259,12 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
 
                     if (Type.GetType(setting.ContextTypeName, false, true) is { } contextType)
                     {
-                        ApplyHostSettings(setting, hostSettings);
-                        this.ApplyEnvironmentVariables(setting);
-                        ApplySeason(setting, contextType);
+                        ApplyConfiguration(setting, contextType, hostSettings);
                         result.Add(contextType, setting);
                     }
                     else if (setting.ContextTypeName.EndsWith($".{nameof(TypedContext)}") || setting.ContextTypeName.EndsWith($".{nameof(TypedContext)}^1"))
                     {
-                        ApplyHostSettings(setting, hostSettings);
-                        this.ApplyEnvironmentVariables(setting);
-                        ApplySeason(setting, typeof(TypedContext));
+                        ApplyConfiguration(setting, typeof(TypedContext), hostSettings);
                         result.Add(typeof(TypedContext), setting);
                     }
                     else
@@ -210,8 +278,13 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
         return result;
     }
 
-    private void ApplyEnvironmentVariables(ConnectionSetting setting)
+    internal static void ApplyConfiguration(ConnectionSetting setting, Type contextType, HostSettings? hostSettings, string? season = null)
     {
-        DatabaseConnectionStringHelper.ApplyEnvironmentVariables(setting);
+        var isAdminConnection = !string.IsNullOrWhiteSpace(setting.ConnectionString)
+            && new NpgsqlConnectionStringBuilder(setting.ConnectionString).Username is var rawUser
+            && (string.IsNullOrEmpty(rawUser) || string.Equals(rawUser, "postgres", StringComparison.OrdinalIgnoreCase));
+        ApplyHostSettings(setting, hostSettings);
+        DatabaseConnectionStringHelper.ApplyEnvironmentVariables(setting, overrideAdminCredentials: isAdminConnection);
+        ApplySeason(setting, contextType, season);
     }
 }

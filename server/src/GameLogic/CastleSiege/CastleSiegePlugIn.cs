@@ -12,6 +12,8 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.Properties;
 using HNMO.Integrity;
@@ -740,6 +742,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
                 if (!isStartup)
                 {
                     context.ParticipantTracking.Clear();
+                    context.BattleRunId = Guid.NewGuid().ToString("N")[..12];
                 }
 
                 context.CrownUser = null;
@@ -775,6 +778,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
                 if (!isStartup)
                 {
                     await CastleSiegeParticipantTracker.AwardRewardsAsync(context).ConfigureAwait(false);
+                    await this.AwardExtraPrizeAsync(context).ConfigureAwait(false);
                     context.ParticipantTracking.Clear();
                 }
 
@@ -807,6 +811,35 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     }
 
     private ValueTask OnExitStateAsync() => ValueTask.CompletedTask;
+
+    private async ValueTask AwardExtraPrizeAsync(CastleSiegeContext context)
+    {
+        var extraPrize = (this.Configuration ?? DefaultConfiguration).ExtraPrize;
+        if (ArenaRules.Active || extraPrize is not { Enabled: true })
+        {
+            return;
+        }
+
+        var (winners, allFinishers) = await CastleSiegeParticipantTracker.BuildExtraPrizeRecipientsAsync(context).ConfigureAwait(false);
+        if (allFinishers.Count == 0 && winners.Count == 0)
+        {
+            return;
+        }
+
+        var runId = !string.IsNullOrEmpty(context.BattleRunId)
+            ? context.BattleRunId
+            : context.StateStartTimeUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await EventExtraPrizeService.GrantForRecipientsAsync(
+            context.GameContext,
+            extraPrize,
+            "castle-siege",
+            runId,
+            winners,
+            allFinishers,
+            hasSeparateWinner: true,
+            "Castle Siege",
+            "Công Thành Chiến").ConfigureAwait(false);
+    }
 
     private async ValueTask OnTickAsync(CastleSiegeContext context, DateTime utcNow)
     {

@@ -21,7 +21,12 @@ using Npgsql;
 /// <see langword="true"/> when this store targets a database separate from the process's primary realm database;
 /// <see langword="false"/> when it points at the same database (e.g. standalone Shared Host on <c>hnmo</c>).
 /// </param>
-public sealed class PostgresSharedAccountStore(string connectionString, ILoggerFactory? loggerFactory = null, bool isSeparateDatabase = true)
+/// <param name="resolveConnectionString">Optional resolver returning the current shared connection string after live credential changes.</param>
+public sealed class PostgresSharedAccountStore(
+    string connectionString,
+    ILoggerFactory? loggerFactory = null,
+    bool isSeparateDatabase = true,
+    Func<string>? resolveConnectionString = null)
     : ICoordinatedSharedCoinStore, ISharedPersistenceContextProvider
 {
     // The prepared changes of this process whose connection is still held; the identifiers are unique.
@@ -29,7 +34,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
 
     private readonly ILoggerFactory _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
     private readonly CacheAwareRepositoryProvider _sharedRepositoryProvider = new(loggerFactory ?? NullLoggerFactory.Instance, null);
-    private readonly PostgresHnmoPlayerStateRowBackend _sharedRowBackend = new(connectionString);
+    private readonly PostgresHnmoPlayerStateRowBackend _sharedRowBackend = new(connectionString, () => resolveConnectionString?.Invoke() ?? connectionString);
+
+    private string CurrentConnectionString => resolveConnectionString?.Invoke() ?? connectionString;
 
     /// <inheritdoc />
     public bool IsSeparateDatabase => isSeparateDatabase;
@@ -42,7 +49,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     {
         var accountContext = new AccountContext
         {
-            ConnectionStringOverride = connectionString,
+            ConnectionStringOverride = this.CurrentConnectionString,
             CurrentGameConfiguration = gameConfiguration as HNMO.Persistence.EntityFramework.Model.GameConfiguration,
         };
         return new PlayerContext(accountContext, this._sharedRepositoryProvider, this._loggerFactory.CreateLogger<PlayerContext>());
@@ -56,18 +63,42 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// <returns>The task.</returns>
     public async Task EnsureSharedSchemaMigratedAsync(CancellationToken cancellationToken = default)
     {
+        var currentConnectionString = this.CurrentConnectionString;
+        try
+        {
+            await using var checkConn = new NpgsqlConnection(currentConnectionString);
+            await checkConn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var tablesPresent = await PostgresBootstrap.AreTablesPresentAsync(checkConn, cancellationToken, PostgresBootstrap.SharedRuntimeTableNames).ConfigureAwait(false);
+            await using var checkContext = new EntityDataContext { ConnectionStringOverride = currentConnectionString };
+            var hasPending = (await checkContext.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
+            if (!hasPending && tablesPresent)
+            {
+                return;
+            }
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        {
+            // Database does not exist yet; WithDatabaseBootstrapLockAsync creates it as owner.
+        }
+
         var bootstrapLogger = this._loggerFactory.CreateLogger(typeof(PostgresBootstrap));
         await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
-            connectionString,
+            currentConnectionString,
             async conn =>
             {
-                await using var migrationContext = new EntityDataContext { ConnectionStringOverride = connectionString };
+                await using var migrationContext = new EntityDataContext { ConnectionStringOverride = currentConnectionString };
                 if ((await migrationContext.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
                 {
+                    if (!await PostgresBootstrap.CanCreateSchemaObjectsAsync(conn, cancellationToken, "data", "config", "friend", "guild", "hnmo", "public").ConfigureAwait(false))
+                    {
+                        throw new InvalidOperationException(
+                            $"Pending Entity Framework migrations exist on shared database and login '{conn.UserName}' cannot apply them. Run owner database bootstrap first.");
+                    }
+
                     await migrationContext.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connectionString, bootstrapLogger, cancellationToken).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, currentConnectionString, bootstrapLogger, cancellationToken).ConfigureAwait(false);
             },
             bootstrapLogger,
             cancellationToken).ConfigureAwait(false);
@@ -76,7 +107,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// <inheritdoc />
     public async ValueTask<SharedCoinGrantApplyResult?> ApplyPendingGrantsAsync(string loginName, DateTime nowUtc, CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -120,7 +151,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
 
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
+            await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -228,7 +259,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     {
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
+            await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
@@ -294,7 +325,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             rows = (string)(await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
         }
 
-        await using var shared = new NpgsqlConnection(connectionString);
+        await using var shared = new NpgsqlConnection(this.CurrentConnectionString);
         await shared.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var insert = shared.CreateCommand();
         insert.CommandText = $"""
@@ -312,7 +343,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     {
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
+            await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             var row = await SelectUniqueAccountAsync(connection, null, loginName, forUpdate: false, cancellationToken).ConfigureAwait(false);
             SharedAccountHealth.RecordSuccess();
@@ -338,7 +369,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     {
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
+            await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
@@ -396,7 +427,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// <inheritdoc />
     public async ValueTask<(CoinBalances Before, CoinBalances After)?> AddCoinsAndReportAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
@@ -581,12 +612,14 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT gid FROM pg_prepared_xacts
-            WHERE database = current_database() AND gid LIKE @pattern ESCAPE '!'
+            WHERE database = current_database()
+              AND gid LIKE @pattern ESCAPE '!'
+              AND (owner = current_user OR EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = current_user AND r.rolsuper))
             ORDER BY prepared;
             """;
         cmd.Parameters.AddWithValue("pattern", SharedCoinGid.LikePatternForRealm(realmId));
@@ -620,7 +653,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             return;
         }
 
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(this.CurrentConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = new NpgsqlCommand(sql, connection);
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -628,7 +661,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
 
     private async ValueTask<AdvisoryLockLease?> TryTakeAdvisoryLockAsync(long key, CancellationToken cancellationToken)
     {
-        var connection = new NpgsqlConnection(connectionString);
+        var connection = new NpgsqlConnection(this.CurrentConnectionString);
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);

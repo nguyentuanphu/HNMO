@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Collections.Concurrent;
 using HNMO.Interfaces;
 using Npgsql;
 using NpgsqlTypes;
@@ -44,6 +45,7 @@ public sealed class PostgresGmCommandLogStore(string connectionString) : IGmComm
         OFFSET @offset LIMIT @count;
         """;
 
+    private static readonly ConcurrentDictionary<string, object> TableEnsureLocks = new(StringComparer.Ordinal);
     private volatile bool _tableEnsured;
 
     /// <inheritdoc />
@@ -109,10 +111,17 @@ public sealed class PostgresGmCommandLogStore(string connectionString) : IGmComm
             return;
         }
 
-        using var conn = new NpgsqlConnection(connectionString);
-        conn.Open();
-        using var cmd = new NpgsqlCommand(EnsureTableSql, conn);
-        cmd.ExecuteNonQuery();
-        this._tableEnsured = true;
+        lock (TableEnsureLocks.GetOrAdd(connectionString, static _ => new object()))
+        {
+            if (this._tableEnsured)
+            {
+                return;
+            }
+
+            using var conn = new NpgsqlConnection(connectionString);
+            conn.Open();
+            PostgresBootstrap.EnsureRuntimeTables(conn, ["data.\"GmCommandLog\""], ["data"], EnsureTableSql);
+            this._tableEnsured = true;
+        }
     }
 }

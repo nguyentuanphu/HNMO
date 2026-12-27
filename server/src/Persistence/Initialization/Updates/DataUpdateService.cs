@@ -1,4 +1,4 @@
-﻿// <copyright file="DataUpdateService.cs" company="HNMO">
+// <copyright file="DataUpdateService.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -115,8 +115,15 @@ public class DataUpdateService
         var updateState = updateStates.FirstOrDefault() ?? context.CreateNew<ConfigurationUpdateState>();
         var blocked = new List<ConfigurationUpdateBlockedException>();
         this.BlockedUpdates = blocked;
+        var blockedKeys = new HashSet<Guid>();
         foreach (var update in orderedUpdates)
         {
+            if (HasBlockedDependency(update, installedVersions, blockedKeys))
+            {
+                blockedKeys.Add(update.Key);
+                continue;
+            }
+
             progress.Report((update.Key, false));
             try
             {
@@ -132,6 +139,7 @@ public class DataUpdateService
             {
                 // Thrown before the update changed anything and before it wrote its marker: it stays pending.
                 blocked.Add(ex);
+                blockedKeys.Add(update.Key);
                 continue;
             }
 
@@ -249,6 +257,17 @@ public class DataUpdateService
         }
 
         throw new InvalidOperationException($"Unknown client version: {clientDefinition}.");
+    }
+
+    private static bool HasBlockedDependency(
+        IConfigurationUpdatePlugIn update,
+        IReadOnlyDictionary<Guid, int> installedVersions,
+        IReadOnlySet<Guid> blockedKeys)
+    {
+        return update.DependsOn.Any(dependency =>
+            blockedKeys.Contains(dependency.Key)
+            && !(installedVersions.TryGetValue(dependency.Key, out var installedVersion)
+                 && (dependency.MinVersion is null || installedVersion >= dependency.MinVersion)));
     }
 
     private static bool IsDependencySatisfied(

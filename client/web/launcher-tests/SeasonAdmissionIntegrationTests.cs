@@ -40,18 +40,41 @@ using Org.BouncyCastle.Security;
 public sealed class SeasonAdmissionIntegrationTests
 {
     private TimeSpan _savedSyncWait;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
 
     /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
     [SetUp]
     public void WaitLongerForAStart()
     {
         this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
     }
 
     /// <summary>Sets the usual wait again.</summary>
     [TearDown]
-    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+    public void WaitAsUsual()
+    {
+        GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
+    }
 
     private const string PostgresBinVariable = "HNMO_TEST_POSTGRES_BIN";
     private static readonly string Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
@@ -66,7 +89,7 @@ public sealed class SeasonAdmissionIntegrationTests
 
         // On a slow computer a stop takes longer than the usual 250 ms, and the answer would be 202 instead of the result.
         this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
-        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(15);
     }
 
     [TearDown]
@@ -94,12 +117,17 @@ public sealed class SeasonAdmissionIntegrationTests
             DatabasePassword = TestPassword,
         });
 
+        var missingPostgres = Path.Combine(root, "missing-postgres");
+        Directory.CreateDirectory(missingPostgres);
+        File.WriteAllBytes(Path.Combine(missingPostgres, OperatingSystem.IsWindows() ? "pg_ctl.exe" : "pg_ctl"), []);
+
         var options = new LauncherOptions
         {
             Enabled = true,
             HostSetupToken = Secret,
             SavePath = save,
             SettingsFilePath = settingsPath,
+            PostgresPath = missingPostgres,
             SeasonSixEnabled = false,
             SeasonNineEnabled = true,
             DatabasePassword = TestPassword,
@@ -191,7 +219,7 @@ public sealed class SeasonAdmissionIntegrationTests
             launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonNine, false);
             HostSettingsStore.Save(settingsPath, new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, DatabasePassword = TestPassword });
             var downgradeSync = await host.PostAsync("/api/control/seasons/sync", null);
-            Assert.That(downgradeSync.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(downgradeSync.StatusCode, Is.EqualTo(HttpStatusCode.OK), await downgradeSync.Content.ReadAsStringAsync());
 
             var pubPemTruth = WriteValidHubLinkReceipt(save);
             launcher.OverrideAdmissionServiceForTest = () => HNMO.Integrity.SeasonAdmissionService.CreateForTests(save, pubPemTruth);
@@ -231,6 +259,12 @@ public sealed class SeasonAdmissionIntegrationTests
     public async Task RealPostgresAdmissionAndTopologyForS9OnlyClassicOnlyAndHubLinkedAllFourAsync()
     {
         var bin = PostgresBin();
+        GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
         var root = CreateTempFolder("hnmo-topo-pg-");
         var save = Path.Combine(root, "save");
         var databaseDir = Path.Combine(save, "database");
