@@ -908,11 +908,15 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         };
     }
 
+    private string? _lastObservedFileDatabasePassword = LoadLiveHostSettings(options)?.DatabasePassword;
+
     internal string CurrentDatabasePassword()
     {
         var livePassword = LoadLiveHostSettings(options)?.DatabasePassword;
-        if (!string.IsNullOrWhiteSpace(livePassword))
+        if (!string.IsNullOrWhiteSpace(livePassword)
+            && !string.Equals(livePassword, this._lastObservedFileDatabasePassword, StringComparison.Ordinal))
         {
+            this._lastObservedFileDatabasePassword = livePassword;
             options.DatabasePassword = livePassword;
             return livePassword;
         }

@@ -163,6 +163,57 @@ public sealed class DatabasePasswordReloadTests
         }
     }
 
+    /// <summary>
+    /// Verifies that when <c>hnmo-settings.json</c> and <see cref="LauncherOptions.DatabasePassword"/> already
+    /// differ at startup (e.g. a caller overriding the default file password), <see cref="GameLauncher"/> keeps
+    /// the option password — even across unrelated saves — until the file's password actually changes later.
+    /// </summary>
+    [Test]
+    public void CurrentDatabasePassword_WhenFileAndOptionDifferFromStart_KeepsOptionUntilFileChanges()
+    {
+        var previousDbAdminPw = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+        Environment.SetEnvironmentVariable("DB_ADMIN_PW", null);
+        var rootDir = Path.Combine(Path.GetTempPath(), "hnmo-dbpw-differ-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(rootDir);
+        try
+        {
+            var settingsPath = Path.Combine(rootDir, HostSettingsStore.FileName);
+            HostSettingsStore.Save(settingsPath, new HostSettings { DatabasePassword = "default-file-password" });
+            var options = new LauncherOptions
+            {
+                SettingsFilePath = settingsPath,
+                DatabasePassword = OldPassword,
+            };
+            var launcher = new GameLauncher(options, rootDir, new TestLifetime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<GameLauncher>.Instance);
+
+            var env = new Dictionary<string, string?>(StringComparer.Ordinal);
+            Assert.That(launcher.CurrentDatabasePassword(), Is.EqualTo(OldPassword));
+            launcher.ApplyChildDatabaseEnvironment(env);
+            Assert.That(env["DB_ADMIN_PW"], Is.EqualTo(OldPassword));
+
+            // Unrelated save keeping the initial file password still preserves the differing option password.
+            HostSettingsStore.Save(settingsPath, new HostSettings { DatabasePassword = "default-file-password", SeasonNineEnabled = true });
+            Assert.That(launcher.CurrentDatabasePassword(), Is.EqualTo(OldPassword));
+
+            // Updating the file's password while running switches to the new password.
+            HostSettingsStore.Save(settingsPath, new HostSettings { DatabasePassword = NewPassword, SeasonNineEnabled = true });
+            Assert.That(launcher.CurrentDatabasePassword(), Is.EqualTo(NewPassword));
+            launcher.ApplyChildDatabaseEnvironment(env);
+            Assert.That(env.ContainsKey("DB_ADMIN_PW"), Is.False);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", previousDbAdminPw);
+            try
+            {
+                Directory.Delete(rootDir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     private static async Task WaitForCrashIncidentAsync(string saveDir)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
