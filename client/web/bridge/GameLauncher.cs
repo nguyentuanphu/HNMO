@@ -175,7 +175,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     // HNMO makes its database with --locale=C, so PostgreSQL prints FATAL: in English; any FATAL line
     // other than starting, stopping, recovery, or not-yet-accepting proves PostgreSQL is up and answering.
     private static readonly string[] DatabaseNotReadyFatalMessages = ["is shutting down", "is starting up", "in recovery mode", "not yet accepting connections"];
-    private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
+    internal static TimeSpan ServerStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private static readonly TimeSpan DefaultGracefulSaveTimeout = TimeSpan.FromSeconds(60);
@@ -6738,8 +6738,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return (true, null);
             }
 
-            var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
-            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
+            var pgStopSeconds = Math.Max(5, (int)DatabaseStopTimeout.TotalSeconds);
+            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 5_000, int.MaxValue);
             using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", DatabasePath.For(this.DatabaseDirectory), "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
@@ -7571,11 +7571,20 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogInformation("Database path exceeds macOS socket path limit ({MaxBytes} bytes); using private socket directory {SocketDirectory}.", MacOsUnixSocketPathMaxBytes, socketDirectory);
         }
 
-        Task StartAsync(int? maxConnections)
+        async Task StartAsync(int? maxConnections)
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), socketDirectoryOverride: socketDirectory);
-            // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
+            using var startTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            startTimeoutCts.CancelAfter(DatabaseStartTimeout + TimeSpan.FromSeconds(10));
+            try
+            {
+                // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
+                await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], startTimeoutCts.Token, killProcessTreeOnCancel: false)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && startTimeoutCts.IsCancellationRequested)
+            {
+                throw new InvalidOperationException($"pg_ctl start timed out after {DatabaseStartTimeout.TotalSeconds:0}s.", ex);
+            }
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(

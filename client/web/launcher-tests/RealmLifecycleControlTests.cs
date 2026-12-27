@@ -29,6 +29,11 @@ public sealed class RealmLifecycleControlTests
     private TimeSpan _savedProcessKillWaitTimeout;
     private TimeSpan _savedControlSyncWaitTimeout;
     private TimeSpan _savedEndpointWaitWindow;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
 
     [SetUp]
     public void SetUp()
@@ -39,10 +44,20 @@ public sealed class RealmLifecycleControlTests
         this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
         this._savedControlSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
         this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
-        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
     }
 
     [TearDown]
@@ -54,6 +69,11 @@ public sealed class RealmLifecycleControlTests
         GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
         GameLauncher.ControlSyncWaitTimeout = this._savedControlSyncWaitTimeout;
         GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
     }
 
     [Test]
@@ -491,6 +511,11 @@ public sealed class RealmLifecycleControlTests
 
         GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(120);
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
         await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, realPostgresBinDir: pgBin).ConfigureAwait(false);
         var startAllOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
         Assert.That(startAllOutcome.State, Is.EqualTo(RealmOperationState.Done), startAllOutcome.MessageEn);
@@ -1306,6 +1331,10 @@ public sealed class RealmLifecycleControlTests
         private readonly int _baseConnectPort;
         private readonly int _baseAdminPort;
         private readonly bool _usesRealPostgres;
+        private readonly MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController? _dbController;
+        private readonly bool _restoreSealOverrides;
+        private readonly string? _prevSealStoreDir;
+        private readonly Func<string, HNMO.Interfaces.Pre108ProbeResult>? _prevTriStateProbe;
 
         private TestHostEnv(
             string rootDir,
@@ -1315,6 +1344,10 @@ public sealed class RealmLifecycleControlTests
             int baseConnectPort,
             int baseAdminPort,
             bool usesRealPostgres,
+            MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController? dbController,
+            bool restoreSealOverrides,
+            string? prevSealStoreDir,
+            Func<string, HNMO.Interfaces.Pre108ProbeResult>? prevTriStateProbe,
             LauncherOptions options,
             GameLauncher launcher,
             WebApplication app,
@@ -1328,6 +1361,10 @@ public sealed class RealmLifecycleControlTests
             this._baseConnectPort = baseConnectPort;
             this._baseAdminPort = baseAdminPort;
             this._usesRealPostgres = usesRealPostgres;
+            this._dbController = dbController;
+            this._restoreSealOverrides = restoreSealOverrides;
+            this._prevSealStoreDir = prevSealStoreDir;
+            this._prevTriStateProbe = prevTriStateProbe;
             this._options = options;
             this.Launcher = launcher;
             this._app = app;
@@ -1570,15 +1607,31 @@ public sealed class RealmLifecycleControlTests
             var fakeBuildDir = LocateFakeRealmHostBuildDir();
             CopyFakeRuntime(fakeBuildDir, serverDir, "FakeRealmHost");
             var postgresDir = realPostgresBinDir ?? fakePgDir;
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
+            MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController? dbController = null;
+            var restoreSealOverrides = false;
+            string? prevSealStoreDir = null;
+            Func<string, HNMO.Interfaces.Pre108ProbeResult>? prevTriStateProbe = null;
             if (realPostgresBinDir is null)
             {
                 Directory.CreateDirectory(fakePgDir);
                 CopyFakeRuntime(fakeBuildDir, fakePgDir, "pg_ctl");
                 CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
                 CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
+                dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+                await File.WriteAllTextAsync(Path.Combine(fakePgDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                if (GrandfatherSealStore.StoreDirectoryOverrideForTests is null
+                    && GrandfatherSealStore.Pre108TriStateProbeOverrideForTests is null
+                    && GrandfatherSealStore.Pre108RealmsProbeOverrideForTests is null)
+                {
+                    restoreSealOverrides = true;
+                    prevSealStoreDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+                    prevTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+                    GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(rootDir, "grandfather-seal");
+                    GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new Pre108ProbeResult([], []);
+                }
             }
 
-            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -1629,13 +1682,13 @@ public sealed class RealmLifecycleControlTests
             ControlEndpoints.Map(app, launcher, null, options, rootDir, publicDir, upstream, NullLogger.Instance);
             await app.StartAsync().ConfigureAwait(false);
 
-            var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(30) };
             if (hostSetupToken.Length > 0)
             {
                 http.DefaultRequestHeaders.Add("X-HNMO-Host-Token", hostSetupToken);
             }
 
-            return new TestHostEnv(rootDir, saveDir, serverDir, postgresDir, baseConnectPort, baseAdminPort, realPostgresBinDir is not null, options, launcher, app, upstream, http);
+            return new TestHostEnv(rootDir, saveDir, serverDir, postgresDir, baseConnectPort, baseAdminPort, realPostgresBinDir is not null, dbController, restoreSealOverrides, prevSealStoreDir, prevTriStateProbe, options, launcher, app, upstream, http);
         }
 
         public async ValueTask DisposeAsync()
@@ -1661,7 +1714,7 @@ public sealed class RealmLifecycleControlTests
                                 if (!p.HasExited)
                                 {
                                     p.Kill(entireProcessTree: true);
-                                    await p.WaitForExitAsync().ConfigureAwait(false);
+                                    await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
                                 }
                             }
                             catch
@@ -1677,7 +1730,8 @@ public sealed class RealmLifecycleControlTests
 
             try
             {
-                await this.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await this.Launcher.StopGameOutcomeAsync(stopCts.Token).ConfigureAwait(false);
             }
             catch
             {
@@ -1703,7 +1757,20 @@ public sealed class RealmLifecycleControlTests
 
             this.Http.Dispose();
             this._upstream.Dispose();
-            await this._app.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await this._app.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            this._dbController?.Dispose();
+            if (this._restoreSealOverrides)
+            {
+                GrandfatherSealStore.StoreDirectoryOverrideForTests = this._prevSealStoreDir;
+                GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._prevTriStateProbe;
+            }
             try
             {
                 var listenerPidFile = Path.Combine(this.SaveDir, "database", "pg.listener.pid");

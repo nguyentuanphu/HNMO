@@ -612,7 +612,7 @@ static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)
         var listener = new TcpListener(IPAddress.Loopback, listenPort);
         listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
         listener.Start();
-        var deadline = DateTime.UtcNow.AddMinutes(3);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         try
         {
             while (File.Exists(marker) && DateTime.UtcNow < deadline)
@@ -641,6 +641,11 @@ static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)
     var pidFile = Path.Combine(pgDataDir, "postmaster.pid");
     var listenerPidFile = Path.Combine(pgDataDir, "pg.listener.pid");
     var ctrlPortFile = Path.Combine(pgDataDir, "pg.ctrl.port");
+    if (!File.Exists(ctrlPortFile))
+    {
+        ctrlPortFile = Path.Combine(binDir, "pg.ctrl.port");
+    }
+
     var configuredCtrlPort = 0;
     var hasCtrlPort = File.Exists(ctrlPortFile) && int.TryParse(File.ReadAllText(ctrlPortFile).Trim(), out configuredCtrlPort) && configuredCtrlPort > 0;
     if (action == "start")
@@ -657,33 +662,21 @@ static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)
             var dbPort = ParsePortFromOptions(cliArgs);
             if (dbPort > 0 && !CanConnectLoopback(dbPort) && Environment.ProcessPath is { Length: > 0 } selfPath)
             {
-                // On Windows, UseShellExecute = true prevents child processes from inheriting GameLauncher's
-                // redirected stdout/stderr pipes (which would otherwise keep RunProcessAsync waiting until exit).
-                var psi = OperatingSystem.IsWindows()
-                    ? new System.Diagnostics.ProcessStartInfo(selfPath)
-                    {
-                        UseShellExecute = true,
-                        WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-                    }
-                    : new System.Diagnostics.ProcessStartInfo(selfPath)
-                    {
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        RedirectStandardInput = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                    };
+                var psi = new System.Diagnostics.ProcessStartInfo(selfPath)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
                 psi.ArgumentList.Add("--fake-pg-listen");
                 psi.ArgumentList.Add(dbPort.ToString());
                 psi.ArgumentList.Add(runningMarker);
                 using var child = System.Diagnostics.Process.Start(psi);
                 if (child is not null)
                 {
-                    if (!OperatingSystem.IsWindows())
-                    {
-                        try { child.StandardInput.Close(); } catch { }
-                    }
-
+                    try { child.StandardInput.Close(); } catch { }
                     File.WriteAllText(listenerPidFile, child.Id.ToString());
                     var waitDeadline = DateTime.UtcNow.AddSeconds(3);
                     while (DateTime.UtcNow < waitDeadline && !CanConnectLoopback(dbPort))
