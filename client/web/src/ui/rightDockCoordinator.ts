@@ -66,9 +66,10 @@ const KEEP_ON_OPEN: Partial<Record<DockWindowId, ReadonlySet<DockWindowId>>> = {
   my_quest: new Set<DockWindowId>(['character']),
   // QuestProgressEtc closes Inventory and MyQuest (`workspace.rml`), keeping Character if open.
   quest_progress_etc: new Set<DockWindowId>(['character']),
-  // Inventory closes Party/Guild/Command/CommandList/Gens/MuHelper/MyQuest/Pet + modals; keeps Character and NPC/Event slots to its right (`workspace.rml`).
+  // Inventory closes Party/GuildInfo/Command/CommandList/Gens/MuHelper/MyQuest + modals; keeps Character, Pet, GuildMake, and NPC/Event slots to its right (`workspace.rml`).
   inventory: new Set<DockWindowId>([
     'character',
+    'pet',
     'inventory_extension',
     'inventory_secondary',
     'npc_dialogue',

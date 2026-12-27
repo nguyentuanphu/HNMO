@@ -425,7 +425,6 @@ function installTestEnv({ width = 1280, height = 720, coarse = false } = {}) {
   };
   globalThis.setTimeout = (...args) => {
     const id = prev.setTimeout(...args);
-    id?.unref?.();
     timeouts.add(id);
     return id;
   };
@@ -434,8 +433,8 @@ function installTestEnv({ width = 1280, height = 720, coarse = false } = {}) {
     prev.clearTimeout(id);
   };
   globalThis.fetch = async (input) => {
-    if (asyncRmlGate && String(input).endsWith('.rml')) await asyncRmlGate();
     const url = String(input);
+    if (asyncRmlGate && url.endsWith('.rml')) await asyncRmlGate(url);
     if (url.endsWith('.rml')) {
       const rml = '<rml><head></head><body><div id="panel"><div id="content_root"></div><div id="item_view"></div><div id="item_grid"></div><div class="entry-item-box"></div><div id="btn_exit"></div><div id="frame_corner_close"></div></div></body></rml>';
       return new Response(rml, { status: 200 });
@@ -559,15 +558,42 @@ test('negative control: ad-hoc boolean dockedRight overwrites drift and miss non
     applyToItemWindows: (dockedRight, widthPx) => { syncedRight = dockedRight; syncedWidthFn = widthPx; },
     leftColumnsWidth: () => (invBag ? 190 : 0),
   });
-  for (const id of ['character', 'party', 'command', 'my_quest', 'mu_helper', 'guard', 'gens_ranking', 'duel_watch', 'blood_castle_enter', 'doppelganger_enter']) {
+  for (const id of ['character', 'pet', 'party', 'command', 'guild_info', 'guild_make', 'my_quest', 'mu_helper', 'guard', 'gens_ranking', 'duel_watch', 'blood_castle_enter', 'doppelganger_enter']) {
     coordinator.register(id, {
-      slotOrder: id === 'character' ? 0 : id === 'my_quest' ? 10 : 1,
+      slotOrder: id === 'character' ? 0 : (id === 'my_quest' || id === 'pet') ? 10 : 1,
       isOpen: () => openState.get(id) ?? false,
       dockedWidth: () => (id === 'mu_helper' ? 280 : 190),
       close: () => { if (openState.get(id)) { openState.set(id, false); coordinator.setOpen(id, false); } },
     });
   }
   coordinator.register('inventory', { isOpen: () => invBag, close: () => { invBag = false; } });
+
+  // Desktop workspace.rml:76-77: opening inventory keeps character, pet, and guild_make open while closing guild_info, party, command, mu_helper, my_quest; opening pet closes inventory (workspace.rml:74).
+  openState.set('character', true);
+  coordinator.setOpen('character', true, 190);
+  openState.set('pet', true);
+  coordinator.setOpen('pet', true, 190);
+  coordinator.willOpen('inventory');
+  assert.equal(openState.get('character'), true, 'inventory keeps character open');
+  assert.equal(openState.get('pet'), true, 'inventory keeps pet open per workspace.rml:76-77');
+  assert.equal(coordinator.rightOffsetFor('pet'), 190);
+  assert.equal(coordinator.rightOccupiedWidth(), 380);
+  invBag = true;
+  coordinator.willOpen('pet');
+  assert.equal(invBag, false, 'opening pet closes inventory per workspace.rml:74');
+  openState.set('character', false);
+  openState.set('pet', false);
+  coordinator.closeGroupA();
+  openState.set('guild_info', true);
+  coordinator.setOpen('guild_info', true, 190);
+  coordinator.willOpen('inventory');
+  assert.equal(openState.get('guild_info'), false, 'inventory closes guild_info per workspace.rml:77');
+  openState.set('guild_make', true);
+  coordinator.setOpen('guild_make', true, 190);
+  coordinator.willOpen('inventory');
+  assert.equal(openState.get('guild_make'), true, 'inventory keeps guild_make open per workspace.rml:76-77');
+  openState.set('guild_make', false);
+  coordinator.closeGroupA();
 
   // Case: inventory + my_quest -> my_quest closes inventory, sets dockedRight = 1 (`190px`); then party closes my_quest (`dockedRight = 1` for party); close party -> `0`.
   invBag = true;
@@ -616,8 +642,12 @@ test('negative control: ad-hoc boolean dockedRight overwrites drift and miss non
 
 test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStrip/PartyList cleanly and never corrupt dockedRight', async () => {
   const env = installTestEnv({ width: 1280, height: 720 });
+  let setSeason = null;
+  let parseSeason = null;
+  let setTheme = null;
   try {
-    const { setSeason, parseSeason } = await import(jsUrl('dataRoot.js'));
+    ({ setSeason, parseSeason } = await import(jsUrl('dataRoot.js')));
+    ({ setTheme } = await import(jsUrl('ui/rml.js')));
     const { Inventory, NpcWindow } = await import(jsUrl('game/inventory.js'));
     const { ItemWindows } = await import(jsUrl('ui/itemWindows.js'));
     const { ChaosMachine } = await import(jsUrl('ui/mixWindow.js'));
@@ -754,7 +784,7 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
       onDockedChange: (kind, open, w) => coordinator.setOpen(kind, open, w),
     });
     // Install a clean QuestLog instance if offline BMD loading didn't populate one.
-    await new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 20 && !quests.log; i++) await new Promise((r) => setTimeout(r, 5));
     quests.log ??= new QuestLog(conn, { words: new Map(), dialogues: new Map(), progress: new Map(), legacy: [] }, quests.hero, quests);
 
     const siege = new CastleSiege(conn, {
@@ -1023,6 +1053,67 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
     characterWindow.close();
     assert.equal(petInfoWindow.isOpen, false);
     assert.equal(itemWindows.dockedRight, 0);
+    // Desktop workspace.rml:74 vs 76-77: opening pet closes inventory, whereas opening inventory over pet + character keeps BOTH open side-by-side!
+    await itemWindows.toggle();
+    assert.equal(itemWindows.bag.isOpen, true);
+    await petInfoWindow.open();
+    await waitUntil(() => characterWindow.isOpen && petInfoWindow.isOpen, 'pet re-open over bag');
+    assert.equal(itemWindows.bag.isOpen, false, 'opening pet closes bag per workspace.rml:74');
+    await itemWindows.toggle();
+    assert.equal(itemWindows.bag.isOpen, true, 'inventory opens beside pet + character');
+    assert.equal(petInfoWindow.isOpen, true, 'inventory keeps petInfoWindow open per workspace.rml:76-77');
+    assert.equal(characterWindow.isOpen, true, 'inventory keeps characterWindow open');
+    assert.equal(itemWindows.dockedRight, 1);
+    assert.equal(itemWindows.dockedRightWidth(), 380);
+    assert.equal(itemWindows.columnsWidth, 570, 'character (190) + pet (190) + bag (190)');
+    {
+      const cLeft = parseFloat(characterWindow.doc.$('#panel').style.left);
+      const pLeft = parseFloat(petInfoWindow.doc.$('#panel').style.left);
+      const bLeft = parseFloat(itemWindows.bag.panel.style.left);
+      assert.ok(bLeft >= 0 && bLeft < pLeft && pLeft < cLeft, `bag (${bLeft}) < pet (${pLeft}) < char (${cLeft})`);
+    }
+    petInfoWindow.close();
+    assert.equal(petInfoWindow.isOpen, false);
+    assert.equal(itemWindows.bag.isOpen, true);
+    assert.equal(characterWindow.isOpen, true);
+    assert.equal(itemWindows.dockedRightWidth(), 190);
+    assert.equal(itemWindows.columnsWidth, 380);
+    await petInfoWindow.open();
+    await waitUntil(() => petInfoWindow.isOpen, 'pet open before extension');
+    await itemWindows.toggle();
+    assert.equal(itemWindows.bag.isOpen, true);
+    assert.equal(petInfoWindow.isOpen, true);
+    await itemWindows.toggleExtension();
+    assert.equal(characterWindow.isOpen, false, 'inventory_extension closes character');
+    assert.equal(petInfoWindow.isOpen, false, 'closing character via extension closes pet');
+    assert.equal(itemWindows.dockedRight, 0);
+    itemWindows.closeAll();
+    assert.equal(itemWindows.columnsWidth, 0);
+
+    // Desktop workspace.rml:76-77: inventory closes guild_info while keeping guild_make open beside bag!
+    await guildWindow.open();
+    assert.equal(guildWindow.isOpen, true);
+    await itemWindows.toggle();
+    assert.equal(guildWindow.isOpen, false, 'inventory closes guild_info per workspace.rml:77');
+    assert.equal(itemWindows.bag.isOpen, true);
+    assert.equal(itemWindows.dockedRight, 0);
+    assert.equal(itemWindows.columnsWidth, 190);
+    itemWindows.closeAll();
+    await guildMakeWindow.open();
+    assert.equal(guildMakeWindow.isOpen, true);
+    await itemWindows.toggle();
+    assert.equal(guildMakeWindow.isOpen, true, 'inventory keeps guild_make open per workspace.rml:76-77');
+    assert.equal(itemWindows.bag.isOpen, true);
+    assert.equal(itemWindows.dockedRight, 1);
+    assert.equal(itemWindows.columnsWidth, 380);
+    {
+      const gLeft = parseFloat(guildMakeWindow.doc.$('#panel').style.left);
+      const bLeft = parseFloat(itemWindows.bag.panel.style.left);
+      assert.ok(bLeft >= 0 && bLeft < gLeft, `bag (${bLeft}) < guild_make (${gLeft})`);
+    }
+    guildMakeWindow.close();
+    itemWindows.closeAll();
+    assert.equal(itemWindows.dockedRight, 0);
 
     // T10 #1 live: Character keeps Vault/Shop + Bag open (3 columns), while closeNpcWindows closes Vault/Shop cleanly (and guards non-empty Mix).
     inventory.openWindow = NpcWindow.VAULT;
@@ -1071,48 +1162,89 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
     assert.equal(itemWindows.columnsWidth, 0);
 
     // Async open race 1: start opening DuelWatch while RML fetch is paused, then open Party -> DuelWatch aborts cleanly!
+    setTheme('modern');
     let releaseFetch = null;
-    env.setAsyncRmlGate(() => new Promise((resolve) => { releaseFetch = resolve; }));
-    const duelOpen = duelWatch.open();
-    assert.equal(itemWindows.dockedRight, 0);
-    env.setAsyncRmlGate(null);
-    await partyWindow.open(); // calls willOpen('party') which calls duelWatch.hide() BEFORE duel_watch finishes loading!
-    releaseFetch?.();
-    await duelOpen;
-    assert.equal(duelWatch.isOpen, false, 'cancelled async open must not mount DuelWatch');
-    assert.equal(partyWindow.isOpen, true);
-    assert.equal(itemWindows.dockedRight, 1);
-    partyWindow.close();
-    assert.equal(itemWindows.dockedRight, 0);
+    try {
+      let paused = false;
+      env.setAsyncRmlGate((url) => {
+        if (paused || !url.endsWith('/duel_watch.rml')) return undefined;
+        paused = true;
+        return new Promise((resolve) => { releaseFetch = resolve; });
+      });
+      const duelOpen = duelWatch.open();
+      assert.ok(releaseFetch, 'async race 1 actually paused duel_watch.rml fetch');
+      assert.equal(itemWindows.dockedRight, 0);
+      await partyWindow.open(); // calls willOpen('party') which calls duelWatch.hide() BEFORE duel_watch finishes loading!
+      releaseFetch();
+      releaseFetch = null;
+      await duelOpen;
+      assert.equal(duelWatch.isOpen, false, 'cancelled async open must not mount DuelWatch');
+      assert.equal(partyWindow.isOpen, true);
+      assert.equal(itemWindows.dockedRight, 1);
+      partyWindow.close();
+      assert.equal(itemWindows.dockedRight, 0);
+    } finally {
+      env.setAsyncRmlGate(null);
+      releaseFetch?.();
+    }
 
     // Async open race 2 (T10 #3): ItemEntryWindow & DuelWatch rapid close-then-reopen mid-fetch does NOT drop reopen or skip closeOthers!
+    setTheme('classic');
     let releaseFirstEntry = null;
-    env.setAsyncRmlGate(() => new Promise((resolve) => { releaseFirstEntry = resolve; }));
-    const firstEntryOpen = doppelgangerEntry.open();
-    await partyWindow.open(); // mid-fetch: calls close(false) on doppelgangerEntry and opens partyWindow
-    assert.equal(partyWindow.isOpen, true);
-    env.setAsyncRmlGate(null);
-    const reopenEntry = doppelgangerEntry.open(); // user immediately re-opens doppelganger BEFORE first fetch settles!
-    releaseFirstEntry?.();
-    await Promise.all([firstEntryOpen, reopenEntry]);
-    assert.equal(doppelgangerEntry.isOpen, true, 'rapid re-open mid-fetch must mount doppelgangerEntry cleanly');
-    assert.equal(partyWindow.isOpen, false, 'rapid re-open must re-invoke closeOthers to close party');
-    assert.equal(itemWindows.dockedRight, 1);
-    doppelgangerEntry.close(false);
-    assert.equal(itemWindows.dockedRight, 0);
+    try {
+      let paused = false;
+      env.setAsyncRmlGate((url) => {
+        if (paused || !url.endsWith('/doppelganger_enter.rml')) return undefined;
+        paused = true;
+        return new Promise((resolve) => { releaseFirstEntry = resolve; });
+      });
+      const firstEntryOpen = doppelgangerEntry.open();
+      assert.ok(releaseFirstEntry, 'async race 2 entry actually paused doppelganger_enter.rml fetch');
+      await partyWindow.open(); // mid-fetch: calls close(false) on doppelgangerEntry and opens partyWindow
+      assert.equal(partyWindow.isOpen, true);
+      env.setAsyncRmlGate(null);
+      const reopenEntry = doppelgangerEntry.open(); // user immediately re-opens doppelganger BEFORE first fetch settles!
+      releaseFirstEntry();
+      releaseFirstEntry = null;
+      await Promise.all([firstEntryOpen, reopenEntry]);
+      assert.equal(doppelgangerEntry.isOpen, true, 'rapid re-open mid-fetch must mount doppelgangerEntry cleanly');
+      assert.equal(partyWindow.isOpen, false, 'rapid re-open must re-invoke closeOthers to close party');
+      assert.equal(itemWindows.dockedRight, 1);
+      doppelgangerEntry.close(false);
+      assert.equal(itemWindows.dockedRight, 0);
+    } finally {
+      env.setAsyncRmlGate(null);
+      releaseFirstEntry?.();
+    }
 
+    setTheme('classic');
     let releaseFirstDuel = null;
-    env.setAsyncRmlGate(() => new Promise((resolve) => { releaseFirstDuel = resolve; }));
-    const firstDuelOpen = duelWatch.open();
-    await partyWindow.open();
-    env.setAsyncRmlGate(null);
-    const reopenDuel = duelWatch.open();
-    releaseFirstDuel?.();
-    await Promise.all([firstDuelOpen, reopenDuel]);
-    assert.equal(duelWatch.isOpen, true, 'rapid re-open mid-fetch must mount DuelWatch cleanly');
-    assert.equal(partyWindow.isOpen, false, 'rapid DuelWatch re-open must close party');
-    duelWatch.hide();
-    assert.equal(itemWindows.dockedRight, 0);
+    try {
+      let paused = false;
+      env.setAsyncRmlGate((url) => {
+        if (paused || !url.endsWith('/themes/classic/duel_watch.rml')) return undefined;
+        paused = true;
+        return new Promise((resolve) => { releaseFirstDuel = resolve; });
+      });
+      const firstDuelOpen = duelWatch.open();
+      assert.ok(releaseFirstDuel, 'async race 2 duel actually paused duel_watch.rml fetch');
+      await partyWindow.open();
+      assert.equal(partyWindow.isOpen, true);
+      env.setAsyncRmlGate(null);
+      const reopenDuel = duelWatch.open();
+      releaseFirstDuel();
+      releaseFirstDuel = null;
+      await Promise.all([firstDuelOpen, reopenDuel]);
+      assert.equal(duelWatch.isOpen, true, 'rapid re-open mid-fetch must mount DuelWatch cleanly');
+      assert.equal(partyWindow.isOpen, false, 'rapid DuelWatch re-open must close party');
+      assert.equal(itemWindows.dockedRight, 1);
+      duelWatch.hide();
+      assert.equal(itemWindows.dockedRight, 0);
+    } finally {
+      env.setAsyncRmlGate(null);
+      releaseFirstDuel?.();
+      setTheme('legacy');
+    }
 
     // Viewport & Season 9 frame geometry sweep: s6, s9, arena, classic at 1280x720, 1024x768, 390x844, 844x390.
     for (const season of ['s6', 's9', 'arena', 'classic']) {
@@ -1173,7 +1305,9 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
     unhookedEvent.close(false);
     itemWindows.closeAll();
   } finally {
-    await new Promise((r) => setTimeout(r, 20));
+    if (setSeason && parseSeason) setSeason(parseSeason('s6'));
+    setTheme?.('legacy');
+    await new Promise((r) => setTimeout(r, 25));
     env.cleanup();
   }
 });
@@ -1192,4 +1326,5 @@ test('main.ts wires all 7 non-castle_window docked groups into RightDockCoordina
   }
   assert.match(mainSrc, /coordinator\.register\(kind,/);
   assert.doesNotMatch(mainSrc, /register\(['"]castle['"]/, 'main.ts must not register castle_window (AD boundary)');
+  assert.doesNotMatch(mainSrc, /if\s*\(\s*itemWindows\.bag\.isOpen\s*\)\s*petInfoWindow\.close\(/, 'inventory must keep pet open per workspace.rml:76-77');
 });

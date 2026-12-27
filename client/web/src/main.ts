@@ -2862,8 +2862,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const prevPlaced = itemWindows.onPlaced;
   itemWindows.onPlaced = () => {
     prevPlaced();
+    coordinator.repositionRightDocked();
     syncHudDocking();
-    if (itemWindows.bag.isOpen) petInfoWindow.close();
   };
   const isVi = currentLanguage() === 'vi';
   const activeServerName = formatCharacterServerTitle({

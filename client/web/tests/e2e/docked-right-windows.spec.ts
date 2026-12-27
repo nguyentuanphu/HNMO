@@ -66,6 +66,8 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
       { PetInfoWindow },
       { PartyWindow },
       { Party },
+      { Guild },
+      { GuildInfoWindow, GuildMakeWindow },
       { PartyList },
       { BuffStrip },
       { QuestWindows },
@@ -91,10 +93,12 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
       load('ui/petInfoWindow'),
       load('ui/partyWindow'),
       load('game/party'),
+      load('game/guild'),
+      load('ui/guildWindows'),
       load('ui/partyList'),
       load('ui/buffStrip'),
       load('ui/questWindows'),
-      load('game/questData'),
+      load('game/quests'),
       load('game/castleSiege'),
       load('ui/castleSiegeWindows'),
       load('game/gens'),
@@ -176,7 +180,10 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
       coordinator.repositionRightDocked();
       syncHudDocking();
     };
-    itemWindows.onPlaced = () => syncHudDocking();
+    itemWindows.onPlaced = () => {
+      coordinator.repositionRightDocked();
+      syncHudDocking();
+    };
 
     coordinator.register('inventory', { isOpen: () => itemWindows.bag.isOpen, close: () => itemWindows.closeAll() });
     coordinator.register('inventory_extension', { isOpen: () => itemWindows.extension.isOpen, close: () => { if (itemWindows.extension.isOpen) { itemWindows.extension.close(); itemWindows.placeAll(); } } });
@@ -238,6 +245,30 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
       dockedWidth: () => partyWindow.dockedWidth,
       close: () => partyWindow.close(),
       place: () => partyWindow.place(),
+    });
+
+    const guild = new Guild(conn, { confirm: async () => false, message: nothing, nameOf: () => '', heroId: () => 1 });
+    const guildWindow = new GuildInfoWindow({
+      guild, heroName: 'TestKnight', heroId: () => 1, onMessage: nothing,
+      dockRight: () => coordinator.rightOffsetFor('guild_info'),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onOpen: () => coordinator.willOpen('guild_info'),
+      onToggle: (open: boolean) => coordinator.setOpen('guild_info', open, guildWindow.dockedWidth),
+    });
+    const guildMakeWindow = new GuildMakeWindow({
+      guild,
+      dockRight: () => coordinator.rightOffsetFor('guild_make'),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onOpen: () => coordinator.willOpen('guild_make'),
+      onToggle: (open: boolean) => coordinator.setOpen('guild_make', open, guildMakeWindow.dockedWidth),
+    });
+    coordinator.register('guild_info', {
+      slotOrder: 1, isOpen: () => guildWindow.isOpen, dockedWidth: () => guildWindow.dockedWidth,
+      close: () => guildWindow.close(), place: () => guildWindow.place(),
+    });
+    coordinator.register('guild_make', {
+      slotOrder: 1, isOpen: () => guildMakeWindow.isOpen, dockedWidth: () => guildMakeWindow.dockedWidth,
+      close: () => guildMakeWindow.close(), place: () => guildMakeWindow.place(),
     });
 
     const quests = new QuestWindows({
@@ -380,6 +411,8 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
           case 'character_info': await characterWindow.open(); break;
           case 'pet_info': await petInfoWindow.open(); await waitDoc(() => characterWindow.isOpen && petInfoWindow.isOpen); break;
           case 'party_info': await partyWindow.open(); break;
+          case 'guild_info': await guildWindow.open(); break;
+          case 'guild_make': await guildMakeWindow.open(); break;
           default: throw new Error(`Unknown case: ${name}`);
         }
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -400,6 +433,8 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
           case 'character_info': characterWindow.close(); break;
           case 'pet_info': petInfoWindow.close(); characterWindow.close(); break;
           case 'party_info': partyWindow.close(); break;
+          case 'guild_info': guildWindow.close(); break;
+          case 'guild_make': guildMakeWindow.close(); break;
         }
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       },
@@ -424,7 +459,7 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
           '.rml-guard_window', '.rml-gateman', '.rml-gate_switch', '.rml-catapult',
           '.rml-gens_ranking', '.rml-duel_watch', '.rml-blood_castle_enter', '.rml-devil_square_enter',
           '.rml-doppelganger_enter', '.rml-empire_guardian_enter', '.rml-mu_helper_config', '.rml-mu_helper_detail',
-          '.rml-character_info', '.rml-pet_info', '.rml-party_info',
+          '.rml-character_info', '.rml-pet_info', '.rml-party_info', '.rml-guild_info', '.rml-guild_make',
         ];
         const rightPanels = selectors.map(panelBox).filter((b): b is NonNullable<typeof b> => Boolean(b && b.width > 0));
         const bagRect = panelBox('.rml-my_inventory');
@@ -503,6 +538,8 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
     { name: 'mu_helper', width: 280, coexistsBag: false },
     { name: 'character_info', width: 190, coexistsBag: true },
     { name: 'party_info', width: 190, coexistsBag: false },
+    { name: 'guild_info', width: 190, coexistsBag: false },
+    { name: 'guild_make', width: 190, coexistsBag: true },
   ] as const;
 
   for (const c of cases) {
@@ -588,7 +625,7 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
   await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeBag());
   await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeCase('gateman'));
 
-  // 6. T10 #2: PetInfoWindow + CharacterWindow in S6 (`1280x720`), S9 (`1280x720`), and mobile (`390x844`, `844x390`).
+  // 6. T10 #2 & workspace.rml:74,76-77: PetInfoWindow + CharacterWindow + Bag in S6, S9, and mobile (`390x844`, `844x390`).
   for (const [season, width, height] of [
     ['s6', 1280, 720],
     ['s9', 1280, 720],
@@ -596,8 +633,10 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
     ['s9', 844, 390],
   ] as const) {
     await mountHarness(page, width, height, season);
+    await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openBag());
     await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openCase('pet_info'));
-    const st = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+    let st = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+    expect(st.bagOpen, `${season} ${width}x${height} opening pet closes bag`).toBe(false);
     expect(st.dockedRight, `${season} ${width}x${height} pet dockedRight`).toBe(1);
     expect(st.rightPanels.length, `${season} ${width}x${height} pet + char panels`).toBe(2);
     const charBox = st.rightPanels.find((p) => p.sel === '.rml-character_info')!;
@@ -608,8 +647,38 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
       await page.waitForTimeout(200);
       await page.screenshot({ path: path.join(SHOT_DIR, 's9-pet-char-1280.png') });
     }
+    await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openBag());
+    st = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+    expect(st.bagOpen, `${season} ${width}x${height} bag opens beside pet + char`).toBe(true);
+    expect(st.rightPanels.length, `${season} ${width}x${height} pet + char stay open when bag opens`).toBe(2);
+    const charBoxWithBag = st.rightPanels.find((p) => p.sel === '.rml-character_info')!;
+    const petBoxWithBag = st.rightPanels.find((p) => p.sel === '.rml-pet_info')!;
+    expect(st.bagRect!.left, `${season} ${width}x${height} bag on-screen beside pet + char`).toBeGreaterThanOrEqual(-0.5);
+    expect(st.bagRect!.right, `${season} ${width}x${height} bag sits left of pet`).toBeLessThanOrEqual(petBoxWithBag.left + 2);
+    expect(petBoxWithBag.right, `${season} ${width}x${height} pet sits left of char`).toBeLessThanOrEqual(charBoxWithBag.left + 2);
+    if (width === 1280 && (season === 's6' || season === 's9')) {
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: path.join(SHOT_DIR, `${season}-bag-pet-1280.png`) });
+    }
+    await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeBag());
     await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeCase('pet_info'));
   }
+
+  // workspace.rml:76-77: opening bag closes guild_info while keeping guild_make open beside bag!
+  await mountHarness(page, 1280, 720, 's6');
+  await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openCase('guild_info'));
+  await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openBag());
+  let guildBag = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+  expect(guildBag.rightPanels.length, 'opening bag closes guild_info').toBe(0);
+  expect(guildBag.bagOpen).toBe(true);
+  await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeBag());
+  await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openCase('guild_make'));
+  await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openBag());
+  guildBag = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+  expect(guildBag.rightPanels.length, 'opening bag keeps guild_make open').toBe(1);
+  expect(guildBag.bagRect!.right).toBeLessThanOrEqual(guildBag.rightPanels[0]!.left + 2);
+  await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeBag());
+  await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeCase('guild_make'));
 
   // 7. T10 #1: vault + bag + Character coexistence (3 columns) & closeNpcWindows() closes vault while keeping bag + Character!
   await mountHarness(page, 1280, 720, 's6');
