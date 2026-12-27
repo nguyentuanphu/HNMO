@@ -360,6 +360,57 @@ public sealed class UpdaterIntegrityAndSupportTests
     }
 
     [Test]
+    public void ProblemReporter_OnMacOsBundle_PrefersUserLogsDirectoryAndRedactsSecrets()
+    {
+        var bundleResources = Path.Combine(_tempDir, "HNMO.app", "Contents", "Resources");
+        var userLogs = Path.Combine(_tempDir, "user-logs");
+        var userConfigRoot = Path.Combine(_tempDir, "user-config", "HNMO");
+        Directory.CreateDirectory(bundleResources);
+        Directory.CreateDirectory(userLogs);
+
+        File.WriteAllText(Path.Combine(bundleResources, "HNMO-error.log"), "stale in-bundle log\n");
+        File.WriteAllText(Path.Combine(userLogs, "HNMO-error.log"), "fresh user log ticket=TOP_SECRET\n");
+
+        var zipPath = ProblemReporter.CreateReportArchive(
+            bundleResources,
+            _tempDir,
+            userConfigRoot: userConfigRoot,
+            userLogDirectory: userLogs);
+        using var zip = ZipFile.OpenRead(zipPath);
+        using var logReader = new StreamReader(zip.GetEntry("HNMO-error.log")!.Open());
+        var logText = logReader.ReadToEnd();
+        Assert.Multiple(() =>
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                Assert.That(logText, Does.Contain("fresh user log"));
+                Assert.That(logText, Does.Not.Contain("stale in-bundle log"));
+                Assert.That(logText, Does.Not.Contain("TOP_SECRET"));
+            }
+            else
+            {
+                Assert.That(logText, Does.Contain("stale in-bundle log"));
+            }
+        });
+
+        // Also verify fallback when no in-bundle log exists on any OS.
+        File.Delete(Path.Combine(bundleResources, "HNMO-error.log"));
+        var zipPathFallback = ProblemReporter.CreateReportArchive(
+            bundleResources,
+            Path.Combine(_tempDir, "out-2"),
+            userConfigRoot: userConfigRoot,
+            userLogDirectory: userLogs);
+        using var zipFallback = ZipFile.OpenRead(zipPathFallback);
+        using var fallbackReader = new StreamReader(zipFallback.GetEntry("HNMO-error.log")!.Open());
+        var fallbackText = fallbackReader.ReadToEnd();
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallbackText, Does.Contain("fresh user log"));
+            Assert.That(fallbackText, Does.Not.Contain("TOP_SECRET"));
+        });
+    }
+
+    [Test]
     public void ServerLogoLoader_AndLocalization_ValidatePngAndLanguageTables()
     {
         // Minimal valid 24-byte PNG header declaring 64x64.
