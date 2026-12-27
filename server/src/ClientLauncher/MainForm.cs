@@ -85,6 +85,7 @@ public partial class MainForm : Form
     private WssRelayForwarder? _relayForwarder;
     private readonly List<Process> _relayGameProcesses = new();
     private bool _isLaunchingGame;
+    private bool _isSigningInWithPassword;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainForm"/> class.
@@ -442,7 +443,7 @@ public partial class MainForm : Form
         var previousActive = this.ActiveControl;
         var typedUser = this._usernameTextBox.Text;
         var typedPass = this._passwordTextBox.Text;
-        var passwordOpen = this._passwordTable.Visible;
+        var passwordOpen = this._passwordRowPanel.Visible;
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         this.ClearTransientProgress();
         this.ApplyLocalization();
@@ -456,7 +457,9 @@ public partial class MainForm : Form
             this._passwordTextBox.Text = typedPass;
         }
 
-        this._passwordTable.Visible = passwordOpen;
+        this._passwordTable.Visible = true;
+        this._passwordRowPanel.Visible = passwordOpen;
+        this.RelayoutShellContent();
         this.ConfigureTabOrder();
         if (!string.IsNullOrEmpty(focusedChipSeasonId))
         {
@@ -2430,7 +2433,7 @@ public partial class MainForm : Form
         this._developerCreditLabel.ForeColor = this.TextOnWindow;
         this._creditFooterLabel.ForeColor = this.TextOnWindow;
 
-        foreach (var btn in new[] { this._settingsButton, this._supportButton, this._langToggleButton, this._viewAllNewsButton, this._serverMenuButton, this._signInWebsiteButton, this._playInBrowserButton, this._playOnPhoneButton, this._usePasswordButton, this._repairButton, this._reportProblemButton })
+        foreach (var btn in new[] { this._settingsButton, this._supportButton, this._langToggleButton, this._viewAllNewsButton, this._serverMenuButton, this._signInWebsiteButton, this._playInBrowserButton, this._playOnPhoneButton, this._usePasswordButton, this._showPasswordButton, this._repairButton, this._reportProblemButton })
         {
             btn.BackColor = btn.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
             btn.ForeColor = btn.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
@@ -2465,6 +2468,7 @@ public partial class MainForm : Form
 
         this._passwordRowPanel.BackColor = this.BgInner;
         this._passwordTable.BackColor = this.BgInner;
+        this._passwordInputRow.BackColor = this.BgInner;
         this._passwordUsernameLabel.ForeColor = this.TextMuted;
         this._passwordLabel.ForeColor = this.TextMuted;
         this._rememberMeCheckBox.ForeColor = this.TextLight;
@@ -2472,6 +2476,9 @@ public partial class MainForm : Form
         this._usernameTextBox.ForeColor = this.TextLight;
         this._passwordTextBox.BackColor = this.BgCard;
         this._passwordTextBox.ForeColor = this.TextLight;
+        this._passwordSignInPlayButton.BackColor = this._passwordSignInPlayButton.Enabled ? this.Gold : this.PlayButtonDisabledBackColor;
+        this._passwordSignInPlayButton.ForeColor = this._passwordSignInPlayButton.Enabled ? this.DarkInk : this.PlayButtonDisabledForeColor;
+        this._passwordSignInPlayButton.FlatAppearance.BorderColor = this._passwordSignInPlayButton.Enabled ? this.Gold : this.ControlBorder;
 
         this._topBarPanel.Invalidate();
         this._newsPreviewCard.Invalidate();
@@ -2922,7 +2929,9 @@ public partial class MainForm : Form
         this._passwordTable.TabIndex = 6;
         this._usernameTextBox.TabIndex = 0;
         this._passwordTextBox.TabIndex = 1;
-        this._rememberMeCheckBox.TabIndex = 2;
+        this._showPasswordButton.TabIndex = 2;
+        this._rememberMeCheckBox.TabIndex = 3;
+        this._passwordSignInPlayButton.TabIndex = 4;
     }
 
     private void ServerCardPaint(object? sender, PaintEventArgs e)
@@ -3143,7 +3152,11 @@ public partial class MainForm : Form
             this._language);
         this._passwordUsernameLabel.Text = LauncherLocalization.Get("Username", this._language);
         this._passwordLabel.Text = LauncherLocalization.Get("Password", this._language);
+        this._showPasswordButton.Text = LauncherLocalization.Get(
+            this._passwordTextBox.UseSystemPasswordChar ? "ShowPassword" : "HidePassword",
+            this._language);
         this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
+        this._passwordSignInPlayButton.Text = LauncherLocalization.Get("SignInAndPlay", this._language);
         this._serverMenuButton.AccessibleName = LauncherLocalization.Get("ServerActionsMenu", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
@@ -4919,6 +4932,296 @@ public partial class MainForm : Form
             this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
             this._language);
         this.RelayoutShellContent();
+    }
+
+    private void ShowPasswordButtonClick(object? sender, EventArgs e)
+    {
+        this._passwordTextBox.UseSystemPasswordChar = !this._passwordTextBox.UseSystemPasswordChar;
+        this._showPasswordButton.Text = LauncherLocalization.Get(
+            this._passwordTextBox.UseSystemPasswordChar ? "ShowPassword" : "HidePassword",
+            this._language);
+    }
+
+    private void PasswordTextBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyCode != Keys.Enter)
+        {
+            return;
+        }
+
+        e.SuppressKeyPress = true;
+        e.Handled = true;
+        this.PasswordSignInPlayButtonClick(this._passwordSignInPlayButton, EventArgs.Empty);
+    }
+
+    private void PasswordSignInPlayButtonClick(object? sender, EventArgs e)
+    {
+        if (this._isUpdating || this._isLaunchingGame || this._isSigningInWithPassword || this._selectedServer is not { } s)
+        {
+            return;
+        }
+
+        _ = this.SignInWithPasswordAndPlayAsync(s);
+    }
+
+    internal async Task SignInWithPasswordAndPlayAsync(SavedServerEntry s)
+    {
+        if (this._isUpdating || this._isLaunchingGame || this._isSigningInWithPassword)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(s.WebsiteUrl))
+        {
+            this.ShowMessageBoxOrCapture(
+                LauncherLocalization.Get("PasswordLoginNoWebsite", this._language),
+                LauncherLocalization.Get("AppTitle", this._language),
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        var loginName = this._usernameTextBox.Text.Trim();
+        var password = this._passwordTextBox.Text;
+        if (string.IsNullOrEmpty(loginName) || string.IsNullOrEmpty(password))
+        {
+            if (string.IsNullOrEmpty(loginName))
+            {
+                this._usernameTextBox.Focus();
+            }
+            else
+            {
+                this._passwordTextBox.Focus();
+            }
+
+            this.ShowMessageBoxOrCapture(
+                LauncherLocalization.Get("PasswordLoginMissingFields", this._language),
+                LauncherLocalization.Get("AppTitle", this._language),
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (this._rememberMeCheckBox.Checked)
+        {
+            try
+            {
+                this._credentialStore.Save(s.Key, loginName, password);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                this.WarnLoginNotSaved(ex);
+            }
+        }
+        else
+        {
+            this.ForgetLogin(s);
+        }
+
+        if (!await this.EnsureUpdateClearedBeforeLaunchAsync(s).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var ct = this._lifetimeCts.Token;
+        this._isSigningInWithPassword = true;
+        this._passwordSignInPlayButton.Enabled = false;
+        this.ApplyBrandTheme(this._selectedServer);
+        try
+        {
+            var baseUri = new Uri(s.WebsiteUrl.TrimEnd('/') + "/");
+            var origin = baseUri.GetLeftPart(UriPartial.Authority);
+            var (ok, ticketUser, ticket, errorMsg) = await this.RequestDesktopTicketWithPasswordAsync(
+                baseUri,
+                origin,
+                loginName,
+                password,
+                string.IsNullOrWhiteSpace(s.ServerId) ? "default" : s.ServerId,
+                ServerCatalog.ResolvePreferredSeason(s).SeasonId,
+                ct).ConfigureAwait(true);
+
+            if (!this.IsLifetimeAlive(ct) || this._isUpdating || !ReferenceEquals(this._selectedServer, s))
+            {
+                return;
+            }
+
+            if (!ok || string.IsNullOrWhiteSpace(ticket))
+            {
+                this.ShowMessageBoxOrCapture(
+                    errorMsg ?? LauncherLocalization.Get("PasswordLoginWebsiteUnavailable", this._language),
+                    LauncherLocalization.Get("AppTitle", this._language),
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            var resolvedUser = string.IsNullOrWhiteSpace(ticketUser) ? loginName : ticketUser;
+            var (redeemOk, gameTicket, redeemError) = await this.RedeemDesktopTicketAsync(s, resolvedUser, ticket, ct).ConfigureAwait(true);
+            if (!this.IsLifetimeAlive(ct) || this._isUpdating || !ReferenceEquals(this._selectedServer, s))
+            {
+                return;
+            }
+
+            if (!redeemOk || string.IsNullOrWhiteSpace(gameTicket))
+            {
+                this.ShowMessageBoxOrCapture(
+                    redeemError ?? LauncherLocalization.Get("PasswordLoginWebsiteUnavailable", this._language),
+                    LauncherLocalization.Get("AppTitle", this._language),
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            await this.LaunchGameForServerAsync(s, resolvedUser, gameTicket).ConfigureAwait(true);
+        }
+        finally
+        {
+            this._isSigningInWithPassword = false;
+            if (!this._isClosingOrDisposed && !this._passwordSignInPlayButton.IsDisposed)
+            {
+                this._passwordSignInPlayButton.Enabled = true;
+                this.ApplyBrandTheme(this._selectedServer);
+            }
+        }
+    }
+
+    private async Task<(bool Ok, string? LoginName, string? Ticket, string? ErrorMessage)> RequestDesktopTicketWithPasswordAsync(
+        Uri baseUri,
+        string origin,
+        string loginName,
+        string password,
+        string serverId,
+        string season,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var sessionUri = new Uri(baseUri, "portal/session");
+            var sessionPayload = System.Text.Json.JsonSerializer.Serialize(new { loginName, password });
+            using var sessionReq = new HttpRequestMessage(HttpMethod.Post, sessionUri)
+            {
+                Content = new StringContent(sessionPayload, System.Text.Encoding.UTF8, "application/json"),
+            };
+            sessionReq.Headers.TryAddWithoutValidation("X-HNMO-Session", "1");
+            sessionReq.Headers.TryAddWithoutValidation("Origin", origin);
+
+            using var sessionResp = await this._httpClient.SendAsync(sessionReq, cancellationToken).ConfigureAwait(true);
+            var sessionBody = await sessionResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(true);
+            if (!sessionResp.IsSuccessStatusCode)
+            {
+                return (false, null, null, this.MapPasswordLoginFailure(sessionResp.StatusCode, sessionBody));
+            }
+
+            var cookieHeader = ExtractCookieHeader(sessionResp);
+            var ticketUri = new Uri(baseUri, "portal/desktop-ticket");
+            var ticketPayload = System.Text.Json.JsonSerializer.Serialize(new { serverId, season });
+            using var ticketReq = new HttpRequestMessage(HttpMethod.Post, ticketUri)
+            {
+                Content = new StringContent(ticketPayload, System.Text.Encoding.UTF8, "application/json"),
+            };
+            ticketReq.Headers.TryAddWithoutValidation("X-HNMO-Session", "1");
+            ticketReq.Headers.TryAddWithoutValidation("Origin", origin);
+            if (!string.IsNullOrEmpty(cookieHeader))
+            {
+                ticketReq.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
+            }
+
+            using var ticketResp = await this._httpClient.SendAsync(ticketReq, cancellationToken).ConfigureAwait(true);
+            var ticketBody = await ticketResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(true);
+            if (!ticketResp.IsSuccessStatusCode)
+            {
+                return (false, null, null, this.MapPasswordLoginFailure(ticketResp.StatusCode, ticketBody));
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(ticketBody);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("ticket", out var t) && !string.IsNullOrWhiteSpace(t.GetString()))
+            {
+                var returnedUser = root.TryGetProperty("loginName", out var ln) ? ln.GetString() : null;
+                return (true, returnedUser, t.GetString(), null);
+            }
+
+            return (false, null, null, LauncherLocalization.Get("PasswordLoginWebsiteUnavailable", this._language));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return (false, null, null, null);
+        }
+        catch (Exception)
+        {
+            return (false, null, null, LauncherLocalization.Get("PasswordLoginWebsiteUnavailable", this._language));
+        }
+    }
+
+    private string MapPasswordLoginFailure(System.Net.HttpStatusCode statusCode, string body)
+    {
+        if (statusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            return LauncherLocalization.Get("PasswordLoginTooManyTries", this._language);
+        }
+
+        if (statusCode == System.Net.HttpStatusCode.Forbidden || BodyIndicatesTwoStepSignIn(body))
+        {
+            return LauncherLocalization.Get("PasswordLoginTwoStepRequired", this._language);
+        }
+
+        if (statusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            return LauncherLocalization.Get("PasswordLoginWrongCredentials", this._language);
+        }
+
+        return LauncherLocalization.Get("PasswordLoginWebsiteUnavailable", this._language);
+    }
+
+    private static bool BodyIndicatesTwoStepSignIn(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body) || !body.TrimStart().StartsWith('{'))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("twoFactorRequired", out var tfa) && tfa.ValueKind == System.Text.Json.JsonValueKind.True)
+            {
+                return true;
+            }
+
+            if (root.TryGetProperty("error", out var err) && err.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var code = err.GetString();
+                return string.Equals(code, "two_factor", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(code, "two_step", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(code, "2fa", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(code, "totp", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(code, "otp", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Ignore malformed JSON from error bodies.
+        }
+
+        return false;
+    }
+
+    private static string ExtractCookieHeader(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Set-Cookie", out var values))
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+        foreach (var raw in values)
+        {
+            var semi = raw.IndexOf(';');
+            var pair = (semi >= 0 ? raw[..semi] : raw).Trim();
+            if (!string.IsNullOrEmpty(pair))
+            {
+                parts.Add(pair);
+            }
+        }
+
+        return string.Join("; ", parts);
     }
 
     private void PlayInBrowserButtonClick(object? sender, EventArgs e)
