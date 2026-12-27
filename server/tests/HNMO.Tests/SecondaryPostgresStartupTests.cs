@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.Model;
@@ -78,7 +79,8 @@ internal sealed class SecondaryPostgresStartupTests
         }
 
         this._pgBinDir = bin;
-        this._pgPort = FindFreeTcpPort();
+        var pgReserved = new HashSet<int>();
+        this._pgPort = AllocateDistinctPort(pgReserved, bridgeOffset: 0);
         this._pgTempDir = Path.Combine(Path.GetTempPath(), $"hnmo-sec-pg-{Guid.NewGuid():N}");
         var dataDir = Path.Combine(this._pgTempDir, "data");
         Directory.CreateDirectory(this._pgTempDir);
@@ -340,12 +342,18 @@ internal sealed class SecondaryPostgresStartupTests
     {
         var tempDir = Directory.CreateTempSubdirectory("hnmo-sec-proc-");
         var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
-        var adminBasePort = FindFreeTcpPort();
-        var realmAdminPort = adminBasePort + HnmoSeasonInstance.AdminPortOffsetFor(seasonKey);
-        var connectPortClassic = FindFreeTcpPort();
-        var connectPortWeb = FindFreeTcpPort();
-        var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
+        var reservedPorts = new HashSet<int>();
+        if (builder.Port > 0)
+        {
+            reservedPorts.Add(builder.Port);
+        }
+
+        var bridgeOffset = ProxyHeader.BridgePortOffset;
+        var (adminBasePort, realmAdminPort) = AllocateAdminPorts(seasonKey, reservedPorts);
+        var connectPortClassic = AllocateDistinctPort(reservedPorts, bridgeOffset);
+        var connectPortWeb = AllocateDistinctPort(reservedPorts, bridgeOffset);
+        var chatPort = AllocateDistinctPort(reservedPorts, bridgeOffset);
         if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
             // Under i312 H2, settings JSON shape alone never grants grandfathering. Seed the OS-protected
@@ -369,7 +377,7 @@ internal sealed class SecondaryPostgresStartupTests
             DatabaseUser = builder.Username ?? "postgres",
             DatabasePassword = builder.Password ?? TestPassword,
             AdminPort = adminBasePort,
-            ConnectServerPort = 44406,
+            ConnectServerPort = connectPortWeb,
             SeasonSixEnabled = seasonSixEnabled,
             SeasonNineEnabled = seasonKey == HnmoSeasonInstance.SeasonNine,
             ArenaEnabled = false,
@@ -425,7 +433,7 @@ internal sealed class SecondaryPostgresStartupTests
 
                 foreach (var gsId in gsIds)
                 {
-                    var freeGsPort = FindFreeTcpPort();
+                    var freeGsPort = AllocateDistinctPort(reservedPorts, bridgeOffset);
                     await using var updateGs = remapConn.CreateCommand();
                     updateGs.CommandText = """UPDATE config."GameServerEndpoint" SET "NetworkPort" = @port WHERE "Id" = @id;""";
                     updateGs.Parameters.AddWithValue("port", freeGsPort);
@@ -625,13 +633,106 @@ internal sealed class SecondaryPostgresStartupTests
         return result is null or DBNull ? 0 : Convert.ToInt64(result, System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static int FindFreeTcpPort()
+    internal static (int AdminBasePort, int RealmAdminPort) AllocateAdminPorts(
+        string seasonKey,
+        HashSet<int> reservedPorts,
+        Func<int, bool>? isPortFree = null,
+        int? startSeed = null)
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
+        const int rangeStart = 21000;
+        const int rangeEnd = 29999;
+        var check = isPortFree ?? IsLoopbackPortFree;
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(seasonKey);
+        var span = rangeEnd - rangeStart + 1;
+        var seed = ((startSeed ?? Random.Shared.Next(span)) % span + span) % span;
+
+        for (var i = 0; i < span; i++)
+        {
+            var adminBasePort = rangeStart + ((seed + i) % span);
+            var realmAdminPort = adminBasePort + offset;
+            if (realmAdminPort < rangeStart || realmAdminPort > rangeEnd)
+            {
+                continue;
+            }
+
+            if (reservedPorts.Contains(adminBasePort) || reservedPorts.Contains(realmAdminPort))
+            {
+                continue;
+            }
+
+            if (!check(realmAdminPort) || (adminBasePort != realmAdminPort && !check(adminBasePort)))
+            {
+                continue;
+            }
+
+            reservedPorts.Add(adminBasePort);
+            reservedPorts.Add(realmAdminPort);
+            return (adminBasePort, realmAdminPort);
+        }
+
+        throw new InvalidOperationException($"Could not find a free non-ephemeral admin port pair for season '{seasonKey}'.");
+    }
+
+    internal static int AllocateDistinctPort(
+        HashSet<int> reservedPorts,
+        int bridgeOffset,
+        Func<int, bool>? isPortFree = null,
+        int? startSeed = null)
+    {
+        const int rangeStart = 21000;
+        const int rangeEnd = 29999;
+        var check = isPortFree ?? IsLoopbackPortFree;
+        var span = rangeEnd - rangeStart + 1;
+        var seed = ((startSeed ?? Random.Shared.Next(span)) % span + span) % span;
+
+        for (var i = 0; i < span; i++)
+        {
+            var port = rangeStart + ((seed + i) % span);
+            if (reservedPorts.Contains(port))
+            {
+                continue;
+            }
+
+            var bridgePort = ProxyHeader.BridgePortFor(port, bridgeOffset);
+            if (bridgeOffset != 0 && bridgePort is null)
+            {
+                continue;
+            }
+
+            if (bridgePort is { } bp && (bp == port || reservedPorts.Contains(bp)))
+            {
+                continue;
+            }
+
+            if (!check(port) || (bridgePort is { } bridgeToCheck && !check(bridgeToCheck)))
+            {
+                continue;
+            }
+
+            reservedPorts.Add(port);
+            if (bridgePort is { } reservedBridge)
+            {
+                reservedPorts.Add(reservedBridge);
+            }
+
+            return port;
+        }
+
+        throw new InvalidOperationException("Could not find a free non-ephemeral loopback TCP port and bridge sibling.");
+    }
+
+    private static bool IsLoopbackPortFree(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+            listener.Start();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 
     private static void RunTool(string bin, string tool, params string[] arguments)
