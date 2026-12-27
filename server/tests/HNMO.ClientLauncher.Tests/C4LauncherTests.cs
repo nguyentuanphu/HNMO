@@ -1161,24 +1161,36 @@ public class C4LauncherTests
                 var (_, signInSize, _, _) = form.ActionButtonSizes;
                 Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(140), $"Secondary Web button shrank below 140px at {waW}x{waH} ({scale:P0})");
 
-                using (var settings = new ClientSettingsDialog("vi"))
+                var tempSettingsRoot = Path.Combine(Path.GetTempPath(), $"hnmo_settings_dpi_{Guid.NewGuid():N}");
+                var tempConfigPath = Path.Combine(tempSettingsRoot, "HNMO", "client.ini");
+                try
                 {
-                    settings.CreateControl();
-                    Assert.That(settings.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
-                    Assert.That(settings.AutoScroll, Is.True);
-                    Assert.That(settings.HasLiveIconHandleForTests, Is.True);
-
-                    if (scale > 1.01F)
+                    using (var settings = new ClientSettingsDialog("vi", tempConfigPath))
                     {
-                        settings.Scale(new SizeF(scale, scale));
+                        settings.CreateControl();
+                        Assert.That(settings.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
+                        Assert.That(settings.AutoScroll, Is.True);
+                        Assert.That(settings.HasLiveIconHandleForTests, Is.True);
+
+                        if (scale > 1.01F)
+                        {
+                            settings.Scale(new SizeF(scale, scale));
+                        }
+
+                        settings.ApplyResponsiveBounds(workingArea);
+                        Assert.That(settings.Width, Is.LessThanOrEqualTo(waW));
+                        Assert.That(settings.Height, Is.LessThanOrEqualTo(waH));
+
+                        settings.Dispose();
+                        Assert.That(settings.HasLiveIconHandleForTests, Is.False);
                     }
-
-                    settings.ApplyResponsiveBounds(workingArea);
-                    Assert.That(settings.Width, Is.LessThanOrEqualTo(waW));
-                    Assert.That(settings.Height, Is.LessThanOrEqualTo(waH));
-
-                    settings.Dispose();
-                    Assert.That(settings.HasLiveIconHandleForTests, Is.False);
+                }
+                finally
+                {
+                    if (Directory.Exists(tempSettingsRoot))
+                    {
+                        Directory.Delete(tempSettingsRoot, recursive: true);
+                    }
                 }
             }
         }
@@ -1437,5 +1449,5 @@ public class C4LauncherTests
     /// Creates a report which doesn't read the game settings of the person who runs the tests.
     /// </summary>
     private static ProblemReportResult CreateReport(string clientDir, string? zipPath = null, TimeProvider? clock = null)
-        => ProblemReporter.CreateReport(clientDir, zipPath, fallbackLogDir: null, clock ?? TimeProvider.System, ProblemReporter.MaxReportsPerWindow, userConfigRoot: Path.Combine(clientDir, "no-user-config"));
+        => ProblemReporter.CreateReport(clientDir, zipPath, fallbackLogDir: null, clock ?? TimeProvider.System, ProblemReporter.MaxReportsPerWindow, userConfigRoot: Path.Combine(clientDir, "__no-user-config"), serversCatalogPath: Path.Combine(clientDir, "__no-servers.json"));
 }
