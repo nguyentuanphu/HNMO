@@ -1064,7 +1064,7 @@ export class ItemWindows {
   /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
   get closeGeneration(): number { return this._closeGeneration; }
   /** Notifies the dock coordinator before opening a secondary panel (mix / myShop / purchaseShop). */
-  willOpenSecondary(): void { this.onWillOpen('secondary'); }
+  willOpenSecondary(): void { this.selfRepairMode = false; this.onWillOpen('secondary'); }
   /** The windows were placed again (a resize, a docked panel). */
   onPlaced: () => void = () => undefined;
 
@@ -1111,6 +1111,7 @@ export class ItemWindows {
           return true;
         }
         if (!this.shop.isOpen && this.selfRepairMode) {
+          if (slot === Equipment.PET) return false;
           this.inventory.repair(slot, true);
           return true;
         }
@@ -1136,7 +1137,7 @@ export class ItemWindows {
     });
     window.addEventListener('resize', () => this.placeAll());
     // The windows are put away on a phone (windowFold.ts): an item on the cursor goes back, else a tap on the ground would drop it.
-    window.addEventListener('hnmo-windows-folded', () => { this.picked.drop(); this.tooltip.hide(); this.refresh(); });
+    window.addEventListener('hnmo-windows-folded', () => { this.selfRepairMode = false; this.picked.drop(); this.tooltip.hide(); this.refresh(); });
     // A click outside the windows with an inventory item on the cursor drops it on the ground there, as
     // on the desktop; a vault item goes back.
     window.addEventListener('pointerdown', (event) => {
@@ -1259,6 +1260,7 @@ export class ItemWindows {
   closeAll(): void {
     if (this.docked.some((d) => d.window.isOpen && !d.close())) return;
     this._closeGeneration++;
+    this.selfRepairMode = false;
     this.tooltip.hide();
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
@@ -1287,6 +1289,7 @@ export class ItemWindows {
   /** Opens the trade window next to the inventory; the vault and a merchant close (HideAllGroupA). */
   async openTrade(): Promise<void> {
     this.tooltip.hide();
+    this.selfRepairMode = false;
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
     if (this.shop.isOpen) { this.shop.close(); this.repairMode = false; this.inventory.closeShop(); }

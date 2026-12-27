@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { EXTRA_NPC_WINDOW, LAHAP_JEWEL_MIXES, installExtraNpcWindows } from '../public/js/ui/npcWindows.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const itemWindowsTs = fs.readFileSync(path.join(here, '..', 'src', 'ui', 'itemWindows.ts'), 'utf8');
 
 test('LAHAP_JEWEL_MIXES covers all 10 jewel mixes (0..9)', () => {
   assert.equal(LAHAP_JEWEL_MIXES.length, 10);
@@ -41,4 +47,12 @@ test('Lahap coordinator offers Compress for Chaos (7) and Unmix for packed bundl
   assert.ok(presentedOptions.some((o) => o.label === 'Compress Jewel of Chaos x10'));
   assert.ok(sent.some((s) => s.name === 'LahapJewelMixRequest' && s.fields.Operation === 1 && s.fields.Item === 7 && s.fields.MixingStackSize === 1 && s.fields.UnmixingSourceSlot === 12));
   assert.ok(sent.some((s) => s.name === 'CloseNpcRequest'));
+});
+
+test('ItemWindows clears selfRepairMode on close, fold, secondary/mix, and trade, and skips Equipment.PET', () => {
+  assert.match(itemWindowsTs, /willOpenSecondary\(\): void \{\s*this\.selfRepairMode = false;/);
+  assert.match(itemWindowsTs, /'hnmo-windows-folded', \(\) => \{\s*this\.selfRepairMode = false;/);
+  assert.match(itemWindowsTs, /closeAll\(\): void \{[\s\S]*?this\.selfRepairMode = false;/);
+  assert.match(itemWindowsTs, /openTrade\(\): Promise<void> \{[\s\S]*?this\.selfRepairMode = false;/);
+  assert.match(itemWindowsTs, /if \(!this\.shop\.isOpen && this\.selfRepairMode\) \{\s*if \(slot === Equipment\.PET\) return false;/);
 });
