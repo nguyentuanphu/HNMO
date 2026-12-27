@@ -17,6 +17,26 @@ using HNMO.PlugIns;
 [Guid("8B2CD316-C4B0-452F-8C7D-CE696356D437")]
 public class WanderingMerchantsPlugIn : PeriodicTaskBasePlugIn<WanderingMerchantsConfiguration, WanderingMerchantsState>, ISupportDefaultCustomConfiguration
 {
+    /// <summary>
+    /// Picks the delay in minutes until a merchant's next wandering check.
+    /// Swaps inverted bounds so a minimum greater than the maximum never throws.
+    /// </summary>
+    /// <param name="minimum">The configured minimum stay duration.</param>
+    /// <param name="maximum">The configured maximum stay duration.</param>
+    /// <param name="nextInt">Random integer generator receiving <c>(minInclusive, maxExclusive)</c>.</param>
+    /// <returns>The delay in whole minutes (non-negative).</returns>
+    internal static int PickNextDelayMinutes(TimeSpan minimum, TimeSpan maximum, Func<int, int, int> nextInt)
+    {
+        var minMinutes = Math.Max(0, (int)minimum.TotalMinutes);
+        var maxMinutes = Math.Max(0, (int)maximum.TotalMinutes);
+        if (minMinutes > maxMinutes)
+        {
+            (minMinutes, maxMinutes) = (maxMinutes, minMinutes);
+        }
+
+        return minMinutes == maxMinutes ? minMinutes : nextInt(minMinutes, maxMinutes);
+    }
+
     /// <inheritdoc />
     public object CreateDefaultConfig()
     {
@@ -90,7 +110,8 @@ public class WanderingMerchantsPlugIn : PeriodicTaskBasePlugIn<WanderingMerchant
 
         if (oldMerchant?.SpawnArea == nextSpawn)
         {
-            logger.LogDebug("Same spawn area for merchant {merchant}.", oldMerchant);
+            this.ScheduleNextWandering(merchantState);
+            logger.LogDebug("Same spawn area for merchant {merchant}. Next wandering at {next}", oldMerchant, merchantState.NextWanderingAt);
             return;
         }
 
@@ -131,7 +152,13 @@ public class WanderingMerchantsPlugIn : PeriodicTaskBasePlugIn<WanderingMerchant
         merchantState.Merchant = newMerchant;
         newMerchant.Initialize();
         await nextMap.AddAsync(newMerchant).ConfigureAwait(false);
-        merchantState.NextWanderingAt = DateTime.UtcNow.AddMinutes(Rand.NextInt((int)this.Configuration!.MinimumSpawnDuration.TotalMinutes, (int)this.Configuration!.MaximumSpawnDuration.TotalMinutes));
+        this.ScheduleNextWandering(merchantState);
         logger.LogDebug("New merchant {merchant} has been created on {map}. Next wandering at {next}", newMerchant, nextMap.Definition, merchantState.NextWanderingAt);
+    }
+
+    private void ScheduleNextWandering(MerchantSpawnState merchantState)
+    {
+        var minutes = PickNextDelayMinutes(this.Configuration!.MinimumSpawnDuration, this.Configuration.MaximumSpawnDuration, Rand.NextInt);
+        merchantState.NextWanderingAt = DateTime.UtcNow.AddMinutes(minutes);
     }
 }
