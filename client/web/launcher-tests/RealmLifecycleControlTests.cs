@@ -690,7 +690,7 @@ public sealed class RealmLifecycleControlTests
         // Step 1: update-notice (save-players) request times out.
         {
             var logger = new CapturingLogger<GameLauncher>();
-            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(900);
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
             GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
             Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
@@ -705,7 +705,7 @@ public sealed class RealmLifecycleControlTests
         // Step 2: /api/internal/shutdown (shutdown-and-save) request times out.
         {
             var logger = new CapturingLogger<GameLauncher>();
-            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(900);
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
             GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
             Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
@@ -1271,7 +1271,7 @@ public sealed class RealmLifecycleControlTests
         // NOT say "stopped cleanly", and state plainly in EN and VI that data preparation may have been cut off.
         {
             var logger = new CapturingLogger<GameLauncher>();
-            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(900);
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
             GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
             Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
@@ -1286,7 +1286,7 @@ public sealed class RealmLifecycleControlTests
             var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
 
             Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict), body);
-            Assert.That(sw.Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(800)), "Must wait the full budget so startup data preparation can finish.");
+            Assert.That(sw.Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(2700)), "Must wait the full budget so startup data preparation can finish.");
 
             using var doc = JsonDocument.Parse(body);
             Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False, body);
