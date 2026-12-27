@@ -383,6 +383,8 @@ public static class HostSettingsStore
             return false;
         }
 
+        StripSecretExtensionKeys(settings);
+
         // Legacy 1.0.7 configs could persist ArenaEnabled=true without any other season (Season 6.3, Season 9, or Classic) enabled.
         if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
         {
@@ -392,6 +394,30 @@ public static class HostSettingsStore
         }
 
         return false;
+    }
+
+    private static void StripSecretExtensionKeys(HostSettings settings)
+    {
+        if (settings.ExtensionData is null || settings.ExtensionData.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var key in settings.ExtensionData.Keys.ToArray())
+        {
+            if (key.Equals("tunnelToken", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("tunnel_token", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("cloudflaredToken", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("cloudflared_token", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("TUNNEL_TOKEN", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("r2SecretAccessKey", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("r2_secret_access_key", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("cloudflareR2SecretAccessKey", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("r2SecretKey", StringComparison.OrdinalIgnoreCase))
+            {
+                settings.ExtensionData.Remove(key);
+            }
+        }
     }
 
     /// <summary>
@@ -547,6 +573,7 @@ public static class HostSettingsStore
         {
             ThrowIfNotSavable(fullPath, settings);
             var dir = Path.GetDirectoryName(fullPath);
+            StripSecretExtensionKeys(settings);
             PrepareGrandfatherFieldsForSave(dir, settings);
             var json = JsonSerializer.Serialize(settings, JsonOptions);
             if (!settings.IsFromMissingFile)
