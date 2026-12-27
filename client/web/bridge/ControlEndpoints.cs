@@ -1289,6 +1289,7 @@ internal static class ControlEndpoints
                 realmsSavedCount = outcome.RealmsSavedCount,
                 realmsExitedCount = outcome.RealmsExitedCount,
                 unconfirmedRealms = outcome.UnconfirmedRealms ?? [],
+                stillStartingRealms = outcome.StillStartingRealms ?? [],
                 error = outcome.Error,
                 message = outcome.Ok ? outcome.SummaryEn : (outcome.Error ?? outcome.SummaryEn),
                 summaryEn = outcome.SummaryEn,

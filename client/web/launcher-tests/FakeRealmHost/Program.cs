@@ -277,6 +277,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                 string statusLine;
                 string body;
                 int? retryAfterSeconds = null;
+                var startingHeader = false;
                 var shouldCancelShutdown = false;
                 var savedPlayerCount = ReadIntDirective("saved-player-count", 2);
                 if (requestLine.StartsWith("POST /api/internal/shutdown", StringComparison.OrdinalIgnoreCase))
@@ -342,7 +343,15 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                     if (IsAuthorizedShutdownCaller(headers))
                     {
                         var forcedStatus = ReadIntDirective("save-players-status", 0);
-                        if (forcedStatus > 0)
+                        if (HasDirective("save-players-starting"))
+                        {
+                            AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_PLAYERS_STARTING:{Environment.ProcessId}"]);
+                            statusLine = FormatStatusLine(503);
+                            retryAfterSeconds = 5;
+                            startingHeader = true;
+                            body = "starting";
+                        }
+                        else if (forcedStatus > 0)
                         {
                             AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_PLAYERS_STATUS:{Environment.ProcessId}:{forcedStatus}"]);
                             statusLine = FormatStatusLine(forcedStatus);
@@ -433,7 +442,8 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
 
                 var payload = Encoding.UTF8.GetBytes(body);
                 var retryAfterHeaderLine = retryAfterSeconds.HasValue ? $"Retry-After: {retryAfterSeconds.Value}\r\n" : string.Empty;
-                var headerBytes = Encoding.ASCII.GetBytes($"{statusLine}\r\nContent-Type: application/json\r\n{retryAfterHeaderLine}Content-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
+                var startingHeaderLine = startingHeader ? "X-HNMO-Starting: 1\r\n" : string.Empty;
+                var headerBytes = Encoding.ASCII.GetBytes($"{statusLine}\r\nContent-Type: application/json\r\n{retryAfterHeaderLine}{startingHeaderLine}Content-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(headerBytes).ConfigureAwait(false);
                 await stream.WriteAsync(payload).ConfigureAwait(false);
                 await stream.FlushAsync().ConfigureAwait(false);

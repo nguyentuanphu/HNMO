@@ -3231,7 +3231,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", outcome.FailureReason ?? "Season 6.3 process did not exit.", "Tiến trình Season 6.3 chưa thoát.");
             }
 
-            if (!outcome.GracefulSaveCommitted)
+            if (!outcome.GracefulSaveCommitted && !outcome.StillStarting)
             {
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", outcome.FailureReason ?? "Season 6.3 did not exit cleanly; keeping process handle and database running.", "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
             }
@@ -3250,7 +3250,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", secOutcome.FailureReason ?? $"{targetSecondary.Name} process did not exit.", $"Tiến trình {targetSecondary.Name} chưa thoát.");
         }
 
-        if (!secOutcome.GracefulSaveCommitted)
+        if (!secOutcome.GracefulSaveCommitted && !secOutcome.StillStarting)
         {
             return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", secOutcome.FailureReason ?? $"{targetSecondary.Name} did not exit cleanly; keeping process handle and database running.", $"{targetSecondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
         }
@@ -5413,6 +5413,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             acquired = true;
+            epoch = Interlocked.Read(ref this._lifecycleEpoch);
 
             if (this._lastShutdownEpoch == epoch
                 && this._lastShutdown is { } existing
@@ -5497,20 +5498,21 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var forceKilledRealms = new List<string>();
             var unconfirmedRealms = new List<string>();
             var failures = new List<string>();
+            var primaryLabel = this.IsStandaloneSharedHostMode() ? "Shared Host" : "Season 6.3";
 
             try
             {
                 if (this._server is { HasExited: false } proc)
                 {
                     logger.LogInformation("Stopping the game server...");
-                    forceKilledRealms.Add("Season 6.3");
-                    unconfirmedRealms.Add("Season 6.3");
+                    forceKilledRealms.Add(primaryLabel);
+                    unconfirmedRealms.Add(primaryLabel);
                     proc.Kill(entireProcessTree: true);
                     proc.WaitForExit(5000);
                     if (!proc.HasExited)
                     {
                         allRealmsExited = false;
-                        failures.Add("Season 6.3 remained running during emergency stop.");
+                        failures.Add($"{primaryLabel} remained running during emergency stop.");
                     }
                     else
                     {
@@ -5520,8 +5522,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 else if (this._server is { HasExited: true } exitedPrimary)
                 {
                     realmsExitedCount++;
-                    unconfirmedRealms.Add("Season 6.3");
-                    var reason = BuildAlreadyExitedReason("Season 6.3", exitedPrimary, emergencyStop: true);
+                    unconfirmedRealms.Add(primaryLabel);
+                    var reason = BuildAlreadyExitedReason(primaryLabel, exitedPrimary, emergencyStop: true);
                     logger.LogWarning("{Reason}", reason);
                     failures.Add(reason);
                 }
@@ -5540,7 +5542,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
                 allRealmsExited = allRealmsExited && this._server is not { HasExited: false };
-                failures.Add($"Season 6.3 stop failed: {ex.Message}");
+                if (!unconfirmedRealms.Contains(primaryLabel, StringComparer.Ordinal))
+                {
+                    unconfirmedRealms.Add(primaryLabel);
+                }
+
+                failures.Add($"{primaryLabel} stop failed: {ex.Message}");
                 logger.LogWarning(ex, "The game server didn't stop cleanly.");
             }
 
@@ -5591,6 +5598,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
                 {
                     allRealmsExited = allRealmsExited && secondary.Process is not { HasExited: false };
+                    if (!unconfirmedRealms.Contains(secondary.Name, StringComparer.Ordinal))
+                    {
+                        unconfirmedRealms.Add(secondary.Name);
+                    }
+
                     failures.Add($"{secondary.Name} stop failed: {ex.Message}");
                     logger.LogWarning(ex, "The {Name} game server didn't stop cleanly.", secondary.Name);
                 }
@@ -5619,7 +5631,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     allRealmsExited = false;
                     databaseStoppedOk = false;
-                    var who = alivePrimary ? "Season 6.3" : aliveSecondary!.Name;
+                    var who = alivePrimary ? primaryLabel : aliveSecondary!.Name;
                     logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                     failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
                 }
@@ -5679,7 +5691,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     private async Task<(bool Ok, string? Error)> StopNowUnlockedAsync(bool stopDatabase, bool forRestart, CancellationToken cancellationToken)
     {
+        var isShutdownStop = stopDatabase && !forRestart && (this._intentionalStop || this._activeShutdownTask is { IsCompleted: false });
+        var epoch = Interlocked.Read(ref this._lifecycleEpoch);
         var report = await this.StopNowWithReportUnlockedAsync(stopDatabase, forRestart, cancellationToken).ConfigureAwait(false);
+        if (isShutdownStop)
+        {
+            this.RecordShutdownOutcome(report, epoch);
+        }
+
         return (report.Ok, report.Error);
     }
 
@@ -5708,6 +5727,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var failures = new List<string>();
         var forceKilledRealms = new List<string>();
         var unconfirmedRealms = new List<string>();
+        var stillStartingRealms = new List<string>();
         var alreadyExitedRealms = new List<string>();
         var allRealmsExited = true;
         var realmsSaved = true;
@@ -5716,6 +5736,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var databaseStoppedOk = true;
 
         var standalone = this.IsStandaloneSharedHostMode();
+        var primaryLabel = standalone ? "Shared Host" : "Season 6.3";
         var primaryHadProcess = this._server is not null;
         var secondaryTargets = this.AllTrackedSecondarySlots()
             .Select(secondary => (Secondary: secondary, HadProcess: secondary.Process is not null))
@@ -5763,6 +5784,13 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 alreadyExitedRealms.Add(realmName);
             }
 
+            if (outcome.ProcessExited && outcome.StillStarting)
+            {
+                stillStartingRealms.Add(realmName);
+                logger.LogInformation("{Name} was still starting, no players.", realmName);
+                return;
+            }
+
             if (!outcome.ProcessExited || !outcome.GracefulSaveCommitted)
             {
                 realmsSaved = false;
@@ -5775,7 +5803,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             }
         }
 
-        RecordOutcome("Season 6.3", primaryHadProcess, primaryOutcome);
+        RecordOutcome(primaryLabel, primaryHadProcess, primaryOutcome);
 
         foreach (var (secondary, hadProcess, secOutcome) in secondaryOutcomes)
         {
@@ -5790,7 +5818,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             {
                 allRealmsExited = false;
                 databaseStoppedOk = false;
-                var who = alivePrimary ? "Season 6.3" : aliveSecondary!.Name;
+                var who = alivePrimary ? primaryLabel : aliveSecondary!.Name;
                 logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                 failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
             }
@@ -5826,45 +5854,154 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         if (failures.Count > 0)
         {
-            logger.LogWarning(
-                "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed={Unconfirmed} ({UnconfirmedNames}), forceKilled={ForceKilled}.",
-                realmsSavedCount,
-                realmsExitedCount,
-                unconfirmedRealms.Count,
-                unconfirmedRealms.Count > 0 ? string.Join(", ", unconfirmedRealms) : "none",
-                forceKilledRealms.Count);
+            if (stillStartingRealms.Count > 0)
+            {
+                logger.LogWarning(
+                    "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed={Unconfirmed} ({UnconfirmedNames}), forceKilled={ForceKilled}, stillStarting={StillStarting}.",
+                    realmsSavedCount,
+                    realmsExitedCount,
+                    unconfirmedRealms.Count,
+                    unconfirmedRealms.Count > 0 ? string.Join(", ", unconfirmedRealms) : "none",
+                    forceKilledRealms.Count,
+                    stillStartingRealms.Count);
+            }
+            else
+            {
+                logger.LogWarning(
+                    "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed={Unconfirmed} ({UnconfirmedNames}), forceKilled={ForceKilled}.",
+                    realmsSavedCount,
+                    realmsExitedCount,
+                    unconfirmedRealms.Count,
+                    unconfirmedRealms.Count > 0 ? string.Join(", ", unconfirmedRealms) : "none",
+                    forceKilledRealms.Count);
+            }
+
             var combined = string.Join(" ", failures);
             this.LastError = combined;
-            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
+            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms, stillStartingRealms);
         }
 
         if (realmsExitedCount > 0)
         {
-            logger.LogInformation(
-                "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed=0, forceKilled=0.",
-                realmsSavedCount,
-                realmsExitedCount);
+            if (stillStartingRealms.Count > 0)
+            {
+                logger.LogInformation(
+                    "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed=0, forceKilled=0, stillStarting={StillStarting}.",
+                    realmsSavedCount,
+                    realmsExitedCount,
+                    stillStartingRealms.Count);
+            }
+            else
+            {
+                logger.LogInformation(
+                    "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed=0, forceKilled=0.",
+                    realmsSavedCount,
+                    realmsExitedCount);
+            }
         }
 
-        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
+        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms, stillStartingRealms);
     }
 
     private ShutdownOutcome RecordShutdownOutcome(StopAllReport report, long epoch)
     {
-        var outcome = BuildShutdownOutcome(report);
-        this._lastShutdown = outcome;
-        this._lastShutdownEpoch = epoch;
-        WriteLastShutdownFile(this.SaveFullPath, outcome, logger);
-        return outcome;
+        lock (this._shutdownSyncGate)
+        {
+            if (this._lastShutdownEpoch == epoch && this._lastShutdown is { } existing)
+            {
+                var incomingHasRealmWork = HasRealmShutdownWork(report);
+                var existingHasRealmWork = HasRealmShutdownWork(existing);
+                if (!incomingHasRealmWork && existingHasRealmWork)
+                {
+                    if (report.DatabaseStoppedOk || !existing.DatabaseStopped)
+                    {
+                        return existing;
+                    }
+
+                    // Keep the first stop's realm counts/lists while surfacing a new PostgreSQL stop failure.
+                    var mergedError = string.IsNullOrWhiteSpace(existing.Error)
+                        ? report.Error
+                        : string.IsNullOrWhiteSpace(report.Error) ? existing.Error : $"{existing.Error} {report.Error}";
+                    var merged = BuildShutdownOutcome(new StopAllReport(
+                        Ok: false,
+                        AllRealmsExited: existing.AllRealmsExited,
+                        DatabaseStoppedOk: false,
+                        ForceKilledRealms: existing.ForceKilledRealms,
+                        Error: mergedError,
+                        RealmsSaved: existing.RealmsSaved,
+                        RealmsSavedCount: existing.RealmsSavedCount,
+                        RealmsExitedCount: existing.RealmsExitedCount,
+                        UnconfirmedRealms: existing.UnconfirmedRealms,
+                        StillStartingRealms: existing.StillStartingRealms));
+                    this._lastShutdown = merged;
+                    WriteLastShutdownFile(this.SaveFullPath, merged, logger);
+                    return merged;
+                }
+
+                if (!incomingHasRealmWork && !existingHasRealmWork && report.Ok && !existing.Ok)
+                {
+                    return existing;
+                }
+            }
+
+            var outcome = BuildShutdownOutcome(report);
+            this._lastShutdown = outcome;
+            this._lastShutdownEpoch = epoch;
+            WriteLastShutdownFile(this.SaveFullPath, outcome, logger);
+            return outcome;
+        }
     }
+
+    private static bool HasRealmShutdownWork(StopAllReport report) =>
+        report.RealmsSavedCount > 0
+        || report.RealmsExitedCount > 0
+        || report.ForceKilledRealms.Count > 0
+        || report.UnconfirmedRealms is { Count: > 0 }
+        || report.StillStartingRealms is { Count: > 0 }
+        || !report.AllRealmsExited;
+
+    private static bool HasRealmShutdownWork(ShutdownOutcome outcome) =>
+        outcome.RealmsSavedCount > 0
+        || outcome.RealmsExitedCount > 0
+        || outcome.ForceKilledRealms.Count > 0
+        || outcome.UnconfirmedRealms is { Count: > 0 }
+        || outcome.StillStartingRealms is { Count: > 0 }
+        || !outcome.AllRealmsExited;
 
     internal static ShutdownOutcome CreateNoLauncherShutdownOutcome() =>
         BuildShutdownOutcome(new StopAllReport(true, true, true, [], null, RealmsSaved: true));
 
     internal static ShutdownOutcome BuildShutdownOutcome(StopAllReport report)
     {
-        if (report.Ok)
+        var unconfirmed = report.UnconfirmedRealms ?? [];
+        var stillStarting = report.StillStartingRealms ?? [];
+        var isClean = report.Ok
+            && report.RealmsSaved
+            && report.AllRealmsExited
+            && report.DatabaseStoppedOk
+            && report.ForceKilledRealms.Count == 0
+            && unconfirmed.Count == 0;
+        if (isClean)
         {
+            string summaryEn;
+            string summaryVi;
+            if (stillStarting.Count > 0)
+            {
+                var names = string.Join(", ", stillStarting);
+                var verb = stillStarting.Count == 1 ? "was" : "were";
+                summaryEn = report.RealmsSavedCount > 0
+                    ? $"HNMO stopped cleanly: {names} {verb} still starting, no players; all other realms saved players and PostgreSQL stopped."
+                    : $"HNMO stopped cleanly: {names} {verb} still starting, no players, and PostgreSQL stopped.";
+                summaryVi = report.RealmsSavedCount > 0
+                    ? $"HNMO đã tắt an toàn: {names} đang khởi động, chưa có người chơi; các cụm khác đã lưu người chơi và PostgreSQL đã dừng."
+                    : $"HNMO đã tắt an toàn: {names} đang khởi động, chưa có người chơi, và PostgreSQL đã dừng.";
+            }
+            else
+            {
+                summaryEn = "HNMO stopped cleanly: all realms saved players and PostgreSQL stopped.";
+                summaryVi = "HNMO đã tắt an toàn: tất cả cụm đã lưu người chơi và PostgreSQL đã dừng.";
+            }
+
             return new ShutdownOutcome(
                 Ok: true,
                 State: "done",
@@ -5873,34 +6010,47 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 DatabaseStopped: true,
                 ForceKilledRealms: report.ForceKilledRealms,
                 Error: null,
-                SummaryEn: "HNMO stopped cleanly: all realms saved players and PostgreSQL stopped.",
-                SummaryVi: "HNMO đã tắt an toàn: tất cả cụm đã lưu người chơi và PostgreSQL đã dừng.",
+                SummaryEn: summaryEn,
+                SummaryVi: summaryVi,
                 CompletedUtc: DateTimeOffset.UtcNow,
                 RealmsSavedCount: report.RealmsSavedCount,
                 RealmsExitedCount: report.RealmsExitedCount,
-                UnconfirmedRealms: report.UnconfirmedRealms ?? []);
+                UnconfirmedRealms: unconfirmed,
+                StillStartingRealms: stillStarting);
         }
 
         var enParts = new List<string>();
         var viParts = new List<string>();
         if (!report.AllRealmsExited)
         {
-            enParts.Add("One or more realms stayed running during shutdown.");
-            viParts.Add("Một hoặc nhiều cụm server vẫn đang chạy khi tắt.");
+            var runningList = unconfirmed.Count > 0 ? $" ({string.Join(", ", unconfirmed)})" : string.Empty;
+            enParts.Add($"One or more realms stayed running during shutdown{runningList}.");
+            viParts.Add($"Một hoặc nhiều cụm server vẫn đang chạy khi tắt{runningList}.");
         }
-        else if (report.ForceKilledRealms.Count > 0)
+
+        if (report.ForceKilledRealms.Count > 0)
         {
             var killed = string.Join(", ", report.ForceKilledRealms);
             enParts.Add($"Force-killed realm(s) ({killed}) — unsaved player progress may have been lost.");
             viParts.Add($"Đã buộc dừng cụm ({killed}) — dữ liệu người chơi chưa lưu có thể bị mất.");
         }
-        else if (!report.RealmsSaved)
+
+        var otherUnconfirmed = unconfirmed.Where(n => !report.ForceKilledRealms.Contains(n, StringComparer.Ordinal)).ToArray();
+        if ((!report.RealmsSaved || unconfirmed.Count > 0)
+            && (otherUnconfirmed.Length > 0 || (report.AllRealmsExited && report.ForceKilledRealms.Count == 0)))
         {
-            var unconfirmedList = report.UnconfirmedRealms is { Count: > 0 } u
-                ? $" ({string.Join(", ", u)})"
-                : string.Empty;
+            var listToShow = otherUnconfirmed.Length > 0 ? otherUnconfirmed : [.. unconfirmed];
+            var unconfirmedList = listToShow.Length > 0 ? $" ({string.Join(", ", listToShow)})" : string.Empty;
             enParts.Add($"One or more realms exited without confirming saved player progress{unconfirmedList}.");
             viParts.Add($"Một hoặc nhiều cụm đã thoát nhưng chưa xác nhận lưu người chơi{unconfirmedList}.");
+        }
+
+        if (stillStarting.Count > 0)
+        {
+            var names = string.Join(", ", stillStarting);
+            var verb = stillStarting.Count == 1 ? "was" : "were";
+            enParts.Add($"{names} {verb} still starting, no players.");
+            viParts.Add($"{names} đang khởi động, chưa có người chơi.");
         }
 
         if (!report.DatabaseStoppedOk)
@@ -5918,7 +6068,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         return new ShutdownOutcome(
             Ok: false,
             State: "failed",
-            RealmsSaved: report.RealmsSaved && report.AllRealmsExited && report.ForceKilledRealms.Count == 0,
+            RealmsSaved: report.RealmsSaved && report.AllRealmsExited && report.ForceKilledRealms.Count == 0 && unconfirmed.Count == 0,
             AllRealmsExited: report.AllRealmsExited,
             DatabaseStopped: report.DatabaseStoppedOk,
             ForceKilledRealms: report.ForceKilledRealms,
@@ -5928,7 +6078,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             CompletedUtc: DateTimeOffset.UtcNow,
             RealmsSavedCount: report.RealmsSavedCount,
             RealmsExitedCount: report.RealmsExitedCount,
-            UnconfirmedRealms: report.UnconfirmedRealms ?? []);
+            UnconfirmedRealms: unconfirmed,
+            StillStartingRealms: stillStarting);
     }
 
     internal static ShutdownOutcome? TryReadLastShutdown(string saveDir)
@@ -6192,7 +6343,49 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 "save-players",
                 saveTimeout,
                 treatNotFoundAsDistinct: true,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                treatStartingAsNoPlayers: true).ConfigureAwait(false);
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.StillStarting && allowForceKill)
+            {
+                logger.LogInformation("{Name} was still starting, no players; stopping it without waiting for save-players.", name);
+                try
+                {
+                    if (!process.HasExited)
+                    {
+                        if (this.KillProcessForTests is not null)
+                        {
+                            if (!this.KillProcessForTests(process))
+                            {
+                                throw new InvalidOperationException("Simulated starting-realm Kill refusal.");
+                            }
+                        }
+                        else
+                        {
+                            process.Kill(entireProcessTree: true);
+                        }
+
+                        await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMilliseconds(ResolveProcessKillWaitMs()), CancellationToken.None).ConfigureAwait(false);
+                    }
+                }
+                catch (TimeoutException)
+                {
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    logger.LogWarning(ex, "Termination of still-starting {Name} encountered an error.", name);
+                }
+
+                if (!process.HasExited)
+                {
+                    return new StopOutcome(
+                        ProcessExited: false,
+                        GracefulSaveCommitted: false,
+                        FailureReason: $"{name} was still starting but remained running after stop; keeping handle and database untouched. / {name} đang khởi động nhưng vẫn đang chạy sau khi thử dừng.");
+                }
+
+                return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: false, FailureReason: null, WasForceKilled: false, AlreadyExited: false, StillStarting: true);
+            }
 
             if (saveResult.Outcome == ShutdownRequestOutcome.NotFound)
             {
@@ -6442,6 +6635,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         Success,
         NotFound,
+        StillStarting,
         Failed,
         TimedOut,
     }
@@ -6458,7 +6652,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         string stepName,
         TimeSpan budget,
         bool treatNotFoundAsDistinct,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool treatStartingAsNoPlayers = false)
     {
         using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stepCts.CancelAfter(budget);
@@ -6485,6 +6680,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 if (treatNotFoundAsDistinct && resp.StatusCode == System.Net.HttpStatusCode.NotFound)
                 {
                     return new HttpRetryResult(ShutdownRequestOutcome.NotFound, null, $"{name} {stepName} request returned HTTP 404.");
+                }
+
+                if (treatStartingAsNoPlayers
+                    && resp.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable
+                    && resp.Headers.TryGetValues(RealmStartingPage.HeaderName, out var startingValues)
+                    && startingValues.Any(v => string.Equals(v.Trim(), "1", StringComparison.Ordinal)))
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.StillStarting, null, null);
                 }
 
                 lastError = $"{name} {stepName} request returned HTTP {statusCode}.";
@@ -10308,7 +10511,8 @@ internal readonly record struct StopOutcome(
     bool GracefulSaveCommitted,
     string? FailureReason,
     bool WasForceKilled = false,
-    bool AlreadyExited = false);
+    bool AlreadyExited = false,
+    bool StillStarting = false);
 
 internal sealed record StopAllReport(
     bool Ok,
@@ -10320,7 +10524,8 @@ internal sealed record StopAllReport(
     int RealmsSavedCount = 0,
     int RealmsExitedCount = 0,
     IReadOnlyList<string>? UnconfirmedRealms = null,
-    IReadOnlyList<string>? AlreadyExitedRealms = null);
+    IReadOnlyList<string>? AlreadyExitedRealms = null,
+    IReadOnlyList<string>? StillStartingRealms = null);
 
 internal sealed record ShutdownOutcome(
     bool Ok,
@@ -10335,7 +10540,8 @@ internal sealed record ShutdownOutcome(
     DateTimeOffset CompletedUtc,
     int RealmsSavedCount = 0,
     int RealmsExitedCount = 0,
-    IReadOnlyList<string>? UnconfirmedRealms = null);
+    IReadOnlyList<string>? UnconfirmedRealms = null,
+    IReadOnlyList<string>? StillStartingRealms = null);
 
 internal sealed record RestoreExecutionOutcome(
     bool Ok,
