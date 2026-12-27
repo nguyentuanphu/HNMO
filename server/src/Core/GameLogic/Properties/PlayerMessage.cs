@@ -1156,6 +1156,39 @@ public class PlayerMessage
     /// <summary>Gets the text <c>YouLackOfJewels</c>.</summary>
     public static string YouLackOfJewels => GetText(nameof(YouLackOfJewels));
 
+    /// <summary>Gets the text <c>OfflineTradeDeniedCoinCurrenciesNotAllowed</c>.</summary>
+    public static string OfflineTradeDeniedCoinCurrenciesNotAllowed => GetText(nameof(OfflineTradeDeniedCoinCurrenciesNotAllowed));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedDisabled</c>.</summary>
+    public static string OfflineTradeDeniedDisabled => GetText(nameof(OfflineTradeDeniedDisabled));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedInMiniGame</c>.</summary>
+    public static string OfflineTradeDeniedInMiniGame => GetText(nameof(OfflineTradeDeniedInMiniGame));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedLevelTooLow</c>.</summary>
+    public static string OfflineTradeDeniedLevelTooLow => GetText(nameof(OfflineTradeDeniedLevelTooLow));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedNotAllowed</c>.</summary>
+    public static string OfflineTradeDeniedNotAllowed => GetText(nameof(OfflineTradeDeniedNotAllowed));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedNotEnoughZen</c>.</summary>
+    public static string OfflineTradeDeniedNotEnoughZen => GetText(nameof(OfflineTradeDeniedNotEnoughZen));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedNotInSafeZone</c>.</summary>
+    public static string OfflineTradeDeniedNotInSafeZone => GetText(nameof(OfflineTradeDeniedNotInSafeZone));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedStoreEmpty</c>.</summary>
+    public static string OfflineTradeDeniedStoreEmpty => GetText(nameof(OfflineTradeDeniedStoreEmpty));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedStoreNotOpen</c>.</summary>
+    public static string OfflineTradeDeniedStoreNotOpen => GetText(nameof(OfflineTradeDeniedStoreNotOpen));
+
+    /// <summary>Gets the text <c>OfflineTradeFailed</c>.</summary>
+    public static string OfflineTradeFailed => GetText(nameof(OfflineTradeFailed));
+
+    /// <summary>Gets the text <c>OfflineTradeStarted</c>.</summary>
+    public static string OfflineTradeStarted => GetText(nameof(OfflineTradeStarted));
+
     /// <summary>Gets the text <c>YourChatBanRemovedByGameMaster</c>.</summary>
     public static string YourChatBanRemovedByGameMaster => GetText(nameof(YourChatBanRemovedByGameMaster));
 

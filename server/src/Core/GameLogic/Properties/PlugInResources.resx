@@ -2659,4 +2659,220 @@
   <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve">
     <value>Tormented Square (/tsquare)</value>
   </data>
+  <data name="BankTopUpAccount_Active_Caption" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="BankTopUpAccount_Active_Description" xml:space="preserve">
+    <value>Whether players can choose this bank account for top-ups.</value>
+  </data>
+  <data name="BankTopUpAccount_Bin_Caption" xml:space="preserve">
+    <value>Bank BIN</value>
+  </data>
+  <data name="BankTopUpAccount_Bin_Description" xml:space="preserve">
+    <value>6-digit NAPAS 247 bank identification number (for example 970407).</value>
+  </data>
+  <data name="BankTopUpAccount_Holder_Caption" xml:space="preserve">
+    <value>Account holder</value>
+  </data>
+  <data name="BankTopUpAccount_Holder_Description" xml:space="preserve">
+    <value>Optional recipient name printed on QR details.</value>
+  </data>
+  <data name="BankTopUpAccount_Number_Caption" xml:space="preserve">
+    <value>Account number</value>
+  </data>
+  <data name="BankTopUpAccount_Number_Description" xml:space="preserve">
+    <value>Destination bank account number receiving VietQR transfers.</value>
+  </data>
+  <data name="BankTopUpConfiguration_AccountName_Caption" xml:space="preserve">
+    <value>Default account name</value>
+  </data>
+  <data name="BankTopUpConfiguration_AccountName_Description" xml:space="preserve">
+    <value>Default beneficiary holder name shown on VietQR payment instructions.</value>
+  </data>
+  <data name="BankTopUpConfiguration_Accounts_Caption" xml:space="preserve">
+    <value>Bank accounts</value>
+  </data>
+  <data name="BankTopUpConfiguration_Accounts_Description" xml:space="preserve">
+    <value>List of active NAPAS 247 bank accounts available for VietQR bank top-up.</value>
+  </data>
+  <data name="BankTopUpConfiguration_CassoSecureToken_Caption" xml:space="preserve">
+    <value>Casso secure token</value>
+  </data>
+  <data name="BankTopUpConfiguration_CassoSecureToken_Description" xml:space="preserve">
+    <value>Shared webhook verification token configured in Casso.</value>
+  </data>
+  <data name="BankTopUpConfiguration_CoinType_Caption" xml:space="preserve">
+    <value>Coin currency</value>
+  </data>
+  <data name="BankTopUpConfiguration_CoinType_Description" xml:space="preserve">
+    <value>Which CashShop currency is granted after confirmed bank transfers.</value>
+  </data>
+  <data name="BankTopUpConfiguration_MinimumVnd_Caption" xml:space="preserve">
+    <value>Minimum amount (VND)</value>
+  </data>
+  <data name="BankTopUpConfiguration_MinimumVnd_Description" xml:space="preserve">
+    <value>Smallest VND transfer amount accepted (1,000 to 100,000,000).</value>
+  </data>
+  <data name="BankTopUpConfiguration_SepayApiKey_Caption" xml:space="preserve">
+    <value>SePay API key</value>
+  </data>
+  <data name="BankTopUpConfiguration_SepayApiKey_Description" xml:space="preserve">
+    <value>Shared webhook verification API key configured in SePay.</value>
+  </data>
+  <data name="BankTopUpConfiguration_TechcombankAccount_Caption" xml:space="preserve">
+    <value>Techcombank account</value>
+  </data>
+  <data name="BankTopUpConfiguration_TechcombankAccount_Description" xml:space="preserve">
+    <value>Legacy Techcombank account number (BIN 970407).</value>
+  </data>
+  <data name="BankTopUpConfiguration_TransferPrefix_Caption" xml:space="preserve">
+    <value>Transfer prefix</value>
+  </data>
+  <data name="BankTopUpConfiguration_TransferPrefix_Description" xml:space="preserve">
+    <value>2 to 10 alphanumeric characters prepended to generated bank transfer codes.</value>
+  </data>
+  <data name="BankTopUpConfiguration_VietcombankAccount_Caption" xml:space="preserve">
+    <value>Vietcombank account</value>
+  </data>
+  <data name="BankTopUpConfiguration_VietcombankAccount_Description" xml:space="preserve">
+    <value>Legacy Vietcombank account number (BIN 970436).</value>
+  </data>
+  <data name="BankTopUpConfiguration_VndPerCoin_Caption" xml:space="preserve">
+    <value>VND per coin</value>
+  </data>
+  <data name="BankTopUpConfiguration_VndPerCoin_Description" xml:space="preserve">
+    <value>Conversion rate specifying how many VND yield one coin.</value>
+  </data>
+  <data name="BankTopUpPlugIn_Description" xml:space="preserve">
+    <value>Enables QR bank transfers and Casso/SePay webhook coin crediting.</value>
+  </data>
+  <data name="BankTopUpPlugIn_Name" xml:space="preserve">
+    <value>Bank top-up (VietQR, Casso, SePay)</value>
+  </data>
+  <data name="GameNameConfiguration_DiscordLink_Caption" xml:space="preserve">
+    <value>Discord link</value>
+  </data>
+  <data name="GameNameConfiguration_DiscordLink_Description" xml:space="preserve">
+    <value>HTTPS Discord invite URL shown on the client and website.</value>
+  </data>
+  <data name="GameNameConfiguration_FacebookLink_Caption" xml:space="preserve">
+    <value>Facebook link</value>
+  </data>
+  <data name="GameNameConfiguration_FacebookLink_Description" xml:space="preserve">
+    <value>HTTPS Facebook page or group URL shown to players.</value>
+  </data>
+  <data name="GameNameConfiguration_Name_Caption" xml:space="preserve">
+    <value>Game name</value>
+  </data>
+  <data name="GameNameConfiguration_Name_Description" xml:space="preserve">
+    <value>Public server name displayed on the client, launcher, and website (1 to 60 characters).</value>
+  </data>
+  <data name="GameNameConfiguration_ZaloLink_Caption" xml:space="preserve">
+    <value>Zalo link</value>
+  </data>
+  <data name="GameNameConfiguration_ZaloLink_Description" xml:space="preserve">
+    <value>HTTPS Zalo community invite URL shown to players.</value>
+  </data>
+  <data name="GameNamePlugIn_Description" xml:space="preserve">
+    <value>Configures the server title, social links, and public website brand details.</value>
+  </data>
+  <data name="GameNamePlugIn_Name" xml:space="preserve">
+    <value>Game name and branding</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Caption" xml:space="preserve">
+    <value>Archive finished data after (days)</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Description" xml:space="preserve">
+    <value>Number of days (1 to 3650) before finished feature state records are eligible for archival.</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_FileName_Caption" xml:space="preserve">
+    <value>State file name</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON file path inside the save/ folder storing retention metadata and feature state.</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Description" xml:space="preserve">
+    <value>Manages retention windows and archival metadata in hnmo-state.json.</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Name" xml:space="preserve">
+    <value>HNMO player state archival</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Disconnects the client while keeping the character and open personal store alive in town (/offtrade).</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Offline Trade Command (/offtrade)</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowCoinCurrencies_Caption" xml:space="preserve">
+    <value>Allow coin and jewel currencies</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowCoinCurrencies_Description" xml:space="preserve">
+    <value>Allows personal stores priced in coins or jewels to stay open offline.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowedMapNumbers_Caption" xml:space="preserve">
+    <value>Allowed map numbers</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowedMapNumbers_Description" xml:space="preserve">
+    <value>Optional map numbers where /offtrade is permitted (empty allows all maps).</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MaxDurationHours_Caption" xml:space="preserve">
+    <value>Max duration (hours)</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MaxDurationHours_Description" xml:space="preserve">
+    <value>Maximum hours an offline store stays online (0 for unlimited).</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MinimumLevel_Caption" xml:space="preserve">
+    <value>Minimum level</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MinimumLevel_Description" xml:space="preserve">
+    <value>Minimum character level required to start /offtrade.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_OpenFeeZen_Caption" xml:space="preserve">
+    <value>Opening fee (Zen)</value>
+  </data>
+  <data name="OfflineTradeConfiguration_OpenFeeZen_Description" xml:space="preserve">
+    <value>Zen deducted when starting an offline personal store session.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_SafeZoneOnly_Caption" xml:space="preserve">
+    <value>Safezone only</value>
+  </data>
+  <data name="OfflineTradeConfiguration_SafeZoneOnly_Description" xml:space="preserve">
+    <value>Requires the character to stand inside a safezone when running /offtrade.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_StopWhenSoldOut_Caption" xml:space="preserve">
+    <value>Stop when sold out</value>
+  </data>
+  <data name="OfflineTradeConfiguration_StopWhenSoldOut_Description" xml:space="preserve">
+    <value>Automatically logs off the offline seller when all items in the store are sold.</value>
+  </data>
+  <data name="OfflineTradePlugIn_Description" xml:space="preserve">
+    <value>Allows players to leave their personal store open offline via /offtrade.</value>
+  </data>
+  <data name="OfflineTradePlugIn_Name" xml:space="preserve">
+    <value>Offline trade (/offtrade)</value>
+  </data>
+  <data name="WebsiteConfiguration_AdminPath_Caption" xml:space="preserve">
+    <value>Admin panel path</value>
+  </data>
+  <data name="WebsiteConfiguration_AdminPath_Description" xml:space="preserve">
+    <value>URL path prefix for the web administration panel.</value>
+  </data>
+  <data name="WebsiteConfiguration_GoogleClientId_Caption" xml:space="preserve">
+    <value>Google Client ID</value>
+  </data>
+  <data name="WebsiteConfiguration_GoogleClientId_Description" xml:space="preserve">
+    <value>Optional Google OAuth client identifier used for website sign-in.</value>
+  </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Caption" xml:space="preserve">
+    <value>Require website login</value>
+  </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Description" xml:space="preserve">
+    <value>Requires visitors to sign in before viewing public website pages.</value>
+  </data>
+  <data name="WebsitePlugIn_Description" xml:space="preserve">
+    <value>Configures the public player website, secret admin path, theme, and Google login.</value>
+  </data>
+  <data name="WebsitePlugIn_Name" xml:space="preserve">
+    <value>Website (admin address, Google sign-in)</value>
+  </data>
 </root>

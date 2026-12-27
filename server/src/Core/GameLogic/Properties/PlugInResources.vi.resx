@@ -2658,4 +2658,220 @@
   <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve">
     <value>Quảng trường Đọa Đày (/tsquare)</value>
   </data>
+  <data name="BankTopUpAccount_Active_Caption" xml:space="preserve">
+    <value>Kích hoạt</value>
+  </data>
+  <data name="BankTopUpAccount_Active_Description" xml:space="preserve">
+    <value>Cho phép người chơi chọn tài khoản ngân hàng này khi nạp tiền.</value>
+  </data>
+  <data name="BankTopUpAccount_Bin_Caption" xml:space="preserve">
+    <value>Mã BIN ngân hàng</value>
+  </data>
+  <data name="BankTopUpAccount_Bin_Description" xml:space="preserve">
+    <value>Mã định danh ngân hàng NAPAS 247 gồm 6 chữ số (ví dụ 970407).</value>
+  </data>
+  <data name="BankTopUpAccount_Holder_Caption" xml:space="preserve">
+    <value>Chủ tài khoản</value>
+  </data>
+  <data name="BankTopUpAccount_Holder_Description" xml:space="preserve">
+    <value>Tên chủ tài khoản hiển thị trên hướng dẫn QR (tùy chọn).</value>
+  </data>
+  <data name="BankTopUpAccount_Number_Caption" xml:space="preserve">
+    <value>Số tài khoản</value>
+  </data>
+  <data name="BankTopUpAccount_Number_Description" xml:space="preserve">
+    <value>Số tài khoản ngân hàng nhận chuyển khoản VietQR.</value>
+  </data>
+  <data name="BankTopUpConfiguration_AccountName_Caption" xml:space="preserve">
+    <value>Tên tài khoản mặc định</value>
+  </data>
+  <data name="BankTopUpConfiguration_AccountName_Description" xml:space="preserve">
+    <value>Tên người thụ hưởng mặc định hiển thị trên mã VietQR.</value>
+  </data>
+  <data name="BankTopUpConfiguration_Accounts_Caption" xml:space="preserve">
+    <value>Danh sách tài khoản ngân hàng</value>
+  </data>
+  <data name="BankTopUpConfiguration_Accounts_Description" xml:space="preserve">
+    <value>Danh sách tài khoản NAPAS 247 nhận chuyển khoản nạp tiền VietQR.</value>
+  </data>
+  <data name="BankTopUpConfiguration_CassoSecureToken_Caption" xml:space="preserve">
+    <value>Token bảo mật Casso</value>
+  </data>
+  <data name="BankTopUpConfiguration_CassoSecureToken_Description" xml:space="preserve">
+    <value>Mã bí mật dùng để xác thực webhook từ Casso.</value>
+  </data>
+  <data name="BankTopUpConfiguration_CoinType_Caption" xml:space="preserve">
+    <value>Loại tiền tệ</value>
+  </data>
+  <data name="BankTopUpConfiguration_CoinType_Description" xml:space="preserve">
+    <value>Loại coin CashShop được cộng khi giao dịch ngân hàng thành công.</value>
+  </data>
+  <data name="BankTopUpConfiguration_MinimumVnd_Caption" xml:space="preserve">
+    <value>Số tiền tối thiểu (VND)</value>
+  </data>
+  <data name="BankTopUpConfiguration_MinimumVnd_Description" xml:space="preserve">
+    <value>Số tiền chuyển khoản tối thiểu được chấp nhận (1.000 đến 100.000.000 VND).</value>
+  </data>
+  <data name="BankTopUpConfiguration_SepayApiKey_Caption" xml:space="preserve">
+    <value>Khóa API SePay</value>
+  </data>
+  <data name="BankTopUpConfiguration_SepayApiKey_Description" xml:space="preserve">
+    <value>Khóa API dùng để xác thực webhook từ SePay.</value>
+  </data>
+  <data name="BankTopUpConfiguration_TechcombankAccount_Caption" xml:space="preserve">
+    <value>Tài khoản Techcombank</value>
+  </data>
+  <data name="BankTopUpConfiguration_TechcombankAccount_Description" xml:space="preserve">
+    <value>Số tài khoản Techcombank kiểu cũ (mã BIN 970407).</value>
+  </data>
+  <data name="BankTopUpConfiguration_TransferPrefix_Caption" xml:space="preserve">
+    <value>Tiền tố nội dung chuyển khoản</value>
+  </data>
+  <data name="BankTopUpConfiguration_TransferPrefix_Description" xml:space="preserve">
+    <value>Chuỗi 2 đến 10 ký tự chữ/số đứng đầu mã nạp tiền tự động.</value>
+  </data>
+  <data name="BankTopUpConfiguration_VietcombankAccount_Caption" xml:space="preserve">
+    <value>Tài khoản Vietcombank</value>
+  </data>
+  <data name="BankTopUpConfiguration_VietcombankAccount_Description" xml:space="preserve">
+    <value>Số tài khoản Vietcombank kiểu cũ (mã BIN 970436).</value>
+  </data>
+  <data name="BankTopUpConfiguration_VndPerCoin_Caption" xml:space="preserve">
+    <value>Tỷ giá VND / 1 coin</value>
+  </data>
+  <data name="BankTopUpConfiguration_VndPerCoin_Description" xml:space="preserve">
+    <value>Số tiền VND quy đổi cho 1 đơn vị coin.</value>
+  </data>
+  <data name="BankTopUpPlugIn_Description" xml:space="preserve">
+    <value>Bật nạp tiền qua chuyển khoản VietQR và webhook Casso/SePay.</value>
+  </data>
+  <data name="BankTopUpPlugIn_Name" xml:space="preserve">
+    <value>Nạp qua ngân hàng (VietQR, Casso, SePay)</value>
+  </data>
+  <data name="GameNameConfiguration_DiscordLink_Caption" xml:space="preserve">
+    <value>Liên kết Discord</value>
+  </data>
+  <data name="GameNameConfiguration_DiscordLink_Description" xml:space="preserve">
+    <value>URL lời mời Discord HTTPS hiển thị trên client và website.</value>
+  </data>
+  <data name="GameNameConfiguration_FacebookLink_Caption" xml:space="preserve">
+    <value>Liên kết Facebook</value>
+  </data>
+  <data name="GameNameConfiguration_FacebookLink_Description" xml:space="preserve">
+    <value>URL trang hoặc nhóm Facebook HTTPS hiển thị cho người chơi.</value>
+  </data>
+  <data name="GameNameConfiguration_Name_Caption" xml:space="preserve">
+    <value>Tên máy chủ game</value>
+  </data>
+  <data name="GameNameConfiguration_Name_Description" xml:space="preserve">
+    <value>Tên hiển thị công khai trên client, launcher và website (1 đến 60 ký tự).</value>
+  </data>
+  <data name="GameNameConfiguration_ZaloLink_Caption" xml:space="preserve">
+    <value>Liên kết Zalo</value>
+  </data>
+  <data name="GameNameConfiguration_ZaloLink_Description" xml:space="preserve">
+    <value>URL nhóm cộng đồng Zalo HTTPS hiển thị cho người chơi.</value>
+  </data>
+  <data name="GameNamePlugIn_Description" xml:space="preserve">
+    <value>Thiết lập tên máy chủ, liên kết mạng xã hội và thương hiệu website công khai.</value>
+  </data>
+  <data name="GameNamePlugIn_Name" xml:space="preserve">
+    <value>Tên game và thương hiệu</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Caption" xml:space="preserve">
+    <value>Lưu trữ dữ liệu hoàn tất sau (ngày)</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Description" xml:space="preserve">
+    <value>Số ngày (1 đến 3650) trước khi bản ghi trạng thái đã hoàn tất được lưu trữ hoặc dọn dẹp.</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_FileName_Caption" xml:space="preserve">
+    <value>Tên tệp trạng thái</value>
+  </data>
+  <data name="HnmoStateRetentionConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON trong thư mục save/ lưu thông tin lưu trữ và trạng thái tính năng.</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Description" xml:space="preserve">
+    <value>Quản lý thời hạn giữ dữ liệu và siêu dữ liệu lưu trữ trong hnmo-state.json.</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Name" xml:space="preserve">
+    <value>Lưu trữ trạng thái người chơi HNMO</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối client nhưng vẫn giữ nhân vật và cửa hàng cá nhân mở trong thành (/offtrade).</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh treo cửa hàng offline (/offtrade)</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowCoinCurrencies_Caption" xml:space="preserve">
+    <value>Cho phép bán bằng coin và ngọc</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowCoinCurrencies_Description" xml:space="preserve">
+    <value>Cho phép cửa hàng cá nhân định giá bằng coin hoặc ngọc tiếp tục treo offline.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowedMapNumbers_Caption" xml:space="preserve">
+    <value>Bản đồ được phép</value>
+  </data>
+  <data name="OfflineTradeConfiguration_AllowedMapNumbers_Description" xml:space="preserve">
+    <value>Danh sách mã bản đồ cho phép dùng /offtrade (để trống là cho phép mọi bản đồ).</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MaxDurationHours_Caption" xml:space="preserve">
+    <value>Thời lượng tối đa (giờ)</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MaxDurationHours_Description" xml:space="preserve">
+    <value>Số giờ tối đa duy trì cửa hàng offline (0 là không giới hạn).</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MinimumLevel_Caption" xml:space="preserve">
+    <value>Cấp độ tối thiểu</value>
+  </data>
+  <data name="OfflineTradeConfiguration_MinimumLevel_Description" xml:space="preserve">
+    <value>Cấp độ nhân vật tối thiểu để bật /offtrade.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_OpenFeeZen_Caption" xml:space="preserve">
+    <value>Phí mở cửa hàng (Zen)</value>
+  </data>
+  <data name="OfflineTradeConfiguration_OpenFeeZen_Description" xml:space="preserve">
+    <value>Lượng Zen thu khi bắt đầu treo cửa hàng cá nhân offline.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_SafeZoneOnly_Caption" xml:space="preserve">
+    <value>Chỉ trong vùng an toàn</value>
+  </data>
+  <data name="OfflineTradeConfiguration_SafeZoneOnly_Description" xml:space="preserve">
+    <value>Yêu cầu nhân vật đứng trong vùng an toàn khi thực hiện lệnh /offtrade.</value>
+  </data>
+  <data name="OfflineTradeConfiguration_StopWhenSoldOut_Caption" xml:space="preserve">
+    <value>Tự tắt khi bán hết</value>
+  </data>
+  <data name="OfflineTradeConfiguration_StopWhenSoldOut_Description" xml:space="preserve">
+    <value>Tự động thoát phiên treo cửa hàng khi toàn bộ vật phẩm đã bán hết.</value>
+  </data>
+  <data name="OfflineTradePlugIn_Description" xml:space="preserve">
+    <value>Cho phép người chơi duy trì cửa hàng cá nhân trực tuyến khi thoát game bằng /offtrade.</value>
+  </data>
+  <data name="OfflineTradePlugIn_Name" xml:space="preserve">
+    <value>Treo cửa hàng offline (/offtrade)</value>
+  </data>
+  <data name="WebsiteConfiguration_AdminPath_Caption" xml:space="preserve">
+    <value>Đường dẫn trang quản trị</value>
+  </data>
+  <data name="WebsiteConfiguration_AdminPath_Description" xml:space="preserve">
+    <value>Tiền tố URL bí mật của bảng điều khiển quản trị web.</value>
+  </data>
+  <data name="WebsiteConfiguration_GoogleClientId_Caption" xml:space="preserve">
+    <value>Google Client ID</value>
+  </data>
+  <data name="WebsiteConfiguration_GoogleClientId_Description" xml:space="preserve">
+    <value>Mã OAuth Google tùy chọn dùng cho đăng nhập trên website.</value>
+  </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Caption" xml:space="preserve">
+    <value>Bắt buộc đăng nhập website</value>
+  </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Description" xml:space="preserve">
+    <value>Yêu cầu người chơi đăng nhập trước khi xem các trang website công khai.</value>
+  </data>
+  <data name="WebsitePlugIn_Description" xml:space="preserve">
+    <value>Cấu hình website công khai, đường dẫn quản trị bí mật, giao diện và đăng nhập Google.</value>
+  </data>
+  <data name="WebsitePlugIn_Name" xml:space="preserve">
+    <value>Website (địa chỉ quản trị, đăng nhập Google)</value>
+  </data>
 </root>

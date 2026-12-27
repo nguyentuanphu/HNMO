@@ -19,8 +19,10 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
@@ -99,6 +101,45 @@ internal sealed class OfflineSessionTests
         Assert.That((offline.MuHelperSettings, offline.PersistenceContext == player.PersistenceContext), Is.EqualTo((settings, false)));
         Assert.That((this.Manager.IsActive("ALICE"), this.Manager.IsActive("bob"), this.Manager.TryGetPlayer("bob", out _)), Is.EqualTo((true, false, false)));
         Assert.That(this.Manager.OfflinePlayers, Is.EqualTo(new[] { offline }));
+    }
+
+    /// <summary>Starts an <c>/offtrade</c> store, deducts fee, ignores offlevel Hub disable, and ends when expired.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OffTradeHandoffAndExpiryAsync()
+    {
+        this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, OfflineTradePlugIn>();
+        this._world.PlugInManager.ActivatePlugIn<OfflineTradePlugIn>();
+        var tradePlugIn = new FeaturePlugInContainer(this._world.PlugInManager).GetPlugIn<OfflineTradePlugIn>()!;
+        var tradeCfg = tradePlugIn.Configuration ??= new();
+        tradeCfg.SafeZoneOnly = false;
+        tradeCfg.OpenFeeZen = 100;
+        tradeCfg.MaxDurationHours = 2;
+
+        var (player, views) = await this.EnterAsync().ConfigureAwait(false);
+        var item = player.PersistenceContext.CreateNew<Item>();
+        item.Definition = new Model.ItemDefinition { Number = 0, Group = 0, Width = 1, Height = 1, Durability = 1 };
+        item.Durability = 1;
+        ShopPrice.Set(item, new(1234));
+        Assert.That(await player.ShopStorage!.AddItemAsync(item).ConfigureAwait(false), Is.True);
+        player.ShopStorage.StoreOpen = true;
+        player.SelectedCharacter!.StoreName = "Gem Shop";
+
+        await new OfflineTradeChatCommandPlugIn().HandleCommandAsync(player, "/offtrade").ConfigureAwait(false);
+        var offline = await this.WaitAsync().ConfigureAwait(false);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished));
+        Assert.That(views.TakeLog(), Has.Some.Contains("Offline trade started"));
+        Assert.That(offline.IsOffTrade, Is.True);
+        Assert.That(offline.Money, Is.EqualTo(400));
+        Assert.That(offline.ShopStorage!.StoreOpen, Is.True);
+        Assert.That(ShopPrice.Of(offline.ShopStorage.Items.Single())?.Amount, Is.EqualTo(1234));
+        Assert.That(offline.OffTradeExpiresAtUtc, Is.EqualTo(offline.StartTimestamp + TimeSpan.FromHours(2)));
+
+        Assert.That(await this.Manager.StopDisallowedOffLevelSessionsAsync(new Gate()).ConfigureAwait(false), Is.Zero);
+        Assert.That(this.Manager.IsActive(Name), Is.True);
+
+        this._world.Clock.Advance(7_205_000);
+        Assert.That(() => this.Manager.IsActive(Name), Is.False.After(5000, 5));
     }
 
     /// <summary>What prevents the start. The player stays connected.</summary>

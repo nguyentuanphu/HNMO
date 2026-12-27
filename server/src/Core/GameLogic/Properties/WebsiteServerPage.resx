@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="BannedCharacters" xml:space="preserve">
+    <value>Publish banned characters</value>
+  </data>
+  <data name="BannedCharactersDescription" xml:space="preserve">
+    <value>Shows banned characters and ban reasons on the public website.</value>
+  </data>
+  <data name="ClassGuide" xml:space="preserve">
+    <value>Class guide enabled</value>
+  </data>
+  <data name="ClassGuideDescription" xml:space="preserve">
+    <value>Enables the public character class reference page.</value>
+  </data>
+  <data name="ClientRulesEn" xml:space="preserve">
+    <value>Server &amp; client rules (English)</value>
+  </data>
+  <data name="ClientRulesVi" xml:space="preserve">
+    <value>Server &amp; client rules (Vietnamese)</value>
+  </data>
+  <data name="CombatGuide" xml:space="preserve">
+    <value>Combat guide enabled</value>
+  </data>
+  <data name="CombatGuideDescription" xml:space="preserve">
+    <value>Enables the public combat mechanics and formulas guide page.</value>
+  </data>
+  <data name="ContentAboutEn" xml:space="preserve">
+    <value>About page (English)</value>
+  </data>
+  <data name="ContentAboutVi" xml:space="preserve">
+    <value>About page (Vietnamese)</value>
+  </data>
+  <data name="ContentDescription" xml:space="preserve">
+    <value>Custom Markdown or plain text body rendered on the public website page.</value>
+  </data>
+  <data name="ContentPrivacyEn" xml:space="preserve">
+    <value>Privacy policy (English)</value>
+  </data>
+  <data name="ContentPrivacyVi" xml:space="preserve">
+    <value>Privacy policy (Vietnamese)</value>
+  </data>
+  <data name="ContentRoadmapEn" xml:space="preserve">
+    <value>Roadmap page (English)</value>
+  </data>
+  <data name="ContentRoadmapVi" xml:space="preserve">
+    <value>Roadmap page (Vietnamese)</value>
+  </data>
+  <data name="ContentTermsEn" xml:space="preserve">
+    <value>Terms of service (English)</value>
+  </data>
+  <data name="ContentTermsVi" xml:space="preserve">
+    <value>Terms of service (Vietnamese)</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Public server guide modules, live tracker flags, and informational pages.</value>
+  </data>
+  <data name="EventGuide" xml:space="preserve">
+    <value>Event guide enabled</value>
+  </data>
+  <data name="EventGuideDescription" xml:space="preserve">
+    <value>Enables the public events schedule and drop guide page.</value>
+  </data>
+  <data name="ItemGuide" xml:space="preserve">
+    <value>Item guide enabled</value>
+  </data>
+  <data name="ItemGuideDescription" xml:space="preserve">
+    <value>Enables the public item and equipment catalog page.</value>
+  </data>
+  <data name="MaximumLength" xml:space="preserve">
+    <value>Text exceeds the maximum allowed length.</value>
+  </data>
+  <data name="NotForSaleEn" xml:space="preserve">
+    <value>Not-for-sale notice (English)</value>
+  </data>
+  <data name="NotForSaleVi" xml:space="preserve">
+    <value>Not-for-sale notice (Vietnamese)</value>
+  </data>
+  <data name="TrackerEnabled" xml:space="preserve">
+    <value>Live tracker enabled</value>
+  </data>
+  <data name="TrackerEnabledDescription" xml:space="preserve">
+    <value>Shows real-time server population and active map summary on the public site.</value>
+  </data>
+  <data name="TrackerNames" xml:space="preserve">
+    <value>Show character names in tracker</value>
+  </data>
+  <data name="TrackerNamesDescription" xml:space="preserve">
+    <value>When the tracker is enabled, also displays online character names.</value>
+  </data>
+</root>

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AccentCaption" xml:space="preserve">
+    <value>Màu nhấn</value>
+  </data>
+  <data name="AccentDescription" xml:space="preserve">
+    <value>Mã màu nhấn hex tùy chọn (#RRGGBB) cho nút bấm và điểm nổi bật.</value>
+  </data>
+  <data name="BackgroundCaption" xml:space="preserve">
+    <value>Màu nền</value>
+  </data>
+  <data name="BackgroundDescription" xml:space="preserve">
+    <value>Mã màu nền hex tùy chọn (#RRGGBB) cho các trang website.</value>
+  </data>
+  <data name="Caption" xml:space="preserve">
+    <value>Thương hiệu website</value>
+  </data>
+  <data name="ColorValidation" xml:space="preserve">
+    <value>Mã màu phải có 7 ký tự theo định dạng hex #RRGGBB.</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Tùy chỉnh tiêu đề website công khai, liên kết, logo và bảng màu.</value>
+  </data>
+  <data name="LogoCaption" xml:space="preserve">
+    <value>Đường dẫn logo</value>
+  </data>
+  <data name="LogoDescription" xml:space="preserve">
+    <value>Đường dẫn tương đối (/...) hoặc URL HTTPS tùy chọn tới logo máy chủ.</value>
+  </data>
+  <data name="LogoFormatValidation" xml:space="preserve">
+    <value>URL logo phải bắt đầu bằng một dấu gạch chéo (/duongdan) hoặc https://.</value>
+  </data>
+  <data name="LogoLengthValidation" xml:space="preserve">
+    <value>URL logo tối đa 500 ký tự.</value>
+  </data>
+  <data name="PanelCaption" xml:space="preserve">
+    <value>Màu bảng</value>
+  </data>
+  <data name="PanelDescription" xml:space="preserve">
+    <value>Mã màu hex tùy chọn (#RRGGBB) cho thẻ và khung nội dung.</value>
+  </data>
+  <data name="ShortDescriptionCaption" xml:space="preserve">
+    <value>Mô tả ngắn</value>
+  </data>
+  <data name="ShortDescriptionDescription" xml:space="preserve">
+    <value>Khẩu hiệu ngắn của máy chủ hiển thị ở phần đầu website công khai.</value>
+  </data>
+  <data name="ShortDescriptionLengthValidation" xml:space="preserve">
+    <value>Mô tả ngắn tối đa 200 ký tự.</value>
+  </data>
+  <data name="TextCaption" xml:space="preserve">
+    <value>Màu chữ</value>
+  </data>
+  <data name="TextDescription" xml:space="preserve">
+    <value>Mã màu chữ hex tùy chọn (#RRGGBB).</value>
+  </data>
+  <data name="WebsiteLinkCaption" xml:space="preserve">
+    <value>Liên kết website</value>
+  </data>
+  <data name="WebsiteLinkDescription" xml:space="preserve">
+    <value>URL HTTPS công khai tùy chọn của website hiển thị cho người chơi.</value>
+  </data>
+  <data name="WebsiteLinkFormatValidation" xml:space="preserve">
+    <value>Liên kết phải là URL https:// hợp lệ không chứa khoảng trắng hoặc thông tin đăng nhập.</value>
+  </data>
+</root>

@@ -61,6 +61,7 @@ internal static class ChatCommandTable
         "/muun MuunChatCommandPlugIn 7C2E9D14-5B08-4F61-8A32-1E9B4C7D8E06 Normal on",
         "/npc NpcChatCommandPlugIn D8AC2F15-AB30-4432-A042-A41ACA1B274D Normal off",
         "/offlevel OfflineLevelingChatCommandPlugIn A1C4E7F2-3B8D-4A09-8E5C-2D6F0B3A7E14 Normal on",
+        "/offtrade OfflineTradeChatCommandPlugIn 2D71F48B-E3A9-4920-B4E1-6A9C38F0D1B4 Normal on",
         "/online OnlineChatCommandPlugIn 6693ABA3-7B35-4800-815B-096F3420E998 GameMaster on",
         "/openware OpenWarehouseChatCommandPlugIn 62027B6B-D8E7-4DDB-A16B-7070D1BC4A56 Normal off",
         "/partypass PartyPassChatCommandPlugIn 1D9C4B60-3F2A-48E7-A112-8C6F5E4D2099 Normal on",
