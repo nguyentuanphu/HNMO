@@ -1414,9 +1414,11 @@
 .s9w-cursed_temple_enter .temple-btn:hover .temple-label,
 .s9w-cursed_temple_result .result-btn:hover .result-label { color: #ffffff; }
 
-.s9w-devil_square_enter .entry-lines { left: 26px; top: 96px; width: 274px; height: 120px; }
-.s9w-devil_square_enter .entry-buttons { left: 26px; top: 230px; width: 274px; height: 320px; }
+.s9w-devil_square_enter .entry-lines { left: 26px; top: 102px; width: 274px; height: 112px; line-height: 16px; }
+.s9w-devil_square_enter .entry-buttons { left: 26px; top: 224px; width: 274px; height: 304px; }
 .s9w-devil_square_enter .entry-line { color: #d8d0c0; }
+.s9w-devil_square_enter .entry-btn { min-height: 36px; padding: 4px 8px; }
+.s9w-devil_square_enter .entry-btn + .entry-btn { margin-top: 5px; }
 .s9w-devil_square_enter .entry-btn-art,
 .s9w-devil_square_enter .entry-btn.enabled .entry-btn-art { background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://btn_ssbox04.png fill); }
 .s9w-devil_square_enter .entry-btn.enabled:hover .entry-btn-art { border-width: 0px; decorator: image(s9tex://btn_ssbox01.png fill); }
@@ -1424,6 +1426,19 @@
 .s9w-devil_square_enter .entry-label { color: #7a756c; }
 .s9w-devil_square_enter .entry-btn.enabled .entry-label { color: #e8e0d0; }
 .s9w-devil_square_enter #btn_exit { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; }
+.s9w-doppelganger_enter .entry-item { left: 0px; top: 0px; width: 327px; height: 639px; }
+.s9w-doppelganger_enter .entry-item-box { left: 143px; top: 214px; width: 40px; height: 54px; }
+.s9w-doppelganger_enter .entry-text { left: 35px; width: 254px; height: 18px; color: #d8d0c0; font-weight: normal; }
+.s9w-doppelganger_enter .entry-text .sharp-text { font-size: 12px; line-height: 17px; }
+.s9w-doppelganger_enter .entry-text:nth-child(1) { left: 63px; top: 43px; width: 200px; color: #ffe0a0; font-weight: bold; }
+.s9w-doppelganger_enter .entry-text:nth-child(2) { top: 108px; }
+.s9w-doppelganger_enter .entry-text:nth-child(3) { top: 126px; }
+.s9w-doppelganger_enter .entry-text:nth-child(4) { top: 144px; }
+.s9w-doppelganger_enter .entry-text:nth-child(5) { top: 162px; }
+.s9w-doppelganger_enter .entry-text:nth-child(6) { top: 186px; }
+.s9w-doppelganger_enter .entry-text:nth-child(7) { top: 282px; color: #ffe0a0; font-weight: bold; }
+.s9w-doppelganger_enter .entry-text:nth-child(8) { top: 410px; color: #ffe0a0; }
+.s9w-doppelganger_enter .entry-text:nth-child(9) { top: 432px; }
 .s9w-doppelganger_enter .entry-btn:nth-child(1) { left: 116px; top: 578px; width: 95px; height: 35px; }
 .s9w-doppelganger_enter .entry-btn:nth-child(2) { display: none; }
 .s9w-doppelganger_enter .entry-label { color: #d8c8a0; }
@@ -1439,6 +1454,21 @@
 		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
 		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
 
+.s9w-gold_bowman_lena .entry-item { left: 0px; top: 0px; width: 327px; height: 639px; }
+.s9w-gold_bowman_lena #entry_item_box_1 { left: 108px; top: 358px; width: 28px; height: 28px; }
+.s9w-gold_bowman_lena #entry_item_box_2 { left: 108px; top: 426px; width: 28px; height: 28px; }
+.s9w-gold_bowman_lena .entry-text { left: 35px; width: 254px; height: 18px; color: #d8d0c0; font-weight: normal; }
+.s9w-gold_bowman_lena .entry-text .sharp-text { font-size: 12px; line-height: 17px; }
+.s9w-gold_bowman_lena .entry-text:nth-child(1) { left: 73px; top: 43px; width: 180px; color: #ffe0a0; font-weight: bold; }
+.s9w-gold_bowman_lena .entry-text:nth-child(2) { top: 116px; }
+.s9w-gold_bowman_lena .entry-text:nth-child(3) { top: 138px; }
+.s9w-gold_bowman_lena .entry-text:nth-child(4) { top: 160px; }
+.s9w-gold_bowman_lena .entry-text:nth-child(5) { left: 45px; top: 334px; width: 236px; color: #ffe0a0; }
+.s9w-gold_bowman_lena .entry-text:nth-child(6) { left: 95px; top: 364px; width: 150px; }
+.s9w-gold_bowman_lena .entry-text:nth-child(7) { left: 45px; top: 402px; width: 236px; color: #ffe0a0; }
+.s9w-gold_bowman_lena .entry-text:nth-child(8) { left: 95px; top: 432px; width: 150px; }
+.s9w-gold_bowman_lena .entry-text:nth-child(9) { top: 492px; color: #b8a8c8; }
+.s9w-gold_bowman_lena .entry-text:nth-child(10) { top: 512px; color: #b8a8c8; }
 .s9w-gold_bowman_lena .entry-btn { width: 155px; height: 35px; padding: 0px; line-height: 35px; white-space: nowrap; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; filter: none; decorator: image(s9tex://btn_l01.png fill); }
 .s9w-gold_bowman_lena .entry-btn:hover { border-width: 0px; decorator: image(s9tex://btn_l02.png fill); }
 .s9w-gold_bowman_lena .entry-btn:active { background-color: transparent; decorator: image(s9tex://btn_l03.png fill); }

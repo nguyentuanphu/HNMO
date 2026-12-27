@@ -13,6 +13,7 @@
 #include "UI/RmlBridge/ThemeInheritance.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -483,23 +484,100 @@ TEST_CASE("Season 9 devil_square_enter, doppelganger_enter, gold_bowman_lena, an
     fixture.Configure({1024, 768}, 100);
     const SeasonNineTheme theme;
 
-    // 1. devil_square_enter description lines stay visible.
+    const auto hasArtRect = [](Rml::ElementDocument& doc, const Rml::Vector2f& panelCorner, float expectedWidth,
+                               float expectedHeight) {
+        Rml::ElementList art;
+        doc.QuerySelectorAll(art, ".s9-art");
+        for (Rml::Element* piece : art)
+        {
+            const Rml::Vector2f size = piece->GetBox().GetSize(Rml::BoxArea::Border);
+            if (std::abs(size.x - expectedWidth) < 1.f && std::abs(size.y - expectedHeight) < 1.f)
+            {
+                const Rml::Vector2f rel = piece->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+                if (rel.x >= -1.f && rel.y >= -1.f)
+                    return true;
+            }
+        }
+        return false;
+    };
+
+    const auto appendEntryTexts = [](Rml::ElementDocument& doc, size_t totalCount) {
+        Rml::Element* container = doc.QuerySelector(".entry-texts");
+        REQUIRE(container != nullptr);
+        Rml::ElementList existing;
+        doc.QuerySelectorAll(existing, ".entry-text");
+        for (size_t i = existing.size(); i < totalCount; ++i)
+        {
+            Rml::ElementPtr row = doc.CreateElement("div");
+            row->SetClass("entry-text", true);
+            row->SetInnerRML(R"(<span class="sharp-text sharp-centre">Line</span>)");
+            container->AppendChild(std::move(row));
+        }
+        Rml::ElementList populated;
+        doc.QuerySelectorAll(populated, ".entry-text");
+        REQUIRE(populated.size() == totalCount);
+        return populated;
+    };
+
+    // 1. devil_square_enter description lines stay visible, tournament widgets stay hidden, and 7 bands fit @6.
     {
         Rml::ElementDocument* doc = LoadWindow(fixture, "devil_square_enter");
+        Rml::Element* panel = doc->QuerySelector("#panel.s9-frame.s9w-devil_square_enter");
+        REQUIRE(panel != nullptr);
+        const Rml::Vector2f panelCorner = panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 70.f, 30.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 281.f, 52.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 125.f, 35.f));
+
         Rml::Element* line = doc->QuerySelector("#entry_description .entry-line");
         REQUIRE(line != nullptr);
         line->SetInnerRML("Enter Devil Square");
+        Rml::Element* descPane = doc->QuerySelector("#entry_description");
+        Rml::Element* levelsPane = doc->QuerySelector("#entry_levels");
+        REQUIRE(descPane != nullptr);
+        REQUIRE(levelsPane != nullptr);
+        for (int i = 1; i < 7; ++i)
+        {
+            Rml::ElementPtr btn = doc->CreateElement("div");
+            btn->SetClass("entry-btn", true);
+            btn->SetInnerRML(R"(<div class="entry-btn-art"></div><span class="entry-label">Devil Square</span>)");
+            levelsPane->AppendChild(std::move(btn));
+        }
         fixture.Refresh();
         CHECK(PropertyText(*line, "display") != "none");
         CHECK(line->IsVisible(true));
         CHECK(line->GetBox().GetSize().y > 0.f);
+        const float descBottom =
+            (descPane->GetAbsoluteOffset(Rml::BoxArea::Border).y - panelCorner.y) + descPane->GetBox().GetSize().y;
+        const float levelsTop = levelsPane->GetAbsoluteOffset(Rml::BoxArea::Border).y - panelCorner.y;
+        CHECK(descBottom <= levelsTop);
+        Rml::ElementList levelButtons;
+        doc->QuerySelectorAll(levelButtons, "#entry_levels .entry-btn");
+        REQUIRE(levelButtons.size() == 7);
+        Rml::Element* lastLevel = levelButtons.back();
+        const float lastBottom =
+            (lastLevel->GetAbsoluteOffset(Rml::BoxArea::Border).y - panelCorner.y) + lastLevel->GetBox().GetSize().y;
+        CHECK(lastBottom <= 541.f);
         doc->Close();
         fixture.Refresh();
     }
 
-    // 2. doppelganger_enter hides the legacy second Close button (corner btnClose handles close) and styles locked state.
+    // 2. doppelganger_enter hides OrdealSquare tournament widgets, lays out 9 lines + 3D preview inside 327x639,
+    //    hides legacy second Close button, and styles locked state.
     {
         Rml::ElementDocument* doc = LoadWindow(fixture, "doppelganger_enter");
+        Rml::Element* panel = doc->QuerySelector("#panel.s9-frame.s9w-doppelganger_enter");
+        REQUIRE(panel != nullptr);
+        const Rml::Vector2f panelCorner = panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 70.f, 30.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 281.f, 52.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 125.f, 35.f));
+
+        const Rml::ElementList texts = appendEntryTexts(*doc, 9);
+        Rml::Element* itemImg = doc->QuerySelector("#entry_item");
+        Rml::Element* itemBox = doc->QuerySelector("#entry_item_box");
+        REQUIRE(itemImg != nullptr);
+        REQUIRE(itemBox != nullptr);
         Rml::Element* first = doc->QuerySelector(".entry-btn");
         REQUIRE(first != nullptr);
         CHECK(first->IsVisible(true));
@@ -514,19 +592,56 @@ TEST_CASE("Season 9 devil_square_enter, doppelganger_enter, gold_bowman_lena, an
         first->GetParentNode()->AppendChild(std::move(second));
         fixture.Refresh();
 
+        const Rml::Vector2f titleAt = texts[0]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(titleAt.x == doctest::Approx(63.f));
+        CHECK(titleAt.y == doctest::Approx(43.f));
+        CHECK(texts[0]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(200.f));
+        for (size_t i = 1; i <= 5; ++i)
+        {
+            const Rml::Vector2f pos = texts[i]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+            CHECK(pos.x == doctest::Approx(35.f));
+            CHECK(pos.y >= 102.f);
+            CHECK(pos.y < 214.f);
+            CHECK(texts[i]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(254.f));
+        }
+        const Rml::Vector2f itemImgSize = itemImg->GetBox().GetSize(Rml::BoxArea::Border);
+        CHECK(itemImgSize.x == doctest::Approx(327.f));
+        CHECK(itemImgSize.y == doctest::Approx(639.f));
+        const Rml::Vector2f boxAt = itemBox->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(boxAt.x == doctest::Approx(143.f));
+        CHECK(boxAt.y == doctest::Approx(214.f));
+        CHECK((texts[6]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(282.f));
+        CHECK((texts[7]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(410.f));
+        CHECK((texts[8]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(432.f));
+
         Rml::ElementList buttons;
         doc->QuerySelectorAll(buttons, ".entry-btn");
         REQUIRE(buttons.size() == 2);
         CHECK(buttons[0]->IsVisible(true));
+        CHECK((buttons[0]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(578.f));
         CHECK_FALSE(buttons[1]->IsVisible(true));
         CHECK(PropertyText(*buttons[1], "display") == "none");
         doc->Close();
         fixture.Refresh();
     }
 
-    // 3. gold_bowman_lena aligns normal and locked sprites cleanly without 125px vs 155px conflict.
+    // 3. gold_bowman_lena hides baked btnCertify, lays out 10 texts + 2 Rena previews inside 327x639,
+    //    and aligns normal and locked sprites cleanly without 125px vs 155px conflict.
     {
         Rml::ElementDocument* doc = LoadWindow(fixture, "gold_bowman_lena");
+        Rml::Element* panel = doc->QuerySelector("#panel.s9-frame.s9w-gold_bowman_lena");
+        REQUIRE(panel != nullptr);
+        const Rml::Vector2f panelCorner = panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 95.f, 35.f));
+
+        const Rml::ElementList texts = appendEntryTexts(*doc, 10);
+        Rml::Element* itemImg = doc->QuerySelector("#entry_item");
+        Rml::Element* box1 = doc->QuerySelector("#entry_item_box_1");
+        Rml::Element* box2 = doc->QuerySelector("#entry_item_box_2");
+        REQUIRE(itemImg != nullptr);
+        REQUIRE(box1 != nullptr);
+        REQUIRE(box2 != nullptr);
+
         Rml::Element* first = doc->QuerySelector(".entry-btn");
         REQUIRE(first != nullptr);
         CHECK(PropertyText(*first, "decorator").find("btn_l01.png") != std::string::npos);
@@ -535,6 +650,34 @@ TEST_CASE("Season 9 devil_square_enter, doppelganger_enter, gold_bowman_lena, an
         fixture.Refresh();
         CHECK(PropertyText(*first, "decorator").find("btn_l04.png") != std::string::npos);
         CHECK(first->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(155.f));
+
+        const Rml::Vector2f titleAt = texts[0]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(titleAt.x == doctest::Approx(73.f));
+        CHECK(titleAt.y == doctest::Approx(43.f));
+        CHECK(texts[0]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(180.f));
+        for (size_t i = 1; i <= 3; ++i)
+        {
+            const Rml::Vector2f pos = texts[i]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+            CHECK(pos.x == doctest::Approx(35.f));
+            CHECK(pos.y >= 110.f);
+            CHECK(pos.y <= 200.f);
+            CHECK(texts[i]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(254.f));
+        }
+        const Rml::Vector2f itemImgSize = itemImg->GetBox().GetSize(Rml::BoxArea::Border);
+        CHECK(itemImgSize.x == doctest::Approx(327.f));
+        CHECK(itemImgSize.y == doctest::Approx(639.f));
+        const Rml::Vector2f box1At = box1->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        const Rml::Vector2f box2At = box2->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(box1At.x == doctest::Approx(108.f));
+        CHECK(box1At.y == doctest::Approx(358.f));
+        CHECK(box2At.x == doctest::Approx(108.f));
+        CHECK(box2At.y == doctest::Approx(426.f));
+        CHECK((texts[4]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(334.f));
+        CHECK((texts[5]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(364.f));
+        CHECK((texts[6]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(402.f));
+        CHECK((texts[7]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(432.f));
+        CHECK((texts[8]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(492.f));
+        CHECK((texts[9]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(512.f));
         doc->Close();
         fixture.Refresh();
     }
@@ -594,5 +737,69 @@ TEST_CASE("Season 9 devil_square_enter, doppelganger_enter, gold_bowman_lena, an
 
         doc->Close();
         fixture.Refresh();
+    }
+}
+
+TEST_CASE("Season 9 docked windows register in S9Slots and size to their S9 frames across resolutions [ui][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+
+    const auto toMap = [](const std::vector<std::pair<std::string, std::string>>& entries) {
+        return std::map<std::string, std::string>(entries.begin(), entries.end());
+    };
+    const auto docs = toMap(Bridge::GetActiveThemeSection("S9Documents"));
+    const auto slots = toMap(Bridge::GetActiveThemeSection("S9Slots"));
+    const std::string windowSystem = UI::Tests::ReadFile(std::filesystem::path(MU_CLIENT_SOURCE_DIR) / "UI/Core/WindowSystem.cpp");
+    const std::regex slotReg(R"cpp(slot\([^,]+,\s*"([^"]+)",\s*[^,]+,\s*"([^"]+)")cpp");
+
+    std::map<std::string, std::string> expectedSlots;
+    for (auto it = std::sregex_iterator(windowSystem.begin(), windowSystem.end(), slotReg); it != std::sregex_iterator(); ++it)
+    {
+        const std::string slotName = (*it)[1].str();
+        const std::string docName = (*it)[2].str();
+        if (docs.contains(docName))
+            expectedSlots.emplace(slotName, docName);
+    }
+    REQUIRE(expectedSlots.size() >= 39);
+
+    for (const auto& [slotName, docName] : expectedSlots)
+    {
+        CAPTURE(slotName);
+        CAPTURE(docName);
+        const auto found = slots.find(slotName);
+        REQUIRE(found != slots.end());
+        CHECK(found->second == docName);
+
+        for (const auto& viewport : std::vector<std::pair<float, float>>{
+                 {800.f, 600.f}, {1024.f, 768.f}, {1280.f, 720.f}, {1920.f, 1080.f}})
+        {
+            CAPTURE(viewport.first);
+            CAPTURE(viewport.second);
+            const auto box = Bridge::S9SlotBox(slotName, viewport.first, viewport.second);
+            REQUIRE(box.has_value());
+            CHECK(box->width > 0.f);
+            CHECK(box->height > 0.f);
+            CHECK(box->scale > 0.f);
+        }
+    }
+
+    for (const char* largeDock : {
+             "storage_extension",
+             "mu_helper_detail",
+             "cursed_temple_entry",
+             "cursed_temple_result",
+             "devil_square_entry",
+             "doppelganger_entry",
+             "gold_bowman_lena",
+             "npc_quest",
+             "quest_progress_etc",
+         })
+    {
+        CAPTURE(largeDock);
+        const auto box = Bridge::S9SlotBox(largeDock, 1024.f, 768.f);
+        REQUIRE(box.has_value());
+        CHECK(box->width >= 306.f);
     }
 }
