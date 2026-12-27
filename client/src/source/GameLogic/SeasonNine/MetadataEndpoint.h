@@ -14,6 +14,8 @@
 #include <string>
 #include <string_view>
 
+class GameConfig;
+
 namespace GameLogic::SeasonNine
 {
 enum class WebScheme
@@ -116,6 +118,10 @@ bool IsLoopbackHost(std::string_view host);
 /// for tests); nullptr uses the real file system.
 MetadataEndpoint ResolveMetadataEndpoint(const MetadataEndpointSettings& settings,
                                          bool (*fileExists)(const std::string& path) = nullptr);
+
+/// Builds metadata settings from `config` (honouring `WebHost` and `HNMO_WEB_*` overrides) with `serverHost`
+/// (`ServerIP` / `/u`) as fallback when `WebHost` is empty.
+MetadataEndpointSettings BuildMetadataEndpointSettings(std::wstring_view serverHost, const GameConfig& config);
 
 /// The transport rules of a request to `endpoint` that may take `timeoutMs`.
 MetadataTransportPolicy BuildMetadataTransportPolicy(const MetadataEndpoint& endpoint, long timeoutMs);

@@ -1,6 +1,9 @@
 #include "stdafx.h"
 #include "GameLogic/SeasonNine/MetadataEndpoint.h"
 
+#include "Core/Utilities/StringUtils.h"
+#include "Data/GameConfig/GameConfig.h"
+
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -420,6 +423,18 @@ std::string DescribeMetadataEndpointError(MetadataEndpointError error)
     default:
         return {};
     }
+}
+
+MetadataEndpointSettings BuildMetadataEndpointSettings(std::wstring_view serverHost, const GameConfig& config)
+{
+    MetadataEndpointSettings settings;
+    settings.host = StringUtils::WideToNarrow(std::wstring(serverHost).c_str());
+    settings.webHost = config.GetEffectiveWebHostUtf8();
+    settings.scheme = config.GetEffectiveWebSchemeUtf8();
+    settings.localWebHttp = config.GetLocalWebHttp();
+    settings.port = config.GetEffectiveWebPort();
+    settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
+    return settings;
 }
 
 } // namespace GameLogic::SeasonNine
