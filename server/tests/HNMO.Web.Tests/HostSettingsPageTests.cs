@@ -671,17 +671,21 @@ public class HostSettingsPageTests
             Environment.SetEnvironmentVariable("DB_ADMIN_USER", "postgres");
             Assert.That(ctx.Render<HostSettingsPage>().FindAll("#db-env-override-note"), Is.Empty);
 
-            // Shown with the active override(s) when at least one actually differs (and never prints the raw password).
+            // Shown with DB_HOST only: no DB_ADMIN_PW restart guidance yet.
             Environment.SetEnvironmentVariable("DB_HOST", "db.internal");
             Environment.SetEnvironmentVariable("DB_ADMIN_USER", "hnmo_admin");
+            var hostOnlyNote = ctx.Render<HostSettingsPage>().Find("#db-env-override-note").TextContent;
+            Assert.That(hostOnlyNote, Does.Contain("DB_HOST = db.internal").And.Contain("DB_ADMIN_USER = hnmo_admin").And.Not.Contain("DB_ADMIN_PW"));
+
+            // Shown with the active override(s) when DB_ADMIN_PW also differs (never prints the raw password, and states restart guidance).
             Environment.SetEnvironmentVariable("DB_ADMIN_PW", "super-secret-override");
 
             var note = ctx.Render<HostSettingsPage>().Find("#db-env-override-note").TextContent;
             Assert.That(note, Does.Contain("DB_HOST = db.internal").And.Contain("DB_ADMIN_USER = hnmo_admin").And.Contain("DB_ADMIN_PW"));
             Assert.That(note, Does.Not.Contain("super-secret-override"));
             Assert.That(note, culture == "vi"
-                ? Does.Contain("đang có hiệu lực")
-                : Does.Contain("in force"));
+                ? Does.Contain("đang có hiệu lực").And.Contain("khởi động lại HNMO")
+                : Does.Contain("in force").And.Contain("restart HNMO"));
         }
         finally
         {

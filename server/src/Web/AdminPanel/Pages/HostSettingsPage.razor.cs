@@ -553,9 +553,7 @@ public partial class HostSettingsPage
             overrides.Add($"DB_ADMIN_USER = {envUser}");
         }
 
-        var envPassword = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
-        if (!string.IsNullOrWhiteSpace(envPassword)
-            && !string.Equals(envPassword, this._settings.DatabasePassword, StringComparison.Ordinal))
+        if (this.HasExternalDatabasePasswordOverride())
         {
             overrides.Add(L(
                 "DB_ADMIN_PW = in force (value hidden, overrides saved password)",
@@ -563,5 +561,17 @@ public partial class HostSettingsPage
         }
 
         return overrides;
+    }
+
+    private bool HasExternalDatabasePasswordOverride()
+    {
+        if (this._settings is null)
+        {
+            return false;
+        }
+
+        var envPassword = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+        return !string.IsNullOrWhiteSpace(envPassword)
+            && !string.Equals(envPassword, this._settings.DatabasePassword, StringComparison.Ordinal);
     }
 }
