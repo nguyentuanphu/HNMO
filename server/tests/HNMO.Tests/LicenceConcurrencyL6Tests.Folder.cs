@@ -148,7 +148,7 @@ public partial class LicenceConcurrencyL6Tests
     public void Folder_AHeldStateFileIsUnreadableNotEmpty()
     {
         FolderLicence.Store(Encoding.UTF8.GetString(this.UsePlan("lic-held-state")));
-        using var holder = new FileStream(DeveloperHub.StateFile!, FileMode.Open, FileAccess.Read, FileShare.None);
+        using var holder = FolderLimitTests.HoldFile(DeveloperHub.StateFile!);
 
         Assert.That(FolderLicence.Read([], out var isUnreadable, TimeSpan.Zero), Is.Null);
         Assert.That(isUnreadable, Is.True);

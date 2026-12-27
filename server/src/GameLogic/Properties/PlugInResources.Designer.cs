@@ -5275,6 +5275,18 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized ItemUpgradeConfiguration_SuccessChanceBoost_Description text.</summary>
         public static string ItemUpgradeConfiguration_SuccessChanceBoost_Description => ResourceManager.GetString("ItemUpgradeConfiguration_SuccessChanceBoost_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized MagicBackpackConsumeHandlerPlugIn_Name text.</summary>
+        public static string MagicBackpackConsumeHandlerPlugIn_Name => ResourceManager.GetString("MagicBackpackConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MagicBackpackConsumeHandlerPlugIn_Description text.</summary>
+        public static string MagicBackpackConsumeHandlerPlugIn_Description => ResourceManager.GetString("MagicBackpackConsumeHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized VaultExpansionCertificateConsumeHandlerPlugIn_Name text.</summary>
+        public static string VaultExpansionCertificateConsumeHandlerPlugIn_Name => ResourceManager.GetString("VaultExpansionCertificateConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized VaultExpansionCertificateConsumeHandlerPlugIn_Description text.</summary>
+        public static string VaultExpansionCertificateConsumeHandlerPlugIn_Description => ResourceManager.GetString("VaultExpansionCertificateConsumeHandlerPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SantaVillageInvitationConsumeHandlerPlugIn_Name text.</summary>
         public static string SantaVillageInvitationConsumeHandlerPlugIn_Name => ResourceManager.GetString("SantaVillageInvitationConsumeHandlerPlugIn_Name", resourceCulture)!;
 
@@ -5795,6 +5807,24 @@ namespace HNMO.GameLogic.Properties {
         public static string HnmoTicketLoginHandlerPlugIn_Description {
             get {
                 return ResourceManager.GetString("HnmoTicketLoginHandlerPlugIn_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to HnmoClientDeviceHandlerPlugIn_Name.
+        /// </summary>
+        public static string HnmoClientDeviceHandlerPlugIn_Name {
+            get {
+                return ResourceManager.GetString("HnmoClientDeviceHandlerPlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to HnmoClientDeviceHandlerPlugIn_Description.
+        /// </summary>
+        public static string HnmoClientDeviceHandlerPlugIn_Description {
+            get {
+                return ResourceManager.GetString("HnmoClientDeviceHandlerPlugIn_Description", resourceCulture);
             }
         }
             /// <summary>
@@ -7021,5 +7051,30 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized HolidayGiftsPlugIn_Description text.</summary>
         public static string HolidayGiftsPlugIn_Description => ResourceManager.GetString("HolidayGiftsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventExtraPrizePlugIn_Name text.</summary>
+        public static string EventExtraPrizePlugIn_Name => ResourceManager.GetString("EventExtraPrizePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventExtraPrizePlugIn_Description text.</summary>
+        public static string EventExtraPrizePlugIn_Description => ResourceManager.GetString("EventExtraPrizePlugIn_Description", resourceCulture)!;
+        /// <summary>
+        ///   Looks up a localized string similar to Player rules.
+        /// </summary>
+        public static string PlayerRulesPlugIn_Name => ResourceManager.GetString("PlayerRulesPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to The skills and quests which are switched off, and the seconds until a killed player appears again..
+        /// </summary>
+        public static string PlayerRulesPlugIn_Description => ResourceManager.GetString("PlayerRulesPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Absent guild master.
+        /// </summary>
+        public static string AbsentGuildMasterPlugIn_Name => ResourceManager.GetString("AbsentGuildMasterPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Passes a guild to another member when its master was away for the days set on the page of gameplay rules. Off until days are set there..
+        /// </summary>
+        public static string AbsentGuildMasterPlugIn_Description => ResourceManager.GetString("AbsentGuildMasterPlugIn_Description", resourceCulture)!;
     }
 }

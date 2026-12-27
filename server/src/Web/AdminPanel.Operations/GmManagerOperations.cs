@@ -90,7 +90,9 @@ public sealed class GmManagerOperations(
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var ctx = persistence.CreateNewPlayerContext(config);
         var account = await ctx.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                AdminOperationException.L("Character not found.", "Không tìm thấy nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
         var character = account.Characters.Single(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
 
         return await executor.ExecuteAsync(
@@ -104,7 +106,9 @@ public sealed class GmManagerOperations(
                     await ExecuteWithOfflineReservationAsync(
                         login,
                         account.LoginName,
-                        "Character must be offline to change CharacterStatus to GameMaster.",
+                        AdminOperationException.L(
+                            "Character must be offline to change CharacterStatus to GameMaster.",
+                            "Nhân vật phải ngoại tuyến mới có thể đổi trạng thái sang GameMaster."),
                         cancellationToken,
                         async () =>
                         {
@@ -174,7 +178,9 @@ public sealed class GmManagerOperations(
                     await ExecuteWithOfflineReservationAsync(
                         login,
                         account.LoginName,
-                        "The GM commands of the character are withdrawn. It is in the game now, so revoke it again when it is offline to lower its GameMaster status too.",
+                        AdminOperationException.L(
+                            "The GM commands of the character are withdrawn. It is in the game now, so revoke it again when it is offline to lower its GameMaster status too.",
+                            "Quyền lệnh GM của nhân vật đã bị thu hồi. Nhân vật hiện đang trong game nên hãy thu hồi lại khi nhân vật ngoại tuyến để hạ trạng thái GameMaster."),
                         cancellationToken,
                         async () =>
                         {
@@ -225,7 +231,9 @@ public sealed class GmManagerOperations(
         var trimmed = characterName?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 10)
         {
-            throw new AdminOperationException("A valid character name (1-10 characters) is required.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L("A valid character name (1-10 characters) is required.", "Cần nhập tên nhân vật hợp lệ (1-10 ký tự)."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         return trimmed;
@@ -236,7 +244,9 @@ public sealed class GmManagerOperations(
         var trimmed = reason?.Trim() ?? string.Empty;
         if (trimmed.Length < 3)
         {
-            throw new AdminOperationException("An operator reason (at least 3 characters) is required.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L("An operator reason (at least 3 characters) is required.", "Cần nhập lý do thao tác (tối thiểu 3 ký tự)."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         return trimmed;

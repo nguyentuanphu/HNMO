@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <PacketDefinitions xmlns="urn:hnmo:packet-definitions">
   <Description>This file contains all packet definitions for packets which are sent from game client to the game server.</Description>
   <Structures>
@@ -5895,6 +5895,45 @@
           <Type>String</Type>
           <Name>Json</Name>
           <Description>Plain-ASCII JSON: action (status, combine, start, match, finish), optional rev, and optional slots array (three 1-based hand indices).</Description>
+        </Field>
+      </Fields>
+    </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>70</SubCode>
+      <Length>12</Length>
+      <Name>HnmoAccountLanguage</Name>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>Sent by the web or desktop client after login (when the player has an explicit UI language) or when the player switches language in the UI.</SentWhen>
+      <CausedReaction>Updates the active session culture and persists the account message language across both the season database and shared account database.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>String</Type>
+          <Name>Language</Name>
+          <Description>Two-letter ISO language code or locale tag (for example "en" or "vi").</Description>
+          <Length>8</Length>
+        </Field>
+      </Fields>
+    </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>71</SubCode>
+      <Name>HnmoClientDevice</Name>
+      <Caption>HNMO client device</Caption>
+      <Length>40</Length>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>The game has connected to the game server, just before it logs in.</SentWhen>
+      <CausedReaction>The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>String</Type>
+          <Length>36</Length>
+          <Name>DeviceId</Name>
+          <Description>The random id which the browser or the desktop client keeps, as a UUID.</Description>
         </Field>
       </Fields>
     </Packet>

@@ -165,3 +165,20 @@ test('Classic opens no window it does not have, by key or by menu event', () => 
     }
   }
 });
+
+test('closeGroupA closes NPC entry windows with server notice only for player-opened windows', () => {
+  assert.match(main, /state\.fieldEvents\?\.close\(fromPlayer\);/);
+  assert.match(main, /state\.instanceEvents\?\.close\(fromPlayer\);/);
+  assert.match(main, /kanturuGatewayRef\?\.close\(fromPlayer\);/);
+  assert.match(main, /if \(fromPlayer\) state\.duelAndGens\?\.watchList\.close\(\);\s*\n\s*else state\.duelAndGens\?\.watchList\.hide\(\);/);
+  assert.match(main, /state\.events\?\.close\(false\);/);
+  assert.match(main, /itemWindows\.onBeforeOpen = \(kind\) => closeGroupA\(kind === 'bag' \? 'inventory' : 'mix', kind === 'bag'\);/);
+  for (const name of ['cashShop', 'pet', 'party', 'command', 'chatCommand', 'guild', 'muHelper']) {
+    assert.match(main, new RegExp(`closeGroupA\\([^)]*'${name}'[^)]*,\\s*true\\)`), `${name} should pass fromPlayer=true`);
+  }
+  assert.match(main, /beforeOpen: \(\) => closeGroupA\('mix', false\)/);
+  assert.match(main, /closeOthers: \(\) => closeGroupA\('events', false\)/);
+  assert.match(main, /closeOthers: \(\) => closeGroupA\('instanceEvents', false\)/);
+  assert.match(main, /closeOthers: \(\) => closeGroupA\('kanturu', false\)/);
+  assert.match(main, /closeOthers: \(\) => closeGroupA\('fieldEvents', false\)/);
+});

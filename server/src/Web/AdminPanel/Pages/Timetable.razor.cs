@@ -151,14 +151,13 @@ public partial class Timetable
             this._configuration = saved ?? new TimetableConfiguration();
             this._edit = PlugInSettingsEdit.Of(typeof(TimetablePlugIn), saved, isActive);
             var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
-            var book = new EventScheduleBook(this.PersistenceContextProvider, game, this._zone.Id);
+            var book = new EventScheduleBook(this.PersistenceContextProvider, game, this._zone.Id, this.ConfigurationSource);
             await book.LoadAsync().ConfigureAwait(true);
             this._book = book;
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the timetable.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the timetable."));
         }
         finally
         {
@@ -262,8 +261,7 @@ public partial class Timetable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving the timetable.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the timetable."));
         }
         finally
         {

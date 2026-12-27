@@ -7365,4 +7365,60 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoAccountLanguage" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="language">Two-letter ISO language code or locale tag (for example "en" or "vi").</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web or desktop client after login (when the player has an explicit UI language) or when the player switches language in the UI.
+    /// Causes reaction on server side: Updates the active session culture and persists the account message language across both the season database and shared account database.
+    /// </remarks>
+    public static async ValueTask SendHnmoAccountLanguageAsync(this IConnection? connection, string @language)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoAccountLanguageRef.Length;
+            var packet = new HnmoAccountLanguageRef(connection.Output.GetSpan(length)[..length]);
+            packet.Language = @language;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoClientDevice" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="deviceId">The random id which the browser or the desktop client keeps, as a UUID.</param>
+    /// <remarks>
+    /// Is sent by the client when: The game has connected to the game server, just before it logs in.
+    /// Causes reaction on server side: The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.
+    /// </remarks>
+    public static async ValueTask SendHnmoClientDeviceAsync(this IConnection? connection, string @deviceId)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoClientDeviceRef.Length;
+            var packet = new HnmoClientDeviceRef(connection.Output.GetSpan(length)[..length]);
+            packet.DeviceId = @deviceId;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }}

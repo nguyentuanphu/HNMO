@@ -30,7 +30,7 @@ function render(): void {
   status.textContent = {
     idle: history?.enabled
       ? (history.events.length ? '' : copy('No public records are available for this serial.', 'Chưa có bản ghi công khai cho số sê-ri này.'))
-      : history ? copy('The host has disabled item history.', 'Máy chủ đã tắt lịch sử vật phẩm.') : '',
+      : history ? copy('The host has disabled item history.', 'Server đã tắt lịch sử vật phẩm.') : '',
     loading: copy('Searching…', 'Đang tìm…'),
     invalid: copy('Enter a valid item serial.', 'Nhập số sê-ri vật phẩm hợp lệ.'),
     unavailable: copy('Item history is temporarily unavailable.', 'Lịch sử vật phẩm tạm thời không có.'),

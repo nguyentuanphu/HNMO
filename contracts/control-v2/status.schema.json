@@ -25,6 +25,18 @@
     "adminUrl": { "type": "string", "description": "For a Viewer: without the path to the admin panel." },
     "websiteAdminPath": { "type": "string", "description": "Empty for a Viewer." },
     "locked": { "type": "boolean", "description": "The emergency lock holds: no realm starts." },
+    "autostartEnabled": { "type": ["boolean", "null"], "description": "HNMO starts when somebody signs in to the computer." },
+    "theme": { "type": ["string", "null"], "enum": ["green", "blue", "gold", "red", "violet", null], "description": "The theme of the server launcher; the colours of brand go before it." },
+    "brand": {
+      "type": ["object", "null"],
+      "description": "The colours which the host chose for this server; null stands for HNMO's own.",
+      "properties": {
+        "accent": { "type": ["string", "null"] },
+        "background": { "type": ["string", "null"] },
+        "surface": { "type": ["string", "null"] },
+        "text": { "type": ["string", "null"] }
+      }
+    },
     "healthy": { "type": "boolean" },
     "uptimeSeconds": { "type": "integer", "minimum": 0 },
     "disk": {
@@ -111,7 +123,36 @@
           "connectServerPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
           "adminPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
           "uptimeSeconds": { "type": ["integer", "null"], "minimum": 0 },
-          "crashRestarts24h": { "type": "integer", "minimum": 0 }
+          "crashRestarts24h": { "type": "integer", "minimum": 0 },
+          "visible": { "type": "boolean" }
+        }
+      }
+    },
+    "crashState": {
+      "type": ["object", "null"],
+      "required": ["crashed"],
+      "properties": {
+        "crashed": { "type": "boolean" },
+        "reasonCode": { "type": ["string", "null"] },
+        "messageEn": { "type": ["string", "null"] },
+        "messageVi": { "type": ["string", "null"] },
+        "stoppedAtUtc": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "faults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "messageEn", "messageVi"],
+        "properties": {
+          "code": { "type": "string" },
+          "reasonCode": { "type": ["string", "null"] },
+          "severity": { "enum": ["error", "warn"] },
+          "target": { "type": ["string", "null"] },
+          "messageEn": { "type": "string" },
+          "messageVi": { "type": "string" },
+          "fixEn": { "type": ["string", "null"] },
+          "fixVi": { "type": ["string", "null"] }
         }
       }
     }

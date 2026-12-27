@@ -1,3 +1,4 @@
+@using HNMO.Web.AdminPanel.Services
 @* One plug-in's settings on its own page (#506 Phase 2, i047: features which only had a switch on the Plugins
    list). It is the same editor as the Plugins page's settings dialog (the generic form fields with the plug-in's
    own captions), shown in the page, with the plug-in's on/off switch next to it. It reads the plug-in's row from
@@ -219,8 +220,7 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not load the settings of {PlugIn}.", this.PlugInType.Name);
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Could not load the settings of {this.PlugInType.Name}."));
             this._configuration = null;
         }
         finally
@@ -270,8 +270,7 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not save the settings of {PlugIn}.", this.PlugInType.Name);
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Could not save the settings of {this.PlugInType.Name}."));
         }
         finally
         {

@@ -1286,6 +1286,13 @@ public sealed class LicencePageTests
         await page.Find("#license-request-check").ClickAsync(new());
         page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain("no Google or e-mail account yet")));
         page.WaitForAssertion(() => Assert.That(hub.Requests, Has.Some.StartsWith("POST /api/host-policy").And.None.Contains("host-licence")));
+
+        // A second press right after it asks nothing.
+        var asked = hub.Requests.Count;
+        page.WaitForAssertion(() => Assert.That(page.Find("#license-request-check").HasAttribute("disabled"), Is.False));
+        await page.Find("#license-request-check").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain("asked just now")));
+        Assert.That(hub.Requests, Has.Count.EqualTo(asked));
     }
 
     /// <summary>"Check now" uses a given plan at once, but never one that gives less than the plan in use.</summary>

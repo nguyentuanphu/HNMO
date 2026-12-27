@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true, bool Visible = true);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
 internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
@@ -134,6 +134,10 @@ internal sealed class HostWindowForm : Form
     private readonly Label _lanAddressLabel;
     private readonly Label _internetAddressLabel;
     private readonly Label _tailscaleAddressLabel;
+    private readonly (Label Title, PictureBox Picture, Label Address) _homeCode;
+    private readonly (Label Title, PictureBox Picture, Label Address) _tailscaleCode;
+    private readonly Label _showTailscalePill;
+    private readonly Label _showTailscaleLabel;
     private readonly Label _testOutsideResultLabel;
     private readonly Label _webConnBadge;
     private readonly Label _desktopConnBadge;
@@ -172,6 +176,10 @@ internal sealed class HostWindowForm : Form
     private Image? _customLogoImage;
     private HostWindowTheme _theme = HostWindowTheme.Default;
     private string _themeKey = string.Empty;
+    private string _windowTheme = "green";
+    private bool _hasCustomBrand;
+    private readonly Dictionary<string, Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Label _themeHintLabel;
     private byte[]? _customLogoBytes;
     private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
     private string _lastVersion = "—";
@@ -190,6 +198,7 @@ internal sealed class HostWindowForm : Form
     private string _lanUrl = "—";
     private string? _internetUrl;
     private string? _tailscaleUrl;
+    private PhoneAddresses _phone = PhoneAddresses.None;
     private bool _countdownActive;
     private DateTimeOffset? _countdownTargetUtc;
     private DateTimeOffset? _stoppingSinceUtc;
@@ -275,7 +284,7 @@ internal sealed class HostWindowForm : Form
             Font = UiFont(15f, FontStyle.Bold),
             ForeColor = TextLight,
             BackColor = Color.Transparent,
-            Text = this.T("Server Operations", "Điều hành máy chủ"),
+            Text = this.T("Server Operations", "Điều hành server"),
             UseMnemonic = false,
             Margin = new Padding(0),
         };
@@ -388,17 +397,17 @@ internal sealed class HostWindowForm : Form
         this._noAccountCard = new CardPanel(GreenBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
         this._noAccountTitle = NewText(string.Empty, 15f, TextLight, bold: true);
         this._noAccountWhy = NewText(string.Empty, 10f, TextLight);
-        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản host trước");
+        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản chủ server trước");
         this.Loc(
             this._noAccountWhy,
             "Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.",
-            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.");
+            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản chủ server ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản chủ server sẵn sàng.");
         var createRow = NewFlow();
         var createBtn = this.ActionButton("create-account", "Sign up", "Đăng ký", ButtonKind.Primary);
         createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.EnabledChanged += (_, _) => createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account", offline: false);
-        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", ButtonKind.Normal);
+        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản chủ server ngoại tuyến", ButtonKind.Normal);
         offlineCreateBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account-offline", offline: true);
         createRow.Controls.AddRange([createBtn, offlineCreateBtn]);
         this._noAccountCard.AddRow(this._noAccountTitle);
@@ -517,15 +526,15 @@ internal sealed class HostWindowForm : Form
         // ---------- Overview ----------
         var overview = this.NewStack(this._sections[SectionOverview]);
         this._kpiTable = new EqualColumns { BackColor = BgDark };
-        (var kpi1, this._kpiOnlineTitle, this._kpiOnline, this._kpiOnlineSub) = this.BuildKpiCard("Players online", "Người chơi online", "0", "Across running realms", "Tổng các realm đang chạy");
-        (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = this.BuildKpiCard("Realms running", "Realm đang chạy", "0/0", "Waiting for host status...", "Đang chờ trạng thái máy chủ...");
-        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = this.BuildKpiCard("Last backup", "Sao lưu gần nhất", "—", "Host local time", "Giờ trên máy host");
+        (var kpi1, this._kpiOnlineTitle, this._kpiOnline, this._kpiOnlineSub) = this.BuildKpiCard("Players online", "Người chơi online", "0", "Across running seasons", "Tổng các season đang chạy");
+        (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = this.BuildKpiCard("Seasons running", "Season đang chạy", "0/0", "Waiting for host status...", "Đang chờ trạng thái server...");
+        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = this.BuildKpiCard("Last backup", "Sao lưu gần nhất", "—", "No backup yet", "Chưa có bản sao lưu");
         this._kpiTable.Controls.AddRange([kpi1, kpi2, kpi3]);
         AddRow(overview, this._kpiTable, bottomGap: 12);
 
         var realmsCard = new CardPanel();
         realmsCard.AddRow(this.CardTitle("Seasons", "Season"));
-        realmsCard.AddRow(this.Hint("Start, restart or stop each realm. Turn realms on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng realm. Chọn realm chạy cùng HNMO trong mục Season."));
+        realmsCard.AddRow(this.Hint("Start, restart or stop each season. Turn seasons on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng season. Chọn season chạy cùng HNMO trong mục Season."));
         this._realmsRowsPanel = new VStack();
         realmsCard.AddRow(this._realmsRowsPanel);
         AddRow(overview, realmsCard);
@@ -658,8 +667,8 @@ internal sealed class HostWindowForm : Form
         var seasonsCard = new CardPanel();
         seasonsCard.AddRow(this.CardTitle("Seasons", "Season"));
         seasonsCard.AddRow(this.Hint(
-            "\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a realm on or off also starts or stops it now.",
-            "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt realm cũng khởi động hoặc dừng realm ngay."));
+            "\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a season on or off also starts or stops it now.",
+            "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt season cũng khởi động hoặc dừng season ngay."));
         this._seasonRowsPanel = new VStack();
         seasonsCard.AddRow(this._seasonRowsPanel);
         AddRow(seasons, seasonsCard);
@@ -695,6 +704,22 @@ internal sealed class HostWindowForm : Form
         this._testOutsideResultLabel = NewText(string.Empty, 9f, AmberAccent);
         addrCard.AddRow(this._testOutsideResultLabel);
         AddRow(connection, addrCard);
+
+        var phoneCard = new CardPanel();
+        phoneCard.AddRow(this.CardTitle("Play on a phone", "Chơi trên điện thoại"));
+        phoneCard.AddRow(this.Hint(
+            "Scan the code with the phone's camera. Your players find the same codes in their launcher.",
+            "Quét mã bằng camera của điện thoại. Người chơi cũng thấy các mã này trong launcher của họ."));
+        var codes = NewFlow();
+        this._homeCode = AddPhoneCode(codes);
+        this._tailscaleCode = AddPhoneCode(codes);
+        phoneCard.AddRow(codes);
+        this._showTailscalePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
+        this._showTailscaleLabel = NewText(string.Empty, 9f, TextMuted);
+        var showTailscaleButton = this.ActionButton("show-tailscale", "Turn on", "Bật", ButtonKind.Normal);
+        showTailscaleButton.Click += async (_, _) => await this.ToggleShowTailscaleAsync().ConfigureAwait(true);
+        phoneCard.AddRow(this.SwitchRow("Show Tailscale to players", "Hiện Tailscale cho người chơi", this._showTailscalePill, showTailscaleButton, this._showTailscaleLabel));
+        AddRow(connection, phoneCard);
 
         var healthCard = new CardPanel();
         healthCard.AddRow(this.CardTitle("Health", "Tình trạng"));
@@ -741,7 +766,7 @@ internal sealed class HostWindowForm : Form
         var winCard = new CardPanel();
         winCard.AddRow(this.CardTitle("Window and alerts", "Cửa sổ và thông báo"));
         this._keepRunningCheck = this.SettingCheck(winCard, "Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", this._tray.Settings.KeepRunningOnClose, v => this._tray.Settings.KeepRunningOnClose = v);
-        this._alertRealmCheck = this.SettingCheck(winCard, "Windows alert: realm stopped or restarted", "Thông báo Windows: realm dừng hoặc khởi động lại", this._tray.Settings.AlertRealmStoppedOrRestarted, v => this._tray.Settings.AlertRealmStoppedOrRestarted = v);
+        this._alertRealmCheck = this.SettingCheck(winCard, "Windows alert: season stopped or restarted", "Thông báo Windows: season dừng hoặc khởi động lại", this._tray.Settings.AlertRealmStoppedOrRestarted, v => this._tray.Settings.AlertRealmStoppedOrRestarted = v);
         this._alertBackupCheck = this.SettingCheck(winCard, "Windows alert: backup failed", "Thông báo Windows: sao lưu thất bại", this._tray.Settings.AlertBackupFailed, v => this._tray.Settings.AlertBackupFailed = v);
         this._alertDiskCheck = this.SettingCheck(winCard, "Windows alert: disk low", "Thông báo Windows: ổ đĩa sắp đầy", this._tray.Settings.AlertDiskLow, v => this._tray.Settings.AlertDiskLow = v);
         this._alertUpdateCheck = this.SettingCheck(winCard, "Windows alert: update ready", "Thông báo Windows: có bản cập nhật", this._tray.Settings.AlertUpdateReady, v => this._tray.Settings.AlertUpdateReady = v);
@@ -759,6 +784,28 @@ internal sealed class HostWindowForm : Form
         langRow.Controls.AddRange([this._langEnBtn, this._langViBtn]);
         langCard.AddRow(langRow);
         AddRow(settings, langCard);
+
+        var themeCard = new CardPanel();
+        themeCard.AddRow(this.CardTitle("Window colour", "Màu cửa sổ"));
+        this._themeHintLabel = this.Hint(
+            "Custom brand colours are currently active and take priority over the preset.",
+            "Màu thương hiệu riêng đang được bật và ưu tiên hơn bộ màu sẵn.");
+        this._themeHintLabel.Visible = false;
+        themeCard.AddRow(this._themeHintLabel);
+        var themeRow = NewFlow();
+        foreach (var preset in HostWindowTheme.Presets)
+        {
+            var p = preset;
+            var btn = this.CreateButton(this.T(p.EnglishName, p.VietnameseName), BgButton, TextLight, ButtonBorder);
+            this.Loc(btn, p.EnglishName, p.VietnameseName);
+            btn.Click += async (_, _) => await this.SetWindowThemeAsync(p.Key).ConfigureAwait(true);
+            this.RegisterAction("settings-theme", btn);
+            this._themeButtons[p.Key] = btn;
+            themeRow.Controls.Add(btn);
+        }
+
+        themeCard.AddRow(themeRow);
+        AddRow(settings, themeCard);
 
         var backupCard = new CardPanel();
         backupCard.AddRow(this.CardTitle("Backups and files", "Sao lưu và tệp"));
@@ -835,6 +882,7 @@ internal sealed class HostWindowForm : Form
         this.SelectSection(SectionOverview);
         this.RenderAllLists();
         this.ApplyLanguageButtons();
+        this.ApplyThemeButtons();
         this.UpdateHeaderBadgeAndBanners();
         this.CaptureInitialThemeRoles(this);
         this.ResumeLayout(true);
@@ -1095,6 +1143,11 @@ internal sealed class HostWindowForm : Form
         this._lastVersion = summary.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "—" : "—";
         this._serverTitleLabel.Text = this._gameName;
         this.Text = this._gameName;
+        this._windowTheme = summary.TryGetProperty("windowTheme", out var wt) && wt.ValueKind == JsonValueKind.String
+            ? HostWindowTheme.NormalizePresetKey(wt.GetString())
+            : "green";
+        this._hasCustomBrand = summary.TryGetProperty("hasCustomBrand", out var hcb) && hcb.ValueKind == JsonValueKind.True;
+        this._themeHintLabel.Visible = this._hasCustomBrand;
         this.ApplyBrand(
             summary.TryGetProperty("logoUrl", out var lu) && lu.ValueKind == JsonValueKind.String ? lu.GetString() : null,
             summary.TryGetProperty("accentColor", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
@@ -1204,6 +1257,8 @@ internal sealed class HostWindowForm : Form
             this._internetUrl = addr.TryGetProperty("internetUrl", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
         }
 
+        this._phone = PhoneAddresses.Read(summary);
+
         // Realms
         this._realms.Clear();
         if (summary.TryGetProperty("realmStatuses", out var realms) && realms.ValueKind == JsonValueKind.Array)
@@ -1221,7 +1276,8 @@ internal sealed class HostWindowForm : Form
                 var closedEn = r.TryGetProperty("closedPortsEn", out var closedEnEl) && closedEnEl.ValueKind == JsonValueKind.String ? closedEnEl.GetString() : null;
                 var closedVi = r.TryGetProperty("closedPortsVi", out var closedViEl) && closedViEl.ValueKind == JsonValueKind.String ? closedViEl.GetString() : null;
                 this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True,
-                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False)));
+                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False),
+                    !(r.TryGetProperty("visible", out var visibleEl) && visibleEl.ValueKind == JsonValueKind.False)));
             }
         }
 
@@ -1256,7 +1312,7 @@ internal sealed class HostWindowForm : Form
         this._kpiRealms.Text = this._realms.Count > 0 ? $"{activeRealms}/{this._realms.Count}" : "0/0";
         this._kpiRealmsSub.Text = this._realms.Count > 0
             ? string.Join(" · ", this._realms.Select(r => r.Name))
-            : this.T("No realms are set up yet.", "Chưa có realm nào được cài đặt.");
+            : this.T("No seasons are set up yet.", "Chưa có season nào được cài đặt.");
 
         // Desktop readiness fallback from running realm state if explicit desktopReady omitted (supports Classic 0.97d and S6+)
         this._desktopReady ??= this._realms.Any(r => r.State == "ready");
@@ -1277,7 +1333,7 @@ internal sealed class HostWindowForm : Form
         this._kpiBackup.Text = latestBackup is not null ? TrayState.FormatBackupClockTime(latestBackup.CreatedSydney) : "—";
         this._kpiBackupSub.Text = latestBackup is not null
             ? TrayState.FormatBackupDumpBadge(latestBackup.HasDatabaseDump, this.CurrentLanguage)
-            : this.T("Host local time", "Giờ trên máy host");
+            : this.T("No backup yet", "Chưa có bản sao lưu");
 
         // Recent events from HNMO
         this._serverEvents.Clear();
@@ -1368,7 +1424,7 @@ internal sealed class HostWindowForm : Form
 
     private string DisclaimerText() => TrayState.L(
         " · HNMO Developments only develops the software; this server is run by its host.",
-        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.",
+        " · HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.",
         this._tray.Settings.Language);
 
     private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
@@ -1380,7 +1436,7 @@ internal sealed class HostWindowForm : Form
             control.Text = this.T(en, vi);
         }
 
-        this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành máy chủ");
+        this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành server");
         this._creditFooterLabel.Text = this.FooterText();
         this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
         this._playersSearchPlaceholder.Text = this.T("Search player…", "Tìm người chơi…");
@@ -1388,6 +1444,7 @@ internal sealed class HostWindowForm : Form
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
         this.ApplyLanguageButtons();
+        this.ApplyThemeButtons();
 
         if (this._lastSummary is { } summary)
         {
@@ -1397,8 +1454,8 @@ internal sealed class HostWindowForm : Form
         {
             this._kpiRealmsSub.Text = this._summaryError is { } err
                 ? TrayState.SummaryErrorText(err, this.CurrentLanguage)
-                : this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
-            this._kpiBackupSub.Text = this.T("Host local time", "Giờ trên máy host");
+                : this.T("Waiting for host status...", "Đang chờ trạng thái server...");
+            this._kpiBackupSub.Text = this.T("No backup yet", "Chưa có bản sao lưu");
             this.ApplyStateTexts();
             this.RenderAllLists();
             this.UpdateStatusLine();
@@ -1412,6 +1469,14 @@ internal sealed class HostWindowForm : Form
         var vi = this.CurrentLanguage == "vi";
         StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
         StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
+    }
+
+    private void ApplyThemeButtons()
+    {
+        foreach (var (key, btn) in this._themeButtons)
+        {
+            StyleButton(btn, string.Equals(key, this._windowTheme, StringComparison.OrdinalIgnoreCase) ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
+        }
     }
 
     private void FillRestartMinutes()
@@ -1466,7 +1531,7 @@ internal sealed class HostWindowForm : Form
     private static readonly int[] AccountLockedSections = [SectionPlayers, SectionConnection, SectionEvents, SectionSettings];
 
     private void OpenCreateHostAccount(string key, bool offline = false) =>
-        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => this._tray.OpenCreateHostAccountPage(offline));
+        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản chủ server."), () => this._tray.OpenCreateHostAccountPage(offline));
 
     /// <summary>
     /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
@@ -1498,7 +1563,7 @@ internal sealed class HostWindowForm : Form
             {
                 var hint = NewText(string.Empty, 10.5f, AmberAccent, bold: true);
                 hint.Margin = new Padding(0, 0, 0, 10);
-                this.Loc(hint, "Create the host account first", "Tạo tài khoản host trước");
+                this.Loc(hint, "Create the host account first", "Tạo tài khoản chủ server trước");
                 stack.AddRow(hint);
                 stack.Controls.SetChildIndex(hint, 0);
                 this._lockHints.Add(hint);
@@ -1556,16 +1621,70 @@ internal sealed class HostWindowForm : Form
         }
         this.SetActionEnabledRule("copy-internet", !string.IsNullOrWhiteSpace(this._internetUrl));
         this.SetActionEnabledRule("copy-tailscale", !string.IsNullOrWhiteSpace(this._tailscaleUrl));
+        this.ShowPhone();
 
         var desktopReady = this._desktopReady ?? false;
         this._healthDetailsLabel.Text =
             $"{this.T("Database", "Cơ sở dữ liệu")}: {(this._databaseUp ? this.T("healthy", "bình thường") : this.T("not answering", "không phản hồi"))}\n" +
             $"{this.T("Free disk", "Ổ đĩa còn trống")}: {(this._freeDiskGb.HasValue ? $"{this._freeDiskGb.Value:F1} GB" : "—")}  ·  RAM: {(this._ramUsedMb.HasValue ? $"{this._ramUsedMb.Value:F0} MB" : "—")}" +
             (string.IsNullOrWhiteSpace(this._webGameReason) || this._webGameReady ? string.Empty : $"\n{this.T("Web game reason", "Lý do game web")}: {this._webGameReason}") +
-            (desktopReady || this._lastSummary is null ? string.Empty : $"\n{this.T("No realm accepts desktop players yet.", "Chưa có realm nhận người chơi desktop.")}");
+            (desktopReady || this._lastSummary is null ? string.Empty : $"\n{this.T("No season accepts desktop players yet.", "Chưa có season nhận người chơi desktop.")}");
     }
 
     // What is on now stands in the pill, what a click does stands on the button: never both in one label.
+    private static (Label Title, PictureBox Picture, Label Address) AddPhoneCode(FlowLayoutPanel codes)
+    {
+        var cell = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 18, 8),
+        };
+        var title = NewText(string.Empty, 10f, TextLight, bold: true);
+        var picture = new PictureBox { Size = new Size(168, 168), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White, Margin = new Padding(0, 4, 0, 4) };
+        var address = NewText(string.Empty, 9f, TextMuted);
+        title.MaximumSize = address.MaximumSize = new Size(220, 0);
+        cell.Controls.AddRange([title, picture, address]);
+        codes.Controls.Add(cell);
+        return (title, picture, address);
+    }
+
+    private static void ShowPhoneCode((Label Title, PictureBox Picture, Label Address) code, string title, string? url, byte[]? png, string missing)
+    {
+        code.Title.Text = title;
+        code.Address.Text = url ?? missing;
+        code.Picture.Visible = png is not null;
+        if (png is null || (code.Picture.Tag is byte[] shown && shown.AsSpan().SequenceEqual(png)))
+        {
+            return;
+        }
+
+        using var stream = new MemoryStream(png);
+        using var loaded = Image.FromStream(stream);
+        var old = code.Picture.Image;
+        code.Picture.Image = new Bitmap(loaded);
+        code.Picture.Tag = png;
+        old?.Dispose();
+    }
+
+    private void ShowPhone()
+    {
+        ShowPhoneCode(this._homeCode, this.T("Same Wi-Fi", "Cùng Wi-Fi"), this._phone.HomeUrl, this._phone.HomeQr, this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào."));
+        ShowPhoneCode(this._tailscaleCode, "Tailscale", this._phone.TailscaleUrl, this._phone.TailscaleQr, this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này."));
+        this.ShowSwitch("show-tailscale", this._showTailscalePill, this._phone.ShownToPlayers, GreenBadgeBg, GreenAccent);
+        this._showTailscaleLabel.Text = this._phone switch
+        {
+            { ShownToPlayers: true } => this.T("The players' launcher shows the Tailscale code. It works for phones which joined your Tailscale network.", "Launcher của người chơi hiện mã Tailscale. Mã dùng được cho điện thoại đã vào mạng Tailscale của bạn."),
+            { TailscaleUrl: null } => this.T("Start Tailscale on this computer first.", "Hãy mở Tailscale trên máy này trước."),
+            _ => this.T("Players don't get the Tailscale address.", "Người chơi không nhận được địa chỉ Tailscale."),
+        };
+
+        // Without Tailscale there is nothing to show; what is on can always be turned off.
+        this.SetActionEnabledRule("show-tailscale", this._phone is { ShownToPlayers: { } shownNow } && (shownNow || this._phone.TailscaleUrl is not null));
+    }
+
     private void ShowSwitch(string key, Label pill, bool? isOn, Color onBack, Color onFore)
     {
         var text = isOn switch
@@ -1658,7 +1777,7 @@ internal sealed class HostWindowForm : Form
         }
         else if (desktopReady)
         {
-            SetPill(this._webConnBadge, this.T("Relay error", "Relay lỗi"), AmberBadgeBg, AmberAccent);
+            SetPill(this._webConnBadge, this.T("Relay error", "Kết nối game web lỗi"), AmberBadgeBg, AmberAccent);
         }
         else
         {
@@ -1680,7 +1799,7 @@ internal sealed class HostWindowForm : Form
         {
             this._relayBannerLabel.Text = this.T(
                 "Web relay not ready. Desktop players can still connect.",
-                "Web relay chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
+                "Kết nối game web chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
         }
 
         this._actionErrorBannerPanel.Visible = this._hasActionError;
@@ -1744,8 +1863,8 @@ internal sealed class HostWindowForm : Form
 
         this._interruptedRestoreCard.Visible = this.HasInterruptedRestore;
         this._interruptedRestoreText.Text = this.T(
-            $"The realms can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
-            $"Hiện chưa bật được cụm nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
+            $"The seasons can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
+            $"Hiện chưa bật được season nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
         this._noAccountCard.Visible = this.NoHostAccount;
         this._bannersContainer.Visible = this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
         var bw = this.BannerWidth();
@@ -1776,7 +1895,7 @@ internal sealed class HostWindowForm : Form
         var clock = TrayState.FormatCountdownClock(remaining);
         this._countdownBannerLabel.Text = this.T(
             $"Server restart scheduled in {clock}",
-            $"Khởi động lại máy chủ sau {clock}");
+            $"Khởi động lại server sau {clock}");
     }
 
     // ------------------------------------------------------------------ lists
@@ -1811,7 +1930,9 @@ internal sealed class HostWindowForm : Form
             all.Add(this.T("(this window) ", "(cửa sổ này) ") + local);
         }
 
-        this._eventsLabel.Text = all.Count == 0 ? "—" : string.Join(Environment.NewLine, all);
+        this._eventsLabel.Text = all.Count == 0
+            ? this.T("No events yet. Actions and server events appear here.", "Chưa có sự kiện nào. Các thao tác và sự kiện của server sẽ hiện ở đây.")
+            : string.Join(Environment.NewLine, all);
         this.RefitSections();
     }
 
@@ -1829,7 +1950,7 @@ internal sealed class HostWindowForm : Form
 
     private void RenderRealmRows()
     {
-        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(this._switches.Select(s => s.ToString()));
+        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}|{r.Visible}").Concat(this._switches.Select(s => s.ToString()));
         if (this.RowsChanged("realms", $"{this.CurrentLanguage}|{this._summaryError}|{this._lastSummary is null}\n{string.Join('\n', rows)}"))
         {
             using var pause = new PaintPause(this._sections[this._selectedSection]);
@@ -1892,8 +2013,8 @@ internal sealed class HostWindowForm : Form
             var waiting = this._summaryError is { } err
                 ? TrayState.SummaryErrorText(err, this.CurrentLanguage)
                 : this._lastSummary is null
-                    ? this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...")
-                    : this.T("No realms are set up yet.", "Chưa có realm nào được cài đặt.");
+                    ? this.T("Waiting for host status...", "Đang chờ trạng thái server...")
+                    : this.T("No seasons are set up yet.", "Chưa có season nào được cài đặt.");
             AddRow(target, NewText(waiting, 9f, this._summaryError is null ? TextMuted : AmberAccent));
             target.ResumeLayout(true);
             return;
@@ -1913,7 +2034,7 @@ internal sealed class HostWindowForm : Form
         "s6" => "Season 6.3",
         "s9" => "Season 9",
         "arena" => this.T("Arena", "Đấu trường (Arena)"),
-        "classic" => this.T("Classic 0.97d", "Cổ điển 0.97d"),
+        "classic" => this.T("Classic 0.97d", "Classic 0.97d"),
         _ => season,
     };
 
@@ -1982,6 +2103,16 @@ internal sealed class HostWindowForm : Form
         }
 
         row.AddRow(buttons);
+
+        if (realm is { Visible: false })
+        {
+            var hiddenRow = NewFlow();
+            hiddenRow.Controls.Add(NewText(this.T("Hidden from players", "Đang ẩn với người chơi"), 8.75f, AmberAccent));
+            var showBtn = this.ActionButton($"realm-show:{season}", "Show again", "Hiện lại", ButtonKind.Normal, localize: false);
+            showBtn.Click += async (_, _) => await this.ShowRealmAgainAsync(season, display).ConfigureAwait(true);
+            hiddenRow.Controls.Add(showBtn);
+            row.AddRow(hiddenRow);
+        }
 
         var formattedDownReason = TrayState.DownReasonText(realm?.DownReason, this._tray.Settings.Language);
         if (!string.IsNullOrWhiteSpace(formattedDownReason) && realm?.ClosedPortsEn is null) // the ports are named below
@@ -2248,7 +2379,7 @@ internal sealed class HostWindowForm : Form
                     : null;
                 return (false, !string.IsNullOrWhiteSpace(msg)
                     ? msg
-                    : this.T("The server did not complete that action.", "Máy chủ chưa thực hiện được thao tác này."));
+                    : this.T("The server did not complete that action.", "Server chưa thực hiện được thao tác này."));
             }
         }
 
@@ -2294,7 +2425,7 @@ internal sealed class HostWindowForm : Form
                     ? await this.PostAndFollowOperationAsync("/api/control/start", "HNMO").ConfigureAwait(true)
                     : undone;
             },
-            this.T("Your data from before the restore is back and the realms are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các cụm đang chạy.")).ConfigureAwait(true);
+            this.T("Your data from before the restore is back and the seasons are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các season đang chạy.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
@@ -2538,6 +2669,20 @@ internal sealed class HostWindowForm : Form
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
+    private async Task ShowRealmAgainAsync(string season, string name)
+    {
+        await this.RunActionAsync(
+            $"realm-show:{season}",
+            this.T($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            async () =>
+            {
+                var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/visibility", new { visible = true }).ConfigureAwait(true);
+                return (res.IsSuccess, res.ErrorMessage);
+            },
+            this.T($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
     /// <summary>Gets or sets how often an accepted (HTTP 202) realm action is checked (tests shorten it).</summary>
     internal static TimeSpan OperationPollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -2570,7 +2715,7 @@ internal sealed class HostWindowForm : Form
 
         if (op?.OperationId is not { Length: > 0 } id)
         {
-            return (true, this.T($"{name}: HNMO accepted the request; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu; hãy theo dõi trạng thái realm."));
+            return (true, this.T($"{name}: HNMO accepted the request; watch the season status.", $"{name}: HNMO đã nhận yêu cầu; hãy theo dõi trạng thái season."));
         }
 
         var deadline = DateTimeOffset.UtcNow + OperationPollLimit;
@@ -2588,7 +2733,7 @@ internal sealed class HostWindowForm : Form
             {
                 if (++unreadable >= 5)
                 {
-                    return (true, this.T($"{name}: HNMO accepted the request but its progress could not be read; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu nhưng không đọc được tiến độ; hãy theo dõi trạng thái realm."));
+                    return (true, this.T($"{name}: HNMO accepted the request but its progress could not be read; watch the season status.", $"{name}: HNMO đã nhận yêu cầu nhưng không đọc được tiến độ; hãy theo dõi trạng thái season."));
                 }
 
                 continue;
@@ -2603,7 +2748,7 @@ internal sealed class HostWindowForm : Form
             }
         }
 
-        return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái realm."));
+        return (true, this.T($"{name}: still working in the background; watch the season status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái season."));
     }
 
     private async Task ToggleRealmEnabledAsync(HostRealmSwitchRow sw, CheckBox box)
@@ -2640,7 +2785,7 @@ internal sealed class HostWindowForm : Form
         var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
         var question = sw.Enabled
             ? TurnOffRealmQuestion(name, Row(sw.Season)?.OnlineCount ?? 0, this.CurrentLanguage)
-            : this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.");
+            : this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Season sẽ chạy ngay và mỗi lần HNMO khởi động.");
         var restarting = sw.Restarts.Select(Row).ToArray();
         int? players = restarting.All(r => r is { OnlineKnown: true }) ? restarting.Sum(r => r!.OnlineCount) : null;
         return question + TrayState.SwitchRestartsText(sw.Restarts.Select(s => RealmDisplayNameStatic(s, this.CurrentLanguage)).ToArray(), players, this.CurrentLanguage);
@@ -2652,7 +2797,7 @@ internal sealed class HostWindowForm : Form
     /// <param name="language">UI language.</param>
     /// <returns>The question.</returns>
     internal static string TurnOffRealmQuestion(string name, int online, string? language) =>
-        TrayState.L($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Realm dừng ngay và không chạy cùng HNMO nữa.", language)
+        TrayState.L($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Season dừng ngay và không chạy cùng HNMO nữa.", language)
         + " " + TrayState.RealmPlayersImpactText(online, language);
 
     private static string RealmDisplayNameStatic(string season, string language) => season.ToLowerInvariant() switch
@@ -2660,7 +2805,7 @@ internal sealed class HostWindowForm : Form
         "s6" => "Season 6.3",
         "s9" => "Season 9",
         "arena" => TrayState.L("Arena", "Đấu trường (Arena)", language),
-        "classic" => TrayState.L("Classic 0.97d", "Cổ điển 0.97d", language),
+        "classic" => TrayState.L("Classic 0.97d", "Classic 0.97d", language),
         _ => season,
     };
 
@@ -2780,6 +2925,10 @@ internal sealed class HostWindowForm : Form
         {
             this._weekendBoost = enabled;
         }
+        else if (string.Equals(key, "show-tailscale", StringComparison.Ordinal))
+        {
+            this._phone = this._phone with { ShownToPlayers = enabled };
+        }
 
         this.ApplyStateTexts();
         this.UpdateHeaderBadgeAndBanners();
@@ -2847,6 +2996,61 @@ internal sealed class HostWindowForm : Form
                 return res;
             },
             next ? this.T("Weekend boost is on (double EXP).", "Đã bật tăng EXP cuối tuần (x2).") : this.T("Weekend boost is off.", "Đã tắt tăng EXP cuối tuần.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task ToggleShowTailscaleAsync()
+    {
+        if (this._phone.ShownToPlayers is not { } now)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "show-tailscale",
+            this.T("Saving…", "Đang lưu…"),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/show-tailscale", new { enabled = !now }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this.ApplyToggleState("show-tailscale", !now);
+                }
+
+                return res;
+            },
+            now ? this.T("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.") : this.T("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    internal async Task SetWindowThemeAsync(string theme)
+    {
+        var key = HostWindowTheme.NormalizePresetKey(theme);
+        var preset = HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+        var label = this.T(preset.EnglishName, preset.VietnameseName);
+        await this.RunActionAsync(
+            "settings-theme",
+            this.T($"Applying {label}…", $"Đang đổi sang {label}…"),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/theme", new { theme = key }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this._windowTheme = key;
+                    if (!this._hasCustomBrand)
+                    {
+                        this._themeKey = $"{preset.AccentHex}|{preset.BackgroundHex}|{preset.PanelHex}|{preset.TextHex}";
+                        this.ApplyTheme(HostWindowTheme.ForPreset(key));
+                    }
+                    else
+                    {
+                        this.ApplyThemeButtons();
+                    }
+                }
+
+                return res;
+            },
+            this.T($"Window colour: {label}.", $"Màu cửa sổ: {label}.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
@@ -3322,7 +3526,7 @@ internal sealed class HostWindowForm : Form
                     serverMsg => MessageBox.Show(
                         this,
                         TrayState.BuildMissingRealmsRestorePrompt(backup.FileName, null, this.CurrentLanguage),
-                        this.T("Missing realm database", "Thiếu cơ sở dữ liệu cụm"),
+                        this.T("Missing season database", "Thiếu cơ sở dữ liệu season"),
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Warning,
                         MessageBoxDefaultButton.Button2) == DialogResult.Yes,
@@ -3357,8 +3561,8 @@ internal sealed class HostWindowForm : Form
         if (fromOtherFolder)
         {
             AddRow(layout, NewText(this.T("This backup comes from another HNMO folder:", "Bản sao lưu này đến từ một thư mục HNMO khác:"), 9f, AmberAccent, bold: true));
-            var keepRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
-            takeRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
+            var keepRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính server hiện tại (chỉ chép dữ liệu)") };
+            takeRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển server sang đây)") };
             AddRow(layout, keepRadio);
             AddRow(layout, takeRadio);
         }
@@ -3448,7 +3652,7 @@ internal sealed class HostWindowForm : Form
 
     private async Task ShowLogsDialogCoreAsync()
     {
-        using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
+        using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký server"), 720, 500);
         var layout = DialogLayout(dlg);
         var tools = NewFlow();
         (var fileSelectHost, var fileSelect) = this.CreateTouchComboBox(200, new Padding(0, 4, 8, 4));
@@ -3582,7 +3786,7 @@ internal sealed class HostWindowForm : Form
         AddRow(layout, buttons);
         dlg.CancelButton = closeBtn;
 
-        this.PushRecent(this.T("Opened the server logs.", "Đã mở nhật ký máy chủ."));
+        this.PushRecent(this.T("Opened the server logs.", "Đã mở nhật ký server."));
         await LoadAsync().ConfigureAwait(true);
         if (this.IsDisposed)
         {
@@ -4223,6 +4427,10 @@ internal sealed class HostWindowForm : Form
             var resolved = HostWindowTheme.Resolve(accentColor, backgroundColor, panelColor, textColor);
             this.ApplyTheme(resolved);
         }
+        else
+        {
+            this.ApplyThemeButtons();
+        }
 
         this.ApplyLogo(logoUrl);
     }
@@ -4318,6 +4526,7 @@ internal sealed class HostWindowForm : Form
                 nextTextPrimary,
                 nextTextMuted);
             this.ApplyLanguageButtons();
+            this.ApplyThemeButtons();
             this._creditFooterLabel.ForeColor = nextTextMuted;
             this._creditFooterLabel.Visible = true;
             this._creditFooterPanel.Visible = true;

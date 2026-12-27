@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots;
 using HNMO.Persistence;
@@ -107,9 +108,8 @@ public partial class BotsSettings : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Error loading Bots settings.");
             this._configuration = new BotConfiguration();
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Bots settings."));
         }
         finally
         {
@@ -202,8 +202,7 @@ public partial class BotsSettings : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Error saving Bots settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Bots settings."));
         }
         finally
         {

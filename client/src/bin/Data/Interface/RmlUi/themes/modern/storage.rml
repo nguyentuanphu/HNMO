@@ -75,6 +75,9 @@
 		     data-event-click="storage_expand_click" data-attr-data-hint="expand_tooltip">
 			<span class="modern-icon-btn-glyph-px">+</span>
 		</div>
+		<!-- Which items stack, and unlocking the kinds which cost coins (UI/Inventory/ItemStackMenu.h). -->
+		<div id="btn_stacks" data-class-hidden="!stacks_visible" data-event-click="storage_stacks_click"
+		     data-attr-data-hint="stacks_tooltip"><span class="stor-stacks-label" data-style-font-size="text_px + 'px'">{{stacks_label}}</span></div>
 	</div>
 </body>
 </rml>

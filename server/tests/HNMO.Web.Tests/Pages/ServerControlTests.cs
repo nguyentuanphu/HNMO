@@ -535,6 +535,69 @@ public sealed class ServerControlTests
         });
     }
 
+    /// <summary>HVR visibility: ServerControl shows "Đang ẩn với người chơi" / "Hidden from players" and "Hiện lại" / "Show again" locally.</summary>
+    [TestCase("vi", "Đang ẩn với người chơi", "Hiện lại")]
+    [TestCase("en", "Hidden from players", "Show again")]
+    public async Task HiddenRealm_ShowsNoticeAndShowAgainButton_AndPostsVisibilityAsync(string cultureName, string expectedNotice, string expectedButton)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+        ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+        ServerControl.HostTokenForTests = () => "status-token";
+        var s9Visible = false;
+        var visibilityPosts = 0;
+        var client = new HttpClient(new StubLauncherHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/control/realms/s9/visibility")
+            {
+                visibilityPosts++;
+                s9Visible = true;
+                return OkJson("{\"ok\":true,\"realm\":\"s9\",\"visible\":true}");
+            }
+
+            if (req.RequestUri.AbsolutePath == "/api/control/status")
+            {
+                var payload = JsonSerializer.Serialize(new
+                {
+                    webGame = true,
+                    database = true,
+                    gameServer = true,
+                    launcherEnabled = true,
+                    hubLinked = true,
+                    maxConcurrentSeasons = 4,
+                    backupTotalBytes = 0L,
+                    backups = Array.Empty<object>(),
+                    realmStatuses = new object[]
+                    {
+                        new { season = "s6", name = "Season 6.3", enabled = true, running = true, webReady = true, state = "ready", visible = true },
+                        new { season = "s9", name = "Season 9", enabled = true, running = true, webReady = true, state = "ready", visible = s9Visible },
+                    },
+                });
+                return OkJson(payload);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var localHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        localHttp.Connection.RemoteIpAddress = IPAddress.Loopback;
+        localHttp.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var context = CreateServerControlContext();
+        context.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = localHttp });
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForState(() => cut.FindAll("#realm-hidden-s9").Count > 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("#realm-hidden-s9").TextContent, Does.Contain(expectedNotice));
+            Assert.That(cut.Find("#realm-show-s9").TextContent.Trim(), Is.EqualTo(expectedButton));
+        });
+
+        await cut.InvokeAsync(() => cut.Find("#realm-show-s9").Click());
+        cut.WaitForState(() => cut.FindAll("#realm-hidden-s9").Count == 0);
+        Assert.That(visibilityPosts, Is.EqualTo(1));
+    }
+
     private static BunitContext CreateServerControlContext()
     {
         var context = new BunitContext();

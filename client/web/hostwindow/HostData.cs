@@ -5,9 +5,10 @@
 namespace HNMO.HostWindow;
 
 using System.Text.Json;
+using HNMO.Tray;
 
 /// <summary>One season as HNMO reports it.</summary>
-internal sealed record RealmRow(string Season, string Name, string State, int Online, int? Elapsed, string? DownReason, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true)
+internal sealed record RealmRow(string Season, string Name, string State, int Online, int? Elapsed, string? DownReason, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true, bool Visible = true)
 {
     /// <summary>Gets a value indicating whether the season runs or is on its way up.</summary>
     public bool IsUp => this.State is "ready" or "starting" or "restarting";
@@ -37,6 +38,10 @@ internal sealed class HostData
     public string GameName { get; private init; } = "HenryN Mu Online";
 
     public string? LogoUrl { get; private init; }
+
+    public string WindowTheme { get; private init; } = "green";
+
+    public bool HasCustomBrand { get; private init; }
 
     public string? AccentColor { get; private init; }
 
@@ -86,6 +91,9 @@ internal sealed class HostData
 
     public string? TailscaleUrl { get; private init; }
 
+    /// <summary>Gets or sets the addresses for phones with their QR codes.</summary>
+    public PhoneAddresses Phone { get; set; } = PhoneAddresses.None;
+
     public int Online { get; private set; }
 
     public List<PlayerRow> Players { get; } = [];
@@ -117,6 +125,8 @@ internal sealed class HostData
         {
             GameName = Text(root, "gameName") is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : "HenryN Mu Online",
             LogoUrl = Text(root, "logoUrl"),
+            WindowTheme = HNMO.Tray.HostWindowTheme.NormalizePresetKey(Text(root, "windowTheme")),
+            HasCustomBrand = Flag(root, "hasCustomBrand") == true,
             AccentColor = Text(root, "accentColor"),
             BackgroundColor = Text(root, "backgroundColor"),
             PanelColor = Text(root, "panelColor"),
@@ -134,6 +144,7 @@ internal sealed class HostData
             LowDisk = disk is { } low && Flag(low, "isLowDisk") == true,
             LanUrl = (addresses is { } a ? Text(a, "lanUrl") : null) ?? "—",
             TailscaleUrl = addresses is { } t ? Text(t, "tailscaleUrl") : null,
+            Phone = PhoneAddresses.Read(root),
             InternetUrl = addresses is { } i ? Text(i, "internetUrl") : null,
             Backups = backups,
             LastBackup = backups.FirstOrDefault() ?? (Part(root, "lastBackup") is { } last ? ReadBackup(last) : null),
@@ -212,7 +223,7 @@ internal sealed class HostData
         foreach (var r in Items(root, "realmStatuses"))
         {
             var season = Text(r, "season") ?? string.Empty;
-            this.Realms.Add(new RealmRow(season, Text(r, "name") ?? season, Text(r, "state") ?? "off", Number(r, "onlineCount") ?? online.GetValueOrDefault(season), Number(r, "elapsedSeconds"), Text(r, "downReason"), Text(r, "closedPortsEn"), Text(r, "closedPortsVi"), Flag(r, "notOpen") == true, Flag(r, "onlineKnown") != false));
+            this.Realms.Add(new RealmRow(season, Text(r, "name") ?? season, Text(r, "state") ?? "off", Number(r, "onlineCount") ?? online.GetValueOrDefault(season), Number(r, "elapsedSeconds"), Text(r, "downReason"), Text(r, "closedPortsEn"), Text(r, "closedPortsVi"), Flag(r, "notOpen") == true, Flag(r, "onlineKnown") != false, Flag(r, "visible") != false));
         }
 
         foreach (var s in Items(root, "realmSwitches"))

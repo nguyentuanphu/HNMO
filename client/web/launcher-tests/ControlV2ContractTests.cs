@@ -73,6 +73,15 @@ public sealed class ControlV2ContractTests
         Assert.That(statusJson.GetProperty("mode").GetString(), Is.EqualTo("shared"));
         var withoutSharedHost = JsonSerializer.SerializeToElement(statusDto with { Mode = "perSeason", SharedHost = null }, CamelJson);
         AssertMatchesSchema(statusSchema, withoutSharedHost, "status.dto without a shared program");
+        var withCrashAndFaults = JsonSerializer.SerializeToElement(
+            statusDto with
+            {
+                Healthy = false,
+                CrashState = new ControlV2CrashState(true, "REALM_FAILED", "Season 9 stopped.", "Season 9 đã dừng.", new DateTimeOffset(2026, 12, 20, 1, 0, 0, TimeSpan.Zero)),
+                Faults = [new ControlV2FaultEntry("PORT_BLOCKED", "PORT_BLOCKED", "error", "44506", "Port 44506 blocked.", "Cổng 44506 bị chặn.", "Close other program.", "Đóng chương trình khác.")],
+            },
+            CamelJson);
+        AssertMatchesSchema(statusSchema, withCrashAndFaults, "status.dto with crashState and faults");
         Assert.That(statusJson.GetProperty("realms").EnumerateArray().Select(r => r.GetProperty("realm").GetString()), Is.EqualTo(FourRealms));
 
         // 2. players
@@ -765,7 +774,7 @@ public sealed class ControlV2ContractTests
                     using var boostDoc = JsonDocument.Parse(await boostResp.Content.ReadAsStringAsync());
                     AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "host-window.schema.json")), boostDoc.RootElement, "weekend-boost.http");
                     var eventsJson = JsonSerializer.Serialize(HostRecentEvents.Snapshot(dir.FullName, 4));
-                    Assert.That(eventsJson, Does.Contain("Weekend 2x EXP boost enabled."));
+                    Assert.That(eventsJson, Does.Contain("Weekend boost (2x EXP) enabled."));
                     Assert.That(eventsJson, Does.Not.Contain("Maintenance mode enabled."));
                 }
 

@@ -1,4 +1,4 @@
-﻿// <copyright file="PacketFunctions.cpp" company="HNMO">
+// <copyright file="PacketFunctions.cpp" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -2810,4 +2810,26 @@ void PacketFunctions_ClientToServer::SendHnmoMuRummyCommand(const char16_t* json
     }
 
     dotnet_SendHnmoMuRummyCommand(this->GetHandle(), json);
+}
+
+void PacketFunctions_ClientToServer::SendHnmoAccountLanguage(const char16_t* language)
+{
+    static const auto dotnet_SendHnmoAccountLanguage = LoadManagedSymbol<::SendHnmoAccountLanguage>("SendHnmoAccountLanguage");
+    if (!dotnet_SendHnmoAccountLanguage)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoAccountLanguage(this->GetHandle(), language);
+}
+
+void PacketFunctions_ClientToServer::SendHnmoClientDevice(const char16_t* deviceId)
+{
+    static const auto dotnet_SendHnmoClientDevice = LoadManagedSymbol<::SendHnmoClientDevice>("SendHnmoClientDevice");
+    if (!dotnet_SendHnmoClientDevice)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoClientDevice(this->GetHandle(), deviceId);
 }

@@ -689,6 +689,96 @@ public class DeveloperHubDirectorySyncTests
         Assert.That(await RunningSeasons.ReadAsync(new HostSettings(), gone, CancellationToken.None).ConfigureAwait(false), Is.Null);
     }
 
+    /// <summary>
+    /// Integration from <c>/api/readiness</c> JSON through <see cref="RunningSeasons.ReadAsync"/> to <see cref="PublicServerListService"/>
+    /// with a stub Hub: all four seasons listed, one season off, bridge unreachable (kept listed), and everything off (hidden).
+    /// </summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task ReadinessThroughRunningSeasonsToPublicServerListWithStubHubAsync()
+    {
+        this.WriteHost(s6: true, s9: true, arena: true, classic: true);
+
+        var bridgeReachable = true;
+        var readinessRealms = new (string Realm, string State, bool Ready)[]
+        {
+            ("s6", "ready", true),
+            ("s9", "ready", true),
+            ("arena", "ready", true),
+            ("classic", "ready", true),
+        };
+
+        using var bridgeClient = new HttpClient(new StubHandler(req =>
+        {
+            Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/readiness"));
+            if (!bridgeReachable)
+            {
+                throw new HttpRequestException("bridge refused");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(Readiness(DateTime.UtcNow, readinessRealms), Encoding.UTF8, "application/json"),
+            };
+        }));
+
+        var service = new PublicServerListService(
+            CreateServers(),
+            NullLogger<PublicServerListService>.Instance,
+            PublicServerListService.ReporterKey(false, "s6"),
+            (settings, token) => RunningSeasons.ReadAsync(settings, bridgeClient, token),
+            () => this._now,
+            Gate(),
+            this._client,
+            this._statePath);
+
+        // 1. All four seasons running -> listed with all 4 seasons.
+        Assert.That(await this.SettleAsync(service).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Sent));
+        Assert.That(this._sent, Has.Count.EqualTo(1));
+        Assert.That(this._sent[^1].Method, Is.EqualTo(HttpMethod.Post));
+        Assert.That(this._sent[^1].Body["listed"]!.GetValue<bool>(), Is.True);
+        Assert.That(SeasonsOf(this._sent[^1].Body), Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+
+        // 2. One season turned off -> after Pause, updated to the remaining 3 seasons.
+        this._now += PublicServerListService.Pause;
+        this.WriteHost(s6: true, s9: false, arena: true, classic: true);
+        readinessRealms =
+        [
+            ("s6", "ready", true),
+            ("s9", "off", false),
+            ("arena", "ready", true),
+            ("classic", "ready", true),
+        ];
+        Assert.That(await this.SettleAsync(service).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Sent));
+        Assert.That(this._sent, Has.Count.EqualTo(2));
+        Assert.That(this._sent[^1].Body["listed"]!.GetValue<bool>(), Is.True);
+        Assert.That(SeasonsOf(this._sent[^1].Body), Is.EqualTo(new[] { "s6", "arena", "classic" }));
+
+        // 3. Bridge not reachable -> Unknown, Hub not called, server remains listed.
+        bridgeReachable = false;
+        Assert.That(await this.LookAsync(service).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Unknown));
+        this._now += PublicServerListService.NothingRunsWait + TimeSpan.FromMinutes(1);
+        Assert.That(await this.LookAsync(service).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Unknown));
+        Assert.That(this._sent, Has.Count.EqualTo(2));
+        Assert.That(DeveloperHub.ReadState().DirectoryListed, Is.True);
+
+        // 4. Everything off -> waits NothingRunsWait then hides (listed: false).
+        bridgeReachable = true;
+        readinessRealms =
+        [
+            ("s6", "off", false),
+            ("s9", "off", false),
+            ("arena", "off", false),
+            ("classic", "off", false),
+        ];
+        Assert.That(await this.SettleAsync(service).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Settling));
+        this._now += PublicServerListService.NothingRunsWait;
+        Assert.That(await this.LookAsync(service).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Hidden));
+        Assert.That(this._sent, Has.Count.EqualTo(3));
+        this.AssertHides(this._sent[^1]);
+        Assert.That(DeveloperHub.ReadState().DirectoryListed, Is.False);
+    }
+
     private static string Readiness(DateTime checkedUtc, params (string Realm, string State, bool Ready)[] realms) => JsonSerializer.Serialize(new
     {
         ready = false,

@@ -69,7 +69,7 @@ public partial class ItemPicker
         }
 
         this._duplicateNames = this.Definitions
-            .Select(d => d.Name.ValueInNeutralLanguage)
+            .Select(ItemCatalogueFilter.NameOf)
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1)
@@ -80,7 +80,7 @@ public partial class ItemPicker
 
     private string? DisambiguationHint(ItemDefinition entry)
     {
-        if (!this._duplicateNames.Contains(entry.Name.ValueInNeutralLanguage))
+        if (!this._duplicateNames.Contains(ItemCatalogueFilter.NameOf(entry)))
         {
             return null;
         }

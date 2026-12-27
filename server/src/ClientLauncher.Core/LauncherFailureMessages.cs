@@ -97,19 +97,19 @@ public static class LauncherFailureMessages
                     if (status == 404)
                     {
                         return isVi
-                            ? "Máy chủ này không có tệp đó (HTTP 404). Hãy báo cho chủ server."
+                            ? "Server này không có tệp đó (HTTP 404). Hãy báo cho chủ server."
                             : "This server does not have that file (HTTP 404). Ask the server host.";
                     }
 
                     if (status >= 500)
                     {
                         return isVi
-                            ? $"Máy chủ đang gặp sự cố (HTTP {status}). Hãy thử lại sau."
+                            ? $"Server đang gặp sự cố (HTTP {status}). Hãy thử lại sau."
                             : $"The server has a problem (HTTP {status}). Try again later.";
                     }
 
                     return isVi
-                        ? $"Máy chủ đã từ chối yêu cầu (HTTP {status}). Hãy kiểm tra đăng nhập hoặc báo cho chủ server."
+                        ? $"Server đã từ chối yêu cầu (HTTP {status}). Hãy kiểm tra đăng nhập hoặc báo cho chủ server."
                         : $"The server refused the request (HTTP {status}). Check your sign-in or ask the server host.";
                 }
 
@@ -147,7 +147,7 @@ public static class LauncherFailureMessages
                 }
 
                 return isVi
-                    ? "Không kết nối được tới máy chủ. Hãy kiểm tra kết nối mạng hoặc địa chỉ máy chủ rồi thử lại."
+                    ? "Không kết nối được tới server. Hãy kiểm tra kết nối mạng hoặc địa chỉ server rồi thử lại."
                     : "Cannot reach the server. Check your internet connection or server address and try again.";
             }
 
@@ -174,7 +174,7 @@ public static class LauncherFailureMessages
                 }
 
                 return isVi
-                    ? "Không kết nối được tới máy chủ. Hãy kiểm tra kết nối mạng hoặc địa chỉ máy chủ rồi thử lại."
+                    ? "Không kết nối được tới server. Hãy kiểm tra kết nối mạng hoặc địa chỉ server rồi thử lại."
                     : "Cannot reach the server. Check your internet connection or server address and try again.";
             }
 
@@ -222,7 +222,7 @@ public static class LauncherFailureMessages
     /// <returns>The localized EN/VI message.</returns>
     public static string ServerOffline(LauncherLanguage language) =>
         language == LauncherLanguage.Vietnamese
-            ? "Máy chủ đang ngoại tuyến. Bấm Kiểm tra kết nối lại hoặc chọn máy chủ khác."
+            ? "Server đang ngoại tuyến. Bấm Kiểm tra lại kết nối hoặc chọn server khác."
             : "Server is offline. Click Check connection again or select another server.";
 
     /// <summary>Gets a plain-language EN/VI message explaining a Keychain status without losing saved data.</summary>
@@ -247,7 +247,7 @@ public static class LauncherFailureMessages
 
     private static string FormatConnectionRefused(bool isVi) =>
         isVi
-            ? "Server đã từ chối kết nối (có thể đang tắt hoặc khởi động lại). Hãy kiểm tra kết nối lại sau hoặc hỏi chủ server."
+            ? "Server đã từ chối kết nối (có thể đang tắt hoặc khởi động lại). Hãy kiểm tra lại kết nối sau hoặc hỏi chủ server."
             : "The server refused the connection (it may be switched off or restarting). Check connection again later or ask the server host.";
 
     private static string FormatTimeout(bool isVi) =>

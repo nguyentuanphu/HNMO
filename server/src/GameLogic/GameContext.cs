@@ -721,6 +721,7 @@ public class GameContext : AsyncDisposable, IGameContext
             this.DisposeFeatureGateSubscriptions();
             await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
             await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
+            await AccountLanguagePreferences.FlushAndDisposeAsync(this).ConfigureAwait(false);
             this.FlushPendingActivityLogsSafely();
         }
 
@@ -750,6 +751,7 @@ public class GameContext : AsyncDisposable, IGameContext
                 this.DisposeFeatureGateSubscriptions();
                 this._recoverTimer.Dispose();
                 this._tasksTimer.Dispose();
+                AccountLanguagePreferences.FlushAndDisposeSynchronously(this);
                 this.FlushPendingActivityLogsSafely();
             }
         }

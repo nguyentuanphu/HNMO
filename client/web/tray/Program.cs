@@ -86,7 +86,7 @@ internal sealed class TrayAppContext : ApplicationContext
         this.Settings = TraySettings.Load(rootDir);
 
         var menu = new ContextMenuStrip();
-        this.AddMenuItem(menu, "Host window", "Cửa sổ chủ máy", (_, _) => this.ShowControlWindow());
+        this.AddMenuItem(menu, "Host window", "Cửa sổ server", (_, _) => this.ShowControlWindow());
         menu.Items.Add(new ToolStripSeparator());
         this.AddMenuItem(menu, "Open the game", "Mở game", (_, _) => this.OpenGame());
         this.AddMenuItem(menu, "Open the admin panel", "Mở trang quản trị", (_, _) => this.OpenAdminPanel());
@@ -626,10 +626,13 @@ internal sealed class TrayAppContext : ApplicationContext
         return TrayState.ShutdownStoppedHnmo(httpOutcome, ownExited);
     }
 
+    /// <summary>Gets or sets how long the tray waits after a refused shutdown before surfacing the error.</summary>
+    internal static TimeSpan ShutdownWaitLimit { get; set; } = TimeSpan.FromSeconds(210);
+
     // The launcher may take up to 200 seconds to end after its answer.
     private async Task WaitUntilGoneAsync()
     {
-        for (var end = DateTime.UtcNow + TimeSpan.FromSeconds(210); DateTime.UtcNow < end; await Task.Delay(300).ConfigureAwait(true))
+        for (var end = DateTime.UtcNow + ShutdownWaitLimit; DateTime.UtcNow < end; await Task.Delay(300).ConfigureAwait(true))
         {
             if (this._process is { } own ? own.HasExited : !await this.IsHealthyAsync().ConfigureAwait(true))
             {

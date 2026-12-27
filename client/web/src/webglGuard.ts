@@ -27,27 +27,68 @@ export function canStartWebGL(canvas: HTMLCanvasElement): boolean {
   return false;
 }
 
+let contextLostTimer: ReturnType<typeof setTimeout> | null = null;
+let webglStartupFailed = false;
+let probingWebGL = false;
+
+function cancelContextLostReload(): void {
+  if (contextLostTimer !== null) {
+    clearTimeout(contextLostTimer);
+    contextLostTimer = null;
+  }
+}
+
+/** True while the full-screen WebGL unavailable screen is currently in the document. */
+export function isWebGLUnavailableOpen(): boolean {
+  return typeof document !== 'undefined' && typeof document.getElementById === 'function' && Boolean(document.getElementById('webgl-unavailable'));
+}
+
+/** True when a WebGL context-lost banner/reload must be suppressed (probe, failed startup, or unavailable screen open). */
+export function isWebGLContextLostSuppressed(): boolean {
+  return probingWebGL || webglStartupFailed || isWebGLUnavailableOpen();
+}
+
+/** Removes any WebGL context-lost banner and cancels its pending auto-reload timer. */
+export function dismissWebGLContextLost(): void {
+  cancelContextLostReload();
+  if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+    document.getElementById('webgl-context-lost')?.remove();
+  }
+}
+
+/** Resets module-level WebGL guard state (intended for isolated unit tests). */
+export function resetWebGLGuardState(): void {
+  cancelContextLostReload();
+  webglStartupFailed = false;
+  probingWebGL = false;
+}
+
 /**
  * Probes WebGL availability on a disposable offscreen canvas so the target canvas's context attributes
  * (alpha: false, stencil: true, antialias, etc.) remain exclusively owned by Three.js WebGLRenderer.
  */
 function probeWebGLWithoutLockingTarget(target: HTMLCanvasElement): boolean {
-  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
-    const probe = document.createElement('canvas');
-    for (const kind of ['webgl2', 'webgl', 'experimental-webgl'] as const) {
-      try {
-        const ctx = probe.getContext(kind) as WebGLRenderingContext | WebGL2RenderingContext | null;
-        if (ctx && ctx.isContextLost?.() !== true) {
-          ctx.getExtension?.('WEBGL_lose_context')?.loseContext();
-          return true;
+  probingWebGL = true;
+  try {
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      const probe = document.createElement('canvas');
+      for (const kind of ['webgl2', 'webgl', 'experimental-webgl'] as const) {
+        try {
+          const ctx = probe.getContext(kind) as WebGLRenderingContext | WebGL2RenderingContext | null;
+          if (ctx && ctx.isContextLost?.() !== true) {
+            ctx.getExtension?.('WEBGL_lose_context')?.loseContext();
+            return true;
+          }
+        } catch {
+          // Blocked or throwing getContext counts as unavailable.
         }
-      } catch {
-        // Blocked or throwing getContext counts as unavailable.
       }
+      return false;
     }
-    return false;
+    return canStartWebGL(target);
+  } finally {
+    probingWebGL = false;
   }
-  return canStartWebGL(target);
 }
 
 /** Creates the WebGLRenderer only when WebGL is available, catching any creation error. */
@@ -55,10 +96,23 @@ export function createWebGLRenderer(
   canvas: HTMLCanvasElement,
   factory: () => THREE.WebGLRenderer,
 ): THREE.WebGLRenderer | null {
-  if (!probeWebGLWithoutLockingTarget(canvas)) return null;
+  if (!probeWebGLWithoutLockingTarget(canvas)) {
+    webglStartupFailed = true;
+    dismissWebGLContextLost();
+    return null;
+  }
   try {
-    return factory();
+    const renderer = factory();
+    if (!renderer || (renderer as { getContext?: () => { isContextLost?: () => boolean } | null }).getContext?.()?.isContextLost?.() === true) {
+      webglStartupFailed = true;
+      dismissWebGLContextLost();
+      return null;
+    }
+    webglStartupFailed = false;
+    return renderer;
   } catch {
+    webglStartupFailed = true;
+    dismissWebGLContextLost();
     return null;
   }
 }
@@ -125,6 +179,8 @@ function recordAutoReload(storage: SmallStorage | null, now = Date.now()): void 
 
 /** Shows the full-screen WebGL unavailable screen in the game's existing UI style. */
 export function showWebGLUnavailable(initialLanguage: string): HTMLElement {
+  // Keep at most one banner: the detailed hardware-acceleration guidance supersedes context-loss notices.
+  dismissWebGLContextLost();
   const existing = document.getElementById('webgl-unavailable');
   if (existing) existing.remove();
 
@@ -214,16 +270,25 @@ export interface ContextLostOptions {
 
 /** Shows a short notice on WebGL context loss and reloads at most once per minute. */
 export function handleWebGLContextLost(options: ContextLostOptions = {}): { willAutoReload: boolean } {
+  if (isWebGLContextLostSuppressed()) {
+    dismissWebGLContextLost();
+    return { willAutoReload: false };
+  }
   const lang = options.language?.() === 'vi' ? 'vi' : 'en';
   const storage = options.storage !== undefined ? options.storage : sessionStorageOrNull();
   const nowFn = options.now ?? (() => Date.now());
   const reloadFn = options.reload ?? (() => window.location.reload());
   const delayMs = options.delayMs ?? 1200;
 
-  const willAutoReload = canAutoReload(storage, nowFn());
+  const now = nowFn();
+  const willAutoReload = canAutoReload(storage, now);
+  cancelContextLostReload();
   if (willAutoReload) {
-    recordAutoReload(storage, nowFn());
-    setTimeout(reloadFn, delayMs);
+    recordAutoReload(storage, now);
+    contextLostTimer = setTimeout(() => {
+      contextLostTimer = null;
+      reloadFn();
+    }, delayMs);
   }
 
   let banner = document.getElementById('webgl-context-lost');

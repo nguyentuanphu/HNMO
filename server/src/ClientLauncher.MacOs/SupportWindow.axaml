@@ -10,7 +10,7 @@
         Title="Support &amp; Maintenance">
   <DockPanel Margin="20">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel Spacing="12">
+      <StackPanel Spacing="12" Margin="0,0,14,0">
         <Border Background="#191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="10" Padding="14">
           <StackPanel Spacing="8">
             <Button x:Name="RepairButton" Classes="goldCta" Height="38" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
@@ -42,7 +42,10 @@
         </Expander>
 
         <Border Background="#1D251F" BorderBrush="#303B32" BorderThickness="1" CornerRadius="8" Padding="10">
-          <TextBlock x:Name="GatekeeperTipText" TextWrapping="Wrap" Foreground="#98A29A" FontSize="11.5" />
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="GatekeeperTipText" TextWrapping="Wrap" Foreground="#98A29A" FontSize="11.5" />
+            <Button x:Name="CopyGatekeeperCommandButton" Classes="secondary" HorizontalAlignment="Left" FontSize="11.5" Padding="10,4" />
+          </StackPanel>
         </Border>
       </StackPanel>
     </ScrollViewer>

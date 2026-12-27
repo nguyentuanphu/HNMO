@@ -98,6 +98,36 @@ public sealed class DuplicateItemsTest
         Assert.That(DuplicateItemsPlugIn.IsFrozen(item), Is.False, "a decided case stays decided");
     }
 
+    /// <summary>
+    /// When the copies were removed, the one which is left is free. A new copy is a new case then. A case which the host
+    /// allowed stays allowed.
+    /// </summary>
+    /// <param name="cleaned">Whether the copies were removed, or allowed.</param>
+    [Test]
+    public void NewCopyAfterACleanUpIsANewCase([Values] bool cleaned)
+    {
+        var serial = Guid.NewGuid();
+        var rows = Enumerable.Range(0, 2)
+            .Select(_ => new DuplicateItemRow(serial, Guid.NewGuid(), Guid.NewGuid(), "vault", null, "player", "Sword of Test", 9))
+            .ToList();
+        var data = new DuplicateItemsData();
+        Assert.That(DuplicateItemsEngine.CloseCleanedCases(data, new HashSet<Guid> { serial }, "admin", "note", DateTime.UtcNow), Is.False, "no case yet");
+        DuplicateItemsEngine.Record(data, rows, DateTime.UtcNow);
+        Assert.That(DuplicateItemsEngine.CloseCleanedCases(data, new HashSet<Guid> { Guid.NewGuid() }, "admin", "note", DateTime.UtcNow), Is.False, "another case");
+        Assert.That(DuplicateItemsEngine.FrozenSerials(data), Is.EqualTo(new[] { serial }));
+
+        Assert.That(
+            cleaned
+                ? DuplicateItemsEngine.CloseCleanedCases(data, new HashSet<Guid> { serial }, "admin", "note", DateTime.UtcNow)
+                : DuplicateItemsEngine.Resolve(data, serial, "admin", "note", DateTime.UtcNow),
+            Is.True);
+        Assert.That(DuplicateItemsEngine.FrozenSerials(data), Is.Empty);
+        Assert.That(DuplicateItemsEngine.AllowedSerials(data), Is.EqualTo(cleaned ? [] : new[] { serial }));
+
+        Assert.That(DuplicateItemsEngine.Record(data, rows, DateTime.UtcNow), Has.Count.EqualTo(cleaned ? 1 : 0));
+        Assert.That(DuplicateItemsEngine.FrozenSerials(data), Is.EqualTo(cleaned ? new[] { serial } : []));
+    }
+
     /// <summary>With freezing switched off, the cases are recorded but nothing is frozen.</summary>
     [Test]
     public void FreezingCanBeSwitchedOff()

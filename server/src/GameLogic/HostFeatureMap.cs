@@ -50,6 +50,7 @@ public static class HostFeatureMap
         ["economy-dashboard"] = HostFeatureKeys.Charts,
         ["auction"] = HostFeatureKeys.ItemAuction,
         ["api-keys"] = HostFeatureKeys.ApiKeys,
+        ["management-devices"] = HostFeatureKeys.RemoteControl,
         ["rate-tuning"] = HostFeatureKeys.Rates,
         ["events"] = HostFeatureKeys.OwnEvents,
         ["gift-box"] = HostFeatureKeys.Gifts,

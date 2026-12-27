@@ -72,7 +72,7 @@ public class PerOsUpgradeCompatibilityTests
 
         var match = Regex.Match(
             source,
-            @"private static void SetAutoStart\(bool enabled, string contentRoot\)\s*\{(?<body>.*?)\n    \}\s*\n\s*private static bool IsServiceInstalled",
+            @"(?:private|internal) static void SetAutoStart\(bool enabled, string contentRoot\)\s*\{(?<body>.*?)\n    \}\s*\n\s*private static bool IsServiceInstalled",
             RegexOptions.Singleline);
         Assert.That(match.Success, Is.True, "Expected SetAutoStart method in ControlEndpoints.cs");
         var body = match.Groups["body"].Value;

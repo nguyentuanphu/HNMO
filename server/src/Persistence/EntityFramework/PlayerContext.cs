@@ -223,6 +223,51 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(languageIsoCode))
+        {
+            return false;
+        }
+
+        var trimmed = loginName.Trim();
+        var normalized = trimmed.ToLowerInvariant();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var candidates = await this.Context.Set<Account>()
+            .AsNoTracking()
+            .Where(a => !a.IsTemplate && !a.IsBot && a.LoginName.ToLower() == normalized)
+            .OrderBy(a => a.Id)
+            .Select(a => new { a.Id, a.LoginName })
+            .Take(2)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (candidates.Count == 0)
+        {
+            return false;
+        }
+
+        Guid targetId;
+        if (candidates.Count == 1)
+        {
+            targetId = candidates[0].Id;
+        }
+        else if (candidates.FirstOrDefault(c => c.LoginName == trimmed) is { } exact)
+        {
+            targetId = exact.Id;
+        }
+        else
+        {
+            return false;
+        }
+
+        var updated = await this.Context.Set<Account>()
+            .Where(a => a.Id == targetId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.LanguageIsoCode, languageIsoCode), cancellationToken)
+            .ConfigureAwait(false);
+        return updated > 0;
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IEnumerable<DataModel.Entities.Account>> GetAccountsOrderedByLoginNameAsync(int skip, int count, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
@@ -1041,6 +1086,65 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
         }
     }
 
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
+        IReadOnlyCollection<Guid> characterClassIds,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        CancellationToken cancellationToken = default)
+    {
+        if (characterClassIds.Count == 0 || count <= 0)
+        {
+            return [];
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var entries = await CreateCharacterRankingByClassQuery(this.Context.Set<Account>(), characterClassIds, levelAttributeId, masterLevelAttributeId, resetsAttributeId, count)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            var classNames = await this.GetCharacterClassNamesAsync(cancellationToken).ConfigureAwait(false);
+            return entries
+                .Select(entry => new CharacterSummary(entry.Name, ClassNameOf(classNames, entry.ClassId), (int)entry.Level, (int)entry.MasterLevel, (int)entry.Resets))
+                .ToList();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyDictionary<string, CharacterSummary>> GetCharacterSummariesByNamesAsync(
+        IReadOnlyCollection<string> characterNames,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (characterNames.Count == 0)
+        {
+            return new Dictionary<string, CharacterSummary>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var entries = await CreateCharacterSummariesByNamesQuery(this.Context.Set<Account>(), characterNames, levelAttributeId, masterLevelAttributeId, resetsAttributeId)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            var classNames = await this.GetCharacterClassNamesAsync(cancellationToken).ConfigureAwait(false);
+            var result = new Dictionary<string, CharacterSummary>(entries.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in entries)
+            {
+                result.TryAdd(entry.Name, new CharacterSummary(entry.Name, ClassNameOf(classNames, entry.ClassId), (int)entry.Level, (int)entry.MasterLevel, (int)entry.Resets));
+            }
+
+            return result;
+        }
+    }
+
     /// <summary>
     /// Parameterized relative SQL update for <see cref="TryAdjustAccountCoinsAsync"/>. Uses <c>bigint</c>
     /// arithmetic and enforces <c>0..2147483647</c> to avoid <c>int4</c> wraparound and lost updates.
@@ -1314,6 +1418,65 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
             .ThenByDescending(character => character.MasterExperience)
             .ThenByDescending(character => character.Experience)
             .Take(count);
+
+        return CreateCharacterSummaryQuery(characters, levelAttributeId, masterLevelAttributeId, resetsAttributeId);
+    }
+
+    /// <summary>
+    /// Creates the query of the character ranking filtered to a character class family.
+    /// </summary>
+    /// <param name="accounts">The accounts.</param>
+    /// <param name="characterClassIds">The class identifiers in the class line.</param>
+    /// <param name="levelAttributeId">The identifier of the attribute definition of the level.</param>
+    /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
+    /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
+    /// <param name="count">The maximum number of entries.</param>
+    /// <returns>The query.</returns>
+    internal static IQueryable<CharacterRankingRow> CreateCharacterRankingByClassQuery(
+        IQueryable<Account> accounts,
+        IReadOnlyCollection<Guid> characterClassIds,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count)
+    {
+        var characters = accounts
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.RawCharacters)
+            .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal
+                && character.CharacterClassId != null
+                && characterClassIds.Contains(character.CharacterClassId.Value))
+            .OrderByDescending(character => character.RawAttributes.Where(a => a.DefinitionId == resetsAttributeId).Select(a => (float?)a.Value).FirstOrDefault() ?? 0f)
+            .ThenByDescending(character => character.RawAttributes.Where(a => a.DefinitionId == masterLevelAttributeId).Select(a => (float?)a.Value).FirstOrDefault() ?? 0f)
+            .ThenByDescending(character => character.RawAttributes.Where(a => a.DefinitionId == levelAttributeId).Select(a => (float?)a.Value).FirstOrDefault() ?? 0f)
+            .ThenByDescending(character => character.MasterExperience)
+            .ThenByDescending(character => character.Experience)
+            .Take(count);
+
+        return CreateCharacterSummaryQuery(characters, levelAttributeId, masterLevelAttributeId, resetsAttributeId);
+    }
+
+    /// <summary>
+    /// Creates the query of character summaries by character names.
+    /// </summary>
+    /// <param name="accounts">The accounts.</param>
+    /// <param name="characterNames">The character names.</param>
+    /// <param name="levelAttributeId">The identifier of the attribute definition of the level.</param>
+    /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
+    /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
+    /// <returns>The query.</returns>
+    internal static IQueryable<CharacterRankingRow> CreateCharacterSummariesByNamesQuery(
+        IQueryable<Account> accounts,
+        IReadOnlyCollection<string> characterNames,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId)
+    {
+        var characters = accounts
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.RawCharacters)
+            .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal
+                && characterNames.Contains(character.Name));
 
         return CreateCharacterSummaryQuery(characters, levelAttributeId, masterLevelAttributeId, resetsAttributeId);
     }

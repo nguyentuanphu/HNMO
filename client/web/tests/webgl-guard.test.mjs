@@ -4,8 +4,12 @@ import {
   canAutoReload,
   canStartWebGL,
   createWebGLRenderer,
+  handleWebGLContextLost,
+  isWebGLContextLostSuppressed,
   RELOAD_COOLDOWN_MS,
   RELOAD_STORAGE_KEY,
+  resetWebGLGuardState,
+  showWebGLUnavailable,
   webglUnavailableText,
 } from '../public/js/webglGuard.js';
 import { reportAutoError, setPreAuthAutoErrorSender } from '../public/js/autoErrors.js';
@@ -16,6 +20,83 @@ function fakeStorage() {
     getItem: (k) => map.get(k) ?? null,
     setItem: (k, v) => { map.set(k, v); },
     removeItem: (k) => { map.delete(k); },
+  };
+}
+
+function installMiniDom() {
+  const prevDocument = globalThis.document;
+  const prevWindow = globalThis.window;
+
+  class MiniEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.id = '';
+      this.className = '';
+      this.type = '';
+      this.hidden = false;
+      this.textContent = '';
+      this.style = { cssText: '' };
+      this.attrs = new Map();
+      this.children = [];
+      this.parentElement = null;
+      this.listeners = new Map();
+    }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); if (k === 'id') this.id = String(v); }
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    }
+    append(...nodes) {
+      for (const n of nodes) {
+        if (!n) continue;
+        n.parentElement = this;
+        this.children.push(n);
+      }
+    }
+    replaceChildren(...nodes) {
+      this.children = [];
+      this.append(...nodes);
+    }
+    remove() {
+      if (!this.parentElement) return;
+      this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+      this.parentElement = null;
+    }
+    findById(id) {
+      if (this.id === id) return this;
+      for (const child of this.children) {
+        const hit = child.findById?.(id);
+        if (hit) return hit;
+      }
+      return null;
+    }
+  }
+
+  const body = new MiniEl('body');
+  const loading = new MiniEl('div');
+  loading.id = 'loading';
+  const login = new MiniEl('div');
+  login.id = 'login';
+  body.append(loading, login);
+
+  globalThis.document = {
+    body,
+    createElement: (tag) => {
+      const el = new MiniEl(tag);
+      if (tag === 'canvas') el.getContext = () => ({ isContextLost: () => false });
+      return el;
+    },
+    getElementById: (id) => body.findById(id),
+  };
+  globalThis.window = {
+    location: { reload() {} },
+    sessionStorage: fakeStorage(),
+  };
+
+  return () => {
+    resetWebGLGuardState();
+    globalThis.document = prevDocument;
+    globalThis.window = prevWindow;
   };
 }
 
@@ -82,5 +163,102 @@ test('setPreAuthAutoErrorSender emits WebGL startup report once without game ser
   } finally {
     setPreAuthAutoErrorSender(null);
     Object.defineProperty(globalThis, 'navigator', { value: originalNav, configurable: true });
+  }
+});
+
+test('showWebGLUnavailable before handleWebGLContextLost keeps only #webgl-unavailable and schedules zero reloads', async () => {
+  const restore = installMiniDom();
+  try {
+    showWebGLUnavailable('en');
+    assert.ok(document.getElementById('webgl-unavailable'));
+
+    let reloads = 0;
+    const result = handleWebGLContextLost({
+      language: () => 'en',
+      storage: fakeStorage(),
+      delayMs: 15,
+      reload: () => { reloads++; },
+    });
+
+    assert.equal(result.willAutoReload, false);
+    assert.equal(document.getElementById('webgl-context-lost'), null);
+    assert.ok(document.getElementById('webgl-unavailable'));
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(reloads, 0);
+  } finally {
+    restore();
+  }
+});
+
+test('handleWebGLContextLost before showWebGLUnavailable clears #webgl-context-lost and cancels its reload timer', async () => {
+  const restore = installMiniDom();
+  try {
+    let reloads = 0;
+    const lost = handleWebGLContextLost({
+      language: () => 'en',
+      storage: fakeStorage(),
+      delayMs: 25,
+      reload: () => { reloads++; },
+    });
+    assert.equal(lost.willAutoReload, true);
+    assert.ok(document.getElementById('webgl-context-lost'));
+
+    showWebGLUnavailable('vi');
+    assert.equal(document.getElementById('webgl-context-lost'), null);
+    assert.ok(document.getElementById('webgl-unavailable'));
+
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(reloads, 0, 'cancelled auto-reload timer must never fire once WebGL unavailable screen is shown');
+  } finally {
+    restore();
+  }
+});
+
+test('createWebGLRenderer failure suppresses context-lost banners and cancels synchronous context-loss during factory', async () => {
+  const restore = installMiniDom();
+  try {
+    let reloads = 0;
+    const okCanvas = { getContext: () => ({}) };
+    const failed = createWebGLRenderer(okCanvas, () => {
+      handleWebGLContextLost({
+        language: () => 'en',
+        storage: fakeStorage(),
+        delayMs: 20,
+        reload: () => { reloads++; },
+      });
+      throw new Error('Error creating WebGL context.');
+    });
+    assert.equal(failed, null);
+    assert.equal(isWebGLContextLostSuppressed(), true);
+    assert.equal(document.getElementById('webgl-context-lost'), null);
+
+    // Subsequent context-lost events are also ignored after startup failure.
+    const late = handleWebGLContextLost({
+      language: () => 'en',
+      storage: fakeStorage(),
+      delayMs: 20,
+      reload: () => { reloads++; },
+    });
+    assert.equal(late.willAutoReload, false);
+    assert.equal(document.getElementById('webgl-context-lost'), null);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(reloads, 0);
+
+    // A successful WebGLRenderer creation allows normal runtime context-lost handling.
+    const renderer = createWebGLRenderer(okCanvas, () => ({ getContext: () => ({ isContextLost: () => false }) }));
+    assert.ok(renderer);
+    assert.equal(isWebGLContextLostSuppressed(), false);
+    const runtime = handleWebGLContextLost({
+      language: () => 'en',
+      storage: fakeStorage(),
+      delayMs: 15,
+      reload: () => { reloads++; },
+    });
+    assert.equal(runtime.willAutoReload, true);
+    assert.ok(document.getElementById('webgl-context-lost'));
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(reloads, 1);
+  } finally {
+    restore();
   }
 });

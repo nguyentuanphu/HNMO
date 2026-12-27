@@ -64,7 +64,11 @@ public sealed class BanAdminOperations(
     /// the old copy of Season 6.3: changing it would do nothing.
     /// </summary>
     private static AdminOperationException CharactersAreInTheSeasons()
-        => new("Bans and mutes of characters are kept by each season. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
+        => new(
+            AdminOperationException.L(
+                "Bans and mutes of characters are kept by each season. Open that season's admin panel.",
+                "Lệnh khóa và cấm chat nhân vật được lưu riêng theo từng season. Hãy mở trang quản trị của season đó."),
+            AdminOperationErrorKind.InvalidInput);
 
     private BanManagerService ServiceFor(BanTargetKind kind)
         => this._injectedRows is null && IsSharedKind(kind) ? this.SharedService : this.Service;
@@ -128,7 +132,9 @@ public sealed class BanAdminOperations(
                 var now = clock.GetUtcNow().UtcDateTime;
                 if (expiresAtUtc.HasValue && expiresAtUtc.Value <= now)
                 {
-                    throw new AdminOperationException("Expiration time must be in the future (Sydney time).", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("Expiration time must be in the future (Sydney time).", "Thời điểm hết hạn phải ở tương lai (theo giờ Sydney)."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 // For account/character targets, verify entity existence when offline-safe persistence is queried.
@@ -137,7 +143,9 @@ public sealed class BanAdminOperations(
                 {
                     if (string.IsNullOrWhiteSpace(canonicalTarget))
                     {
-                        throw new AdminOperationException("Target login or character name is required.", AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("Target login or character name is required.", "Cần nhập tên tài khoản hoặc tên nhân vật."),
+                            AdminOperationErrorKind.InvalidInput);
                     }
 
                     var cfg = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
@@ -146,19 +154,35 @@ public sealed class BanAdminOperations(
                         var shared = this.SharedPersistence;
                         using var context = shared.CreateSharedPlayerContext(cfg);
                         var account = await context.GetAccountByLoginNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false)
-                            ?? throw new AdminOperationException($"Account '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
+                            ?? throw new AdminOperationException(
+                                AdminOperationException.L($"Account '{canonicalTarget}' not found.", $"Không tìm thấy tài khoản '{canonicalTarget}'."),
+                                AdminOperationErrorKind.InvalidInput);
                         canonicalTarget = account.LoginName;
 
                         // Synchronize persisted Account.State / ChatBanUntil safely only if offline and reserved.
                         await TryMutateOfflineAccountAsync(
                             login,
-                            account.LoginName,
+                            canonicalTarget,
                             cancellationToken,
                             async () =>
                             {
+                                // Load it again now that nobody else changes it: a clean-up may have locked it meanwhile.
+                                using var context = shared.CreateSharedPlayerContext(cfg);
+                                var account = await context.GetAccountByLoginNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false)
+                                    ?? throw new AdminOperationException($"Account '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
+                                var bannedState = expiresAtUtc.HasValue ? AccountState.TemporarilyBanned : AccountState.Banned;
+                                var lockedByDeletion = account.State == AccountState.Banned && AccountDeletionStore.FindByLogin(account.LoginName) is not { IsLockedByBan: true };
+                                if (kind == BanTargetKind.AccountBan
+                                    && AccountDeletionStore.TryChangePreviousState(account.LoginName, bannedState, !lockedByDeletion)
+                                    && lockedByDeletion)
+                                {
+                                    // The deleted account is locked already. Restoring it mustn't lift this ban.
+                                    return;
+                                }
+
                                 if (kind == BanTargetKind.AccountBan)
                                 {
-                                    account.State = expiresAtUtc.HasValue ? AccountState.TemporarilyBanned : AccountState.Banned;
+                                    account.State = bannedState;
                                 }
                                 else
                                 {
@@ -194,7 +218,9 @@ public sealed class BanAdminOperations(
                         using var context = persistence.CreateNewPlayerContext(cfg);
                         var owner = await context.GetAccountByCharacterNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false);
                         var character = owner?.Characters.FirstOrDefault(c => c.Name.Equals(canonicalTarget, StringComparison.OrdinalIgnoreCase))
-                            ?? throw new AdminOperationException($"Character '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
+                            ?? throw new AdminOperationException(
+                                AdminOperationException.L($"Character '{canonicalTarget}' not found.", $"Không tìm thấy nhân vật '{canonicalTarget}'."),
+                                AdminOperationErrorKind.InvalidInput);
                         canonicalTarget = character.Name;
                         // Only a permanent ban sets the character's status; a timed one is enforced by its record
                         // alone, so when it ends nothing is left behind to undo (and a status set by hand stays).
@@ -257,14 +283,23 @@ public sealed class BanAdminOperations(
 
                 var now = clock.GetUtcNow().UtcDateTime;
                 var updated = this.LiftRecord(recordId, actor.Id, unbanReason, now)
-                    ?? throw new AdminOperationException("Moderation record not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("Moderation record not found.", "Không tìm thấy bản ghi xử phạt."),
+                        AdminOperationErrorKind.InvalidInput);
 
                 if (updated.Kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute or BanTargetKind.CharacterBan)
                 {
                     var cfg = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
-                    if (updated.Kind == BanTargetKind.AccountBan
-                        && !this.ServiceFor(updated.Kind).HasOtherActiveAccountBan(updated.TargetDisplay, now))
+                    if (updated.Kind == BanTargetKind.AccountBan)
                     {
+                        // Another ban may still run. A timed one must not leave the state of a lifted permanent one behind.
+                        var remaining = this.ServiceFor(updated.Kind).FindLongestAccountBan(updated.TargetDisplay, now);
+                        var newState = remaining switch
+                        {
+                            null => AccountState.Normal,
+                            { ExpiresAtUtc: null } => AccountState.Banned,
+                            _ => AccountState.TemporarilyBanned,
+                        };
                         await TryMutateOfflineAccountAsync(
                             login,
                             updated.TargetDisplay,
@@ -276,20 +311,37 @@ public sealed class BanAdminOperations(
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } account
                                     && account.State is AccountState.Banned or AccountState.TemporarilyBanned)
                                 {
-                                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                                    var note = AccountDeletionStore.FindByLogin(account.LoginName);
+                                    if (note is not null && note.PreviousState is not (AccountState.Banned or AccountState.TemporarilyBanned))
                                     {
-                                        throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                                        if (remaining is not null)
+                                        {
+                                            return;
+                                        }
+
+                                        throw new AdminOperationException(
+                                            AdminOperationException.L("This account is soft-deleted. Use Restore instead.", "Tài khoản này đang bị xóa tạm. Hãy dùng chức năng Khôi phục."),
+                                            AdminOperationErrorKind.InvalidInput);
                                     }
 
-                                    account.State = AccountState.Normal;
-                                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
-                                    await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
-                                        persistence,
-                                        shared,
-                                        cfg,
-                                        account.LoginName,
-                                        shadow => shadow.State = AccountState.Normal,
-                                        cancellationToken).ConfigureAwait(false);
+                                    // An account which the deletion locked stays locked until the host restores it.
+                                    if (note is not { IsLockedByBan: false })
+                                    {
+                                        account.State = newState;
+                                        await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                                        await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                                            persistence,
+                                            shared,
+                                            cfg,
+                                            account.LoginName,
+                                            shadow => shadow.State = newState,
+                                            cancellationToken).ConfigureAwait(false);
+                                    }
+
+                                    if (note is not null)
+                                    {
+                                        AccountDeletionStore.TryChangePreviousState(account.LoginName, newState, note.IsLockedByBan && remaining is not null);
+                                    }
                                 }
                             }).ConfigureAwait(false);
                     }

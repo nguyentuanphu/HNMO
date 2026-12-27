@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.Persistence;
 
@@ -116,7 +117,7 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
                 return;
             }
 
-            HeldTime[] changed = given ? [.. times[..^1], times[^1] with { ToUtc = nowUtc }] : [.. times, new(nowUtc, null)];
+            HeldTime[] changed = given ? [.. times[..^1], times[^1] with { ToUtc = nowUtc }] : [.. times, new HeldTime { FromUtc = nowUtc }];
             backend.UpsertBatch([new(CoinsHeldFeature, CoinsHeldKey, JsonSerializer.Serialize(changed, JsonOptions), nowUtc)], []);
         }
     }
@@ -349,16 +350,35 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
         return times.Length == 0 ? letters : [.. letters.Select(letter => WithCurrentDeadline(letter, times))];
     }
 
-    private HeldTime[] ReadCoinsHeld() => this.FindRow(CoinsHeldFeature, CoinsHeldKey) is { } row
-        ? JsonSerializer.Deserialize<HeldTime[]>(row.PayloadJson, JsonOptions) ?? []
-        : [];
+    private HeldTime[] ReadCoinsHeld()
+    {
+        if (this.FindRow(CoinsHeldFeature, CoinsHeldKey) is not { } row)
+        {
+            return [];
+        }
+
+        var times = JsonSerializer.Deserialize<HeldTime[]>(row.PayloadJson, JsonOptions) ?? [];
+
+        // The package of 1.0.8 wrote the first time under shortened names and could never read it again, so it is still the only one.
+        return times.Any(time => time.FromUtc == default) ? [new HeldTime { FromUtc = row.UpdatedAtUtc }] : times;
+    }
 
     private HnmoFeatureRow? FindRow(string feature, string scopeId) => backend is IHnmoPlayerStateRowQueryBackend query
         ? query.FindRow(feature, scopeId)
         : backend.LoadAll(feature).SingleOrDefault(row => row.ScopeId == scopeId);
 
-    /// <summary>A time in which no coins were given; without an end it still goes on.</summary>
-    private sealed record HeldTime(DateTime FromUtc, DateTime? ToUtc);
+    /// <summary>
+    /// A time in which no coins were given; without an end it still goes on. The names stand in attributes, and it is made without
+    /// arguments, because the package shortens the names of private types.
+    /// </summary>
+    private sealed record HeldTime
+    {
+        [JsonPropertyName("fromUtc")]
+        public DateTime FromUtc { get; init; }
+
+        [JsonPropertyName("toUtc")]
+        public DateTime? ToUtc { get; init; }
+    }
 
     private sealed record SendRequest(string Actor, string Reason, Guid[] AccountIds, string TitleEn, string TitleVi, string MessageEn, string MessageVi, GiftCodeReward Reward, DateTime? ExpiresAtUtc);
 

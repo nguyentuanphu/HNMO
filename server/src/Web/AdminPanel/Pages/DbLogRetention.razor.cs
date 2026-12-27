@@ -28,6 +28,9 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class DbLogRetention : ComponentBase
 {
+    [Inject]
+    private ILogger<DbLogRetention> Logger { get; set; } = null!;
+
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<ArchiveFileSummary> _archives = [];
     private string? _lastMessage;
@@ -255,6 +258,7 @@ public partial class DbLogRetention : ComponentBase
         }
         catch (Exception ex)
         {
+            this.Logger.LogError(ex, "DbLogRetention.SaveSettingsAsync failed");
             this.SetError(ex.Message, saveDir);
         }
         finally
@@ -388,7 +392,6 @@ public partial class DbLogRetention : ComponentBase
         "maintenanceUnavailable" => action == "vacuum"
             ? L("VACUUM refused: Maintenance service is unavailable.", "Yêu cầu VACUUM bị từ chối: Dịch vụ bảo trì hiện không khả dụng.")
             : L("Maintenance service is unavailable.", "Dịch vụ bảo trì hiện không khả dụng."),
-        "serviceFailed" => L("Launcher service failed to process the request. Check the launcher logs and try again.", "Dịch vụ trình khởi chạy xử lý yêu cầu thất bại. Hãy kiểm tra nhật ký trình khởi chạy và thử lại."),
         _ => null,
     };
 

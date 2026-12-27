@@ -31,6 +31,9 @@ public static partial class DeveloperHub
 
     private static readonly TimeSpan HostMarkTransferInterval = TimeSpan.FromMinutes(5);
 
+    // After that a card payment isn't being made any more, even when the purchase still waits.
+    private static readonly TimeSpan HostMarkPurchaseTime = TimeSpan.FromHours(1);
+
     private static readonly TimeSpan GivenLicenceSoonPause = TimeSpan.FromMinutes(1);
 
     private static DateTime _givenLicenceSoonUtc;
@@ -64,14 +67,9 @@ public static partial class DeveloperHub
     public static bool IsGivenLicenceCheckDue(DateTime nowUtc) => IsGivenLicenceCheckDue(nowUtc, IsHostLinkedToHub().IsLinked);
 
     /// <summary>
-    /// Whether this server should ask only so that its sign-in goes on: while a purchase waits for its own licence no other one
-    /// is fetched, but the wait can be longer than the sign-in lasts.
+    /// Asks the hub for this server's own licence. Also while a purchase waits (a bank transfer: up to three days): a plan the
+    /// developer gives is in force at once, and the purchase, known by its order, goes on waiting for its own.
     /// </summary>
-    /// <param name="nowUtc">The time now.</param>
-    /// <returns>Whether to ask; <see cref="FetchGivenLicenceAsync"/> then brings no licence.</returns>
-    public static bool IsSignInRenewalDue(DateTime nowUtc) => IsSignInRenewalDue(nowUtc, IsHostLinkedToHub().IsLinked);
-
-    /// <summary>Asks the hub for this server's own licence; while a purchase waits, only for the sign-in to go on.</summary>
     /// <param name="nowUtc">The time now.</param>
     /// <param name="client">The HTTP client (tests).</param>
     /// <returns>What came of it, with the licence file when it is another or a newer one than the one in use.</returns>
@@ -133,8 +131,7 @@ public static partial class DeveloperHub
             return new(GivenLicenceOutcome.NothingNew);
         }
 
-        // Also when the purchase was started while the hub answered.
-        return ReadState().Purchase is null ? new(GivenLicenceOutcome.Given, licence) : new(GivenLicenceOutcome.NothingNew);
+        return new(GivenLicenceOutcome.Given, licence);
     }
 
     /// <summary>
@@ -179,13 +176,13 @@ public static partial class DeveloperHub
     public static bool IsHostMarkCheckDue(DateTime nowUtc)
     {
         var state = ReadState();
-        var longestWait = state is { Purchase: not null, HostMark: not null } ? HostMarkIntervalOf(state) : TimeSpan.FromDays(2);
+        var longestWait = state is { Purchase: not null, HostMark: not null } ? HostMarkTransferInterval : TimeSpan.FromDays(2);
         return state.HostMarkNextUtc is not { } next || nowUtc >= next || next - nowUtc > longestWait;
     }
 
-    private static TimeSpan HostMarkIntervalOf(DeveloperHubState state)
+    private static TimeSpan HostMarkIntervalOf(DeveloperHubState state, DateTime nowUtc)
         => state.Purchase is not { } purchase ? HostMarkInterval
-            : purchase.Provider == "bank" ? HostMarkTransferInterval
+            : purchase.Provider == "bank" || purchase.HubStatus == "needs-review" || nowUtc - purchase.StartedUtc >= HostMarkPurchaseTime ? HostMarkTransferInterval
             : HostMarkPurchaseInterval;
 
     /// <summary>
@@ -210,13 +207,13 @@ public static partial class DeveloperHub
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            // Not reachable: tried again in an hour.
+            // Not reachable: tried again in an hour, in five minutes while the host pays.
         }
 
         var isChanged = mark is not null && mark != ReadState().HostMark;
         ChangeState(s =>
         {
-            s.HostMarkNextUtc = nowUtc + (mark is null && s.Purchase is null ? WaitAfter(status) : HostMarkIntervalOf(s));
+            s.HostMarkNextUtc = nowUtc + (mark is not null ? HostMarkIntervalOf(s, nowUtc) : s.Purchase is null ? WaitAfter(status) : HostMarkTransferInterval);
             if (isChanged)
             {
                 s.HostMark = mark;
@@ -333,23 +330,7 @@ public static partial class DeveloperHub
     /// <returns>Whether to ask.</returns>
     internal static bool IsGivenLicenceCheckDue(DateTime nowUtc, bool isLinked)
     {
-        // A purchase waits for its own licence: another one installed meanwhile would leave it waiting for good.
         var state = ReadState();
-        return state.Purchase is null && IsAccountAskDue(state, nowUtc, isLinked);
-    }
-
-    /// <summary>Whether this server should ask only so that its sign-in goes on.</summary>
-    /// <param name="nowUtc">The time now.</param>
-    /// <param name="isLinked">Whether the server is linked to a hub account.</param>
-    /// <returns>Whether to ask.</returns>
-    internal static bool IsSignInRenewalDue(DateTime nowUtc, bool isLinked)
-    {
-        var state = ReadState();
-        return state.Purchase is not null && IsAccountAskDue(state, nowUtc, isLinked);
-    }
-
-    private static bool IsAccountAskDue(DeveloperHubState state, DateTime nowUtc, bool isLinked)
-    {
         return isLinked
             && !string.IsNullOrWhiteSpace(state.HostAccountToken)
             && (state.GivenLicenceNextUtc is not { } next || nowUtc >= next || next - nowUtc > TimeSpan.FromDays(1));

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 using System.ComponentModel;
 using HNMO.GameLogic.MiniGames;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The Illusion temple start configuration.
@@ -19,8 +20,12 @@ public class IllusionTempleStartConfiguration : MiniGameStartConfiguration
         new()
         {
             PreStartMessageDelay = TimeSpan.Zero,
-            EntranceOpenedMessage = "Illusion Temple entrance is open and closes in {0} minute(s).",
-            EntranceClosedMessage = "Illusion Temple entrance closed.",
+            EntranceOpenedMessage = LocalizedString.WithVietnamese(
+                "Illusion Temple entrance is open and closes in {0} minute(s).",
+                "Cổng Đền Ảo Ảnh đang mở và sẽ đóng sau {0} phút."),
+            EntranceClosedMessage = LocalizedString.WithVietnamese(
+                "Illusion Temple entrance closed.",
+                "Cổng Đền Ảo Ảnh đã đóng."),
             TaskDuration = TimeSpan.FromMinutes(15),
             Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromMinutes(120)).ToList(),
         };

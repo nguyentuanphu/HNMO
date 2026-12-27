@@ -91,6 +91,23 @@ public class ObfuscatedJsonRoundTripTest
         });
     }
 
+    /// <summary>
+    /// Tests that every type which a module of the server writes or reads as JSON keeps its names in the package. A new type
+    /// needs a name which the release template keeps, or <c>JsonPropertyName</c> on every property and no constructor arguments.
+    /// </summary>
+    [Test]
+    public void EveryJsonTypeOfTheServerKeepsItsNames()
+    {
+        using var types = new PackagedJsonTypes(Path.Combine(this._repositoryRoot, "client", "web", "tools", "hnmo", "obfuscar.xml.in"), AppContext.BaseDirectory);
+        var renamed = types.FindRenamedTypes();
+        Assert.Multiple(() =>
+        {
+            Assert.That(types.MissingModules, Is.Empty);
+            Assert.That(types.CheckedTypes, Is.GreaterThan(300), "The search must find the types.");
+            Assert.That(renamed, Is.Empty);
+        });
+    }
+
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

@@ -123,8 +123,7 @@
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "The cash shop switch couldn't be saved.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "The cash shop switch couldn't be saved."));
         }
         finally
         {

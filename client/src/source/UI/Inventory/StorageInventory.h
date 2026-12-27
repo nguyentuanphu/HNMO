@@ -61,6 +61,11 @@ namespace mu::ui::window
             Rml::String insertTooltip;
             Rml::String takeTooltip;
             Rml::String lockTooltip;
+
+            // The menu which unlocks bigger stacks; hidden when the host switched them off.
+            bool stacksVisible = false;
+            Rml::String stacksLabel;
+            Rml::String stacksTooltip;
             // The grids as their documents draw them (CInventoryCtrl::Cells()).
             UI::Items::ItemGridCells gridCells;
         };

@@ -1371,4 +1371,25 @@ Extensões de inventário: {18}</value>
   <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
     <value>Esvazie primeiro a caixa de combinação do Castle Senior.</value>
   </data>
+  <data name="InventoryExtensionLimitReached" xml:space="preserve">
+    <value>Seu inventário já tem o máximo de expansões.</value>
+  </data>
+  <data name="VaultAlreadyExtended" xml:space="preserve">
+    <value>Seu baú já foi expandido.</value>
+  </data>
+  <data name="SkillIsSwitchedOff" xml:space="preserve">
+    <value>A habilidade {0} está desativada neste servidor.</value>
+  </data>
+  <data name="QuestIsSwitchedOff" xml:space="preserve">
+    <value>Esta missão está desativada neste servidor.</value>
+  </data>
+  <data name="GuildPassed" xml:space="preserve">
+    <value>{0} é o novo líder da guilda: {1} ficou ausente por {2} dias.</value>
+  </data>
+  <data name="GuildPassedToYou" xml:space="preserve">
+    <value>Você é o novo líder da guilda: {0} ficou ausente por {1} dias.</value>
+  </data>
+  <data name="GuildPassedToOther" xml:space="preserve">
+    <value>Você ficou ausente por {0} dias, então sua guilda tem um novo líder: {1}. Você continua sendo membro.</value>
+  </data>
 </root>

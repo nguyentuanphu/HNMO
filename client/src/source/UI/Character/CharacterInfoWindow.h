@@ -171,10 +171,11 @@ namespace mu::ui::window
 
             bool masterLevelEnabled = false;
 
-            // Set once at Create() -- static tooltip text, no per-frame update needed.
+            // Synced in SyncRmlModel() so in-game language changes update them immediately.
             Rml::String exitTooltip, questTooltip, petTooltip, masterLevelTooltip;
         };
 
+        void SyncStaticLabels(::RmlModelBinder<CharacterInfoRmlModel>* binder);
         void BindRmlModel(Rml::DataModelConstructor& c, CharacterInfoRmlModel& model);
         UI::RmlBridge::ThemedView<CharacterInfoRmlModel> m_RmlView{"character_info",
             [this](Rml::DataModelConstructor& c, CharacterInfoRmlModel& model) { BindRmlModel(c, model); },

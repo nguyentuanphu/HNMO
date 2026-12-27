@@ -4,7 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
@@ -12,6 +15,9 @@ using Microsoft.AspNetCore.Components;
 /// <summary>Admin Panel page for managing timed/permanent bans, chat mutes, and salted network/device bans (ROADMAP 14.16).</summary>
 public partial class BanManager
 {
+    [Inject]
+    private ILogger<BanManager> Logger { get; set; } = null!;
+
     private readonly Dictionary<string, string> _unbanReasons = new(StringComparer.Ordinal);
     private IReadOnlyList<BanRecord> _records = Array.Empty<BanRecord>();
     private int _total;
@@ -37,7 +43,32 @@ public partial class BanManager
     [Inject]
     private BanAdminOperations Operations { get; set; } = null!;
 
+    /// <summary>Gets or sets optional pre-filled target from query string (e.g. from <c>/anti-cheat</c>).</summary>
+    [SupplyParameterFromQuery(Name = "target")]
+    public string? QueryTarget { get; set; }
+
+    /// <summary>Gets or sets optional pre-filled ban kind from query string.</summary>
+    [SupplyParameterFromQuery(Name = "kind")]
+    public string? QueryKind { get; set; }
+
     private bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrWhiteSpace(this.QueryTarget))
+        {
+            this._target = this.QueryTarget.Trim();
+            this._search = this._target;
+        }
+
+        if (!string.IsNullOrWhiteSpace(this.QueryKind)
+            && Enum.TryParse<BanTargetKind>(this.QueryKind, ignoreCase: true, out var parsedKind)
+            && Enum.IsDefined(parsedKind))
+        {
+            this._kind = parsedKind;
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -97,7 +128,7 @@ public partial class BanManager
 
             this._loadError = true;
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "BanManager.LoadAsync failed");
         }
         finally
         {
@@ -143,7 +174,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "BanManager.IssueAsync failed");
         }
         finally
         {
@@ -172,7 +203,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "BanManager.LiftAsync failed");
         }
         finally
         {

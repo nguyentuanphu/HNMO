@@ -156,8 +156,8 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets Stage 5 Pandora jackpot rates for Small/Medium/Large twinkles.</summary>
     public List<int> MiningPandoraRates { get; set; } = [25_000, 19_000, 18_000];
 
-    /// <summary>Gets or sets maximum durability cap when repairing Pandora Pick with Jewel of Bless (default 120).</summary>
-    public int MiningRepairMaxDurability { get; set; } = 120;
+    /// <summary>Gets or sets maximum durability cap when repairing Pandora Pick with Jewel of Bless (default 255).</summary>
+    public int MiningRepairMaxDurability { get; set; } = 255;
 
     /// <summary>Gets or sets a value indicating whether Mu Rummy card drops and mini-game are enabled.</summary>
     public bool MuRummyEnabled { get; set; } = true;

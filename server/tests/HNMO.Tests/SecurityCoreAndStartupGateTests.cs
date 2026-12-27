@@ -569,7 +569,7 @@ public class SecurityCoreAndStartupGateTests
                 Assert.That(live.FolderLimitEnforced, Is.False);
             });
 
-            using (new FileStream(hubPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            using (FolderLimitTests.HoldFile(hubPath))
             {
                 var locked = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(hubPath, now, "0011223344556677", string.Empty, this._publicKeyPem);
                 Assert.Multiple(() =>

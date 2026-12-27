@@ -148,7 +148,7 @@ public class AdminHeaderTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
             var cutVi = context.Render<SeasonSwitcher>();
-            Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Cổ điển 0.97d"));
+            Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Classic 0.97d"));
         }
         finally
         {

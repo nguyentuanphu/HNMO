@@ -33,6 +33,11 @@ internal sealed class FakeHnmo : IDisposable
         """
         {
           "gameName": "HNMO test server", "version": "1.0.9", "webGame": true, "desktopReady": true, "database": true, "hostAccountReady": true,
+          "showTailscaleToPlayers": false,
+          "phonePlay": [
+            { "kind": "home", "url": "http://10.0.0.5:8080/", "qrPng": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" },
+            { "kind": "tailscale", "url": "http://100.64.0.9:8080/", "qrPng": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" }
+          ],
           "maintenanceMode": false, "weekendBoost": true, "ramUsedMb": 3120, "disk": { "freeDriveBytes": 91268055040, "isLowDisk": false },
           "addresses": { "lanUrl": "http://lan.example:8080", "internetUrl": "http://play.example:8080", "tailscaleUrl": "http://tail.example:8080" },
           "snapshots": [
@@ -132,7 +137,22 @@ internal sealed class FakeHnmo : IDisposable
                 if (context.Request.HttpMethod == "POST")
                 {
                     using var reader = new StreamReader(context.Request.InputStream);
-                    this.Posts.Enqueue((path, await reader.ReadToEndAsync().ConfigureAwait(false)));
+                    var postBody = await reader.ReadToEndAsync().ConfigureAwait(false);
+                    this.Posts.Enqueue((path, postBody));
+                    if (path == "/api/control/host-window/theme" && !this.Answers.ContainsKey(path))
+                    {
+                        var posted = JsonNode.Parse(postBody)?["theme"]?.GetValue<string>();
+                        var key = HNMO.Tray.HostWindowTheme.NormalizePresetKey(posted);
+                        var preset = HNMO.Tray.HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+                        this.Summary["windowTheme"] = preset.Key;
+                        if (this.Summary["hasCustomBrand"]?.GetValue<bool>() != true)
+                        {
+                            this.Summary["accentColor"] = preset.AccentHex ?? string.Empty;
+                            this.Summary["backgroundColor"] = preset.BackgroundHex ?? string.Empty;
+                            this.Summary["panelColor"] = preset.PanelHex ?? string.Empty;
+                            this.Summary["textColor"] = preset.TextHex ?? string.Empty;
+                        }
+                    }
                 }
 
                 var (status, body) = this.Answers.TryGetValue(path, out var set) ? set

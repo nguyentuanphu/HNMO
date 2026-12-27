@@ -24,6 +24,9 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class ServerControl : ComponentBase, IDisposable
 {
+    [Inject]
+    private ILogger<ServerControl> Logger { get; set; } = null!;
+
     private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly CancellationTokenSource _stop = new();
     private ControlStatusDto? _status;
@@ -168,7 +171,7 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private static string FirstStartNoteText(string season) => season.ToLowerInvariant() switch
     {
-        HnmoSeasonInstance.Classic => L("The first start of Classic 0.97d takes a few minutes.", "Lần khởi động đầu tiên của Cổ điển 0.97d mất vài phút."),
+        HnmoSeasonInstance.Classic => L("The first start of Classic 0.97d takes a few minutes.", "Lần khởi động đầu tiên của Classic 0.97d mất vài phút."),
         _ => L("The first start of Season 9 takes a few minutes.", "Lần khởi động đầu tiên của Season 9 mất vài phút."),
     };
 
@@ -382,7 +385,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             if (this._status is null)
             {
                 this._launcherUnreachable = true;
-                this.LogLauncherUnreachable(ex.Message);
+                this.LogLauncherUnreachable(AdminHostError.ForHost(ex, this.Logger, "ServerControl.RefreshAsync failed"));
             }
         }
     }
@@ -404,6 +407,17 @@ public partial class ServerControl : ComponentBase, IDisposable
             _ => L($"{name} restarted.", $"Đã khởi động lại {name}."),
         };
         await this.PostActionAsync($"/api/control/realms/{season}/{action}", label, doneMessage: doneLabel).ConfigureAwait(true);
+    }
+
+    private async Task ShowRealmAgainAsync(string season)
+    {
+        var realm = HnmoSeasonInstance.Describe(season);
+        var name = L(realm.DisplayName, realm.DisplayNameVi);
+        await this.PostActionAsync(
+            $"/api/control/realms/{Uri.EscapeDataString(season)}/visibility",
+            L($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            body: new { visible = true },
+            doneMessage: L($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
     }
 
     private async Task PostActionAsync(string path, string successMessage, object? body = null, string? doneMessage = null)
@@ -889,7 +903,8 @@ public partial class ServerControl : ComponentBase, IDisposable
         string? WebReason,
         string? LastError,
         string? ClosedPortsEn = null,
-        string? ClosedPortsVi = null);
+        string? ClosedPortsVi = null,
+        bool Visible = true);
 
     private sealed record ControlOperationDto(string? OperationId, string? State, bool Ok, string? Error, string? Message, string? MessageKey = null);
 
@@ -912,4 +927,10 @@ public partial class ServerControl : ComponentBase, IDisposable
     private sealed record PortsSummaryDto(int Web, int Admin, int ConnectServer, int Database);
 
     private sealed record PortStatusDto(string Service, int Port, bool Listening, string? Owner);
+
+    private async Task OnEncryptedBackupRestoredAsync()
+    {
+        await this.RefreshAsync(false).ConfigureAwait(true);
+        await this.LoadOldWorldsAsync().ConfigureAwait(true);
+    }
 }

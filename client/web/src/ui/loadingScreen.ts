@@ -11,11 +11,13 @@ let progress: LoadingProgress | null = null;
 export function showLoadingScreen(parent: HTMLElement = document.body): void {
   if (shown) return;
   progress = new LoadingProgress(loadingWord());
+  if (typeof window !== 'undefined' && typeof Event === 'function') window.dispatchEvent(new Event('hnmo-lobby-state'));
   shown = openDocument('loading', {}, { parent }).then((doc) => {
     Object.assign(doc.host.style, { position: 'fixed', inset: '0', zIndex: '90' });
     Object.assign(doc.root.style, { width: '100vw', height: '100vh' });
     doc.root.style.height = '100dvh';
     doc.host.classList.add('loading-screen');
+    if (typeof window !== 'undefined' && typeof Event === 'function') window.dispatchEvent(new Event('hnmo-lobby-state'));
     return doc;
   }).catch((error: unknown) => { console.warn('Interface', error); return null; });
 }
@@ -31,5 +33,8 @@ export function hideLoadingScreen(): void {
   shown = null;
   progress?.close();
   progress = null;
-  void doc?.then((d) => d?.close());
+  void doc?.then((d) => {
+    d?.close();
+    if (typeof window !== 'undefined' && typeof Event === 'function') window.dispatchEvent(new Event('hnmo-lobby-state'));
+  });
 }

@@ -106,12 +106,25 @@ internal sealed class PairedDeviceStore
     private readonly List<PendingPairing> _pending = [];
     private readonly Dictionary<string, Queue<DateTimeOffset>> _redeemAttempts = new(StringComparer.OrdinalIgnoreCase);
 
-    public PairedDeviceStore(string filePath, TimeProvider? timeProvider = null)
+    private readonly Func<bool>? _isRemoteControlAllowed;
+
+    /// <summary>Initializes a new instance of the <see cref="PairedDeviceStore"/> class.</summary>
+    /// <param name="filePath">The file with the paired devices.</param>
+    /// <param name="timeProvider">The clock (tests).</param>
+    /// <param name="isRemoteControlAllowed">Whether this host may be managed from other devices; without it, always.</param>
+    public PairedDeviceStore(string filePath, TimeProvider? timeProvider = null, Func<bool>? isRemoteControlAllowed = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         this._filePath = Path.GetFullPath(filePath);
         this._timeProvider = timeProvider ?? TimeProvider.System;
+        this._isRemoteControlAllowed = isRemoteControlAllowed;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether this host may be managed from other devices. While it may not, the paired devices
+    /// stay in the list and work again as soon as it may.
+    /// </summary>
+    public bool IsRemoteControlAllowed => this._isRemoteControlAllowed?.Invoke() ?? true;
 
     /// <summary>Gets the name of a role. Not <c>ToString()</c>: release builds rename the members of the enum.</summary>
     /// <param name="role">The role.</param>

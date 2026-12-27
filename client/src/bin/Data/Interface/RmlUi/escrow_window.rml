@@ -34,11 +34,27 @@
 			<input type="text" class="text-field" maxlength="30" data-value="search_input" data-event-change="es_typed('search')"/>
 		</div>
 		<div class="hnmo-scroll hnmo-scroll-low scroll-pane" data-if="confirming == false">
+			<div data-if="is_open_tab && has_qr">
+				<div class="hnmo-line hnmo-center hnmo-hint">{{qr_title_text}}</div>
+				<img class="hnmo-qr" data-attr-src="qr_src"/>
+				<div class="hnmo-line hnmo-center hnmo-muted">{{qr_details_text}}</div>
+				<div class="hnmo-actions" data-if="has_multi_qr">
+					<div class="hnmo-btn" data-event-click="es_qr_next">{{qr_next_label}}</div>
+				</div>
+			</div>
+			<div class="hnmo-input-row" data-if="is_open_tab && has_note_row">
+				<div class="hnmo-line">{{note_label}}</div>
+				<input type="text" class="text-field" maxlength="100" data-value="note_input" data-event-change="es_typed('note')"/>
+			</div>
 			<div data-if="is_create">
+				<div class="hnmo-input-row" data-if="show_mode_button">
+					<div class="hnmo-line">{{mode_label}}</div>
+					<div class="hnmo-btn" data-event-click="es_mode">{{mode_button}}</div>
+				</div>
 				<div class="hnmo-input-row">
 					<div class="hnmo-line">{{price_label}}</div>
 					<input type="text" class="text-field" maxlength="10" data-value="price_input" data-event-change="es_typed('price')"/>
-					<div class="hnmo-btn" data-event-click="es_currency">{{currency_button}}</div>
+					<div class="hnmo-btn" data-if="is_in_game_mode" data-event-click="es_currency">{{currency_button}}</div>
 				</div>
 				<div class="hnmo-input-row">
 					<div class="hnmo-line">{{zen_label}}</div>
@@ -57,6 +73,67 @@
 					<div class="hnmo-line">{{hours_label}}</div>
 					<input type="text" class="text-field" maxlength="4" data-value="hours_input" data-event-change="es_typed('hours')"/>
 				</div>
+				<div data-if="is_vnd_mode">
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bank_label}}</div>
+						<div class="hnmo-btn" data-event-click="es_bank">{{bank_button}}</div>
+					</div>
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bin_label}}</div>
+						<input type="text" class="text-field" maxlength="10" data-value="bin_input" data-event-change="es_typed('bin')"/>
+					</div>
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bank_acct_label}}</div>
+						<input type="text" class="text-field" maxlength="25" data-value="bank_acct_input" data-event-change="es_typed('bank_acct')"/>
+					</div>
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bank_holder_label}}</div>
+						<input type="text" class="text-field" maxlength="35" data-value="bank_holder_input" data-event-change="es_typed('bank_holder')"/>
+					</div>
+				</div>
+				<div data-if="is_direct_vnd_mode">
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bond_label}}</div>
+						<input type="text" class="text-field" maxlength="10" data-value="bond_input" data-event-change="es_typed('bond')"/>
+					</div>
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{webhook_label}}</div>
+						<input type="password" class="text-field" maxlength="32" data-value="webhook_input" data-event-change="es_typed('webhook')"/>
+					</div>
+				</div>
+			</div>
+			<div data-if="is_history && has_trade_credit">
+				<div class="hnmo-line hnmo-center hnmo-hint">{{tc_summary_text}}</div>
+				<div class="hnmo-line hnmo-center hnmo-info" data-if="tc_bank_locked">{{tc_locked_text}}</div>
+				<div data-if="tc_bank_locked == false">
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bank_label}}</div>
+						<div class="hnmo-btn" data-event-click="es_bank">{{bank_button}}</div>
+					</div>
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bin_label}}</div>
+						<input type="text" class="text-field" maxlength="10" data-value="bin_input" data-event-change="es_typed('bin')"/>
+					</div>
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bank_acct_label}}</div>
+						<input type="text" class="text-field" maxlength="25" data-value="bank_acct_input" data-event-change="es_typed('bank_acct')"/>
+					</div>
+					<div class="hnmo-input-row">
+						<div class="hnmo-line">{{bank_holder_label}}</div>
+						<input type="text" class="text-field" maxlength="35" data-value="bank_holder_input" data-event-change="es_typed('bank_holder')"/>
+					</div>
+					<div class="hnmo-actions">
+						<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="ready == false" data-event-click="es_tc_bank">{{tc_save_bank_label}}</div>
+					</div>
+				</div>
+				<div class="hnmo-input-row">
+					<div class="hnmo-line">{{tc_units_label}}</div>
+					<input type="text" class="text-field" maxlength="10" data-value="tc_units_input" data-event-change="es_typed('tc_units')"/>
+				</div>
+				<div class="hnmo-actions">
+					<div class="hnmo-btn" data-class-disabled="ready == false" data-event-click="es_tc_convert">{{tc_convert_label}}</div>
+					<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="ready == false" data-event-click="es_tc_cashout">{{tc_cash_out_label}}</div>
+				</div>
 			</div>
 			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
 			<div data-if="is_create == false">
@@ -67,6 +144,8 @@
 						<span class="hnmo-row-sub hnmo-muted">{{r.details}}</span>
 					</div>
 					<div class="hnmo-btn" data-if="r.has_button" data-class-disabled="r.enabled == false" data-event-click="es_press(r.id)">{{r.button}}</div>
+					<div class="hnmo-btn" data-if="r.has_extra" data-class-disabled="r.extra_enabled == false" data-event-click="es_press_extra(r.id)">{{r.extra_button}}</div>
+					<div class="hnmo-btn" data-if="r.has_dispute" data-class-disabled="r.dispute_enabled == false" data-event-click="es_dispute(r.id)">{{r.dispute_button}}</div>
 				</div>
 			</div>
 			<div data-if="is_create">

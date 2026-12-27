@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
@@ -257,11 +258,12 @@ public partial class WorldEditor : IAsyncDisposable
         this._disposeCts = new CancellationTokenSource();
         this._context = await this.GameConfigurationSource.GetContextAsync(this._disposeCts.Token).ConfigureAwait(true);
         this._config = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, this._disposeCts.Token).ConfigureAwait(true);
-        this._maps = this._config.Maps.OrderBy(m => m.Number).ToList();
+        this._maps = this._config.Maps.OrderBy(m => m.Number).ThenBy(m => m.Discriminator).ToList();
         this._monsters = this._config.Monsters.OrderBy(m => m.Number).ToList();
         this._defaultMonsterNumber = this._monsters.FirstOrDefault()?.Number ?? 0;
         this._allExitGates = this._maps.SelectMany(m => m.ExitGates).ToList();
-        this._selectedMap = this._maps.FirstOrDefault(m => m.GetId() == this.SelectedMapId) ?? this._maps.FirstOrDefault();
+        this._selectedMap = (this.SelectedMapId != Guid.Empty ? this._maps.FirstOrDefault(m => m.GetId() == this.SelectedMapId) : null)
+            ?? this._maps.FirstOrDefault();
         this._isLoading = false;
         this._needsMapPush = true;
     }
@@ -294,8 +296,213 @@ public partial class WorldEditor : IAsyncDisposable
         }
     }
 
-    private static string L(string en, string vi) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+    private static string L(string en, string vi, CultureInfo? culture = null) =>
+        (culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    /// <summary>Returns the localized display name of a map for the active UI culture.</summary>
+    internal static string FormatMapDisplayName(GameMapDefinition map, CultureInfo? culture = null)
+    {
+        var effectiveCulture = culture ?? CultureInfo.CurrentUICulture;
+        var name = map.Name.GetTranslation(effectiveCulture)?.Trim();
+        return string.IsNullOrWhiteSpace(name)
+            ? L("Unnamed map", "Bản đồ chưa đặt tên", effectiveCulture)
+            : name;
+    }
+
+    /// <summary>Builds unique, number-free option labels for all maps in the selector.</summary>
+    internal static Dictionary<GameMapDefinition, string> BuildMapOptionLabels(
+        IReadOnlyList<GameMapDefinition> maps,
+        CultureInfo? culture = null)
+    {
+        var effectiveCulture = culture ?? CultureInfo.CurrentUICulture;
+        return DisambiguateLabels(
+            maps,
+            m => FormatMapDisplayName(m, effectiveCulture),
+            m => m.IsActive ? null : L("disabled", "đang tắt", effectiveCulture),
+            effectiveCulture,
+            (m, c) =>
+            {
+                if (m.SafezoneMap is null || ReferenceEquals(m.SafezoneMap, m) || (m.SafezoneMap.GetId() != Guid.Empty && m.SafezoneMap.GetId() == m.GetId()))
+                {
+                    return L("safe town", "thành chính", c);
+                }
+
+                return $"{L("via", "qua", c)} {FormatMapDisplayName(m.SafezoneMap, c)}";
+            },
+            (m, c) => m.BattleZone is not null ? L("battle zone", "khu chiến đấu", c) : L("standard", "bình thường", c));
+    }
+
+    /// <summary>Formats a single map option label, adding descriptive words if multiple maps share the same name.</summary>
+    internal static string FormatMapOptionLabel(
+        GameMapDefinition map,
+        IReadOnlyList<GameMapDefinition> allMaps,
+        CultureInfo? culture = null)
+    {
+        var labels = BuildMapOptionLabels(allMaps, culture);
+        if (labels.TryGetValue(map, out var existing))
+        {
+            return existing;
+        }
+
+        return BuildMapOptionLabels([map], culture)[map];
+    }
+
+    /// <summary>Builds unique labels for destination exit gates, preserving coordinates and telling colliding gates apart with words.</summary>
+    internal static Dictionary<ExitGate, string> BuildExitGateOptionLabels(
+        IReadOnlyList<ExitGate> gates,
+        IReadOnlyDictionary<GameMapDefinition, string> mapLabels,
+        CultureInfo? culture = null)
+    {
+        var effectiveCulture = culture ?? CultureInfo.CurrentUICulture;
+
+        string MapTextOf(ExitGate gate) =>
+            gate.Map is { } map
+                ? (mapLabels.TryGetValue(map, out var cached) ? cached : FormatMapOptionLabel(map, [], effectiveCulture))
+                : L("Unknown map", "Bản đồ chưa rõ", effectiveCulture);
+
+        string BaseCoordLabel(ExitGate gate) => $"{MapTextOf(gate)}: ({gate.X1},{gate.Y1})";
+
+        var baseGroups = gates
+            .GroupBy(BaseCoordLabel, StringComparer.Create(effectiveCulture, ignoreCase: true))
+            .Where(g => g.Count() > 1)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Create(effectiveCulture, ignoreCase: true));
+
+        var boundsAdjustedBases = new Dictionary<ExitGate, string>(ReferenceComparer<ExitGate>.Instance);
+        foreach (var gate in gates)
+        {
+            var coordBase = BaseCoordLabel(gate);
+            if (baseGroups.TryGetValue(coordBase, out var colliding)
+                && colliding.Select(g => (g.X1, g.Y1, g.X2, g.Y2)).Distinct().Count() > 1
+                && (gate.X2 != gate.X1 || gate.Y2 != gate.Y1))
+            {
+                boundsAdjustedBases[gate] = $"{coordBase}–({gate.X2},{gate.Y2})";
+            }
+            else
+            {
+                boundsAdjustedBases[gate] = coordBase;
+            }
+        }
+
+        return DisambiguateLabels(
+            gates,
+            g => boundsAdjustedBases[g],
+            _ => null,
+            effectiveCulture,
+            (g, c) => g.IsSpawnGate ? L("spawn", "hồi sinh", c) : L("destination", "cổng đến", c),
+            (g, c) => FormatDirection(g.Direction, c));
+    }
+
+    private static Dictionary<T, string> DisambiguateLabels<T>(
+        IReadOnlyList<T> items,
+        Func<T, string> baseSelector,
+        Func<T, string?> initialTagSelector,
+        CultureInfo culture,
+        params Func<T, CultureInfo, string?>[] hintSelectors)
+        where T : class
+    {
+        var entries = new List<(T Item, string Base, List<string> Tags)>(items.Count);
+        var uniqueItems = new Dictionary<T, int>(ReferenceComparer<T>.Instance);
+        foreach (var item in items)
+        {
+            if (uniqueItems.ContainsKey(item))
+            {
+                continue;
+            }
+
+            uniqueItems[item] = entries.Count;
+            var tags = new List<string>();
+            var initialTag = initialTagSelector(item);
+            if (!string.IsNullOrWhiteSpace(initialTag))
+            {
+                tags.Add(initialTag);
+            }
+
+            entries.Add((item, baseSelector(item), tags));
+        }
+
+        static string Render(string baseLabel, List<string> tags) =>
+            tags.Count == 0 ? baseLabel : $"{baseLabel} ({string.Join(", ", tags)})";
+
+        var comparer = StringComparer.Create(culture, ignoreCase: true);
+
+        foreach (var hintSelector in hintSelectors)
+        {
+            var collidingGroups = entries
+                .GroupBy(e => Render(e.Base, e.Tags), comparer)
+                .Where(g => g.Count() > 1)
+                .ToList();
+            if (collidingGroups.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var group in collidingGroups)
+            {
+                var hints = group.Select(e => hintSelector(e.Item, culture) ?? string.Empty).ToList();
+                if (hints.Distinct(comparer).Count() <= 1)
+                {
+                    continue;
+                }
+
+                foreach (var entry in group)
+                {
+                    var hint = hintSelector(entry.Item, culture);
+                    if (!string.IsNullOrWhiteSpace(hint))
+                    {
+                        entry.Tags.Add(hint);
+                    }
+                }
+            }
+        }
+
+        var usedLabels = new HashSet<string>(comparer);
+        foreach (var group in entries.GroupBy(e => Render(e.Base, e.Tags), comparer).Where(g => g.Count() == 1))
+        {
+            usedLabels.Add(group.Key);
+        }
+
+        foreach (var group in entries.GroupBy(e => Render(e.Base, e.Tags), comparer).Where(g => g.Count() > 1))
+        {
+            var variantIndex = 0;
+            foreach (var entry in group)
+            {
+                string candidateTag;
+                string candidateLabel;
+                do
+                {
+                    var code = ToAlphabetCode(variantIndex++);
+                    candidateTag = L($"variant {code}", $"bản {code}", culture);
+                    var nextTags = new List<string>(entry.Tags) { candidateTag };
+                    candidateLabel = Render(entry.Base, nextTags);
+                }
+                while (!usedLabels.Add(candidateLabel));
+
+                entry.Tags.Add(candidateTag);
+            }
+        }
+
+        var result = new Dictionary<T, string>(ReferenceComparer<T>.Instance);
+        foreach (var entry in entries)
+        {
+            result[entry.Item] = Render(entry.Base, entry.Tags);
+        }
+
+        return result;
+    }
+
+    private static string ToAlphabetCode(int index)
+    {
+        var remaining = index;
+        var chars = new Stack<char>();
+        do
+        {
+            chars.Push((char)('A' + (remaining % 26)));
+            remaining = (remaining / 26) - 1;
+        }
+        while (remaining >= 0);
+
+        return new string(chars.ToArray());
+    }
 
     private static string FormatFlags(int flags)
     {
@@ -594,12 +801,17 @@ public partial class WorldEditor : IAsyncDisposable
             this._selectedMap.TerrainData = TerrainFileConverter.ToServerFile(attributes);
             if (!await this._context.SaveChangesAsync().ConfigureAwait(true))
             {
+                var selectedId = this._selectedMap.GetId();
                 var selectedNumber = this._selectedMap.Number;
+                var selectedDiscriminator = this._selectedMap.Discriminator;
                 await this.GameConfigurationSource.DiscardChangesAsync().ConfigureAwait(true);
                 this._context = await this.GameConfigurationSource.GetContextAsync(this._disposeCts?.Token ?? default).ConfigureAwait(true);
                 this._config = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, this._disposeCts?.Token ?? default).ConfigureAwait(true);
-                this._maps = this._config.Maps.OrderBy(m => m.Number).ToList();
-                this._selectedMap = this._maps.FirstOrDefault(m => m.Number == selectedNumber);
+                this._maps = this._config.Maps.OrderBy(m => m.Number).ThenBy(m => m.Discriminator).ToList();
+                this._allExitGates = this._maps.SelectMany(m => m.ExitGates).ToList();
+                this._selectedMap = (selectedId != Guid.Empty ? this._maps.FirstOrDefault(m => m.GetId() == selectedId) : null)
+                    ?? this._maps.FirstOrDefault(m => m.Number == selectedNumber && m.Discriminator == selectedDiscriminator)
+                    ?? this._maps.FirstOrDefault();
                 this._statusError = true;
                 this._statusMessage = L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu.");
                 this.ToastService.ShowError(this._statusMessage);
@@ -623,9 +835,10 @@ public partial class WorldEditor : IAsyncDisposable
                 ? string.Join(", ", written.Select(FolderSeatStatus.DisplayNameOf))
                 : L("database only (data directory not present)", "chỉ cơ sở dữ liệu (chưa có thư mục Data)");
             this._statusDetails = this.IsHostComputer && written.Any(FolderSeatStatus.LooksLikeFullPath) ? written : [];
+            var mapDisplayName = FormatMapDisplayName(this._selectedMap);
             this._statusMessage = L(
-                $"Saved terrain, objects, lights, spawns, and gates for {this._selectedMap.Name} ({targetSummary}).",
-                $"Đã lưu địa hình, vật thể 3D, ánh sáng, bãi quái và cổng cho {this._selectedMap.Name} ({targetSummary}).");
+                $"Saved terrain, objects, lights, spawns, and gates for {mapDisplayName} ({targetSummary}).",
+                $"Đã lưu địa hình, vật thể 3D, ánh sáng, bãi quái và cổng cho {mapDisplayName} ({targetSummary}).");
             this.ToastService.ShowSuccess(this._statusMessage);
         }
         catch (Exception ex)
@@ -825,7 +1038,17 @@ public partial class WorldEditor : IAsyncDisposable
         return FolderSeatStatus.ScrubPaths(message, serverDir, webDir);
     }
 
-    private sealed class ViewportLoadInfo
+    private sealed class ReferenceComparer<T> : IEqualityComparer<T>
+        where T : class
+    {
+        public static ReferenceComparer<T> Instance { get; } = new();
+
+        public bool Equals(T? x, T? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(T obj) => RuntimeHelpers.GetHashCode(obj);
+    }
+
+    internal sealed class ViewportLoadInfo
     {
         public string Mode { get; set; } = string.Empty;
 

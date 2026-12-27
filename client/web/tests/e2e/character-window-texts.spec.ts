@@ -10,10 +10,12 @@ const CLASSES = { s6: [0, 1, 2, 3, 4, 5, 6], s9: [0, 1, 2, 3, 4, 5, 6], arena: [
 
 async function setUp(page: Page, season: string, language: string): Promise<void> {
   await page.goto(`/index.html${season === 's6' ? '' : `?season=${season}`}`);
-  await page.evaluate(async (language) => {
+  await page.evaluate(async ({ season, language }) => {
     const load = (file: string) => import(`/js/${file}` as string);
     const nothing = () => undefined;
     const connection = { onPacket: () => nothing, send: nothing };
+    const dataRoot = await load('dataRoot.js') as { parseSeason(value: unknown): string; setSeason(key: string): void };
+    dataRoot.setSeason(dataRoot.parseSeason(season));
     const { CharacterWindow } = await load('ui/characterWindow.js') as { CharacterWindow: new (options: unknown) => CharacterWindowUnderTest };
     const { CharacterStats } = await load('game/stats.js') as { CharacterStats: new (...values: unknown[]) => unknown };
     const { Inventory } = await load('game/inventory.js') as { Inventory: new (...values: unknown[]) => unknown };
@@ -31,47 +33,78 @@ async function setUp(page: Page, season: string, language: string): Promise<void
       shown = new CharacterWindow({ connection, stats, inventory: new Inventory(connection, { money: 0 }), classIndex, classLevel, name: 'HeroOfTen1', serverName: 'HNMO' });
       await shown.open();
     };
-  }, language);
+  }, { season, language });
   await page.evaluate(() => document.fonts.ready);
 }
 
 /** Each text of the window with what is wrong about it. */
 const faults = (page: Page) => page.evaluate(() => {
   const root = document.querySelector('.rml-character_info')!.shadowRoot!;
-  const frame = root.querySelector('#panel')!.getBoundingClientRect();
-  const scale = frame.width / 190;
+  const panel = root.querySelector('#panel')!;
+  const frame = panel.getBoundingClientRect();
+  const s9 = panel.classList.contains('s9-frame');
+  const scale = frame.width / (s9 ? 327 : 190);
   const found: string[] = [];
   const texts: string[] = [];
   // The glyphs' own height: a capital with its accents, and the letters which go below the line.
-  const boxes: { text: string; left: number; right: number; top: number; bottom: number }[] = [];
+  const boxes: { element: Element; text: string; left: number; right: number; top: number; bottom: number }[] = [];
   const context = document.createElement('canvas').getContext('2d')!;
   const obstacles = [...root.querySelectorAll('.stat-btn, .info-btn, #frame_corner_close')].filter((button) => button.getClientRects().length > 0);
-  for (const element of root.querySelectorAll('#name, #classname, .level-text, .levelup-point-text, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines > span')) {
+  for (const element of root.querySelectorAll('#name, #classname, .level-text, .level-label, .level-value, .resets-text, .levelup-point-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines > span, #btn_quest, .s9-caption-words')) {
     const text = element.textContent ?? '';
     if (!text || element.getClientRects().length === 0) continue;
     texts.push(text);
     const range = document.createRange();
     range.selectNodeContents(element);
     const drawn = range.getBoundingClientRect();
-    if (drawn.left < frame.left + 11 * scale || drawn.right > frame.right - 12 * scale) found.push(`outside the frame: ${text}`);
-    if (new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size > 1) found.push(`on two lines: ${text}`);
+    const minLeft = frame.left + (s9 ? 20 : 11) * scale;
+    const maxRight = frame.right - (s9 ? 20 : 12) * scale;
+    if (drawn.left < minLeft || drawn.right > maxRight) found.push(`outside the frame: ${text}`);
+    const lineCount = new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+    const caption = s9 && element.classList.contains('s9-caption-words');
+    if (lineCount > 1 && !caption) found.push(`on two lines: ${text}`);
+    if (caption) {
+      const button = element.closest('.info-btn');
+      if (button) {
+        const buttonBox = button.getBoundingClientRect();
+        if (drawn.left < buttonBox.left - 0.5 || drawn.right > buttonBox.right + 0.5 || drawn.top < buttonBox.top - 0.5 || drawn.bottom > buttonBox.bottom + 0.5) {
+          found.push(`outside its button: ${text}`);
+        }
+      }
+    }
     if (text.endsWith('..')) found.push(`cut: ${text}`);
-    if (element.classList.contains('attr-label') && (drawn.left < frame.left + 14 * scale || drawn.right > frame.left + 84 * scale)) found.push(`wider than its plate: ${text}`);
-    if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > frame.right - 18 * scale) found.push(`outside the summary box: ${text}`);
-    const style = getComputedStyle(element);
-    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    context.textRendering = 'geometricPrecision'; // as the windows draw their texts
-    const glyphs = context.measureText(text);
-    const baseline = drawn.top + (drawn.height - glyphs.fontBoundingBoxAscent - glyphs.fontBoundingBoxDescent) / 2 + glyphs.fontBoundingBoxAscent;
-    boxes.push({ text, left: drawn.left, right: drawn.right, top: baseline - glyphs.actualBoundingBoxAscent, bottom: baseline + glyphs.actualBoundingBoxDescent });
+    if (element.classList.contains('attr-label')) {
+      const plateLeft = frame.left + (s9 ? 21 : 14) * scale;
+      const plateRight = frame.left + (s9 ? 81 : 84) * scale;
+      if (drawn.left < plateLeft || drawn.right > plateRight) found.push(`wider than its plate: ${text}`);
+    }
+    if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > (s9 ? frame.left + 270 * scale : frame.right - 18 * scale)) {
+      found.push(`outside the summary box: ${text}`);
+    }
+    if (lineCount > 1) {
+      for (const line of range.getClientRects()) {
+        boxes.push({ element, text, left: line.left, right: line.right, top: line.top + line.height * 0.15, bottom: line.bottom - line.height * 0.15 });
+      }
+    } else {
+      const style = getComputedStyle(element);
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      context.textRendering = 'geometricPrecision'; // as the windows draw their texts
+      const glyphs = context.measureText(text);
+      // In S9 the panel itself is scaled rather than counter-scaling each text, so CSS fontSize is in canvas units.
+      const factor = s9 && glyphs.width > 0 ? drawn.width / glyphs.width : 1;
+      const ascent = glyphs.fontBoundingBoxAscent * factor;
+      const descent = glyphs.fontBoundingBoxDescent * factor;
+      const baseline = drawn.top + (drawn.height - ascent - descent) / 2 + ascent;
+      boxes.push({ element, text, left: drawn.left, right: drawn.right, top: baseline - glyphs.actualBoundingBoxAscent * factor, bottom: baseline + glyphs.actualBoundingBoxDescent * factor });
+    }
   }
   const cross = (a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }) =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   boxes.forEach((box, i) => {
-    for (const other of boxes.slice(i + 1)) if (cross(box, other)) found.push(`"${box.text}" on "${other.text}"`);
-    for (const button of obstacles) if (cross(box, button.getBoundingClientRect())) found.push(`"${box.text}" on the button ${button.id}`);
+    for (const other of boxes.slice(i + 1)) if (other.element !== box.element && cross(box, other)) found.push(`"${box.text}" on "${other.text}"`);
+    for (const button of obstacles) if (!button.contains(box.element) && cross(box, button.getBoundingClientRect())) found.push(`"${box.text}" on the button ${button.id}`);
   });
-  return { found, texts };
+  return { found, texts, s9 };
 });
 
 for (const season of ['s6', 's9', 'arena', 'classic'] as const) {
@@ -86,11 +119,15 @@ for (const season of ['s6', 's9', 'arena', 'classic'] as const) {
             await page.evaluate(([index, level]) => (window as unknown as Win).__open(index, level), [classIndex, classLevel]);
             // The theme's font comes with the first window; the window measures its texts again every 100 ms.
             await expect.poll(async () => (await faults(page)).found, { message: where }).toEqual([]);
-            const { texts } = await faults(page);
+            const { texts, s9 } = await faults(page);
+            expect(s9, where).toBe(season === 's9');
             expect(texts.length, where).toBeGreaterThan(15);
             if (language === 'vi') {
-              expect(texts.filter((text) => /fruit|critical|damage|dmg|attack|defen|speed|rate\b|spell|added|removed|point|level|năng lượng: /i.test(text)), where).toEqual([]);
+              expect(texts.filter((text) => /fruit|critical|damage|dmg|attack|defen|speed|rate\b|spell|added|removed|point|level|\bpet\b|\bquest\b|năng lượng: /i.test(text)), where).toEqual([]);
               expect(texts.some((text) => text.startsWith('Mana: ')), where).toBe(true);
+              if (season === 's9') {
+                expect(texts, where).toEqual(expect.arrayContaining(['Cấp độ', 'Điểm', 'Thú nuôi', 'Nhiệm vụ']));
+              }
             }
           }
         }

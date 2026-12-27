@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
@@ -243,8 +244,9 @@ public partial class S6Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading S6Events configuration.");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
     }
 
@@ -268,10 +270,10 @@ public partial class S6Events : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading S6Events configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "S6Events.LoadAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -311,10 +313,10 @@ public partial class S6Events : ComponentBase
         catch (Exception ex)
         {
             this._switches.TakeBack();
-            this.Logger.LogError(ex, "Error saving S6Events configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "S6Events.SaveAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -355,8 +357,9 @@ public partial class S6Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "S6Events.TriggerLorenDeepNowAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
     }
 }

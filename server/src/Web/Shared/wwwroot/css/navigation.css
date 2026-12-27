@@ -316,7 +316,7 @@ main article.content {
   .sidebar .nav-link,
   .sidebar .hn-nav-group__toggle,
   .hn-profile__button {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 
@@ -617,7 +617,7 @@ main article.content {
 
   .hn-season-switch__option {
     min-width: 0;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0.15rem 0.2rem;
     font-size: 0.64rem;
     line-height: 1.1;
@@ -627,15 +627,15 @@ main article.content {
   }
 
   .hn-lang-switch__option {
-    min-height: 40px;
-    min-width: 40px;
+    min-height: 44px;
+    min-width: 44px;
     justify-content: center;
   }
 
   .hn-host-clock {
     padding: 0.2rem 0.4rem;
     font-size: 0.72rem;
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .hn-host-clock__zone {

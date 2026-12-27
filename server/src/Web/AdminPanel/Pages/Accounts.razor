@@ -1,5 +1,8 @@
-﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
+﻿@inject ILogger<Accounts> Logger
+@using Microsoft.Extensions.Logging
+@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/accounts"
+@using HNMO.Web.AdminPanel.Services
 @using System.Globalization
 @using HNMO.DataModel
 @using HNMO.DataModel.Entities
@@ -254,7 +257,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(ex.Message);
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.SoftDeleteSelectedAsync failed"));
         }
         finally
         {
@@ -273,7 +276,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(ex.Message);
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.RestoreAsync failed"));
         }
         finally
         {
@@ -312,7 +315,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(ex.Message);
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.PermanentDeleteAsync failed"));
         }
         finally
         {
@@ -331,7 +334,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(ex.Message);
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.SaveRetentionAsync failed"));
         }
         finally
         {
@@ -355,8 +358,8 @@
             {
                 var names = string.Join(", ", kept.Select(name => name?.ToString()));
                 this._toastService.ShowWarning(L(
-                    $"The clean-up marked these accounts, but they may still own characters, so they were not deleted. Please restore them: {names}",
-                    $"Công cụ dọn dẹp đã đánh dấu các tài khoản này nhưng chúng có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục chúng: {names}"));
+                    $"The clean-up marked these accounts, but they may still own characters, items or coins, so they were not deleted. Please restore them: {names}",
+                    $"Công cụ dọn dẹp đã đánh dấu các tài khoản này nhưng chúng có thể vẫn còn nhân vật, vật phẩm hoặc xu, nên không bị xóa. Hãy khôi phục chúng: {names}"));
             }
 
             foreach (var postponed in result["postponed"] as System.Text.Json.Nodes.JsonArray ?? [])
@@ -375,7 +378,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(ex.Message);
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.PurgeExpiredAsync failed"));
         }
         finally
         {

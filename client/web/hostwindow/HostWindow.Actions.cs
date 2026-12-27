@@ -96,6 +96,9 @@ internal sealed partial class HostWindow
                 return this.HnmoUp && this._data?.Maintenance is not null;
             case "weekend-boost":
                 return this.HnmoUp && this._data?.WeekendBoost is not null;
+            case "show-tailscale":
+                // Without Tailscale there is nothing to show; what is on can always be turned off.
+                return this.HnmoUp && this._data?.Phone is { ShownToPlayers: { } shown } phone && (shown || phone.TailscaleUrl is not null);
         }
 
         var colon = key.IndexOf(':', StringComparison.Ordinal);
@@ -182,6 +185,7 @@ internal sealed partial class HostWindow
             foreach (var button in list)
             {
                 button.IsEnabled = open;
+                button.Opacity = open ? 1.0 : 0.52;
             }
         }
 
@@ -202,7 +206,8 @@ internal sealed partial class HostWindow
         }
 
         this.UpdateButtons();
-        this.ShowResult(running, Ui.Muted);
+        this._showingStoppingResult = false;
+        this.ShowResult(running, Ui.MutedFor(this._theme));
         TrayLog.Write(this._session.Root, $"[{key}] {running}");
         var ok = false;
         string? message;
@@ -221,7 +226,7 @@ internal sealed partial class HostWindow
 
         var text = !string.IsNullOrWhiteSpace(message) ? message : ok ? done : this.T("The action failed.", "Thao tác thất bại.");
         TrayLog.Write(this._session.Root, $"[{key}] {(ok ? "OK" : "FAILED")}: {text}");
-        this.ShowResult(text, ok ? Ui.Green : Ui.Red);
+        this.ShowResult(text, ok ? Ui.GreenFor(this._theme) : Ui.RedFor(this._theme));
         if (ok)
         {
             this.AddRecent(text);
@@ -240,14 +245,14 @@ internal sealed partial class HostWindow
         try
         {
             await open().ConfigureAwait(true);
-            this.ShowResult(done, Ui.Green);
+            this.ShowResult(done, Ui.GreenFor(this._theme));
             this.AddRecent(done);
             TrayLog.Write(this._session.Root, $"[{key}] OK: {done}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or Win32Exception or UnauthorizedAccessException)
         {
             var text = this.T("Could not open it: ", "Không mở được: ") + ex.Message;
-            this.ShowResult(text, Ui.Red);
+            this.ShowResult(text, Ui.RedFor(this._theme));
             TrayLog.Write(this._session.Root, $"[{key}] FAILED: {ex.Message}");
             this.ShowError(text);
         }
@@ -262,7 +267,7 @@ internal sealed partial class HostWindow
         }
 
         return answer.Body is { } doc && (HostData.Flag(doc, "ok") == false || HostData.Flag(doc, "kicked") == false)
-            ? (false, HostData.Text(doc, "message") ?? HostData.Text(doc, "error") ?? this.T("The server did not complete that action.", "Máy chủ chưa thực hiện được thao tác này."))
+            ? (false, HostData.Text(doc, "message") ?? HostData.Text(doc, "error") ?? this.T("The server did not complete that action.", "Server chưa thực hiện được thao tác này."))
             : (true, null);
     }
 
@@ -282,7 +287,7 @@ internal sealed partial class HostWindow
 
         if (operation?.OperationId is not { Length: > 0 } id)
         {
-            return (true, this.T($"{name}: HNMO accepted the request; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu; hãy theo dõi trạng thái realm."));
+            return (true, this.T($"{name}: HNMO accepted the request; watch the season status.", $"{name}: HNMO đã nhận yêu cầu; hãy theo dõi trạng thái season."));
         }
 
         var end = DateTimeOffset.UtcNow + PollLimit;
@@ -295,7 +300,7 @@ internal sealed partial class HostWindow
             {
                 if (++unreadable >= 5)
                 {
-                    return (true, this.T($"{name}: HNMO accepted the request but its progress could not be read; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu nhưng không đọc được tiến độ; hãy theo dõi trạng thái realm."));
+                    return (true, this.T($"{name}: HNMO accepted the request but its progress could not be read; watch the season status.", $"{name}: HNMO đã nhận yêu cầu nhưng không đọc được tiến độ; hãy theo dõi trạng thái season."));
                 }
 
                 continue;
@@ -310,7 +315,7 @@ internal sealed partial class HostWindow
             }
         }
 
-        return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái realm."));
+        return (true, this.T($"{name}: still working in the background; watch the season status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái season."));
     }
 
     internal Task OpenGameFromMenuAsync() =>
@@ -342,7 +347,7 @@ internal sealed partial class HostWindow
         : this.RunLocalAsync("admin-panel", this.T("Opened the admin panel.", "Đã mở trang quản trị."), () => HostSystem.OpenAsync(this._session.AdminUrl()));
 
     private Task OpenSignUp(string key, bool offline) =>
-        this.RunLocalAsync(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => HostSystem.OpenAsync(this._session.SignUpUrl(offline)));
+        this.RunLocalAsync(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản chủ server."), () => HostSystem.OpenAsync(this._session.SignUpUrl(offline)));
 
     private Task OpenSaveFolder() => this.RunLocalAsync("open-save-folder", this.T("Opened the save folder.", "Đã mở thư mục lưu."), () =>
         HostSystem.OpenAsync(Directory.CreateDirectory(Path.Combine(this._session.Root, "save")).FullName));
@@ -392,7 +397,7 @@ internal sealed partial class HostWindow
                 var undone = await this.PostAsync("/api/control/restore-snapshots/rollback", new { snapshotId = id }).ConfigureAwait(true);
                 return undone.Ok ? await this.PostAndFollowAsync("/api/control/start", "HNMO").ConfigureAwait(true) : undone;
             },
-            this.T("Your data from before the restore is back and the realms are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các cụm đang chạy.")).ConfigureAwait(true);
+            this.T("Your data from before the restore is back and the seasons are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các season đang chạy.")).ConfigureAwait(true);
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
@@ -495,7 +500,7 @@ internal sealed partial class HostWindow
             }
 
             installing = status.State == "installing";
-            this.ShowResult(TrayState.UpdateProgressText(status, this.Language), Ui.Muted);
+            this.ShowResult(TrayState.UpdateProgressText(status, this.Language), Ui.MutedFor(this._theme));
         }
 
         return (true, null);
@@ -520,6 +525,16 @@ internal sealed partial class HostWindow
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
+    private async Task ShowRealmAgainAsync(string season, string name)
+    {
+        await this.RunAsync(
+            $"realm-show:{season}",
+            this.T($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            () => this.PostAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/visibility", new { visible = true }),
+            this.T($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
+        await this._session.RefreshAsync().ConfigureAwait(true);
+    }
+
     private async Task ToggleRealmAsync(SwitchRow choice, CheckBox box)
     {
         box.IsChecked = choice.Enabled; // it only moves once HNMO accepted the change
@@ -527,8 +542,8 @@ internal sealed partial class HostWindow
         var name = this.SeasonName(choice.Season);
         var online = this._data?.Realms.FirstOrDefault(r => Same(r.Season, choice.Season))?.Online ?? 0;
         var question = wanted
-            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
-            : this.T($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Realm dừng ngay và không chạy cùng HNMO nữa.") + " " + TrayState.RealmPlayersImpactText(online, this.Language);
+            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Season sẽ chạy ngay và mỗi lần HNMO khởi động.")
+            : this.T($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Season dừng ngay và không chạy cùng HNMO nữa.") + " " + TrayState.RealmPlayersImpactText(online, this.Language);
         var restarting = choice.Restarts.Select(s => this._data?.Realms.FirstOrDefault(r => Same(r.Season, s))).ToArray();
         int? players = restarting.All(r => r is { OnlineKnown: true }) ? restarting.Sum(r => r!.Online) : null;
         question += TrayState.SwitchRestartsText(choice.Restarts.Select(this.SeasonName).ToArray(), players, this.Language);
@@ -638,6 +653,26 @@ internal sealed partial class HostWindow
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
+    private async Task ToggleShowTailscaleAsync()
+    {
+        if (this._data?.Phone.ShownToPlayers is not { } now)
+        {
+            return;
+        }
+
+        if (await this.RunAsync(
+            "show-tailscale",
+            this.T("Saving…", "Đang lưu…"),
+            () => this.PostAsync("/api/control/host-window/show-tailscale", new { enabled = !now }),
+            now ? this.T("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.") : this.T("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.")).ConfigureAwait(true) && this._data is { } data)
+        {
+            data.Phone = data.Phone with { ShownToPlayers = !now };
+            this.ShowAll();
+        }
+
+        await this._session.RefreshAsync().ConfigureAwait(true);
+    }
+
     private async Task MessageAllAsync()
     {
         if (await this.AskTextAsync(this.T("Message all online players", "Nhắn cho tất cả người chơi")).ConfigureAwait(true) is { } text)
@@ -709,7 +744,7 @@ internal sealed partial class HostWindow
     {
         if (string.IsNullOrWhiteSpace(url) || url == "—")
         {
-            this.ShowResult(this.T("Nothing to copy yet.", "Chưa có địa chỉ để sao chép."), Ui.Amber);
+            this.ShowResult(this.T("Nothing to copy yet.", "Chưa có địa chỉ để sao chép."), Ui.AmberFor(this._theme));
             return;
         }
 
@@ -717,7 +752,7 @@ internal sealed partial class HostWindow
         {
             await (this.Clipboard ?? throw new InvalidOperationException("no clipboard")).SetTextAsync(url).ConfigureAwait(true);
             var text = this.T($"Copied {url}", $"Đã sao chép {url}");
-            this.ShowResult(text, Ui.Green);
+            this.ShowResult(text, Ui.GreenFor(this._theme));
             this.AddRecent(text);
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
@@ -740,4 +775,30 @@ internal sealed partial class HostWindow
             return result;
         },
         this.T("HNMO Hub unlinked.", "Đã hủy liên kết HNMO Hub."));
+
+    private async Task SetWindowThemeAsync(string theme)
+    {
+        var key = HostWindowTheme.NormalizePresetKey(theme);
+        var preset = HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+        var label = this.T(preset.EnglishName, preset.VietnameseName);
+        if (await this.RunAsync(
+            "settings-theme",
+            this.T($"Applying {label}…", $"Đang đổi sang {label}…"),
+            () => this.PostAsync("/api/control/host-window/theme", new { theme = key }),
+            this.T($"Window colour: {label}.", $"Màu cửa sổ: {label}.")).ConfigureAwait(true))
+        {
+            this._windowTheme = key;
+            if (!this._hasCustomBrand)
+            {
+                this._themeKey = $"{preset.AccentHex}|{preset.BackgroundHex}|{preset.PanelHex}|{preset.TextHex}";
+                this.ApplyTheme(HostWindowTheme.ForPreset(key));
+            }
+            else
+            {
+                this.ApplyThemeButtons();
+            }
+
+            await this._session.RefreshAsync().ConfigureAwait(true);
+        }
+    }
 }

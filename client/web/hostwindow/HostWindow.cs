@@ -24,7 +24,9 @@ internal sealed partial class HostWindow : Window
     private readonly HostSession _session;
     private readonly Dictionary<Control, (string En, string Vi)> _texts = [];
     private readonly Button[] _menu = new Button[6];
-    private readonly ScrollViewer[] _pages;
+    private readonly StackPanel[] _pages;
+    private readonly ScrollViewer _contentScroll;
+    private readonly Border _footerBorder;
 
     // Header and notices
     private readonly Pill _badge = new();
@@ -60,6 +62,10 @@ internal sealed partial class HostWindow : Window
     private readonly StackPanel _backupRows = new() { Spacing = 6 };
     private readonly Pill _maintenancePill = new();
     private readonly Pill _boostPill = new();
+    private readonly Pill _showTailscalePill = new();
+    private readonly TextBlock _showTailscaleText = Ui.Text(string.Empty, brush: Ui.Muted);
+    private readonly PhoneCode _homeCode = new();
+    private readonly PhoneCode _tailscaleCode = new();
     private readonly TextBlock _maintenanceText = Ui.Inline(string.Empty, 12, Ui.Muted);
     private readonly TextBlock _boostText = Ui.Inline(string.Empty, 12, Ui.Muted);
     private readonly TextBlock _recentText = Ui.Text("—", 12, Ui.Muted);
@@ -82,6 +88,9 @@ internal sealed partial class HostWindow : Window
     private readonly Button _hubUnlink;
     private readonly Button _english = Ui.Button("English");
     private readonly Button _vietnamese = Ui.Button("Tiếng Việt");
+    private readonly TextBlock _keepRunningHint;
+    private readonly Dictionary<string, Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TextBlock _themeHint = Ui.Text(string.Empty, 12, Ui.Muted);
     private readonly List<TextBlock> _lockHints = [];
     private readonly List<Control> _lockedRows = [];
 
@@ -93,17 +102,21 @@ internal sealed partial class HostWindow : Window
     private DateTimeOffset? _stoppingSince;
     private int _section;
     private bool _closed;
+    private bool _showingStoppingResult;
     private readonly Avalonia.Media.Imaging.Bitmap _defaultLogo;
     private readonly Image _logoImage;
     private Avalonia.Media.Imaging.Bitmap? _customLogo;
     private string _logoUrl = string.Empty;
     private HostWindowTheme _theme = HostWindowTheme.Default;
     private string _themeKey = string.Empty;
+    private string _windowTheme = "green";
+    private bool _hasCustomBrand;
     private byte[]? _customLogoBytes;
     private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
 
     public HostWindow(HostSession session)
     {
+        Ui.ApplyVietnameseTypography();
         this._session = session;
         this.Title = "HNMO";
         this.Width = 1080;
@@ -150,19 +163,24 @@ internal sealed partial class HostWindow : Window
             this._firstRun);
         this._signUpCard = Ui.CardOf(
             Ui.GreenBack,
-            this.Say("Sign up as host first", "Đăng ký tài khoản host trước", 20, null, true),
-            this.Say("Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.", "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.", 13),
+            this.Say("Sign up as host first", "Đăng ký tài khoản chủ server trước", 20, null, true),
+            this.Say("Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.", "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản chủ server ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản chủ server sẵn sàng.", 13),
             Ui.Flow(
                 this.Action("create-account", "Sign up", "Đăng ký", () => this.OpenSignUp("create-account", false), ButtonKind.Primary),
-                this.Action("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", () => this.OpenSignUp("create-account-offline", true))));
+                this.Action("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản chủ server ngoại tuyến", () => this.OpenSignUp("create-account-offline", true))));
+        this._restoreCard.Tag = ThemeRole.RedCard;
+        this._signUpCard.Tag = ThemeRole.GreenCard;
         this._relayBanner = Notice(Ui.NoticeBack, this._relayText, this.PlainButton("Open Connection", "Mở Kết nối", () => this.Select(Connection)));
+        this._relayBanner.Tag = ThemeRole.NoticeCard;
         this._countdownBanner = Notice(Ui.NoticeBack, this._countdownText, this.Action("cancel-restart", "Cancel restart", "Hủy lịch", this.CancelRestartAsync));
+        this._countdownBanner.Tag = ThemeRole.NoticeCard;
         this._errorBanner = Notice(Ui.RedBack, this._errorText, this.PlainButton("Dismiss", "Đóng", () =>
         {
             this._hasError = false;
             this.ShowNotices();
         }));
-        var notices = new StackPanel { Margin = new Thickness(18, 10, 18, 0) };
+        this._errorBanner.Tag = ThemeRole.RedCard;
+        var notices = new StackPanel { Margin = new Thickness(6, 10, 18, 0) };
         notices.Children.AddRange([this._restoreCard, this._startCard, this._signUpCard, this._relayBanner, this._countdownBanner, this._errorBanner]);
 
         // ---------- Menu ----------
@@ -178,16 +196,16 @@ internal sealed partial class HostWindow : Window
         }
 
         // ---------- Overview ----------
-        this._runningBelow.Text = this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
+        this._runningBelow.Text = this.T("Waiting for host status...", "Đang chờ trạng thái server...");
         var overview = Ui.Page(
             Ui.Thirds(
-                Ui.CardOf(Ui.Card, this.Say("Players online", "Người chơi online", 12, Ui.Muted), this._online, this.Say("Across running realms", "Tổng các realm đang chạy", 11.5, Ui.Muted)),
-                Ui.CardOf(Ui.Card, this.Say("Realms running", "Realm đang chạy", 12, Ui.Muted), this._running, this._runningBelow),
+                Ui.CardOf(Ui.Card, this.Say("Players online", "Người chơi online", 12, Ui.Muted), this._online, this.Say("Across running seasons", "Tổng các season đang chạy", 11.5, Ui.Muted)),
+                Ui.CardOf(Ui.Card, this.Say("Seasons running", "Season đang chạy", 12, Ui.Muted), this._running, this._runningBelow),
                 Ui.CardOf(Ui.Card, this.Say("Last backup", "Sao lưu gần nhất", 12, Ui.Muted), this._backup, this._backupBelow)),
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Seasons", "Season"),
-                this.Hint("Start, restart or stop each realm. Turn realms on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng realm. Chọn realm chạy cùng HNMO trong mục Season."),
+                this.Hint("Start, restart or stop each season. Turn seasons on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng season. Chọn season chạy cùng HNMO trong mục Season."),
                 this._overviewRealms),
             Ui.CardOf(
                 Ui.Card,
@@ -220,7 +238,7 @@ internal sealed partial class HostWindow : Window
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Seasons", "Season"),
-                this.Hint("\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a realm on or off also starts or stops it now.", "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt realm cũng khởi động hoặc dừng realm ngay."),
+                this.Hint("\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a season on or off also starts or stops it now.", "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt season cũng khởi động hoặc dừng season ngay."),
                 this._seasonRealms),
             Ui.CardOf(
                 Ui.Card,
@@ -242,6 +260,12 @@ internal sealed partial class HostWindow : Window
                 this._tailscaleRow,
                 Ui.Flow(this.Action("test-outside", "Check connection", "Kiểm tra kết nối", this.TestFromOutsideAsync)),
                 this._outsideResult),
+            Ui.CardOf(
+                Ui.Card,
+                this.Heading("Play on a phone", "Chơi trên điện thoại"),
+                this.Hint("Scan the code with the phone's camera. Your players find the same codes in their launcher.", "Quét mã bằng camera của điện thoại. Người chơi cũng thấy các mã này trong launcher của họ."),
+                Ui.Flow(this._homeCode, this._tailscaleCode),
+                Ui.CardOf(Ui.CardInner, Ui.Flow(this.SayInline("Show Tailscale to players", "Hiện Tailscale cho người chơi"), this._showTailscalePill, this.Action("show-tailscale", "Turn on", "Bật", this.ToggleShowTailscaleAsync)), this._showTailscaleText)),
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Health", "Tình trạng"),
@@ -268,16 +292,40 @@ internal sealed partial class HostWindow : Window
         this.Register("settings-language", this._english);
         this.Register("settings-language", this._vietnamese);
         var language = Ui.CardOf(Ui.Card, this.Heading("Language", "Ngôn ngữ"), Ui.Flow(this._english, this._vietnamese));
+        this._keepRunningHint = this.Say(
+            "Open HNMO again to show this window again.",
+            "Mở lại HNMO để hiện lại cửa sổ này.",
+            11.5,
+            Ui.Muted);
+        this._keepRunningHint.Margin = new Thickness(26, 0, 0, 4);
+        this._keepRunningHint.IsVisible = !OperatingSystem.IsMacOS();
+        this.Localize(
+            this._themeHint,
+            "Custom brand colours are currently active and take priority over the preset.",
+            "Màu thương hiệu riêng đang được bật và ưu tiên hơn bộ màu sẵn.");
+        this._themeHint.IsVisible = false;
+        var themeFlow = Ui.Flow();
+        foreach (var preset in HostWindowTheme.Presets)
+        {
+            var p = preset;
+            var btn = this.Action("settings-theme", p.EnglishName, p.VietnameseName, () => this.SetWindowThemeAsync(p.Key));
+            this._themeButtons[p.Key] = btn;
+            themeFlow.Children.Add(btn);
+        }
+
+        var themeCard = Ui.CardOf(Ui.Card, this.Heading("Window colour", "Màu cửa sổ"), this._themeHint, themeFlow);
         var options = this.LockablePage(
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Window and alerts", "Cửa sổ và thông báo"),
                 this.Setting("Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", settings.KeepRunningOnClose, v => settings.KeepRunningOnClose = v),
-                this.Setting("Desktop alert: realm stopped or restarted", "Thông báo trên máy: realm dừng hoặc khởi động lại", settings.AlertRealmStoppedOrRestarted, v => settings.AlertRealmStoppedOrRestarted = v),
+                this._keepRunningHint,
+                this.Setting("Desktop alert: season stopped or restarted", "Thông báo trên máy: season dừng hoặc khởi động lại", settings.AlertRealmStoppedOrRestarted, v => settings.AlertRealmStoppedOrRestarted = v),
                 this.Setting("Desktop alert: backup failed", "Thông báo trên máy: sao lưu thất bại", settings.AlertBackupFailed, v => settings.AlertBackupFailed = v),
                 this.Setting("Desktop alert: disk low", "Thông báo trên máy: ổ đĩa sắp đầy", settings.AlertDiskLow, v => settings.AlertDiskLow = v),
                 this.Setting("Desktop alert: update ready", "Thông báo trên máy: có bản cập nhật", settings.AlertUpdateReady, v => settings.AlertUpdateReady = v)),
             language,
+            themeCard,
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Backups and files", "Sao lưu và tệp"),
@@ -290,10 +338,27 @@ internal sealed partial class HostWindow : Window
                 this._backupRows),
             Ui.CardOf(Ui.Card, this.Heading("HNMO Hub (Google)", "HNMO Hub (Google)"), this._hubText, Ui.Flow(this._hubLink, this._hubUnlink)));
         this._lockedRows.Remove(language); // the language can be changed before the host account exists
+        this.ApplyThemeButtons();
 
         this._pages = [overview, players, seasons, connection, events, options];
-        var body = new Panel();
+        var body = new Panel { ClipToBounds = true };
         body.Children.AddRange(this._pages);
+        this._contentScroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            ClipToBounds = true,
+            Content = new StackPanel { Children = { notices, body } },
+        };
+        this._footerBorder = new Border
+        {
+            Padding = new Thickness(12, 5),
+            Background = Ui.Dark,
+            BorderBrush = Ui.Line,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            ZIndex = 10,
+            Tag = ThemeRole.Window,
+            Child = this._footer,
+        };
 
         var page = new DockPanel();
         void Add(Control control, Dock side)
@@ -302,11 +367,10 @@ internal sealed partial class HostWindow : Window
             page.Children.Add(control);
         }
 
-        Add(new Border { Padding = new Thickness(18, 10, 18, 4), BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header }, Dock.Top);
-        Add(notices, Dock.Top);
-        Add(new Border { Padding = new Thickness(12, 4), Child = this._footer }, Dock.Bottom);
+        Add(new Border { Padding = new Thickness(18, 10, 18, 4), Background = Ui.Dark, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), ZIndex = 10, Tag = ThemeRole.Window, Child = header }, Dock.Top);
+        Add(this._footerBorder, Dock.Bottom);
         Add(menu, Dock.Left);
-        page.Children.Add(body);
+        page.Children.Add(this._contentScroll);
         this.Content = page;
 
         var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -349,6 +413,10 @@ internal sealed partial class HostWindow : Window
     /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
     internal IReadOnlyList<string> SeasonsNotOpen => this._data?.Realms.Where(r => r.NotOpen).Select(r => r.Name).ToList() ?? [];
 
+    internal TextBlock KeepRunningHintControl => this._keepRunningHint;
+
+    internal void SetTrayAvailable(bool available) => this._keepRunningHint.IsVisible = !available;
+
     private bool HnmoUp => !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
     /// <summary>Shows one of the six sections.</summary>
@@ -361,6 +429,7 @@ internal sealed partial class HostWindow : Window
             this._pages[i].IsVisible = i == index;
         }
 
+        this._contentScroll.Offset = default;
         this.StyleMenuButtons();
     }
 
@@ -394,12 +463,12 @@ internal sealed partial class HostWindow : Window
         DockPanel.SetDock(button, Dock.Right);
         row.Children.Add(button);
         row.Children.Add(text);
-        return new Border { Background = back, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = row };
+        return new Border { Background = back, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = row };
     }
 
-    private ScrollViewer LockablePage(params Control[] rows)
+    private StackPanel LockablePage(params Control[] rows)
     {
-        var hint = this.Say("Create the host account first", "Tạo tài khoản host trước", 14, Ui.Amber, true);
+        var hint = this.Say("Create the host account first", "Tạo tài khoản chủ server trước", 14, Ui.Amber, true);
         hint.Margin = new Thickness(0, 0, 0, 10);
         this._lockHints.Add(hint);
         this._lockedRows.AddRange(rows);
@@ -494,7 +563,7 @@ internal sealed partial class HostWindow : Window
         this._restartIn.ItemsSource = new[] { this.T("in 5 minutes", "sau 5 phút"), this.T("in 10 minutes", "sau 10 phút"), this.T("in 30 minutes", "sau 30 phút") };
         this._restartIn.SelectedIndex = selected;
         this._playerSearch.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
-        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.");
+        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.");
         Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
         Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
         this.ShowHubLink(this._hubLinked, this._hubEmail);
@@ -512,7 +581,7 @@ internal sealed partial class HostWindow : Window
 
         if (this._session.Status == TrayStatus.Stopping && this._stoppingSince is { } since)
         {
-            this.ShowResult(TrayState.StoppingProgressText((int)(DateTimeOffset.UtcNow - since).TotalSeconds, this.Language), Ui.Amber);
+            this.ShowResult(TrayState.StoppingProgressText((int)(DateTimeOffset.UtcNow - since).TotalSeconds, this.Language), Ui.AmberFor(this._theme));
         }
     }
 

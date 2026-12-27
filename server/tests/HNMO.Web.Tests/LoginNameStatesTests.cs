@@ -25,6 +25,7 @@ public sealed partial class LoginNameStatesTests
         ["accounts.softDelete"] = "AccountDeletionStore+DeletedAccountRecord",
         ["activityLog.entry"] = "ActivityLogEntry",
         ["antiCheatAudit"] = "AntiCheatViolationEntry[]",
+        ["antiCheatPlayFlags"] = "AntiCheatPlayFlagEntry[]",
         ["arena"] = "ArenaStoreData",
         ["bankTopUpPaid"] = "BankPaidEntry[]",
         ["bankTopUpParked"] = "BankTopUpParkedTransfer[]",

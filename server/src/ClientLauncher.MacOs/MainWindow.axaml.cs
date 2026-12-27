@@ -41,6 +41,9 @@ public sealed partial class MainWindow : Window
     private readonly ClientSettings _settings;
     private readonly List<SavedServerEntry> _servers = new();
 
+    /// <summary>The files whose last save failed.</summary>
+    private readonly HashSet<string> _unsaved = new(StringComparer.Ordinal);
+
     private LauncherLanguage _language;
     private SavedServerEntry? _selectedServer;
     private bool _isBusy;
@@ -79,6 +82,7 @@ public sealed partial class MainWindow : Window
     private Button? _primaryCtaButton;
     private Button? _webSignInButton;
     private Button? _playOnWebButton;
+    private Button? _playOnPhoneButton;
     private MenuItem? _menuAddByUrl;
     private MenuItem? _menuAddManual;
     private MenuItem? _menuScanLan;
@@ -87,6 +91,9 @@ public sealed partial class MainWindow : Window
     private Border? _topBarBrandBadge;
     private TextBlock? _topBarBrandGlyph;
     private Border? _langSwitchBorder;
+
+    /// <summary>Optional user config directory override for deterministic tests.</summary>
+    internal string? UserConfigRootForTests { get; set; }
     private Border? _heroCardBorder;
     private Border? _selectedServerCardBorder;
     private Border? _serverMonogramBorder;
@@ -216,7 +223,7 @@ public sealed partial class MainWindow : Window
     {
         this._language = language;
         this._settings.Language = LauncherLocalization.ToLanguageTag(language);
-        ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+        this.TrySave("settings", this.SaveSettings);
         this.RenderAllUi();
     }
 
@@ -340,6 +347,12 @@ public sealed partial class MainWindow : Window
 
         var activeRoot = this.ResolveActiveClientRoot();
         var workDir = GameLauncher.ResolveGameWorkingDirectory(gameExe, activeRoot);
+        var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            activeRoot,
+            legacyExeDirectory: System.IO.Path.Combine(activeRoot, "HNMO-game.app", "Contents", "MacOS"),
+            userConfigRoot: this.UserConfigRootForTests);
+        var launcherLang = this._language == LauncherLanguage.Vietnamese ? "vi" : "en";
+        ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, launcherLang);
         var username = this._selectedServer.LastUsername;
         var ticket = this._selectedServer.PendingTicket;
 
@@ -352,7 +365,8 @@ public sealed partial class MainWindow : Window
                 workDir,
                 username,
                 ticket,
-                this._selectedServer.Name);
+                this._selectedServer.Name,
+                seasonOption.Key);
             var proc = this._processStarter(startInfo);
             var started = proc is not null || this._processStarter != GameLauncher.StartGameClient;
             if (started)
@@ -427,6 +441,7 @@ public sealed partial class MainWindow : Window
         this._primaryCtaButton = this.FindControl<Button>("PrimaryCtaButton");
         this._webSignInButton = this.FindControl<Button>("WebSignInButton");
         this._playOnWebButton = this.FindControl<Button>("PlayOnWebButton");
+        this._playOnPhoneButton = this.FindControl<Button>("PlayOnPhoneButton");
         this._menuAddByUrl = this.FindControl<MenuItem>("MenuAddByUrl");
         this._menuAddManual = this.FindControl<MenuItem>("MenuAddManual");
         this._topBarBrandBadge = this.FindControl<Border>("TopBarBrandBadge");
@@ -490,6 +505,11 @@ public sealed partial class MainWindow : Window
                     this.RenderPrimaryActions();
                 }
             };
+        }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.Click += (_, _) => this.RunUiTask(this.OpenPhoneWindowAsync);
         }
 
         if (this._playOnWebButton is not null)
@@ -669,6 +689,7 @@ public sealed partial class MainWindow : Window
 
         this.Background = bgWindowBrush;
         this.Foreground = textOnWindowBrush;
+        LauncherThemeColors.ApplyPaletteResources(this, this._palette);
 
         if (this._topBarBrandBadge is not null)
         {
@@ -701,7 +722,7 @@ public sealed partial class MainWindow : Window
             this._langSwitchBorder.BorderBrush = borderBrush;
         }
 
-        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton })
+        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton, this._playOnPhoneButton })
         {
             if (btn is not null)
             {
@@ -709,6 +730,28 @@ public sealed partial class MainWindow : Window
                 btn.Foreground = textPrimaryBrush;
                 btn.BorderBrush = borderBrush;
             }
+        }
+
+        // Hero artwork is always dark, so keep hero overlay buttons dark even in light themes.
+        var heroBtnBack = new SolidColorBrush(Color.Parse("#CC191F1B"));
+        var heroBtnHover = new SolidColorBrush(Color.Parse("#E6283029"));
+        var heroBtnBorder = new SolidColorBrush(Color.Parse("#5A665D"));
+        var heroBtnHoverBorder = new SolidColorBrush(Color.Parse("#8A998E"));
+        var heroTextLight = new SolidColorBrush(Color.Parse("#ECEFEA"));
+        var heroTextGold = new SolidColorBrush(Color.Parse("#F1C67E"));
+        foreach (var (heroBtn, heroFg) in new[] { (this._viewNewsButton, heroTextLight), (this._resumeSeasonButton, heroTextGold) })
+        {
+            if (heroBtn is null)
+            {
+                continue;
+            }
+
+            heroBtn.Resources["HnmoBtnBack"] = heroBtnBack;
+            heroBtn.Resources["HnmoBtnHoverBack"] = heroBtnHover;
+            heroBtn.Resources["HnmoBtnBorder"] = heroBtnBorder;
+            heroBtn.Resources["HnmoBtnHoverBorder"] = heroBtnHoverBorder;
+            heroBtn.Resources["HnmoBtnFore"] = heroFg;
+            heroBtn.Foreground = heroFg;
         }
 
         if (this._heroCardBorder is not null)
@@ -870,7 +913,9 @@ public sealed partial class MainWindow : Window
 
             if (this._noticePreviewSummaryText is not null)
             {
-                this._noticePreviewSummaryText.Text = LauncherLocalization.Get("NoNewsSummary", this._language);
+                this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? "NoNewsSummaryNotReady" : "NoNewsSummary",
+                    this._language);
             }
 
             return;
@@ -957,7 +1002,9 @@ public sealed partial class MainWindow : Window
 
             if (this._noticePreviewSummaryText is not null)
             {
-                this._noticePreviewSummaryText.Text = LauncherLocalization.Get("NoNewsSummary", this._language);
+                this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? "NoNewsSummaryNotReady" : "NoNewsSummary",
+                    this._language);
             }
         }
     }
@@ -1045,7 +1092,7 @@ public sealed partial class MainWindow : Window
                 this._selectedServer = server;
                 this._lastErrorOrInfo = null;
                 this._settings.SelectedServerKey = server.GetStableKey();
-                ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+                this.TrySave("settings", this.SaveSettings);
                 this.RenderAllUi();
                 if (this._isClosed)
                 {
@@ -1072,7 +1119,12 @@ public sealed partial class MainWindow : Window
             ? (server.Seasons is { Count: > 0 } ? server.Seasons : ServerCatalog.BuildOfflineFallbackSeasons(server.Port, server.SelectedSeason, server.Status))
             : ServerCatalog.BuildOfflineFallbackSeasons(44406, "s6", "unknown");
 
-        this._seasonChipsGrid.Columns = seasons.Count <= 1 ? 1 : 2;
+        this._seasonChipsGrid.Columns = seasons.Count switch
+        {
+            <= 1 => 1,
+            3 => 3,
+            _ => 2,
+        };
         var activeKey = server is not null ? UriSchemeRegistrar.NormalizeSeason(server.SelectedSeason) : "s6";
 
         foreach (var season in seasons)
@@ -1146,7 +1198,13 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                statusMessage = $"v{this._installedVersion}";
+                statusMessage = this._unsaved.Count > 0 ? string.Empty : $"v{this._installedVersion}";
+            }
+
+            if (this._unsaved.Count > 0)
+            {
+                var notSaved = LauncherLocalization.Get("ErrorSaveFailed", this._language);
+                statusMessage = $"{statusMessage} {notSaved}".Trim();
             }
 
             this._statusFeedbackText.Text = statusMessage;
@@ -1167,12 +1225,34 @@ public sealed partial class MainWindow : Window
             this._playOnWebButton.IsEnabled = !string.IsNullOrWhiteSpace(ServerCatalog.NormalizeWebsiteOrigin(this._selectedServer?.WebsiteUrl));
             this._playOnWebButton.Content = LauncherLocalization.Get("SecondaryPlayOnWeb", this._language);
         }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.IsVisible = this._selectedServer is { PhonePlay.Count: > 0, Status: not "offline" };
+            this._playOnPhoneButton.Content = LauncherLocalization.Get("PlayOnPhone", this._language);
+        }
     }
 
     private void PersistCatalog()
     {
-        ServerCatalog.Save(this._servers, ServerCatalog.GetCatalogFilePath(this._userDataDir));
-        ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+        this.TrySave("servers", () => ServerCatalog.Save(this._servers, ServerCatalog.GetCatalogFilePath(this._userDataDir)));
+        this.TrySave("settings", this.SaveSettings);
+    }
+
+    private void SaveSettings() => ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+
+    /// <summary>Saves a file of the player. If that fails, the launcher goes on and says so.</summary>
+    private void TrySave(string file, Action save)
+    {
+        try
+        {
+            save();
+            this._unsaved.Remove(file);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            this._unsaved.Add(file);
+        }
     }
 
     private async Task RefreshAllAsync(CancellationToken cancellationToken)
@@ -1435,7 +1515,7 @@ public sealed partial class MainWindow : Window
             }
 
             var sizeMb = $"{Math.Max(0.1, plan.TotalDownloadBytes / (1024.0 * 1024.0)):F1} MB";
-            var confirmDialog = new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language);
+            var confirmDialog = new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language, this._palette);
             var confirmed = await confirmDialog.ShowDialog<bool>(this).ConfigureAwait(true);
             if (!confirmed || this._isClosed || cancellationToken.IsCancellationRequested)
             {
@@ -1550,7 +1630,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var dialog = new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir);
+        var dialog = new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir, this._palette);
         _ = await dialog.ShowDialog<bool>(this).ConfigureAwait(true);
     }
 
@@ -1582,7 +1662,8 @@ public sealed partial class MainWindow : Window
                 activeRoot,
                 this._userDataDir,
                 this._servers,
-                this._selectedServer?.SelectedSeason));
+                this._selectedServer?.SelectedSeason),
+            this._palette);
         await dialog.ShowDialog(this).ConfigureAwait(true);
     }
 
@@ -1593,8 +1674,16 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var modal = new NewsModalWindow(this._selectedServer, this._language);
+        var modal = new NewsModalWindow(this._selectedServer, this._language, this._palette);
         await modal.ShowDialog(this).ConfigureAwait(true);
+    }
+
+    private async Task OpenPhoneWindowAsync()
+    {
+        if (!this._isClosed && this._selectedServer is { PhonePlay.Count: > 0 } server)
+        {
+            await new PhoneWindow(server, this._language, this._palette).ShowDialog(this).ConfigureAwait(true);
+        }
     }
 
     private async Task PromptAddServerAsync()
@@ -1605,7 +1694,7 @@ public sealed partial class MainWindow : Window
         }
 
         var ct = this._lifecycleCts.Token;
-        var dialog = new ServerInputWindow(this._language);
+        var dialog = new ServerInputWindow(this._language, this._palette);
         var added = await dialog.ShowDialog<SavedServerEntry?>(this).ConfigureAwait(true);
         if (added is null || this._isClosed || ct.IsCancellationRequested)
         {

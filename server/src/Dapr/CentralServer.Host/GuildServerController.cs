@@ -175,6 +175,17 @@ public class GuildServerController : ControllerBase
     }
 
     /// <summary>
+    /// Makes another member the master of a guild.
+    /// </summary>
+    /// <param name="data">The arguments.</param>
+    /// <returns>Whether the guild has the new master.</returns>
+    [HttpPost(nameof(IGuildServer.PassLeadershipAsync))]
+    public ValueTask<bool> PassLeadershipAsync([FromBody] GuildLeadershipArguments data)
+    {
+        return this._guildServer.PassLeadershipAsync(data.GuildId, data.MasterName, data.SuccessorName);
+    }
+
+    /// <summary>
     /// Gets the guild member list.
     /// </summary>
     /// <param name="guildId">The guild identifier.</param>

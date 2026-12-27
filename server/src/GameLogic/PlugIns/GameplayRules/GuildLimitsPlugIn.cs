@@ -9,6 +9,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -39,7 +40,11 @@ public sealed class GuildLimitsPlugIn :
         }
 
         eventArgs.Cancel = true;
-        await creator.ShowBlueMessageAsync($"A guild can be created from level {cfg.MinimumCreateLevel}. / Cần cấp {cfg.MinimumCreateLevel} để lập bang hội.").ConfigureAwait(false);
+        await creator.ShowBlueMessageAsync(
+            LocalizedString.WithVietnamese(
+                $"A guild can be created from level {cfg.MinimumCreateLevel}.",
+                $"Cần cấp {cfg.MinimumCreateLevel} để lập bang hội.")
+                .GetTranslation(creator.Culture)!).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -91,7 +96,11 @@ public sealed class GuildLimitsPlugIn :
             if (guildId is not { } id || (await guildServer.GetGuildListAsync(id).ConfigureAwait(false)).Count < minimum)
             {
                 eventArgs.Cancel = true;
-                await requester.ShowBlueMessageAsync($"Each guild of an alliance needs at least {minimum} members. / Mỗi bang hội trong liên minh cần ít nhất {minimum} thành viên.").ConfigureAwait(false);
+                await requester.ShowBlueMessageAsync(
+                    LocalizedString.WithVietnamese(
+                        $"Each guild of an alliance needs at least {minimum} members.",
+                        $"Mỗi bang hội trong liên minh cần ít nhất {minimum} thành viên.")
+                        .GetTranslation(requester.Culture)!).ConfigureAwait(false);
                 return;
             }
         }
@@ -135,4 +144,11 @@ public sealed class GuildLimitsConfiguration
     /// Gets or sets the members each guild needs to form or join an alliance (0: any; 10 like the Season 6/9 server suites).
     /// </summary>
     public int MinimumAllianceGuildMembers { get; set; } = 10;
+
+    /// <summary>
+    /// Gets or sets the days after which a guild whose master wasn't in the game passes to another member (0: never).
+    /// Only days on which the server ran count. See <see cref="AbsentGuildMasterPlugIn"/>.
+    /// </summary>
+    [Range(0, 3650)]
+    public int AbsentMasterDays { get; set; }
 }

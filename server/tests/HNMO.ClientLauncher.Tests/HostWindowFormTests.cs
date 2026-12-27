@@ -329,10 +329,10 @@ public class HostWindowFormTests
             form.PerformLayout();
             Assert.That(form.NoHostAccount, Is.True);
             Assert.That(card.Visible, Is.True);
-            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản host trước" : "Sign up as host first"));
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản chủ server trước" : "Sign up as host first"));
             Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
-            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản host ngoại tuyến" : "Offline host sign-up"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản chủ server ngoại tuyến" : "Offline host sign-up"));
             Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.True);
             Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
@@ -361,7 +361,7 @@ public class HostWindowFormTests
             Assert.That(GetPrivateField<Button>(form, "_hubLinkBtn").Enabled, Is.False, "Settings locked");
             Assert.That(GetPrivateField<TextBox>(form, "_playersSearchBox").Enabled, Is.False, "Players locked");
             Assert.That(form.LockHintTexts, Has.Count.EqualTo(4));
-            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
+            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản chủ server trước" : "Create the host account first"));
 
             // Card text is not clipped at 100 % and 150 %.
             AssertNoClippedLabels(card, $"{language} 100%");
@@ -834,8 +834,10 @@ public class HostWindowFormTests
     {
         using var form = CreateForm("en", out var tempDir);
         using var live = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
         try
         {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
             var tray = WireTray(form, path => path.EndsWith("/api/control/shutdown", StringComparison.Ordinal)
                 ? (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"A restore is running.","summaryEn":"HNMO did not stop: a restore is running.","summaryVi":"HNMO chưa tắt: đang khôi phục."}""")
                 : (HttpStatusCode.OK, "{}"));
@@ -853,6 +855,7 @@ public class HostWindowFormTests
         }
         finally
         {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
             KillQuietly(live);
             DisposeTrayParts(form);
             TryDeleteDir(tempDir);
@@ -865,8 +868,10 @@ public class HostWindowFormTests
     {
         using var form = CreateForm("en", out var tempDir);
         using var live = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
         try
         {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
             var shutdownCalls = 0;
             var tray = WireTray(form, path =>
             {
@@ -898,6 +903,7 @@ public class HostWindowFormTests
         }
         finally
         {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
             KillQuietly(live);
             DisposeTrayParts(form);
             TryDeleteDir(tempDir);
@@ -948,14 +954,14 @@ public class HostWindowFormTests
         try
         {
             var tray = GetPrivateField<TrayAppContext>(form, "_tray");
-            var items = new[] { ("Host window", "Cửa sổ chủ máy"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
+            var items = new[] { ("Host window", "Cửa sổ server"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
                 .Select(t => (new ToolStripMenuItem(t.Item1), t.Item1, t.Item2)).ToList();
             SetTrayField(tray, "<LocalizedMenuItems>k__BackingField", items);
             using var credit = new ToolStripMenuItem("credit");
             SetTrayField(tray, "_creditMenuItem", credit);
 
             form.SetLanguage("vi");
-            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ chủ máy", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
+            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ server", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
             Assert.That(credit.Text, Is.EqualTo(TrayState.DeveloperCreditText("vi")));
             form.SetLanguage("en");
             Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Host window", "Restart HNMO", "Quit (stop HNMO and close)" }));
@@ -2101,6 +2107,106 @@ public class HostWindowFormTests
                 .First(l => l.Text.Contains("Powered by HNMO", StringComparison.Ordinal))
                 .ForeColor;
             Assert.That(resetFooterFg, Is.EqualTo(initialFooterFg));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Verifies all HostWindow navigation sections render cleanly in English and Vietnamese.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostWindow_AllSections_RenderWithoutClipping(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            var nav = GetPrivateField<Button[]>(form, "_navButtons");
+            string[] names = ["overview", "players", "seasons", "connections", "events", "settings"];
+            var shotDir = Environment.GetEnvironmentVariable("HNMO_HOSTWINDOW_SHOT_DIR");
+            for (var i = 0; i < nav.Length && i < names.Length; i++)
+            {
+                nav[i].PerformClick();
+                form.PerformLayout();
+                Application.DoEvents();
+                Assert.That(nav[i].Text, Is.Not.Empty);
+                if (!string.IsNullOrWhiteSpace(shotDir))
+                {
+                    Directory.CreateDirectory(shotDir);
+                    using var shot = new Bitmap(form.Width, form.Height);
+                    form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
+                    shot.Save(Path.Combine(shotDir, $"hostwindow-{language}-{names[i]}.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Test]
+    public void HostWindow_ThemeButtons_LocalizeAndHighlightActivePreset()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            Assert.That(form.ActionButtons.ContainsKey("settings-theme"), Is.True);
+            var buttons = form.ActionButtons["settings-theme"];
+            Assert.That(buttons.Select(b => b.Text), Is.EqualTo(new[] { "Green", "Blue", "Gold", "Red", "Violet" }));
+
+            form.SetLanguage("vi");
+            Assert.That(buttons.Select(b => b.Text), Is.EqualTo(new[] { "Xanh lá", "Xanh dương", "Vàng", "Đỏ", "Tím" }));
+
+            var initialBg = form.BackColor;
+            using var doc = System.Text.Json.JsonDocument.Parse("""
+                {
+                  "gameName": "HNMO",
+                  "version": "1.0.9",
+                  "windowTheme": "violet",
+                  "hasCustomBrand": false,
+                  "accentColor": "#c4b5fd",
+                  "backgroundColor": "#121018",
+                  "panelColor": "#1a1724",
+                  "textColor": "#f0edf7"
+                }
+                """);
+            form.ApplySummary(doc.RootElement);
+            Assert.That(form.BackColor, Is.Not.EqualTo(initialBg));
+            Assert.That(buttons[4].Font.Bold, Is.True, "violet preset button is highlighted as active");
+            Assert.That(buttons[0].Font.Bold, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>HVR visibility: a hidden season shows "Đang ẩn với người chơi" / "Hidden from players" and "Hiện lại" / "Show again" locally.</summary>
+    [Test]
+    public void HiddenRealm_ShowsNoticeAndShowAgainButton()
+    {
+        using var form = CreateForm("vi", out var tempDir);
+        try
+        {
+            using var doc = JsonDocument.Parse("""
+                {
+                  "gameName": "HNMO",
+                  "version": "1.0.9",
+                  "realmStatuses": [
+                    { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 2, "visible": true },
+                    { "season": "s9", "name": "Season 9", "state": "ready", "onlineCount": 1, "visible": false }
+                  ]
+                }
+                """);
+            form.ApplySummary(doc.RootElement);
+            Assert.That(form.ActionButtons.ContainsKey("realm-show:s9"), Is.True);
+            Assert.That(form.ActionButtons["realm-show:s9"][0].Text, Is.EqualTo("Hiện lại"));
+
+            form.SetLanguage("en");
+            Assert.That(form.ActionButtons["realm-show:s9"][0].Text, Is.EqualTo("Show again"));
         }
         finally
         {

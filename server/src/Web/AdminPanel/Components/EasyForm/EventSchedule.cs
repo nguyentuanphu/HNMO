@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Components.EasyForm;
 
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.Web.Shared.Components.GamePictures;
 
@@ -49,6 +50,15 @@ public sealed class EventSchedule
 
     /// <summary>Gets what each winner gets, when the host can choose it here.</summary>
     public PrizeBag? WinnerPrize { get; init; }
+
+    /// <summary>Gets the optional extra prize edited on the timetable, or <see langword="null"/> when hidden or unavailable.</summary>
+    public ExtraEventPrize? ExtraPrize { get; init; }
+
+    /// <summary>Gets a value indicating whether the event can choose between winners and everybody who finished.</summary>
+    public bool HasWinnerChoice { get; init; } = true;
+
+    /// <summary>Gets a description used for unscheduled events without daily times.</summary>
+    public string? ScheduleDetailOverride { get; init; }
 
     /// <summary>Gets the valid times in order.</summary>
     public IEnumerable<TimeOnly> ValidTimes => this.Times.Select(EventText.ParseTime).OfType<TimeOnly>().Distinct().Order();

@@ -5,9 +5,11 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -175,6 +177,40 @@ public partial class VaultChaosRewards : ComponentBase
             ? this._game?.DropItemGroups.FirstOrDefault(g => g is PersistenceIdentifiable known && known.Id == id)?.PossibleItems.ToList() ?? []
             : [];
 
+    private string? UnusedExcludedRewardsText()
+    {
+        var unused = this._game?.MiniGameDefinitions
+            .Where(d => EventRewardsOperations.UsesExtraPrizeInsteadOfMiniGameRewards(d.Type) && d.Rewards.Count > 0)
+            .GroupBy(d => d.Type)
+            .Select(g => this.ExcludedTypeName(g.Key))
+            .ToList();
+        if (unused is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var hint = ArenaRules.Active
+            ? string.Empty
+            : L(
+                " Configure their extra gifts or Zen on the Event & Boss Timetable instead.",
+                " Hãy cấu hình Quà tặng thêm hoặc Zen tại trang Lịch sự kiện & Boss.");
+        return string.Format(
+            CultureInfo.CurrentCulture,
+            L(
+                "Saved rows already exist here for {0}, but the game does not give rewards from this list for those events — those saved rows have no effect.{1}",
+                "Đã có sẵn dòng phần thưởng cho {0}, nhưng game không phát thưởng từ danh sách này cho các sự kiện đó — các dòng đã lưu này không có tác dụng.{1}"),
+            EventText.And(unused),
+            hint);
+    }
+
+    private string ExcludedTypeName(MiniGameType type) => type switch
+    {
+        MiniGameType.Doppelganger => "Doppelganger",
+        MiniGameType.ImperialGuardian => L("Imperial Guardian", "Hộ Vệ Hoàng Gia (Imperial Guardian)"),
+        MiniGameType.Kanturu => L("Kanturu", "Tháp Tinh Luyện Kanturu"),
+        _ => type.ToString(),
+    };
+
     private MonsterDefinition? KillOf(MiniGameRewardEntryDto reward) => reward.RewardId == Guid.Empty
         ? null
         : this._game?.MiniGameDefinitions.SelectMany(d => d.Rewards).FirstOrDefault(r => r is PersistenceIdentifiable known && known.Id == reward.RewardId)?.RequiredKill;
@@ -236,8 +272,7 @@ public partial class VaultChaosRewards : ComponentBase
             }
 
             this._loadError = true;
-            this.Logger.LogError(ex, "Error loading Chaos/Vault/Rewards page.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Chaos/Vault/Rewards page."));
         }
         finally
         {
@@ -385,8 +420,7 @@ public partial class VaultChaosRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving event rewards.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving event rewards."));
         }
         finally
         {
@@ -408,8 +442,7 @@ public partial class VaultChaosRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed saving plugin configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Failed saving plugin configuration."));
         }
         finally
         {

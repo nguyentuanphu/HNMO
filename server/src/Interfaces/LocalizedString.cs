@@ -325,6 +325,15 @@ public readonly struct LocalizedString : IEquatable<LocalizedString>
     }
 
     /// <summary>
+    /// Creates a <see cref="LocalizedString"/> with neutral English text and its Vietnamese translation.
+    /// </summary>
+    /// <param name="english">The neutral English text.</param>
+    /// <param name="vietnamese">The Vietnamese translation.</param>
+    /// <returns>The bilingual <see cref="LocalizedString"/>.</returns>
+    public static LocalizedString WithVietnamese(string english, string vietnamese) =>
+        new LocalizedString(english).WithTranslation(CultureInfo.GetCultureInfo("vi"), vietnamese);
+
+    /// <summary>
     /// Gets the translation which is stored exactly for the specified culture, without any fallback
     /// to parent cultures, other cultures of the same language or the neutral language.
     /// For the neutral language, the neutral text is returned.

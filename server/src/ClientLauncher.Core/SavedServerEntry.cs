@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher.Core;
 
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 /// <summary>
@@ -112,6 +113,10 @@ public sealed class SavedServerEntry
     [JsonPropertyName("notices")]
     public List<ServerNoticeItem> Notices { get; set; } = new();
 
+    /// <summary>Gets or sets the addresses for phones, as the server told them last. They aren't saved: they change with the network.</summary>
+    [JsonIgnore]
+    public List<PhonePlayAddress> PhonePlay { get; set; } = new();
+
     /// <summary>Gets or sets support and community links.</summary>
     [JsonPropertyName("supportLinks")]
     public ServerSupportLinks? SupportLinks { get; set; }
@@ -123,6 +128,10 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets the timestamp when reachability/info was last checked.</summary>
     [JsonPropertyName("lastCheckedUtc")]
     public DateTimeOffset? LastCheckedUtc { get; set; }
+
+    /// <summary>Gets or sets values of a newer launcher, which are kept as they are.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? MoreValues { get; set; }
 
     /// <summary>
     /// Computes the canonical unique key identifying this server card.

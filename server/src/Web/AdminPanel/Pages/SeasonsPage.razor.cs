@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -25,6 +27,9 @@ using Microsoft.JSInterop;
 /// </summary>
 public partial class SeasonsPage : IDisposable
 {
+    [Inject]
+    private ILogger<SeasonsPage> Logger { get; set; } = null!;
+
     internal static TimeSpan SwitchTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
     private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null, int StartedForPrograms = 0, int? PlayersOnline = null)
@@ -282,7 +287,7 @@ public partial class SeasonsPage : IDisposable
 
     private static string SeasonLabel(string season) => season.ToLowerInvariant() switch
     {
-        HnmoSeasonInstance.Classic => L("Classic 0.97d", "Cổ điển 0.97d"),
+        HnmoSeasonInstance.Classic => L("Classic 0.97d", "Classic 0.97d"),
         HnmoSeasonInstance.SeasonNine => "Season 9",
         HnmoSeasonInstance.Arena => L("Arena", "Đấu trường (Arena)"),
         _ => "Season 6.3",
@@ -436,7 +441,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -477,7 +482,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -575,7 +580,8 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // The switches on the page keep showing what is in the file.
-            this._errors.Add(ex.Message);
+            this.Logger.LogError(ex, "SeasonsPage.PutSwitchesBackAsync failed");
+            this._errors.Add(L(HostSettingsUnreadableException.SeasonsNotTakenBackEn, HostSettingsUnreadableException.SeasonsNotTakenBackVi));
             return;
         }
 
@@ -598,6 +604,40 @@ public partial class SeasonsPage : IDisposable
         }
     }
 
+    private async Task ShowSeasonAgainAsync(string season)
+    {
+        if (!this.IsHostComputer || this._switching || this._settings is null)
+        {
+            return;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+        var displayName = season.ToLowerInvariant() switch
+        {
+            HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
+            HnmoSeasonInstance.SeasonNine => "Season 9",
+            HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
+            _ => "Season 6.3",
+        };
+
+        this._errors.Clear();
+        try
+        {
+            var latest = this.SettingsService.LoadToSave();
+            latest.SetSeasonVisible(season, true);
+            await this.SettingsService.SaveAsync(latest, newDatabasePassword: null).ConfigureAwait(true);
+            this._settings = latest;
+            this._statusMessage = isVi
+                ? $"{displayName} đã hiện lại với người chơi."
+                : $"{displayName} is visible to players again.";
+        }
+        catch (Exception ex) when (ex is HostSettingsUnreadableException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            this._statusMessage = null;
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.ShowSeasonAgainAsync failed"));
+        }
+    }
+
     private async Task RestartRealmAsync(string season)
     {
         if (!this.IsHostComputer
@@ -610,7 +650,7 @@ public partial class SeasonsPage : IDisposable
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
         var displayName = season.ToLowerInvariant() switch
         {
-            HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
+            HnmoSeasonInstance.Classic => "Classic 0.97d",
             HnmoSeasonInstance.SeasonNine => "Season 9",
             HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
             _ => "Season 6.3",
@@ -676,9 +716,12 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             this._statusMessage = null;
-            this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName} ({ex.Message})."
-                : $"Could not reach launcher to restart {displayName} ({ex.Message}).");
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                $"Could not reach launcher to restart {displayName}",
+                $"Could not reach launcher to restart {displayName}.",
+                $"Không kết nối được trình khởi chạy để khởi động lại {displayName}."));
         }
     }
 
@@ -987,7 +1030,12 @@ public partial class SeasonsPage : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._errors.Add(L($"Could not reach the launcher ({ex.Message}).", $"Không kết nối được trình khởi chạy ({ex.Message})."));
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Could not reach launcher",
+                "Could not reach the launcher.",
+                "Không kết nối được trình khởi chạy."));
         }
     }
 

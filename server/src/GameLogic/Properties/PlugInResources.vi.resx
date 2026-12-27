@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -49,10 +49,10 @@
     <value>Trao các phần thưởng tham gia Công thành chiến đang chờ khi nhân vật vào game.</value>
   </data>
   <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Name" xml:space="preserve">
-    <value>Lính gác Land of Trials (Công thành chiến)</value>
+    <value>Lính gác Cấm địa Hoàng gia (Công thành chiến)</value>
   </data>
   <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Description" xml:space="preserve">
-    <value>Cho biết Land of Trials có mở không và phí vào hiện áp dụng.</value>
+    <value>Cho biết Cấm địa Hoàng gia có mở không và phí vào hiện áp dụng.</value>
   </data>
   <data name="MuHelperFeaturePlugIn_Name" xml:space="preserve">
     <value>Tự động chơi</value>
@@ -2060,7 +2060,7 @@
     <value>Lính gác Công thành chiến</value>
   </data>
   <data name="CastleSiegeGuardsmanTalkPlugIn_Description" xml:space="preserve">
-    <value>Cho biết Land of Trials có mở không và phí vào hiện áp dụng.</value>
+    <value>Cho biết Cấm địa Hoàng gia có mở không và phí vào hiện áp dụng.</value>
   </data>
   <data name="GameEventPublisherConfiguration_PublishBossKills_Name" xml:space="preserve">
     <value>Phát việc hạ boss</value>
@@ -2334,6 +2334,12 @@
   </data>
   <data name="HnmoTicketLoginHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý vé đăng nhập dùng một lần được cấp từ website.</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý mã thiết bị</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Description" xml:space="preserve">
+    <value>Ghi nhớ người chơi kết nối từ trình duyệt hay ứng dụng máy tính nào, để áp dụng giới hạn cửa sổ trên mỗi máy.</value>
   </data>
   <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
     <value>Đền Ảo Ảnh</value>
@@ -3117,4 +3123,34 @@
   </data>
   <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>Quà lễ hội</value></data>
   <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>Lập lịch rớt hộp quà lễ hội từ quái vật theo mùa.</value></data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Magic Backpack trong hành trang</value>
+  </data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Thêm một phần mở rộng hành trang cho nhân vật khi người chơi dùng Magic Backpack trong hành trang.</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Vault Expansion Certificate trong hành trang</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Mở rộng kho đồ của tài khoản khi người chơi dùng Vault Expansion Certificate trong hành trang.</value>
+  </data>
+  <data name="EventExtraPrizePlugIn_Name" xml:space="preserve">
+    <value>Phát quà tặng thêm sự kiện</value>
+  </data>
+  <data name="EventExtraPrizePlugIn_Description" xml:space="preserve">
+    <value>Phát quà tặng thêm sự kiện còn chờ khi nhân vật vào lại thế giới.</value>
+  </data>
+  <data name="PlayerRulesPlugIn_Name" xml:space="preserve">
+    <value>Luật cho người chơi</value>
+  </data>
+  <data name="PlayerRulesPlugIn_Description" xml:space="preserve">
+    <value>Các kỹ năng và nhiệm vụ bị tắt, và số giây chờ hồi sinh sau khi chết.</value>
+  </data>
+  <data name="AbsentGuildMasterPlugIn_Name" xml:space="preserve">
+    <value>Chủ bang vắng mặt</value>
+  </data>
+  <data name="AbsentGuildMasterPlugIn_Description" xml:space="preserve">
+    <value>Chuyển bang cho thành viên khác khi chủ bang vắng mặt đủ số ngày đặt ở trang quy tắc chơi. Tắt cho đến khi đặt số ngày ở đó.</value>
+  </data>
 </root>

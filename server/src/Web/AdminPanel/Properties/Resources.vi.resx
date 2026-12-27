@@ -99,6 +99,9 @@
   <data name="SavedChanges" xml:space="preserve">
     <value>Đã lưu các thay đổi.</value>
   </data>
+  <data name="ItemsWithoutDefinitionNotSaved" xml:space="preserve">
+    <value>{0} vật phẩm chưa chọn loại nên không được lưu.</value>
+  </data>
   <data name="NoChangesToSave" xml:space="preserve">
     <value>Không có thay đổi nào để lưu.</value>
   </data>
@@ -973,7 +976,7 @@
     <value>Thuế cửa hàng NPC</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
-    <value>Phí Land of Trials</value>
+    <value>Phí Cấm địa Hoàng gia</value>
   </data>
   <data name="CastleSiegeTribute" xml:space="preserve">
     <value>Cống nạp</value>
@@ -997,7 +1000,7 @@
     <value>Tên guild</value>
   </data>
   <data name="CastleSiegeChangeOwnerHint" xml:space="preserve">
-    <value>Đổi chủ thành bắt đầu nhiệm kỳ mới và xóa thuế, cống nạp và quyền vào Land of Trials trước đó.</value>
+    <value>Đổi chủ thành bắt đầu nhiệm kỳ mới và xóa thuế, cống nạp và quyền vào Cấm địa Hoàng gia trước đó.</value>
   </data>
   <data name="CastleSiegeResetCycle" xml:space="preserve">
     <value>Xóa đăng ký và đặt lại về Idle1</value>
@@ -1069,7 +1072,7 @@
     <value>Đổi chủ thành?</value>
   </data>
   <data name="CastleSiegeConfirmOwner" xml:space="preserve">
-    <value>Giao thành cho '{0}'? Thuế, cống nạp và quyền vào Land of Trials trước đó sẽ bị xóa.</value>
+    <value>Giao thành cho '{0}'? Thuế, cống nạp và quyền vào Cấm địa Hoàng gia trước đó sẽ bị xóa.</value>
   </data>
   <data name="CastleSiegeConfirmResetTitle" xml:space="preserve">
     <value>Đặt lại chu kỳ công thành?</value>
@@ -1597,7 +1600,7 @@
     <value>Bật/tắt nội dung</value>
   </data>
   <data name="ContentActivationDescription" xml:space="preserve">
-    <value>Bật hoặc tắt bản đồ, lớp nhân vật, quái vật, vật phẩm và sự kiện, ví dụ để giới hạn game ở nội dung của một season nhất định. Mục bị tắt vẫn nằm trong cấu hình nhưng không có trong game. Quái đã xuất hiện vẫn còn cho đến khi game server khởi động lại.</value>
+    <value>Bật hoặc tắt bản đồ, lớp nhân vật, quái vật, vật phẩm, sự kiện, kỹ năng và nhiệm vụ, ví dụ để giới hạn game ở nội dung của một season nhất định. Mục bị tắt vẫn nằm trong cấu hình nhưng không có trong game. Quái đã xuất hiện vẫn còn cho đến khi game server khởi động lại. Nhiệm vụ mà người chơi đã nhận vẫn làm xong được.</value>
   </data>
   <data name="ContentType" xml:space="preserve">
     <value>Nội dung</value>
@@ -5111,7 +5114,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Tra cứu giao dịch người chơi, rớt/nhặt vật phẩm giá trị, xoay Chaos, mua bán NPC, cửa hàng cá nhân và Chợ Đồ theo dòng PostgreSQL. Lọc theo tài khoản, nhân vật, vật phẩm hoặc giờ Sydney.</value>
   </data>
   <data name="PageHelpTextAntiCheat" xml:space="preserve">
-    <value>Cấu hình ngưỡng chống gian lận phía máy chủ (tốc độ chạy, tốc độ đánh, gói tin bất thường, số lần cảnh báo) và xem nhật ký vi phạm. Chỉ bật khóa tự động sau khi kiểm tra log thực tế.</value>
+    <value>Cấu hình ngưỡng chống gian lận phía server (tốc độ chạy, tốc độ đánh, gói tin bất thường, số lần cảnh báo) và xem nhật ký vi phạm. Chỉ bật khóa tự động sau khi kiểm tra log thực tế.</value>
   </data>
   <data name="PageHelpTextApiKeys" xml:space="preserve">
     <value>Tạo, sao chép hoặc thu hồi API key theo quyền cho web bridge, script tự động hoặc MCP. Khóa chỉ hiển thị một lần duy nhất khi tạo; hãy lưu bảo mật và không đưa lên trình duyệt.</value>
@@ -5291,16 +5294,16 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Các tài khoản bị trùng cần đổi tên thủ công:</value>
   </data>
   <data name="ClassicButton" xml:space="preserve">
-    <value>Cổ điển 0.97d</value>
+    <value>Classic 0.97d</value>
   </data>
   <data name="ClassicButtonHint" xml:space="preserve">
-    <value>Máy chủ Cổ điển 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
+    <value>Máy chủ Classic 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
   </data>
   <data name="ClassicOff" xml:space="preserve">
     <value>Đang tắt. Bật trong trang Các Season.</value>
   </data>
   <data name="ClassicEnabledHint" xml:space="preserve">
-    <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
+    <value>Trình khởi động chạy thêm máy chủ Classic 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
     <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói máy chủ của server.</value>
@@ -6231,5 +6234,14 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>
+  </data>
+  <data name="SharedAccountInvalidEMail" xml:space="preserve">
+    <value>Hãy nhập địa chỉ e-mail hợp lệ hoặc để trống.</value>
+  </data>
+  <data name="SharedAccountInvalidLanguage" xml:space="preserve">
+    <value>Hãy nhập mã ngôn ngữ gồm 2 hoặc 3 chữ cái, ví dụ en hoặc vi.</value>
+  </data>
+  <data name="SharedAccountInvalidSecurityCode" xml:space="preserve">
+    <value>Mã bảo mật cần từ 3 đến 10 ký tự.</value>
   </data>
 </root>

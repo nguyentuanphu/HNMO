@@ -60,6 +60,7 @@ partial class MainForm
     private TableLayoutPanel _secondaryWebTable = null!;
     private Button _signInWebsiteButton = null!;
     private Button _playInBrowserButton = null!;
+    private Button _playOnPhoneButton = null!;
     private Button _usePasswordButton = null!;
 
     // Inline collapsible password fallback & hidden support diagnostics triggers.
@@ -754,13 +755,14 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
-            RowCount = 1,
+            RowCount = 2,
             Margin = new Padding(0, 8, 0, 0),
             Padding = Padding.Empty,
             BackColor = cardBg,
         };
         this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        this._secondaryWebTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._secondaryWebTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         this._signInWebsiteButton = new Button
@@ -803,6 +805,28 @@ partial class MainForm
 
         this._secondaryWebTable.Controls.Add(this._signInWebsiteButton, 0, 0);
         this._secondaryWebTable.Controls.Add(this._playInBrowserButton, 1, 0);
+
+        this._playOnPhoneButton = new Button
+        {
+            Dock = DockStyle.Fill,
+            Size = new Size(174, 40),
+            MinimumSize = new Size(140, 40),
+            Margin = new Padding(0, 6, 0, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular),
+            Text = LauncherLocalization.Get("PlayOnPhone", "en"),
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+            Visible = false,
+        };
+        this._playOnPhoneButton.FlatAppearance.BorderColor = borderMuted;
+        this._playOnPhoneButton.FlatAppearance.BorderSize = 1;
+        this._playOnPhoneButton.Click += this.PlayOnPhoneButtonClick;
+        this._secondaryWebTable.Controls.Add(this._playOnPhoneButton, 0, 1);
+        this._secondaryWebTable.SetColumnSpan(this._playOnPhoneButton, 2);
 
         this._usePasswordButton = new Button
         {
@@ -933,8 +957,9 @@ partial class MainForm
         };
         this._developerCreditLabel = new Label
         {
-            Dock = DockStyle.Left,
             AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = Padding.Empty,
             Padding = new Padding(0, 0, 16, 0),
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F),
@@ -945,7 +970,9 @@ partial class MainForm
         };
         this._creditFooterLabel = new Label
         {
-            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = Padding.Empty,
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F),
             Text = LauncherLocalization.Get("HostDisclaimerSuffix", "en"),
@@ -953,8 +980,21 @@ partial class MainForm
             UseMnemonic = false,
             Visible = true,
         };
-        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
-        this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
+        var creditRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = Color.Transparent,
+        };
+        creditRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        creditRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        creditRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        creditRow.Controls.Add(this._developerCreditLabel, 0, 0);
+        creditRow.Controls.Add(this._creditFooterLabel, 1, 0);
+        this._creditFooterPanel.Controls.Add(creditRow);
 
         this.Controls.Add(this._bodyScrollHost);
         this._bodyScrollHost.Controls.Add(this._shellTable);

@@ -29,6 +29,7 @@ public sealed class BuffHandler
     private DateTime? _nextPeriodicBuffTime;
     private IList<int>? _cachedAutoBuffIds;
     private int _cachedAutoBuffSkillCount = -1;
+    private PlugIns.GameplayRules.PlayerRulesConfiguration? _cachedAutoBuffRules;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BuffHandler"/> class.
@@ -58,13 +59,14 @@ public sealed class BuffHandler
             if (this._config.AutoSelectBuffs && this._player.SkillList is { } skillList)
             {
                 // The learned buffs only change when a new skill is learned, so the list is cached and
-                // only rebuilt when the skill count changes - building it fresh with LINQ on every
+                // only rebuilt when the skill count or the host's rules change - building it fresh with LINQ on every
                 // 500ms tick of hundreds of bots was measurable CPU for no benefit.
                 var skillCount = skillList.Skills.Count();
-                if (this._cachedAutoBuffIds is null || skillCount != this._cachedAutoBuffSkillCount)
+                var rules = PlugIns.GameplayRules.PlayerRulesPlugIn.For(this._player.GameContext);
+                if (this._cachedAutoBuffIds is null || !ReferenceEquals(rules, this._cachedAutoBuffRules) || skillCount != this._cachedAutoBuffSkillCount)
                 {
                     var learnedBuffs = skillList.Skills
-                        .Where(s => s.Skill is { SkillType: SkillType.Buff, MagicEffectDef: not null })
+                        .Where(s => s.Skill is { SkillType: SkillType.Buff, MagicEffectDef: { Duration: not null } } skill && !rules.IsOff(skill))
                         .Select(s => (int)s.Skill!.Number)
                         .OrderBy(n => n)
                         .Take(BuffSlotCount)
@@ -78,6 +80,7 @@ public sealed class BuffHandler
 
                     this._cachedAutoBuffIds = learnedBuffs;
                     this._cachedAutoBuffSkillCount = skillCount;
+                    this._cachedAutoBuffRules = rules;
                 }
 
                 return this._cachedAutoBuffIds;
@@ -131,7 +134,10 @@ public sealed class BuffHandler
             }
 
             var skillEntry = this._player.SkillList?.GetSkill((ushort)buffId);
-            if (skillEntry?.Skill?.MagicEffectDef is null
+
+            // An effect without a duration (e.g. Heal) works at once and isn't a buff. Trying to apply it
+            // as one throws, which would end every tick of the helper here.
+            if (skillEntry?.Skill?.MagicEffectDef is not { Duration: not null }
                 || !this.CanCast(skillEntry.Skill))
             {
                 continue;

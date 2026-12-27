@@ -4,8 +4,12 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.Interfaces;
@@ -22,6 +26,9 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class LoginLimits : ComponentBase
 {
+    [Inject]
+    private ILogger<LoginLimits> Logger { get; set; } = null!;
+
     private LoginLimitsSettings _settings = new();
     private string _newExceptionIp = string.Empty;
     private int _newExceptionLimit = 8;
@@ -39,8 +46,14 @@ public partial class LoginLimits : ComponentBase
     private bool _autoEnableEnforcement = true;
     private bool _saving;
 
+    /// <summary>Whether the limits in force (saved, not what is chosen in the form) block nobody.</summary>
+    private bool _onlyMarks;
+
     /// <summary>Gets or sets the settings path override (tests only).</summary>
     internal static Func<string>? SettingsPathForTests { get; set; }
+
+    /// <summary>Gets a value indicating whether limits are saved here, which then count instead of those of the Anti-Cheat page.</summary>
+    internal static bool HasSavedLimits => LoginLimitsStore.TryLoad(ResolvePath()) is not null;
 
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
@@ -48,11 +61,30 @@ public partial class LoginLimits : ComponentBase
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        this._settings = LoginLimitsStore.Load(ResolvePath());
+        var savedLimits = LoginLimitsStore.TryLoad(ResolvePath());
+        this._settings = savedLimits ?? new LoginLimitsSettings();
         this._blockedToday = LoginLimitsStore.GetBlockedToday();
         await this.ComputeRightNowAsync().ConfigureAwait(true);
-        await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+        var savedAntiCheat = await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+        if (savedLimits is null && savedAntiCheat is not null)
+        {
+            // Nothing was saved here yet, so what the host chose on the Anti-Cheat page is in force: the first save keeps that.
+            this._settings.MaxWindowsPerIp = savedAntiCheat.MaxConnectionsPerIp;
+            this._settings.ExemptHostPc = savedAntiCheat.ExemptLoopbackFromIpLimit;
+            this._settings.OverLimitMode = savedAntiCheat.IpLimitLogOnly ? "log" : "block";
+        }
+
+        if (savedLimits is null && File.Exists(ResolvePath()))
+        {
+            this._statusWarning = L(
+                "The saved login limits (save/login-limits.json) can't be read. Until you save here again, the limit per IP of the Anti-Cheat page is in force, and the exceptions don't count.",
+                "Không đọc được giới hạn đăng nhập đã lưu (save/login-limits.json). Cho tới khi bạn lưu lại tại đây, giới hạn mỗi IP của trang Chống gian lận có hiệu lực và các ngoại lệ không được tính.");
+        }
+
+        this._onlyMarks = OnlyMarks(this._settings);
     }
+
+    private static bool OnlyMarks(LoginLimitsSettings settings) => settings.OverLimitMode == "log" && settings.PcOverLimitMode == "log";
 
     private static string ResolvePath() =>
         SettingsPathForTests?.Invoke() ?? LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
@@ -117,12 +149,12 @@ public partial class LoginLimits : ComponentBase
         }
     }
 
-    private async Task LoadAntiCheatStatusAsync()
+    private async Task<AntiCheatConfiguration?> LoadAntiCheatStatusAsync()
     {
         var persistence = this.Services.GetService<IPersistenceContextProvider>();
         if (persistence is null)
         {
-            return;
+            return null;
         }
 
         try
@@ -135,11 +167,13 @@ public partial class LoginLimits : ComponentBase
             this._antiCheatExists = exists;
             this._antiCheatPluginActive = active;
             this._antiCheatEnabled = cfg?.Enabled ?? false;
+            return cfg;
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
         {
             this._hasPersistenceStatus = false;
-            this._statusError = ex.Message;
+            this._statusError = AdminHostError.ForHost(ex, this.Logger, "LoginLimits.LoadAntiCheatStatusAsync failed");
+            return null;
         }
     }
 
@@ -159,13 +193,14 @@ public partial class LoginLimits : ComponentBase
             this._settings.MaxWindowsPerIp = Math.Clamp(this._settings.MaxWindowsPerIp, 0, 500);
             this._settings.MaxWindowsPerPc = Math.Clamp(this._settings.MaxWindowsPerPc, 0, 500);
             LoginLimitsStore.Save(ResolvePath(), this._settings);
+            this._onlyMarks = OnlyMarks(this._settings);
             HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
             {
                 Id = $"login-limits-{Guid.NewGuid():N}",
                 TimestampUtc = DateTime.UtcNow,
                 Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
                 Account = "host",
-                Details = $"Updated login limits: perIp={this._settings.MaxWindowsPerIp}, perPc={this._settings.MaxWindowsPerPc}, mode={this._settings.OverLimitMode}, exemptHost={this._settings.ExemptHostPc}, exceptions={this._settings.Exceptions.Count}.",
+                Details = $"Updated login limits: perIp={this._settings.MaxWindowsPerIp}, perPc={this._settings.MaxWindowsPerPc}, mode={this._settings.OverLimitMode}, pcMode={this._settings.PcOverLimitMode}, exemptHost={this._settings.ExemptHostPc}, exceptions={this._settings.Exceptions.Count}.",
             });
 
             var hasAnyCap = this._settings.MaxWindowsPerIp > 0 || this._settings.MaxWindowsPerPc > 0;
@@ -236,9 +271,15 @@ public partial class LoginLimits : ComponentBase
         catch (Exception ex) when (ex is AdminOperationException or InvalidOperationException or JsonException)
         {
             await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+            var detail = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Anti-Cheat enforcement update failed after saving login limits",
+                "Check the server logs and try again.",
+                "Vui lòng kiểm tra nhật ký server và thử lại.");
             this.ReportError(L(
-                $"Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled: {ex.Message}",
-                $"Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat: {ex.Message}"));
+                $"Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled: {detail}",
+                $"Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat: {detail}"));
         }
         finally
         {

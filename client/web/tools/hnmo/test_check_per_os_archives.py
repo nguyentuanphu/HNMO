@@ -11,6 +11,8 @@ from importlib.machinery import SourceFileLoader
 MODULE_PATH = Path(__file__).with_name("check-per-os-archives.py")
 mod = SourceFileLoader("check_per_os_archives", str(MODULE_PATH)).load_module()
 
+REQUIRED_MAP_JS = "HNMO/server/wwwroot/_content/HNMO.Web.Map/js/HNMO.Web.Map.js"
+
 
 def make_zip(path: Path, entries: dict[str, bytes]) -> Path:
     with zipfile.ZipFile(path, "w") as zf:
@@ -42,6 +44,7 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                 "HNMO/server/HNMO.Security.Native.dll": b"mz",
                 "HNMO/postgres/bin/postgres.exe": b"mz",
                 "HNMO/Data/World1/Terrain1.att": b"data",
+                REQUIRED_MAP_JS: b"System.register([],function(){});",
             })
             self.assertEqual(mod.main(["--target", "win-x64", str(win)]), 0)
 
@@ -51,6 +54,7 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                 "HNMO/server/HNMO.Startup": b"elf",
                 "HNMO/postgres/linux-x64/bin/postgres": b"elf",
                 "HNMO/server/libe_sqlite3.so": b"elf",
+                REQUIRED_MAP_JS: b"System.register([],function(){});",
             })
             self.assertEqual(mod.main(["--target", "linux-x64", str(lx64)]), 0)
 
@@ -60,6 +64,7 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                 "HNMO/server/HNMO.Startup": b"elf",
                 "HNMO/postgres/linux-arm64/bin/postgres": b"elf",
                 "HNMO/server/libe_sqlite3.so": b"elf",
+                REQUIRED_MAP_JS: b"System.register([],function(){});",
             })
             self.assertEqual(mod.main(["--target", "linux-arm64", str(larm64)]), 0)
 
@@ -71,6 +76,7 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                 zf.writestr("HNMO/runtime/osx-arm64/dotnet", b"macho")
                 zf.writestr("HNMO/postgres/osx-x64/bin/postgres", b"macho")
                 zf.writestr("HNMO/server/HNMO.GameLogic.dll", b"il")
+                zf.writestr(REQUIRED_MAP_JS, b"System.register([],function(){});")
             mac = make_zip(root / "HNMO-macos.zip", {
                 "Start HNMO.app/Contents/MacOS/start": b"macho",
                 "Start HNMO.app/Contents/Resources/start.sh": b"#!/usr/bin/env bash\n",
@@ -208,6 +214,7 @@ class TestPostgresTrimGuards(unittest.TestCase):
                 "HNMO/postgres/share/extension/plpgsql.control": b"ext",
                 "HNMO/postgres/lib/plpgsql.dll": b"dll",
                 "HNMO/postgres/bin/libcurl.lib": b"lib",
+                REQUIRED_MAP_JS: b"System.register([],function(){});",
             })
             self.assertEqual(mod.main(["--target", "win-x64", str(win)]), 0)
 
@@ -215,6 +222,7 @@ class TestPostgresTrimGuards(unittest.TestCase):
                 "HNMO/postgres/linux-x64/share/extension/plpgsql--1.0.sql": b"sql",
                 "HNMO/postgres/linux-x64/share/timezone/UTC": b"tz",
                 "HNMO/postgres/linux-x64/lib/plpgsql.so": b"elf",
+                REQUIRED_MAP_JS: b"System.register([],function(){});",
             })
             self.assertEqual(mod.main(["--target", "linux-x64", str(lx64)]), 0)
 
@@ -267,6 +275,7 @@ class TestSingleHostDataGuard(unittest.TestCase):
                 "HNMO/Data/packs/world1.hpk": b"hpk",
                 "HNMO/Data/packs/s9/world92.hpk": b"hpk",
                 "HNMO/Data_S9x/custom.bmd": b"not-legacy-data-s9",
+                REQUIRED_MAP_JS: b"System.register([],function(){});",
             })
             self.assertEqual(mod.main(["--target", "win-x64", str(ok_win)]), 0)
 
@@ -313,6 +322,47 @@ class TestControlHtmlRemovedGuard(unittest.TestCase):
                 self.assertEqual(mod.main(["--target", "win-x64", str(bad_zip)]), 1, name)
                 bad_tar = make_targz(root / f"bad-{Path(name).name}.tar.gz", {name: b"legacy"})
                 self.assertEqual(mod.main(["--target", "linux-x64", str(bad_tar)]), 1, name)
+
+
+class TestRequiredWebMapScriptGuard(unittest.TestCase):
+    def test_missing_empty_or_wrong_case_web_map_js_fails_all_targets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            win_missing = make_zip(root / "win-missing.zip", {"HNMO/server/HNMO.Startup.exe": b"mz"})
+            self.assertEqual(mod.main(["--target", "win-x64", str(win_missing)]), 1)
+
+            win_empty = make_zip(root / "win-empty.zip", {
+                "HNMO/server/HNMO.Startup.exe": b"mz",
+                REQUIRED_MAP_JS: b"",
+            })
+            self.assertEqual(mod.main(["--target", "win-x64", str(win_empty)]), 1)
+
+            for target in ("linux-x64", "linux-arm64"):
+                lx_missing = make_targz(root / f"{target}-missing.tar.gz", {"HNMO/server/HNMO.Startup": b"elf"})
+                self.assertEqual(mod.main(["--target", target, str(lx_missing)]), 1)
+                lx_case = make_targz(root / f"{target}-case.tar.gz", {
+                    "HNMO/server/HNMO.Startup": b"elf",
+                    REQUIRED_MAP_JS.lower(): b"System.register([],function(){});",
+                })
+                self.assertEqual(mod.main(["--target", target, str(lx_case)]), 1)
+
+            mac_folder_missing = make_zip(root / "mac-folder-missing.zip", {"HNMO/runtime/osx-arm64/dotnet": b"macho"})
+            self.assertEqual(mod.main(["--target", "macos", str(mac_folder_missing)]), 1)
+
+            inner_missing = io.BytesIO()
+            with zipfile.ZipFile(inner_missing, "w") as zf:
+                zf.writestr("HNMO/runtime/osx-arm64/dotnet", b"macho")
+            mac_app_missing = make_zip(root / "mac-app-missing.zip", {
+                "Start HNMO.app/Contents/MacOS/start": b"macho",
+                "Start HNMO.app/Contents/Resources/HNMO.zip": inner_missing.getvalue(),
+            })
+            self.assertEqual(mod.main(["--target", "macos", str(mac_app_missing)]), 1)
+
+            mac_folder_ok = make_zip(root / "mac-folder-ok.zip", {
+                "HNMO/runtime/osx-arm64/dotnet": b"macho",
+                REQUIRED_MAP_JS: b"System.register([],function(){});",
+            })
+            self.assertEqual(mod.main(["--target", "macos", str(mac_folder_ok)]), 0)
 
 
 if __name__ == "__main__":

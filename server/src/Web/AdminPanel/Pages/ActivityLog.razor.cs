@@ -239,8 +239,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Activity Log settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Activity Log settings."));
         }
         finally
         {
@@ -301,8 +300,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Activity Log settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Activity Log settings."));
         }
         finally
         {
@@ -330,8 +328,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error previewing archived activity cleanup.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error previewing archived activity cleanup."));
         }
         finally
         {
@@ -353,7 +350,7 @@ public partial class ActivityLog : ComponentBase
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(store.FilePath);
             if (backend is not IArchivedActivityCleanupBackend cleanup)
             {
-                throw new NotSupportedException(L(
+                throw new HostVisibleException(L(
                     "Archived activity cleanup requires a PostgreSQL database backend.",
                     "Dọn dẹp nhật ký lưu trữ cần cơ sở dữ liệu PostgreSQL."));
             }
@@ -373,8 +370,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error cleaning up archived activity rows.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error cleaning up archived activity rows."));
         }
         finally
         {

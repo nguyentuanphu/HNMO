@@ -90,3 +90,31 @@ TEST_CASE("ranges which aren't items are left out")
     CHECK(limits.LimitFor(Item(14, 9)) == 255);
     CHECK_FALSE(limits.CountsPieces(Item(14, 600)));
 }
+
+TEST_CASE("the unlock menu gets every kind with its price, and the server's answer once")
+{
+    auto limits = Read(R"({"enabled":true,"coinType":"WCoinC","balance":1200,"message":"Unlocked","kinds":[
+        {"key":"potions","name":"Potions","free":true,"unlocked":true,"limit":255,"price":0,"items":["14:0-10"]},
+        {"key":"jewels","name":"Jewels","free":false,"unlocked":false,"limit":255,"price":500,"items":["14:13-14"]}]})");
+    REQUIRE(limits.Kinds().size() == 2);
+    CHECK(limits.Kinds()[0].free);
+    CHECK(limits.Kinds()[0].unlocked);
+    CHECK(limits.Kinds()[1].key == "jewels");
+    CHECK(limits.Kinds()[1].name == "Jewels");
+    CHECK(limits.Kinds()[1].price == 500);
+    CHECK_FALSE(limits.Kinds()[1].unlocked);
+    CHECK_FALSE(limits.Kinds()[1].free);
+    CHECK(limits.CoinType() == "WCoinC");
+    CHECK(limits.Balance() == 1200);
+    CHECK(limits.TakeMessage() == "Unlocked");
+    CHECK(limits.TakeMessage().empty());
+}
+
+TEST_CASE("switched off, there is nothing to unlock and the message still comes")
+{
+    auto limits = Read(R"({"enabled":false,"message":"Off","kinds":[{"key":"jewels","items":["14:13"]}]})");
+    CHECK(limits.Kinds().empty());
+    CHECK(limits.TakeMessage() == "Off");
+    limits.Reset();
+    CHECK(limits.CoinType().empty());
+}

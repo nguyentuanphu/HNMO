@@ -889,8 +889,8 @@ internal static class ClientDownloadPage
       <h2 data-i18n="guideTitle">How to play</h2>
       <ol>
         <li data-i18n="step1">Download and extract HNMO-client.zip to a writable folder (e.g. Documents\HNMO-client).</li>
-        <li data-i18n="step2">Download hnmo-server.json and place it next to HNMO.exe.</li>
-        <li data-i18n="step3">Open HNMO.exe and press Play.</li>
+        <li data-i18n="step2">Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)</li>
+        <li data-i18n="step3">Pick your season in the launcher and press Play.</li>
       </ol>
       <p id="seasonNote" class="season-note"{{seasonNoteHidden}}>{{seasonNoteInitial}}</p>
     </div>{{macosGuideHtml}}
@@ -1042,8 +1042,8 @@ internal static class ClientDownloadPage
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
       step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
-      step2: 'Download hnmo-server.json and place it next to HNMO.exe.',
-      step3: 'Open HNMO.exe and press Play.',
+      step2: 'Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)',
+      step3: 'Pick your season in the launcher and press Play.',
       macGuideTitle: 'On a Mac',
       macStep1: 'Download and extract the macOS client zip (HNMO-client-macos-x64.zip for Intel or HNMO-client-macos-arm64.zip for Apple silicon), then drag HNMO.app to the Applications folder.',
       macStep2: 'Download hnmo-server.json and place it next to HNMO.app.',
@@ -1057,14 +1057,14 @@ internal static class ClientDownloadPage
     vi: {
       docTitleSuffix: 'Bản tải PC',
       pageSubtitle: 'Phiên bản máy tính (Windows x64)',
-      serverLabel: 'Máy chủ',
+      serverLabel: 'Server',
       /*__BTN_DOWNLOAD_CLIENT_VI__*/
       btnDownloadMacosClient: 'Tải HNMO-client-macos.zip',
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
       step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
-      step2: 'Tải tệp hnmo-server.json và đặt cạnh tệp HNMO.exe.',
-      step3: 'Mở HNMO.exe và bấm Play.',
+      step2: 'Mở HNMO.exe và thêm server này: dùng liên kết tham gia trên trang web của server, hoặc nhập địa chỉ vào danh sách server. (Vẫn có thể đặt tệp hnmo-server.json cạnh launcher.)',
+      step3: 'Chọn season trong launcher và bấm Play.',
       macGuideTitle: 'Trên máy Mac',
       macStep1: 'Tải và giải nén tệp game cho máy Mac (HNMO-client-macos-x64.zip cho Intel hoặc HNMO-client-macos-arm64.zip cho Apple silicon), rồi kéo HNMO.app vào thư mục Ứng dụng (Applications).',
       macStep2: 'Tải tệp hnmo-server.json và đặt cạnh HNMO.app.',
@@ -1073,7 +1073,7 @@ internal static class ClientDownloadPage
       macNeeds: 'Cần máy Mac chip Intel hoặc Apple (M1 trở lên) chạy macOS 15 trở lên.',
       backHome: '← Quay lại trang chủ',
       devCredit: 'Vận hành bởi HNMO, phát triển bởi HenryN',
-      seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm máy chủ tương ứng trong launcher.'
+      seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm server tương ứng trong launcher.'
     }
   };
   let lang = 'en';
