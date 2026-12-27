@@ -7,7 +7,8 @@ import { defaultExtrasSettings, type AutoPlayExtras, type AutoPlayExtrasSettings
 import type { TargetPriority } from '../game/autoPlay.js';
 import { skillIconSprite, skillInfo } from '../game/skills.js';
 import { gameArtStyle } from './gameArt.js';
-import { decoratorBackground } from './rml.js';
+import { fitOverflowingLines } from './nativeText.js';
+import { applyDecorator } from './rml.js';
 
 export type AutoPlaySectionId = 'combat' | 'buffs' | 'recovery' | 'loot' | 'patrol' | 'stats';
 
@@ -68,9 +69,7 @@ const SUB_MASK = SUB_BITS.reduce((a, b) => a | b, 0);
 const HNMO_TABS_CSS = `
 #panel:not(.hnmo-onepage-panel) .sharp-text,
 #panel:not(.hnmo-onepage-panel) .checkbox-label,
-#panel:not(.hnmo-onepage-panel) [id$="_label"],
-#panel #btn_init_label,
-#panel #btn_save_label {
+#panel:not(.hnmo-onepage-panel) [id$="_label"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -81,26 +80,52 @@ const HNMO_TABS_CSS = `
 #panel:not(.hnmo-onepage-panel) #tab_0_label,
 #panel:not(.hnmo-onepage-panel) #tab_1_label,
 #panel:not(.hnmo-onepage-panel) #tab_2_label { padding: 0 2px; box-sizing: border-box; }
-#panel #btn_init_label, #panel #btn_save_label { padding: 0 3px; box-sizing: border-box; }
+#panel #btn_init_label, #panel #btn_save_label { padding: 0 4px; box-sizing: border-box; white-space: nowrap; }
 /* These words are drawn at the screen's own size: they shrink towards the corner which holds them. */
 #panel.hnmo-onepage-panel > #btn_init_label { transform-origin: left bottom; }
 #panel.hnmo-onepage-panel > #btn_save_label { transform-origin: right bottom; }
-#panel.hnmo-onepage-panel {
+#panel.hnmo-onepage-panel:not(.s9-frame) {
   width: 280px !important;
   height: 429px !important;
   overflow: hidden !important;
 }
-#panel.hnmo-onepage-panel #title {
+#panel.hnmo-onepage-panel:not(.s9-frame) #title {
   left: 24px !important;
   width: calc(100% - 48px) !important;
   text-align: center !important;
 }
-#panel.hnmo-onepage-panel #btn_exit { left: auto !important; right: 11px !important; top: 8px !important; }
-#panel.hnmo-onepage-panel #frame_corner_close { left: auto !important; right: 4px !important; top: 4px !important; }
-#panel.hnmo-onepage-panel > #btn_init,
-#panel.hnmo-onepage-panel > #btn_init_label { left: 16px !important; top: auto !important; bottom: 8px !important; }
-#panel.hnmo-onepage-panel > #btn_save,
-#panel.hnmo-onepage-panel > #btn_save_label { left: auto !important; right: 16px !important; top: auto !important; bottom: 8px !important; }
+#panel.hnmo-onepage-panel:not(.s9-frame) #btn_exit { left: auto !important; right: 11px !important; top: 8px !important; }
+#panel.hnmo-onepage-panel:not(.s9-frame) #frame_corner_close { left: auto !important; right: 4px !important; top: 4px !important; }
+#panel.hnmo-onepage-panel:not(.s9-frame) > #btn_init,
+#panel.hnmo-onepage-panel:not(.s9-frame) > #btn_init_label { left: 16px !important; top: auto !important; bottom: 8px !important; width: 112px !important; }
+#panel.hnmo-onepage-panel:not(.s9-frame) > #btn_save,
+#panel.hnmo-onepage-panel:not(.s9-frame) > #btn_save_label { left: auto !important; right: 16px !important; top: auto !important; bottom: 8px !important; width: 112px !important; }
+#panel.hnmo-onepage-panel:not(.s9-frame) > #btn_init_label,
+#panel.hnmo-onepage-panel:not(.s9-frame) > #btn_save_label {
+  width: calc(112px * var(--root-scale, 1)) !important;
+  --fit-w: 104px;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+#panel.s9-frame.hnmo-onepage-panel {
+  overflow: hidden !important;
+}
+#panel.s9-frame.hnmo-onepage-panel > #btn_init,
+#panel.s9-frame.hnmo-onepage-panel > #btn_init_label {
+  left: 46px !important; top: 589px !important; width: 110px !important; height: 35px !important; line-height: 35px !important;
+}
+#panel.s9-frame.hnmo-onepage-panel > #btn_save,
+#panel.s9-frame.hnmo-onepage-panel > #btn_save_label {
+  left: 171px !important; top: 589px !important; width: 110px !important; height: 35px !important; line-height: 35px !important;
+}
+#panel.s9-frame.hnmo-onepage-panel > #btn_init_label,
+#panel.s9-frame.hnmo-onepage-panel > #btn_save_label {
+  width: calc(110px * var(--root-scale, 1)) !important;
+  --fit-w: 102px;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  transform-origin: left top !important;
+}
 #panel.hnmo-onepage-panel #mhc_main {
   position: absolute !important;
   left: 16px !important;
@@ -118,7 +143,7 @@ const HNMO_TABS_CSS = `
   pointer-events: auto;
 }
 #panel.hnmo-onepage-panel #mhc_footer .mhc-btn {
-  flex: 0 0 88px;
+  flex: 0 0 110px;
   margin-left: 0 !important;
 }
 #panel.hnmo-onepage-panel #tab_0,
@@ -148,13 +173,20 @@ const HNMO_TABS_CSS = `
   left: 10px;
   right: 10px;
   top: 28px;
-  bottom: 34px;
+  bottom: 38px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   font: 10px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
   pointer-events: auto;
   z-index: 4;
+}
+#panel.s9-frame.hnmo-onepage-panel .hnmo-onepage {
+  left: 24px;
+  right: 23px;
+  top: 84px;
+  bottom: 58px;
+  font-size: 11px;
 }
 .hnmo-ap-sticky { flex: 0 0 auto; display: grid; gap: 4px; padding: 5px 6px 7px; }
 .hnmo-ap-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
@@ -205,9 +237,9 @@ const HNMO_TABS_CSS = `
 .hnmo-slot-title { font-size: 8.5px; text-align: center; }
 .hnmo-slot-btn-wrap { position: relative; }
 .hnmo-slot-btn {
-  width: 32px; height: 32px; border: 0; background: none; cursor: pointer; display: grid; place-items: center; padding: 0; pointer-events: auto;
+  width: 32px; height: 38px; border: 0; background: none; cursor: pointer; display: grid; place-items: center; padding: 0; pointer-events: auto;
 }
-.hnmo-slot-ico { width: 22px; height: 22px; background-size: cover !important; background-position: center !important; }
+.hnmo-slot-ico { display: block; width: 20px; height: 28px; pointer-events: none; }
 .hnmo-slot-clr {
   position: absolute; top: -5px; right: -7px; width: 15px; height: 15px; border: 0; background: none;
   font-size: 12px; font-weight: 700; line-height: 15px; padding: 0; cursor: pointer; text-align: center; pointer-events: auto;
@@ -251,6 +283,7 @@ const HNMO_TABS_LOOK = `
 `;
 
 export class AutoPlayHnmoTabs {
+  private configRoot: ShadowRoot | HTMLElement | null = null;
   private onePageEl: HTMLElement | null = null;
   private scrollEl: HTMLElement | null = null;
   private panelEl: HTMLElement | null = null;
@@ -304,9 +337,19 @@ export class AutoPlayHnmoTabs {
     sec?.scrollIntoView({ block: 'nearest' });
   }
 
+  private refitFooterLabels(): void {
+    const root = this.configRoot;
+    if (!root) return;
+    fitOverflowingLines(root);
+    requestAnimationFrame(() => {
+      if (this.configRoot === root && this.panelEl?.isConnected) fitOverflowingLines(root);
+    });
+  }
+
   mount(configRoot: ShadowRoot | HTMLElement): void {
     const panel = configRoot.querySelector<HTMLElement>('#panel');
     if (!panel) return;
+    this.configRoot = configRoot;
     this.panelEl = panel;
     panel.classList.add('hnmo-onepage-panel');
 
@@ -327,12 +370,13 @@ export class AutoPlayHnmoTabs {
     }
     this.onePageEl = onePage;
     this.render();
+    this.refitFooterLabels();
   }
 
   unmount(): void {
     this.panelEl?.classList.remove('hnmo-onepage-panel');
     this.onePageEl?.remove();
-    this.onePageEl = this.scrollEl = this.panelEl = null;
+    this.configRoot = this.onePageEl = this.scrollEl = this.panelEl = null;
     this.openSections = new Set<AutoPlaySectionId>(['combat']);
   }
 
@@ -341,6 +385,7 @@ export class AutoPlayHnmoTabs {
 
   refreshContent(_activeTab = 0): void {
     this.render();
+    this.refitFooterLabels();
   }
 
   refreshStatsOnly(): void {
@@ -724,12 +769,8 @@ export class AutoPlayHnmoTabs {
   private populateSkillIcons(root: HTMLElement): void {
     for (const ico of root.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')) {
       const skillId = Number(ico.dataset.apSlotIco || 0);
-      if (skillId <= 0) continue;
-      const sprite = skillIconSprite(skillId, true);
-      if (!sprite) continue;
-      void decoratorBackground(`image(${sprite})`).then((css) => {
-        if (ico.isConnected) ico.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
-      }).catch(() => undefined);
+      const sprite = skillId > 0 ? skillIconSprite(skillId, true) : '';
+      applyDecorator(ico, sprite ? `image(${sprite})` : 'none');
     }
   }
 
