@@ -128,7 +128,7 @@ public sealed class QolPlugIn :
     {
         if (this.Configuration is not { Enabled: true, RequestsToggleEnabled: true })
         {
-            await SendLocalizedAsync(player, "/requests is currently disabled on this server.", "Tính năng /requests hiện đang tắt trên máy chủ.").ConfigureAwait(false);
+            await SendLocalizedAsync(player, "/requests is currently disabled on this server.", "Tính năng /requests hiện đang tắt trên server.").ConfigureAwait(false);
             return false;
         }
 
@@ -187,7 +187,7 @@ public sealed class QolPlugIn :
         await SendLocalizedAsync(
             player,
             $"[Server Info] EXP: {expRate:0.##}x (Master {masterExpRate:0.##}x) | MaxLv: {maxLvl} | Zen: {zenMult:0.##}x | Life Cap: {capLabel} | Coins: {wcc} WCC / {wcp} WCP / {gp} GP | Requests: {(reqBlocked ? "OFF" : "ON")}",
-            $"[Thông Tin Máy Chủ] EXP: {expRate:0.##}x (Master {masterExpRate:0.##}x) | Cấp Tối Đa: {maxLvl} | Zen: {zenMult:0.##}x | Giới Hạn Life: {capLabel} | Xu: {wcc} WCC / {wcp} WCP / {gp} GP | Lời mời: {(reqBlocked ? "TẮT" : "BẬT")}")
+            $"[Thông Tin Server] EXP: {expRate:0.##}x (Master {masterExpRate:0.##}x) | Cấp Tối Đa: {maxLvl} | Zen: {zenMult:0.##}x | Giới Hạn Life: {capLabel} | Xu: {wcc} WCC / {wcp} WCP / {gp} GP | Lời mời: {(reqBlocked ? "TẮT" : "BẬT")}")
             .ConfigureAwait(false);
     }
 

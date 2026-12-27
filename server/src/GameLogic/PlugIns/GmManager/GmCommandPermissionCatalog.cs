@@ -107,7 +107,7 @@ public static class GmCommandPermissionCatalog
     /// <returns>Localized permission label.</returns>
     public static string FormatLabel(GmPermission permission, bool isVi) => permission switch
     {
-        GmPermission.Announce => isVi ? "Thông báo máy chủ (Announce)" : "Announce",
+        GmPermission.Announce => isVi ? "Thông báo server (Announce)" : "Announce",
         GmPermission.MoveSummonGoto => isVi ? "Di chuyển / Triệu hồi / Đến người chơi" : "Move / Summon / Go To Player",
         GmPermission.SpawnMonsterBoss => isVi ? "Thả quái / Boss" : "Spawn Monster / Boss",
         GmPermission.StartEvent => isVi ? "Bắt đầu sự kiện" : "Start Event",

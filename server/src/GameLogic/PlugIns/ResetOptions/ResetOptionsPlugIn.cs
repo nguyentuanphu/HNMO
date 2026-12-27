@@ -228,7 +228,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         var vietnamese = IsVietnamese(player);
         if (!engine.Configuration.Delegated.Enabled)
         {
-            await player.ShowBlueMessageAsync(vietnamese ? "Ủy thác reset đang tắt trên máy chủ này." : "Delegated resets are switched off on this server.").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(vietnamese ? "Ủy thác reset đang tắt trên server này." : "Delegated resets are switched off on this server.").ConfigureAwait(false);
             await this.SendStateAsync(player, requested, "switch", ResetResult.NotAllowed).ConfigureAwait(false);
             return;
         }

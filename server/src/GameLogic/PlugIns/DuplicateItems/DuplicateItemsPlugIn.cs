@@ -64,7 +64,7 @@ public sealed class DuplicateItemsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChan
 
         var vietnamese = player.Culture.TwoLetterISOLanguageName == "vi";
         await player.ShowBlueMessageAsync(vietnamese
-            ? "Vật phẩm này đang bị đóng băng: máy chủ thấy một món khác cùng số serial (có thể là đồ nhân bản). Quản trị viên sẽ kiểm tra; trong lúc đó không thể giao dịch, bán, vứt, cất rương, rao bán hay ép."
+            ? "Vật phẩm này đang bị đóng băng: server thấy một món khác cùng số serial (có thể là đồ nhân bản). Quản trị viên sẽ kiểm tra; trong lúc đó không thể giao dịch, bán, vứt, cất rương, rao bán hay ép."
             : "This item is frozen: the server found another item with the same serial (a possible duplicate). An administrator will check it; meanwhile it can't be traded, sold, dropped, stored, listed or mixed.").ConfigureAwait(false);
         return true;
     }

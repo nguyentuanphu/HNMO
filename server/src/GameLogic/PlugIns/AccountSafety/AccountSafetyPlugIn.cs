@@ -458,7 +458,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             ItemLockResult.Unlocked => vietnamese ? $"Đã mở khóa {name}." : $"{name} is unlocked.",
             ItemLockResult.NotLocked => vietnamese ? $"{name} không bị khóa." : $"{name} isn't locked.",
             ItemLockResult.TooMany => vietnamese ? $"Bạn đã khóa tối đa {engine.Configuration.MaxLockedItems} vật phẩm." : $"You locked the most items you may ({engine.Configuration.MaxLockedItems}).",
-            _ => vietnamese ? "Máy chủ này chưa bật khóa vật phẩm." : "The item lock isn't on for this server.",
+            _ => vietnamese ? "Server này chưa bật khóa vật phẩm." : "The item lock isn't on for this server.",
         };
     }
 

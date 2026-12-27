@@ -52,7 +52,7 @@ public static partial class DeveloperHub
 
         if (ReadState().HostAccountLink is not { Payload.Length: > 0, Signature.Length: > 0 } link)
         {
-            return Problem("This server is not linked to a Hub account yet.", "Máy chủ này chưa liên kết với tài khoản Hub.");
+            return Problem("This server is not linked to a Hub account yet.", "Server này chưa liên kết với tài khoản Hub.");
         }
 
         if (plan.Request is null)

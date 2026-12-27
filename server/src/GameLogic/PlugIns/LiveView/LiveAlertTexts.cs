@@ -1,4 +1,4 @@
-﻿// <copyright file="LiveAlertTexts.cs" company="HNMO">
+// <copyright file="LiveAlertTexts.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -49,6 +49,6 @@ internal static class LiveAlertTexts
         LiveStopReason.Died => ("the character died", "nhân vật đã chết"),
         LiveStopReason.TimeUp => ("the allowed time is over", "đã hết thời gian cho phép"),
         LiveStopReason.SoldOut => ("everything in the store is sold", "đã bán hết đồ trong cửa hàng"),
-        _ => ("the offline mode is switched off on this server", "máy chủ đã tắt chế độ treo máy"),
+        _ => ("the offline mode is switched off on this server", "server đã tắt chế độ treo máy"),
     };
 }

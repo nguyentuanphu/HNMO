@@ -302,7 +302,7 @@ public sealed class WebLoginTicketStore
             return ScopedTicketRedeemResult.Fail(
                 "wrong_server",
                 "This sign-in link was issued for a different server.",
-                "Liên kết đăng nhập này được cấp cho máy chủ khác.");
+                "Liên kết đăng nhập này được cấp cho server khác.");
         }
 
         if (string.IsNullOrWhiteSpace(season) || !string.Equals(entry.Season, season.Trim(), StringComparison.OrdinalIgnoreCase))
