@@ -19,6 +19,7 @@
 #include "Core/Platform/WinIni.h"  // private-profile (.ini) API
 #include "Core/Platform/Dpapi.h"   // Legacy credential format migration
 #include "Core/Platform/PlatformCrypto.h"
+#include "Core/Utilities/StringUtils.h"
 
 GameConfig& GameConfig::GetInstance()
 {

@@ -236,7 +236,7 @@ public sealed class WssRelayForwarderTests
         Uri? connectedUri = null;
         var ws = new EchoMuPacketWebSocket();
         await using var forwarder = new WssRelayForwarder(
-            webSocketFactory: (_, uri, _) =>
+            webSocketFactory: (uri, _) =>
             {
                 connectedUri = uri;
                 return Task.FromResult<WebSocket>(ws);

@@ -4528,7 +4528,7 @@ public partial class MainForm : Form
         return updateSucceeded;
     }
 
-    private async Task LaunchGameForServerAsync(SavedServerEntry s, string? ticketUser, string? ticket)
+    internal async Task LaunchGameForServerAsync(SavedServerEntry s, string? ticketUser, string? ticket)
     {
         if (this._isUpdating || this._isLaunchingGame)
         {
@@ -4736,7 +4736,7 @@ public partial class MainForm : Form
             {
                 try
                 {
-                    this._relayForwarder?.Dispose();
+                    await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
                     var forwarder = this.CreateRelayForwarderForTests?.Invoke() ?? new WssRelayForwarder();
                     this._relayForwarder = forwarder;
                     await forwarder.StartFromWebsiteAsync(siteUri, this._httpClient, this._lifetimeCts.Token).ConfigureAwait(true);
@@ -4763,8 +4763,7 @@ public partial class MainForm : Form
                                 port);
                         }
 
-                        this._relayForwarder?.Dispose();
-                        this._relayForwarder = null;
+                        await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
                         this.LaunchBlockedCountForTests++;
                         this.ShowMessageBoxOrCapture(errorMsg, "HNMO", MessageBoxIcon.Warning);
                         return (false, connectHost, port, webHost, webScheme, webPort, false);
@@ -4772,14 +4771,12 @@ public partial class MainForm : Form
                 }
                 catch (OperationCanceledException) when (this._lifetimeCts.IsCancellationRequested)
                 {
-                    this._relayForwarder?.Dispose();
-                    this._relayForwarder = null;
+                    await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
                     return (false, connectHost, port, webHost, webScheme, webPort, false);
                 }
                 catch (Exception)
                 {
-                    this._relayForwarder?.Dispose();
-                    this._relayForwarder = null;
+                    await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
                     this.LaunchBlockedCountForTests++;
                     var errorMsg = string.Format(
                         CultureInfo.CurrentCulture,
@@ -4792,6 +4789,15 @@ public partial class MainForm : Form
         }
 
         return (true, connectHost, port, webHost, webScheme, webPort, usedRelay);
+    }
+
+    private async Task DisposeRelayForwarderAsync()
+    {
+        if (this._relayForwarder is { } forwarder)
+        {
+            this._relayForwarder = null;
+            await forwarder.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private void SignInWebsiteButtonClick(object? sender, EventArgs e)
