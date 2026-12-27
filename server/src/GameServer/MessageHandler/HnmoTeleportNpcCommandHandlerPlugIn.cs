@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.TeleportNpc;
 using HNMO.Network.Packets.ClientToServer;
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoTeleportNpcCommand"/> (<c>F5 4A</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Teleport NPC Command Handler", Description = "Handles Teleport NPC destination list requests and warp actions.")]
+[Display(Name = nameof(PlugInResources.HnmoTeleportNpcCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoTeleportNpcCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E4A7C320-5D91-4B68-8F02-9C4E1A7D2B83")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

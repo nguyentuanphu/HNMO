@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Handles <see cref="HnmoMarketCommand"/> packets (<c>F5 38</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Item Market handler", Description = "Handles item market requests, escrow listing, atomic purchases, cancellations, and claims.")]
+[Display(Name = nameof(PlugInResources.HnmoMarketCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoMarketCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E16C5D0B-9A43-4F27-98B2-7D31E0C4A5F8")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

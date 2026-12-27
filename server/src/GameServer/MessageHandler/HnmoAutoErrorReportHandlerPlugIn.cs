@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.BugReports;
 using HNMO.Network.Packets.ClientToServer;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// grouped for the server's owner (admin panel, Bug reports, Automatic); the client gets no answer.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO automatic error report handler", Description = "Keeps the web client's automatic error reports for the server's owner.")]
+[Display(Name = nameof(PlugInResources.HnmoAutoErrorReportHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoAutoErrorReportHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3B7E5D29-9C41-4A6F-8E12-D0F4A7C35B68")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.Properties;
@@ -17,7 +18,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoPentagramCommand"/> (<c>F5 5B</c>): the Season 9 pentagram and errtel actions.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Pentagram Handler", Description = "Handles the Season 9 pentagram and errtel packets from the client.")]
+[Display(Name = nameof(HNMO.GameServer.Properties.PlugInResources.HnmoPentagramCommandHandlerPlugIn_Name), Description = nameof(HNMO.GameServer.Properties.PlugInResources.HnmoPentagramCommandHandlerPlugIn_Description), ResourceType = typeof(HNMO.GameServer.Properties.PlugInResources))]
 [Guid("8E2D6A47-1C93-4B5F-A07E-3F9B5C2D1E84")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

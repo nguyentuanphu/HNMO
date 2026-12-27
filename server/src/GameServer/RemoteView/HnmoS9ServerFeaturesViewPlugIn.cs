@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Sends the Season 9 server features (Gremory Case F5 62/64/66, matching F5 68/69, store search F5 6B) to clients.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO S9 server features view", Description = "Sends the Gremory Case, Party / Guild Matching and Personal Store Search packets.")]
+[Display(Name = nameof(PlugInResources.HnmoS9ServerFeaturesViewPlugIn_Name), Description = nameof(PlugInResources.HnmoS9ServerFeaturesViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3B6E0F47-9A21-4D8C-B5E3-71C2A9D04F18")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoS9ServerFeaturesViewPlugIn : IHnmoS9ServerFeaturesViewPlugIn

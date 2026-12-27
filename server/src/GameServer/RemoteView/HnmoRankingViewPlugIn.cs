@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Default remote view implementation for <see cref="IHnmoRankingViewPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Ranking View", Description = "Sends in-game player ranking and bulk add-stats status snapshots to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoRankingViewPlugIn_Name), Description = nameof(PlugInResources.HnmoRankingViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("1D8E3C24-7F5B-4E19-A60D-4C2B9A8E31F7")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoRankingViewPlugIn : IHnmoRankingViewPlugIn

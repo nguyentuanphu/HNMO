@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -12,7 +13,7 @@ using HNMO.PlugIns;
 
 /// <summary>Sends <see cref="HnmoArenaTravelState"/> (<c>F5 53</c>) packets to web clients.</summary>
 [PlugIn]
-[Display(Name = "HNMO Arena travel view", Description = "Sends the Arena's travel state and travel tickets to web clients.")]
+[Display(Name = nameof(PlugInResources.HnmoArenaTravelViewPlugIn_Name), Description = nameof(PlugInResources.HnmoArenaTravelViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6A2D9F14-8C3B-4E71-B5A0-1F7E3C9D2B86")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoArenaTravelViewPlugIn : IHnmoArenaTravelViewPlugIn

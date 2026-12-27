@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Default remote view implementation for <see cref="IHnmoPentagramViewPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Pentagram View", Description = "Sends the Season 9 pentagram state and elemental hits to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoPentagramViewPlugIn_Name), Description = nameof(PlugInResources.HnmoPentagramViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B7C3E19-2A64-4F0D-9E81-6D4A2B9C7F31")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoPentagramViewPlugIn : IHnmoPentagramViewPlugIn

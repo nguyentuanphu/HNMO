@@ -1610,5 +1610,17 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized AttackRhythmWindowUpdatePlugIn_Description text.</summary>
         public static string AttackRhythmWindowUpdatePlugIn_Description => ResourceManager.GetString("AttackRhythmWindowUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized FixClassicChatServerClientUpdatePlugIn_Name text.</summary>
+        public static string FixClassicChatServerClientUpdatePlugIn_Name => ResourceManager.GetString("FixClassicChatServerClientUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized FixClassicChatServerClientUpdatePlugIn_Description text.</summary>
+        public static string FixClassicChatServerClientUpdatePlugIn_Description => ResourceManager.GetString("FixClassicChatServerClientUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized RestoreClassicConnectServerUpdatePlugIn_Name text.</summary>
+        public static string RestoreClassicConnectServerUpdatePlugIn_Name => ResourceManager.GetString("RestoreClassicConnectServerUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized RestoreClassicConnectServerUpdatePlugIn_Description text.</summary>
+        public static string RestoreClassicConnectServerUpdatePlugIn_Description => ResourceManager.GetString("RestoreClassicConnectServerUpdatePlugIn_Description", resourceCulture)!;
     }
 }

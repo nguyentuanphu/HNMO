@@ -139,6 +139,24 @@ public sealed class ContentActivationPageTests
     }
 
     /// <summary>
+    /// <see cref="GameVersion.Season9"/> is listed with its Season 9 caption and keeps Season 6.3 content active.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task Season9VersionIsListedAndRestrictsCleanly()
+    {
+        var cut = this._context.Render<ContentActivation>();
+        cut.WaitForState(() => cut.Markup.Contains("Karutan 1"), LoadTimeout);
+
+        Assert.That(cut.Find("select").TextContent, Does.Contain("Season 9"));
+        await cut.Find("select").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = GameVersion.Season9.ToString() }).ConfigureAwait(false);
+        await cut.FindAll("button").Single(b => b.TextContent == Resources.RestrictToGameVersion).ClickAsync().ConfigureAwait(false);
+
+        Assert.That(this._karutan.IsActive, Is.True);
+        Assert.That(this._lorencia.IsActive, Is.True);
+    }
+
+    /// <summary>
     /// Setting the parameters again doesn't start another load, which could complete
     /// out of order and replace the data with an older snapshot.
     /// </summary>

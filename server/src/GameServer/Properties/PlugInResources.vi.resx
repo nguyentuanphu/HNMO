@@ -2882,4 +2882,334 @@
   <data name="HnmoAccountLanguageHandlerPlugIn_Description" xml:space="preserve">
     <value>Cập nhật ngôn ngữ phiên chơi và tài khoản khi client gửi ngôn ngữ giao diện đang dùng.</value>
   </data>
+  <data name="ResetCharacterPointHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý đặt lại điểm nhân vật</value>
+  </data>
+  <data name="ResetCharacterPointHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu đặt lại điểm tiềm năng từ NPC Tái Phân Bố Điểm (0xF2 0x00).</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý vé đến Đấu trường</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Cấp vé dùng một lần để di chuyển tới Đấu trường HNMO và quay về.</value>
+  </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý báo lỗi tự động</value>
+  </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Description" xml:space="preserve">
+    <value>Lưu báo lỗi tự động từ web client cho chủ server.</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý báo lỗi người chơi</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Tiếp nhận báo lỗi từ người chơi gửi cho chủ server.</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý yêu cầu giới hạn đuổi kịp</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Trả về trạng thái giới hạn cấp độ/reset đuổi kịp hôm nay.</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý lệnh danh hiệu tùy chỉnh</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái danh hiệu và chọn danh hiệu đang dùng.</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý hợp đồng ký gửi</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý tra cứu, tạo, chấp nhận, hủy và nhận hợp đồng ký gửi.</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý danh sách Hộp Gremory</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Gửi danh sách phần thưởng Hộp Gremory của nhân vật và tài khoản.</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý nhận quà Hộp Gremory</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Description" xml:space="preserve">
+    <value>Nhận phần thưởng từ Hộp Gremory vào túi đồ (server kiểm tra, một giao dịch).</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý gộp vật phẩm</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Trả lời loại vật phẩm gộp, tách chồng và mở khóa loại gộp bằng xu.</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Ngân hàng Ngọc</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý gói gửi, rút ngọc và xóa kỹ năng master từ client.</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý ghép nguyên liệu thừa</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý ghép nâng cấp nguyên liệu thừa và đổi vật liệu dư.</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Con số may mắn</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu, chọn số và nhận thưởng Con số may mắn hằng ngày.</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Chợ vật phẩm</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu chợ, đăng bán ký gửi, mua, hủy và nhận vật phẩm.</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Kết hôn</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý cầu hôn, lễ cưới Devias, danh hiệu cặp đôi, dịch chuyển tới bạn đời và ly hôn.</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Chuỗi thú cưỡi</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý chế tạo/nâng cấp thú cưỡi, phân rã trùng và chọn triệu hồi.</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Muun</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý các lệnh Muun Season 9 từ client.</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý tùy chọn Tổ đội</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý mật khẩu tổ đội và tìm bãi săn tự động ghép nhóm.</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Sách Thuộc Tính</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý các gói Sách Thuộc Tính và Errtel Season 9 từ client.</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Bảng xếp hạng</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu bảng xếp hạng trong game và cộng điểm nhanh.</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý ghép nhóm/bang Season 9</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Ghép Tổ đội và Bang hội: xem, đăng, xóa, xin vào, hủy, duyệt, từ chối.</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý tìm cửa hàng cá nhân Season 9</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Tìm vật phẩm theo tên trong các cửa hàng cá nhân đang mở trên máy chủ này.</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý lệnh MU Rummy</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý trạng thái, ghép bài, bắt đầu, so bài và kết thúc MU Rummy.</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý yêu cầu Lộ trình mùa giải</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Trả về trạng thái tiến trình Lộ trình mùa giải hiện tại.</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý NPC Dịch chuyển</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý danh sách điểm đến của NPC Dịch chuyển và thao tác dịch chuyển.</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Lịch sự kiện</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu xem lịch sự kiện và boss HNMO.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý Mốc nạp</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu mốc nạp HNMO, nhận thưởng và giao vật phẩm còn nợ.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý yêu cầu Tự đánh nâng cao</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Trả về chính sách Tự đánh nâng cao Miễn phí và VIP của người chơi.</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý trang Rương đồ</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Chuyển trang rương đồ và mua thêm trang từ cửa sổ rương.</value>
+  </data>
+  <data name="ItemRepairHandlerPlugIn075_Name" xml:space="preserve">
+    <value>Xử lý sửa đồ (0.75 / 0.97d)</value>
+  </data>
+  <data name="ItemRepairHandlerPlugIn075_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu sửa vật phẩm C1 chưa mã hóa cho client phiên bản dưới 1.0.</value>
+  </data>
+  <data name="SyncSkillCooldownsPlugIn_Name" xml:space="preserve">
+    <value>Đồng bộ hồi chiêu kỹ năng</value>
+  </data>
+  <data name="SyncSkillCooldownsPlugIn_Description" xml:space="preserve">
+    <value>Gửi thời gian hồi chiêu kỹ năng đang chạy trên máy chủ cho client khi vào game (F5 62).</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị vé đến Đấu trường</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái di chuyển Đấu trường và vé tới web client.</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị báo lỗi</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ báo lỗi tới web client.</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị giới hạn đuổi kịp</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái giới hạn cấp độ/reset đuổi kịp hôm nay tới web client.</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị danh hiệu tùy chỉnh</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi danh sách danh hiệu tùy chỉnh và danh hiệu đang dùng tới web client.</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị hợp đồng ký gửi</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Description" xml:space="preserve">
+    <value>Đẩy danh sách hợp đồng ký gửi và vật phẩm chờ nhận tới web client.</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị gộp vật phẩm</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi danh sách loại vật phẩm gộp và trạng thái mở khóa tới web client.</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Ngân hàng Ngọc</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái Ngân hàng Ngọc HNMO tới web client.</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị ghép nguyên liệu thừa</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái ghép nguyên liệu thừa và đổi vật liệu dư tới web client.</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Con số may mắn</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi gói trạng thái Con số may mắn hằng ngày tới client.</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Chợ vật phẩm</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi danh sách chợ ký gửi và gói trạng thái tới client.</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Kết hôn</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái kết hôn và danh sách cặp đôi tới client.</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Chuỗi thú cưỡi</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi bộ sưu tập Chuỗi thú cưỡi và tiến trình nâng cấp tới web client.</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Muun</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái Muun Season 9 tới web client.</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Tin tức</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi thông báo tin tức HNMO tới web client.</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị tùy chọn Tổ đội</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi mật khẩu tổ đội và danh sách bãi săn tự động ghép nhóm tới web client.</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Sách Thuộc Tính</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái Sách Thuộc Tính Season 9 và đòn sát thương thuộc tính tới web client.</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Bảng xếp hạng</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi bảng xếp hạng trong game và trạng thái cộng điểm nhanh tới web client.</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị tính năng Season 9</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi các gói Hộp Gremory, Ghép Tổ đội/Bang hội và Tìm cửa hàng cá nhân.</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Lộ trình mùa giải</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái tiến trình Lộ trình mùa giải tới web client.</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị NPC Dịch chuyển</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi danh sách điểm đến của NPC Dịch chuyển và trạng thái dịch chuyển tới web client.</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Lịch sự kiện</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi gói trạng thái lịch sự kiện và boss tới client.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Mốc nạp</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi gói trạng thái mốc nạp HNMO tới client.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị Tự đánh nâng cao</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi chính sách Tự đánh nâng cao Miễn phí và VIP tới web client.</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị trang Rương đồ</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi thông tin trang rương đồ (trang đang dùng, trang đã mở, giá) tới web client.</value>
+  </data>
 </root>

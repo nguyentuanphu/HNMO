@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Sends <see cref="HnmoTopUpMilestonesState"/> packets to clients that support HNMO top-up milestones.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Top-up milestones view", Description = "Sends HNMO top-up milestones state packets to the client.")]
+[Display(Name = nameof(PlugInResources.HnmoTopUpMilestonesViewPlugIn_Name), Description = nameof(PlugInResources.HnmoTopUpMilestonesViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2A19E6D4-73B8-4E2F-9C41-68B2D3F71204")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoTopUpMilestonesViewPlugIn : IHnmoTopUpMilestonesViewPlugIn

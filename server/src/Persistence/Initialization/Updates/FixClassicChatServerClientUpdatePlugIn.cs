@@ -7,6 +7,7 @@ namespace HNMO.Persistence.Initialization.Updates;
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration;
 using HNMO.Network.PlugIns;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -14,15 +15,15 @@ using HNMO.PlugIns;
 /// (106.3 English) so packet decryption uses <c>DefaultKeys.Xor32Key</c> instead of the pre-Season 6 fallback key.
 /// </summary>
 [PlugIn]
-[Display(Name = "Fix Classic chat server client encryption", Description = "Updates existing Classic 0.97d chat server endpoints to use the open-source client definition (106.3 English) so packet decryption uses DefaultKeys.Xor32Key.")]
+[Display(Name = nameof(PlugInResources.FixClassicChatServerClientUpdatePlugIn_Name), Description = nameof(PlugInResources.FixClassicChatServerClientUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("FC84E6E1-1EC3-4926-A2EF-F91DFDBE44F3")]
 public class FixClassicChatServerClientUpdatePlugIn : UpdatePlugInBase
 {
     /// <inheritdoc />
-    public override string Name => "Fix Classic chat server client encryption";
+    public override string Name => PlugInResources.FixClassicChatServerClientUpdatePlugIn_Name;
 
     /// <inheritdoc />
-    public override string Description => "Updates existing Classic 0.97d chat server endpoints to use the open-source client definition (106.3 English) so packet decryption uses DefaultKeys.Xor32Key.";
+    public override string Description => PlugInResources.FixClassicChatServerClientUpdatePlugIn_Description;
 
     /// <inheritdoc />
     public override string DataInitializationKey => Version097d.DataInitialization.Id;

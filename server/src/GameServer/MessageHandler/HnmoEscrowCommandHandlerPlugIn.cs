@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -17,7 +18,7 @@ using HNMO.PlugIns;
 /// Handles <see cref="HnmoEscrowCommand"/> (<c>F5 4C</c>) packets from web clients.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Escrow Contracts handler", Description = "Processes escrow contract queries, creations, acceptances, cancellations, and claims.")]
+[Display(Name = nameof(PlugInResources.HnmoEscrowCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoEscrowCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3C5D7E9F-2A4B-4C6D-8E1F-3B5C7D9E1F2A")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

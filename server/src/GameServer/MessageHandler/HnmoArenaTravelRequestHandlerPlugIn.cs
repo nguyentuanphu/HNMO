@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
@@ -20,7 +21,7 @@ using HNMO.PlugIns;
 /// it). The web client then logs in on the other side with it; nothing of the character goes along.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Arena travel handler", Description = "Gives one-time tickets to travel to the HNMO Arena and back home.")]
+[Display(Name = nameof(PlugInResources.HnmoArenaTravelRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoArenaTravelRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D4B71E2A-5C96-4F83-9E0B-6A3F8C1D7E25")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

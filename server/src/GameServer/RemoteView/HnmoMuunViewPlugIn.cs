@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -12,7 +13,7 @@ using HNMO.PlugIns;
 
 /// <summary>Sends the Season 9 Muun state (F5 2C) to a web game client which asked for it once.</summary>
 [PlugIn]
-[Display(Name = "HNMO Muun View", Description = "Sends the Season 9 Muun state to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoMuunViewPlugIn_Name), Description = nameof(PlugInResources.HnmoMuunViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6F2B8C41-9D35-4E7A-B0C8-52A1E7F3D914")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoMuunViewPlugIn : IHnmoMuunViewPlugIn

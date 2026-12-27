@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Default remote view implementation for <see cref="IHnmoPartyOptionsViewPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Party Options View", Description = "Sends Party password & auto-party spot finder listings to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoPartyOptionsViewPlugIn_Name), Description = nameof(PlugInResources.HnmoPartyOptionsViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3D2F6A91-8C4B-4105-9E12-7A4D8F3E105C")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoPartyOptionsViewPlugIn : IHnmoPartyOptionsViewPlugIn

@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Handles <see cref="HnmoTopUpMilestonesCommand"/> packets (<c>F5 30</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Top-up milestones handler", Description = "Handles HNMO top-up milestone requests, claims, and owed item deliveries.")]
+[Display(Name = nameof(PlugInResources.HnmoTopUpMilestonesCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoTopUpMilestonesCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("41C5E9F0-8A23-41D7-B6E2-1F4089A5C733")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
