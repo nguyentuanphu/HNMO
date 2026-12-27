@@ -877,10 +877,13 @@ public static class SplitSeasonSixMigrator
             await using (var targetSchemaConn = new NpgsqlConnection(targetConnStr))
             {
                 await targetSchemaConn.OpenAsync(cancellationToken).ConfigureAwait(false);
-                var auxSql = PostgresBootstrap.SharedSchemaSql
-                    + PostgresItemTraceStore.SchemaSql
-                    + (needsGiftTagTable ? PostgresGiftItemStore.EnsureTableSql : string.Empty)
-                    + (needsGmLogTable ? PostgresGmCommandLogStore.EnsureTableSql : string.Empty);
+                var auxSql = string.Join(
+                    Environment.NewLine,
+                    PostgresBootstrap.SharedSchemaSql,
+                    PostgresItemTraceStore.SchemaSql,
+                    PostgresItemAuctionStore.SchemaSql,
+                    needsGiftTagTable ? PostgresGiftItemStore.EnsureTableSql : string.Empty,
+                    needsGmLogTable ? PostgresGmCommandLogStore.EnsureTableSql : string.Empty);
                 await ExecuteNonQueryAsync(targetSchemaConn, null, auxSql, cancellationToken).ConfigureAwait(false);
             }
 

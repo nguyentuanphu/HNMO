@@ -7868,8 +7868,15 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         try
         {
             var owner = new NpgsqlConnectionStringBuilder(this.BuildOwnerConnectionString());
+            var host = string.IsNullOrWhiteSpace(owner.Host) ? "127.0.0.1" : owner.Host;
+            if (!await LocalPortProbe.IsOpenAsync(host, owner.Port, TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false))
+            {
+                logger.LogDebug("Skipped pre-launch open coin check because PostgreSQL is not listening on {Host}:{Port}.", host, owner.Port);
+                return;
+            }
+
             var settled = await OpenCoinChanges.SettleStoppedOnLaunchAsync(
-                owner.Host ?? "127.0.0.1",
+                host,
                 owner.Port,
                 owner.Username ?? "postgres",
                 owner.Password ?? string.Empty,
@@ -7880,7 +7887,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 logger.LogInformation("Settled {Count} open coin change(s) from stopped seasons or prior logins before launch.", settled);
             }
         }
-        catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is NpgsqlException or TimeoutException)
         {
             // Mock/fake-script database tests or unreachable local endpoints skip pre-launch Npgsql settlement cleanly.
             logger.LogDebug(ex, "Skipped pre-launch open coin check because PostgreSQL could not be reached.");
