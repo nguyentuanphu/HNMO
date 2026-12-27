@@ -1,0 +1,21 @@
+/* Season 9 theme for master_level_band.rml: bottom backdrop below the Master Skill Tree
+   drawn from game backdrop art (newui_msgbox_back.jpg, matching legacy's band). */
+
+@spritesheet s9-master-band-sheet { src: "../../../newui_msgbox_back.jpg"; s9-master-band: 0px 0px 222px 250px; }
+
+body {
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+#band {
+	position: absolute;
+	left: 50%;
+	margin-left: -320dp;
+	width: 640dp;
+	bottom: 0;
+	height: 52dp;
+	background-color: transparent;
+	decorator: image(s9-master-band repeat left top);
+}

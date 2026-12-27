@@ -15,6 +15,7 @@ import { loadWindowSize, saveWindowSize, type BoxWindowBounds } from '../game/ch
 import { LAST_ONLINE_SERVER, LETTER_COST, UNAVAILABLE_SERVER, type Letter, type LetterBody, type Messenger } from '../game/messenger.js';
 import { fittedPanelScale, nativeTextPx, typographyScale } from './nativeText.js';
 import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { gameArtStyle } from './gameArt.js';
 
 /** The bottom of the area windows may use (above the HUD's main frame, 10.625% of the height). */
 const workspaceBottom = () => window.innerHeight * (1 - 0.10625);
@@ -28,7 +29,7 @@ const SHELL_CSS = `
 #panel button, #panel input, #panel textarea { font-size: inherit; }
 #panel button { border: 0; padding-top: 0; padding-bottom: 0; background-color: transparent; }
 #resize { pointer-events: auto; cursor: nwse-resize; }
-.hnmo-shell-resize { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; cursor: nwse-resize; pointer-events: auto; z-index: 25; background: linear-gradient(315deg, rgba(220,190,120,.8) 0 4px, transparent 4px); }
+.hnmo-shell-resize { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; cursor: nwse-resize; pointer-events: auto; z-index: 25; background: transparent; }
 `;
 
 const SHELL_SIZE_BOUNDS: Record<string, BoxWindowBounds & { defaultW: number; defaultH: number }> = {
@@ -88,7 +89,8 @@ abstract class ShellWindow<M extends ShellModel> {
     Object.assign(doc.host.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: String(++topLayer) });
     const style = document.createElement('style');
     style.textContent = SHELL_CSS;
-    doc.host.shadowRoot?.append(style);
+    const gripArt = gameArtStyle('.hnmo-shell-resize { background: transparent; decorator: image(hnmo-resize-grip no-repeat center center); }');
+    doc.host.shadowRoot?.append(style, gripArt);
     const panel = doc.$('#panel');
     let placedW = 300;
     let placedH = 220;

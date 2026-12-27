@@ -33,6 +33,25 @@
 .window-shell-sprite-middle { decorator: ninepatch(option-cap-middle, option-cap-middle-inner); }
 .window-shell-sprite-bottom { decorator: ninepatch(option-cap-bottom, option-cap-bottom-inner); }
 
+@spritesheet opt-line-sheet      { src: "../../../newui_option_line.jpg";     opt-line:      0px 0px 154px  2px; }
+@spritesheet opt-dd-box-sheet    { src: "../../../newui_guildmakeeditbox.tga"; opt-dd-box:    0px 0px 108px 23px; opt-dd-box-inner:  5px 5px 98px 13px; }
+@spritesheet opt-dd-tl-sheet     { src: "../../../newui_item_table01(L).tga";  opt-dd-tl:     0px 0px  14px 14px; }
+@spritesheet opt-dd-tr-sheet     { src: "../../../newui_item_table01(R).tga";  opt-dd-tr:     0px 0px  14px 14px; }
+@spritesheet opt-dd-bl-sheet     { src: "../../../newui_item_table02(L).tga";  opt-dd-bl:     0px 0px  14px 14px; }
+@spritesheet opt-dd-br-sheet     { src: "../../../newui_item_table02(R).tga";  opt-dd-br:     0px 0px  14px 14px; }
+@spritesheet opt-dd-t-sheet      { src: "../../../newui_item_table03(Up).tga"; opt-dd-t:      0px 0px   1px 14px; }
+@spritesheet opt-dd-b-sheet      { src: "../../../newui_item_table03(Dw).tga"; opt-dd-b:      0px 0px   1px 14px; }
+@spritesheet opt-dd-l-sheet      { src: "../../../newui_item_table03(L).tga";  opt-dd-l:      0px 0px  14px  1px; }
+@spritesheet opt-dd-r-sheet      { src: "../../../newui_item_table03(R).tga";  opt-dd-r:      0px 0px  14px  1px; }
+@spritesheet opt-chevron-r-sheet { src: "../../../Master_arrow(R).tga";         opt-chevron-r: 0px 0px  19px 15px; opt-chevron-r-inner: 0px 0px 19px 15px; }
+@spritesheet opt-chevron-d-sheet { src: "../../../Master_arrow(D).tga";         opt-chevron-d: 0px 0px  15px 19px; opt-chevron-d-inner: 0px 0px 15px 19px; }
+@spritesheet opt-reset-sheet {
+	src: "../../../newui_btn_empty_very_small.tga";
+	opt-reset-idle:        0px  0px 54px 23px; opt-reset-idle-inner:   6px 4px 42px 15px;
+	opt-reset-hover:       0px 23px 54px 23px; opt-reset-hover-inner:  6px 4px 42px 15px;
+	opt-reset-active:      0px 46px 54px 23px; opt-reset-active-inner: 6px 4px 42px 15px;
+}
+
 /* The content well: the tab row at its top and the settings area below it
    (.option-tab-scroll). An ID selector, so it wins over window_shell.rcss's own
    .window-shell-content insets regardless of link order. */
@@ -141,13 +160,14 @@
 	padding-left: 12dp;
 }
 
-/* A heading over a group of rows. */
+/* A heading over a group of rows, separated by S6.3's newui_option_line.jpg. */
 .option-section {
 	flex-shrink: 0;
 	margin: 6dp 0 6dp;
-	padding-bottom: 2dp;
-	border-bottom: 1dp #5a4a2a;
+	padding-bottom: 5dp;
+	border-width: 0;
 	color: token(text-primary);
+	decorator: image(opt-line repeat-x left bottom);
 }
 .option-section:first-child {
 	margin-top: 0;
@@ -218,22 +238,23 @@
 	max-width: 200dp;
 	height: 18dp;
 }
-/* border-box: width 100% plus the padding and border ran past the frame's right edge. */
+/* border-box: width 100% plus the padding ran past the frame's right edge. Drawn with S6.3's
+   newui_guildmakeeditbox.tga frame and Master_arrow(D).tga caret indicator space. */
 .option-dropdown-value {
 	display: block;
 	box-sizing: border-box;
 	width: 100%;
 	height: 100%;
-	padding: 0 4dp;
+	padding: 0 7dp;
 	line-height: 18dp;
 	white-space: nowrap;
 	overflow: hidden;
 	cursor: pointer;
 	pointer-events: auto;
-	background-color: token(surface-control);
-	border-width: 1dp;
-	border-color: token(border-control);
+	background-color: transparent;
+	border-width: 0;
 	color: token(text-input);
+	decorator: ninepatch(opt-dd-box, opt-dd-box-inner);
 }
 /* Floating popup -- top:100% (not a hardcoded dp offset) so it always sits flush under the value
    box regardless of that row's own height. max-height+overflow-y:auto caps a long list
@@ -258,40 +279,38 @@
 	width: 100%;
 	max-height: 90dp;
 	overflow-y: auto;
+	padding: 4dp 5dp;
 	z-index: 1;
-	background-color: token(surface-control);
-	border-width: 1dp;
-	border-color: token(border-control);
+	background-color: transparent;
+	border-width: 0;
 	pointer-events: auto;
+	decorator: tiled-box(opt-dd-tl, opt-dd-t, opt-dd-tr, opt-dd-l, option-back, opt-dd-r, opt-dd-bl, opt-dd-b, opt-dd-br);
 }
 .option-dropdown-list.hidden {
 	display: none;
 }
-/* Explicit scrollbar sizing, same reasoning generic_confirm_dialog.rcss's own .gcd-text-col
-   comment already gives for its own overflow:auto well -- an unstyled scrollbarvertical isn't
-   just visually wrong, its own (also unstyled) hit-test area can cover most/all of the option
-   row's width instead of a slim strip at the edge, silently swallowing clicks meant for the
-   option text beneath it as a scrollbar drag instead. Arrow buttons collapsed to 0, same
-   drag/click-only affordance as every other scrollbar in this codebase. */
 .option-dropdown-list scrollbarvertical {
-	width: 6dp;
+	width: 12dp;
 	margin: 0;
 }
 .option-dropdown-list scrollbarvertical slidertrack {
-	background-color: token(surface-recessed);
+	decorator: ninepatch(legacy-scroll-track, legacy-scroll-track-inner);
 }
 .option-dropdown-list scrollbarvertical sliderbar {
-	background-color: token(control-thumb);
+	height: 30dp;
+	decorator: ninepatch(legacy-scroll-thumb, legacy-scroll-thumb-inner);
 }
-.option-dropdown-list scrollbarvertical sliderbar:hover,
 .option-dropdown-list scrollbarvertical sliderbar:active {
-	background-color: token(control-thumb-hover);
+	filter: brightness(0.7);
 }
 .option-dropdown-list scrollbarvertical sliderarrowdec,
 .option-dropdown-list scrollbarvertical sliderarrowinc {
-	width: 0;
-	height: 0;
+	width: 100%;
+	height: 3dp;
+	pointer-events: none;
 }
+.option-dropdown-list scrollbarvertical sliderarrowdec { decorator: image(legacy-scroll-cap-top); }
+.option-dropdown-list scrollbarvertical sliderarrowinc { decorator: image(legacy-scroll-cap-bottom); }
 .option-dropdown-option {
 	display: block;
 	width: 100%;
@@ -303,11 +322,13 @@
 }
 .option-dropdown-option:hover {
 	color: token(text-primary);
-	background-color: token(border-control);
+	background-color: transparent;
+	decorator: ninepatch(opt-reset-hover, opt-reset-hover-inner);
 }
 .option-dropdown-option.selected {
 	color: token(text-primary);
-	background-color: #8f6922;
+	background-color: transparent;
+	decorator: ninepatch(option-tab-active, option-tab-active-inner);
 }
 
 /* A row with a hint (data-hint) takes the pointer itself, so the hint shows anywhere on the row:
@@ -374,18 +395,23 @@
 .option-tuning-group-label:hover {
 	color: token(text-primary);
 }
-/* A small arrow before the label: pointing right while collapsed, down while expanded. */
+/* A small arrow before the label: Master_arrow(R/D).tga, right while collapsed, down while expanded. */
 .option-tuning-chevron {
 	display: inline-block;
-	width: 5dp;
-	height: 5dp;
-	margin: 0 6dp 1dp -10dp;
-	border-right: 1dp token(text-secondary);
-	border-bottom: 1dp token(text-secondary);
-	transform: rotate(-45deg);
+	width: 12dp;
+	height: 10dp;
+	margin: 0 4dp -1dp -12dp;
+	vertical-align: middle;
+	border-width: 0;
+	transform: none;
+	decorator: ninepatch(opt-chevron-r, opt-chevron-r-inner);
 }
 .option-tuning-chevron.expanded {
-	transform: rotate(45deg);
+	width: 10dp;
+	height: 12dp;
+	margin: 0 6dp -2dp -12dp;
+	transform: none;
+	decorator: ninepatch(opt-chevron-d, opt-chevron-d-inner);
 }
 /* .hidden ties with these rules' display at equal specificity, so it is restated. */
 .option-tuning-group,
@@ -395,9 +421,9 @@
 	flex-shrink: 0;
 }
 .option-tuning-group {
-	margin: -2dp 0 8dp 12dp;
+	margin: -2dp 0 8dp 14dp;
 	padding-left: 6dp;
-	border-left: 1dp #5a4a2a;
+	border-width: 0;
 }
 .option-tuning-group.hidden,
 .option-tuning-more.hidden,
@@ -441,16 +467,23 @@
 .option-tuning-reset {
 	flex: 0 0 auto;
 	margin-left: 6dp;
-	padding: 0 4dp;
+	height: 18dp;
+	line-height: 18dp;
+	padding: 0 8dp;
 	cursor: pointer;
 	pointer-events: auto;
-	color: token(text-muted);
-	border-width: 1dp;
-	border-color: token(border-control);
-	background-color: token(surface-control);
+	color: token(text-secondary);
+	border-width: 0;
+	background-color: transparent;
+	decorator: ninepatch(opt-reset-idle, opt-reset-idle-inner);
 }
 .option-tuning-reset:hover {
 	color: token(text-primary);
+	decorator: ninepatch(opt-reset-hover, opt-reset-hover-inner);
+}
+.option-tuning-reset:active {
+	color: token(text-primary);
+	decorator: ninepatch(opt-reset-active, opt-reset-active-inner);
 }
 .option-tuning-track {
 	display: flex;

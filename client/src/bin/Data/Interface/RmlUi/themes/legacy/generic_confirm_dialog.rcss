@@ -29,6 +29,8 @@
 @spritesheet msgbox-middle-sheet { src: "../../../newui_msgbox_middle.tga"; msgbox-middle-image: 0px 0px 230px 15px; }
 @spritesheet msgbox-bottom-sheet { src: "../../../newui_msgbox_bottom.tga"; msgbox-bottom-image: 0px 0px 230px 50px; }
 @spritesheet msgbox-back-sheet { src: "../../../newui_msgbox_back.jpg"; msgbox-back-image: 0px 0px 222px 150px; }
+@spritesheet gcd-bar-back-sheet { src: "../../../newui_Bar_switch01.jpg"; gcd-bar-back: 0px 0px 160px 18px; gcd-bar-back-inner: 8px 4px 144px 10px; }
+@spritesheet gcd-bar-fill-sheet { src: "../../../newui_Bar_switch02.jpg"; gcd-bar-fill: 0px 0px 150px 8px; }
 .gcd-sprite-back, .gcd-sprite-top, .gcd-sprite-middle, .gcd-sprite-bottom {
 	position: absolute;
 	left: 0;
@@ -261,18 +263,22 @@
 	font-size: 0.85rem;
 }
 
-/* Optional progress bar -- same `x_fraction * 100 + '%'` fill technique main_frame.rml's own
-   HP/MP/AG/SD/EXP gauges use. */
+/* Optional progress bar -- same `x_fraction * 100 + '%'` fill technique, drawn on S6.3's
+   newui_Bar_switch01 / newui_Bar_switch02 gauge sprites. */
 .gcd-progress-track {
+	box-sizing: border-box;
 	width: 150dp;
-	height: 10dp;
+	height: 14dp;
+	padding: 3dp 5dp;
 	margin-top: 4dp;
-	background-color: token(surface-recessed);
-	border: 1dp token(border-inner);
+	background-color: transparent;
+	border-width: 0;
+	decorator: ninepatch(gcd-bar-back, gcd-bar-back-inner);
 }
 .gcd-progress-fill {
 	height: 100%;
-	background-color: token(accent-gold);
+	background-color: transparent;
+	decorator: image(gcd-bar-fill fill);
 }
 
 /* top: 110dp = native's own vertical math for a fixed 160dp panel. Buttons stay the shared .btn

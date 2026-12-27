@@ -480,12 +480,15 @@ mu_add_test(
         test_season_nine_character_screen.cpp
         test_hnmo_window_frames.cpp
         test_s9_window_parts.cpp
+        test_desktop_style_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
 target_compile_definitions(rml_styling_regression_tests PRIVATE
     MU_TEST_S9_PLACES="${CMAKE_SOURCE_DIR}/tests/data/s9_window_places.tsv"
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
+    MU_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+    MU_CLIENT_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/source"
     MU_FONT_DIR="${CMAKE_SOURCE_DIR}/src/bin/fonts"
 )
 

@@ -118,13 +118,14 @@
 	overflow: hidden auto;
 	pointer-events: auto;
 }
-.gmd-button-row scrollbarvertical { width: 6dp; margin: 0; }
-.gmd-button-row scrollbarvertical slidertrack { background-color: token(surface-recessed); }
-.gmd-button-row scrollbarvertical sliderbar { background-color: token(control-thumb); }
-.gmd-button-row scrollbarvertical sliderbar:hover,
-.gmd-button-row scrollbarvertical sliderbar:active { background-color: token(control-thumb-hover); }
+.gmd-button-row scrollbarvertical { width: 12dp; margin: 0; }
+.gmd-button-row scrollbarvertical slidertrack { decorator: ninepatch(legacy-scroll-track, legacy-scroll-track-inner); }
+.gmd-button-row scrollbarvertical sliderbar { height: 30dp; decorator: ninepatch(legacy-scroll-thumb, legacy-scroll-thumb-inner); }
+.gmd-button-row scrollbarvertical sliderbar:active { filter: brightness(0.7); }
 .gmd-button-row scrollbarvertical sliderarrowdec,
-.gmd-button-row scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+.gmd-button-row scrollbarvertical sliderarrowinc { width: 100%; height: 3dp; pointer-events: none; }
+.gmd-button-row scrollbarvertical sliderarrowdec { decorator: image(legacy-scroll-cap-top); }
+.gmd-button-row scrollbarvertical sliderarrowinc { decorator: image(legacy-scroll-cap-bottom); }
 .gmd-button-row scrollbarhorizontal { height: 0; }
 
 /* Repeated unit of .gmd-button-row -- one button plus its own optional description lines
@@ -156,7 +157,7 @@
    See .gmd-btn.cols-2 below for why this needs its own decorator instead of inheriting .btn's
    fixed-pixel sprite, and for the button's own narrower content width (this engine has no
    box-sizing -- its border/padding add to width, they don't come out of it). */
-.gmd-button-cell.cols-2 { width: 76dp; margin: 0 2dp 6dp 2dp; }
+.gmd-button-cell.cols-2 { width: 72dp; margin: 0 2dp 6dp 2dp; }
 
 /* .btn defaults to position:absolute (base.rcss) -- overridden back to static so buttons flow as
    ordinary flex children, same technique .gcd-item3d-anchor/.btn.gcd-keypad-btn already use in
@@ -201,7 +202,7 @@
    Refining Stone") wraps onto a second line set close under the first, the label centred in the
    button. Idle/hover/active decorators are inherited unchanged from the base .gmd-btn rules above. */
 .gmd-btn.cols-2 {
-	width: 76dp;
+	width: 72dp;
 	display: flex;
 	align-items: center;
 	justify-content: center;

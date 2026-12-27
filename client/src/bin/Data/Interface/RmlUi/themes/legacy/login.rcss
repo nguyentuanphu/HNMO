@@ -197,6 +197,7 @@ body {
 .btn-ok { click-sound: confirm; }
 .btn-cancel { click-sound: cancel; }
 
+/* Above the box: below it is the place of .trust-warning and .credential-warning. */
 .developer-credit {
 	display: block;
 	margin-top: 6rem;

@@ -14,6 +14,7 @@ const DESKTOP_SHEET = 'hnmo_window.rcss';
 const MORE_PICTURES = `
 @spritesheet hnmo-web-scroll-track { src: "../../../newui_scrollbar_m.tga"; hnmo-scroll-track: 0px 0px 7px 15px; }
 @spritesheet hnmo-web-scroll-thumb { src: "../../../newui_scroll_on.tga"; hnmo-scroll-thumb: 0px 0px 15px 30px; }
+@spritesheet hnmo-web-resize { src: "../../../win_resize.tga"; hnmo-resize-grip: 0px 0px 9px 9px; }
 /* Buttons and tabs are one picture with a plain middle: only that is drawn wider, so no seam shows between parts. */
 @spritesheet hnmo-web-button
 {
@@ -109,7 +110,7 @@ const LAYOUT = `
 .hnmo-panel input[type="file"] { height: auto; padding: 0; background: none; }
 .hnmo-area { width: 100%; height: 90px; padding: 6px; resize: none; }
 :is(.hnmo-panel, .hnmo-modal) input:is([type="checkbox"], [type="radio"]) {
-  flex: 0 0 auto; width: 15px; height: 15px; margin: 0 5px 0 0; appearance: none; background: #14110c; cursor: pointer; vertical-align: middle;
+  flex: 0 0 auto; width: 16px; height: 16px; margin: 0 5px 0 0; appearance: none; background: #14110c; cursor: pointer; vertical-align: middle;
 }
 .hnmo-bar { box-sizing: border-box; height: 12px; padding: 2px 3px; }
 .hnmo-bar > div { height: 8px; }
@@ -162,7 +163,7 @@ body.hnmo-modern-hud .hnmo-modal { bottom: auto; }
 /** The game's colours and pictures (RCSS, turned into CSS by rml.ts). */
 const LOOK = `
 .hnmo-panel, .hnmo-modal {
-  font-family: "token(font-body)", "DejaVu Sans", sans-serif; font-size: 12px; color: token(text-primary);
+  font-family: "token(font-body)", "DejaVu Sans", sans-serif; font-size: 12px; color: token(text-primary); background: transparent;
   decorator: tiled-box(hnmo-frame-tl, hnmo-frame-t, hnmo-frame-tr, hnmo-frame-l, hnmo-frame-c, hnmo-frame-r,
     hnmo-frame-bl, hnmo-frame-b, hnmo-frame-br) padding-box, image(hnmo-back cover left top) content-box;
 }
@@ -176,16 +177,16 @@ const LOOK = `
 .hnmo-card, .hnmo-box { decorator: image(hnmo-line repeat-x left bottom); }
 .hnmo-card:last-child { decorator: none; }
 .hnmo-panel button.hnmo-card.active > strong { color: token(accent-gold); }
-.hnmo-btn { color: token(text-primary); decorator: ninepatch(hnmo-btn-idle, hnmo-btn-idle-in); border-image-width: 0 14px; border-width: 0 var(--hnmo-button-side, 10px); }
+.hnmo-btn { color: token(text-primary); background: transparent; decorator: ninepatch(hnmo-btn-idle, hnmo-btn-idle-in); border-image-width: 0 14px; border-width: 0 var(--hnmo-button-side, 10px); }
 .hnmo-btn:hover:not(:disabled) { decorator: ninepatch(hnmo-btn-hover, hnmo-btn-hover-in); border-image-width: 0 14px; border-width: 0 var(--hnmo-button-side, 10px); }
 .hnmo-btn:active:not(:disabled) { decorator: ninepatch(hnmo-btn-pressed, hnmo-btn-pressed-in); border-image-width: 0 14px; border-width: 0 var(--hnmo-button-side, 10px); }
 .hnmo-btn-primary { font-weight: bold; color: token(accent-gold); }
 .hnmo-btn.danger { color: token(text-error); }
-.hnmo-tab { color: token(text-muted); decorator: ninepatch(hnmo-tab-off, hnmo-tab-off-in); border-image-width: 0 20px; border-width: 0 var(--hnmo-button-side, 10px); }
+.hnmo-tab { color: token(text-muted); background: transparent; decorator: ninepatch(hnmo-tab-off, hnmo-tab-off-in); border-image-width: 0 20px; border-width: 0 var(--hnmo-button-side, 10px); }
 .hnmo-tab:hover { color: token(text-primary); }
 .hnmo-table th { color: token(accent-gold); }
 .hnmo-table thead { decorator: image(hnmo-line repeat-x left bottom); }
-.hnmo-btn[aria-pressed="true"] { font-weight: bold; decorator: ninepatch(hnmo-btn-pressed, hnmo-btn-pressed-in); border-image-width: 0 14px; border-width: 0 var(--hnmo-button-side, 10px); }
+.hnmo-btn[aria-pressed="true"] { font-weight: bold; background: transparent; decorator: ninepatch(hnmo-btn-pressed, hnmo-btn-pressed-in); border-image-width: 0 14px; border-width: 0 var(--hnmo-button-side, 10px); }
 .hnmo-dock, .hnmo-scoreboard { font-family: "token(font-body)", "DejaVu Sans", sans-serif; font-size: 12px; font-weight: bold; color: token(accent-gold); }
 .hnmo-vault-pages {
   font-family: "token(font-body)", "DejaVu Sans", sans-serif; color: token(text-primary);
@@ -194,18 +195,19 @@ const LOOK = `
 .hnmo-vault-pages-label { color: token(accent-gold); }
 .hnmo-vault-pages .hnmo-vault-page-buy { color: token(accent-gold); }
 .hnmo-stacks-on { color: token(text-success); }
-.hnmo-tab.active { color: token(accent-gold); decorator: ninepatch(hnmo-tab-on, hnmo-tab-on-in); border-image-width: 0 20px; border-width: 0 var(--hnmo-button-side, 10px); }
+.hnmo-tab.active { color: token(accent-gold); background: transparent; decorator: ninepatch(hnmo-tab-on, hnmo-tab-on-in); border-image-width: 0 20px; border-width: 0 var(--hnmo-button-side, 10px); }
 .hnmo-input, .hnmo-select, .hnmo-panel select, .hnmo-modal select,
 :is(.hnmo-panel, .hnmo-modal) input:not([type="checkbox"], [type="radio"]) {
-  color: token(text-input); decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r);
+  color: token(text-input); background: transparent; decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r);
 }
 .hnmo-area {
-  color: token(text-input);
+  color: token(text-input); background: transparent;
   decorator: tiled-box(hnmo-area-tl, hnmo-area-t, hnmo-area-tr, hnmo-area-l, hnmo-back, hnmo-area-r, hnmo-area-bl, hnmo-area-b, hnmo-area-br);
 }
 :is(.hnmo-panel, .hnmo-modal) option { color: #000000; }
-:is(.hnmo-panel, .hnmo-modal) input:is([type="checkbox"], [type="radio"]) { decorator: image(hnmo-check-off no-repeat center center); }
-:is(.hnmo-panel, .hnmo-modal) input:is([type="checkbox"], [type="radio"]):checked { decorator: image(hnmo-check-on no-repeat center center); }
+:is(.hnmo-panel, .hnmo-modal) input:is([type="checkbox"], [type="radio"]) { background: transparent; decorator: image(hnmo-check-off no-repeat center center); }
+:is(.hnmo-panel, .hnmo-modal) input:is([type="checkbox"], [type="radio"]):checked { background: transparent; decorator: image(hnmo-check-on no-repeat center center); }
+.hnmo-shell-resize { background: transparent; decorator: image(hnmo-resize-grip no-repeat center center); }
 .hnmo-bar { decorator: tiled-horizontal(hnmo-bar-l, hnmo-bar-m, hnmo-bar-r); }
 .hnmo-bar > div { decorator: image(hnmo-bar-fill); }
 .hnmo-muted, .hnmo-panel .hnmo-muted { color: token(text-muted); }
@@ -221,7 +223,7 @@ let started = false;
 
 /** Gives HNMO's windows their look: at once their sizes, and the game's pictures as soon as they are loaded. */
 export function ensureGameArt(): void {
-  if (started || typeof document === 'undefined' || !document.head) return;
+  if (started || typeof document === 'undefined' || !document.head || typeof document.head.append !== 'function') return;
   started = true;
   const scale = document.createElement('style');
   const setWindowScale = () => { scale.textContent = `:root { --hnmo-window-scale: ${typographyScale().toFixed(3)}; }`; };
