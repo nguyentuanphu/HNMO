@@ -115,7 +115,7 @@ public class AdminHeaderTests
             });
 
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
-            Assert.That(context.Render<SeasonSwitcher>().Find("#season-switch-shared").TextContent, Is.EqualTo("Máy chủ dùng chung"));
+            Assert.That(context.Render<SeasonSwitcher>().Find("#season-switch-shared").TextContent, Is.EqualTo("Server dùng chung"));
 
             var chooser = context.Render<HNMO.Web.AdminPanel.Components.Dashboard.SeasonChooser>();
             Assert.That(chooser.FindAll("#season-button-shared"), Has.Count.EqualTo(1), "one button for the shared settings");
@@ -148,7 +148,7 @@ public class AdminHeaderTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
             var cutVi = context.Render<SeasonSwitcher>();
-            Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Cổ điển 0.97d"));
+            Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Classic 0.97d"));
         }
         finally
         {

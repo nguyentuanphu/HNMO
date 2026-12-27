@@ -1992,7 +1992,7 @@ internal sealed class HostWindowForm : Form
         "s6" => "Season 6.3",
         "s9" => "Season 9",
         "arena" => this.T("Arena", "Đấu trường (Arena)"),
-        "classic" => this.T("Classic 0.97d", "Cổ điển 0.97d"),
+        "classic" => this.T("Classic 0.97d", "Classic 0.97d"),
         _ => season,
     };
 
@@ -2739,7 +2739,7 @@ internal sealed class HostWindowForm : Form
         "s6" => "Season 6.3",
         "s9" => "Season 9",
         "arena" => TrayState.L("Arena", "Đấu trường (Arena)", language),
-        "classic" => TrayState.L("Classic 0.97d", "Cổ điển 0.97d", language),
+        "classic" => TrayState.L("Classic 0.97d", "Classic 0.97d", language),
         _ => season,
     };
 

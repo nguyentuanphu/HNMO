@@ -107,7 +107,7 @@ public class LoggingConfigurationPageTests
     /// <param name="normal">A part of the expected sentence at normal levels.</param>
     /// <param name="detailed">A part of the expected sentence with extra details.</param>
     [TestCase("en", "The web server below the admin panel: Only what stops the server", "normal size", "fill the disk: The web server below the admin panel.")]
-    [TestCase("vi", "Máy chủ web của trang quản trị: Chỉ lỗi làm dừng máy chủ", "mức bình thường", "đầy ổ đĩa: Máy chủ web của trang quản trị.")]
+    [TestCase("vi", "Server web của trang quản trị: Chỉ lỗi làm dừng server", "mức bình thường", "đầy ổ đĩa: Server web của trang quản trị.")]
     public void SaysInPlainWordsWhatIsWritten(string language, string row, string normal, string detailed)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);

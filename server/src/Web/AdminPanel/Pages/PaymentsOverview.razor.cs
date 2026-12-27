@@ -41,7 +41,7 @@ public partial class PaymentsOverview
 
     private static string HelpText => L(
         "Every top-up of the players in one list: what was credited in the last 30 days, what is waiting for the money, and the credited top-ups per day and method. Days follow the timezone of the host settings. This page only shows; confirm or reject a transfer on Bank top-ups. Today players pay by bank transfer with VietQR only.",
-        "Mọi lần nạp của người chơi trong một danh sách: số đã cộng trong 30 ngày qua, số đang chờ tiền về, và các lần nạp đã cộng theo ngày và phương thức. Ngày tính theo múi giờ trong cài đặt máy chủ. Trang này chỉ để xem; xác nhận hoặc từ chối chuyển khoản ở Nạp qua ngân hàng. Hiện người chơi chỉ trả bằng chuyển khoản ngân hàng VietQR.");
+        "Mọi lần nạp của người chơi trong một danh sách: số đã cộng trong 30 ngày qua, số đang chờ tiền về, và các lần nạp đã cộng theo ngày và phương thức. Ngày tính theo múi giờ trong cài đặt server. Trang này chỉ để xem; xác nhận hoặc từ chối chuyển khoản ở Nạp qua ngân hàng. Hiện người chơi chỉ trả bằng chuyển khoản ngân hàng VietQR.");
 
     [Inject]
     private IServiceProvider Services { get; set; } = null!;

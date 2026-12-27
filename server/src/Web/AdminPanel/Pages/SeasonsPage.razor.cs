@@ -287,7 +287,7 @@ public partial class SeasonsPage : IDisposable
 
     private static string SeasonLabel(string season) => season.ToLowerInvariant() switch
     {
-        HnmoSeasonInstance.Classic => L("Classic 0.97d", "Cổ điển 0.97d"),
+        HnmoSeasonInstance.Classic => L("Classic 0.97d", "Classic 0.97d"),
         HnmoSeasonInstance.SeasonNine => "Season 9",
         HnmoSeasonInstance.Arena => L("Arena", "Đấu trường (Arena)"),
         _ => "Season 6.3",
@@ -616,7 +616,7 @@ public partial class SeasonsPage : IDisposable
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
         var displayName = season.ToLowerInvariant() switch
         {
-            HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
+            HnmoSeasonInstance.Classic => isVi ? "Classic 0.97d" : "Classic 0.97d",
             HnmoSeasonInstance.SeasonNine => "Season 9",
             HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
             _ => "Season 6.3",

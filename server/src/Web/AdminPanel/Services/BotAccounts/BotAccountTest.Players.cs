@@ -91,7 +91,7 @@ public sealed partial class BotAccountTest
         Require(
             await buyers[Array.IndexOf(results, false)].TryBuyAsync(sellerName, offers[1].Slot, cancellationToken).ConfigureAwait(false),
             "The server refused to sell the second item.",
-            "Máy chủ không bán món thứ hai.");
+            "Server không bán món thứ hai.");
         Require(
             seller.Money == money + (3 * StorePrice) && !seller.GetItems().Any(i => offers.Any(o => o.Slot == i.Slot)),
             "The seller doesn't have the right items or zen.",
@@ -131,7 +131,7 @@ public sealed partial class BotAccountTest
         var (master, member) = (this._players[0].Client!, this._players[1].Client!);
         if (!await master.TryMakeGuildAsync(this.GuildName, cancellationToken).ConfigureAwait(false))
         {
-            return ("The server didn't allow a new guild, for example because your settings ask for a higher level, so there was nothing to test.", "Máy chủ không cho lập hội, ví dụ do cài đặt đòi cấp cao hơn, nên không có gì để thử.");
+            return ("The server didn't allow a new guild, for example because your settings ask for a higher level, so there was nothing to test.", "Server không cho lập hội, ví dụ do cài đặt đòi cấp cao hơn, nên không có gì để thử.");
         }
 
         await member.JoinGuildAsync(master, this._players[0].Account!.CharacterName, cancellationToken).ConfigureAwait(false);
@@ -153,7 +153,7 @@ public sealed partial class BotAccountTest
     {
         if (this._quests.Count == 0)
         {
-            return ("This season doesn't have the first quests of a class, so there was nothing to test.", "Mùa này không có nhiệm vụ đầu của nhân vật nên không có gì để thử.");
+            return ("This season doesn't have the first quests of a class, so there was nothing to test.", "Season này không có nhiệm vụ đầu của nhân vật nên không có gì để thử.");
         }
 
         var (client, before) = (this._players[^1].Client!, this._players[^1].Look());

@@ -343,7 +343,7 @@ public partial class HostSettingsPage
                 this._initialTimeZoneId = savedTimeZoneId;
                 this._timeZoneNotice = L(
                     "Timezone saved. Restart the game servers for schedule changes to take effect.",
-                    "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới.");
+                    "Đã lưu múi giờ. Hãy khởi động lại các server game để áp dụng lịch mới.");
             }
 
             if (!string.Equals(this._initialGameAddress, savedGameAddress, StringComparison.OrdinalIgnoreCase)

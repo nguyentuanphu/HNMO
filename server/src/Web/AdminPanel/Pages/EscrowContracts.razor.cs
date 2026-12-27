@@ -313,7 +313,7 @@ public partial class EscrowContracts : ComponentBase
     {
         var parts = new List<string>
         {
-            L("A seller hands in goods and names a price. The server keeps the goods until the buyer has paid.", "Người bán gửi hàng và ra giá. Máy chủ giữ hàng đến khi người mua trả xong."),
+            L("A seller hands in goods and names a price. The server keeps the goods until the buyer has paid.", "Người bán gửi hàng và ra giá. Server giữ hàng đến khi người mua trả xong."),
             string.Format(L("An account can have {0} open contracts at a time.", "Mỗi tài khoản được mở cùng lúc {0} hợp đồng."), N(Math.Max(1, cfg.MaxOpenContractsPerAccount))),
         };
         if (cfg.MinAccountAgeDays > 0)
@@ -356,7 +356,7 @@ public partial class EscrowContracts : ComponentBase
 
     private static string CurrenciesSentence(EscrowConfiguration cfg) => cfg.AllowedCurrencies is { Count: > 0 } allowed
         ? string.Format(L("Sellers can ask for {0}.", "Người bán được đòi {0}."), EventText.Or(Enum.GetValues<EscrowCurrency>().Where(currency => allowed.Contains(currency)).Select(currency => CurrencyName(currency)).ToList()))
-        : L("Nothing is ticked: the server then allows every kind. Tick the ones you want.", "Chưa đánh dấu loại nào: khi đó máy chủ cho phép mọi loại. Hãy đánh dấu loại bạn muốn.");
+        : L("Nothing is ticked: the server then allows every kind. Tick the ones you want.", "Chưa đánh dấu loại nào: khi đó server cho phép mọi loại. Hãy đánh dấu loại bạn muốn.");
 
     private static string HighValueSentence(EscrowConfiguration cfg)
     {

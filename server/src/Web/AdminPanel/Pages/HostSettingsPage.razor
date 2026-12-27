@@ -178,15 +178,15 @@
                 <input type="text" class="form-control" @bind="this._settings.SavePath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsServerPathHint">@L("Server folder", "Thư mục máy chủ")</label>
+                <label class="form-label" title="@Resources.HostSettingsServerPathHint">@L("Server folder", "Thư mục server")</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsServerProgramHint">@L("Server program", "Chương trình máy chủ")</label>
+                <label class="form-label" title="@Resources.HostSettingsServerProgramHint">@L("Server program", "Chương trình server")</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerProgram" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" for="host-settings-timezone">@L("Host timezone", "Múi giờ máy chủ")</label>
+                <label class="form-label" for="host-settings-timezone">@L("Host timezone", "Múi giờ server")</label>
                 <select id="host-settings-timezone" class="form-select" @bind="this._settings.TimeZoneId">
                     <option value="">@L("Sydney default (Australia/Sydney)", "Mặc định (Sydney — Australia/Sydney)")</option>
                     @foreach (var tz in this._timeZones)
@@ -194,12 +194,12 @@
                         <option value="@tz.Id">@HnmoTime.FormatDisplayLabel(tz)</option>
                     }
                 </select>
-                <div class="form-text">@L("Used for events, daily claims, timetable, and web timers. Restart game servers after changing.", "Dùng cho lịch sự kiện, nhận thưởng ngày, bảng lịch và giờ web. Hãy khởi động lại các máy chủ game sau khi đổi.")</div>
+                <div class="form-text">@L("Used for events, daily claims, timetable, and web timers. Restart game servers after changing.", "Dùng cho lịch sự kiện, nhận thưởng ngày, bảng lịch và giờ web. Hãy khởi động lại các server game sau khi đổi.")</div>
             </div>
             <div class="col-md-3">
                 <label class="form-label" for="host-settings-update-quiet-time">@L("Update quiet time", "Giờ yên tĩnh để cập nhật")</label>
                 <input id="host-settings-update-quiet-time" type="text" inputmode="numeric" maxlength="5" pattern="[0-2]?[0-9]:[0-5][0-9]" placeholder="04:00" class="form-control" @bind="this._settings.HostUpdateQuietTime" />
-                <div class="form-text">@L("A new HNMO version installs by itself at this time (host timezone), at most three days after it is found. Players get 10, 5 and 1 minutes' notice and are saved first.", "Bản HNMO mới tự cài vào giờ này (theo múi giờ máy chủ), chậm nhất ba ngày sau khi phát hiện. Người chơi được báo trước 10, 5 và 1 phút và được lưu trước.")</div>
+                <div class="form-text">@L("A new HNMO version installs by itself at this time (host timezone), at most three days after it is found. Players get 10, 5 and 1 minutes' notice and are saved first.", "Bản HNMO mới tự cài vào giờ này (theo múi giờ server), chậm nhất ba ngày sau khi phát hiện. Người chơi được báo trước 10, 5 và 1 phút và được lưu trước.")</div>
             </div>
         </div>
     </CollapsibleSection>
@@ -291,13 +291,13 @@
 else
 {
     <div class="card mb-3" id="host-settings-remote-readonly">
-        <div class="card-header fw-bold">@L("Current host settings (read-only)", "Cài đặt máy chủ hiện tại (chỉ xem)")</div>
+        <div class="card-header fw-bold">@L("Current host settings (read-only)", "Cài đặt server hiện tại (chỉ xem)")</div>
         <div class="card-body">
             <dl class="row mb-2">
                 <dt class="col-sm-4">@Resources.HostSettingsPublicAddress</dt>
                 <dd class="col-sm-8"><code id="remote-public-address">@(string.IsNullOrWhiteSpace(this._settings.PublicAddress) ? "localhost" : this._settings.PublicAddress)</code></dd>
                 <dt class="col-sm-4">@L("Game address (behind a router or cloud NAT)", "Địa chỉ game (sau router hoặc NAT của cloud)")</dt>
-                <dd class="col-sm-8"><code id="remote-game-address">@(string.IsNullOrWhiteSpace(this._settings.GameAddress) ? L("Local echo (NIC / loopback)", "Tự động theo máy chủ (NIC / loopback)") : this._settings.GameAddress)</code></dd>
+                <dd class="col-sm-8"><code id="remote-game-address">@(string.IsNullOrWhiteSpace(this._settings.GameAddress) ? L("Local echo (NIC / loopback)", "Tự động theo server (NIC / loopback)") : this._settings.GameAddress)</code></dd>
                 <dt class="col-sm-4">@L("Look up again every (s)", "Tra lại mỗi (giây)")</dt>
                 <dd class="col-sm-8"><code id="remote-game-address-refresh">@(this._settings.GameAddressRefreshSeconds <= 0 ? L("Off", "Tắt") : L($"{this._settings.GameAddressRefreshSeconds}s", $"{this._settings.GameAddressRefreshSeconds} giây"))</code></dd>
             </dl>
@@ -312,8 +312,8 @@ else
     <div class="card mb-3" id="host-settings-license-link">
         <div class="card-header fw-bold">@Resources.HostSettingsLicenseSection</div>
         <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span class="text-muted">@L("The plan in use, its limits and asking for a plan are on the Server plan page.", "Gói đang dùng, giới hạn và nút xin gói nằm ở trang Gói máy chủ.")</span>
-            <a class="btn btn-sm btn-outline-primary" id="host-settings-open-server-plan" href="server-plan">@L("Open Server plan", "Mở Gói máy chủ")</a>
+            <span class="text-muted">@L("The plan in use, its limits and asking for a plan are on the Server plan page.", "Gói đang dùng, giới hạn và nút xin gói nằm ở trang Gói server.")</span>
+            <a class="btn btn-sm btn-outline-primary" id="host-settings-open-server-plan" href="server-plan">@L("Open Server plan", "Mở Gói server")</a>
         </div>
     </div>
 
@@ -322,7 +322,7 @@ else
     <section class="card mb-3" id="settings-paused-features" aria-labelledby="settings-paused-features-title">
         <div class="card-header fw-bold" id="settings-paused-features-title">@L("Paused features", "Tính năng đang tạm dừng")</div>
         <div class="card-body">
-            <p class="small text-muted mb-2">@L("Features you pause here stay turned off on this server until you remove them. Leave blank to keep every feature enabled.", "Các tính năng bạn tạm dừng ở đây sẽ tạm tắt trên máy chủ này cho đến khi bạn gỡ bỏ. Để trống để bật mọi tính năng.")</p>
+            <p class="small text-muted mb-2">@L("Features you pause here stay turned off on this server until you remove them. Leave blank to keep every feature enabled.", "Các tính năng bạn tạm dừng ở đây sẽ tạm tắt trên server này cho đến khi bạn gỡ bỏ. Để trống để bật mọi tính năng.")</p>
             <p class="small mb-2" id="settings-paused-features-current">
                 @if (this._pausedFeatures.Count > 0)
                 {

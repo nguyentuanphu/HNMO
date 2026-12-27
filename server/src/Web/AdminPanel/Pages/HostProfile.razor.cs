@@ -104,7 +104,7 @@ public partial class HostProfile : ComponentBase, IDisposable
         !this.IsDirectoryListingAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused("directory:listing");
 
     private static string DisabledFeatureMessage(bool hostPaused) => hostPaused
-        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt server).")
         : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.");
 
     private bool IsWhiteLabelAllowed => this.FeatureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
@@ -212,7 +212,7 @@ public partial class HostProfile : ComponentBase, IDisposable
         {
             this._loadError = L(
                 "Host profile settings could not be read. Check the file permissions and reload.",
-                "Không thể đọc tệp cài đặt hồ sơ máy chủ. Hãy kiểm tra quyền truy cập tệp rồi tải lại.");
+                "Không thể đọc tệp cài đặt hồ sơ server. Hãy kiểm tra quyền truy cập tệp rồi tải lại.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "The host profile could not be loaded."));
         }
         finally

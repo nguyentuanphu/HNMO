@@ -28,8 +28,8 @@ public partial class LoggingConfiguration
     [
         ("HNMO", "Everything of HNMO", "Mọi phần của HNMO"),
         ("HNMO.GameLogic", "The game itself: fights, items, events", "Bản thân game: đánh quái, vật phẩm, sự kiện"),
-        ("HNMO.GameServer", "The game servers", "Các máy chủ game"),
-        ("HNMO.ConnectServer", "The server list", "Danh sách máy chủ"),
+        ("HNMO.GameServer", "The game servers", "Các server game"),
+        ("HNMO.ConnectServer", "The server list", "Danh sách server"),
         ("HNMO.LoginServer", "Signing in", "Đăng nhập"),
         ("HNMO.ChatServer", "Chat between friends", "Trò chuyện bạn bè"),
         ("HNMO.GuildServer", "Guilds", "Hội (Guild)"),
@@ -38,7 +38,7 @@ public partial class LoggingConfiguration
         ("HNMO.Persistence", "Loading and saving", "Tải và lưu dữ liệu"),
         ("HNMO.Web", "The admin panel", "Trang quản trị"),
         ("Npgsql", "The database", "Cơ sở dữ liệu"),
-        ("Microsoft", "The web server below the admin panel", "Máy chủ web của trang quản trị"),
+        ("Microsoft", "The web server below the admin panel", "Server web của trang quản trị"),
         ("System", "The .NET system below HNMO", "Hệ thống .NET mà HNMO chạy trên đó"),
     ];
 
@@ -96,7 +96,7 @@ public partial class LoggingConfiguration
         "Information" => L("Normal: what happens", "Bình thường: những gì xảy ra"),
         "Warning" => L("Only warnings and errors", "Chỉ cảnh báo và lỗi"),
         "Error" => L("Only errors", "Chỉ lỗi"),
-        "Fatal" => L("Only what stops the server", "Chỉ lỗi làm dừng máy chủ"),
+        "Fatal" => L("Only what stops the server", "Chỉ lỗi làm dừng server"),
         _ => level,
     };
 

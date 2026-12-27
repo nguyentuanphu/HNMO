@@ -228,7 +228,7 @@ public class AdminUserManagementService
         if (!HostFeatureSource.IsAllowed(HostFeatureKeys.AdminTeam) && !await this._setupMode.IsActiveAsync().ConfigureAwait(false))
         {
             // The first admin can always be made, and the ones who are there can always be changed and removed.
-            this._toastService.ShowError(EventText.L("More admins are switched off for this server.", "Thêm admin đang tắt cho máy chủ này."));
+            this._toastService.ShowError(EventText.L("More admins are switched off for this server.", "Thêm admin đang tắt cho server này."));
             return false;
         }
 

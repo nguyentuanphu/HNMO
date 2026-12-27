@@ -500,7 +500,7 @@ Cấp: {2} - {3}</value>
     <value>PvE</value>
   </data>
   <data name="GameServerSelection_UnknownServer" xml:space="preserve">
-    <value>Máy chủ {0} (không còn tồn tại)</value>
+    <value>Server {0} (không còn tồn tại)</value>
   </data>
   <data name="GameServerSelection_LoadFailed" xml:space="preserve">
     <value>Không tải được danh sách game server. Đóng hộp thoại và thử lại.</value>
@@ -557,13 +557,13 @@ Cấp: {2} - {3}</value>
     <value>Nhập tệp địa hình</value>
   </data>
   <data name="ImportTerrainHint" xml:space="preserve">
-    <value>Nhận tệp *.att của máy chủ và tệp EncTerrain*.att của client.</value>
+    <value>Nhận tệp *.att của server và tệp EncTerrain*.att của client.</value>
   </data>
   <data name="DownloadServerTerrain" xml:space="preserve">
-    <value>Tệp địa hình máy chủ</value>
+    <value>Tệp địa hình server</value>
   </data>
   <data name="DownloadServerTerrainHint" xml:space="preserve">
-    <value>Tải địa hình về dạng *.att của máy chủ gốc.</value>
+    <value>Tải địa hình về dạng *.att của server gốc.</value>
   </data>
   <data name="DownloadClientTerrain" xml:space="preserve">
     <value>Tệp địa hình client</value>
@@ -572,7 +572,7 @@ Cấp: {2} - {3}</value>
     <value>Tải tệp địa hình đã mã hóa của client game. Đặt nó thành Data\World{0}\EncTerrain{0}.att trong client.</value>
   </data>
   <data name="InvalidTerrainFile" xml:space="preserve">
-    <value>Tệp này không phải tệp địa hình của máy chủ hay client.</value>
+    <value>Tệp này không phải tệp địa hình của server hay client.</value>
   </data>
   <data name="TerrainImported" xml:space="preserve">
     <value>Đã nhập tệp địa hình. Bấm Lưu để áp dụng.</value>
@@ -605,7 +605,7 @@ Cấp: {2} - {3}</value>
     <value>Hiện tại: ×{0}</value>
   </data>
   <data name="MonsterAmountHint" xml:space="preserve">
-    <value>Nhân số lượng của mọi vùng xuất hiện quái trên bản đồ này; số lượng đã lưu được giữ nguyên (×1 trả lại số lượng ban đầu). Có hiệu lực ngay trên các máy chủ game đang chạy: quái còn thiếu sẽ xuất hiện và quái dư sẽ biến mất. Bản đồ sự kiện và mini game không bị thay đổi.</value>
+    <value>Nhân số lượng của mọi vùng xuất hiện quái trên bản đồ này; số lượng đã lưu được giữ nguyên (×1 trả lại số lượng ban đầu). Có hiệu lực ngay trên các server game đang chạy: quái còn thiếu sẽ xuất hiện và quái dư sẽ biến mất. Bản đồ sự kiện và mini game không bị thay đổi.</value>
   </data>
   <data name="MonsterAmountSaved" xml:space="preserve">
     <value>Đã lưu: số lượng quái có hiệu lực ngay.</value>
@@ -658,7 +658,7 @@ Cấp: {2} - {3}</value>
   <data name="PageHelpHintClear" xml:space="preserve"><value>Xóa giá trị, lựa chọn hoặc trạng thái được ghi trên nút này.</value></data>
   <data name="PageHelpHintPassword" xml:space="preserve"><value>Mở hoặc xác nhận thay đổi mật khẩu cho tài khoản đã chọn.</value></data>
   <data name="PageHelpHintSearch" xml:space="preserve"><value>Tìm các mục khớp với từ khóa hoặc bộ lọc hiện tại.</value></data>
-  <data name="PageHelpHintRefresh" xml:space="preserve"><value>Đọc lại dữ liệu mới nhất hiện có từ máy chủ.</value></data>
+  <data name="PageHelpHintRefresh" xml:space="preserve"><value>Đọc lại dữ liệu mới nhất hiện có từ server.</value></data>
   <data name="PageHelpHintZoomStatus" xml:space="preserve"><value>Giá trị này cho biết phần trăm thu phóng bản đồ hiện tại.</value></data>
   <data name="PageHelpHintSelect" xml:space="preserve"><value>Chọn mục này cho thao tác đang thực hiện.</value></data>
   <data name="PageHelpHintFirst" xml:space="preserve"><value>Xem trang mục đầu tiên.</value></data>

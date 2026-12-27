@@ -1861,7 +1861,7 @@ public sealed class FinishSetupWizardTests : IDisposable
                 WebsitePort: webPort,
                 Blocked: false,
                 SummaryEn: $"Website (:{webPort}) and {results.Count} season port(s) reachable.",
-                SummaryVi: $"Website (:{webPort}) và {results.Count} cổng mùa giải kết nối tốt.",
+                SummaryVi: $"Website (:{webPort}) và {results.Count} cổng season kết nối tốt.",
                 SeasonPorts: results));
         }
     }

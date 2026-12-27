@@ -129,7 +129,7 @@ public sealed class SharedHostPanelTests
     /// <param name="text">The sentence.</param>
     /// <returns>The task.</returns>
     [TestCase("en", "Each season still uses its own setting until you save here.")]
-    [TestCase("vi", "Mỗi mùa vẫn dùng cài đặt riêng cho đến khi bạn lưu ở đây.")]
+    [TestCase("vi", "Mỗi season vẫn dùng cài đặt riêng cho đến khi bạn lưu ở đây.")]
     public async Task PageOfSharedSettingsSaysWhenTheSeasonsUseTheirOwnAsync(string culture, string text)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
@@ -161,7 +161,7 @@ public sealed class SharedHostPanelTests
     /// <param name="culture">The language.</param>
     /// <param name="title">The headline.</param>
     [TestCase("en", "This page belongs to a season")]
-    [TestCase("vi", "Trang này thuộc về từng mùa")]
+    [TestCase("vi", "Trang này thuộc về từng season")]
     public void PageOfASeasonLeadsToTheSeasons(string culture, string title)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);

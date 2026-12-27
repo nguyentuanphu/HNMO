@@ -202,14 +202,14 @@ public sealed class WorldSeasonTests
             {
                 WorldId = "main",
                 NameEn = "Classic 0.97d",
-                NameVi = "Cổ điển 0.97d",
+                NameVi = "Classic 0.97d",
                 Season = WorldSeason.Classic,
                 ServerIds = [0],
                 IsDefault = true,
             });
             var classicWorld = new WorldRegistryService(classicFile).BuildGroupedSnapshot([Server(0)], DateTimeOffset.UtcNow).Single();
             Assert.That((classicWorld.Season, classicWorld.SeasonBadge, classicWorld.NameEn, classicWorld.NameVi),
-                Is.EqualTo(("classic", "Classic 0.97d", "Classic 0.97d", "Cổ điển 0.97d")));
+                Is.EqualTo(("classic", "Classic 0.97d", "Classic 0.97d", "Classic 0.97d")));
         }
         finally
         {

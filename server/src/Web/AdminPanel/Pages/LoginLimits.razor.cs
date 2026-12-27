@@ -186,10 +186,10 @@ public partial class LoginLimits : ComponentBase
                         this._autoEnableEnforcement
                             ? L(
                                 "Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled because season database plugin services are unavailable.",
-                                "Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat vì dịch vụ plug-in của CSDL mùa không khả dụng.")
+                                "Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat vì dịch vụ plug-in của CSDL season không khả dụng.")
                             : L(
                                 "Settings were saved to login-limits.json only; Anti-Cheat enforcement status could not be verified without season database services.",
-                                "Đã lưu cài đặt vào login-limits.json (chỉ lưu tệp); không thể kiểm tra trạng thái thực thi Anti-Cheat khi thiếu dịch vụ CSDL mùa."));
+                                "Đã lưu cài đặt vào login-limits.json (chỉ lưu tệp); không thể kiểm tra trạng thái thực thi Anti-Cheat khi thiếu dịch vụ CSDL season."));
                     return;
                 }
 
@@ -208,7 +208,7 @@ public partial class LoginLimits : ComponentBase
                 {
                     this.ReportWarning(L(
                         "Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled because the Anti-Cheat plug-in row is not in this season database yet. Open Plug-ins or start the server once, then save again.",
-                        "Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat vì chưa có dòng plug-in Anti-Cheat trong CSDL mùa này. Hãy mở trang Plug-in hoặc khởi động máy chủ một lần rồi lưu lại."));
+                        "Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat vì chưa có dòng plug-in Anti-Cheat trong CSDL season này. Hãy mở trang Plug-in hoặc khởi động server một lần rồi lưu lại."));
                     return;
                 }
 

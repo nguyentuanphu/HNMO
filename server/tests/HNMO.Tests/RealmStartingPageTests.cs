@@ -30,7 +30,7 @@ public class RealmStartingPageTests
     [TestCase("Season 6.3", "Season 6.3")]
     [TestCase("Season 9", "Season 9")]
     [TestCase("Arena", "Đấu trường (Arena)")]
-    [TestCase("Classic 0.97d", "Cổ điển 0.97d")]
+    [TestCase("Classic 0.97d", "Classic 0.97d")]
     public void SpeaksBothLanguages(string nameEn, string nameVi)
     {
         var page = RealmStartingPage.Render(nameEn, nameVi);
