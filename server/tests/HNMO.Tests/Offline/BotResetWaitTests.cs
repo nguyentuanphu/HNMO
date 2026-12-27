@@ -199,6 +199,99 @@ public class BotResetWaitTests
         }
     }
 
+    /// <summary>
+    /// Verifies AN point 3: when <see cref="BotFeaturePlugIn.StopForServerShutdownAsync"/> is called while
+    /// <see cref="BotFeaturePlugIn.ExecuteTaskAsync"/> is still starting bots, the startup pass aborts and
+    /// all bots spawned so far are stopped instead of staying orphaned online.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StopForServerShutdown_WhileStartupIsInProgress_StopsBotsCleanlyAsync()
+    {
+        var persistence = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(persistence, NullLoggerFactory.Instance)
+            .CreateInitialDataAsync(1, false)
+            .ConfigureAwait(false);
+
+        var plugInManager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        plugInManager.RegisterPlugIn<IFeaturePlugIn, BotFeaturePlugIn>();
+        var cfg = new BotConfiguration
+        {
+            Enabled = true,
+            PresenceRotation = false,
+            StartAsFreshCharacters = false,
+            NumberOfAccounts = 6,
+            MaxCharactersPerAccount = 1,
+        };
+
+        GameServerDefinition def;
+        using (var setup = persistence.CreateNewContext())
+        {
+            var gameConfig = (await setup.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            var defs = (await setup.GetAsync<GameServerDefinition>().ConfigureAwait(false)).OrderBy(d => d.ServerID).ToList();
+            def = defs[0];
+            def.Endpoints.Clear();
+            foreach (var extra in defs.Skip(1))
+            {
+                await setup.DeleteAsync(extra).ConfigureAwait(false);
+            }
+
+            var plugInRow = gameConfig.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(BotFeaturePlugIn).GUID);
+            if (plugInRow is null)
+            {
+                plugInRow = setup.CreateNew<PlugInConfiguration>();
+                plugInRow.TypeId = typeof(BotFeaturePlugIn).GUID;
+                gameConfig.PlugInConfigurations.Add(plugInRow);
+            }
+
+            plugInRow.IsActive = true;
+            plugInRow.SetConfiguration(cfg, null);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var gameServer = new GameServer(
+            def,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            persistence,
+            Mock.Of<IFriendServer>(),
+            NullLoggerFactory.Instance,
+            plugInManager,
+            new ConfigurationChangeMediator());
+
+        try
+        {
+            await gameServer.StartAsync().ConfigureAwait(false);
+            var gameContext = (GameContext)gameServer.Context;
+            var botPlugIn = gameContext.FeaturePlugIns.GetPlugIn<BotFeaturePlugIn>()!;
+            botPlugIn.Configuration = cfg;
+
+            await botPlugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+            botPlugIn.ForceStart();
+
+            var startupTask = botPlugIn.ExecuteTaskAsync(gameContext).AsTask();
+            var shutdownTask = botPlugIn.StopForServerShutdownAsync(gameContext).AsTask();
+            await Task.WhenAll(startupTask, shutdownTask).ConfigureAwait(false);
+
+            var remaining = (await gameContext.GetPlayersAsync().ConfigureAwait(false)).ToList();
+            Assert.That(remaining, Is.Empty, "No bots may remain online after StopForServerShutdownAsync completes.");
+
+            // Subsequent startup still succeeds cleanly.
+            await RunStartupAsync(botPlugIn, gameContext).ConfigureAwait(false);
+            var restarted = (await gameContext.GetPlayersAsync().ConfigureAwait(false)).ToList();
+            Assert.That(restarted, Has.Count.EqualTo(6), "Bots must spawn cleanly on the next startup after interrupted shutdown.");
+        }
+        finally
+        {
+            await gameServer.ShutdownAsync().ConfigureAwait(false);
+            if (gameServer.Context is IAsyncDisposable disposable)
+            {
+                await disposable.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
     private static BotFeaturePlugIn CreatePlugIn()
     {
         return new BotFeaturePlugIn

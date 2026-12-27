@@ -109,6 +109,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         }
 
         var state = this._states.GetOrAdd(gameContext, _ => new ServerState());
+        if (state.ShutdownRequested)
+        {
+            return;
+        }
+
         var configuration = this.Configuration ??= CreateDefaultConfiguration();
 
         if (configuration.PurgeBots)
@@ -138,10 +143,19 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             return;
         }
 
+        var startupTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref state.StartupCompletedTcs, startupTcs);
         var isDeferred = false;
         try
         {
-            isDeferred = !await this.SpawnPopulationAsync(gameContext, state, configuration).ConfigureAwait(false);
+            if (state.ShutdownRequested || IsServerShuttingDown(gameContext))
+            {
+                isDeferred = true;
+            }
+            else
+            {
+                isDeferred = !await this.SpawnPopulationAsync(gameContext, state, configuration).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -149,6 +163,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             // logged); the maintenance pass takes over from here. Only a startup which waits for the
             // reset of another server runs again, at the NextRunUtc it set.
             Interlocked.Exchange(ref state.StartupState, isDeferred ? (int)StartupPhase.NotStarted : (int)StartupPhase.Done);
+            Volatile.Write(ref state.StartupCompletedTcs, null);
+            startupTcs.TrySetResult();
         }
     }
 
@@ -176,10 +192,23 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             return;
         }
 
-        await this.StopBotsAsync(gameContext, state, "the server is shutting down").ConfigureAwait(false);
-        state.NextRunUtc = DateTime.UtcNow + StartupDelay;
-        state.NextMaintenanceUtc = DateTime.UtcNow + StartupDelay + StartupDelay;
-        state.ResetWaitStartUtc = null;
+        state.ShutdownRequested = true;
+        try
+        {
+            if (Volatile.Read(ref state.StartupCompletedTcs) is { } activeStartup)
+            {
+                await activeStartup.Task.ConfigureAwait(false);
+            }
+
+            await this.StopBotsAsync(gameContext, state, "the server is shutting down").ConfigureAwait(false);
+            state.NextRunUtc = DateTime.UtcNow + StartupDelay;
+            state.NextMaintenanceUtc = DateTime.UtcNow + StartupDelay + StartupDelay;
+            state.ResetWaitStartUtc = null;
+        }
+        finally
+        {
+            state.ShutdownRequested = false;
+        }
     }
 
     /// <inheritdoc />
@@ -449,9 +478,19 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var total = 0;
         for (var i = partition.FirstAccount; i < partition.FirstAccount + partition.AccountCount; i++)
         {
+            if (state.ShutdownRequested || IsServerShuttingDown(gameContext))
+            {
+                return false;
+            }
+
             var loginName = BotGenerator.GetLoginName(i);
             for (byte slot = 0; slot < charactersPerAccount; slot++)
             {
+                if (state.ShutdownRequested || IsServerShuttingDown(gameContext))
+                {
+                    return false;
+                }
+
                 total++;
                 try
                 {
@@ -978,5 +1017,16 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// Gets a reference to the maintenance flag, for the interlocked guard of the maintenance pass.
         /// </summary>
         public ref int MaintenanceRunning => ref this._maintenanceRunning;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether server shutdown has been requested and any active
+        /// startup pass must stop spawning bots.
+        /// </summary>
+        public volatile bool ShutdownRequested;
+
+        /// <summary>
+        /// Gets or sets the completion source for an in-flight <see cref="SpawnPopulationAsync"/> pass.
+        /// </summary>
+        public TaskCompletionSource? StartupCompletedTcs;
     }
 }
