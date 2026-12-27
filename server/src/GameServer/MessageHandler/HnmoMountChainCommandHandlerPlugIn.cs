@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoMountChainCommand"/> (<c>F5 42</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Mount Chain Command Handler", Description = "Handles Mount Chain craft/upgrade, duplicate salvage, and summon selection.")]
+[Display(Name = nameof(PlugInResources.HnmoMountChainCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoMountChainCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B1D4A82-7E93-46F1-92A0-3C7E8D4B1954")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

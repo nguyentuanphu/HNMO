@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Handles <see cref="HnmoLuckyNumberCommand"/> packets (<c>F5 34</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Lucky number handler", Description = "Handles daily lucky number requests, picks, and prize claims.")]
+[Display(Name = nameof(PlugInResources.HnmoLuckyNumberCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoLuckyNumberCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("47C9E1B5-6D32-4F8A-A14E-2B9C58F0D4A3")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

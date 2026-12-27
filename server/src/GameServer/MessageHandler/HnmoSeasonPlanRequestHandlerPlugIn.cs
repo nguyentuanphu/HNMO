@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonPlan;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoSeasonPlanRequest"/> (<c>F5 3E</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Season Plan Request Handler", Description = "Replies with the current Season Plan timeline state.")]
+[Display(Name = nameof(PlugInResources.HnmoSeasonPlanRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoSeasonPlanRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E23A5C48-6B7D-491F-B82E-4C109A5D7F32")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

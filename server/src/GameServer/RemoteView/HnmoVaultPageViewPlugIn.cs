@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 /// (<c>F5 4E</c>) gets them.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO vault pages view", Description = "Sends the vault pages (page in use, unlocked pages, price) to web clients.")]
+[Display(Name = nameof(PlugInResources.HnmoVaultPageViewPlugIn_Name), Description = nameof(PlugInResources.HnmoVaultPageViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8D3F1A62-5B7E-4C09-A2D4-6E91B0C3F7A5")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoVaultPageViewPlugIn : IHnmoVaultPageViewPlugIn

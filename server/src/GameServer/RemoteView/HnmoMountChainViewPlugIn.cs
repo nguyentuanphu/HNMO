@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Default remote view implementation for <see cref="IHnmoMountChainViewPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Mount Chain View", Description = "Sends Mount Chain collection and upgrade progress to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoMountChainViewPlugIn_Name), Description = nameof(PlugInResources.HnmoMountChainViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6C8E2B41-3F9A-4012-A7C4-5D8E9B2F1042")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoMountChainViewPlugIn : IHnmoMountChainViewPlugIn

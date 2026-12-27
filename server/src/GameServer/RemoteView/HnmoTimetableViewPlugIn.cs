@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Sends <see cref="HnmoTimetableState"/> packets (<c>F5 33</c>) to clients supporting the HNMO timetable window.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Timetable view", Description = "Sends event and boss timetable state packets to the client.")]
+[Display(Name = nameof(PlugInResources.HnmoTimetableViewPlugIn_Name), Description = nameof(PlugInResources.HnmoTimetableViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("74C8B1E2-0F93-462D-8954-2D51B3E60A7B")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoTimetableViewPlugIn : IHnmoTimetableViewPlugIn

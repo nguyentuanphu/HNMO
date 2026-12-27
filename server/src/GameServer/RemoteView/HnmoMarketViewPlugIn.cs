@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Sends <see cref="HnmoMarketState"/> packets (<c>F5 39</c>) to clients supporting Item Market.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Item Market view", Description = "Sends escrow item market listings and state packets to the client.")]
+[Display(Name = nameof(PlugInResources.HnmoMarketViewPlugIn_Name), Description = nameof(PlugInResources.HnmoMarketViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7F2E8D6C-49A1-4B38-8C10-9B64E2D5F1A7")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoMarketViewPlugIn : IHnmoMarketViewPlugIn

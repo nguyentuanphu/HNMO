@@ -6,6 +6,7 @@ namespace HNMO.Persistence.Initialization.Updates;
 
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -13,15 +14,15 @@ using HNMO.PlugIns;
 /// initialized without it, and labels both connect servers clearly in the admin panel.
 /// </summary>
 [PlugIn]
-[Display(Name = "Restore classic Windows client connect server (44405)", Description = "Adds the classic Windows client connect server on port 44405 when missing and updates connect server labels.")]
+[Display(Name = nameof(PlugInResources.RestoreClassicConnectServerUpdatePlugIn_Name), Description = nameof(PlugInResources.RestoreClassicConnectServerUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6C9D8A21-4E53-4B28-9A14-3F7E12C8B901")]
 public class RestoreClassicConnectServerUpdatePlugIn : UpdatePlugInBase
 {
     /// <inheritdoc />
-    public override string Name => "Restore classic Windows client connect server (44405)";
+    public override string Name => PlugInResources.RestoreClassicConnectServerUpdatePlugIn_Name;
 
     /// <inheritdoc />
-    public override string Description => "Adds the classic Windows client connect server on port 44405 when missing and updates connect server labels.";
+    public override string Description => PlugInResources.RestoreClassicConnectServerUpdatePlugIn_Description;
 
     /// <inheritdoc />
     public override string DataInitializationKey => VersionSeasonSix.DataInitialization.Id;

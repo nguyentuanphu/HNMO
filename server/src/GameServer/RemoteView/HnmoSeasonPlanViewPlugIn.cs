@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Default remote view implementation for <see cref="IHnmoSeasonPlanViewPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Season Plan View", Description = "Sends Season Plan stage timeline state to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoSeasonPlanViewPlugIn_Name), Description = nameof(PlugInResources.HnmoSeasonPlanViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7A1E6D32-9C05-41F8-8E4B-5D2A903F14C6")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoSeasonPlanViewPlugIn : IHnmoSeasonPlanViewPlugIn

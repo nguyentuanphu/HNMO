@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.Network.Packets.ClientToServer;
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoRankingCommand"/> (<c>F5 46</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Ranking Command Handler", Description = "Handles in-game ranking snapshot requests and bulk add-stats submissions.")]
+[Display(Name = nameof(PlugInResources.HnmoRankingCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoRankingCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9A4D6F20-2E1B-4C84-8D51-7E3B1C0F6A98")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Sends <see cref="HnmoLuckyNumberState"/> packets (<c>F5 35</c>) to clients supporting Daily Lucky Number.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Lucky number view", Description = "Sends daily lucky number state packets to the client.")]
+[Display(Name = nameof(PlugInResources.HnmoLuckyNumberViewPlugIn_Name), Description = nameof(PlugInResources.HnmoLuckyNumberViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("1D9E7C42-5A18-4B3D-9E6F-8C40A2B1D5F0")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoLuckyNumberViewPlugIn : IHnmoLuckyNumberViewPlugIn

@@ -1051,4 +1051,8 @@
   </data>
   <data name="AttackRhythmWindowUpdatePlugIn_Name" xml:space="preserve"><value>Kiểm tra nhịp đánh xét 60 đòn</value></data>
   <data name="AttackRhythmWindowUpdatePlugIn_Description" xml:space="preserve"><value>Nâng một lần mức mặc định cũ là 12 đòn lên 60, vì người chơi bình thường cũng bị đánh dấu. Con số khác được giữ nguyên.</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Name" xml:space="preserve"><value>Sửa mã hóa client cho máy chủ chat Classic</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật các điểm cuối máy chủ chat Classic 0.97d hiện có sang định nghĩa client mã nguồn mở (106.3 tiếng Anh) để giải mã gói tin bằng DefaultKeys.Xor32Key.</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Khôi phục máy chủ kết nối client Windows Classic (44405)</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Description" xml:space="preserve"><value>Thêm lại máy chủ kết nối cho client Windows Classic ở cổng 44405 nếu thiếu và cập nhật nhãn máy chủ kết nối.</value></data>
 </root>

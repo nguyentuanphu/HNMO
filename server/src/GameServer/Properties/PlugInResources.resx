@@ -2983,4 +2983,334 @@
   <data name="HnmoAccountLanguageHandlerPlugIn_Description" xml:space="preserve">
     <value>Updates the session culture and account message language when the game client sends its active UI language.</value>
   </data>
+  <data name="ResetCharacterPointHandlerPlugIn_Name" xml:space="preserve">
+    <value>Reset Character Point Handler</value>
+  </data>
+  <data name="ResetCharacterPointHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles stat reinitialization requests from the Stat ReInitializer NPC (0xF2 0x00).</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Arena travel handler</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Gives one-time tickets to travel to the HNMO Arena and back home.</value>
+  </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO automatic error report handler</value>
+  </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Description" xml:space="preserve">
+    <value>Keeps the web client&apos;s automatic error reports for the server&apos;s owner.</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO bug report handler</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Takes the players&apos; bug reports for the server&apos;s owner.</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Catch-up Cap Request Handler</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Replies with today&apos;s Catch-up Level/Reset Cap state.</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Custom Ranks Command Handler</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles custom title state requests and active title selection.</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Escrow Contracts handler</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Processes escrow contract queries, creations, acceptances, cancellations, and claims.</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Gremory Case list handler</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Sends the Gremory Case rewards of the character and the account.</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Gremory Case claim handler</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Description" xml:space="preserve">
+    <value>Claims a Gremory Case reward into the bag (server-checked, one transaction).</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO item stacks handler</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Answers the stack kinds, splits stacks and unlocks stack kinds with coins.</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Jewel Bank Handler</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles Jewel Bank deposit, withdraw, and master skill clear packets from the client.</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Leftovers Command Handler</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles leftover upgrade combines and surplus material exchanges.</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Lucky number handler</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles daily lucky number requests, picks, and prize claims.</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Item Market handler</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles item market requests, escrow listing, atomic purchases, cancellations, and claims.</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Marriage handler</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles marriage proposals, Devias ceremonies, couple titles, spouse warp, and divorces.</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Mount Chain Command Handler</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles Mount Chain craft/upgrade, duplicate salvage, and summon selection.</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Muun Handler</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles the Season 9 Muun commands from the client.</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Party Options Command Handler</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles party password &amp; auto-party hunting spot actions.</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Pentagram Handler</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles the Season 9 pentagram and errtel packets from the client.</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Ranking Command Handler</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles in-game ranking snapshot requests and bulk add-stats submissions.</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season 9 matching handler</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Party and Guild matching: list, post, remove, join, cancel, accept, reject.</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season 9 personal store search handler</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Finds items by name in the open personal stores of this game server.</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO MU Rummy command handler</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles status, combine, start, match and finish for MU Rummy.</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season Plan Request Handler</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Replies with the current Season Plan timeline state.</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Teleport NPC Command Handler</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles Teleport NPC destination list requests and warp actions.</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Timetable handler</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles HNMO event and boss timetable requests.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Top-up milestones handler</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles HNMO top-up milestone requests, claims, and owed item deliveries.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Ultimate Autoplay Request Handler</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Replies with the player&apos;s Ultimate Autoplay Free vs VIP policy.</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO vault pages handler</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Switches vault pages and buys extra pages from the vault window.</value>
+  </data>
+  <data name="ItemRepairHandlerPlugIn075_Name" xml:space="preserve">
+    <value>Item repair handler (0.75 / 0.97d)</value>
+  </data>
+  <data name="ItemRepairHandlerPlugIn075_Description" xml:space="preserve">
+    <value>Handles unencrypted C1 item repair requests for client versions &lt; 1.0.</value>
+  </data>
+  <data name="SyncSkillCooldownsPlugIn_Name" xml:space="preserve">
+    <value>Sync Skill Cooldowns</value>
+  </data>
+  <data name="SyncSkillCooldownsPlugIn_Description" xml:space="preserve">
+    <value>Sends active Realm-scoped skill cooldowns to clients on world entry (F5 62).</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Arena travel view</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the Arena&apos;s travel state and travel tickets to web clients.</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO bug report view</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the bug report window&apos;s state to web clients.</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Catch-up Cap View</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Description" xml:space="preserve">
+    <value>Sends today&apos;s Catch-up Level/Reset Cap state to web game clients.</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Custom Ranks View</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Description" xml:space="preserve">
+    <value>Sends custom rank definitions and active player title snapshots to web game clients.</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Escrow Contracts view</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Description" xml:space="preserve">
+    <value>Pushes escrow contracts and owed delivery state to web clients.</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO item stacks view</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the item stack kinds and unlocks to web clients.</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Jewel Bank View</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Description" xml:space="preserve">
+    <value>Sends HNMO Jewel Bank state to web game clients.</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Leftovers View</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Combining Leftovers &amp; Surplus Material Exchange state to web game clients.</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Lucky number view</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Description" xml:space="preserve">
+    <value>Sends daily lucky number state packets to the client.</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Item Market view</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Description" xml:space="preserve">
+    <value>Sends escrow item market listings and state packets to the client.</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Marriage view</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Description" xml:space="preserve">
+    <value>Sends marriage status and couple list packets to the client.</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Mount Chain View</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Mount Chain collection and upgrade progress to web game clients.</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Muun View</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the Season 9 Muun state to web game clients.</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO News Notice View</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends HNMO news notices to web game clients.</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Party Options View</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Party password &amp; auto-party spot finder listings to web game clients.</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Pentagram View</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the Season 9 pentagram state and elemental hits to web game clients.</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Ranking View</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Description" xml:space="preserve">
+    <value>Sends in-game player ranking and bulk add-stats status snapshots to web game clients.</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO S9 server features view</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the Gremory Case, Party / Guild Matching and Personal Store Search packets.</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season Plan View</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Season Plan stage timeline state to web game clients.</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Teleport NPC View</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Description" xml:space="preserve">
+    <value>Delivers Teleport NPC destination options and warp status to web clients.</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Timetable view</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Description" xml:space="preserve">
+    <value>Sends event and boss timetable state packets to the client.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Top-up milestones view</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends HNMO top-up milestones state packets to the client.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Ultimate Autoplay View</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Ultimate Autoplay Free vs VIP policy to web clients.</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO vault pages view</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the vault pages (page in use, unlocked pages, price) to web clients.</value>
+  </data>
 </root>

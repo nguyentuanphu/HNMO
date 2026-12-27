@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.PartyOptions;
@@ -17,7 +18,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoPartyOptionsCommand"/> (<c>F5 44</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Party Options Command Handler", Description = "Handles party password & auto-party hunting spot actions.")]
+[Display(Name = nameof(PlugInResources.HnmoPartyOptionsCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoPartyOptionsCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("4A7E2D81-5B90-4C63-9F14-6E2A8B7C3012")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

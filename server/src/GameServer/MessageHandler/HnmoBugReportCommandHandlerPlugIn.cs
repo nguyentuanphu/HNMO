@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.BugReports;
@@ -17,7 +18,7 @@ using HNMO.PlugIns;
 /// Handles <see cref="HnmoBugReportCommand"/> (<c>F5 54</c>): the bug report window's state, and sending a report.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO bug report handler", Description = "Takes the players' bug reports for the server's owner.")]
+[Display(Name = nameof(PlugInResources.HnmoBugReportCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoBugReportCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C8B24F61-7A3E-4D95-B1C0-2E6F9D4A8B37")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

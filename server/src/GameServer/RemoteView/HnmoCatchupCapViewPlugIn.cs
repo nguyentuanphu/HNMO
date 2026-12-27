@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Default remote view implementation for <see cref="IHnmoCatchupCapViewPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Catch-up Cap View", Description = "Sends today's Catch-up Level/Reset Cap state to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoCatchupCapViewPlugIn_Name), Description = nameof(PlugInResources.HnmoCatchupCapViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2F3E4A18-7C5D-4B9E-8F12-6D5B4C3E2A10")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoCatchupCapViewPlugIn : IHnmoCatchupCapViewPlugIn

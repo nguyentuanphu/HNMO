@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoJewelBankCommand"/> (<c>F5 3A</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Jewel Bank Handler", Description = "Handles Jewel Bank deposit, withdraw, and master skill clear packets from the client.")]
+[Display(Name = nameof(PlugInResources.HnmoJewelBankCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoJewelBankCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3C8A9F42-5E1B-47D0-9A63-11D2C87B40E5")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

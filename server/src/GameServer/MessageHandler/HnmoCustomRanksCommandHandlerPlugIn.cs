@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.CustomRanks;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoCustomRanksCommand"/> (<c>F5 48</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Custom Ranks Command Handler", Description = "Handles custom title state requests and active title selection.")]
+[Display(Name = nameof(PlugInResources.HnmoCustomRanksCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoCustomRanksCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D6A13C40-8E2B-4B79-9C42-6F1D0E3A8B92")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

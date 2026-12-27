@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.Network.Packets.ClientToServer;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 
 /// <summary>Handles <see cref="HnmoGremoryCaseRequest"/> (<c>F5 61</c>): sends the Gremory Case list.</summary>
 [PlugIn]
-[Display(Name = "HNMO Gremory Case list handler", Description = "Sends the Gremory Case rewards of the character and the account.")]
+[Display(Name = nameof(PlugInResources.HnmoGremoryCaseRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoGremoryCaseRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5E2A9C71-3D84-4B6F-A1E5-0C7B92D4F638")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
@@ -57,7 +58,7 @@ internal sealed class HnmoGremoryCaseRequestHandlerPlugIn : ISubPacketHandlerPlu
 
 /// <summary>Handles <see cref="HnmoGremoryCaseClaim"/> (<c>F5 63</c>): claims one reward.</summary>
 [PlugIn]
-[Display(Name = "HNMO Gremory Case claim handler", Description = "Claims a Gremory Case reward into the bag (server-checked, one transaction).")]
+[Display(Name = nameof(PlugInResources.HnmoGremoryCaseClaimHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoGremoryCaseClaimHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A87D3F10-52C6-4E9B-8D24-6B1F0E7C95A3")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

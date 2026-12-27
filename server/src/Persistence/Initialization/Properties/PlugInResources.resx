@@ -637,4 +637,8 @@
   </data>
   <data name="AttackRhythmWindowUpdatePlugIn_Name" xml:space="preserve"><value>Attack rhythm check looks at 60 attacks</value></data>
   <data name="AttackRhythmWindowUpdatePlugIn_Description" xml:space="preserve"><value>Raises the earlier default of 12 attacks to 60 once, because ordinary players were marked. Another number stays as it is.</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Name" xml:space="preserve"><value>Fix Classic chat server client encryption</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Updates existing Classic 0.97d chat server endpoints to use the open-source client definition (106.3 English) so packet decryption uses DefaultKeys.Xor32Key.</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Restore classic Windows client connect server (44405)</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Description" xml:space="preserve"><value>Adds the classic Windows client connect server on port 44405 when missing and updates connect server labels.</value></data>
 </root>
