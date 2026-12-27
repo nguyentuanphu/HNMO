@@ -3471,8 +3471,6 @@ internal sealed class HostWindowForm : Form
         }
     }
 
-    // TODO(#765 follow-up): the restore answer can ask for a confirm/retry (legacyBackupUnverified, restoreMissingRealms);
-    // that flow is not handled here yet and stays a separate PR (#753 review item 7).
     private async Task ConfirmAndRestoreBackupAsync(HostBackupEntry backup)
     {
         // One restore question at a time, and none while a restore runs.
