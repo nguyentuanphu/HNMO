@@ -1301,27 +1301,29 @@ TEST_CASE("gift dialog recipient label fits left of the recipient field in every
             Rml::Element& label = Required(*doc, "#igs_recipient_label");
             label.SetProperty("font-size", std::to_string(textPx) + "px");
             Rml::Element* fit = label.QuerySelector(".text-fit");
-            REQUIRE(fit != nullptr);
+            CHECK(fit != nullptr);
+            Rml::Element& measured = fit != nullptr ? *fit : label;
 
-            for (const char* text : {
+            for (const char* rawText : {
                      "Recipient's Character Name:",
                      "T\xC3\xAAn nh\xC3\xA2n v\xE1\xBA\xADt nh\xE1\xBA\xADn qu\xC3\xA0:",
                      "T\xC3\xAAn nh\xC3\xA2n v\xE1\xBA\xADt nh\xE1\xBA\xADn",
                  })
             {
+                const Rml::String text(rawText);
                 CAPTURE(text);
-                fit->SetInnerRML(text);
+                measured.SetInnerRML(text);
                 fixture.Refresh();
                 UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
                 fixture.Refresh();
 
-                const auto& values = fit->GetComputedValues();
+                const auto& values = measured.GetComputedValues();
                 REQUIRE(values.font_face_handle() != 0);
                 const Rml::TextShapingContext shaping{values.language(), values.direction(),
                                                       values.font_kerning(), values.letter_spacing()};
                 const float textWidth = static_cast<float>(
                     Rml::GetFontEngineInterface()->GetStringWidth(values.font_face_handle(), text, shaping));
-                const float glyphRight = Drawn(*fit).left + textWidth * UI::RmlBridge::DrawnScale(*fit);
+                const float glyphRight = Drawn(measured).left + textWidth * UI::RmlBridge::DrawnScale(measured);
                 const float targetLeft = theme == "modern" ? Drawn(Required(*doc, "#igs_gift_id")).left
                                                            : Drawn(Required(*doc, ".igs-gift-namebox")).left;
                 CHECK(glyphRight <= targetLeft - 1.f);
