@@ -945,7 +945,7 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
         if (url.find("/website/data/classic") != std::string::npos)
         {
             return {true, 200, RealmFailureKind::None,
-                    R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"classic-1","season":"classic","seasonBadge":"Classic 0.97d","nameEn":"Classic 0.97d","nameVi":"Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)","isRunning":true,"isOpen":true,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json"};
+                    R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"classic-1","season":"classic","seasonBadge":"Classic 0.97d","nameEn":"Classic 0.97d","nameVi":"Thế giới 1 — Khởi Nguyên (Classic 0.97d)","isRunning":true,"isOpen":true,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json"};
         }
         return {false, 404, RealmFailureKind::Http, ""};
     };
@@ -954,7 +954,7 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
     const auto classicSnap = cache.GetWebsiteData(RealmKey::Classic);
     REQUIRE(classicSnap.has_value());
     CHECK(BuildHostWorldGroupNames(*classicSnap, "en", "classic")[0] == "Classic 0.97d");
-    CHECK(BuildHostWorldGroupNames(*classicSnap, "vi", "classic")[0] == "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)");
+    CHECK(BuildHostWorldGroupNames(*classicSnap, "vi", "classic")[0] == "Thế giới 1 — Khởi Nguyên (Classic 0.97d)");
 
     struct RealmCase
     {
@@ -966,7 +966,7 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
         {"s6", "Origin", "Khởi Nguyên (S6.3)"},
         {"s9", "Aurora", "Phượng Hoàng (S9)"},
         {"arena", "Champions Arena", "Đấu trường Quán quân"},
-        {"classic", "Classic 0.97d", "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)"},
+        {"classic", "Classic 0.97d", "Thế giới 1 — Khởi Nguyên (Classic 0.97d)"},
     };
     for (const RealmCase& c : cases)
     {

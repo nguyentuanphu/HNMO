@@ -836,7 +836,8 @@ public sealed class HostWindowTests
         var allTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
         Assert.That(allTexts.Any(t => t.Contains("Đăng ký tài khoản chủ server trước", StringComparison.Ordinal)), Is.True);
         Assert.That(allTexts.Any(t => t.Contains("tài khoản host", StringComparison.Ordinal)), Is.False);
-        Assert.That(allTexts.Any(t => t.Contains("Giờ trên server", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("Chưa có bản sao lưu", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("Giờ trên server", StringComparison.Ordinal)), Is.False);
         Assert.That(allTexts.Any(t => t.Contains("Kết nối game web chưa sẵn sàng.", StringComparison.Ordinal)), Is.True);
         Assert.That(allTexts.Any(t => t.Contains("Kết nối game web lỗi", StringComparison.Ordinal)), Is.True);
 
