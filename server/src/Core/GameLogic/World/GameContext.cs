@@ -211,6 +211,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public IPlayerRestrictions Restrictions { get; init; } = PlayerRestrictions.Instance;
 
+    /// <summary>Gets or sets the optional GM permission and gift-command gate.</summary>
+    public Administration.GmGiftCommandGate? GmGiftGate { get; set; }
+
     /// <inheritdoc />
     public IItemStatSettings ItemStatSettings { get; }
 
@@ -773,19 +776,36 @@ public class GameContext : IGameContext, IAsyncDisposable
                 : GameLogic.ChatRules.Instance.TryWhisperElsewhereAsync(sender, receiverName, message);
 
         public ValueTask<bool> MayUseAsync(Player player, PlugIns.ChatCommands.IChatCommandPlugIn command, string message)
-            => GameLogic.ChatRules.Instance.MayUseAsync(player, command, message);
+            => context.GmGiftGate is { } gate
+                ? gate.MayUseAsync(player, command, message)
+                : GameLogic.ChatRules.Instance.MayUseAsync(player, command, message);
 
         public ValueTask<bool> MayCreateItemAsync(Player player, Item item, string? reason)
-            => GameLogic.ChatRules.Instance.MayCreateItemAsync(player, item, reason);
+            => context.GmGiftGate is { } gate
+                ? gate.MayCreateItemAsync(player, reason)
+                : GameLogic.ChatRules.Instance.MayCreateItemAsync(player, item, reason);
 
         public ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason)
-            => GameLogic.ChatRules.Instance.NoteCreatedItemAsync(player, item, reason);
+            => context.GmGiftGate is { } gate
+                ? gate.NoteCreatedItemAsync(player, item, reason)
+                : GameLogic.ChatRules.Instance.NoteCreatedItemAsync(player, item, reason);
 
         public ValueTask NoteGrantedItemAsync(Player player, Item item, HNMO.Interfaces.ItemSpecification specification)
-            => GameLogic.ChatRules.Instance.NoteGrantedItemAsync(player, item, specification);
+            => context.GmGiftGate is { } gate
+                ? gate.NoteGrantedItemAsync(player, item, specification)
+                : GameLogic.ChatRules.Instance.NoteGrantedItemAsync(player, item, specification);
 
         public void NoteRefusal(Player player, PlugIns.ChatCommands.IChatCommandPlugIn command, string message)
-            => GameLogic.ChatRules.Instance.NoteRefusal(player, command, message);
+        {
+            if (context.GmGiftGate is { } gate)
+            {
+                gate.NoteRefusal(player, command, message);
+            }
+            else
+            {
+                GameLogic.ChatRules.Instance.NoteRefusal(player, command, message);
+            }
+        }
     }
 
     private sealed class CurrentCharacterRules(GameContext context) : ICharacterRules

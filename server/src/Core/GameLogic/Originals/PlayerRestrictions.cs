@@ -43,13 +43,10 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     public bool IsTestAccount(Account? account) => account is not null && testAccounts?.Contains(account.LoginName) is true;
 
     /// <inheritdoc />
-    public bool IsBound(Item item) => false;
+    public bool IsBound(Item item) => Administration.GiftItemRegistry.Instance.IsBound(item);
 
     /// <inheritdoc />
-    public void Bind(Item item)
-    {
-        // Nothing is bound here.
-    }
+    public void Bind(Item item) => Administration.GiftItemRegistry.Instance.Bind(item);
 
     /// <inheritdoc />
     /// <remarks>Missing: what the plan of a season leaves out.</remarks>
