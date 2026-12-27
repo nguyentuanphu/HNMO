@@ -4,12 +4,14 @@
 
 namespace HNMO.Web.Tests;
 
+using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Mcp;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Tests for <c>HNMO.Core.Web.AdminPanel.Operations</c>.</summary>
@@ -146,6 +148,38 @@ internal sealed class WebOperationsTests
             NullLogger.Instance).ConfigureAwait(false);
         Assert.That(forbidden.IsError, Is.True);
         Assert.That(forbidden.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
+    }
+
+    /// <summary>LoggingConfigurationService preserves short-form scalar when overrides are empty and expands when overrides exist.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LoggingConfigurationServicePreservesShortFormAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-logcfg-{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, "{ \"Serilog\": { \"MinimumLevel\": \"Information\" } }").ConfigureAwait(false);
+            var svc = new LoggingConfigurationService(tempFile);
+
+            await svc.SaveDefaultLevelAsync("warning").ConfigureAwait(false);
+            var s1 = await svc.ReadAsync().ConfigureAwait(false);
+            Assert.That(s1.DefaultLevel, Is.EqualTo("Warning"));
+            Assert.That(s1.SectionJson, Does.Contain("\"MinimumLevel\": \"Warning\""));
+
+            await svc.SaveMinimumLevelsAsync("Debug", [new LogLevelOverride("Microsoft", "Error")]).ConfigureAwait(false);
+            var s2 = await svc.ReadAsync().ConfigureAwait(false);
+            Assert.That(s2.DefaultLevel, Is.EqualTo("Debug"));
+            Assert.That(s2.Overrides.Single(), Is.EqualTo(new LogLevelOverride("Microsoft", "Error")));
+
+            Assert.That(() => LoggingConfigurationService.ValidateLevel("NotALevel"), Throws.ArgumentException);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
     }
 
     private sealed class StaticActorContext(AdminActor actor) : IAdminOperationContext
