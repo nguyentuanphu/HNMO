@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '..', '..');
 const credentialInputTs = fs.readFileSync(path.join(root, 'web', 'src', 'credentialInput.ts'), 'utf8');
 const accountRegTs = fs.readFileSync(path.join(root, 'web', 'src', 'accountRegistration.ts'), 'utf8');
 const accountPageTs = fs.readFileSync(path.join(root, 'web', 'src', 'accountPage.ts'), 'utf8');
+const mainTs = fs.readFileSync(path.join(root, 'web', 'src', 'main.ts'), 'utf8');
 const loginFilterH = fs.readFileSync(path.join(root, 'src', 'source', 'UI', 'Windows', 'LoginInputFilter.h'), 'utf8');
 const loginWinCpp = fs.readFileSync(path.join(root, 'src', 'source', 'UI', 'Windows', 'LoginWin.cpp'), 'utf8');
 const enResx = fs.readFileSync(path.join(root, 'src', 'Localization', 'Game.en.resx'), 'utf8');
@@ -94,22 +95,75 @@ test('sign-in keeps underscore and accents while warning; sign-up strips and ref
   assert.equal(signUpWarnings, 2);
 });
 
-test('desktop login box, website sign-up, and website sign-in share the same EN/VI warning and rules', () => {
+test('desktop login box, web login form, website sign-up, and website sign-in share the same EN/VI warning and clear it once fixed', () => {
   const expectedEn = 'Account name uses only A-Z and 0-9; password uses only unaccented characters (turn off Vietnamese typing).';
   const expectedVi = 'Tên tài khoản chỉ dùng chữ A-Z, số 0-9; mật khẩu chỉ dùng ký tự không dấu (hãy tắt bộ gõ tiếng Việt).';
 
   assert.ok(credentialInputTs.includes(expectedEn));
   assert.ok(credentialInputTs.includes(expectedVi));
+  assert.ok(credentialInputTs.includes('export function hasRejectedCredentialInput'));
+  assert.ok(credentialInputTs.includes('onCleared?.()'));
   assert.ok(enResx.includes(expectedEn));
   assert.ok(viResx.includes(expectedVi));
 
   assert.ok(accountRegTs.includes("guardCredentialInput(el<HTMLInputElement>('loginName'), 'account'"));
   assert.ok(accountRegTs.includes("guardCredentialInput(el<HTMLInputElement>('password'), 'password'"));
-  assert.ok(accountPageTs.includes("guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false)"));
-  assert.ok(accountPageTs.includes("guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false)"));
+  assert.ok(accountPageTs.includes("guardCredentialInput(accountUser, 'account', warnCredentialRule, false, clearCredentialRule)"));
+  assert.ok(accountPageTs.includes("guardCredentialInput(accountSecret, 'password', warnCredentialRule, false, clearCredentialRule)"));
+  assert.ok(accountPageTs.includes("if (signInNotice === 'credentialRule' && !hasRejectedCredentialInput(accountUser.value, accountSecret.value))"));
+  assert.ok(mainTs.includes("guardCredentialInput(loginUserInput, 'account', showCredentialWarning, false, clearCredentialWarning)"));
+  assert.ok(mainTs.includes("guardCredentialInput(loginPasswordInput, 'password', showCredentialWarning, false, clearCredentialWarning)"));
+  assert.ok(mainTs.includes('CREDENTIAL_ASCII_MESSAGE.vi'));
+  assert.ok(mainTs.includes('CREDENTIAL_ASCII_MESSAGE.en'));
+  assert.ok(mainTs.includes('if (showingCredentialWarning) showCredentialWarning();'));
   assert.ok(loginFilterH.includes('HasDisallowedAccountByte'));
   assert.ok(loginFilterH.includes('HasDisallowedPasswordByte'));
   assert.ok(loginWinCpp.includes('HasDisallowedAccountByte'));
   assert.ok(loginWinCpp.includes('HasDisallowedPasswordByte'));
   assert.ok(loginWinCpp.includes('LoginCredentialAsciiOnly'));
+});
+
+test('sign-in warning clears only after both account and password no longer contain rejected characters', () => {
+  const makeInput = () => {
+    const listeners = [];
+    return {
+      value: '',
+      addEventListener(type, fn) { if (type === 'input') listeners.push(fn); },
+      trigger(val) { this.value = val; listeners.forEach(fn => fn()); },
+    };
+  };
+
+  function guard(input, kind, onRejected, strip = true, onCleared) {
+    input.addEventListener('input', () => {
+      const result = kind === 'account' ? sanitizeAccountName(input.value) : sanitizePassword(input.value);
+      if (strip && result.value !== input.value) input.value = result.value;
+      if (result.rejected) onRejected();
+      else onCleared?.();
+    });
+  }
+
+  const user = makeInput();
+  const pass = makeInput();
+  let notice = null;
+  const warn = () => { notice = 'credentialRule'; };
+  const clear = () => {
+    if (notice === 'credentialRule' && !(sanitizeAccountName(user.value).rejected || sanitizePassword(pass.value).rejected)) {
+      notice = null;
+    }
+  };
+  guard(user, 'account', warn, false, clear);
+  guard(pass, 'password', warn, false, clear);
+
+  user.trigger('bình');
+  assert.equal(notice, 'credentialRule');
+  pass.trigger('mật');
+  assert.equal(notice, 'credentialRule');
+  user.trigger('binh');
+  assert.equal(notice, 'credentialRule');
+  pass.trigger('mat');
+  assert.equal(notice, null);
+
+  notice = 'serverError';
+  user.trigger('binh2');
+  assert.equal(notice, 'serverError');
 });

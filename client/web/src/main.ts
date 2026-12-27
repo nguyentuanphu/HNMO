@@ -5,6 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
+import { CREDENTIAL_ASCII_MESSAGE, guardCredentialInput, hasRejectedCredentialInput } from './credentialInput.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
@@ -4920,9 +4921,29 @@ function initLogin() {
     const input = ui.loginForm.elements.namedItem(key) as HTMLInputElement | null;
     if (input) input.value = String(value);
   }
+  const loginUserInput = ui.loginForm.elements.namedItem('username') as HTMLInputElement | null;
+  const loginPasswordInput = ui.loginForm.elements.namedItem('password') as HTMLInputElement | null;
+  let showingCredentialWarning = false;
+  const showCredentialWarning = () => {
+    showingCredentialWarning = true;
+    ui.loginError.textContent = currentLanguage() === 'vi' ? CREDENTIAL_ASCII_MESSAGE.vi : CREDENTIAL_ASCII_MESSAGE.en;
+    ui.loginError.hidden = false;
+  };
+  const clearCredentialWarning = () => {
+    if (showingCredentialWarning && !hasRejectedCredentialInput(loginUserInput?.value ?? '', loginPasswordInput?.value ?? '')) {
+      showingCredentialWarning = false;
+      ui.loginError.hidden = true;
+    }
+  };
+  guardCredentialInput(loginUserInput, 'account', showCredentialWarning, false, clearCredentialWarning);
+  guardCredentialInput(loginPasswordInput, 'password', showCredentialWarning, false, clearCredentialWarning);
   updateWebsiteLoginButtonLanguage();
   renderSavedAccounts();
-  onLanguageChange(() => { updateWebsiteLoginButtonLanguage(); renderSavedAccounts(); });
+  onLanguageChange(() => {
+    updateWebsiteLoginButtonLanguage();
+    renderSavedAccounts();
+    if (showingCredentialWarning) showCredentialWarning();
+  });
   mountLoginNewsPanel(document.getElementById('loginNewsPanel'));
 
   const fetchWebsiteSettings = (timeoutMs: number) => fetch('/website/settings', { cache: 'no-cache', signal: AbortSignal.timeout(timeoutMs) })
@@ -5038,6 +5059,7 @@ function initLogin() {
 
   ui.loginForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    showingCredentialWarning = false;
     ticketStarted = true;
     // The form's text inputs, by name.
     const data = new FormData(ui.loginForm);

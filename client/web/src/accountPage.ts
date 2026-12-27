@@ -4,7 +4,7 @@ import { communityLinks, gameName, loadGameName } from './gameName.js';
 import { mapName } from './mapNames.js';
 import { accountSections, onAccountSectionsChanged, registerAccountSection, type AccountSectionContext } from './accountSections.js';
 import { accountPageTexts, type AccountTextKey } from './accountPageTexts.js';
-import { guardCredentialInput } from './credentialInput.js';
+import { guardCredentialInput, hasRejectedCredentialInput } from './credentialInput.js';
 import type { AccountIntegrations } from './accountIntegrations.js';
 import type { AccountMissions } from './accountMissions.js';
 import type { AccountEmail } from './accountEmail.js';
@@ -1105,8 +1105,17 @@ function mount(): void {
     translate();
     if (credentials) void openSection(active);
   });
-  guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
-  guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
+  const accountUser = element<HTMLInputElement>('accountUser');
+  const accountSecret = element<HTMLInputElement>('accountSecret');
+  const warnCredentialRule = () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); };
+  const clearCredentialRule = () => {
+    if (signInNotice === 'credentialRule' && !hasRejectedCredentialInput(accountUser.value, accountSecret.value)) {
+      signInNotice = null;
+      clearMessage();
+    }
+  };
+  guardCredentialInput(accountUser, 'account', warnCredentialRule, false, clearCredentialRule);
+  guardCredentialInput(accountSecret, 'password', warnCredentialRule, false, clearCredentialRule);
   element<HTMLFormElement>('accountSignIn').addEventListener('submit', async event => {
     event.preventDefault(); if (loading) return;
     const epoch = ++authEpoch;
