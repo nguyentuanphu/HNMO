@@ -76,6 +76,30 @@ internal static class WebsiteSharedAccountAuth
     }
 
     /// <summary>
+    /// Authenticates a read-only request (such as Live Character View) against the canonical shared/local account store
+    /// without creating shadow realm accounts or writing synchronized fields back to persistence.
+    /// </summary>
+    internal static async ValueTask<Account?> AuthenticateAccountReadOnlyAsync(
+        IPersistenceContextProvider persistence,
+        ISharedPersistenceContextProvider? explicitShared,
+        GameConfiguration configuration,
+        string? loginName,
+        string? password,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
+        {
+            return null;
+        }
+
+        var trimmedLogin = loginName.Trim();
+        var shared = SharedPersistenceResolver.Resolve(persistence, explicitShared);
+        using var accountContext = shared.CreateNewPlayerContext(configuration);
+        var account = await accountContext.GetAccountByLoginNameAsync(trimmedLogin, password, cancellationToken).ConfigureAwait(false);
+        return IsUsableAccount(account) ? account : null;
+    }
+
+    /// <summary>
     /// Applies any pending shared coin grants and synchronizes a local balance delta back to the shared account store.
     /// </summary>
     internal static async ValueTask ApplyPendingSharedCoinsToRealmAsync(

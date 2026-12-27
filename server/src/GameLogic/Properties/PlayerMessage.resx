@@ -1395,4 +1395,7 @@ Inventory Extensions: {18}</value>
   <data name="QuestRequiredToEnterMap" xml:space="preserve">
     <value>You need to accept the required quest before entering.</value>
   </data>
+  <data name="CharacterClassRequiresLevelFormat" xml:space="preserve">
+    <value>{0}: a character of level {1} is needed first.</value>
+  </data>
 </root>

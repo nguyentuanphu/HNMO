@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -71,6 +72,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
     private bool _isEventServer = true;
     private bool _isEventServerLogged;
     private DateTime _lastDataSynchronization = DateTime.MinValue;
+    private string _battleRunId = Guid.NewGuid().ToString("N")[..12];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CrywolfContext"/> class.
@@ -692,6 +694,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
 
     private async ValueTask StartBattleAsync()
     {
+        this._battleRunId = Guid.NewGuid().ToString("N")[..12];
         await this.ShowMessageToAllPlayersAsync(nameof(PlayerMessage.CrywolfStart)).ConfigureAwait(false);
         await this.ShowStateToMapPlayersAsync().ConfigureAwait(false);
         this._lastAltarInfo = DateTime.MinValue;
@@ -781,6 +784,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
         // The client only shows the result, when the occupation is final.
         await this.ShowStateToMapPlayersAsync().ConfigureAwait(false);
 
+        var contractors = new List<Player>();
         foreach (var altar in this._altars)
         {
             Player? contractor;
@@ -797,6 +801,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
                 continue;
             }
 
+            contractors.Add(contractor);
             this._scores.AddOrUpdate(contractor, this._definition.ContractorScore, (_, score) => score + this._definition.ContractorScore);
             if (isDefended)
             {
@@ -804,7 +809,12 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
             }
         }
 
-        await this.ForEachMapPlayerAsync(player => this.RewardExperienceAsync(player, isDefended).AsTask()).ConfigureAwait(false);
+        var mapPlayers = new List<Player>();
+        await this.ForEachMapPlayerAsync(player =>
+        {
+            mapPlayers.Add(player);
+            return this.RewardExperienceAsync(player, isDefended).AsTask();
+        }).ConfigureAwait(false);
 
         // Unlike the original game, the heroes are shown already at the end of the battle. The client shows
         // them in the result dialog, which it opens after an animation of some frames, so with a higher frame
@@ -821,6 +831,22 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
             .ToList();
         await this.ForEachMapPlayerAsync(player => player.InvokeViewPlugInAsync<ICrywolfEventViewPlugIn>(p => p.ShowHeroListAsync(heroList)).AsTask()).ConfigureAwait(false);
         await this.SaveDataAsync(true).ConfigureAwait(false);
+
+        if (isDefended)
+        {
+            var winners = contractors.Concat(this._heroes).Distinct().ToList();
+            var allFinishers = winners.Concat(mapPlayers).Concat(this._scores.Keys).Distinct().ToList();
+            await EventExtraPrizeService.GrantForEventAsync(
+                this._gameContext,
+                this._definition.ExtraPrize,
+                "crywolf",
+                this._battleRunId,
+                winners,
+                allFinishers,
+                hasSeparateWinner: true,
+                "Crywolf Fortress Defense",
+                "Bảo vệ pháo đài Crywolf").ConfigureAwait(false);
+        }
     }
 
     private async ValueTask EndCycleAsync()

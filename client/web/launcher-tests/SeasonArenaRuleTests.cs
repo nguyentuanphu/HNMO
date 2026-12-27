@@ -373,38 +373,58 @@ public sealed class SeasonArenaRuleTests
         Directory.CreateDirectory(saveDir);
 
         // Bind S9 AdminPanel listener at basePort + 1, leaving basePort (S6) unbound so any 8095/basePort call fails.
-        using var portProbe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        portProbe.Start();
-        var s6Port = ((IPEndPoint)portProbe.LocalEndpoint).Port;
-        portProbe.Stop();
-        var s9Port = s6Port + 1;
+        int s6Port = 0;
+        int s9Port = 0;
+        WebApplication? s9Admin = null;
+        List<string>? s9AdminHitPaths = null;
+        for (var attempt = 0; attempt < 25; attempt++)
+        {
+            var (connectPort, adminBasePort, _) = TestPorts.FindForAllSeasons();
+            _ = connectPort;
+            s6Port = adminBasePort;
+            s9Port = s6Port + 1;
 
-        var builderAdmin = WebApplication.CreateBuilder();
-        builderAdmin.WebHost.UseUrls($"http://127.0.0.1:{s9Port}");
-        await using var s9Admin = builderAdmin.Build();
-        var hitPaths = new List<string>();
-        s9Admin.MapGet("/api/host-setup/first-account", () =>
-        {
-            hitPaths.Add("GET:first-account");
-            return Results.Json(new { databaseReady = true, needsFirstAccount = true });
-        });
-        s9Admin.MapPost("/api/host-setup/first-account", () =>
-        {
-            hitPaths.Add("POST:first-account");
-            return Results.Json(new { status = "Done", websiteKey = "s9-generated-api-key-1234", signInToken = "tok-abc" });
-        });
-        s9Admin.MapPost("/api/host-setup/reset-password", () =>
-        {
-            hitPaths.Add("POST:reset-password");
-            return Results.Json(new { status = "Done" });
-        });
-        s9Admin.MapGet("/api/status", (HttpRequest req) =>
-        {
-            hitPaths.Add("GET:status");
-            var key = req.Headers["X-Api-Key"].ToString();
-            return key == "stale-s6-key" ? Results.Unauthorized() : Results.Json(new { ok = true });
-        });
-        await s9Admin.StartAsync().ConfigureAwait(false);
+            var builderAdmin = WebApplication.CreateBuilder();
+            builderAdmin.WebHost.UseUrls($"http://127.0.0.1:{s9Port}");
+            var candidate = builderAdmin.Build();
+            var candidateHits = new List<string>();
+            candidate.MapGet("/api/host-setup/first-account", () =>
+            {
+                candidateHits.Add("GET:first-account");
+                return Results.Json(new { databaseReady = true, needsFirstAccount = true });
+            });
+            candidate.MapPost("/api/host-setup/first-account", () =>
+            {
+                candidateHits.Add("POST:first-account");
+                return Results.Json(new { status = "Done", websiteKey = "s9-generated-api-key-1234", signInToken = "tok-abc" });
+            });
+            candidate.MapPost("/api/host-setup/reset-password", () =>
+            {
+                candidateHits.Add("POST:reset-password");
+                return Results.Json(new { status = "Done" });
+            });
+            candidate.MapGet("/api/status", (HttpRequest req) =>
+            {
+                candidateHits.Add("GET:status");
+                var key = req.Headers["X-Api-Key"].ToString();
+                return key == "stale-s6-key" ? Results.Unauthorized() : Results.Json(new { ok = true });
+            });
+
+            try
+            {
+                await candidate.StartAsync().ConfigureAwait(false);
+                s9Admin = candidate;
+                s9AdminHitPaths = candidateHits;
+                break;
+            }
+            catch (Exception) when (attempt < 24)
+            {
+                await candidate.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        await using var boundS9Admin = s9Admin!;
+        var hitPaths = s9AdminHitPaths!;
 
         var options = new LauncherOptions
         {
@@ -452,7 +472,7 @@ public sealed class SeasonArenaRuleTests
         finally
         {
             await bridge.StopAsync().ConfigureAwait(false);
-            await s9Admin.StopAsync().ConfigureAwait(false);
+            await boundS9Admin.StopAsync().ConfigureAwait(false);
             if (Directory.Exists(tempDir))
             {
                 try { Directory.Delete(tempDir, recursive: true); } catch { }

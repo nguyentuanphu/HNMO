@@ -122,12 +122,12 @@ public static partial class SharedCoinGid
     /// <summary>Computes a deterministic 64-bit PostgreSQL advisory lock key for one prepared operation.</summary>
     /// <param name="gid">The GID.</param>
     /// <returns>A 64-bit lock key.</returns>
-    public static long OperationLockKey(string gid) => HashToInt64($"op:{gid}");
+    public static long OperationLockKey(string gid) => SharedCoinLockKeys.Operation(gid);
 
     /// <summary>Computes a deterministic 64-bit PostgreSQL advisory lock key for realm recovery.</summary>
     /// <param name="realmId">The realm identifier.</param>
     /// <returns>A 64-bit lock key.</returns>
-    public static long RecoveryLockKey(string realmId) => HashToInt64($"recover:{SharedCoinRealm.Resolve(realmId)}");
+    public static long RecoveryLockKey(string realmId) => SharedCoinLockKeys.Recovery(SharedCoinRealm.Resolve(realmId));
 
     /// <summary>
     /// Computes the advisory lock key which a season's program holds (shared) as long as it runs. Whoever gets it
@@ -135,14 +135,7 @@ public static partial class SharedCoinGid
     /// </summary>
     /// <param name="realmId">The realm identifier.</param>
     /// <returns>A 64-bit lock key.</returns>
-    public static long RunningLockKey(string realmId) => HashToInt64($"running:{SharedCoinRealm.Resolve(realmId)}");
-
-    private static long HashToInt64(string text)
-    {
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(Encoding.UTF8.GetBytes(text), hash);
-        return BitConverter.ToInt64(hash[..8]);
-    }
+    public static long RunningLockKey(string realmId) => SharedCoinLockKeys.Running(SharedCoinRealm.Resolve(realmId));
 }
 
 /// <summary>

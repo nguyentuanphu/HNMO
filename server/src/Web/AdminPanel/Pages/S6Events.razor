@@ -61,6 +61,12 @@ else
                         <RewardFields Label="@L("The winner gets", "Người thắng nhận")" @bind-Coins="this._configuration.LmsRewardCoins" @bind-CoinType="this._configuration.LmsRewardCoinType" @bind-Zen="this._configuration.LmsRewardZen"
                                       @bind-ItemGroup="this._configuration.LmsRewardItemGroup" @bind-ItemNumber="this._configuration.LmsRewardItemNumber" @bind-ItemCount="this._configuration.LmsRewardItemCount" @bind-ItemLevel="this._configuration.LmsRewardItemLevel" />
                     </div>
+                    @if (!EventScheduleBook.HideExtraPrizes)
+                    {
+                        <div class="event-fields__all">
+                            <ExtraPrizeField Id="s6-lms-extra-prize" Prize="this._configuration.LmsExtraPrize" HasWinnerChoice="true" Game="this._game" Changed="this.StateHasChanged" />
+                        </div>
+                    }
                 </div>
             </ChildContent>
         </EventCard>
@@ -77,6 +83,12 @@ else
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Map" Label="@L("Where the monsters attack", "Nơi quái tấn công")" Number="this._configuration.LorenDeepMapNumber" NumberChanged="number => this._configuration.LorenDeepMapNumber = (short)number" /></div>
                         <AmountField Label="@L("Share of normal attacks", "Phần tấn công thường")" Hint="@L("The game draws between the two kinds; the larger share comes more often. 50 and 50 means half each.", "Trò chơi bốc thăm giữa hai loại; phần lớn hơn xuất hiện nhiều hơn. 50 và 50 là mỗi loại một nửa.")" Min="0" Max="100" @bind-Value="this._configuration.LorenDeepCommonAssaultWeight" />
                         <AmountField Label="@L("Share of special raids", "Phần tập kích đặc biệt")" Hint="@L("The game draws between the two kinds; the larger share comes more often. 50 and 50 means half each.", "Trò chơi bốc thăm giữa hai loại; phần lớn hơn xuất hiện nhiều hơn. 50 và 50 là mỗi loại một nửa.")" Min="0" Max="100" @bind-Value="this._configuration.LorenDeepSpecialRaidWeight" />
+                        @if (!EventScheduleBook.HideExtraPrizes)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-loren-extra-prize" Prize="this._configuration.LorenDeepExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.BossKiller" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
@@ -216,7 +228,7 @@ else
     <div class="card mt-3" id="s6-events-related">
         <div class="card-header">@L("Crywolf and Moss the Merchant", "Crywolf và Thương Gia Moss")</div>
         <div class="card-body small text-muted">
-            <p class="mb-2">@L("The defence of the Crywolf fortress and the weapon lottery of Moss the Merchant in Elbeland have their settings on the Plug-ins page.", "Trận bảo vệ pháo đài Crywolf và trò đổi vũ khí may mắn của Thương Gia Moss ở Elbeland được cài đặt ở trang Plug-in.")</p>
+            <p class="mb-2">@L("The defence of the Crywolf fortress has its schedule and extra prize on the Timetable page (full settings on Plug-ins); Moss the Merchant in Elbeland has its settings on the Plug-ins page.", "Lịch và quà tặng thêm của trận bảo vệ pháo đài Crywolf được chỉnh ở trang Bảng lịch (cài đặt đầy đủ ở Plug-in); Thương Gia Moss ở Elbeland được cài đặt ở trang Plug-in.")</p>
             <a class="btn btn-sm btn-outline-secondary" href="plugins">@L("Open Plug-ins", "Mở Plug-in")</a>
             <a class="btn btn-sm btn-outline-secondary" href="timetable">@L("Open Timetable", "Mở Bảng lịch")</a>
         </div>

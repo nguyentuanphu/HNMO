@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Raklion;
 using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -41,7 +42,9 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
     private GameMap? _raklionMap;
     private GameMap? _hatcheryMap;
     private Monster? _selupan;
+    private Player? _selupanKiller;
     private string? _selupanKillerName;
+    private string _battleRunId = Guid.NewGuid().ToString("N")[..12];
     private DateTime _stateStart = DateTime.UtcNow;
 
     /// <summary>
@@ -345,7 +348,9 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
     {
         await this.RemoveEventMonstersAsync().ConfigureAwait(false);
         Volatile.Write(ref this._isSelupanDead, 0);
+        this._selupanKiller = null;
         this._selupanKillerName = null;
+        this._battleRunId = Guid.NewGuid().ToString("N")[..12];
         this._areFewEggsNotified = false;
         this._arePlayersRemoved = false;
         this._battlePlayers.Clear();
@@ -445,6 +450,28 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
         // One message for the result and the opening time, so that they don't replace each other on the screen.
         // It's also shown in the chat, so that it can be read again.
         var killerName = this._selupanKillerName;
+        var selupanKiller = Interlocked.Exchange(ref this._selupanKiller, null);
+        if (success)
+        {
+            List<Player> winners = selupanKiller is not null ? [selupanKiller] : [];
+            var allFinishers = this._battlePlayers.Keys.ToList();
+            if (selupanKiller is not null && !allFinishers.Contains(selupanKiller))
+            {
+                allFinishers.Add(selupanKiller);
+            }
+
+            await EventExtraPrizeService.GrantForEventAsync(
+                this._gameContext,
+                this._definition.ExtraPrize,
+                "raklion",
+                this._battleRunId,
+                winners,
+                allFinishers,
+                hasSeparateWinner: true,
+                "Raklion Hatchery (Selupan)",
+                "Hang Nhện Raklion (Selupan)").ConfigureAwait(false);
+        }
+
         await this.ShowMessageToAllPlayersAsync(
             player => success
                 ? player.GetLocalizedMessage(nameof(PlayerMessage.RaklionSelupanDefeated), killerName, this.GetOpeningTime(player))
@@ -522,6 +549,11 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
             return;
         }
 
+        var responsibleKiller = (this._hatcheryMap?.GetObject(e.KillerId) as IAttacker).GetResponsiblePlayer()
+            ?? this._battlePlayers.Keys.FirstOrDefault(p => p.Id == e.KillerId || string.Equals(p.Name, e.KillerName, StringComparison.Ordinal));
+        this._selupanKiller = responsibleKiller is not null && !Bots.BotFairnessRules.IsBot(responsibleKiller)
+            ? responsibleKiller
+            : null;
         this._selupanKillerName = e.KillerName;
         Volatile.Write(ref this._isSelupanDead, 1);
         _ = this.OnSelupanDiedAsync();

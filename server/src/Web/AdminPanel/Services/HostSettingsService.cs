@@ -253,9 +253,16 @@ public sealed class HostSettingsService : IHostSettingsService
             settings.DatabasePassword = newDatabasePassword;
         }
 
+        settings.PostgresPath = settings.PostgresPath?.Trim() ?? string.Empty;
         SyncWebUrlsPort(settings);
         AutoFillAddressesFromDomain(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
+        if (!string.IsNullOrWhiteSpace(newDatabasePassword)
+            && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DB_ADMIN_PW")))
+        {
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", newDatabasePassword);
+        }
+
         this._brandState?.Invalidate();
     }
 

@@ -1050,7 +1050,8 @@ internal static class DataLayoutMigration
     {
         try
         {
-            var drive = new DriveInfo(destDirectory);
+            var queryDir = HNMO.Interfaces.DiskSpaceHelper.ResolveDriveQueryDirectory(destDirectory) ?? destDirectory;
+            var drive = new DriveInfo(queryDir);
             if (drive.IsReady)
             {
                 availableBytes = drive.AvailableFreeSpace;

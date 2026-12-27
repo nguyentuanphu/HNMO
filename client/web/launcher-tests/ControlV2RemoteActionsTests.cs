@@ -798,6 +798,60 @@ public class ControlV2RemoteActionsTests
     public void TheEventsAreTranslated(string message)
         => Assert.That(TrayState.FormatRecentActivityLine(message, "vi"), Is.Not.EqualTo(message));
 
+    /// <summary>
+    /// Linux T7: <see cref="ControlEndpoints.TryGetAvailableFreeDiskBytes"/> queries the save directory (or nearest
+    /// existing ancestor) rather than <c>Path.GetPathRoot</c> (<c>/</c> on Linux) so mounted volumes are measured accurately.
+    /// </summary>
+    [Test]
+    public void TryGetAvailableFreeDiskBytes_QueriesSaveDirectoryOrNearestAncestorInsteadOfRoot()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-ctrl-disk-" + Guid.NewGuid().ToString("N"));
+        var existingSave = Path.Combine(tempRoot, "save");
+        var missingNestedSave = Path.Combine(tempRoot, "not-created-yet", "save");
+        Directory.CreateDirectory(existingSave);
+
+        try
+        {
+            var probed = new List<string>();
+            var okExisting = ControlEndpoints.TryGetAvailableFreeDiskBytes(
+                existingSave,
+                out var existingFree,
+                queryDir =>
+                {
+                    probed.Add(queryDir);
+                    return (true, 100_000_000_000L, 12_345_678L);
+                });
+            var okNested = ControlEndpoints.TryGetAvailableFreeDiskBytes(
+                missingNestedSave,
+                out var nestedFree,
+                queryDir =>
+                {
+                    probed.Add(queryDir);
+                    return (true, 100_000_000_000L, 23_456_789L);
+                });
+            var okLive = ControlEndpoints.TryGetAvailableFreeDiskBytes(missingNestedSave, out var liveFree);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(okExisting, Is.True);
+                Assert.That(existingFree, Is.EqualTo(12_345_678L));
+                Assert.That(okNested, Is.True);
+                Assert.That(nestedFree, Is.EqualTo(23_456_789L));
+                Assert.That(okLive, Is.True);
+                Assert.That(liveFree, Is.GreaterThan(0L));
+                Assert.That(probed, Has.Count.EqualTo(2));
+                Assert.That(probed[0], Is.Not.EqualTo(Path.GetPathRoot(existingSave)));
+                Assert.That(Path.GetFileName(probed[0]), Is.EqualTo("save"));
+                Assert.That(probed[1], Is.Not.EqualTo(Path.GetPathRoot(missingNestedSave)));
+                Assert.That(Path.GetFileName(probed[1]), Is.EqualTo(Path.GetFileName(tempRoot)));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private static async Task AssertErrorAsync(HttpResponseMessage response, HttpStatusCode status, string error)
     {
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();

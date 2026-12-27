@@ -37,7 +37,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
 
     private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>The time in which a character which can't be found (a map change, or the change to the offline mode) may come back.</summary>
+    /// <summary>The time in which a character which can't be found (the change to the offline mode, or a new login) may come back.</summary>
     private static readonly TimeSpan ReturnTime = TimeSpan.FromSeconds(5);
 
     /// <summary>How often the VIP of the account is looked at again.</summary>
@@ -56,6 +56,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
     private readonly RemotePlayer _eyes;
     private readonly ObserverToWorldViewAdapter _adapter;
     private volatile GameMap? _map;
+    private Player? _watched;
     private ushort _followedId;
     private bool _isFollowedOffline;
     private string? _endReason;
@@ -228,7 +229,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
                 return;
             }
 
-            if (this._findPlayer() is { CurrentMap: { } map, Id: not 0 } player)
+            if (this._findPlayer() is { } player)
             {
                 lastSeenUtc = now;
                 if (now - lastVipCheckUtc >= VipCheckInterval)
@@ -241,7 +242,11 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
                     }
                 }
 
-                await this.StayWithAsync(player, map).ConfigureAwait(false);
+                // Between two maps it has none, until its client has loaded the new one. A slow device takes its time for that.
+                if (player is { CurrentMap: { } map, Id: not 0 })
+                {
+                    await this.StayWithAsync(player, map).ConfigureAwait(false);
+                }
             }
             else if (now - lastSeenUtc > ReturnTime)
             {
@@ -250,7 +255,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
             }
             else
             {
-                // It may be between two maps.
+                // It may come back.
             }
         }
         while (await timer.WaitForNextTickAsync(this._stop.Token).ConfigureAwait(false));
@@ -280,6 +285,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
             this.Position = position;
             this._map = map;
             await map.AddAsync(this).ConfigureAwait(false);
+            this.WatchHitsOf(player);
             return;
         }
 
@@ -287,6 +293,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
         {
             this._followedId = id;
             this._isFollowedOffline = isOffline;
+            this.WatchHitsOf(player);
             this.SendMessage(new { type = "character", objectId = id, x = position.X, y = position.Y, isOffline });
         }
 
@@ -296,8 +303,19 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
         }
     }
 
+    private void WatchHitsOf(Player? player)
+    {
+        if (this._watched != player)
+        {
+            this._watched?.HitWatchers.TryRemove(this, out _);
+            player?.HitWatchers.TryAdd(this, 0);
+            this._watched = player;
+        }
+    }
+
     private async ValueTask LeaveMapAsync()
     {
+        this.WatchHitsOf(null);
         if (this._map is { } map)
         {
             this._map = null;

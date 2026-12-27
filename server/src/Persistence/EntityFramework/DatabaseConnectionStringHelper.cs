@@ -4,7 +4,7 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
-using System.Text.RegularExpressions;
+using Npgsql;
 
 /// <summary>
 /// Shared helper to apply the <c>DB_HOST</c>, <c>DB_ADMIN_USER</c> and <c>DB_ADMIN_PW</c>
@@ -34,14 +34,7 @@ public static partial class DatabaseConnectionStringHelper
     /// </summary>
     /// <param name="setting">The setting to adjust.</param>
     public static void ApplyEnvironmentVariables(ConnectionSetting setting)
-    {
-        if (setting.ConnectionString is null)
-        {
-            return;
-        }
-
-        setting.ConnectionString = ApplyEnvironmentVariables(setting.ConnectionString);
-    }
+        => ApplyEnvironmentVariables(setting, overrideAdminCredentials: false);
 
     /// <summary>
     /// Applies the environment variables to the specified connection string.
@@ -49,29 +42,56 @@ public static partial class DatabaseConnectionStringHelper
     /// <param name="connectionString">The connection string.</param>
     /// <returns>The adjusted connection string.</returns>
     public static string ApplyEnvironmentVariables(string connectionString)
+        => ApplyEnvironmentVariables(connectionString, overrideAdminCredentials: false);
+
+    internal static void ApplyEnvironmentVariables(ConnectionSetting setting, bool overrideAdminCredentials)
     {
-        if (Environment.GetEnvironmentVariable(DbHostVariableName) is { } dbHost
-            && !string.IsNullOrEmpty(dbHost))
+        if (setting.ConnectionString is null)
         {
-            connectionString = ServerRegex().Replace(connectionString, $"Server={dbHost};");
+            return;
         }
 
-        if (connectionString.Contains("User Id=postgres;", StringComparison.Ordinal))
+        setting.ConnectionString = ApplyEnvironmentVariables(setting.ConnectionString, overrideAdminCredentials);
+    }
+
+    internal static string ApplyEnvironmentVariables(string connectionString, bool overrideAdminCredentials)
+    {
+        ArgumentNullException.ThrowIfNull(connectionString);
+
+        var dbHost = Environment.GetEnvironmentVariable(DbHostVariableName);
+        var dbAdminUser = Environment.GetEnvironmentVariable(DbAdminUserVariableName);
+        var dbAdminPassword = Environment.GetEnvironmentVariable(DbAdminPasswordVariableName);
+        if (string.IsNullOrEmpty(dbHost) && string.IsNullOrEmpty(dbAdminUser) && string.IsNullOrEmpty(dbAdminPassword))
         {
-            if (Environment.GetEnvironmentVariable(DbAdminUserVariableName) is { } dbAdminUser
-                && !string.IsNullOrEmpty(dbAdminUser))
+            return connectionString;
+        }
+
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var changed = false;
+
+        if (!string.IsNullOrEmpty(dbHost) && !string.IsNullOrEmpty(builder.Host))
+        {
+            builder.Host = dbHost;
+            changed = true;
+        }
+
+        if (overrideAdminCredentials || string.Equals(builder.Username, "postgres", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrEmpty(dbAdminUser))
             {
-                connectionString = connectionString.Replace("User Id=postgres;", $"User Id={dbAdminUser};", StringComparison.Ordinal);
+                builder.Username = dbAdminUser;
+                changed = true;
             }
 
-            if (Environment.GetEnvironmentVariable(DbAdminPasswordVariableName) is { } dbAdminPassword
-                && !string.IsNullOrEmpty(dbAdminPassword))
+            if (!string.IsNullOrEmpty(dbAdminPassword)
+                && (overrideAdminCredentials || string.Equals(builder.Password, "admin", StringComparison.Ordinal)))
             {
-                connectionString = connectionString.Replace("Password=admin;", $"Password={dbAdminPassword};", StringComparison.Ordinal);
+                builder.Password = dbAdminPassword;
+                changed = true;
             }
         }
 
-        return connectionString;
+        return changed ? builder.ToString() : connectionString;
     }
 
     /// <summary>
@@ -85,7 +105,4 @@ public static partial class DatabaseConnectionStringHelper
         var host = configuredHost?.Trim() ?? string.Empty;
         return host.Length == 0 || host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ? "127.0.0.1" : host;
     }
-
-    [GeneratedRegex("Server=[^;]+;")]
-    private static partial Regex ServerRegex();
 }

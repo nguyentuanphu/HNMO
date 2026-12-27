@@ -17,7 +17,8 @@ using Npgsql;
 /// </summary>
 /// <param name="sharedConnectionString">The connection string of the shared database.</param>
 /// <param name="logger">The logger.</param>
-public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, ILogger<PostgresFinalAccountDeletion> logger) : IFinalAccountDeletion
+/// <param name="resolveConnectionString">Optional resolver returning the current shared connection string after live credential changes.</param>
+public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, ILogger<PostgresFinalAccountDeletion> logger, Func<string>? resolveConnectionString = null) : IFinalAccountDeletion
 {
     private const string LockLimitSql = "SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s';";
 
@@ -99,7 +100,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         WHERE {{FeatureStatePredicateSql}};
         """;
 
-    private readonly NpgsqlConnectionStringBuilder _shared = new(sharedConnectionString) { Pooling = false, Timeout = 5, CommandTimeout = 90 };
+    private NpgsqlConnectionStringBuilder SharedBuilder => new(resolveConnectionString?.Invoke() ?? sharedConnectionString) { Pooling = false, Timeout = 5, CommandTimeout = 90 };
 
     /// <inheritdoc />
     public async ValueTask<FinalAccountDeletionResult> DeleteAsync(string loginName, CancellationToken cancellationToken = default)
@@ -109,7 +110,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         string? season = null;
         try
         {
-            await using var shared = new NpgsqlConnection(this._shared.ConnectionString);
+            await using var shared = new NpgsqlConnection(this.SharedBuilder.ConnectionString);
             await shared.OpenAsync(cancellationToken).ConfigureAwait(false);
             var databases = await this.FindSeasonDatabasesAsync(shared, cancellationToken).ConfigureAwait(false);
             await using var transaction = await shared.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -290,7 +291,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(loginName);
-        await using var connection = new NpgsqlConnection(this._shared.ConnectionString);
+        await using var connection = new NpgsqlConnection(this.SharedBuilder.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteAsync(connection, LockLimitSql, cancellationToken).ConfigureAwait(false);
@@ -531,13 +532,13 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         var result = new List<(string Season, string ConnectionString)>();
         foreach (var season in HnmoSeasonInstance.AllSeasons)
         {
-            var name = HnmoSeasonInstance.DatabaseNameFor(season.Key, this._shared.Database!, splitSeasonSix: true);
+            var name = HnmoSeasonInstance.DatabaseNameFor(season.Key, this.SharedBuilder.Database!, splitSeasonSix: true);
             if (!existing.Contains(name))
             {
                 continue; // never started
             }
 
-            var connectionString = new NpgsqlConnectionStringBuilder(this._shared.ConnectionString) { Database = name }.ConnectionString;
+            var connectionString = new NpgsqlConnectionStringBuilder(this.SharedBuilder.ConnectionString) { Database = name }.ConnectionString;
             await using var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var hasAccounts = new NpgsqlCommand("SELECT to_regclass('data.\"Account\"') IS NOT NULL;", connection);

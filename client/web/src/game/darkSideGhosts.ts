@@ -72,10 +72,10 @@ export class DarkSideGhosts {
 
   // RageFighterEffect: PLAYER_SKILL_DARKSIDE_READY draws the body at sin(...) * 0.7 + 1.
   private fadeHero(hero: Character): void {
-    const readying = (hero.oneShot?.action ?? hero.action) === DARKSIDE_READY;
+    const readying = (hero.skillPose?.action ?? hero.oneShot?.action ?? hero.action) === DARKSIDE_READY;
     if (!readying) { this.restoreHero(); return; }
     const keys = hero.model.skeleton.actions[DARKSIDE_READY]?.numKeys ?? 1;
-    const alpha = Math.min(1, Math.max(0, darkSideReadyAlpha(hero.time, keys)));
+    const alpha = Math.min(1, Math.max(0, darkSideReadyAlpha(hero.skillPose?.time ?? hero.time, keys)));
     for (const part of hero.model.parts) {
       const material = part.mesh.material;
       if (material.blending === THREE.AdditiveBlending) continue;

@@ -3,7 +3,7 @@
 import { SpeechBalloons } from './game/speechBalloons.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
-import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
+import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -2878,6 +2878,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const syncHudDocking = () => {
     buffStrip?.place();
     partyList?.place();
+    state.addStats?.place();
   };
   let placingCharacter = false;
   const prevPlaced = itemWindows.onPlaced;
@@ -2904,6 +2905,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     pkLevel: () => stats.heroState,
     onOpen: () => closeGroupA(petInfoWindow.isOpen ? 'pet' : 'character', true),
     dockMetrics: () => (itemWindows.bag.isOpen ? { totalWidth: itemWindows.columnsWidth, height: itemWindows.dockedRowHeight } : null),
+    onPlaced: () => state.addStats?.place(),
     onQuest: () => quests.toggleMyQuest(),
     onPet: () => { void petInfoWindow.toggle(); },
     onToggle: (open) => {
@@ -3299,6 +3301,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     message: (text) => chat.add(text, 'system'),
     anchor: () => (itemWindows.vault.isOpen && itemWindows.vault.panel ? itemWindows.vault.panel.getBoundingClientRect() : null),
     pageChanged: () => itemWindows.vaultPageChanged(),
+    onPlaced: () => state.addStats?.place(),
   });
   state.vaultPages = vaultPages;
   connection.onPacket((bytes) => { vaultPages.handle(bytes); });
@@ -4027,7 +4030,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   // Kalima's gates, Crywolf's HUD and altars, the castle siege's windows (ui/fieldEventWindows.ts).
   state.fieldEvents = setUpFieldEvents({ connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone, closeOthers: () => closeGroupA('fieldEvents', false), bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); } });
-  chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
+  chat.add(welcomeMapMessage(mapName(info.MapId)), 'system');
   heroClassIndex = character.classIndex;
   installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   state.mobileHud = new MobileHud({

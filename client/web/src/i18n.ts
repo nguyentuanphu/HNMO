@@ -275,3 +275,10 @@ export async function initLanguage(): Promise<void> {
   if (saved === 'en') return;
   try { await setLanguage(saved); } catch (error) { console.warn(`The ${saved} texts could not be loaded`, error); }
 }
+
+/** First chat line on entering the world; `/move devias` and `/move noria` stay literal commands. */
+export function welcomeMapMessage(place: string, language: Language = currentLanguage()): string {
+  return language === 'vi'
+    ? `Chào mừng đến ${place}. Thử /move devias hoặc /move noria.`
+    : `Welcome to ${place}. Try /move devias or /move noria.`;
+}

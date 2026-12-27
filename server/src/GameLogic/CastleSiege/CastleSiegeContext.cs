@@ -109,6 +109,11 @@ public class CastleSiegeContext : IEventStateProvider
     public Guid? MiddleOwnerGuildId { get; set; }
 
     /// <summary>
+    /// Gets or sets the unique identifier of the current or latest battle run for idempotent extra-prize payout.
+    /// </summary>
+    internal string BattleRunId { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets the active Castle Siege NPCs.
     /// </summary>
     public List<CastleSiegeNpcRuntime> ActiveNpcs { get; } = new();

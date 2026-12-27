@@ -9,6 +9,19 @@ using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.Web.Shared.Components.GamePictures;
 
+/// <summary>Fixed recipient mode shown when an event has no winner-vs-finishers selector.</summary>
+public enum ExtraPrizeFixedRecipient
+{
+    /// <summary>Everybody who finished the event receives it.</summary>
+    AllFinishers = 0,
+
+    /// <summary>Whoever defeats the boss receives it.</summary>
+    BossKiller = 1,
+
+    /// <summary>The winner receives it (with no separate finisher tier).</summary>
+    Winner = 2,
+}
+
 /// <summary>An event with its daily times, as the timetable shows and changes it.</summary>
 public sealed class EventSchedule
 {
@@ -56,6 +69,9 @@ public sealed class EventSchedule
 
     /// <summary>Gets a value indicating whether the event can choose between winners and everybody who finished.</summary>
     public bool HasWinnerChoice { get; init; } = true;
+
+    /// <summary>Gets which fixed recipient wording applies when <see cref="HasWinnerChoice"/> is <see langword="false"/>.</summary>
+    public ExtraPrizeFixedRecipient FixedRecipient { get; init; } = ExtraPrizeFixedRecipient.AllFinishers;
 
     /// <summary>Gets a description used for unscheduled events without daily times.</summary>
     public string? ScheduleDetailOverride { get; init; }
