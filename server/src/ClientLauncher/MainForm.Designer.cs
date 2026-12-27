@@ -270,7 +270,7 @@ partial class MainForm
         this._heroPanel = new DoubleBufferedPanel
         {
             Location = new Point(0, 0),
-            Size = new Size(510, 310),
+            Size = new Size(510, 292),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = cardBg,
             Padding = new Padding(24, 22, 24, 22),
@@ -381,8 +381,8 @@ partial class MainForm
         // Selected Server Profile + Top News Preview Card
         this._newsPreviewCard = new Panel
         {
-            Location = new Point(0, 324),
-            Size = new Size(510, 266),
+            Location = new Point(0, 306),
+            Size = new Size(510, 284),
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = cardBg,
             Padding = new Padding(18, 16, 18, 16),
@@ -612,7 +612,6 @@ partial class MainForm
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         this._serversHeaderTable = new TableLayoutPanel
         {
@@ -772,7 +771,7 @@ partial class MainForm
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
             RowCount = 2,
-            Margin = new Padding(0, 8, 0, 0),
+            Margin = new Padding(0, 6, 0, 0),
             Padding = Padding.Empty,
             BackColor = cardBg,
         };
@@ -850,7 +849,7 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(0, 40),
-            Margin = new Padding(0, 6, 0, 0),
+            Margin = new Padding(0, 4, 0, 0),
             Padding = new Padding(10, 4, 10, 4),
             FlatStyle = FlatStyle.Flat,
             BackColor = innerBg,
@@ -872,8 +871,8 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = innerBg,
-            Padding = new Padding(10),
-            Margin = new Padding(0, 6, 0, 0),
+            Padding = new Padding(10, 8, 10, 8),
+            Margin = new Padding(0, 4, 0, 0),
             Visible = false,
         };
         this._passwordTable = new TableLayoutPanel
@@ -901,7 +900,7 @@ partial class MainForm
         this._usernameTextBox = new TextBox
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 2, 0, 6),
+            Margin = new Padding(0, 2, 0, 4),
             BackColor = windowBg,
             ForeColor = textLight,
         };
@@ -917,7 +916,7 @@ partial class MainForm
         this._passwordTextBox = new TextBox
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 2, 0, 6),
+            Margin = new Padding(0, 2, 0, 4),
             BackColor = windowBg,
             ForeColor = textLight,
             UseSystemPasswordChar = true,
@@ -975,7 +974,7 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(0, 34),
-            Margin = new Padding(0, 8, 0, 0),
+            Margin = new Padding(0, 6, 0, 0),
             Padding = new Padding(10, 4, 10, 4),
             FlatStyle = FlatStyle.Flat,
             BackColor = gold,
