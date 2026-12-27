@@ -10,6 +10,8 @@ namespace mu::ui::window
     {
         bool visible = false;
         bool minimized = false;
+        bool metricsHidden = true;
+        bool townHidden = true;
         bool active = false;
         bool onTrip = false;
         bool isVip = false;

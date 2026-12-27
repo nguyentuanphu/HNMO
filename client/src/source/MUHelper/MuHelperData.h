@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 #include <set>
@@ -85,8 +85,10 @@ namespace MUHelper
 
 		bool bRepairItem = false;
 
-		int iObtainingRange = 0;
-		bool bPickAllItems = false;
+		// Default pickup range and "Pick all near items" ON for new characters so auto-pickup works out of the box;
+		// Deserialize() explicitly overwrites both from saved C2 AE server data so saved (0, false) stays preserved.
+		int iObtainingRange = 8;
+		bool bPickAllItems = true;
 		bool bPickSelectItems = false;
 		bool bPickJewel = false;
 		bool bPickZen = false;

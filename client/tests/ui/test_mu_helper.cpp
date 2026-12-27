@@ -6,8 +6,10 @@
 #include "Core/Globals/_enum.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperData.h"
 #include "MUHelper/MuHelperHnmoState.h"
+#include "Network/Server/WSclient.h"
 #include "RmlLayoutFixture.h"
 #include "UI/Core/WindowManager.h"
 #include "UI/Core/WindowSystem.h"
@@ -155,8 +157,8 @@ TEST_CASE("All 16+ MU Helper & Ultimate Autoplay character settings default OFF 
     CHECK_FALSE(cfg.bUseDrainLife);
     CHECK_FALSE(cfg.bUseDarkRaven);
     CHECK_FALSE(cfg.bRepairItem);
-    CHECK(cfg.iObtainingRange == 0);
-    CHECK_FALSE(cfg.bPickAllItems);
+    CHECK(cfg.iObtainingRange == 8);
+    CHECK(cfg.bPickAllItems);
     CHECK_FALSE(cfg.bPickSelectItems);
     CHECK_FALSE(cfg.bUseSelfDefense);
     CHECK_FALSE(cfg.bAutoAcceptFriend);
@@ -344,6 +346,41 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
         }
     }
     REQUIRE(showHudRow != nullptr);
+    Rml::ElementList hiddenLiveEls;
+    configDoc->QuerySelectorAll(hiddenLiveEls, ".hnmo-row.hidden, .hnmo-preset.hidden");
+    REQUIRE(hiddenLiveEls.size() >= 24);
+    for (const char* hiddenAction : {
+             "muhelper_hnmo_preset(0)",
+             "muhelper_hnmo_preset(1)",
+             "muhelper_hnmo_preset(2)",
+             "muhelper_hnmo_action('cycle_target_priority')",
+             "muhelper_hnmo_toggle('boss_focus')",
+             "muhelper_hnmo_toggle('sparkle_guide')",
+             "muhelper_hnmo_toggle('use_mana')",
+             "muhelper_hnmo_toggle('use_sd')",
+             "muhelper_hnmo_toggle('auto_return_death')",
+             "muhelper_hnmo_toggle('alert_death')",
+             "muhelper_hnmo_toggle('alert_bag_full')",
+             "muhelper_hnmo_toggle('auto_deposit_jewels')",
+             "muhelper_hnmo_toggle('prioritize_rare')",
+             "muhelper_hnmo_toggle('return_bag_full')",
+             "muhelper_hnmo_toggle('return_out_potions')",
+             "muhelper_hnmo_toggle('sell_junk')",
+             "muhelper_hnmo_toggle('patrol_enabled')"})
+    {
+        CAPTURE(std::string(hiddenAction));
+        Rml::Element* found = nullptr;
+        for (Rml::Element* el : hiddenLiveEls)
+        {
+            if (el->GetAttribute<Rml::String>("data-event-click", "") == hiddenAction)
+            {
+                found = el;
+                break;
+            }
+        }
+        REQUIRE(found != nullptr);
+        CHECK_FALSE(found->IsVisible(true));
+    }
     showHudRow->Click();
     REQUIRE(MUHelper::HnmoState().Settings().showUltimateHud);
 
@@ -397,11 +434,267 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.fixture.Refresh();
     REQUIRE(scope.hudWin.Document()->IsVisible());
 
-    // 4. Clicking Open opens INTERFACE_MUHELPER cleanly.
+    // 4. Desktop HUD hides unimplemented Town/Kills/EXP metrics while keeping Start/Settings/Minimize.
+    Rml::Element* toggleBtn = scope.hudWin.Document()->GetElementById("uap_btn_toggle");
+    Rml::Element* townBtn = scope.hudWin.Document()->GetElementById("uap_btn_town");
+    Rml::Element* minBtn = scope.hudWin.Document()->GetElementById("uap_btn_minimize");
+    Rml::Element* killsMetric = scope.hudWin.Document()->GetElementById("uap_metric_kills");
+    Rml::Element* expMetric = scope.hudWin.Document()->GetElementById("uap_metric_exp");
+    Rml::Element* vipBadge = scope.hudWin.Document()->GetElementById("uap_vip_badge");
+    REQUIRE(toggleBtn != nullptr);
+    REQUIRE(townBtn != nullptr);
+    REQUIRE(minBtn != nullptr);
+    REQUIRE(killsMetric != nullptr);
+    REQUIRE(expMetric != nullptr);
+    REQUIRE(vipBadge != nullptr);
+    CHECK(toggleBtn->IsVisible(true));
+    CHECK(openBtn->IsVisible(true));
+    CHECK(minBtn->IsVisible(true));
+    CHECK_FALSE(townBtn->IsVisible(true));
+    CHECK_FALSE(killsMetric->IsVisible(true));
+    CHECK_FALSE(expMetric->IsVisible(true));
+    CHECK_FALSE(vipBadge->IsVisible(true));
+
+    // 5. Clicking Open opens INTERFACE_MUHELPER cleanly.
     REQUIRE_FALSE(scope.manager.IsInterfaceVisible(mu::ui::window::INTERFACE_MUHELPER));
     openBtn->Click();
     CHECK(scope.manager.IsInterfaceVisible(mu::ui::window::INTERFACE_MUHELPER));
     scope.manager.Update();
     scope.fixture.Refresh();
     CHECK(configDoc->IsVisible());
+}
+
+TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup stays preserved [ui][muhelper]")
+{
+    const MUHelper::ConfigData previousStaged = UI::MuHelper::StagedConfig();
+    const MUHelper::ConfigData previousBot = MUHelper::g_MuHelper.GetConfig();
+    const MUHelper::HnmoAutoPlaySettings previousHnmo = MUHelper::HnmoState().Settings();
+
+    mu::ui::window::CMuHelperConfigWindow configWin;
+
+    // Entering MainScene for a brand new character calls Reset() before any C2 AE packet arrives.
+    configWin.Reset();
+    CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 8);
+    CHECK(UI::MuHelper::StagedConfig().bPickAllItems);
+    CHECK(UI::MuHelper::StagedConfig().iHuntingRange == 0);
+    CHECK(MUHelper::g_MuHelper.GetConfig().iObtainingRange == 8);
+    CHECK(MUHelper::g_MuHelper.GetConfig().bPickAllItems);
+
+    // Receiving saved C2 AE settings with pickup disabled (0, false) must never be overwritten by new-char defaults.
+    PRECEIVE_MUHELPER_DATA savedPacket{};
+    savedPacket.ObtainRange = 0;
+    savedPacket.PickAllNearItems = 0;
+    savedPacket.HuntingRange = 4;
+    MUHelper::ConfigData deserialized{};
+    MUHelper::ConfigDataSerDe::Deserialize(savedPacket, deserialized);
+    CHECK(deserialized.iObtainingRange == 0);
+    CHECK_FALSE(deserialized.bPickAllItems);
+    configWin.LoadSavedConfig(deserialized);
+    CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 0);
+    CHECK_FALSE(UI::MuHelper::StagedConfig().bPickAllItems);
+    CHECK(UI::MuHelper::StagedConfig().iHuntingRange == 4);
+    CHECK(MUHelper::g_MuHelper.GetConfig().iObtainingRange == 0);
+    CHECK_FALSE(MUHelper::g_MuHelper.GetConfig().bPickAllItems);
+
+    // Explicit Reset All OFF clears pickup too, while Initialization restores initial character defaults.
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::filesystem::path previousCwd = std::filesystem::current_path();
+    const std::string previousTheme = UI::RmlBridge::GetActiveThemeName();
+    struct Guard
+    {
+        std::filesystem::path cwd;
+        std::string theme;
+        ~Guard()
+        {
+            UI::RmlBridge::SetContextResolver({});
+            UI::RmlBridge::SetActiveThemeName(theme);
+            std::filesystem::current_path(cwd);
+        }
+    } guard{previousCwd, previousTheme};
+
+    std::filesystem::current_path(MU_BIN_DIR);
+    UI::RmlBridge::SetActiveThemeName("legacy");
+    UI::RmlBridge::SetContextResolver([&fixture](std::string_view) { return fixture.context; });
+
+    mu::ui::window::CManager manager;
+    mu::ui::window::CMuHelperConfigWindow interactiveWin;
+    REQUIRE(interactiveWin.Create(&manager));
+    manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, true);
+    manager.Update();
+    fixture.Refresh();
+
+    Rml::ElementDocument* doc = interactiveWin.GetPlacedDocument();
+    REQUIRE(doc != nullptr);
+    Rml::Element* btnInit = doc->GetElementById("btn_init");
+    Rml::Element* btnResetOff = doc->GetElementById("btn_reset_off");
+    REQUIRE(btnInit != nullptr);
+    REQUIRE(btnResetOff != nullptr);
+
+    btnInit->Click();
+    CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 8);
+    CHECK(UI::MuHelper::StagedConfig().bPickAllItems);
+
+    btnResetOff->Click();
+    CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 0);
+    CHECK_FALSE(UI::MuHelper::StagedConfig().bPickAllItems);
+    interactiveWin.Release();
+
+    // Restoring state cleanly.
+    UI::MuHelper::StagedConfig() = previousStaged;
+    MUHelper::g_MuHelper.Load(previousBot);
+    MUHelper::HnmoState().Settings() = previousHnmo;
+}
+
+namespace
+{
+bool TagWithClickActionHasHiddenClass(const std::string& rml, const std::string& action, bool& foundTag)
+{
+    foundTag = false;
+    const std::string needle = "data-event-click=\"" + action + "\"";
+    const size_t pos = rml.find(needle);
+    if (pos == std::string::npos)
+        return false;
+    const size_t openTag = rml.rfind('<', pos);
+    const size_t closeTag = rml.find('>', pos);
+    if (openTag == std::string::npos || closeTag == std::string::npos || openTag > pos)
+        return false;
+    foundTag = true;
+    const std::string tag = rml.substr(openTag, closeTag - openTag + 1);
+    const size_t clsAttr = tag.find("class=\"");
+    if (clsAttr == std::string::npos)
+        return false;
+    const size_t clsStart = clsAttr + 7;
+    const size_t clsEnd = tag.find('"', clsStart);
+    if (clsEnd == std::string::npos)
+        return false;
+    const std::string classes = " " + tag.substr(clsStart, clsEnd - clsStart) + " ";
+    return classes.find(" hidden ") != std::string::npos;
+}
+
+constexpr std::array<const char*, 17> kHiddenClickActions = {
+    "muhelper_hnmo_preset(0)",
+    "muhelper_hnmo_preset(1)",
+    "muhelper_hnmo_preset(2)",
+    "muhelper_hnmo_action('cycle_target_priority')",
+    "muhelper_hnmo_toggle('boss_focus')",
+    "muhelper_hnmo_toggle('sparkle_guide')",
+    "muhelper_hnmo_toggle('use_mana')",
+    "muhelper_hnmo_toggle('use_sd')",
+    "muhelper_hnmo_toggle('auto_return_death')",
+    "muhelper_hnmo_toggle('alert_death')",
+    "muhelper_hnmo_toggle('alert_bag_full')",
+    "muhelper_hnmo_toggle('auto_deposit_jewels')",
+    "muhelper_hnmo_toggle('prioritize_rare')",
+    "muhelper_hnmo_toggle('return_bag_full')",
+    "muhelper_hnmo_toggle('return_out_potions')",
+    "muhelper_hnmo_toggle('sell_junk')",
+    "muhelper_hnmo_toggle('patrol_enabled')",
+};
+} // namespace
+
+TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across legacy classic and modern themes [ui][muhelper]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::string previousTheme = UI::RmlBridge::GetActiveThemeName();
+    struct ThemeGuard
+    {
+        std::string prev;
+        ~ThemeGuard() { UI::RmlBridge::SetActiveThemeName(prev); }
+    } guard{previousTheme};
+
+    constexpr std::array<const char*, 12> kHiddenIds = {
+        "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+        "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
+        "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
+    };
+    constexpr std::array<const char*, 11> kKeptIds = {
+        "btn_helper_toggle", "btn_reset_off", "uap-autopick-skills",
+        "cb_pick_all", "btn_pick_add", "btn_pick_minus",
+        "cb_auto_friend", "cb_auto_guild", "btn_save", "btn_init", "btn_exit",
+    };
+
+    for (const char* theme : {"legacy", "classic", "modern"})
+    {
+        CAPTURE(std::string(theme));
+        UI::RmlBridge::SetActiveThemeName(theme);
+        auto* doc = fixture.Load(theme, "mu_helper_config");
+        REQUIRE(doc != nullptr);
+
+        for (const char* id : kHiddenIds)
+        {
+            CAPTURE(std::string(id));
+            Rml::Element* el = doc->GetElementById(id);
+            REQUIRE(el != nullptr);
+            CHECK_FALSE(el->IsVisible(true));
+        }
+
+        Rml::ElementList presets;
+        doc->QuerySelectorAll(presets, ".hnmo-preset");
+        REQUIRE(presets.size() == 4);
+        int visiblePresets = 0;
+        for (Rml::Element* preset : presets)
+        {
+            if (preset->GetId() == "btn_reset_off")
+            {
+                CHECK(preset->IsVisible(true));
+                ++visiblePresets;
+            }
+            else
+            {
+                CHECK(preset->IsClassSet("hidden"));
+                CHECK_FALSE(preset->IsVisible(true));
+            }
+        }
+        CHECK(visiblePresets == 1);
+
+        Rml::ElementList hiddenRows;
+        doc->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
+        REQUIRE(hiddenRows.size() == 21);
+        for (Rml::Element* row : hiddenRows)
+            CHECK_FALSE(row->IsVisible(true));
+
+        for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
+        {
+            CAPTURE(std::string(clsSelector));
+            Rml::ElementList els;
+            doc->QuerySelectorAll(els, clsSelector);
+            REQUIRE_FALSE(els.empty());
+            for (Rml::Element* el : els)
+                CHECK_FALSE(el->IsVisible(true));
+        }
+        for (const char* id : kKeptIds)
+        {
+            CAPTURE(std::string(id));
+            Rml::Element* el = doc->GetElementById(id);
+            REQUIRE(el != nullptr);
+            CHECK(el->IsVisible(true));
+        }
+
+        Rml::ElementList showHudRows;
+        doc->QuerySelectorAll(showHudRows, "#sec_hud_stats .hnmo-row.clickable");
+        REQUIRE(showHudRows.size() == 1);
+        CHECK_FALSE(showHudRows[0]->IsClassSet("hidden"));
+        CHECK(showHudRows[0]->IsVisible(true));
+
+        const std::string boundMarkup = UI::Tests::AssetMarkup(theme, "mu_helper_config", true);
+        for (const char* action : kHiddenClickActions)
+        {
+            CAPTURE(std::string(action));
+            bool foundTag = false;
+            const bool isHidden = TagWithClickActionHasHiddenClass(boundMarkup, action, foundTag);
+            REQUIRE(foundTag);
+            CHECK(isHidden);
+        }
+        for (const char* keptAction : {"muhelper_hnmo_toggle('show_hud')", "muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
+        {
+            CAPTURE(std::string(keptAction));
+            bool foundTag = false;
+            const bool isHidden = TagWithClickActionHasHiddenClass(boundMarkup, keptAction, foundTag);
+            REQUIRE(foundTag);
+            CHECK_FALSE(isHidden);
+        }
+
+        fixture.context->UnloadDocument(doc);
+        fixture.Refresh();
+    }
 }
