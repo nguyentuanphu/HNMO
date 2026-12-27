@@ -624,6 +624,75 @@ internal sealed class WebAdminPanelTests
         Assert.That(await controller.DownloadSnapshotAsync(CancellationToken.None).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
     }
 
+    /// <summary>ReverseProxyAuthenticationService enforces 1-min cache and restricts setup bypass to IsDemo mode.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReverseProxyAuthenticationServiceEnforcesDemoSetupAndCacheAsync()
+    {
+        var user = new AdminUser { Id = Guid.NewGuid(), LoginName = "alice", Role = nameof(AdminRole.Operator), SecurityStamp = "s1" };
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var validator = new AdminPrincipalValidator((_, _) => Task.FromResult<AdminUser?>(user), TimeSpan.Zero, clock);
+
+        // Real install with 0 users must return 401 (no anonymous setup bypass).
+        var realProxy = new ReverseProxyAuthenticationService(validator, new AdminAuditSettings { IsDemo = false }, () => Task.FromResult(false), clock);
+        var realCtx = new DefaultHttpContext();
+        Assert.That(await realProxy.AuthenticateAsync(realCtx).ConfigureAwait(false), Is.EqualTo(StatusCodes.Status401Unauthorized));
+
+        // Open demo with 0 users returns 204 with setup headers.
+        var demoProxy = new ReverseProxyAuthenticationService(validator, new AdminAuditSettings { IsDemo = true }, () => Task.FromResult(false), clock);
+        var demoCtx = new DefaultHttpContext();
+        Assert.That(await demoProxy.AuthenticateAsync(demoCtx).ConfigureAwait(false), Is.EqualTo(StatusCodes.Status204NoContent));
+        Assert.That(demoCtx.Response.Headers["X-HNMO-User"].ToString(), Is.EqualTo("setup"));
+
+        // Authenticated principal is cached for 1 minute.
+        var authCtx = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim(ClaimTypes.Name, user.LoginName),
+                new Claim(ClaimTypes.Role, nameof(AdminRole.Operator)),
+                new Claim(AdminLoginService.SecurityStampClaimType, "s1"),
+            ],
+            "cookie")),
+        };
+        Assert.That(await realProxy.AuthenticateAsync(authCtx).ConfigureAwait(false), Is.EqualTo(StatusCodes.Status204NoContent));
+        Assert.That(authCtx.Response.Headers["X-HNMO-Grafana-Role"].ToString(), Is.EqualTo("Editor"));
+
+        user.IsDisabled = true;
+        Assert.That(await realProxy.AuthenticateAsync(authCtx).ConfigureAwait(false), Is.EqualTo(StatusCodes.Status204NoContent));
+        clock.Advance(TimeSpan.FromMinutes(1.1));
+        Assert.That(await realProxy.AuthenticateAsync(authCtx).ConfigureAwait(false), Is.EqualTo(StatusCodes.Status401Unauthorized));
+    }
+
+    /// <summary>NetworkArchiveController returns 404 when absent and formats CSV archives stripping part headers.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NetworkArchiveControllerFormatsCsvAndSanitizesFilenameAsync()
+    {
+        var missing = new NetworkArchiveController();
+        Assert.That(await missing.DownloadAsync("s1", CancellationToken.None).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
+
+        var start = new DateTimeOffset(2026, 12, 28, 1, 2, 3, TimeSpan.Zero);
+        var session = new NetworkArchiveController.ArchivedSession(
+            "bad/name*1!",
+            start,
+            [["2026-01-01", "line1", "line2"], ["2026-01-02", "line3"]]);
+        var ctrl = new NetworkArchiveController(new StubPacketArchive(session));
+        var file = await ctrl.DownloadAsync("s1", CancellationToken.None).ConfigureAwait(false) as FileContentResult;
+        Assert.That(file, Is.Not.Null);
+        Assert.That(file!.ContentType, Is.EqualTo("text/csv"));
+        Assert.That(file.FileDownloadName, Is.EqualTo("badname1_2026-12-28_01-02-03.mucap"));
+        var text = Encoding.UTF8.GetString(file.FileContents);
+        Assert.That(text, Is.EqualTo("2026-12-28T01:02:03.0000000+00:00\nline1\nline2\nline3\n"));
+    }
+
+    private sealed class StubPacketArchive(NetworkArchiveController.ArchivedSession session) : NetworkArchiveController.IPacketArchive
+    {
+        public Task<NetworkArchiveController.ArchivedSession?> GetSessionAsync(string sessionId, CancellationToken cancellationToken)
+            => Task.FromResult<NetworkArchiveController.ArchivedSession?>(session);
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
