@@ -72,8 +72,8 @@ internal static class BotShoppingHandler
     /// <param name="player">The bot player.</param>
     /// <param name="getFareReserve">Gets the Zen the bot keeps for the warp to its hunting ground (see
     /// <see cref="HasPotionMoney"/>). Only called while a potion stack runs low, because judging the
-    /// hunting grounds of every map takes a moment.</param>
-    public static bool NeedsShopping(OfflinePlayer player, Func<long> getFareReserve)
+    /// hunting grounds of every map takes a moment. Falls back to <see cref="GetTravelReserve"/> when omitted.</param>
+    public static bool NeedsShopping(OfflinePlayer player, Func<long>? getFareReserve = null)
     {
         if (player.Inventory is not { } inventory)
         {
@@ -91,7 +91,7 @@ internal static class BotShoppingHandler
         // The emergency refill (see BotNavigator) keeps it alive meanwhile, at a stock deliberately
         // below this target - which is exactly what made the loop permanent rather than occasional.
         if (GetLowPotionKinds(player).Any()
-            && (HasPotionMoney(player.Money, getFareReserve()) || GetSellableJunk(player, inventory).Count > 0))
+            && (HasPotionMoney(player.Money, getFareReserve?.Invoke() ?? GetTravelReserve(player)) || GetSellableJunk(player, inventory).Count > 0))
         {
             return true;
         }
@@ -563,17 +563,17 @@ internal static class BotShoppingHandler
     /// has and the bot can afford besides its travel reserve, and of that kind the biggest stack - one purchase of a 255 charge stack beats twenty
     /// purchases of a stack of three, in Zen spent per charge as well as in backpack slots used.
     /// </summary>
-    internal static Item? FindBestOffer(Player player, ItemStorage store, ItemIdentifier[] priority, long fareReserve)
+    internal static Item? FindBestOffer(Player player, ItemStorage store, ItemIdentifier[] priority, long? fareReserve = null)
     {
         var level = (int)(player.Attributes?[Stats.Level] ?? 0);
         var maximum = player.Attributes?[priority == HealingHandler.ManaPotionPriority ? Stats.MaximumMana : Stats.MaximumHealth] ?? 0;
-        var reserve = GetTravelReserve(player);
+        var reserve = fareReserve ?? GetTravelReserve(player);
         foreach (var identifier in OrderBySuitability(priority, level, maximum))
         {
             // Only the fare to the hunting ground is held back, no general reserve: potions are what
             // keeps the bot alive and hunting. A general reserve meant a bot which the repair had left
             // just under it walked to the merchant and bought nothing at all.
-            if (FindAffordableOffer(player, store, identifier, fareReserve) is { } offer)
+            if (FindAffordableOffer(player, store, identifier, reserve) is { } offer)
             {
                 return offer;
             }

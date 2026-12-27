@@ -3266,12 +3266,13 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <returns>The fare; <c>null</c> if no legal warp leads to such a hunting ground.</returns>
     private long? GetHuntingFareCore(int minimumMonsterLevel)
     {
+        var judge = new SafeTargetJudge(this._player);
         long? fare = null;
         var bestLevel = 0;
         foreach (var candidate in this._player.GameContext.Configuration.Maps)
         {
             // The whole map is an upper bound for every part of it, and cheap to judge.
-            if (this.BestSafeLevel(candidate, minimumMonsterLevel) <= bestLevel
+            if (BestSafeLevel(judge, candidate, minimumMonsterLevel) <= bestLevel
                 || candidate.TryGetRequirementError(this._player, out _)
                 || !HasWalkableSpawnGate(candidate))
             {
@@ -3392,7 +3393,7 @@ internal sealed class BotNavigator : AsyncDisposable
             var calmGrounds = candidates
                 .Where(x => !avoidedZones.Avoided.Contains(avoidedZones.Zones.GetAreaZone(x.Area, GroundScatterSpan, HuntingRange)))
                 .ToList();
-            if (calmGrounds.Count > 0 || this.TryGetHomeEscapeGate(out _, out _, out _))
+            if (calmGrounds.Count > 0 || this.TryGetHomeEscapeGate(new SafeTargetJudge(this._player), out _, out _, out _))
             {
                 candidates = calmGrounds;
             }

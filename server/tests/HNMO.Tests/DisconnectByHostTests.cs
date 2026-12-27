@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameServer;
 using HNMO.Interfaces;
@@ -30,10 +31,8 @@ public class DisconnectByHostTests
     public async Task ClientGoesBackToTheServerSelectionAsync(bool byAccount)
     {
         using var server = CreateServer();
-        var player = await PlayerTestHelper.CreatePlayerAsync(server.Context).ConfigureAwait(false);
+        var player = await CreateOnlinePlayerAsync(server).ConfigureAwait(false);
         player.Account!.LoginName = "host-kick";
-        player.SelectedCharacter!.Name = "Kicked";
-        await server.Context.AddPlayerAsync(player).ConfigureAwait(false);
         var connectedAtLogout = false;
         Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
             .Setup(p => p.LogoutAsync(LogoutType.BackToServerSelection))
@@ -56,9 +55,7 @@ public class DisconnectByHostTests
     public async Task FailingNoticeDoesNotPreventTheDisconnectAsync()
     {
         using var server = CreateServer();
-        var player = await PlayerTestHelper.CreatePlayerAsync(server.Context).ConfigureAwait(false);
-        player.SelectedCharacter!.Name = "Kicked";
-        await server.Context.AddPlayerAsync(player).ConfigureAwait(false);
+        var player = await CreateOnlinePlayerAsync(server).ConfigureAwait(false);
         Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
             .Setup(p => p.LogoutAsync(It.IsAny<LogoutType>()))
             .Throws(new InvalidOperationException("closed"));
@@ -67,14 +64,32 @@ public class DisconnectByHostTests
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished).Or.EqualTo(PlayerState.Disconnected));
     }
 
+    private static async ValueTask<Player> CreateOnlinePlayerAsync(GameServer server)
+    {
+        var player = new TestPlayer(server.Context);
+        await server.Context.AddPlayerAsync(player).ConfigureAwait(false);
+        var character = PlayerTestHelper.CreateCharacter(server.Context);
+        character.Name = "Kicked";
+        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+        return player;
+    }
+
     private static GameServer CreateServer()
     {
-        var gameConfiguration = PlayerTestHelper.CreateGameConfiguration();
-        var serverConfiguration = new BasicModel.GameServerConfiguration();
-        foreach (var map in gameConfiguration.Maps)
+        var map = new BasicModel.GameMapDefinition
         {
-            serverConfiguration.Maps.Add(map);
-        }
+            Number = 0,
+            TerrainData = new byte[ushort.MaxValue + 3],
+        };
+        var gameConfiguration = new BasicModel.GameConfiguration
+        {
+            RecoveryInterval = int.MaxValue,
+            ItemDropDuration = TimeSpan.FromMinutes(1),
+        };
+        gameConfiguration.Maps.Add(map);
+
+        var serverConfiguration = new BasicModel.GameServerConfiguration();
+        serverConfiguration.Maps.Add(map);
 
         return new GameServer(
             new BasicModel.GameServerDefinition
@@ -91,5 +106,10 @@ public class DisconnectByHostTests
             NullLoggerFactory.Instance,
             new PlugInManager([], NullLoggerFactory.Instance, null, null),
             new ConfigurationChangeMediator());
+    }
+
+    private sealed class TestPlayer(IGameContext gameContext) : Player(gameContext)
+    {
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
     }
 }
