@@ -350,7 +350,10 @@ public class PostgresBootstrapCaseConflictTests
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT has_schema_privilege('account', 'hnmo', 'USAGE')
-               AND has_table_privilege('account', 'hnmo.player_feature_state', 'SELECT, INSERT, UPDATE, DELETE');
+               AND has_table_privilege('account', 'hnmo.player_feature_state', 'SELECT')
+               AND has_table_privilege('account', 'hnmo.player_feature_state', 'INSERT')
+               AND has_table_privilege('account', 'hnmo.player_feature_state', 'UPDATE')
+               AND has_table_privilege('account', 'hnmo.player_feature_state', 'DELETE');
             """;
         return await cmd.ExecuteScalarAsync().ConfigureAwait(false) is true;
     }

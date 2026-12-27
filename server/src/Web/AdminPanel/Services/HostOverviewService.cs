@@ -152,6 +152,7 @@ public sealed record HostDomainTunnelSummary(
 /// <param name="StorageOverflows">Optional storage overflow notices emitted when loaded items did not fit.</param>
 /// <param name="DeveloperMachineExempt">Whether this computer holds a verified Hub-signed developer-machine exemption from the folder limit.</param>
 /// <param name="DomainTunnel">Optional Cloudflare domain tunnel status summary.</param>
+/// <param name="DatabaseLoginFallback">Notice recorded when per-season database logins fell back to the host login.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -172,7 +173,8 @@ public sealed record HostOverview(
     IReadOnlyList<PendingDatabaseCleanupNotice>? PendingDatabaseCleanups = null,
     IReadOnlyList<StorageOverflowNotice>? StorageOverflows = null,
     bool DeveloperMachineExempt = false,
-    HostDomainTunnelSummary? DomainTunnel = null);
+    HostDomainTunnelSummary? DomainTunnel = null,
+    DatabaseLoginFallbackNotice? DatabaseLoginFallback = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -302,6 +304,7 @@ public sealed class HostOverviewService
                 .Select(s => s.AdvertisedIp)
                 .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
         var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
+        var dbLoginFallback = Safe(() => SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir));
         var sharedOutage = SharedAccountHealth.CurrentOutage;
         var caseConflicts = SharedAccountHealth.CurrentCaseConflicts;
         var domainSummary = await this.LoadDomainSummaryAsync(settings, saveDir, cancellationToken).ConfigureAwait(false);
@@ -325,7 +328,8 @@ public sealed class HostOverviewService
             DatabaseRecoveryHealth.CurrentPendingCleanups,
             this._readStorageOverflows(),
             DeveloperHub.IsDeveloperMachineExempt(this._clock()),
-            domainSummary);
+            domainSummary,
+            dbLoginFallback);
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -457,6 +461,14 @@ public sealed class HostOverviewService
                 $"{storageOverflows.Count} storage overflow notice(s) moved items safely ({targets}). Review details below.",
                 $"{storageOverflows.Count} cảnh báo tràn kho đồ đã chuyển vật phẩm an toàn ({targets}). Xem chi tiết bên dưới.",
                 "#host-storage-overflows"));
+        }
+
+        if (overview.DatabaseLoginFallback is { } loginFallback)
+        {
+            problems.Add(new HostProblem(
+                loginFallback.MessageEn,
+                loginFallback.MessageVi,
+                "server-logs?tab=files"));
         }
 
         if (overview.DomainTunnel is { Configured: true, Error.Length: > 0 } dt)

@@ -749,6 +749,31 @@ public static class SplitSeasonSixMigrator
     internal static bool IsKnownHnmoTable(string table)
         => table == "chat_log" || CopiedHnmoTables.Contains(table) || SharedOnlyHnmoTables.Contains(table);
 
+    /// <summary>
+    /// Reads the <see cref="MigrationId"/> status from <c>hnmo.hnmo_split_migration</c> if the database and table exist,
+    /// without touching <c>config."GameConfiguration"</c> or acquiring an owner migration lock.
+    /// </summary>
+    /// <param name="connectionString">The connection string targeting the shared database.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The recorded status string, or <see langword="null"/> if absent.</returns>
+    public static async Task<string?> TryReadMarkerStatusAsync(
+        string connectionString,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        var unpooled = ToUnpooledConnectionString(connectionString);
+        var conn = await TryOpenAsync(unpooled, cancellationToken).ConfigureAwait(false);
+        if (conn is null)
+        {
+            return null;
+        }
+
+        await using (conn.ConfigureAwait(false))
+        {
+            return await ReadMarkerStatusAsync(conn, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static async Task<SplitSeasonSixMigrationResult> ExecuteLockedMigrationAsync(
         NpgsqlConnection ledgerConn,
         string sourceConnStr,
@@ -759,6 +784,17 @@ public static class SplitSeasonSixMigrator
         CancellationToken cancellationToken)
     {
         var markerStatus = await ReadMarkerStatusAsync(ledgerConn, cancellationToken).ConfigureAwait(false);
+        if (string.Equals(markerStatus, StatusCompleted, StringComparison.Ordinal))
+        {
+            return new SplitSeasonSixMigrationResult(
+                SplitMigrationOutcome.Skipped,
+                SplitSkipReason.AlreadyCompleted,
+                TablesCopied: 0,
+                RowsCopied: 0,
+                StateFileCopied: false,
+                Detail: $"Skipped: {SplitSkipReason.AlreadyCompleted}.");
+        }
+
         var sourceHasLegacyWorld = await HasLegacyWorldAsync(ledgerConn, cancellationToken).ConfigureAwait(false);
 
         var skip = EvaluateSkipConditions(options.SplitEnabled, options.IsSeasonSixRealm, sourceHasLegacyWorld, markerStatus);

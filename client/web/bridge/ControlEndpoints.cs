@@ -3772,6 +3772,7 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add(port.ToString());
         psi.ArgumentList.Add("-U");
         psi.ArgumentList.Add("postgres");
+        psi.ArgumentList.Add("--no-privileges");
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add(DatabasePath.For(outFile));
         if (snapshot is not null)
