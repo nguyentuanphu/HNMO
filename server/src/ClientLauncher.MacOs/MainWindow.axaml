@@ -108,7 +108,7 @@
 
       <!-- Right Column: Server List, Realm Chips, Progress, Primary CTA -->
       <Border x:Name="RightColumnCardBorder" Grid.Column="1" Background="#191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="12" Padding="14">
-        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
+        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
 
           <!-- Servers Header + Overflow Menu -->
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
@@ -144,12 +144,16 @@
                          VerticalAlignment="Bottom" Foreground="#F1C67E" Background="#1D251F" IsVisible="False" />
           </Grid>
 
+          <!-- Sign-in Hint Above Primary CTA -->
+          <TextBlock Grid.Row="4" x:Name="JoinSignInHintText" FontSize="11" LineHeight="15" Foreground="#98A29A"
+                     TextWrapping="Wrap" />
+
           <!-- Primary CTA -->
-          <Button Grid.Row="4" x:Name="PrimaryCtaButton" Classes="goldCta" Height="44" FontSize="14.5"
+          <Button Grid.Row="5" x:Name="PrimaryCtaButton" Classes="goldCta" Height="44" FontSize="14.5"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
 
           <!-- Secondary Row -->
-          <Grid Grid.Row="5" ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto">
+          <Grid Grid.Row="6" ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto">
             <Button Grid.Column="0" x:Name="WebSignInButton" Classes="secondary" Height="34" FontSize="12"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
             <Button Grid.Column="1" x:Name="PlayOnWebButton" Classes="secondary" Height="34" FontSize="12"

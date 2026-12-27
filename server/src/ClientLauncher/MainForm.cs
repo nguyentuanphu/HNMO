@@ -2464,6 +2464,7 @@ public partial class MainForm : Form
         this._seasonLabel.ForeColor = this.TextMuted;
         this._offlineHintLabel.ForeColor = this.TextMuted;
         this._progressLabel.ForeColor = this.TextMuted;
+        this._signInHintLabel.ForeColor = this.TextMuted;
         this._secondaryWebTable.BackColor = this.BgCard;
 
         this._passwordRowPanel.BackColor = this.BgInner;
@@ -3145,6 +3146,7 @@ public partial class MainForm : Form
         this._viewAllNewsButton.Text = LauncherLocalization.Get("ViewAll", this._language);
         this._serversHeaderLabel.Text = LauncherLocalization.Get("Servers", this._language);
         this._seasonLabel.Text = LauncherLocalization.Get("ChooseSeason", this._language);
+        this._signInHintLabel.Text = LauncherLocalization.Get("JoinSignInHint", this._language);
         this._signInWebsiteButton.Text = LauncherLocalization.Get("SignInWebShort", this._language);
         this._playInBrowserButton.Text = LauncherLocalization.Get("PlayOnWebShort", this._language);
         this._playOnPhoneButton.Text = LauncherLocalization.Get("PlayOnPhone", this._language);

@@ -56,6 +56,7 @@ partial class MainForm
     private Label _offlineHintLabel = null!;
     private Label _progressLabel = null!;
     private ProgressBar _updateProgressBar = null!;
+    private Label _signInHintLabel = null!;
     private Button _playButton = null!;
     private TableLayoutPanel _secondaryWebTable = null!;
     private Button _signInWebsiteButton = null!;
@@ -592,7 +593,7 @@ partial class MainForm
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 9,
+            RowCount = 12,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             BackColor = cardBg,
@@ -730,6 +731,18 @@ partial class MainForm
             MinimumSize = new Size(0, 8),
             Margin = new Padding(0, 0, 0, 6),
             Visible = false,
+        };
+
+        this._signInHintLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 2, 0, 2),
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Text = LauncherLocalization.Get("JoinSignInHint", "en"),
+            Visible = true,
+            UseMnemonic = false,
         };
 
         this._playButton = new Button
@@ -992,10 +1005,11 @@ partial class MainForm
         this._playBoxTable.Controls.Add(this._offlineHintLabel, 0, 4);
         this._playBoxTable.Controls.Add(this._progressLabel, 0, 5);
         this._playBoxTable.Controls.Add(this._updateProgressBar, 0, 6);
-        this._playBoxTable.Controls.Add(this._playButton, 0, 7);
-        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 8);
-        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 9);
-        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 10);
+        this._playBoxTable.Controls.Add(this._signInHintLabel, 0, 7);
+        this._playBoxTable.Controls.Add(this._playButton, 0, 8);
+        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 9);
+        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 10);
+        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 11);
 
         this._playBoxCard.Controls.Add(this._playBoxTable);
 

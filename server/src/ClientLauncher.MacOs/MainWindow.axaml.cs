@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
     private UniformGrid? _seasonChipsGrid;
     private TextBlock? _statusFeedbackText;
     private ProgressBar? _operationProgressBar;
+    private TextBlock? _joinSignInHintText;
     private Button? _primaryCtaButton;
     private Button? _webSignInButton;
     private Button? _playOnWebButton;
@@ -438,6 +439,7 @@ public sealed partial class MainWindow : Window
         this._seasonChipsGrid = this.FindControl<UniformGrid>("SeasonChipsGrid");
         this._statusFeedbackText = this.FindControl<TextBlock>("StatusFeedbackText");
         this._operationProgressBar = this.FindControl<ProgressBar>("OperationProgressBar");
+        this._joinSignInHintText = this.FindControl<TextBlock>("JoinSignInHintText");
         this._primaryCtaButton = this.FindControl<Button>("PrimaryCtaButton");
         this._webSignInButton = this.FindControl<Button>("WebSignInButton");
         this._playOnWebButton = this.FindControl<Button>("PlayOnWebButton");
@@ -636,6 +638,11 @@ public sealed partial class MainWindow : Window
             this._serversHeaderText.Text = LauncherLocalization.Get("ServersHeader", lang);
         }
 
+        if (this._joinSignInHintText is not null)
+        {
+            this._joinSignInHintText.Text = LauncherLocalization.Get("JoinSignInHint", lang);
+        }
+
         if (this._menuAddByUrl is not null)
         {
             this._menuAddByUrl.Header = LauncherLocalization.Get("MenuAddByUrl", lang);
@@ -822,6 +829,11 @@ public sealed partial class MainWindow : Window
         if (this._statusFeedbackText is not null)
         {
             this._statusFeedbackText.Foreground = textMutedBrush;
+        }
+
+        if (this._joinSignInHintText is not null)
+        {
+            this._joinSignInHintText.Foreground = textMutedBrush;
         }
 
         if (this._operationProgressBar is not null)
