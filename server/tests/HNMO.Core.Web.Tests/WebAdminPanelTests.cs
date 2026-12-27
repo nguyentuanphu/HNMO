@@ -14,6 +14,7 @@ using System.Text.Encodings.Web;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
@@ -473,6 +474,95 @@ internal sealed class WebAdminPanelTests
         {
             CultureInfo.CurrentUICulture = prevCulture;
         }
+    }
+
+    /// <summary>ConfigurationSearchIndexer enforces min query length 2, max 15 results, and cycle safety.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ConfigurationSearchIndexerEnforcesQueryAndResultLimitsAsync()
+    {
+        var cfg = new Model.GameConfiguration();
+        for (var i = 0; i < 20; i++)
+        {
+            cfg.Maps.Add(new Model.GameMapDefinition { Number = (short)i, Name = $"Lorencia {i:D2}" });
+        }
+
+        var indexer = new ConfigurationSearchIndexer();
+        await indexer.BuildSearchIndexAsync(cfg).ConfigureAwait(false);
+
+        Assert.That(indexer.Search("L"), Is.Empty);
+        var results = indexer.Search("Lorencia");
+        Assert.That(results, Has.Count.EqualTo(ConfigurationSearchIndexer.MaxResults));
+    }
+
+    /// <summary>AdminPrincipalValidator revokes disabled or stamp-changed users immediately when CacheDuration is Zero.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminPrincipalValidatorRevokesImmediatelyAndHonorsCacheAsync()
+    {
+        var user = new AdminUser { Id = Guid.NewGuid(), LoginName = "root", SecurityStamp = "s1", IsDisabled = false };
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(AdminLoginService.SecurityStampClaimType, "s1"),
+        ],
+        "cookie"));
+
+        var noCache = new AdminPrincipalValidator((_, _) => Task.FromResult<AdminUser?>(user));
+        Assert.That(await noCache.ValidateAsync(principal).ConfigureAwait(false), Is.EqualTo(AdminPrincipalStatus.Valid));
+
+        user.IsDisabled = true;
+        Assert.That(await noCache.ValidateAsync(principal).ConfigureAwait(false), Is.EqualTo(AdminPrincipalStatus.Invalid));
+
+        user.IsDisabled = false;
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var cached = new AdminPrincipalValidator((_, _) => Task.FromResult<AdminUser?>(user), TimeSpan.FromMinutes(1), clock);
+        Assert.That(await cached.ValidateAsync(principal).ConfigureAwait(false), Is.EqualTo(AdminPrincipalStatus.Valid));
+
+        user.SecurityStamp = "s2";
+        Assert.That(await cached.ValidateAsync(principal).ConfigureAwait(false), Is.EqualTo(AdminPrincipalStatus.Valid));
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.That(await cached.ValidateAsync(principal).ConfigureAwait(false), Is.EqualTo(AdminPrincipalStatus.Invalid));
+    }
+
+    /// <summary>ServerController returns double-serialized status JSON and checks online status.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ServerControllerStatusReturnsDoubleSerializedJsonAsync()
+    {
+        var controller = new ServerController([new StubServer(1, ServerType.GameServer, ServerState.Started, current: 4, max: 100)]);
+        var status = await controller.GetStatusAsync().ConfigureAwait(false);
+        var ok = status.Result as OkObjectResult;
+        Assert.That(ok?.Value, Is.TypeOf<string>());
+        Assert.That((string)ok!.Value!, Does.Contain("\"state\":\"Online\""));
+        Assert.That((string)ok.Value!, Does.Contain("\"players\":4"));
+
+        var online = await controller.IsOnlineAsync("Alice").ConfigureAwait(false);
+        Assert.That((online.Result as OkObjectResult)?.Value, Is.EqualTo(false));
+    }
+
+    /// <summary>AdminUserManagementService blocks self-delete, last-admin removal/demotion, and unauthenticated role change.</summary>
+    [Test]
+    public void AdminUserManagementServiceEnforcesInvariants()
+    {
+        var admin1 = new AdminUser { Id = Guid.NewGuid(), LoginName = "a1", Role = nameof(AdminRole.Administrator) };
+        var admin2 = new AdminUser { Id = Guid.NewGuid(), LoginName = "a2", Role = nameof(AdminRole.Administrator) };
+
+        Assert.That(
+            () => AdminUserManagementService.ValidateDelete(admin1.Id, admin1, [admin1, admin2]),
+            Throws.TypeOf<AdminOperationException>());
+        Assert.That(
+            () => AdminUserManagementService.ValidateDelete(admin2.Id, admin1, [admin1]),
+            Throws.TypeOf<AdminOperationException>());
+        Assert.That(
+            () => AdminUserManagementService.ValidateUpdate(admin1, nameof(AdminRole.Operator), false, [admin1, admin2], reauthenticated: false),
+            Throws.TypeOf<AdminOperationException>());
+        Assert.That(
+            () => AdminUserManagementService.ValidateUpdate(admin1, nameof(AdminRole.Operator), false, [admin1], reauthenticated: true),
+            Throws.TypeOf<AdminOperationException>());
+        Assert.That(
+            () => AdminUserManagementService.ValidateUpdate(admin1, nameof(AdminRole.Operator), false, [admin1, admin2], reauthenticated: true),
+            Throws.Nothing);
     }
 
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer

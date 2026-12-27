@@ -16,6 +16,8 @@ using HNMO.Web.AdminPanel.Mcp;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Operations.ItemExchange;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Tests for <c>HNMO.Core.Web.AdminPanel.Operations</c>.</summary>
@@ -412,6 +414,40 @@ internal sealed class WebOperationsTests
         Assert.That(() => ConfigurationPatch.Validate(new GameServerDefinition { ExperienceRate = -0.1f }), Throws.TypeOf<AdminOperationException>());
         Assert.That(() => ConfigurationPatch.Validate(new MonsterSpawnArea { Quantity = -1 }), Throws.TypeOf<AdminOperationException>());
         Assert.That(() => ConfigurationPatch.Validate(new DropItemGroup { Chance = double.NaN }), Throws.TypeOf<AdminOperationException>());
+    }
+
+    /// <summary>AdminMcpExtensions validates options only when MCP is enabled.</summary>
+    [Test]
+    public void AdminMcpExtensionsValidatesOptionsWhenEnabled()
+    {
+        var disabledCfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Mcp:Enabled"] = "false",
+                ["AdminPanel:Mcp:AllowedToolGroups"] = "BadUpper_1",
+            })
+            .Build();
+        Assert.That(() => new ServiceCollection().AddAdminPanelMcp(disabledCfg), Throws.Nothing);
+
+        var badGroupsCfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Mcp:Enabled"] = "true",
+                ["AdminPanel:Mcp:AllowedToolGroups"] = "BadUpper_1",
+            })
+            .Build();
+        Assert.That(() => new ServiceCollection().AddAdminPanelMcp(badGroupsCfg), Throws.TypeOf<InvalidOperationException>());
+
+        var goodCfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Mcp:Enabled"] = "true",
+                ["AdminPanel:Mcp:AllowedToolGroups"] = "accounts_*",
+                ["AdminPanel:Mcp:RequestsPerMinute"] = "60",
+            })
+            .Build();
+        var sp = new ServiceCollection().AddAdminPanelMcp(goodCfg).BuildServiceProvider();
+        Assert.That(sp.GetService<McpFailedAuthTracker>(), Is.Not.Null);
     }
 
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
