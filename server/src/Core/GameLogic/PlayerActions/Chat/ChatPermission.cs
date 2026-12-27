@@ -15,16 +15,33 @@ internal static class ChatPermission
     /// <returns><c>true</c> if it's allowed.</returns>
     /// <remarks>Unconfirmed: the end date of the account is checked first, then the list of the blocks. And the time which is left is rounded up.</remarks>
     public static async ValueTask<bool> MayChatAsync(Player sender, string message)
+        => await TryPrepareMessageAsync(sender, message).ConfigureAwait(false) is not null;
+
+    /// <summary>Validates chat permission and applies any active chat filter (such as censoring banned words).</summary>
+    /// <param name="sender">The player.</param>
+    /// <param name="message">What the player wants to say.</param>
+    /// <returns>The message to deliver, or <c>null</c> if the player may not send it.</returns>
+    public static async ValueTask<string?> TryPrepareMessageAsync(Player sender, string message)
     {
         if (sender.Account?.ChatBanUntil - sender.GameContext.Clock.UtcNow is { Ticks: > 0 } ban)
         {
             sender.ShowMessage(() => ban.TotalSeconds > 60
                 ? string.Format(PlayerMessage.ChatBanMinutesRemaining, Math.Ceiling(ban.TotalMinutes))
                 : string.Format(PlayerMessage.ChatBanSecondsRemaining, Math.Ceiling(ban.TotalSeconds)));
-            return false;
+            return null;
         }
 
-        return !await BlockChecks.RefuseMessageAsync(sender).ConfigureAwait(false)
-            && await sender.GameContext.ChatRules.IsAllowedAsync(sender, message).ConfigureAwait(false);
+        if (await BlockChecks.RefuseMessageAsync(sender).ConfigureAwait(false)
+            || !await sender.GameContext.ChatRules.IsAllowedAsync(sender, message).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        if (sender.GameContext.PlugInManager.GetActivePlugInsOf<PlugIns.IFeaturePlugIn>().OfType<PlugIns.HnmoBannedWordsFilterPlugIn>().FirstOrDefault() is { } filter)
+        {
+            return filter.TryFilterChatMessage(sender, message, out var prepared) ? prepared : null;
+        }
+
+        return message;
     }
 }

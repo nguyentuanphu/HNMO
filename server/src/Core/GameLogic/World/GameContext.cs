@@ -85,6 +85,10 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.DuelRoomManager = new(configuration);
         this.FeaturePlugIns = new(plugInManager);
         this.DropRates = new CurrentDropRates(this);
+        this.RateTuning = new CurrentRateTuning(this);
+        this.ChatRules = new CurrentChatRules(this);
+        this.CharacterRules = new CurrentCharacterRules(this);
+        this.GuildRules = new CurrentGuildRules(this);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
@@ -138,7 +142,8 @@ public class GameContext : IGameContext, IAsyncDisposable
         get
         {
             var configuration = this.Configuration;
-            var maximum = this.EffectiveMaximumLevel is { } level && level < configuration.MaximumLevel ? level : (int?)null;
+            var effectiveMax = PlugIns.CatchupLevelCapPlugIn.GetEffectiveMaxLevel(this) ?? this.EffectiveMaximumLevel;
+            var maximum = effectiveMax is { } level && level < configuration.MaximumLevel ? level : (int?)null;
             var rules = new LevelingRules(
                 configuration.MaximumLevel,
                 configuration.MaximumMasterLevel,
@@ -692,11 +697,107 @@ public class GameContext : IGameContext, IAsyncDisposable
             var rates = happyHour == HappyHourRates.None
                 ? GameLogic.DropRates.Default
                 : new() { HappyHourItems = happyHour.Items, ExcellentBonus = happyHour.ExcellentBonus };
+            rates = rates with { RateZen = RateBalanceTuningPlugIn.GetZenMultiplier(context) };
             return MapRulesPlugIn.Find(context, map) is { } rule
                 ? rates with { MapItems = MapRule.GetFactor(rule.ItemDropBonusPercent), MapZen = MapRule.GetFactor(rule.ZenDropBonusPercent) }
                 : rates;
         }
 
-        public ZenTableEntry? GetZenTable(GameMap map) => null;
+        public ZenTableEntry? GetZenTable(GameMap map) => RateBalanceTuningPlugIn.GetZenTable(context, map);
+    }
+
+    private sealed class CurrentRateTuning(GameContext context) : IRateTuning
+    {
+        public (int Success, int LuckBonus) GetEffectiveSoulRates(Player player, int defaultSuccess, int defaultLuckBonus)
+            => this.Current().GetEffectiveSoulRates(player, defaultSuccess, defaultLuckBonus);
+
+        public (double Chance, int? MaximumLevel) GetEffectiveLifeOptionSettings(Player player, double defaultChance)
+            => this.Current().GetEffectiveLifeOptionSettings(player, defaultChance);
+
+        public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate)
+            => this.Current().GetEffectiveCraftingRate(player, craftingNumber, successRate);
+
+        public int GetEventTicketBonus(Player player)
+            => GameLogic.RateTuning.Instance.GetEventTicketBonus(player);
+
+        public ValueTask AnnounceCraftingAsync(Player player, Item item)
+            => this.Current().AnnounceCraftingAsync(player, item);
+
+        private IRateTuning Current()
+            => context.FeaturePlugIns.GetPlugIn<RateBalanceTuningPlugIn>() is { Configuration.Enabled: true } plugin
+                ? plugin
+                : GameLogic.RateTuning.Instance;
+    }
+
+    private sealed class CurrentChatRules(GameContext context) : IChatRules
+    {
+        public ValueTask<bool> IsAllowedAsync(Player sender, string message)
+        {
+            if (context.FeaturePlugIns.GetPlugIn<ChatSpamGuardPlugIn>() is { } spamGuard && !spamGuard.TryAllow(sender, message))
+            {
+                return new(false);
+            }
+
+            if (context.FeaturePlugIns.GetPlugIn<HnmoBannedWordsFilterPlugIn>() is { Configuration.ChatAction: BannedWordChatAction.Block } filter
+                && !filter.TryFilterChatMessage(sender, message, out _))
+            {
+                return new(false);
+            }
+
+            return GameLogic.ChatRules.Instance.IsAllowedAsync(sender, message);
+        }
+
+        public ValueTask<bool> TryWhisperElsewhereAsync(Player sender, string receiverName, string message)
+            => context.FeaturePlugIns.GetPlugIn<OfflineWhispersPlugIn>() is { } whispers && whispers.TryStore(sender, receiverName, message)
+                ? new(true)
+                : GameLogic.ChatRules.Instance.TryWhisperElsewhereAsync(sender, receiverName, message);
+
+        public ValueTask<bool> MayUseAsync(Player player, PlugIns.ChatCommands.IChatCommandPlugIn command, string message)
+            => GameLogic.ChatRules.Instance.MayUseAsync(player, command, message);
+
+        public ValueTask<bool> MayCreateItemAsync(Player player, Item item, string? reason)
+            => GameLogic.ChatRules.Instance.MayCreateItemAsync(player, item, reason);
+
+        public ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason)
+            => GameLogic.ChatRules.Instance.NoteCreatedItemAsync(player, item, reason);
+
+        public ValueTask NoteGrantedItemAsync(Player player, Item item, HNMO.Interfaces.ItemSpecification specification)
+            => GameLogic.ChatRules.Instance.NoteGrantedItemAsync(player, item, specification);
+
+        public void NoteRefusal(Player player, PlugIns.ChatCommands.IChatCommandPlugIn command, string message)
+            => GameLogic.ChatRules.Instance.NoteRefusal(player, command, message);
+    }
+
+    private sealed class CurrentCharacterRules(GameContext context) : ICharacterRules
+    {
+        public bool IsClassAllowed(RealmKind realm, CharacterClass characterClass)
+            => GameLogic.CharacterRules.Instance.IsClassAllowed(realm, characterClass);
+
+        public bool IsMapAllowed(RealmKind realm, GameMapDefinition map)
+            => GameLogic.CharacterRules.Instance.IsMapAllowed(realm, map);
+
+        public ValueTask<bool> IsNameAllowedAsync(string name)
+            => context.FeaturePlugIns.GetPlugIn<HnmoBannedWordsFilterPlugIn>() is { } filter
+                ? new(filter.IsCharacterNameAllowed(name))
+                : GameLogic.CharacterRules.Instance.IsNameAllowedAsync(name);
+
+        public ValueTask RefundMasterSkillsAsync(Player player, Character character)
+            => GameLogic.CharacterRules.Instance.RefundMasterSkillsAsync(player, character);
+
+        public ValueTask<Character> GetPlayedCharacterAsync(Player player, Character character)
+            => GameLogic.CharacterRules.Instance.GetPlayedCharacterAsync(player, character);
+    }
+
+    private sealed class CurrentGuildRules(GameContext context) : IGuildRules
+    {
+        public int MinimumLevelToCreate => GameLogic.GuildRules.Instance.MinimumLevelToCreate;
+
+        public ValueTask<bool> IsNameAllowedAsync(string name)
+            => context.FeaturePlugIns.GetPlugIn<HnmoBannedWordsFilterPlugIn>() is { } filter
+                ? new(filter.IsGuildNameAllowed(name))
+                : GameLogic.GuildRules.Instance.IsNameAllowedAsync(name);
+
+        public ValueTask<bool> OwnsCastleAsync(uint guildId)
+            => GameLogic.GuildRules.Instance.OwnsCastleAsync(guildId);
     }
 }

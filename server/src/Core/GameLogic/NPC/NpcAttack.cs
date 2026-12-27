@@ -38,7 +38,7 @@ internal static class NpcAttack
         where TAttacker : NonPlayerCharacter, IAttacker
     {
         var skill = attacker.Definition.AttackSkill?.ToAttackSkill();
-        var attack = new Attack(realm, attacker, target, GetSkillOfDamage(attacker, skill)) { MapNumber = attacker.CurrentMap.Definition.Number };
+        var attack = CreateAttack(attacker, target, GetSkillOfDamage(attacker, skill), realm);
         var hit = DamageCalculator.CalculateHit(attack, randomizer);
         var direction = attacker.Rotation;
         await attacker.CurrentMap.NotifyAsync(
@@ -59,7 +59,7 @@ internal static class NpcAttack
         where TAttacker : NonPlayerCharacter, IAttacker
     {
         var skill = attacker.Definition.AttackSkill?.ToAttackSkill();
-        var attack = new Attack(realm, attacker, target, GetSkillOfDamage(attacker, skill)) { MapNumber = attacker.CurrentMap.Definition.Number };
+        var attack = CreateAttack(attacker, target, GetSkillOfDamage(attacker, skill), realm);
         await HitAsync(attacker, target, skill, effects, DamageCalculator.CalculateHit(attack, randomizer)).ConfigureAwait(false);
     }
 
@@ -74,9 +74,17 @@ internal static class NpcAttack
     public static async ValueTask HitAsync<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill? skill, RealmKind realm, IRandomizer randomizer)
         where TAttacker : NonPlayerCharacter, IAttacker
     {
-        var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
+        var attack = CreateAttack(attacker, target, skill, realm);
         await HitAsync(attacker, target, skill, null, DamageCalculator.CalculateHit(attack, randomizer)).ConfigureAwait(false);
     }
+
+    private static Attack CreateAttack<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill? skill, RealmKind realm)
+        where TAttacker : NonPlayerCharacter, IAttacker
+        => new(realm, attacker, target, skill)
+        {
+            MapNumber = attacker.CurrentMap.Definition.Number,
+            Adjustments = PlugIns.CombatDamageLimitsPlugIn.GetAdjustments(attacker.CurrentMap.GameContext, attacker),
+        };
 
     private static AttackSkill? GetSkillOfDamage(IAttacker attacker, AttackSkill? skill) => attacker.Attributes[CombatAttribute.SkillMultiplier] > 0 ? skill : null;
 

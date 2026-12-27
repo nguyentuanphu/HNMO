@@ -2344,6 +2344,66 @@
   <data name="WorldChatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Sends a message to the world chat, which all players of all game servers can read, e.g. '/world Hello!'. It can be bridged to Discord.</value>
   </data>
+  <data name="CatchupLevelCapPlugIn_Description" xml:space="preserve">
+    <value>Rises daily level cap or daily reset cap by N/day after the first player reaches the cap.</value>
+  </data>
+  <data name="CatchupLevelCapPlugIn_Name" xml:space="preserve">
+    <value>HNMO Catch-up Level Cap</value>
+  </data>
+  <data name="ChatSpamGuardPlugIn_Description" xml:space="preserve">
+    <value>Drops the chat lines of a player who sends the same text too often or too many lines in a short time.</value>
+  </data>
+  <data name="ChatSpamGuardPlugIn_Name" xml:space="preserve">
+    <value>Chat spam guard</value>
+  </data>
+  <data name="CombatDamageLimitsPlugIn_Description" xml:space="preserve">
+    <value>Caps maximum hit damage and applies PvP and Castle Siege damage reductions.</value>
+  </data>
+  <data name="CombatDamageLimitsPlugIn_Name" xml:space="preserve">
+    <value>Combat damage limits</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Description" xml:space="preserve">
+    <value>Lets admins pin Skill, Luck, minimum upgrade/option levels, or Excellent options on chosen items.</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Fixed Item Options</value>
+  </data>
+  <data name="HnmoBannedWordsFilterPlugIn_Description" xml:space="preserve">
+    <value>Filters banned and reserved English and Vietnamese words in chat and character and guild names.</value>
+  </data>
+  <data name="HnmoBannedWordsFilterPlugIn_Name" xml:space="preserve">
+    <value>HNMO Banned Words Filter</value>
+  </data>
+  <data name="ItemStacksPlugIn_Description" xml:space="preserve">
+    <value>Bigger stacks (up to 255 in one slot): free kinds and kinds an account unlocks with coins.</value>
+  </data>
+  <data name="ItemStacksPlugIn_Name" xml:space="preserve">
+    <value>Item stacks</value>
+  </data>
+  <data name="MonsterAiRulesPlugIn_Description" xml:space="preserve">
+    <value>Configures monster attacker chasing, spawn-area leashing, and heal-on-leash behavior.</value>
+  </data>
+  <data name="MonsterAiRulesPlugIn_Name" xml:space="preserve">
+    <value>Monster AI Rules</value>
+  </data>
+  <data name="OfflineWhispersPlugIn_Description" xml:space="preserve">
+    <value>Keeps whispers for offline characters and delivers them when they enter the game.</value>
+  </data>
+  <data name="OfflineWhispersPlugIn_Name" xml:space="preserve">
+    <value>Offline whispers</value>
+  </data>
+  <data name="RateBalanceTuningPlugIn_Description" xml:space="preserve">
+    <value>Configures Soul/Life rates, max Life cap, Chaos Mix announcements, Zen drops, party EXP bonuses, and class damage scaling.</value>
+  </data>
+  <data name="RateBalanceTuningPlugIn_Name" xml:space="preserve">
+    <value>Rate &amp; Balance Tuning</value>
+  </data>
+  <data name="TalismansAndStatConsumablesPlugIn_Description" xml:space="preserve">
+    <value>Grants passive bonuses while carrying talismans in the bag and supports stat-point consumables up to a cap.</value>
+  </data>
+  <data name="TalismansAndStatConsumablesPlugIn_Name" xml:space="preserve">
+    <value>HNMO Talismans &amp; Stat Consumables</value>
+  </data>
   <data name="WorldChatChatCommandPlugIn_Name" xml:space="preserve">
     <value>World chat command</value>
   </data>

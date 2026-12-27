@@ -2353,6 +2353,66 @@ public class PlugInResources
     /// <summary>Gets the text <c>WhiteWizardInvasionPlugIn_Name</c>.</summary>
     public static string WhiteWizardInvasionPlugIn_Name => GetText(nameof(WhiteWizardInvasionPlugIn_Name));
 
+    /// <summary>Gets the text <c>CatchupLevelCapPlugIn_Description</c>.</summary>
+    public static string CatchupLevelCapPlugIn_Description => GetText(nameof(CatchupLevelCapPlugIn_Description));
+
+    /// <summary>Gets the text <c>CatchupLevelCapPlugIn_Name</c>.</summary>
+    public static string CatchupLevelCapPlugIn_Name => GetText(nameof(CatchupLevelCapPlugIn_Name));
+
+    /// <summary>Gets the text <c>ChatSpamGuardPlugIn_Description</c>.</summary>
+    public static string ChatSpamGuardPlugIn_Description => GetText(nameof(ChatSpamGuardPlugIn_Description));
+
+    /// <summary>Gets the text <c>ChatSpamGuardPlugIn_Name</c>.</summary>
+    public static string ChatSpamGuardPlugIn_Name => GetText(nameof(ChatSpamGuardPlugIn_Name));
+
+    /// <summary>Gets the text <c>CombatDamageLimitsPlugIn_Description</c>.</summary>
+    public static string CombatDamageLimitsPlugIn_Description => GetText(nameof(CombatDamageLimitsPlugIn_Description));
+
+    /// <summary>Gets the text <c>CombatDamageLimitsPlugIn_Name</c>.</summary>
+    public static string CombatDamageLimitsPlugIn_Name => GetText(nameof(CombatDamageLimitsPlugIn_Name));
+
+    /// <summary>Gets the text <c>FixedItemOptionsPlugIn_Description</c>.</summary>
+    public static string FixedItemOptionsPlugIn_Description => GetText(nameof(FixedItemOptionsPlugIn_Description));
+
+    /// <summary>Gets the text <c>FixedItemOptionsPlugIn_Name</c>.</summary>
+    public static string FixedItemOptionsPlugIn_Name => GetText(nameof(FixedItemOptionsPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoBannedWordsFilterPlugIn_Description</c>.</summary>
+    public static string HnmoBannedWordsFilterPlugIn_Description => GetText(nameof(HnmoBannedWordsFilterPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoBannedWordsFilterPlugIn_Name</c>.</summary>
+    public static string HnmoBannedWordsFilterPlugIn_Name => GetText(nameof(HnmoBannedWordsFilterPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemStacksPlugIn_Description</c>.</summary>
+    public static string ItemStacksPlugIn_Description => GetText(nameof(ItemStacksPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemStacksPlugIn_Name</c>.</summary>
+    public static string ItemStacksPlugIn_Name => GetText(nameof(ItemStacksPlugIn_Name));
+
+    /// <summary>Gets the text <c>MonsterAiRulesPlugIn_Description</c>.</summary>
+    public static string MonsterAiRulesPlugIn_Description => GetText(nameof(MonsterAiRulesPlugIn_Description));
+
+    /// <summary>Gets the text <c>MonsterAiRulesPlugIn_Name</c>.</summary>
+    public static string MonsterAiRulesPlugIn_Name => GetText(nameof(MonsterAiRulesPlugIn_Name));
+
+    /// <summary>Gets the text <c>OfflineWhispersPlugIn_Description</c>.</summary>
+    public static string OfflineWhispersPlugIn_Description => GetText(nameof(OfflineWhispersPlugIn_Description));
+
+    /// <summary>Gets the text <c>OfflineWhispersPlugIn_Name</c>.</summary>
+    public static string OfflineWhispersPlugIn_Name => GetText(nameof(OfflineWhispersPlugIn_Name));
+
+    /// <summary>Gets the text <c>RateBalanceTuningPlugIn_Description</c>.</summary>
+    public static string RateBalanceTuningPlugIn_Description => GetText(nameof(RateBalanceTuningPlugIn_Description));
+
+    /// <summary>Gets the text <c>RateBalanceTuningPlugIn_Name</c>.</summary>
+    public static string RateBalanceTuningPlugIn_Name => GetText(nameof(RateBalanceTuningPlugIn_Name));
+
+    /// <summary>Gets the text <c>TalismansAndStatConsumablesPlugIn_Description</c>.</summary>
+    public static string TalismansAndStatConsumablesPlugIn_Description => GetText(nameof(TalismansAndStatConsumablesPlugIn_Description));
+
+    /// <summary>Gets the text <c>TalismansAndStatConsumablesPlugIn_Name</c>.</summary>
+    public static string TalismansAndStatConsumablesPlugIn_Name => GetText(nameof(TalismansAndStatConsumablesPlugIn_Name));
+
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Description</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Description => GetText(nameof(WorldChatChatCommandPlugIn_Description));
 

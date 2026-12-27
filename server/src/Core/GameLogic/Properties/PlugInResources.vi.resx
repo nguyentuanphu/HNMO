@@ -2343,6 +2343,66 @@
   <data name="WorldChatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Gửi tin nhắn vào kênh chat thế giới, mọi người chơi trên mọi game server đều đọc được, ví dụ '/world Hello!'. Có thể nối sang Discord.</value>
   </data>
+  <data name="CatchupLevelCapPlugIn_Description" xml:space="preserve">
+    <value>Tăng giới hạn cấp hoặc giới hạn reset mỗi ngày sau khi có người chơi đầu tiên chạm mốc.</value>
+  </data>
+  <data name="CatchupLevelCapPlugIn_Name" xml:space="preserve">
+    <value>HNMO Giới hạn cấp đuổi kịp</value>
+  </data>
+  <data name="ChatSpamGuardPlugIn_Description" xml:space="preserve">
+    <value>Chặn tin nhắn của người chơi lặp lại cùng nội dung hoặc gửi quá nhiều dòng trong thời gian ngắn.</value>
+  </data>
+  <data name="ChatSpamGuardPlugIn_Name" xml:space="preserve">
+    <value>Chống spam chat</value>
+  </data>
+  <data name="CombatDamageLimitsPlugIn_Description" xml:space="preserve">
+    <value>Giới hạn sát thương tối đa mỗi đòn đánh và áp dụng giảm sát thương PvP và Công Thành Chiến.</value>
+  </data>
+  <data name="CombatDamageLimitsPlugIn_Name" xml:space="preserve">
+    <value>Giới hạn sát thương chiến đấu</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Description" xml:space="preserve">
+    <value>Cho phép cố định Skill, Luck, cấp vật phẩm, cấp option tối thiểu hoặc dòng hoàn hảo khi rơi vật phẩm.</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Cố định thuộc tính vật phẩm</value>
+  </data>
+  <data name="HnmoBannedWordsFilterPlugIn_Description" xml:space="preserve">
+    <value>Lọc từ cấm và từ dành riêng tiếng Anh và tiếng Việt trong chat, tên nhân vật và tên guild.</value>
+  </data>
+  <data name="HnmoBannedWordsFilterPlugIn_Name" xml:space="preserve">
+    <value>HNMO Bộ lọc từ cấm</value>
+  </data>
+  <data name="ItemStacksPlugIn_Description" xml:space="preserve">
+    <value>Xếp chồng lớn hơn (tối đa 255 mỗi ô): loại miễn phí và loại tài khoản mở khóa bằng coin.</value>
+  </data>
+  <data name="ItemStacksPlugIn_Name" xml:space="preserve">
+    <value>Xếp chồng vật phẩm</value>
+  </data>
+  <data name="MonsterAiRulesPlugIn_Description" xml:space="preserve">
+    <value>Cấu hình quái đuổi người đánh ngoài tầm nhìn, quay về vùng xuất hiện, hồi đầy máu, chia EXP và quyền nhặt đồ.</value>
+  </data>
+  <data name="MonsterAiRulesPlugIn_Name" xml:space="preserve">
+    <value>Quy tắc AI quái vật</value>
+  </data>
+  <data name="OfflineWhispersPlugIn_Description" xml:space="preserve">
+    <value>Lưu tin nhắn thì thầm cho nhân vật ngoại tuyến và gửi lại khi họ vào game.</value>
+  </data>
+  <data name="OfflineWhispersPlugIn_Name" xml:space="preserve">
+    <value>Thì thầm ngoại tuyến</value>
+  </data>
+  <data name="RateBalanceTuningPlugIn_Description" xml:space="preserve">
+    <value>Cấu hình tỉ lệ ngọc Tâm Linh/Sinh Mệnh, giới hạn option Life, thông báo Chaos Mix, rơi Zen, thưởng EXP nhóm và sát thương theo lớp.</value>
+  </data>
+  <data name="RateBalanceTuningPlugIn_Name" xml:space="preserve">
+    <value>Điều chỉnh tỉ lệ &amp; cân bằng</value>
+  </data>
+  <data name="TalismansAndStatConsumablesPlugIn_Description" xml:space="preserve">
+    <value>Tăng chỉ số thụ động khi mang bùa trong túi đồ và hỗ trợ vật phẩm cộng điểm theo giới hạn.</value>
+  </data>
+  <data name="TalismansAndStatConsumablesPlugIn_Name" xml:space="preserve">
+    <value>HNMO Bùa &amp; vật phẩm cộng điểm</value>
+  </data>
   <data name="WorldChatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat thế giới</value>
   </data>

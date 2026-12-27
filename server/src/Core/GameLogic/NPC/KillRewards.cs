@@ -55,7 +55,8 @@ public sealed class KillRewards
         }
 
         var gained = new List<GainedExperience>();
-        if (DamageExperienceShare.Split(death.Damages, this._isSharedByDamage) is { } groups)
+        var splitByDamage = MonsterAiRulesPlugIn.GetSettings(this._gameContext)?.SplitExpByDamage ?? this._isSharedByDamage;
+        if (DamageExperienceShare.Split(death.Damages, splitByDamage) is { } groups)
         {
             foreach (var group in groups)
             {
@@ -109,7 +110,7 @@ public sealed class KillRewards
         }
 
         var killed = new KilledMonster(monster.Attributes[Stats.Level], false, monster.CurrentMap.Definition.ExpMultiplier);
-        var perLevel = PartyExperience.GetPerLevel(killed, members, damageShare, this._random, this.PartyBonus);
+        var perLevel = PartyExperience.GetPerLevel(killed, members, damageShare, this._random, this.PartyBonus ?? RateBalanceTuningPlugIn.GetPartyBonus(this._gameContext));
         foreach (var (player, member) in players.Zip(members))
         {
             var experience = await this.AdjustAsync(player, monster, member.GetShare(perLevel)).ConfigureAwait(false);

@@ -213,6 +213,7 @@ public sealed class RavenCommandManager : IPetCommandManager
             MapNumber = map.Definition.Number,
             IsDuel = this._player.GetDuelOpponent() == target,
             IsInChaosCastle = this._player.CurrentMiniGame is MiniGames.ChaosCastleGame,
+            Adjustments = PlugIns.CombatDamageLimitsPlugIn.GetAdjustments(this._player.GameContext, this._attacker),
         };
         var hit = DamageCalculator.CalculateHit(attack, this._player.Random);
         if (target is SoccerBall)

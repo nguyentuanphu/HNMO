@@ -80,7 +80,12 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
         var context = player.GameContext;
         var catalog = context.DropCatalog;
         var content = this._generators.Get(catalog).GenerateItemDrop(groups.Select(catalog.GetGroup));
-        var drops = content.Items.Select(MapDrop (x) => new DroppedItem(catalog.CreateItem(x), place, map, context.Configuration.ItemDropDuration, [player], context.Clock)).ToList();
+        var drops = content.Items.Select(MapDrop (x) =>
+        {
+            var created = catalog.CreateItem(x);
+            FixedItemOptionsPlugIn.ApplyIfEnabled(context, map, isBoxOrEvent: true, created);
+            return new DroppedItem(created, place, map, context.Configuration.ItemDropDuration, [player], context.Clock);
+        }).ToList();
         if (content.Money > 0)
         {
             drops.Insert(0, new DroppedMoney(content.Money, place, map, context.Configuration.MoneyDropDuration, [player], context.Clock));

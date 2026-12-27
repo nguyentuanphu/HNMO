@@ -228,8 +228,9 @@ public class MoveItemAction
     {
         var (player, item) = (move.Player, move.Item);
         var restrictions = player.GameContext.Restrictions;
-        var isPossible = item.CanPartiallyStackOn(other) && item.ItemOptions.Count + other.ItemOptions.Count == 0 && restrictions.IsBound(item) == restrictions.IsBound(other);
-        var kind = isPossible ? move.Source.Stack(item, target, other, player.BackupInventory is not null) : StackKind.None;
+        var stackLimit = PlugIns.ItemStacksPlugIn.GetLimit(player, other);
+        var isPossible = item.CanPartiallyStackOn(other, stackLimit) && item.ItemOptions.Count + other.ItemOptions.Count == 0 && restrictions.IsBound(item) == restrictions.IsBound(other);
+        var kind = isPossible ? move.Source.Stack(item, target, other, player.BackupInventory is not null, stackLimit) : StackKind.None;
         if (kind == StackKind.None)
         {
             Refuse(player, item, null);
