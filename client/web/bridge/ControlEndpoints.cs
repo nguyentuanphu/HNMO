@@ -1338,19 +1338,6 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            if (!HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.OpenPorts, saveDir))
-            {
-                var linked = !string.IsNullOrWhiteSpace(launcher?.HostAccountLabel(saveDir));
-                var locked = InternetCheckPlan.OpenPortsLockedResult(linked);
-                return Results.Ok(new
-                {
-                    reachable = false,
-                    locked = true,
-                    en = locked.En,
-                    vi = locked.Vi,
-                });
-            }
-
             var hostSettingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? options.SettingsFilePath
                 : Path.Combine(saveDir, "hnmo-settings.json");
@@ -1376,6 +1363,19 @@ internal static class ControlEndpoints
                     lanOnly = true,
                     en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {formattedWebEndpoint} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
                     vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
+                });
+            }
+
+            if (!HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.OpenPorts, saveDir))
+            {
+                var linked = !string.IsNullOrWhiteSpace(launcher?.HostAccountLabel(saveDir));
+                var locked = InternetCheckPlan.OpenPortsLockedResult(linked);
+                return Results.Ok(new
+                {
+                    reachable = false,
+                    locked = true,
+                    en = locked.En,
+                    vi = locked.Vi,
                 });
             }
 
