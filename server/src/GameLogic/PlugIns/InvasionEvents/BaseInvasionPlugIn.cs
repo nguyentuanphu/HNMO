@@ -204,6 +204,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
         var mapName = BuildAnnouncedMapNames(state, player);
 
         var message = (configuration.StartMessage.GetTranslation(player.Culture)
+                       ?? PlugInResources.ResourceManager.GetString(nameof(PlugInResources.BaseInvasionPlugIn_DefaultStartMessage), player.Culture)
                        ?? PlugInResources.BaseInvasionPlugIn_DefaultStartMessage)
             .Replace("{mapName}", mapName, StringComparison.InvariantCulture);
 

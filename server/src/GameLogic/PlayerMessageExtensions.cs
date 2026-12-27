@@ -22,12 +22,42 @@ public static class PlayerMessageExtensions
     /// <returns>The localized message.</returns>
     public static string GetLocalizedMessage(this Player player, string resourceName, params ReadOnlySpan<object?> formatArguments)
     {
-        if (formatArguments.Length > 0)
+        var template = PlayerMessage.ResourceManager.GetString(resourceName, player.Culture);
+        return FormatLocalizedTemplate(template, player.Culture, formatArguments);
+    }
+
+    internal static string FormatLocalizedTemplate(string? template, System.Globalization.CultureInfo culture, params ReadOnlySpan<object?> formatArguments)
+    {
+        var text = template ?? string.Empty;
+        if (formatArguments.Length == 0)
         {
-            return string.Format(PlayerMessage.ResourceManager.GetString(resourceName, player.Culture) ?? string.Empty, formatArguments);
+            return text;
         }
 
-        return PlayerMessage.ResourceManager.GetString(resourceName, player.Culture) ?? string.Empty;
+        var hasLocalized = false;
+        foreach (var arg in formatArguments)
+        {
+            if (arg is LocalizedString)
+            {
+                hasLocalized = true;
+                break;
+            }
+        }
+
+        if (!hasLocalized)
+        {
+            return string.Format(text, formatArguments);
+        }
+
+        var resolved = new object?[formatArguments.Length];
+        for (int i = 0; i < formatArguments.Length; i++)
+        {
+            resolved[i] = formatArguments[i] is LocalizedString localized
+                ? localized.GetTranslation(culture) ?? string.Empty
+                : formatArguments[i];
+        }
+
+        return string.Format(text, resolved);
     }
 
     /// <summary>

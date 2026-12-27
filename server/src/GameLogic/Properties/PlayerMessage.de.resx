@@ -1129,4 +1129,7 @@ Inventarerweiterungen: {18}</value>
   <data name="QuestRequiredToEnterMap" xml:space="preserve">
     <value>Du musst die erforderliche Quest annehmen, bevor du eintreten kannst.</value>
   </data>
+  <data name="CharacterClassRequiresLevelFormat" xml:space="preserve">
+    <value>{0}: Es wird zuerst ein Charakter der Stufe {1} benötigt.</value>
+  </data>
 </root>

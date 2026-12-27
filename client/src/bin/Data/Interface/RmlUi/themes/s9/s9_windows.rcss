@@ -1279,4 +1279,4 @@
 .s9w-storage #btn_stacks { left: 129px; top: 547px; width: 70px; height: 30px; decorator: image(s9tex://btn_s01.png fill); }
 .s9w-storage #btn_stacks:hover { decorator: image(s9tex://btn_s02.png fill); }
 .s9w-storage #btn_stacks:active { decorator: image(s9tex://btn_s03.png fill); }
-.s9w-storage .stor-stacks-label { top: 8px; color: #d8d0c0; }
+.s9w-storage .stor-stacks-label { color: #d8d0c0; }

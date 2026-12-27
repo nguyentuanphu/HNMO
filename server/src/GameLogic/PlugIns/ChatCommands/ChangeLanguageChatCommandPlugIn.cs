@@ -49,12 +49,61 @@ public class ChangeLanguageChatCommandPlugIn : ChatCommandPlugInBase<ChangeLangu
         }
     }
 
+    internal static string FormatLanguageLine(CultureInfo language, CultureInfo playerCulture)
+    {
+        var localized = LocalizedLanguageName(language, playerCulture);
+        if (string.IsNullOrWhiteSpace(localized) || string.Equals(localized, language.NativeName, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"  {language.Name} - {language.NativeName}";
+        }
+
+        return $"  {language.Name} - {language.NativeName} ({localized})";
+    }
+
     private static async ValueTask ShowAvailableLanguagesAsync(Player player, IEnumerable<CultureInfo> languages)
     {
         await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AvailableLanguagesCaption)).ConfigureAwait(false);
         foreach (var lang in languages.OrderBy(l => l.Name))
         {
-            await player.ShowBlueMessageAsync($"  {lang.Name} - {lang.NativeName} / {lang.EnglishName}").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(FormatLanguageLine(lang, player.Culture)).ConfigureAwait(false);
         }
+    }
+
+    private static string? LocalizedLanguageName(CultureInfo language, CultureInfo playerCulture)
+    {
+        var target = language.Name.ToLowerInvariant();
+        var viewer = playerCulture.TwoLetterISOLanguageName.ToLowerInvariant();
+        return viewer switch
+        {
+            "en" => language.EnglishName,
+            "vi" => target switch
+            {
+                "en" => "Tiếng Anh",
+                "vi" => "Tiếng Việt",
+                "de" => "Tiếng Đức",
+                "pt" => "Tiếng Bồ Đào Nha",
+                "zh-cn" or "zh" or "zh-hans" => "Tiếng Trung",
+                _ => null,
+            },
+            "de" => target switch
+            {
+                "en" => "Englisch",
+                "vi" => "Vietnamesisch",
+                "de" => "Deutsch",
+                "pt" => "Portugiesisch",
+                "zh-cn" or "zh" or "zh-hans" => "Chinesisch",
+                _ => null,
+            },
+            "pt" => target switch
+            {
+                "en" => "Inglês",
+                "vi" => "Vietnamita",
+                "de" => "Alemão",
+                "pt" => "Português",
+                "zh-cn" or "zh" or "zh-hans" => "Chinês",
+                _ => null,
+            },
+            _ => null,
+        };
     }
 }

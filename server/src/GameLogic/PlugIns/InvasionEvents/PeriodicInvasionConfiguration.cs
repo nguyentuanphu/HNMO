@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
 using System.ComponentModel.DataAnnotations;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Configuration data for a periodic invasion event.
@@ -19,8 +20,8 @@ public class PeriodicInvasionConfiguration : PeriodicTaskConfiguration
     /// </summary>
     public PeriodicInvasionConfiguration()
     {
-        this.StartMessage = "Invasion has started!";
-        this.EndMessage = "Invasion has ended!";
+        this.StartMessage = LocalizedString.WithVietnamese("Invasion has started!", "Quái vật xâm lăng đã bắt đầu!");
+        this.EndMessage = LocalizedString.WithVietnamese("Invasion has ended!", "Đợt quái vật xâm lăng đã kết thúc.");
     }
 
     /// <summary>
