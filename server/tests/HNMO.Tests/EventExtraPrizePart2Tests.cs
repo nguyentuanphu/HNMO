@@ -568,6 +568,14 @@ public sealed class EventExtraPrizePart2Tests
             siegeCfg.Enabled = true;
             siegeCfg.CastleSiegeMapDefinition = mapDef;
             siegeCfg.ParticipantRewardMinSeconds = 60;
+            var regEntry = setup.CreateNew<BasicModel.CastleSiegeStateScheduleEntry>();
+            regEntry.State = CastleSiegeState.RegisterGuild;
+            regEntry.DayOfWeek = DateTime.UtcNow.Date.AddDays(-1).DayOfWeek;
+            siegeCfg.StateSchedule.Add(regEntry);
+            var endEntry = setup.CreateNew<BasicModel.CastleSiegeStateScheduleEntry>();
+            endEntry.State = CastleSiegeState.End;
+            endEntry.DayOfWeek = DateTime.UtcNow.Date.AddDays(2).DayOfWeek;
+            siegeCfg.StateSchedule.Add(endEntry);
             cfg.CastleSiegeConfiguration = siegeCfg;
 
             var alphaGuild = setup.CreateNew<BasicModel.Guild>();
@@ -723,6 +731,7 @@ public sealed class EventExtraPrizePart2Tests
         var defender = await CreateAccountPlayerAsync(gameContext, "cw-def", "DefMage").ConfigureAwait(false);
         foreach (var p in new[] { contractor, hero, defender })
         {
+            await ((GameContext)gameContext).AddPlayerAsync(p).ConfigureAwait(false);
             await p.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
             p.IsAlive = true;
             await map.AddAsync(p).ConfigureAwait(false);

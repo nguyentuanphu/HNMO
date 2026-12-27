@@ -518,8 +518,8 @@ public sealed class VaultChaosRewardsPageTests
 
         var cardClasses = cut.Find("#vcr-rewards").GetAttribute("class") ?? string.Empty;
         var rows = cut.FindAll("#vcr-rewards-list .vcr-reward");
-        var moneyRow = rows.Single(r => r.TextContent.Contains("Zen", StringComparison.Ordinal));
-        var expRow = rows.Single(r => r.TextContent.Contains("EXP", StringComparison.Ordinal));
+        var moneyRow = rows.Single(r => r.QuerySelector(".edit-row__head")?.TextContent.Contains("Zen", StringComparison.Ordinal) == true);
+        var expRow = rows.Single(r => r.QuerySelector(".edit-row__head")?.TextContent.Contains("EXP", StringComparison.Ordinal) == true);
 
         Assert.Multiple(() =>
         {

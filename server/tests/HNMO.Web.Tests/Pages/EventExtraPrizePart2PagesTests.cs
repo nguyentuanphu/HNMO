@@ -90,6 +90,15 @@ public sealed class EventExtraPrizePart2PagesTests
 
             var siege = setup.CreateNew<CastleSiegeConfiguration>();
             siege.Enabled = true;
+            var calendarDay = DateTime.UtcNow.Date;
+            var registration = setup.CreateNew<CastleSiegeStateScheduleEntry>();
+            registration.State = CastleSiegeState.RegisterGuild;
+            registration.DayOfWeek = calendarDay.AddDays(-1).DayOfWeek;
+            siege.StateSchedule.Add(registration);
+            var end = setup.CreateNew<CastleSiegeStateScheduleEntry>();
+            end.State = CastleSiegeState.End;
+            end.DayOfWeek = calendarDay.AddDays(2).DayOfWeek;
+            siege.StateSchedule.Add(end);
             gameConfig.CastleSiegeConfiguration = siege;
 
             csPlugInRow = setup.CreateNew<PlugInConfiguration>();
