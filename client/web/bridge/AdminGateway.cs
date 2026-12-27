@@ -194,7 +194,7 @@ internal sealed class AdminGateway(
             }
             else if (path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
             {
-                startingRealm = ("Classic 0.97d", "Cổ điển 0.97d");
+                startingRealm = ("Classic 0.97d", "Classic 0.97d");
             }
 
             if (startingRealm is var (realmName, realmNameVi))

@@ -39,8 +39,12 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
                     if (!HnmoSeasonInstance.IsPlayableSeason(host, isHubLinked: isHubLinked))
                     {
                         var reason = host is not null && !HnmoSeasonInstance.IsEnabled(host, HnmoSeasonInstance.Current)
-                            ? "Season gameplay is turned off (running as AdminPanel and shared services only)."
-                            : $"Season '{HnmoSeasonInstance.Current}' is not admitted under the current settings and HNMO Hub link status.";
+                            ? AdminOperationException.L(
+                                "Season gameplay is turned off (running as AdminPanel and shared services only).",
+                                "Gameplay của season đã tắt (chỉ đang chạy AdminPanel và các dịch vụ dùng chung).")
+                            : AdminOperationException.L(
+                                $"Season '{HnmoSeasonInstance.Current}' is not admitted under the current settings and HNMO Hub link status.",
+                                $"Season '{HnmoSeasonInstance.Current}' không được cấp phép theo cài đặt hiện tại và trạng thái liên kết HNMO Hub.");
                         throw new AdminOperationException(reason, AdminOperationErrorKind.InvalidInput);
                     }
                 }
@@ -95,13 +99,21 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
             {
                 if (string.IsNullOrWhiteSpace(message) || message.Length > 512 || messageType is not (MessageType.GoldenCenter or MessageType.BlueNormal or MessageType.SlideNotice))
                 {
-                    throw new AdminOperationException($"Supply a {nameof(message)} of 1-512 characters and a golden, blue or slide {nameof(message)} type.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            $"Supply a {nameof(message)} of 1-512 characters and a golden, blue or slide {nameof(message)} type.",
+                            $"Hãy nhập {nameof(message)} dài từ 1-512 ký tự và loại thông báo vàng (golden), xanh (blue) hoặc chạy ngang (slide)."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 var targets = servers.Servers.OfType<IGameServer>().Where(s => serverId is null || s.Id == serverId).ToArray();
                 if (targets.Length == 0 || targets.Length > settings.MaxBulkSize)
                 {
-                    throw new AdminOperationException("No matching game servers, or too many targets. Select a single server identifier.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "No matching game servers, or too many targets. Select a single server identifier.",
+                            "Không tìm thấy game server phù hợp hoặc có quá nhiều mục tiêu. Hãy chọn một mã server duy nhất."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 foreach (var target in targets)
@@ -116,5 +128,9 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
 
     private IManageableServer Resolve(int id, ServerType type)
         => servers.Servers.SingleOrDefault(s => s.Id == id && s.Type == type)
-            ?? throw new AdminOperationException("Server not found. Use server_overview to select its identifier and type.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Server not found. Use server_overview to select its identifier and type.",
+                    "Không tìm thấy server. Hãy dùng server_overview để chọn mã và loại server."),
+                AdminOperationErrorKind.InvalidInput);
 }

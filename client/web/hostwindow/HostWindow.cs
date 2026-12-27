@@ -199,13 +199,13 @@ internal sealed partial class HostWindow : Window
         this._runningBelow.Text = this.T("Waiting for host status...", "Đang chờ trạng thái server...");
         var overview = Ui.Page(
             Ui.Thirds(
-                Ui.CardOf(Ui.Card, this.Say("Players online", "Người chơi online", 12, Ui.Muted), this._online, this.Say("Across running realms", "Tổng các season đang chạy", 11.5, Ui.Muted)),
-                Ui.CardOf(Ui.Card, this.Say("Realms running", "Season đang chạy", 12, Ui.Muted), this._running, this._runningBelow),
+                Ui.CardOf(Ui.Card, this.Say("Players online", "Người chơi online", 12, Ui.Muted), this._online, this.Say("Across running seasons", "Tổng các season đang chạy", 11.5, Ui.Muted)),
+                Ui.CardOf(Ui.Card, this.Say("Seasons running", "Season đang chạy", 12, Ui.Muted), this._running, this._runningBelow),
                 Ui.CardOf(Ui.Card, this.Say("Last backup", "Sao lưu gần nhất", 12, Ui.Muted), this._backup, this._backupBelow)),
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Seasons", "Season"),
-                this.Hint("Start, restart or stop each realm. Turn realms on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng season. Chọn season chạy cùng HNMO trong mục Season."),
+                this.Hint("Start, restart or stop each season. Turn seasons on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng season. Chọn season chạy cùng HNMO trong mục Season."),
                 this._overviewRealms),
             Ui.CardOf(
                 Ui.Card,
@@ -238,7 +238,7 @@ internal sealed partial class HostWindow : Window
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Seasons", "Season"),
-                this.Hint("\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a realm on or off also starts or stops it now.", "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt season cũng khởi động hoặc dừng season ngay."),
+                this.Hint("\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a season on or off also starts or stops it now.", "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt season cũng khởi động hoặc dừng season ngay."),
                 this._seasonRealms),
             Ui.CardOf(
                 Ui.Card,
@@ -320,7 +320,7 @@ internal sealed partial class HostWindow : Window
                 this.Heading("Window and alerts", "Cửa sổ và thông báo"),
                 this.Setting("Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", settings.KeepRunningOnClose, v => settings.KeepRunningOnClose = v),
                 this._keepRunningHint,
-                this.Setting("Desktop alert: realm stopped or restarted", "Thông báo trên máy: realm dừng hoặc khởi động lại", settings.AlertRealmStoppedOrRestarted, v => settings.AlertRealmStoppedOrRestarted = v),
+                this.Setting("Desktop alert: season stopped or restarted", "Thông báo trên máy: season dừng hoặc khởi động lại", settings.AlertRealmStoppedOrRestarted, v => settings.AlertRealmStoppedOrRestarted = v),
                 this.Setting("Desktop alert: backup failed", "Thông báo trên máy: sao lưu thất bại", settings.AlertBackupFailed, v => settings.AlertBackupFailed = v),
                 this.Setting("Desktop alert: disk low", "Thông báo trên máy: ổ đĩa sắp đầy", settings.AlertDiskLow, v => settings.AlertDiskLow = v),
                 this.Setting("Desktop alert: update ready", "Thông báo trên máy: có bản cập nhật", settings.AlertUpdateReady, v => settings.AlertUpdateReady = v)),

@@ -547,6 +547,26 @@ test('items left in the bag are dropped on different tiles around the hero', () 
   assert.match(source, /cells\[\(attempt \+ index\) % cells\.length\]/);
 });
 
+test('events-instance avoids blocked c.x+1 drops, and moveAndSettle handles map-0 heroes below warp level 10', () => {
+  const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
+  const eventsInstanceSrc = fs.readFileSync(path.join(e2eDir, 'events-instance.spec.ts'), 'utf8');
+  assert.equal(eventsInstanceSrc.includes('~0x01'), true, 'events-instance cleanup must filter drop cells with walkability bitmask ~0x01');
+  assert.equal(eventsInstanceSrc.includes('dropToGround(s, { x: c.x + 1, y: c.y })'), false, 'events-instance cleanup must not hardcode { x: c.x + 1, y: c.y }');
+
+  const settleBlock = helpersSrc.slice(
+    helpersSrc.indexOf('export async function moveAndSettle'),
+    helpersSrc.indexOf('export async function configureEscrowForTest'),
+  );
+  assert.equal(settleBlock.includes('level ?? 0) < 10'), true, 'moveAndSettle must avoid /move lorencia on map 0 below Lv10 requirement');
+
+  const gameplaySrc = fs.readFileSync(path.join(e2eDir, 'live-gameplay-full.spec.ts'), 'utf8');
+  const partABlock = gameplaySrc.slice(
+    gameplaySrc.indexOf("test('progression & train"),
+    gameplaySrc.indexOf('// Part B:'),
+  );
+  assert.equal(partABlock.includes('stillOutside'), true, 'progression & train Part A finally must return Lv<10 heroes to Lorencia safezone');
+});
+
 test('CashShop precheck distinguishes closing-mode hidden state from open-and-buy and Classic', async () => {
   const { cashShopPrecheckAction } = await import('./e2e/liveQaOutcome.mjs');
   assert.equal(cashShopPrecheckAction({ seasonColumn: 'classic', cashShopAvailable: false, hasNoCashShopClass: true }), 'verify-disabled');

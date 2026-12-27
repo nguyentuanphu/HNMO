@@ -63,7 +63,7 @@ public sealed class WebsiteTestSpeedTests
     public async Task ControllerRefusesWithoutTestModeAndFromAnotherComputerAsync()
     {
         using var service = new TestToolsService(new InMemoryPersistenceContextProvider());
-        Assert.Throws<InvalidOperationException>(() => service.SetTestSpeed(10, true, isHostCaller: true));
+        Assert.Catch<InvalidOperationException>(() => service.SetTestSpeed(10, true, isHostCaller: true));
 
         var player = CreatePlayer("test0", isOnHostComputer: true);
         var request = new TestSpeedUpdateRequest(10, true, "test0");
@@ -166,7 +166,7 @@ public sealed class WebsiteTestSpeedTests
         using var service = new TestToolsService(new InMemoryPersistenceContextProvider(), featureGate: gate.Object);
         Assert.That(service.SetTestSpeed(40, true, isHostCaller: true).SpeedMultiplier, Is.EqualTo(40));
         Assert.That(service.ResetTestSpeed(isHostCaller: true).SpeedMultiplier, Is.EqualTo(1));
-        Assert.Throws<InvalidOperationException>(() => service.SetTestSpeed(40, true, isHostCaller: false));
+        Assert.Catch<InvalidOperationException>(() => service.SetTestSpeed(40, true, isHostCaller: false));
     }
 
     /// <summary>Only the host's own browser is sent into the game with a good code, and only in Test mode.</summary>

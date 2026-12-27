@@ -83,6 +83,61 @@ public class BotErrandTest
         Assert.That(await fixture.Navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.True);
     }
 
+    /// <summary>
+    /// The bot buys potions, but keeps the fare to its hunting ground: a bot which spent it stood on
+    /// its starter map and could only hunt the weakest monsters there.
+    /// </summary>
+    [Test]
+    public async ValueTask PotionsLeaveTheFareToTheHuntingGroundAsync()
+    {
+        var fixture = await CreateAsync(Fare + (2 * PotionPrice) + 500).ConfigureAwait(false);
+
+        await fixture.ShopAsync().ConfigureAwait(false);
+
+        Assert.That(fixture.Bot.Inventory!.Items.Count(), Is.GreaterThan(0));
+        Assert.That(fixture.Bot.Money, Is.EqualTo(Fare + 500));
+        Assert.That(await fixture.Navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.True);
+        Assert.That(fixture.Bot.SelectedCharacter!.CurrentMap, Is.SameAs(fixture.HuntingMap));
+    }
+
+    /// <summary>
+    /// A bot which holds little more than the fare doesn't walk to the merchant for potions it may not buy.
+    /// </summary>
+    [Test]
+    public async ValueTask NoTripWithoutMoneyBeyondTheFareAsync()
+    {
+        var fixture = await CreateAsync(Fare + (PotionPrice / 2)).ConfigureAwait(false);
+
+        Assert.That(await fixture.Navigator.TryShopAsync(fixture.HomeMap).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>
+    /// The fare to a map which the bot may not enter is none it keeps: a bot which can't warp anywhere
+    /// spends its Zen on potions like before.
+    /// </summary>
+    /// <param name="isMissingLevel">Whether the level of the bot is too low for the warp; otherwise, the map is inactive.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask FareToAnUnreachableMapIsNotKeptAsync(bool isMissingLevel)
+    {
+        var fixture = await CreateAsync(2 * PotionPrice).ConfigureAwait(false);
+        if (isMissingLevel)
+        {
+            foreach (var warp in fixture.Bot.GameContext.Configuration.WarpList)
+            {
+                warp.LevelRequirement = 101;
+            }
+        }
+        else
+        {
+            fixture.HuntingMap.IsActive = false;
+        }
+
+        await fixture.ShopAsync().ConfigureAwait(false);
+
+        Assert.That(fixture.Bot.Money, Is.Zero);
+    }
+
     private static async ValueTask<Fixture> CreateAsync(int money)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();

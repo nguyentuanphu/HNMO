@@ -2157,7 +2157,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 false,
                 "seasonDisabled",
                 "Classic 0.97d is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
-                "Cổ điển 0.97d đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
+                "Classic 0.97d đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
         if (this.CheckStartBlockedErrorLocalizedInternal() is { } startBlocked)

@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -242,7 +243,7 @@ public sealed class TestToolsService : IDisposable
         await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
         if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new InvalidOperationException("Could not save changes to the database.");
+            throw new HostVisibleException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
         }
 
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
@@ -295,7 +296,7 @@ public sealed class TestToolsService : IDisposable
         await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
         if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new InvalidOperationException("Could not save changes to the database.");
+            throw new HostVisibleException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
         }
 
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
@@ -309,7 +310,7 @@ public sealed class TestToolsService : IDisposable
         this.EnsureTestToolsAllowed();
         if (HNMO.GameLogic.Bots.BotLimit.IsLimited)
         {
-            throw new InvalidOperationException("Simulated bots need a linked HNMO account.");
+            throw new HostVisibleException(L("Simulated bots need a linked HNMO account.", "Bot mô phỏng cần tài khoản HNMO đã liên kết."));
         }
 
         var clamped = Math.Clamp(count, 1, 100);
@@ -426,7 +427,7 @@ public sealed class TestToolsService : IDisposable
 
             if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {
-                throw new InvalidOperationException("Could not save changes to the database.");
+                throw new HostVisibleException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
             }
         }
 
@@ -510,7 +511,7 @@ public sealed class TestToolsService : IDisposable
         EnsureTestModeEnabled();
         if (!TestModeSpeedController.Default.TryUpdate(speedMultiplier, fastClickToMove, isHostCaller, actor ?? "host", out var error))
         {
-            throw new InvalidOperationException(error ?? "Unable to update test-mode speed.");
+            throw new HostVisibleException(error ?? L("Unable to update test-mode speed.", "Không thể cập nhật tốc độ thử nghiệm."));
         }
 
         return TestModeSpeedController.Default.GetSnapshot();
@@ -525,7 +526,7 @@ public sealed class TestToolsService : IDisposable
         EnsureTestModeEnabled();
         if (!TestModeSpeedController.Default.Reset(isHostCaller, actor ?? "host", out var error))
         {
-            throw new InvalidOperationException(error ?? "Unable to reset test-mode speed.");
+            throw new HostVisibleException(error ?? L("Unable to reset test-mode speed.", "Không thể đặt lại tốc độ thử nghiệm."));
         }
 
         return TestModeSpeedController.Default.GetSnapshot();
@@ -536,7 +537,7 @@ public sealed class TestToolsService : IDisposable
     {
         if (!AdminPanelEnvironment.AreTestToolsAvailable)
         {
-            throw new InvalidOperationException("Test tools are only available when Test mode is enabled.");
+            throw new HostVisibleException(L("Test tools are only available when Test mode is enabled.", "Công cụ thử nghiệm chỉ hoạt động khi đã bật chế độ thử."));
         }
     }
 
@@ -546,9 +547,14 @@ public sealed class TestToolsService : IDisposable
 
         if (!this._featureGate.IsFeatureAllowed("scale-bots:test-bots"))
         {
-            throw new InvalidOperationException("Test tools are disabled by Hub feature policy (scale-bots:test-bots).");
+            throw new HostVisibleException(L(
+                "Test tools are disabled by Hub feature policy (scale-bots:test-bots).",
+                "Công cụ thử nghiệm đang bị tắt theo chính sách tính năng Hub (scale-bots:test-bots)."));
         }
     }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private async ValueTask<GameConfiguration> GetConfigurationAsync(CancellationToken cancellationToken)
     {

@@ -32,6 +32,7 @@ import {
   setQuestMonsterKillRequirementForTest,
   walkAndTalkNpc,
   walkOutLorenciaEastGate,
+  walkTowardCell,
   type BagSnapshotItem,
   type LiveGameWindow,
 } from './liveHelpers.js';
@@ -200,6 +201,15 @@ test('progression & train: combat numbers, skill visuals, monster kill, EXP, lev
 
     await restoreBagExtras(page, cleanupBag);
   } finally {
+    const stillOutside = await page.evaluate(() => {
+      const g = (window as unknown as LiveGameWindow).__game;
+      const cell = g.online?.hero?.cell;
+      return Boolean(g.world && cell && g.mapNumber === 0 && (g.world.flags[cell.y * 256 + cell.x] & 0x01) === 0);
+    }).catch(() => false);
+    if (stillOutside) {
+      await walkTowardCell(page, { x: 185, y: 128 }, 3, 25_000).catch(() => undefined);
+      await walkTowardCell(page, { x: 175, y: 127 }, 2, 25_000).catch(() => undefined);
+    }
     await lowCtx.close();
   }
 

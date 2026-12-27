@@ -79,15 +79,54 @@ public sealed class AntiCheatConfiguration
     /// <summary>Gets or sets a value indicating whether bot-like robotic attack cadence is flagged (log-only, never disconnects).</summary>
     public bool DetectBotLikePlay { get; set; } = true;
 
-    /// <summary>Gets or sets the number of consecutive attack intervals evaluated for robotic cadence.</summary>
+    /// <summary>
+    /// Gets or sets the number of consecutive attack intervals evaluated for robotic cadence. The game itself keeps
+    /// attacking one target at a steady rhythm until it dies, so a short window would flag ordinary players.
+    /// </summary>
     [Range(4, 100)]
-    public int BotLikeSampleWindow { get; set; } = 12;
+    public int BotLikeSampleWindow { get; set; } = 60;
 
     /// <summary>Gets or sets the maximum min-to-max spread in milliseconds across <see cref="BotLikeSampleWindow"/> attacks to flag as bot-like.</summary>
     [Range(0, 100)]
     public double BotLikeMaxJitterMs { get; set; } = 5.0;
 
-    /// <summary>Gets or sets the cooldown in minutes between bot-like play flags for the same player session.</summary>
+    /// <summary>Gets or sets the cooldown in minutes between bot-like play flags for the same player session and signal.</summary>
     [Range(1, 1440)]
     public int BotLikeCooldownMinutes { get; set; } = 10;
+
+    /// <summary>Gets or sets a value indicating whether sustained client packet floods are flagged (flag-only, never disconnects).</summary>
+    public bool DetectPacketFlood { get; set; } = true;
+
+    /// <summary>Gets or sets the window in seconds for packet flood detection.</summary>
+    [Range(1, 60)]
+    public int PacketFloodWindowSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Gets or sets the client packets per window which are still ordinary. The fastest characters send about 30 packets a
+    /// second (an attack and its hits, 15 times a second); the default is twice that.
+    /// </summary>
+    [Range(10, 2000)]
+    public int PacketFloodMaxPacketsPerWindow { get; set; } = 300;
+
+    /// <summary>Gets or sets the number of consecutive over-limit windows required to flag a sustained packet flood.</summary>
+    [Range(1, 20)]
+    public int PacketFloodSustainedWindows { get; set; } = 3;
+
+    /// <summary>Gets or sets a value indicating whether hours of attacks at one rhythm without the game's auto play are flagged.</summary>
+    public bool DetectUnattendedLoop { get; set; } = true;
+
+    /// <summary>Gets or sets how long the loop has to last in minutes before flagging.</summary>
+    [Range(5, 1440)]
+    public int UnattendedLoopMinMinutes { get; set; } = 120;
+
+    /// <summary>Gets or sets how many attacks are looked at together; up to a tenth of them may break the rhythm.</summary>
+    [Range(10, 500)]
+    public int UnattendedLoopSampleWindow { get; set; } = 24;
+
+    /// <summary>Gets or sets by how many milliseconds an interval may differ from the one before and still be the same rhythm.</summary>
+    [Range(0, 200)]
+    public double UnattendedLoopMaxJitterMs { get; set; } = 15.0;
+
+    /// <summary>Gets or sets a value indicating whether a computer with more game windows than <c>MaxWindowsPerPc</c> is flagged.</summary>
+    public bool DetectMultiWindowCorrelation { get; set; } = true;
 }

@@ -24,14 +24,26 @@ public sealed class LoginLimitException
 /// <summary>Unified login limit settings replacing per-IP plugin &amp; ConnectServer duplicate caps (C5).</summary>
 public sealed class LoginLimitsSettings
 {
+    /// <summary>
+    /// What happens over the limit per IP while the host hasn't chosen: <c>"log"</c> (only mark) or <c>"block"</c>. This line
+    /// is the only place of that default; a saved choice always stays.
+    /// </summary>
+    public const string DefaultOverLimitMode = "log";
+
     /// <summary>Gets or sets maximum simultaneous game windows per IP address (default 3, 0 = no limit).</summary>
     public int MaxWindowsPerIp { get; set; } = 3;
 
-    /// <summary>Gets or sets maximum simultaneous game windows per PC / desktop machine id (default 3, 0 = no limit).</summary>
+    /// <summary>Gets or sets maximum simultaneous game windows per PC, by the id the browser or desktop client sends (default 3, 0 = no limit).</summary>
     public int MaxWindowsPerPc { get; set; } = 3;
 
-    /// <summary>Gets or sets behavior when over limit: <c>"block"</c> (block and tell player why) or <c>"log"</c> (allow and write to log).</summary>
-    public string OverLimitMode { get; set; } = "block";
+    /// <summary>Gets or sets behavior when over the limit per IP: <c>"block"</c> (block and tell player why) or <c>"log"</c> (allow and write to log).</summary>
+    public string OverLimitMode { get; set; } = DefaultOverLimitMode;
+
+    /// <summary>
+    /// Gets or sets behavior when over the limit per PC: <c>"log"</c> (allow, write to log and mark the player for review) or
+    /// <c>"block"</c>. The host has to choose to block: settings saved before this one existed only mark too.
+    /// </summary>
+    public string PcOverLimitMode { get; set; } = "log";
 
     /// <summary>Gets or sets a value indicating whether the host's own PC (loopback / host machine) is exempt.</summary>
     public bool ExemptHostPc { get; set; } = true;
@@ -84,7 +96,12 @@ public static class LoginLimitsStore
     /// <summary>Loads login limit settings from disk or returns defaults.</summary>
     /// <param name="path">Settings file path.</param>
     /// <returns>Loaded or default <see cref="LoginLimitsSettings"/>.</returns>
-    public static LoginLimitsSettings Load(string path)
+    public static LoginLimitsSettings Load(string path) => TryLoad(path) ?? new LoginLimitsSettings();
+
+    /// <summary>Loads the saved login limit settings.</summary>
+    /// <param name="path">Settings file path.</param>
+    /// <returns>The saved settings; <see langword="null"/> when there are none or the file can't be read.</returns>
+    public static LoginLimitsSettings? TryLoad(string path)
     {
         try
         {
@@ -96,7 +113,8 @@ public static class LoginLimitsStore
                     loaded.Exceptions ??= [];
                     loaded.MaxWindowsPerIp = Math.Clamp(loaded.MaxWindowsPerIp, 0, 500);
                     loaded.MaxWindowsPerPc = Math.Clamp(loaded.MaxWindowsPerPc, 0, 500);
-                    loaded.OverLimitMode = string.Equals(loaded.OverLimitMode, "log", StringComparison.OrdinalIgnoreCase) ? "log" : "block";
+                    loaded.OverLimitMode = loaded.OverLimitMode?.ToLowerInvariant() is "log" or "block" ? loaded.OverLimitMode.ToLowerInvariant() : LoginLimitsSettings.DefaultOverLimitMode;
+                    loaded.PcOverLimitMode = string.Equals(loaded.PcOverLimitMode, "block", StringComparison.OrdinalIgnoreCase) ? "block" : "log";
                     return loaded;
                 }
             }
@@ -105,7 +123,7 @@ public static class LoginLimitsStore
         {
         }
 
-        return new LoginLimitsSettings();
+        return null;
     }
 
     /// <summary>Saves login limit settings atomically to disk.</summary>
@@ -251,15 +269,18 @@ public static class LoginLimitsStore
             return new LoginLimitDecision(true, false, false, ipLimit, string.Empty, string.Empty);
         }
 
-        var effectiveLimit = ipExceeded ? ipLimit : settings.MaxWindowsPerPc;
-        var reasonEn = ipExceeded
+        // Each limit has its own mode. The player hears about the one that blocks.
+        var isBlockedByIp = ipExceeded && !string.Equals(settings.OverLimitMode, "log", StringComparison.OrdinalIgnoreCase);
+        var isBlockedByPc = pcExceeded && string.Equals(settings.PcOverLimitMode, "block", StringComparison.OrdinalIgnoreCase);
+        var isAboutIp = ipExceeded && (isBlockedByIp || !isBlockedByPc);
+        var effectiveLimit = isAboutIp ? ipLimit : settings.MaxWindowsPerPc;
+        var reasonEn = isAboutIp
             ? $"Login limit reached: maximum {effectiveLimit} game windows per IP address."
             : $"Login limit reached: maximum {effectiveLimit} game windows per PC.";
-        var reasonVi = ipExceeded
+        var reasonVi = isAboutIp
             ? $"Đã đạt giới hạn đăng nhập: tối đa {effectiveLimit} cửa sổ game trên mỗi địa chỉ IP."
             : $"Đã đạt giới hạn đăng nhập: tối đa {effectiveLimit} cửa sổ game trên mỗi máy tính.";
 
-        var logOnly = string.Equals(settings.OverLimitMode, "log", StringComparison.OrdinalIgnoreCase);
-        return new LoginLimitDecision(logOnly, true, true, effectiveLimit, reasonEn, reasonVi);
+        return new LoginLimitDecision(!isBlockedByIp && !isBlockedByPc, true, true, effectiveLimit, reasonEn, reasonVi);
     }
 }

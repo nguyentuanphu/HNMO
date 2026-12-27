@@ -5114,7 +5114,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Tra cứu giao dịch người chơi, rớt/nhặt vật phẩm giá trị, xoay Chaos, mua bán NPC, cửa hàng cá nhân và Chợ Đồ theo dòng PostgreSQL. Lọc theo tài khoản, nhân vật, vật phẩm hoặc giờ Sydney.</value>
   </data>
   <data name="PageHelpTextAntiCheat" xml:space="preserve">
-    <value>Cấu hình ngưỡng chống gian lận phía máy chủ (tốc độ chạy, tốc độ đánh, gói tin bất thường, số lần cảnh báo) và xem nhật ký vi phạm. Chỉ bật khóa tự động sau khi kiểm tra log thực tế.</value>
+    <value>Cấu hình ngưỡng chống gian lận phía server (tốc độ chạy, tốc độ đánh, gói tin bất thường, số lần cảnh báo) và xem nhật ký vi phạm. Chỉ bật khóa tự động sau khi kiểm tra log thực tế.</value>
   </data>
   <data name="PageHelpTextApiKeys" xml:space="preserve">
     <value>Tạo, sao chép hoặc thu hồi API key theo quyền cho web bridge, script tự động hoặc MCP. Khóa chỉ hiển thị một lần duy nhất khi tạo; hãy lưu bảo mật và không đưa lên trình duyệt.</value>
@@ -5294,16 +5294,16 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Các tài khoản bị trùng cần đổi tên thủ công:</value>
   </data>
   <data name="ClassicButton" xml:space="preserve">
-    <value>Cổ điển 0.97d</value>
+    <value>Classic 0.97d</value>
   </data>
   <data name="ClassicButtonHint" xml:space="preserve">
-    <value>Máy chủ Cổ điển 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
+    <value>Máy chủ Classic 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
   </data>
   <data name="ClassicOff" xml:space="preserve">
     <value>Đang tắt. Bật trong trang Các Season.</value>
   </data>
   <data name="ClassicEnabledHint" xml:space="preserve">
-    <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
+    <value>Trình khởi động chạy thêm máy chủ Classic 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
     <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói máy chủ của server.</value>

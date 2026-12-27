@@ -247,7 +247,19 @@ async function restoreTempleState(page: Page, bagBefore: string[]): Promise<void
     await expect(async () => {
       const droppable = (await extraItems()).filter((item) => !isUndroppableTicket(item.group, item.number));
       for (const item of droppable) {
-        await page.evaluate((s) => { const g = (window as unknown as Win).__game; const c = g.online.hero.cell; g.inventory.dropToGround(s, { x: c.x + 1, y: c.y }); }, item.slot);
+        await page.evaluate((s) => {
+          const g = (window as unknown as Win & { __game: { world?: { flags: Uint8Array } } }).__game;
+          const c = g.online.hero.cell;
+          const flags = g.world?.flags;
+          const walkable = [
+            { x: c.x, y: c.y },
+            { x: c.x + 1, y: c.y },
+            { x: c.x - 1, y: c.y },
+            { x: c.x, y: c.y + 1 },
+            { x: c.x, y: c.y - 1 },
+          ].find((pt) => pt.x >= 0 && pt.x < 256 && pt.y >= 0 && pt.y < 256 && (!flags || (flags[pt.y * 256 + pt.x] & ~0x01) === 0));
+          g.inventory.dropToGround(s, walkable ?? { x: c.x, y: c.y });
+        }, item.slot);
       }
       const remaining = (await extraItems()).filter((item) => !isUndroppableTicket(item.group, item.number));
       expect(remaining, 'droppable extra items removed from game master bag').toEqual([]);

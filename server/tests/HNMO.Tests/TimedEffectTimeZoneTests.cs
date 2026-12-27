@@ -89,6 +89,36 @@ public class TimedEffectTimeZoneTests
         Assert.That(TimeZoneInfo.Local.Id, Is.EqualTo(real));
     }
 
+    /// <summary>Background threads reading <see cref="TimeZoneInfo.Local"/> cannot overwrite the scoped zone.</summary>
+    [Test]
+    public void TheScopeHoldsWhenBackgroundThreadsReadLocalTime()
+    {
+        var zone = LocalTimeZoneScope.Sydney();
+        using var cts = new System.Threading.CancellationTokenSource();
+        var reader = Task.Run(() =>
+        {
+            while (!cts.Token.IsCancellationRequested)
+            {
+                _ = DateTime.Now;
+                _ = TimeZoneInfo.Local.Id;
+            }
+        });
+
+        try
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                using var scope = LocalTimeZoneScope.Use(zone);
+                Assert.That(TimeZoneInfo.Local.Id, Is.EqualTo(zone.Id));
+            }
+        }
+        finally
+        {
+            cts.Cancel();
+            reader.GetAwaiter().GetResult();
+        }
+    }
+
     /// <summary>
     /// What PostgreSQL's JSON of the account gives for the end (the time with the offset of the database session) and
     /// what the persistence's JSON deserializer (System.Text.Json) makes of it.
