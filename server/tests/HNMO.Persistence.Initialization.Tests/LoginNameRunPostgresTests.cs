@@ -98,6 +98,7 @@ internal class LoginNameRunPostgresTests
         await this.RowAsync(Shared, "activityLog.entry", "e1", """{"account":"MiXed"}""").ConfigureAwait(false);
         await this.RunAsync(Shared, """INSERT INTO data."HnmoArenaAccount" ("Login", "Points") VALUES ('mixed', 70), ('other', 3)""").ConfigureAwait(false);
         await this.RunAsync(Shared, """INSERT INTO data."HnmoLicensedLogin" VALUES ('mixed', 's6', now())""").ConfigureAwait(false);
+        await this.RunAsync(Shared, """INSERT INTO data."HnmoSeasonLogin" VALUES ('mixed', 's6', 'h1', now() + interval '2 minutes')""").ConfigureAwait(false);
         foreach (var name in Databases)
         {
             await this.RunAsync(
@@ -188,6 +189,7 @@ internal class LoginNameRunPostgresTests
             Assert.That(await this.TextAsync(Shared, "SELECT \"Reason\" FROM data.\"CashShopCoinGrant\" WHERE \"Reference\" LIKE 'vip%'").ConfigureAwait(false), Is.EqualTo("""{"Kind":"vip-wallet-v1","Intent":{"Plan":{"LoginName":"FRESHONE"},"Membership":{"LoginName":"FRESHONE"}}}"""));
             Assert.That(await this.TextAsync(Shared, "SELECT \"Points\"::text FROM data.\"HnmoArenaAccount\" WHERE \"Login\" = 'freshone'").ConfigureAwait(false), Is.EqualTo("70"));
             Assert.That(await this.TextAsync(Shared, "SELECT count(*)::text FROM data.\"HnmoLicensedLogin\"").ConfigureAwait(false), Is.EqualTo("0"));
+            Assert.That(await this.TextAsync(Shared, "SELECT count(*)::text FROM data.\"HnmoSeasonLogin\"").ConfigureAwait(false), Is.EqualTo("0"));
             Assert.That(await this.TextAsync(Shared, "SELECT scope_id FROM hnmo.player_feature_state WHERE feature = 'accounts.purgedTombstones'").ConfigureAwait(false), Is.EqualTo("mixed"));
             Assert.That(await this.TextAsync(Shared, "SELECT scope_id FROM hnmo.player_feature_state WHERE feature = 'websiteTracker.optOut'").ConfigureAwait(false), Is.EqualTo(Convert.ToHexString(SHA256.HashData("FRESHONE"u8))));
             if (!OperatingSystem.IsWindows())

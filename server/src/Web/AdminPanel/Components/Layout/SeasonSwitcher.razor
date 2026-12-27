@@ -10,7 +10,7 @@
 @using System.Threading
 @implements IDisposable
 
-<nav class="hn-season-switch" id="season-switcher" aria-label="@L("Season", "Mùa")">
+<nav class="hn-season-switch" id="season-switcher" aria-label="@L("Season", "Season")">
     @foreach (var panel in this._panels)
     {
         var name = SeasonPanels.NameOf(panel.Season);

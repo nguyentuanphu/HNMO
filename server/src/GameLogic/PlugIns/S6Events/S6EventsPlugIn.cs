@@ -866,7 +866,7 @@ public sealed class S6EventsPlugIn :
                         false,
                         "stale_revision",
                         "Hand state changed; refreshed from server.",
-                        "Trạng thái bài đã thay đổi; đã làm mới từ máy chủ.",
+                        "Trạng thái bài đã thay đổi; đã làm mới từ server.",
                         null,
                         false);
                 }
@@ -921,7 +921,7 @@ public sealed class S6EventsPlugIn :
 
                 if (expectedRevision is { } rev && rev != game.Revision)
                 {
-                    return (false, false, "stale_revision", "Hand state changed; refreshed from server.", "Trạng thái bài đã thay đổi; đã làm mới từ máy chủ.", null, false);
+                    return (false, false, "stale_revision", "Hand state changed; refreshed from server.", "Trạng thái bài đã thay đổi; đã làm mới từ server.", null, false);
                 }
 
                 if (slots is not { Length: 1 } || !MuRummyEngine.TryDiscard(game, slots[0] - 1))

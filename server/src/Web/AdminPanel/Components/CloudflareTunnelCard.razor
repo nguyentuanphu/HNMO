@@ -12,14 +12,14 @@
                     </span>
                 </div>
                 <p class="text-muted small mb-3">
-                    @L("Expose the Web Portal and /relay over HTTPS without forwarding router ports (requires cloudflared on the host).", "Mở Web Portal và /relay qua HTTPS mà không cần mở cổng router (yêu cầu có cloudflared trên máy chủ).")
+                    @L("Expose the Web Portal and /relay over HTTPS without forwarding router ports (requires cloudflared on the host).", "Mở Web Portal và /relay qua HTTPS mà không cần mở cổng router (yêu cầu có cloudflared trên máy).")
                 </p>
 
                 @if (!this.IsAutoTunnelAllowed)
                 {
                     <div class="alert alert-warning py-2 small" id="tunnel-disabled-note" role="status">
-                        @L("Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ.")
-                        <a href="host-settings#settings-paused-features-title">@L("Host settings", "Cài đặt máy chủ")</a>
+                        @L("Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.", "Auto-tunnel đang tạm ngưng trên server này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt server.")
+                        <a href="host-settings#settings-paused-features-title">@L("Host settings", "Cài đặt server")</a>
                     </div>
                 }
 
@@ -33,7 +33,7 @@
                 @if (this._status is { Installed: false })
                 {
                     <div class="alert alert-secondary py-2 small" id="tunnel-not-installed" role="status">
-                        @L("cloudflared is not installed on the host computer.", "cloudflared chưa được cài đặt trên máy chủ.")
+                        @L("cloudflared is not installed on the host computer.", "cloudflared chưa được cài đặt trên máy.")
                     </div>
                 }
 

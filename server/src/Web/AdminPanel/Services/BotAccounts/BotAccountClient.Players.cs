@@ -166,7 +166,7 @@ internal sealed partial class BotAccountClient
             await this.WaitAsync(() => this._priceResult is not null, "answer to the price", "trả lời khi đặt giá", cancellationToken).ConfigureAwait(false);
             if (this._priceResult != PlayerShopSetItemPriceResponse.ItemPriceSetResult.Success)
             {
-                throw new BotAccountTestException($"The server refused the price: {this._priceResult}.", $"Máy chủ không nhận giá bán: {this._priceResult}.");
+                throw new BotAccountTestException($"The server refused the price: {this._priceResult}.", $"Server không nhận giá bán: {this._priceResult}.");
             }
 
             result.Add(moved);

@@ -7,6 +7,7 @@ namespace HNMO.Web.Tests.Pages;
 using System.Globalization;
 using System.IO;
 using System.Text.Json.Nodes;
+using System.Threading;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -107,7 +108,7 @@ public class LoggingConfigurationPageTests
     /// <param name="normal">A part of the expected sentence at normal levels.</param>
     /// <param name="detailed">A part of the expected sentence with extra details.</param>
     [TestCase("en", "The web server below the admin panel: Only what stops the server", "normal size", "fill the disk: The web server below the admin panel.")]
-    [TestCase("vi", "Máy chủ web của trang quản trị: Chỉ lỗi làm dừng máy chủ", "mức bình thường", "đầy ổ đĩa: Máy chủ web của trang quản trị.")]
+    [TestCase("vi", "Server web của trang quản trị: Chỉ lỗi làm dừng server", "mức bình thường", "đầy ổ đĩa: Server web của trang quản trị.")]
     public void SaysInPlainWordsWhatIsWritten(string language, string row, string normal, string detailed)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
@@ -146,13 +147,14 @@ public class LoggingConfigurationPageTests
     {
         var content = File.ReadAllText(this._filePath);
         var cut = this._context.Render<LoggingConfiguration>();
-        cut.WaitForElement("#logging-as-text", TimeSpan.FromSeconds(5)).Click();
-        cut.WaitForElement("textarea", TimeSpan.FromSeconds(5));
+        cut.WaitForState(() => cut.FindAll("#defaultLogLevel").Count > 0);
+        cut.Find("#logging-as-text").Click();
+        cut.WaitForState(() => cut.FindAll("textarea").Count > 0 && !cut.Find("#logging-save").HasAttribute("disabled"));
         cut.Find("textarea").Change("{ \"MinimumLevel\": ");
-        cut.WaitForState(() => cut.Find("textarea").GetAttribute("value") == "{ \"MinimumLevel\": ", TimeSpan.FromSeconds(5));
+        cut.WaitForState(() => cut.Find("textarea").GetAttribute("value") == "{ \"MinimumLevel\": ");
         cut.Find("#logging-save").Click();
 
-        cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowError(It.Is<string>(m => m.StartsWith("The JSON is invalid")), null)), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowError(It.Is<string>(m => m.StartsWith("The JSON is invalid")), null)));
         Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(content));
     }
 
@@ -253,6 +255,64 @@ public class LoggingConfigurationPageTests
             {
                 Directory.Delete(parentDir, recursive: true);
             }
+        }
+    }
+
+    /// <summary>Switching to JSON text view waits until reload finishes before rendering the textarea so in-flight loads cannot overwrite edits.</summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task SwitchViewToJson_WaitsForLoadBeforeRenderingTextareaSoEditsAreNotOverwrittenAsync()
+    {
+        var secondLoadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowSecondLoadToFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadCount = 0;
+        var delayedService = new DelayedLoadLoggingConfigurationService(
+            this._filePath,
+            async ct =>
+            {
+                if (Interlocked.Increment(ref loadCount) == 2)
+                {
+                    secondLoadEntered.TrySetResult();
+                    await allowSecondLoadToFinish.Task.WaitAsync(ct).ConfigureAwait(false);
+                }
+            });
+
+        var toastService = new Mock<IToastService>();
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+        ctx.Services.AddSingleton<LoggingConfigurationService>(delayedService);
+        ctx.Services.AddSingleton(toastService.Object);
+        ctx.Services.AddSingleton(Mock.Of<ILogger<LoggingConfiguration>>());
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var cut = ctx.Render<LoggingConfiguration>();
+        cut.WaitForState(() => cut.FindAll("#defaultLogLevel").Count > 0);
+
+        cut.Find("#logging-as-text").Click();
+        await secondLoadEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        cut.WaitForState(() =>
+            cut.Find("#logging-as-text").HasAttribute("disabled")
+            && cut.Find("#logging-save").HasAttribute("disabled"));
+        Assert.That(cut.FindAll("textarea"), Is.Empty, "Textarea must not render before SwitchViewAsync's LoadAsync completes.");
+
+        allowSecondLoadToFinish.TrySetResult();
+        cut.WaitForState(() => cut.FindAll("textarea").Count > 0 && !cut.Find("#logging-save").HasAttribute("disabled"));
+
+        cut.Find("textarea").Change("{ \"MinimumLevel\": ");
+        cut.WaitForState(() => cut.Find("textarea").GetAttribute("value") == "{ \"MinimumLevel\": ");
+        cut.Find("#logging-save").Click();
+
+        cut.WaitForAssertion(() => toastService.Verify(t => t.ShowError(It.Is<string>(m => m.StartsWith("The JSON is invalid")), null)));
+    }
+
+    private sealed class DelayedLoadLoggingConfigurationService(string filePath, Func<CancellationToken, Task> onBeforeLoad)
+        : LoggingConfigurationService(filePath)
+    {
+        public override async ValueTask<LoggingSettings> LoadAsync(CancellationToken cancellationToken = default)
+        {
+            await onBeforeLoad(cancellationToken).ConfigureAwait(false);
+            return await base.LoadAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 }

@@ -47,7 +47,7 @@ else
                         <LookupNumberField Id="qol-pick" Kind="GamePictureKind.Item" Label="@L("Tool a player needs in the bag", "Dụng cụ cần có trong túi")" PictureSize="64" SpecialNumber="-1" SpecialText="@L("No tool", "Không cần dụng cụ")" Group="@Math.Max(0, c.MiningRequiredItemGroup)" Number="@(c.MiningRequiredItemGroup < 0 ? -1 : c.MiningRequiredItemNumber)" NumberChanged="@(number => { if (number < 0) { c.MiningRequiredItemGroup = -1; } })" Chosen="choice => (c.MiningRequiredItemGroup, c.MiningRequiredItemNumber) = (choice.Group, (short)choice.Number)" />
                     </div>
                     <div>
-                        <label class="form-label" for="qol-file" title="@L("The server keeps the log here. Leave it as it is.", "Máy chủ lưu nhật ký ở đây. Hãy giữ nguyên.")">@L("File of the log", "Tệp nhật ký")</label>
+                        <label class="form-label" for="qol-file" title="@L("The server keeps the log here. Leave it as it is.", "Server lưu nhật ký ở đây. Hãy giữ nguyên.")">@L("File of the log", "Tệp nhật ký")</label>
                         <input class="form-control form-control-sm" id="qol-file" @bind="c.FileName" />
                     </div>
                     <div class="event-fields__all"><ObjectsField Id="qol-maps" Kind="GamePictureKind.Map" Label="@L("Only on these maps (none: on every map)", "Chỉ ở các bản đồ này (để trống: mọi bản đồ)")" AddText="@L("Add a map", "Thêm bản đồ")" Objects="this.Maps" OnAdd="map => this.SetMaps(this.Maps.Append(map))" OnRemove="map => this.SetMaps(this.Maps.Where(other => other != map))" /></div>

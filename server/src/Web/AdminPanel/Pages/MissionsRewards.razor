@@ -60,7 +60,7 @@ else
                 </div>
                 <AmountField Id="missions-cap" TValue="int" Label="@L("Most earned coins per account and day", "Tối đa coin kiếm được mỗi tài khoản một ngày")" Hint="@L("Counts online time, milestones, invites and the login calendar, not the missions. What is above waits for the next day.", "Tính thời gian online, mốc cấp, mời bạn và lịch đăng nhập, không tính nhiệm vụ. Phần vượt quá chờ đến ngày sau.")" Min="0" Max="10_000_000" @bind-Value="c.EarnedDailyCap" />
                 <div>
-                    <label class="form-label" for="missions-file" title="@L("The server keeps here how far each player is. Leave it as it is, otherwise everybody starts again.", "Máy chủ lưu tại đây tiến độ của mỗi người chơi. Hãy giữ nguyên, nếu không mọi người sẽ bắt đầu lại.")">@Resources.MissionsFile</label>
+                    <label class="form-label" for="missions-file" title="@L("The server keeps here how far each player is. Leave it as it is, otherwise everybody starts again.", "Server lưu tại đây tiến độ của mỗi người chơi. Hãy giữ nguyên, nếu không mọi người sẽ bắt đầu lại.")">@Resources.MissionsFile</label>
                     <input class="form-control form-control-sm" id="missions-file" @bind="c.FileName" />
                 </div>
             </div>

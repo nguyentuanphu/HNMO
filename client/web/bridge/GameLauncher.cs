@@ -769,14 +769,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (opening.Length > 0)
         {
             en.Add($"Still opening: {opening}. The Server control page of the admin panel shows when web players can enter.");
-            vi.Add($"Đang mở tiếp: {opening}. Trang Điều khiển máy chủ của trang quản trị cho biết khi nào người chơi web vào được.");
+            vi.Add($"Đang mở tiếp: {opening}. Trang Điều khiển server của trang quản trị cho biết khi nào người chơi web vào được.");
         }
 
         var notStarted = string.Join(", ", closed.Where(c => !c.Running).Select(c => c.Name));
         if (notStarted.Length > 0)
         {
             en.Add($"Not started: {notStarted}. The Server control page of the admin panel shows why; start it there again afterwards.");
-            vi.Add($"Chưa khởi động: {notStarted}. Trang Điều khiển máy chủ của trang quản trị cho biết lý do; sau đó hãy bật lại tại đó.");
+            vi.Add($"Chưa khởi động: {notStarted}. Trang Điều khiển server của trang quản trị cho biết lý do; sau đó hãy bật lại tại đó.");
         }
 
         return (string.Join(" ", en), string.Join(" ", vi));
@@ -1586,7 +1586,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         {
                             arena.DownReason = SeasonSwitchEvaluator.ArenaDependencyReasonKey;
                             stoppedRealms.Add(HnmoSeasonInstance.Arena);
-                            HostRecentEvents.Record("Emergency stop cascaded to Arena because required base realms stopped (Hub).", options.SettingsFilePath);
+                            HostRecentEvents.Record("Emergency stop cascaded to Arena because required base seasons stopped (Hub).", options.SettingsFilePath);
                             lock (this._emergencyStopGate)
                             {
                                 this._handledEmergencyStops.Add(arenaCascadeKey);
@@ -2094,7 +2094,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         if (!HnmoSeasonInstance.TryParse(season, out var normalized))
         {
-            return (false, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
+            return (false, "unknownRealm", $"Unknown season '{season}'.", $"Không rõ season '{season}'.");
         }
 
         var switchBlock = this.CheckSeasonSwitchStartBlocked(normalized);
@@ -2208,7 +2208,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         if (!HnmoSeasonInstance.TryParse(season, out var normalized))
         {
-            return (false, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
+            return (false, "unknownRealm", $"Unknown season '{season}'.", $"Không rõ season '{season}'.");
         }
 
         var s6Active = this.IsSeasonSixEnabled() || this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix);
@@ -2300,8 +2300,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (inProgressSnapshot is not null)
         {
             return (
-                $"The last restore ({inProgressSnapshot.Id}) stopped halfway, so the realms can't start. Your data from before it is safe: {RescueText.UndoEn()}.",
-                $"Lần khôi phục trước ({inProgressSnapshot.Id}) bị dừng giữa chừng nên chưa bật được cụm nào. Dữ liệu trước đó vẫn còn: {RescueText.UndoVi()}.");
+                $"The last restore ({inProgressSnapshot.Id}) stopped halfway, so the seasons can't start. Your data from before it is safe: {RescueText.UndoEn()}.",
+                $"Lần khôi phục trước ({inProgressSnapshot.Id}) bị dừng giữa chừng nên chưa bật được season nào. Dữ liệu trước đó vẫn còn: {RescueText.UndoVi()}.");
         }
 
         return null;
@@ -2318,7 +2318,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             return (
                 "restoreInProgress",
-                "A backup restore is currently in progress; wait until restore completes before starting any realm.",
+                "A backup restore is currently in progress; wait until restore completes before starting any season.",
                 "Quá trình khôi phục sao lưu đang chạy; vui lòng đợi hoàn tất trước khi bật server.");
         }
 
@@ -2332,8 +2332,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             return (
                 HostLockedMessageKey,
-                "HNMO is locked (emergency lock), so no realm starts. Press Start on this computer, or let an Administrator start a realm, to unlock it.",
-                "HNMO đang bị khóa khẩn cấp nên không cụm nào được bật. Bấm Bật trên máy chạy HNMO này, hoặc để Administrator bật một cụm, để mở khóa.");
+                "HNMO is locked (emergency lock), so no season starts. Press Start on this computer, or let an Administrator start a season, to unlock it.",
+                "HNMO đang bị khóa khẩn cấp nên không season nào được bật. Bấm Bật trên máy chạy HNMO này, hoặc để Administrator bật một season, để mở khóa.");
         }
 
         // Only a start of HNMO finishes it, so a single season must not open before.
@@ -2689,7 +2689,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         if (!HnmoSeasonInstance.TryParse(season, out var normalized))
         {
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown season '{season}'.", $"Không rõ season '{season}'.");
         }
 
         if (this.IsRestoreInProgress && this.CheckStartBlockedLifecycleFailure() is { } restoreBlocked)
@@ -2808,7 +2808,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var secondary = this.FindSecondary(normalized);
             if (secondary is null || !secondary.Enabled())
             {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "seasonDisabled", $"Realm '{normalized}' is disabled or not registered.", $"Realm '{normalized}' đang tắt hoặc chưa được đăng ký.");
+                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "seasonDisabled", $"Season '{normalized}' is disabled or not registered.", $"Season '{normalized}' đang tắt hoặc chưa được đăng ký.");
             }
 
             secondary.Restarting = true;
@@ -2901,7 +2901,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         if (!HnmoSeasonInstance.TryParse(season, out var normalized))
         {
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown season '{season}'.", $"Không rõ season '{season}'.");
         }
 
         if (this.IsRestoreInProgress && this.CheckStartBlockedLifecycleFailure() is { } restoreBlocked)
@@ -2997,7 +2997,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var secondary = this.FindSecondary(normalized);
             if (secondary is null || !secondary.Enabled())
             {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "seasonDisabled", $"Realm '{normalized}' is disabled or not registered.", $"Realm '{normalized}' đang tắt hoặc chưa được đăng ký.");
+                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "seasonDisabled", $"Season '{normalized}' is disabled or not registered.", $"Season '{normalized}' đang tắt hoặc chưa được đăng ký.");
             }
 
             if (secondary.Process is { HasExited: false })
@@ -3243,7 +3243,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         if (targetSecondary is null)
         {
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown season '{season}'.", $"Không rõ season '{season}'.");
         }
 
         var secOutcome = await this.StopSecondaryUnlockedAsync(targetSecondary, forRestart: false, cancellationToken).ConfigureAwait(false);
@@ -3948,8 +3948,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         false,
                         psf.HttpStatusCode == StatusCodes.Status200OK ? StatusCodes.Status500InternalServerError : psf.HttpStatusCode,
                         psf.MessageKey ?? "gracefulStopFailed",
-                        psf.MessageEn ?? psf.Error ?? "Failed stopping running realm for pool resize.",
-                        psf.MessageVi ?? psf.MessageEn ?? "Không thể dừng realm đang chạy để điều chỉnh kết nối.")).ConfigureAwait(false);
+                        psf.MessageEn ?? psf.Error ?? "Failed stopping running server for pool resize.",
+                        psf.MessageVi ?? psf.MessageEn ?? "Không thể dừng server đang chạy để điều chỉnh kết nối.")).ConfigureAwait(false);
                 }
 
                 if (restartPrimary)
@@ -4443,7 +4443,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 var err = stopReport.Error
-                    ?? "Cannot restore while a game realm is still running and could not be stopped. / Không thể khôi phục khi một cụm server vẫn đang chạy và chưa thể dừng.";
+                    ?? "Cannot restore while a game server is still running and could not be stopped. / Không thể khôi phục khi một server vẫn đang chạy và chưa thể dừng.";
                 logger.LogError("Aborted backup restore of {File}: realms remained running ({Error}).", fileName, err);
                 return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "restoreRealmsStillRunning", err);
             }
@@ -4616,7 +4616,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     false,
                     StatusCodes.Status409Conflict,
                     "restoreRealmsStillRunning",
-                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm server đang chạy.");
+                    stopReport.Error ?? "Cannot roll back snapshot while a server is running. / Không thể hoàn tác khi server đang chạy.");
             }
 
             if (!stopReport.DatabaseStoppedOk)
@@ -5302,7 +5302,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     var code = !stopReport.AllRealmsExited ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError;
                     var key = !stopReport.AllRealmsExited ? "processStillRunning" : "gracefulStopFailed";
-                    return DetailedLifecycleOutcome.Failure(code, key, stopReport.Error ?? "Failed to stop realms cleanly.", stopReport.Error);
+                    return DetailedLifecycleOutcome.Failure(code, key, stopReport.Error ?? "Failed to stop servers cleanly.", stopReport.Error);
                 }
 
                 if (onlyAlreadyExitedFailures)
@@ -5336,8 +5336,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         return launchOutcome with
                         {
                             MessageKey = "restartedWithoutSaveConfirmation",
-                            MessageEn = $"HNMO restarted; realm(s) ({alreadyExitedNames}) had already exited without confirming saved player progress.",
-                            MessageVi = $"HNMO đã khởi động lại; các cụm ({alreadyExitedNames}) đã thoát trước đó mà chưa xác nhận lưu người chơi.",
+                            MessageEn = $"HNMO restarted; server(s) ({alreadyExitedNames}) had already exited without confirming saved player progress.",
+                            MessageVi = $"HNMO đã khởi động lại; các server ({alreadyExitedNames}) đã thoát trước đó mà chưa xác nhận lưu người chơi.",
                         };
                     }
 
@@ -5656,7 +5656,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             if (forceKilledRealms.Count > 0)
             {
                 var killedNames = string.Join(", ", forceKilledRealms);
-                failures.Insert(0, $"Force-killed season(s) ({killedNames}) — unsaved player progress may have been lost. / Đã buộc dừng season ({killedNames}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+                failures.Insert(0, $"Force-killed server(s) ({killedNames}) — unsaved player progress may have been lost. / Đã buộc dừng server ({killedNames}) — dữ liệu người chơi chưa lưu có thể bị mất.");
             }
 
             var combinedError = failures.Count > 0 ? string.Join(" ", failures) : null;
@@ -5854,7 +5854,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 var killedNames = string.Join(", ", forceKilledWithPlayers);
                 failures.Insert(
                     0,
-                    $"Force-killed season(s) ({killedNames}) — unsaved player progress may have been lost. / Đã buộc dừng season ({killedNames}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+                    $"Force-killed server(s) ({killedNames}) — unsaved player progress may have been lost. / Đã buộc dừng server ({killedNames}) — dữ liệu người chơi chưa lưu có thể bị mất.");
             }
         }
 
@@ -5999,7 +5999,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 ForceKilledRealms: report.ForceKilledRealms,
                 Error: null,
                 SummaryEn: "HNMO stopped cleanly: all seasons saved players and PostgreSQL stopped.",
-                SummaryVi: "HNMO đã tắt an toàn: tất cả các season đã lưu người chơi và PostgreSQL đã dừng.",
+                SummaryVi: "HNMO đã tắt an toàn: tất cả server đã lưu người chơi và PostgreSQL đã dừng.",
                 CompletedUtc: DateTimeOffset.UtcNow,
                 RealmsSavedCount: report.RealmsSavedCount,
                 RealmsExitedCount: report.RealmsExitedCount,
@@ -6013,8 +6013,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (!report.AllRealmsExited)
         {
             var runningList = unconfirmed.Count > 0 ? $" ({string.Join(", ", unconfirmed)})" : string.Empty;
-            enParts.Add($"One or more seasons stayed running during shutdown{runningList}.");
-            viParts.Add($"Một hoặc nhiều season vẫn đang chạy khi tắt{runningList}.");
+            enParts.Add($"One or more servers stayed running during shutdown{runningList}.");
+            viParts.Add($"Một hoặc nhiều server vẫn đang chạy khi tắt{runningList}.");
         }
 
         var killedWithPlayers = report.ForceKilledRealms
@@ -6023,8 +6023,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (killedWithPlayers.Length > 0)
         {
             var killed = string.Join(", ", killedWithPlayers);
-            enParts.Add($"Force-killed season(s) ({killed}) — unsaved player progress may have been lost.");
-            viParts.Add($"Đã buộc dừng season ({killed}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+            enParts.Add($"Force-killed server(s) ({killed}) — unsaved player progress may have been lost.");
+            viParts.Add($"Đã buộc dừng server ({killed}) — dữ liệu người chơi chưa lưu có thể bị mất.");
         }
 
         var otherUnconfirmed = unconfirmed
@@ -6035,8 +6035,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             var listToShow = otherUnconfirmed.Length > 0 ? otherUnconfirmed : [.. unconfirmed];
             var unconfirmedList = listToShow.Length > 0 ? $" ({string.Join(", ", listToShow)})" : string.Empty;
-            enParts.Add($"One or more seasons exited without confirming saved player progress{unconfirmedList}.");
-            viParts.Add($"Một hoặc nhiều season đã thoát nhưng chưa xác nhận lưu người chơi{unconfirmedList}.");
+            enParts.Add($"One or more servers exited without confirming saved player progress{unconfirmedList}.");
+            viParts.Add($"Một hoặc nhiều server đã thoát nhưng chưa xác nhận lưu người chơi{unconfirmedList}.");
         }
 
         if (stillStarting.Count > 0)
@@ -7469,7 +7469,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     var nonArenaOutcomes = await WithProgressAsync(
                         logger,
-                        "Still starting additional realms (this can take a few minutes)",
+                        "Still starting additional seasons (this can take a few minutes)",
                         () => Task.WhenAll(nonArenaSecondaries.Select(s => this.StartSecondaryDetailedUnlockedAsync(s, cancellationToken, bootPoolCount)))).ConfigureAwait(false);
                     secondaryOutcomeList.AddRange(nonArenaOutcomes);
                 }
@@ -9755,8 +9755,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return new SeasonAdmissionDecision(
                     Allowed: true,
                     ReasonKey: "bootPrimaryFallback",
-                    ReasonEn: "Primary realm boot fallback allowed while no other playable realm is running.",
-                    ReasonVi: "Cho phép khởi động dự phòng server chính khi không có cụm server nào khác đang chạy.",
+                    ReasonEn: "Primary season boot fallback allowed while no other playable season is running.",
+                    ReasonVi: "Cho phép khởi động dự phòng server chính khi không có season nào khác đang chạy.",
                     IsGrandfathered: decision.IsGrandfathered || bootPlan.Decision.IsGrandfathered,
                     EnabledCount: decision.EnabledCount,
                     MaxAllowed: decision.MaxAllowed,

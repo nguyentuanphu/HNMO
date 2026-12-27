@@ -111,7 +111,7 @@ public sealed class SharedHostSplitPagesTests
         var choice = cut.Find($"#{part}");
         Assert.Multiple(() =>
         {
-            Assert.That(choice.QuerySelector("p")!.TextContent, Does.Contain(culture == "vi" ? "mùa" : "season").IgnoreCase);
+            Assert.That(choice.QuerySelector("p")!.TextContent, Does.Contain(culture == "vi" ? "season" : "season").IgnoreCase);
             Assert.That(cut.Find($"#{part}-s6").GetAttribute("href"), Does.EndWith($"/{route}"));
             Assert.That(cut.Find($"#{part}-s9").GetAttribute("href"), Does.EndWith($"/{route}"));
             Assert.That(cut.FindAll($"#{part}-arena"), Is.Empty);

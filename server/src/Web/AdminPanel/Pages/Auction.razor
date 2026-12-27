@@ -9,7 +9,7 @@
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Item auction", "Đấu giá vật phẩm")</h1>
 </div>
-<PageHelp Text="@L("Configure per-season Item Auction rules, currencies, bid steps, last-minute extension, and review recent auctions.", "Cấu hình quy tắc Đấu giá vật phẩm theo mùa, loại tiền, bước giá, gia hạn phút cuối và xem các phiên đấu giá gần đây.")" />
+<PageHelp Text="@L("Configure per-season Item Auction rules, currencies, bid steps, last-minute extension, and review recent auctions.", "Cấu hình quy tắc Đấu giá vật phẩm theo season, loại tiền, bước giá, gia hạn phút cuối và xem các phiên đấu giá gần đây.")" />
 
 @if (this._isLoading)
 {
@@ -23,7 +23,7 @@ else
 {
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <EventCard Id="auction" Title="@L("Item auction", "Đấu giá vật phẩm")" About="@L("Timed per-season item auctions with escrow and Gremory Case delivery.", "Đấu giá vật phẩm theo mùa với giữ đồ an toàn và giao vào Gremory Case khi túi đầy.")" @bind-IsOn="this._isActive" Summary="@Summary(c)">
+    <EventCard Id="auction" Title="@L("Item auction", "Đấu giá vật phẩm")" About="@L("Timed per-season item auctions with escrow and Gremory Case delivery.", "Đấu giá vật phẩm theo season với giữ đồ an toàn và giao vào Gremory Case khi túi đầy.")" @bind-IsOn="this._isActive" Summary="@Summary(c)">
         <ChildContent>
             <div class="event-fields">
                 <h3 class="event-fields__all h6 mb-0">@L("Fees and currencies", "Phí và tiền tệ")</h3>

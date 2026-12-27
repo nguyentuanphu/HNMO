@@ -12,7 +12,7 @@
 <h1>@Resources.CommunityPage</h1>
 <PageHelp Text="@HelpResources.PageHelpTextCommunity" />
 
-<p class="text-muted">@L("Coins for players who join your Discord or Zalo group, events with a code word or chosen winners, and news which the server posts by itself.", "Tặng coin cho người chơi vào Discord hoặc nhóm Zalo, sự kiện nhập mã hoặc chọn người thắng, và tin do máy chủ tự đăng.")</p>
+<p class="text-muted">@L("Coins for players who join your Discord or Zalo group, events with a code word or chosen winners, and news which the server posts by itself.", "Tặng coin cho người chơi vào Discord hoặc nhóm Zalo, sự kiện nhập mã hoặc chọn người thắng, và tin do server tự đăng.")</p>
 
 @if (this._isLoading)
 {
@@ -43,7 +43,7 @@ else
         <div class="event-fields">
             <ZoneField Id="community-zone" Hint="@L("The start and end of the events are meant in this time.", "Giờ bắt đầu và kết thúc sự kiện tính theo múi giờ này.")" @bind-Value="c.TimeZone" />
             <div>
-                <label class="form-label" for="community-file" title="@L("The server keeps claims, winners and posts here. Leave it as it is.", "Máy chủ lưu yêu cầu, người thắng và tin đã đăng ở đây. Hãy giữ nguyên.")">@L("File of the claims and posts (better not to change)", "Tệp lưu yêu cầu và tin (không nên đổi)")</label>
+                <label class="form-label" for="community-file" title="@L("The server keeps claims, winners and posts here. Leave it as it is.", "Server lưu yêu cầu, người thắng và tin đã đăng ở đây. Hãy giữ nguyên.")">@L("File of the claims and posts (better not to change)", "Tệp lưu yêu cầu và tin (không nên đổi)")</label>
                 <input class="form-control form-control-sm" id="community-file" @bind="c.FileName" />
             </div>
         </div>
@@ -112,7 +112,7 @@ else
                             </p>
                         }
                         <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
-                            <label class="small text-muted" title="@L("The server remembers under this name who already got the reward. With another name everybody can get it again.", "Máy chủ nhớ ai đã nhận thưởng theo tên này. Đổi tên thì mọi người nhận lại được.")">@L("Inner name (better not to change)", "Tên nội bộ (không nên đổi)")<input class="form-control form-control-sm event-id" @bind="e.Id" /></label>
+                            <label class="small text-muted" title="@L("The server remembers under this name who already got the reward. With another name everybody can get it again.", "Server nhớ ai đã nhận thưởng theo tên này. Đổi tên thì mọi người nhận lại được.")">@L("Inner name (better not to change)", "Tên nội bộ (không nên đổi)")<input class="form-control form-control-sm event-id" @bind="e.Id" /></label>
                             <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger event-remove" @onclick="() => this.RemoveEvent(row)">@L("Remove this event", "Xóa sự kiện này")</button>
                         </div>
                     </div>
@@ -122,7 +122,7 @@ else
     </div>
     <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="community-add-event" @onclick="this.AddEvent">+ @Resources.CommunityAddEvent</button>
 
-    <h2 class="h5 mt-4">@L("News which the server posts by itself", "Tin máy chủ tự đăng")</h2>
+    <h2 class="h5 mt-4">@L("News which the server posts by itself", "Tin server tự đăng")</h2>
     <p class="text-muted small">@L("Under each kind of news you see an example. Click it to choose where it goes and to change the words. For Discord, the Discord page has to be set up.", "Dưới mỗi loại tin là một ví dụ. Bấm vào để chọn nơi đăng và sửa lời. Muốn đăng lên Discord thì phải cài trang Discord trước.")</p>
     <div class="edit-rows" id="community-posts">
         @foreach (var kind in Enum.GetValues<CommunityPostKind>())
@@ -138,7 +138,7 @@ else
                             <label>@Resources.CommunityTextEn<input class="form-control form-control-sm post-text-en" @bind="post.TextEn" /></label>
                             <label>@Resources.CommunityTextVi<input class="form-control form-control-sm post-text-vi" @bind="post.TextVi" /></label>
                         </div>
-                        <p class="event-fields__all form-text mb-0">@L("The server puts the real names in place of:", "Máy chủ thay bằng tên thật:") @foreach (var (name, meaning) in Words(kind)) { <span class="me-2"><code>@("{" + name + "}")</code> @meaning</span> }</p>
+                        <p class="event-fields__all form-text mb-0">@L("The server puts the real names in place of:", "Server thay bằng tên thật:") @foreach (var (name, meaning) in Words(kind)) { <span class="me-2"><code>@("{" + name + "}")</code> @meaning</span> }</p>
                         @if (kind == CommunityPostKind.GuildLadderWinner)
                         {
                             <AmountField TValue="int" Id="community-ladder-ranks" Label="@L("Best guilds which get a post", "Số bang hội đứng đầu được đăng")" Min="1" Max="10" @bind-Value="c.LadderRanksPosted" />
@@ -191,7 +191,7 @@ else
     </div>
     </SharedSettings>
 
-    <SeasonData Id="community-in-seasons" Route="community" Text="@L("Zalo claims, event entries and highlights are kept by each season. Open a season to decide its claims:", "Yêu cầu Zalo, người tham gia sự kiện và tin nổi bật do từng mùa giữ. Hãy mở một mùa để duyệt yêu cầu của mùa đó:")">
+    <SeasonData Id="community-in-seasons" Route="community" Text="@L("Zalo claims, event entries and highlights are kept by each season. Open a season to decide its claims:", "Yêu cầu Zalo, người tham gia sự kiện và tin nổi bật do từng season giữ. Hãy mở một season để duyệt yêu cầu của season đó:")">
     <h2 class="h5 mt-4">@Resources.CommunityZaloClaims</h2>
     <p class="text-muted small">@L("Look for the code in your Zalo group. When a member has posted it, approve it: the coins come within a minute. This is saved at once.", "Tìm mã trong nhóm Zalo. Nếu một thành viên đã đăng mã đó thì duyệt: coin vào trong vòng một phút. Việc duyệt được lưu ngay.")</p>
     @if (this._engine is { } claimsEngine)

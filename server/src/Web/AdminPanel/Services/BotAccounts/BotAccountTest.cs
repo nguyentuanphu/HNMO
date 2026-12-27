@@ -288,7 +288,7 @@ public sealed partial class BotAccountTest
         Require(
             left == 0,
             $"{left} test accounts are still there. They are removed at the next test or the next start of the server.",
-            $"Còn {left} tài khoản thử chưa xoá được. Lần thử sau hoặc lần mở máy chủ sau sẽ xoá.");
+            $"Còn {left} tài khoản thử chưa xoá được. Lần thử sau hoặc lần mở server sau sẽ xoá.");
         return Nothing;
     }
 

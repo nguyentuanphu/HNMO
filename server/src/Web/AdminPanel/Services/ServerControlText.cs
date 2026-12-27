@@ -8,7 +8,7 @@ using System.Globalization;
 
 internal static class ServerControlText
 {
-    public static string Title => L("Server control", "Điều khiển máy chủ");
+    public static string Title => L("Server control", "Điều khiển server");
 
     public static string Help => L(
         "Manage Season 6.3, Season 9, Arena, Classic 0.97d, database, web game, logs, backups (restore asks first), startup/service and Stop HNMO right here.",

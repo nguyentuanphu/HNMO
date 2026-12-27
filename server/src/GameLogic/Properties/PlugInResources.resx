@@ -231,6 +231,12 @@
   <data name="GatekeeperNpcPlugin_Description" xml:space="preserve">
     <value>Handle Gatekeeper NPC Request</value>
   </data>
+  <data name="WerewolfQuarrelNpcPlugin_Name" xml:space="preserve">
+    <value>WerewolfQuarrelNpcPlugin</value>
+  </data>
+  <data name="WerewolfQuarrelNpcPlugin_Description" xml:space="preserve">
+    <value>Handle Werewolf Quarrel NPC Request</value>
+  </data>
   <data name="ResetCharacterNpcPlugin_Name" xml:space="preserve">
     <value>ResetCharacterNpcPlugin</value>
   </data>

@@ -174,6 +174,21 @@ UPDATES
   What happened is in save/logs/update.log; the backup is in save/backups
   (on macOS Start HNMO.app: under ~/Library/Application Support/HNMO/save/).
 
+  Manual update from a zip: stop HNMO first ("Stop HNMO" in the admin panel, or
+  the tray icon next to the clock), keep the "save" folder as it is, right-click the
+  new zip -> Properties -> tick "Unblock" on Windows 11, unpack over the HNMO folder,
+  start HNMO again, and wait until it reaches 100%. Both the built-in updater and
+  unpacking a zip replace "web/appsettings.json" with the release copy; keep custom
+  ports and host settings in "save/hnmo-settings.json" (or Admin panel -> "Host
+  settings"), which stays untouched inside "save/".
+  (Tiếng Việt: Cập nhật thủ công từ file zip: tắt HNMO trước ("Tắt HNMO" trong Trang
+  quản trị hoặc từ biểu tượng khay hệ thống), giữ nguyên thư mục "save", bấm chuột
+  phải vào file zip mới -> Properties -> chọn "Unblock" trên Windows 11, giải nén đè
+  vào thư mục HNMO, mở lại HNMO và chờ chạy đủ 100%. Cả trình cập nhật tích hợp lẫn
+  giải nén đè đều thay file "web/appsettings.json" bằng bản mới; hãy giữ cài đặt cổng
+  và máy chủ trong "save/hnmo-settings.json" hoặc mục "Cài đặt máy chủ" của Trang
+  quản trị để không bị mất trong "save/".)
+
 PLAYERS AT ONCE
   The Community plan lets up to 10 players be in the game at once, Season 6.3, Season 9,
   the Arena and Classic 0.97d together (an account playing in two of them counts once);

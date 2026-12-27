@@ -1,4 +1,4 @@
-﻿// <copyright file="EnterQuestMapAction.cs" company="HNMO">
+// <copyright file="EnterQuestMapAction.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -53,12 +53,14 @@ public abstract class EnterQuestMapAction
         if (activeQuestNumber is null)
         {
             player.Logger.LogWarning("No quest is active.");
+            await RefuseWithoutQuestAsync(player).ConfigureAwait(false);
             return;
         }
 
         if (!this._questNumbers.Contains(activeQuestNumber.Value))
         {
             player.Logger.LogWarning($"Quest {activeQuestNumber} does not qualify to enter the map.");
+            await RefuseWithoutQuestAsync(player).ConfigureAwait(false);
             return;
         }
 
@@ -101,5 +103,11 @@ public abstract class EnterQuestMapAction
         {
             await partyPlayer.WarpToAsync(targetGate).ConfigureAwait(false);
         }
+    }
+
+    private static async ValueTask RefuseWithoutQuestAsync(Player player)
+    {
+        await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.QuestRequiredToEnterMap)).ConfigureAwait(false);
+        await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
     }
 }

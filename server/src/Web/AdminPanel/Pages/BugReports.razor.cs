@@ -174,7 +174,7 @@ public partial class BugReports : ComponentBase
         var contexts = this.Contexts().ToList();
         if (contexts.Count == 0)
         {
-            this.ToastService.ShowError(L("No game server is running.", "Không có máy chủ game nào đang chạy."));
+            this.ToastService.ShowError(L("No game server is running.", "Không có server game nào đang chạy."));
             return;
         }
 

@@ -11,7 +11,7 @@
 <h1>@Title</h1>
 <PageHelp Text="@HelpText" />
 <p class="small text-muted mb-3" id="connection-limits-unified">
-    @L("For unified IP + PC window caps, host exemption, and IP exceptions across the server (saving automatically activates Anti-Cheat enforcement), use", "Để đặt giới hạn cửa sổ theo IP + máy, miễn trừ máy chủ và ngoại lệ IP cho toàn máy chủ (lưu sẽ tự bật kiểm soát Anti-Cheat), hãy dùng")
+    @L("For unified IP + PC window caps, host exemption, and IP exceptions across the server (saving automatically activates Anti-Cheat enforcement), use", "Để đặt giới hạn cửa sổ theo IP + máy, miễn trừ server và ngoại lệ IP cho toàn server (lưu sẽ tự bật kiểm soát Anti-Cheat), hãy dùng")
     <a href="login-limits">@L("Login limits", "Giới hạn đăng nhập")</a> ·
     <a href="anti-cheat">@L("Anti-Cheat", "Chống gian lận")</a>
 </p>
@@ -23,7 +23,7 @@
 
     private static string HelpText => L(
         "Two guards of this season's game server. Connections per IP address: how many game clients one IP address may have open at once. Login timeout: a client that has not logged in this long after connecting is disconnected. Each has its own switch; Save each card.",
-        "Hai lớp bảo vệ của máy chủ game mùa này. Kết nối mỗi địa chỉ IP: một địa chỉ IP được mở cùng lúc bao nhiêu client game. Thời gian chờ đăng nhập: client kết nối mà không đăng nhập trong khoảng này sẽ bị ngắt. Mỗi mục có công tắc riêng; Lưu từng thẻ.");
+        "Hai lớp bảo vệ của server game season này. Kết nối mỗi địa chỉ IP: một địa chỉ IP được mở cùng lúc bao nhiêu client game. Thời gian chờ đăng nhập: client kết nối mà không đăng nhập trong khoảng này sẽ bị ngắt. Mỗi mục có công tắc riêng; Lưu từng thẻ.");
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
