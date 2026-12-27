@@ -565,6 +565,65 @@ internal sealed class WebAdminPanelTests
             Throws.Nothing);
     }
 
+    /// <summary>WebsitePrefixMiddleware enforces setup 403 when zero users exist and rewrites prefix when setup is complete.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WebsitePrefixMiddlewareHandlesSetupAndRewritesPathAsync()
+    {
+        var called = false;
+        var blockedMw = new WebsitePrefixMiddleware(
+            _ =>
+            {
+                called = true;
+                return Task.CompletedTask;
+            },
+            () => Task.FromResult(false));
+
+        var blockedCtx = new DefaultHttpContext();
+        blockedCtx.Request.Path = "/myguild/s9/accounts";
+        blockedCtx.Response.Body = new MemoryStream();
+        await blockedMw.InvokeAsync(blockedCtx).ConfigureAwait(false);
+        Assert.That(called, Is.False);
+        Assert.That(blockedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+        var allowedMw = new WebsitePrefixMiddleware(
+            _ =>
+            {
+                called = true;
+                return Task.CompletedTask;
+            },
+            () => Task.FromResult(true));
+
+        var allowedCtx = new DefaultHttpContext();
+        allowedCtx.Request.Path = "/myguild/classic/accounts";
+        await allowedMw.InvokeAsync(allowedCtx).ConfigureAwait(false);
+        Assert.That(called, Is.True);
+        Assert.That(allowedCtx.Request.PathBase.Value, Is.EqualTo("/myguild/classic"));
+        Assert.That(allowedCtx.Request.Path.Value, Is.EqualTo("/accounts"));
+    }
+
+    /// <summary>AdminPanelRateLimitOptions classifies auth, blazor, static, mcp, and general routes per §5.5 and §6.</summary>
+    [Test]
+    public void AdminPanelRateLimitOptionsClassifiesBuckets()
+    {
+        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/complete"), Is.EqualTo("auth"));
+        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/logout"), Is.EqualTo("auth"));
+        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/proxy"), Is.EqualTo("general"));
+        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/item-icons/items/item_0_1_0.png"), Is.EqualTo("general"));
+        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/_blazor/negotiate"), Is.EqualTo("blazor"));
+        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/mcp"), Is.EqualTo("unlimited"));
+    }
+
+    /// <summary>BackupController returns 404 when snapshot or backup service is absent.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BackupControllerReturns404WhenServicesAbsentAsync()
+    {
+        var controller = new BackupController();
+        Assert.That(await controller.DownloadBackupAsync(CancellationToken.None).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
+        Assert.That(await controller.DownloadSnapshotAsync(CancellationToken.None).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged

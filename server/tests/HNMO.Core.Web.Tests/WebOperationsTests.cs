@@ -450,6 +450,30 @@ internal sealed class WebOperationsTests
         Assert.That(sp.GetService<McpFailedAuthTracker>(), Is.Not.Null);
     }
 
+    /// <summary>AdminOperationsExtensions registers core settings, confirmation store, and executor.</summary>
+    [Test]
+    public void AdminOperationsExtensionsRegistersServices()
+    {
+        var cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Write:ReadOnly"] = "false",
+                ["AdminPanel:Audit:IsDemo"] = "true",
+            })
+            .Build();
+        var sp = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IAdminOperationContext, UnconfiguredAdminOperationContext>()
+            .AddSingleton<IAdminAuditRepository, UnconfiguredAdminAuditRepository>()
+            .AddAdminOperations(cfg)
+            .BuildServiceProvider();
+
+        Assert.That(sp.GetRequiredService<AdminWriteSettings>().ReadOnly, Is.False);
+        Assert.That(sp.GetRequiredService<AdminAuditSettings>().IsDemo, Is.True);
+        Assert.That(sp.GetRequiredService<AdminChangeConfirmation>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<AdminOperationExecutor>(), Is.Not.Null);
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");
