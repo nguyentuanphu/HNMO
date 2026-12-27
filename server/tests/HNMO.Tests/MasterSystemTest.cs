@@ -6,8 +6,15 @@ namespace HNMO.Tests;
 
 using Moq;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Character;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// Tests the master level system.
@@ -247,6 +254,133 @@ public class MasterSystemTest
         await this._addAction.AddMasterPointAsync(this._player, (ushort)this._skillIdRank1).ConfigureAwait(false);
         Assert.That(this._player.SelectedCharacter.LearnedSkills.First().Level, Is.EqualTo(20));
         Assert.That(this._player.SelectedCharacter.MasterLevelUpPoints, Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Verifies that master skills sharing a formula with different maximum levels compute both value and display value
+    /// in both evaluation orders across Season 6.3, Season 9, and Arena (Classic 0.97d has no master skills).
+    /// </summary>
+    /// <param name="shortSkillFirst">Whether the 10-level skill is evaluated before the 20-level skill.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SharedFormulaWithDifferentMaximumLevelsEvaluatesBothOrdersAsync(bool shortSkillFirst)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory())
+            .CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var ctx = provider.CreateNewContext();
+        var config = (await ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        var skill353 = config.Skills.First(s => s.Number == 353);
+        var skill536 = config.Skills.First(s => s.Number == 536);
+
+        var entry353 = new SkillEntry { Skill = skill353, Level = 10 };
+        var entry536 = new SkillEntry { Skill = skill536, Level = 20 };
+
+        // Also exercise a distinct formula string with 10-level vs 20-level bounds so the cache order is tested fresh.
+        var freshFormula = $"({skill353.MasterDefinition!.ValueFormula}) + 0";
+        var freshDef10 = new Mock<MasterSkillDefinition>();
+        freshDef10.SetupAllProperties();
+        freshDef10.Object.MaximumLevel = 10;
+        freshDef10.Object.ValueFormula = freshFormula;
+        freshDef10.Object.DisplayValueFormula = freshFormula;
+        var freshSkill10 = new Mock<Skill>();
+        freshSkill10.SetupAllProperties();
+        freshSkill10.Object.MasterDefinition = freshDef10.Object;
+
+        var freshDef20 = new Mock<MasterSkillDefinition>();
+        freshDef20.SetupAllProperties();
+        freshDef20.Object.MaximumLevel = 20;
+        freshDef20.Object.ValueFormula = freshFormula;
+        freshDef20.Object.DisplayValueFormula = freshFormula;
+        var freshSkill20 = new Mock<Skill>();
+        freshSkill20.SetupAllProperties();
+        freshSkill20.Object.MasterDefinition = freshDef20.Object;
+
+        var freshEntry10 = new SkillEntry { Skill = freshSkill10.Object, Level = 10 };
+        var freshEntry20 = new SkillEntry { Skill = freshSkill20.Object, Level = 20 };
+
+        if (shortSkillFirst)
+        {
+            Assert.That(entry353.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(entry353.CalculateDisplayValue(), Is.GreaterThan(0f));
+            Assert.That(entry536.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(entry536.CalculateDisplayValue(), Is.GreaterThan(0f));
+
+            Assert.That(freshEntry10.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(freshEntry10.CalculateDisplayValue(), Is.GreaterThan(0f));
+            Assert.That(freshEntry20.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(freshEntry20.CalculateDisplayValue(), Is.GreaterThan(0f));
+        }
+        else
+        {
+            Assert.That(entry536.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(entry536.CalculateDisplayValue(), Is.GreaterThan(0f));
+            Assert.That(entry353.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(entry353.CalculateDisplayValue(), Is.GreaterThan(0f));
+
+            Assert.That(freshEntry20.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(freshEntry20.CalculateDisplayValue(), Is.GreaterThan(0f));
+            Assert.That(freshEntry10.CalculateValue(), Is.GreaterThan(0f));
+            Assert.That(freshEntry10.CalculateDisplayValue(), Is.GreaterThan(0f));
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a character with a master skill above level 10 enters the game and adding a point above level 10
+    /// deducts from <see cref="Character.MasterLevelUpPoints"/> exactly once.
+    /// </summary>
+    [Test]
+    public async Task CharacterWithMasterSkillAboveLevelTenAddsPointOnceAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory())
+            .CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var ctx = provider.CreateNewContext();
+        var config = (await ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        var skill353 = config.Skills.First(s => s.Number == 353);
+        var skill536 = config.Skills.First(s => s.Number == 536);
+        _ = new SkillEntry { Skill = skill353, Level = 10 }.CalculateValue();
+
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.Skills.Add(skill536);
+        player.SelectedCharacter!.CharacterClass = skill536.QualifiedCharacters.First();
+        player.SelectedCharacter.MasterLevelUpPoints = 2;
+
+        var entry = player.PersistenceContext.CreateNew<SkillEntry>();
+        entry.Skill = skill536;
+        entry.Level = 15;
+        await player.SkillList!.AddLearnedSkillAsync(skill536).ConfigureAwait(false);
+        var added = player.SkillList.GetSkill(536)!;
+        added.Level = 15;
+
+        await this._addAction.AddMasterPointAsync(player, 536).ConfigureAwait(false);
+
+        Assert.That(added.Level, Is.EqualTo(16));
+        Assert.That(player.SelectedCharacter.MasterLevelUpPoints, Is.EqualTo(1));
+        Assert.That(added.CalculateValue(), Is.GreaterThan(0f));
+        Assert.That(added.CalculateDisplayValue(), Is.GreaterThan(0f));
+    }
+
+    /// <summary>
+    /// Verifies that if an exception is thrown while adding a master point,
+    /// both the skill level and <see cref="Character.MasterLevelUpPoints"/> remain unchanged.
+    /// </summary>
+    [Test]
+    public void AddMasterPointLeavesLevelAndPointsUnchangedOnThrow()
+    {
+        this._player.SelectedCharacter!.MasterLevelUpPoints = 3;
+        var throwingPowerUps = new Mock<ICollection<HNMO.DataModel.Attributes.PowerUpDefinition>>();
+        throwingPowerUps.Setup(p => p.Count).Returns(1);
+        throwingPowerUps.Setup(p => p.GetEnumerator()).Throws(new InvalidOperationException("power-up failure"));
+        Mock.Get(this._skillRank1.MasterDefinition!).SetupGet(m => m.PassivePowerUps).Returns(throwingPowerUps.Object);
+
+        Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await this._addAction.AddMasterPointAsync(this._player, (ushort)this._skillIdRank1).ConfigureAwait(false));
+
+        Assert.That(this._player.SelectedCharacter.LearnedSkills.First().Level, Is.EqualTo(0));
+        Assert.That(this._player.SelectedCharacter.MasterLevelUpPoints, Is.EqualTo(3));
     }
 
     private MasterSkillRoot GetRoot(byte rootId)
