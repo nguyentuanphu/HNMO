@@ -75,6 +75,10 @@ export interface SiegeWindowsOptions {
   bag: () => ReadonlyMap<number, Item>;
   /** The senior's store tab (MIXTYPE_CASTLE_SENIOR); false when the web game has no such mix window. */
   openStore: () => boolean;
+  /** Coordinated dock hooks for non-`castle_window` right-docked siege NPCs (`guard`, `gatekeeper`, `gateSwitch`, `catapult`). */
+  dockRight?: (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult') => number;
+  dockTotalWidth?: (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult') => number;
+  onDockedToggle?: (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult', open: boolean, widthPx: number) => void;
 }
 
 type Button = { label: string; shown: boolean; locked: boolean };
@@ -120,6 +124,9 @@ export class GuardWindow {
     };
     this.window = new DockedWindow('guard_window', model, {
       sync: () => this.sync(), click: o.click,
+      dockRight: o.dockRight ? () => o.dockRight!('guard') : undefined,
+      dockTotalWidth: o.dockTotalWidth ? () => o.dockTotalWidth!('guard') : undefined,
+      onToggle: (open, width) => o.onDockedToggle?.('guard', open, width),
       onClose: () => { o.siege.clearLists(); o.closeNpc(); },
     });
   }
@@ -442,7 +449,13 @@ export class GatekeeperWindow {
       gateman_public_toggle: () => { if (o.siege.gatekeeper.type === TouchType.GUILD_MASTER) { o.click(); o.siege.togglePublic(); } },
       gateman_button: (button) => this.press(button),
     };
-    this.window = new DockedWindow('gateman', model, { sync: () => this.sync(), click: o.click, onClose: () => o.closeNpc() });
+    this.window = new DockedWindow('gateman', model, {
+      sync: () => this.sync(), click: o.click,
+      dockRight: o.dockRight ? () => o.dockRight!('gatekeeper') : undefined,
+      dockTotalWidth: o.dockTotalWidth ? () => o.dockTotalWidth!('gatekeeper') : undefined,
+      onToggle: (open, width) => o.onDockedToggle?.('gatekeeper', open, width),
+      onClose: () => o.closeNpc(),
+    });
   }
 
   get isOpen(): boolean { return this.window.isOpen; }
@@ -530,7 +543,13 @@ export class GateSwitchWindow {
       gate_switch_toggle: () => { o.click(); o.siege.toggleGate(); this.window.close(); },
       gate_switch_exit: () => { o.click(); this.window.close(); },
     };
-    this.window = new DockedWindow('gate_switch', model, { sync: () => this.sync(), click: o.click, onClose: () => o.closeNpc() });
+    this.window = new DockedWindow('gate_switch', model, {
+      sync: () => this.sync(), click: o.click,
+      dockRight: o.dockRight ? () => o.dockRight!('gateSwitch') : undefined,
+      dockTotalWidth: o.dockTotalWidth ? () => o.dockTotalWidth!('gateSwitch') : undefined,
+      onToggle: (open, width) => o.onDockedToggle?.('gateSwitch', open, width),
+      onClose: () => o.closeNpc(),
+    });
   }
 
   get isOpen(): boolean { return this.window.isOpen; }
@@ -578,7 +597,13 @@ export class CatapultWindow {
       },
       catapult_exit: () => { o.click(); this.window.close(); },
     };
-    this.window = new DockedWindow('catapult', model, { sync: () => this.sync(), click: o.click, onClose: () => o.closeNpc() });
+    this.window = new DockedWindow('catapult', model, {
+      sync: () => this.sync(), click: o.click,
+      dockRight: o.dockRight ? () => o.dockRight!('catapult') : undefined,
+      dockTotalWidth: o.dockTotalWidth ? () => o.dockTotalWidth!('catapult') : undefined,
+      onToggle: (open, width) => o.onDockedToggle?.('catapult', open, width),
+      onClose: () => o.closeNpc(),
+    });
   }
 
   get isOpen(): boolean { return this.window.isOpen; }

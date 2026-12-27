@@ -9,8 +9,8 @@
 
 import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { DUEL_ENEMY, DUEL_HERO, DuelText, fill, type Duel } from '../game/duel.js';
-import { nativeLineHeightPx, nativeTextPx, uiScale, dockTop } from './nativeText.js';
-import { placeSeasonNineDocked } from './seasonNineLayout.js';
+import { fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
+import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190; // the docked windows' width
 
@@ -179,9 +179,20 @@ interface WatchModel extends RmlModel {
 export class DuelWatchWindow {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
+  private openEpoch = 0;
+  private wanted = false;
+  private reportedOpen = false;
   private readonly model: WatchModel;
 
-  constructor(private readonly options: { duel: Duel; closeNpc: () => void; click: () => void; closeOthers: () => void }) {
+  constructor(private readonly options: {
+    duel: Duel;
+    closeNpc: () => void;
+    click: () => void;
+    closeOthers?: () => void;
+    dockRight?: () => number;
+    dockTotalWidth?: () => number;
+    onToggle?: (open: boolean, widthPx: number) => void;
+  }) {
     this.model = {
       text_px: nativeTextPx(), bold_text_px: nativeTextPx(), title: DuelText.DoorkeeperTitus, subtitle: DuelText.SelectColosseum, subtitle_px: nativeTextPx(),
       vs_text: 'VS', no_duel_text: DuelText.NoDuelOn, watch_text: DuelText.Watch, label_line_px: nativeTextPx() + 2, rooms: [],
@@ -196,37 +207,59 @@ export class DuelWatchWindow {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
+  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   async open(): Promise<void> {
+    this.wanted = true;
     if (this.doc) return;
-    this.opening ??= this.load().finally(() => { this.opening = null; });
-    await this.opening;
+    let run: Promise<void>;
+    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
+      if (this.opening === run) this.opening = null;
+    });
+    await run;
   }
 
-  private async load(): Promise<void> {
-    this.options.closeOthers();
+  private async load(epoch: number): Promise<void> {
+    this.options.closeOthers?.();
     this.sync();
     const doc = await openDocument('duel_watch', this.model, { parent: document.body, scale: screenScale() });
-    if (this.doc) { doc.close(); return; }
+    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     panel?.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.place();
+    this.reportedOpen = true;
+    this.options.onToggle?.(true, this.dockedWidth);
   }
 
   /** Hide(INTERFACE_DUELWATCH): ClosingProcess tells the server the NPC is left. */
   close(): void {
-    if (!this.doc) return;
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
+    if (!this.doc) {
+      if (wasReported) this.options.onToggle?.(false, 0);
+      return;
+    }
     this.doc.close();
     this.doc = null;
+    if (wasReported) this.options.onToggle?.(false, 0);
     this.options.closeNpc();
   }
 
   /** Closed by the server's answer to a Watch (the NPC conversation ends with the warp). */
   hide(): void {
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
     this.doc?.close();
     this.doc = null;
+    if (wasReported) this.options.onToggle?.(false, 0);
   }
 
   sync(): void {
@@ -239,19 +272,21 @@ export class DuelWatchWindow {
     this.doc?.update();
   }
 
-  private place(): void {
+  place(): void {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    if (placeSeasonNineDocked(this.doc, panel) !== null) {
+    const right = this.options.dockRight?.() ?? 0;
+    const fitW = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
+    if (placeSeasonNineDocked(this.doc, panel, right, fitW) !== null) {
       const px = nativeTextPx();
       Object.assign(this.model, { text_px: px, bold_text_px: px, subtitle_px: px, label_line_px: nativeLineHeightPx() });
       this.sync();
       return;
     }
-    const scale = screenScale();
+    const scale = fittedPanelScale(fitW, 429, screenScale());
     this.doc.setScale(scale);
-    Object.assign(panel.style, { left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });
+    Object.assign(panel.style, { left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });
     const px = nativeTextPx();
     Object.assign(this.model, { text_px: px, bold_text_px: px, subtitle_px: px, label_line_px: nativeLineHeightPx() });
     this.sync();
