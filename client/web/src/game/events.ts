@@ -573,13 +573,13 @@ export class EventMatches {
 
   /**
    * CInventoryActionController's event items, right-clicked in the bag: true when the item is one
-   * (the Armor of Guardsman, the Devil's Invitation, the Invisibility Cloak).
+   * (Armor of Guardsman, Devil's Invitation, Invisibility Cloak, and free tickets 13:46/47/121).
    */
   useTicket(slot: number, item: Item): boolean {
     const send = (eventType: number, level: number) => this.connection.send('ClientToServer', 'MiniGameOpeningStateRequest', { EventType: eventType, EventLevel: level });
-    if (item.group === 13 && item.number === 29) {
-      // ITEM_ARMOR_OF_GUARDSMAN
-      if (this.actions.mapNumber() === UNITED_MARKET_PLACE) { this.actions.ok(`${T.YouCannotEnterChaosCastle} ${T.FromTheMarketInLorencia}`); return true; }
+    if (item.group === 13 && (item.number === 29 || item.number === 121)) {
+      // ITEM_ARMOR_OF_GUARDSMAN (13:29), ITEM_OPEN_ACCESS_TICKET_TO_CHAOS_CASTLE (13:121)
+      if (item.number === 29 && this.actions.mapNumber() === UNITED_MARKET_PLACE) { this.actions.ok(`${T.YouCannotEnterChaosCastle} ${T.FromTheMarketInLorencia}`); return true; }
       if (!this.actions.safeZone()) { this.actions.ok(T.YouCanOnlyUseThisInASafeZone); return true; }
       send(4, item.level);
       this.standby = { slot, level: item.level };
@@ -590,13 +590,32 @@ export class EventMatches {
       send(1, item.level);
       return true;
     }
+    if (item.group === 13 && item.number === 46) {
+      // ITEM_DEVIL_SQUARE_TICKET: CaculateFreeTicketLevel(FREETICKET_TYPE_DEVILSQUARE)
+      send(1, this.freeTicketLevel('devilSquare'));
+      return true;
+    }
     if (item.group === 13 && item.number === 18) {
       // ITEM_INVISIBILITY_CLOAK
       if (item.level === 0) this.actions.message(T.IncorrectItem);
       else send(2, item.level - 1);
       return true;
     }
+    if (item.group === 13 && item.number === 47) {
+      // ITEM_BLOOD_CASTLE_TICKET: CaculateFreeTicketLevel(FREETICKET_TYPE_BLOODCASTLE)
+      send(2, this.freeTicketLevel('bloodCastle'));
+      return true;
+    }
     return false;
+  }
+
+  private freeTicketLevel(kind: 'bloodCastle' | 'devilSquare'): number {
+    const hero = this.actions.hero();
+    const classic = currentSeason() === 'classic';
+    const all = (kind === 'devilSquare' ? DEVIL_SQUARE_LEVELS : BLOOD_CASTLE_LEVELS)[isSpecialClass(hero.classIndex) ? 1 : 0];
+    const bands = classic ? classicBands(all, kind === 'devilSquare' ? CLASSIC_SQUARES : CLASSIC_CASTLES) : all;
+    const index = bands.findIndex(([low, high]) => hero.level >= low && hero.level <= high);
+    return index < 0 ? 0 : index;
   }
 
   /** The entry window's enabled button: BloodCastleEnterRequest (castle 1-8) / DevilSquareEnterRequest (square 0-6), the ticket found by the server. */
