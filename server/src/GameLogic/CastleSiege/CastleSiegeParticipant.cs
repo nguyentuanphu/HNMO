@@ -30,6 +30,16 @@ public class CastleSiegeParticipant
     public TimeSpan ParticipationTime { get; set; }
 
     /// <summary>
+    /// Gets or sets the persistent account identifier for offline extra-prize queuing.
+    /// </summary>
+    internal Guid AccountId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the login name for offline extra-prize queuing.
+    /// </summary>
+    internal string LoginName { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the UTC time of the latest participation update.
     /// </summary>
     internal DateTime LastUpdateUtc { get; set; }

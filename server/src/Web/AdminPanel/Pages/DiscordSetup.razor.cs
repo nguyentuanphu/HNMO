@@ -1,4 +1,4 @@
-﻿// <copyright file="DiscordSetup.razor.cs" company="HNMO">
+// <copyright file="DiscordSetup.razor.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -42,7 +42,7 @@ public partial class DiscordSetup : IDisposable
 
     private static readonly IReadOnlyList<DiscordChannelCategory> Categories = Enum.GetValues<DiscordChannelCategory>();
 
-    private static readonly IReadOnlyList<(string Code, string Name)> Languages = [("en", "English"), ("de", "Deutsch")];
+    private static readonly IReadOnlyList<(string Code, string Name)> Languages = [("en", "English"), ("vi", "Tiếng Việt")];
 
     private readonly Dictionary<DiscordChannelCategory, string> _newWebhooks = new();
     private readonly Dictionary<DiscordChannelCategory, string> _channelIdTexts = new();

@@ -84,7 +84,7 @@ internal sealed partial class GameLauncher
     private static partial Regex OldWorldNameRegex();
 
     private Task<string> AskMaintenanceAsync(string sql, CancellationToken cancellationToken)
-        => RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], cancellationToken);
+        => RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], cancellationToken);
 }
 
 /// <summary>A database which was set aside.</summary>

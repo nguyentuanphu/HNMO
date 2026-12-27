@@ -8,14 +8,18 @@
 #include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 #include "RmlLayoutFixture.h"
+#include "UI/RmlBridge/RmlElementBox.h"
+#include "UI/RmlBridge/RmlPanelGeometry.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
+#include "UI/Scaling/UITransform.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -452,6 +456,167 @@ TEST_CASE("an S9 window's texts leave the native size where theme.ini says so [u
           R"(<div id="a" ><span />data-style-x="text"</div>)");
     CHECK(Bridge::StripAttributeEverywhere(R"(<p my-data-style-x="n"/>)", "data-style-x") ==
           R"(<p my-data-style-x="n"/>)");
+}
+
+TEST_CASE("storage #btn_stacks label counter-scales and centers inside #btn_stacks across all four themes in EN and VI [ui][styling][season]")
+{
+    struct TestCell
+    {
+        std::string tint;
+        std::string drop;
+        std::string count;
+    };
+    struct StorageModel
+    {
+        float textPx = 14.f;
+        std::string title = "Storage (Open)";
+        bool titleLocked = false;
+        std::string zenText = "0";
+        std::string zenTier = "base";
+        bool expandVisible = false;
+        std::string expandTooltip;
+        bool storageLocked = false;
+        std::string insertTooltip;
+        std::string takeTooltip;
+        std::string lockTooltip;
+        bool stacksVisible = true;
+        std::string stacksLabel = "Stacks";
+        std::string stacksTooltip;
+        std::vector<TestCell> gridCells;
+    };
+
+    const auto bindModel = [](Rml::Context& context, StorageModel& model)
+    {
+        Rml::DataModelConstructor c = context.CreateDataModel("storage");
+        REQUIRE(c);
+        if (auto cellStruct = c.RegisterStruct<TestCell>())
+        {
+            cellStruct.RegisterMember("tint", &TestCell::tint);
+            cellStruct.RegisterMember("drop", &TestCell::drop);
+            cellStruct.RegisterMember("count", &TestCell::count);
+        }
+        c.RegisterArray<std::vector<TestCell>>();
+        c.Bind("grid_cells", &model.gridCells);
+        c.Bind("text_px", &model.textPx);
+        c.Bind("title", &model.title);
+        c.Bind("title_locked", &model.titleLocked);
+        c.Bind("zen_text", &model.zenText);
+        c.Bind("zen_tier", &model.zenTier);
+        c.Bind("expand_visible", &model.expandVisible);
+        c.Bind("expand_tooltip", &model.expandTooltip);
+        c.Bind("storage_locked", &model.storageLocked);
+        c.Bind("insert_tooltip", &model.insertTooltip);
+        c.Bind("take_tooltip", &model.takeTooltip);
+        c.Bind("lock_tooltip", &model.lockTooltip);
+        c.Bind("stacks_visible", &model.stacksVisible);
+        c.Bind("stacks_label", &model.stacksLabel);
+        c.Bind("stacks_tooltip", &model.stacksTooltip);
+        return c.GetModelHandle();
+    };
+
+    const auto verifyTheme = [&](const char* themeName, bool isS9)
+    {
+        for (const auto& [viewportW, viewportH, rootScale] :
+             {std::tuple{1280, 720, 1.5f}, std::tuple{1920, 1080, 2.0f}})
+        {
+            UI::Tests::RmlLayoutFixture fixture;
+            fixture.Configure({viewportW, viewportH}, 100);
+
+            struct ThemeScope
+            {
+                std::filesystem::path prevCwd = std::filesystem::current_path();
+                std::string prevTheme = Bridge::GetActiveThemeName();
+                std::unique_ptr<SeasonNineTheme> s9;
+
+                ThemeScope(const char* name, bool useS9)
+                {
+                    const auto bin =
+                        std::filesystem::path(MU_RMLUI_DIR).parent_path().parent_path().parent_path();
+                    std::filesystem::current_path(bin);
+                    if (useS9)
+                    {
+                        s9 = std::make_unique<SeasonNineTheme>();
+                    }
+                    else
+                    {
+                        Bridge::SetActiveThemeName(name, false);
+                    }
+                }
+                ~ThemeScope()
+                {
+                    s9.reset();
+                    Bridge::SetActiveThemeName(prevTheme, false);
+                    std::filesystem::current_path(prevCwd);
+                }
+            } themeScope(themeName, isS9);
+
+            StorageModel model;
+            model.textPx = UI::Scaling::NativeTextPixelSize(UI::Scaling::FontRole::Normal, viewportW, viewportH);
+            Rml::DataModelHandle handle = bindModel(*fixture.context, model);
+
+            Rml::ElementDocument* doc = isS9
+                ? LoadWindow(fixture, "storage", true)
+                : fixture.LoadMarkup(UI::Tests::AssetMarkup(themeName, "storage", true));
+            REQUIRE(doc != nullptr);
+            Bridge::SlotPlacement placement{40.f, 40.f, rootScale};
+            placement.Apply(doc, "panel");
+            fixture.Refresh();
+
+            for (const char* text : {"Stacks", "Ch\xE1\xBB\x93ng"})
+            {
+                CAPTURE(std::string(themeName));
+                CAPTURE(viewportW);
+                CAPTURE(rootScale);
+                CAPTURE(std::string(text));
+
+                model.stacksLabel = text;
+                handle.DirtyVariable("stacks_label");
+                fixture.Refresh();
+
+                Rml::Element* btn = doc->GetElementById("btn_stacks");
+                REQUIRE(btn != nullptr);
+                Rml::Element* label = nullptr;
+                for (int i = 0; i < btn->GetNumChildren(); ++i)
+                {
+                    if (btn->GetChild(i)->IsClassSet("stor-stacks-label"))
+                    {
+                        label = btn->GetChild(i);
+                        break;
+                    }
+                }
+                REQUIRE(label != nullptr);
+                CHECK(label->IsClassSet("sharp-text"));
+                CHECK(label->IsClassSet("sharp-middle"));
+                CHECK(label->IsClassSet("sharp-centre"));
+
+                const float labelScale = Bridge::DrawnScale(*label);
+                CHECK(labelScale == doctest::Approx(1.f).epsilon(0.02f));
+
+                Rml::Vector2f btnPos, btnSize, labelPos, labelSize;
+                REQUIRE(Bridge::DrawnBox(*btn, Rml::BoxArea::Border, btnPos, btnSize));
+                REQUIRE(Bridge::DrawnBox(*label, Rml::BoxArea::Content, labelPos, labelSize));
+
+                CHECK(labelPos.x + labelSize.x * 0.5f == doctest::Approx(btnPos.x + btnSize.x * 0.5f).epsilon(1.f));
+                CHECK(labelPos.y + labelSize.y * 0.5f == doctest::Approx(btnPos.y + btnSize.y * 0.5f).epsilon(1.f));
+
+                const float textWidthPx =
+                    static_cast<float>(Rml::ElementUtilities::GetStringWidth(label, Rml::String(text))) * labelScale;
+                const float fontHeightPx = label->GetComputedValues().font_size() * labelScale;
+                CHECK(textWidthPx > 0.f);
+                CHECK(textWidthPx <= btnSize.x);
+                CHECK(fontHeightPx <= btnSize.y);
+            }
+
+            doc->Close();
+            fixture.Refresh();
+        }
+    };
+
+    for (const char* theme : {"legacy", "classic", "modern"})
+    {
+        verifyTheme(theme, false);
+    }
+    verifyTheme("s9", true);
 }
 
 TEST_CASE("Season 9 mu_helper_config hides unimplemented Ultimate controls while keeping working actions visible [ui][muhelper][season]")

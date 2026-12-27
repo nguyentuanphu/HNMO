@@ -154,6 +154,62 @@ public class HostSettingsTests
     }
 
     /// <summary>
+    /// Verifies canonical system PostgreSQL bin paths written by unbundled Linux/macOS packages
+    /// (for example <c>/usr/lib/postgresql/16/bin</c>) pass <see cref="HostSettingsValidator.IsValidPostgresPath"/>
+    /// and <see cref="HostSettingsValidator.Validate"/> while <see cref="HostSettingsValidator.IsInsideInstallFolder"/>
+    /// stays strict and unsafe directories such as <c>/usr/bin</c> remain rejected in EN and VI.
+    /// </summary>
+    [Test]
+    public void UnbundledSystemPostgresPathsAreAllowedWithoutWeakeningInstallFolderGuard()
+    {
+        Assert.That(HostSettingsValidator.IsInsideInstallFolder("/usr/lib/postgresql/16/bin"), Is.False);
+
+        foreach (var allowed in new[]
+        {
+            "../postgres/bin",
+            "postgres/bin",
+            "/usr/lib/postgresql/16/bin",
+            " /usr/lib/postgresql/16/bin ",
+            "/usr/lib/postgresql/17/bin/",
+            "/usr/lib/postgresql/15.4/bin",
+            "/usr/pgsql-16/bin",
+            "/opt/homebrew/opt/postgresql@16/bin",
+            "/usr/local/opt/postgresql/bin",
+            "/Applications/Postgres.app/Contents/Versions/latest/bin",
+            "/Applications/Postgres.app/Contents/Versions/16/bin",
+        })
+        {
+            Assert.That(HostSettingsValidator.IsValidPostgresPath(allowed), Is.True, allowed);
+        }
+
+        foreach (var blocked in new[]
+        {
+            string.Empty,
+            "../../outside",
+            "/usr/bin",
+            "/usr/lib/postgresql",
+            "/usr/lib/postgresql/16/bin/../../bin",
+            "/usr/lib/postgresql/latest/bin",
+            "/etc/cron.d",
+            "/var/lib/postgresql/16/bin",
+            "/usr/lib/postgresql/16/bin\0",
+        })
+        {
+            Assert.That(HostSettingsValidator.IsValidPostgresPath(blocked), Is.False, blocked);
+        }
+
+        var unbundled = new HostSettings { PostgresPath = "/usr/lib/postgresql/16/bin" };
+        Assert.That(HostSettingsValidator.Validate(unbundled, checkPortAvailability: false), Is.Empty);
+
+        var unsafePath = new HostSettings { PostgresPath = "/usr/bin" };
+        var enErrors = HostSettingsValidator.Validate(unsafePath, checkPortAvailability: false, null, false, vietnamese: false);
+        Assert.That(enErrors, Has.Some.Contains(nameof(HostSettings.PostgresPath)));
+
+        var viErrors = HostSettingsValidator.Validate(unsafePath, checkPortAvailability: false, null, false, vietnamese: true);
+        Assert.That(viErrors, Has.Some.Contains("Thư mục PostgreSQL (PostgresPath)"));
+    }
+
+    /// <summary>
     /// The gateway mode's address: empty (the local default), "public", an IPv4 address or a DNS name; no URL, port
     /// or IPv6. The refresh is 0 (off) or 30 to 86400 seconds. Old settings files without the keys load the defaults.
     /// </summary>

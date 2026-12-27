@@ -1,4 +1,4 @@
-﻿// <copyright file="IDatabaseConnectionSettingProvider.cs" company="HNMO">
+// <copyright file="IDatabaseConnectionSettingProvider.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -37,4 +37,11 @@ public interface IDatabaseConnectionSettingProvider
     /// <param name="contextType">Type of the context.</param>
     /// <returns>The connection settings.</returns>
     ConnectionSetting GetConnectionSetting(Type contextType);
+
+    /// <summary>
+    /// Reloads cached connection settings on the next lookup when host database settings change.
+    /// </summary>
+    void Reload()
+    {
+    }
 }

@@ -87,6 +87,11 @@ public static class HostSettingsStore
     /// <summary>How long a save waits for a file which another program holds.</summary>
     private static readonly TimeSpan SaveBusyWait = TimeSpan.FromMilliseconds(700);
 
+    private static long _saveSequence;
+
+    /// <summary>Gets a monotonic counter incremented every time a settings file is written by this process.</summary>
+    public static long SaveSequence => System.Threading.Volatile.Read(ref _saveSequence);
+
     private enum ReadResult
     {
         Missing,
@@ -612,6 +617,7 @@ public static class HostSettingsStore
                     File.Move(tempPath, fullPath, overwrite: replace);
                     OwnerOnlyFilePermissions.RestrictFile(fullPath);
                     LastRead[fullPath] = json;
+                    System.Threading.Interlocked.Increment(ref _saveSequence);
                     break;
                 }
                 catch (Exception ex) when (attempt < 11 && (replace || !File.Exists(fullPath)) && ex is IOException or UnauthorizedAccessException)

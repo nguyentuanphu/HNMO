@@ -21,18 +21,65 @@ namespace HNMO.Launcher.Tests;
 public class MultiRealmLifecycleTests
 {
     private TimeSpan _savedSyncWait;
+    private TimeSpan _savedGracefulShutdownTimeout;
+    private TimeSpan _savedProcessKillWaitTimeout;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
+    private string? _savedSealStoreDir;
+    private Func<string, HNMO.Interfaces.Pre108ProbeResult>? _savedTriStateProbe;
+    private string? _sealDir;
 
     /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
     [SetUp]
     public void WaitLongerForAStart()
     {
         this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
+        this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
+        this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        this._savedSealStoreDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        this._savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+
         GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+        GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
+
+        this._sealDir = Path.Combine(Path.GetTempPath(), $"hnmo-seal-multi-{Guid.NewGuid():N}");
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._sealDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new HNMO.Interfaces.Pre108ProbeResult([], []);
     }
 
     /// <summary>Sets the usual wait again.</summary>
     [TearDown]
-    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+    public void WaitAsUsual()
+    {
+        GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+        GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
+        GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealStoreDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
+        if (this._sealDir is { Length: > 0 } && Directory.Exists(this._sealDir))
+        {
+            try { Directory.Delete(this._sealDir, recursive: true); } catch { }
+        }
+    }
 
     private sealed class StubLifetime : IHostApplicationLifetime
     {
@@ -704,6 +751,18 @@ public class MultiRealmLifecycleTests
             await File.WriteAllTextAsync(Path.Combine(dbDir, "pg_running.flag"), "1").ConfigureAwait(false);
 
             var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
+            using var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+            using (var ctrlClient = new TcpClient())
+            {
+                ctrlClient.Connect(IPAddress.Loopback, dbController.ControlPort);
+                var bytes = Encoding.ASCII.GetBytes("START\n");
+                ctrlClient.GetStream().Write(bytes, 0, bytes.Length);
+                ctrlClient.GetStream().Flush();
+                var ack = new byte[8];
+                _ = ctrlClient.GetStream().Read(ack, 0, ack.Length);
+            }
+
+            await File.WriteAllTextAsync(Path.Combine(dbDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(serverDir, "connect-base-port.txt"), baseConnectPort.ToString()).ConfigureAwait(false);
 
             var settingsPath = Path.Combine(saveDir, "HostSettings.json");
@@ -1076,7 +1135,16 @@ public class MultiRealmLifecycleTests
             }
             finally
             {
-                await launcher.StopAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                    await launcher.StopAsync(stopCts.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
+                try { dbController.Dispose(); } catch { }
             }
         }
         finally
@@ -1090,7 +1158,7 @@ public class MultiRealmLifecycleTests
 
     private static string EnsureFakeProcessHostBuilt()
     {
-        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin-2");
+        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin-3");
         var exe = Path.Combine(outDir, OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost");
         if (File.Exists(exe) && File.Exists(Path.Combine(outDir, "FakeRealmHost.dll")))
         {
@@ -1122,6 +1190,24 @@ public class MultiRealmLifecycleTests
                 using System.Net.Sockets;
                 using System.Text;
 
+                static void TellCtrl(string dbDir, string command)
+                {
+                    var ctrlFile = Path.Combine(dbDir, "pg.ctrl.port");
+                    if (!File.Exists(ctrlFile) || !int.TryParse(File.ReadAllText(ctrlFile).Trim(), out var ctrlPort) || ctrlPort <= 0)
+                    {
+                        return;
+                    }
+
+                    using var client = new TcpClient();
+                    client.Connect(IPAddress.Loopback, ctrlPort);
+                    var bytes = Encoding.ASCII.GetBytes(command + "\n");
+                    var stream = client.GetStream();
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush();
+                    var buf = new byte[8];
+                    _ = stream.Read(buf, 0, buf.Length);
+                }
+
                 var exeName = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? string.Empty).ToLowerInvariant();
                 if (exeName == "pg_ctl")
                 {
@@ -1132,14 +1218,21 @@ public class MultiRealmLifecycleTests
                     var pidFile = Path.Combine(dbDir, "postmaster.pid");
                     if (action == "status")
                     {
-                        return File.Exists(pidFile) && File.Exists(runningFlag) ? 0 : 3;
+                        if (File.Exists(pidFile) && File.Exists(runningFlag))
+                        {
+                            return 0;
+                        }
+
+                        TellCtrl(dbDir, "STOP");
+                        return 3;
                     }
 
                     if (action == "start")
                     {
                         Directory.CreateDirectory(dbDir);
-                        File.WriteAllText(pidFile, Environment.ProcessId.ToString());
+                        File.WriteAllText(pidFile, "999999");
                         File.WriteAllText(runningFlag, "1");
+                        TellCtrl(dbDir, "START");
                         return 0;
                     }
 
@@ -1153,6 +1246,7 @@ public class MultiRealmLifecycleTests
 
                         if (File.Exists(runningFlag)) File.Delete(runningFlag);
                         if (File.Exists(pidFile)) File.Delete(pidFile);
+                        TellCtrl(dbDir, "STOP");
                         return 0;
                     }
 

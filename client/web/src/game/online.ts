@@ -98,6 +98,8 @@ export interface OnlineWorldOptions {
   world: CharacterWorld;
   hero: Hero;
   playerId: number;
+  /** Whether a spawned player id is the hero (e.g. the watched character in LiveWatchView). */
+  isHero?: (id: number) => boolean;
   onChange?: () => void;
   /** Loads another map and puts the hero at x, y. */
   onMapChanged?: (mapNumber: number, x: number, y: number) => Promise<void> | void;
@@ -112,6 +114,7 @@ export class OnlineWorld {
   world: CharacterWorld;
   hero: Hero;
   playerId: number;
+  isHero?: (id: number) => boolean;
   /** The other characters in view, by object id. */
   characters: Map<number, Character>;
   /** Ids whose characters are still loading. */
@@ -182,7 +185,7 @@ export class OnlineWorld {
   /** Also asked before TalkToNpcRequest: true when the click was handled otherwise (a Crywolf altar's contract). */
   beforeTalk?: (npc: Character) => boolean;
 
-  constructor({ connection, root, world, hero, playerId, onChange, onMapChanged, onMessage }: OnlineWorldOptions) {
+  constructor({ connection, root, world, hero, playerId, isHero, onChange, onMapChanged, onMessage }: OnlineWorldOptions) {
     this.onMapChanged = onMapChanged;
     this.onMessage = onMessage;
     this.connection = connection;
@@ -190,6 +193,7 @@ export class OnlineWorld {
     this.world = world;
     this.hero = hero;
     this.playerId = playerId & ID_MASK;
+    this.isHero = isHero;
     this.characters = new Map();
     this.pending = new Set();
     this.onChange = onChange;
@@ -347,11 +351,13 @@ export class OnlineWorld {
   }
 
   private async createPlayer(id: number, look: PlayerLook): Promise<Character> {
-    if (look.skin === null) return createPlayerCharacter({ id, name: look.name, bodySet: look.bodySet, equipment: look.equipment, mapNumber: this.world.mapNumber });
+    const hero = this.isHero?.(id) ?? false;
+    if (look.skin === null) return createPlayerCharacter({ id, name: look.name, bodySet: look.bodySet, equipment: look.equipment, mapNumber: this.world.mapNumber, hero });
     // ReceiveCreateTransformViewport: the monster's model, but still a player (KIND_PLAYER) with its own name.
     const character = await createMonsterCharacter({ id, type: look.skin, map: this.world.mapNumber });
     character.kind = 'player';
     character.transformed = true;
+    character.ownHero = hero;
     character.name = look.name;
     character.classIndex = Math.max(0, look.bodySet - 1);
     return character;

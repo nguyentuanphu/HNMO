@@ -52,13 +52,40 @@ internal static class EventExtraPrizeService
     /// <param name="reasonVi">Vietnamese delivery notification reason.</param>
     /// <param name="randomizer">Optional randomizer for deterministic testing.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public static async ValueTask GrantForEventAsync(
+    public static ValueTask GrantForEventAsync(
         IGameContext gameContext,
         ExtraEventPrize? prize,
         string eventKey,
         string runId,
         ICollection<Player> winners,
         ICollection<Player> allFinishers,
+        bool hasSeparateWinner,
+        string reasonEn,
+        string reasonVi,
+        IRandomizer? randomizer = null)
+        => GrantForRecipientsAsync(
+            gameContext,
+            prize,
+            eventKey,
+            runId,
+            winners.Select(FromPlayer).ToList(),
+            allFinishers.Select(FromPlayer).ToList(),
+            hasSeparateWinner,
+            reasonEn,
+            reasonVi,
+            randomizer);
+
+    /// <summary>
+    /// Pre-rolls, queues through <see cref="EventRewardLedger"/>, and delivers immediately when possible
+    /// for eligible recipients, including participants who logged out or disconnected before payout.
+    /// </summary>
+    public static async ValueTask GrantForRecipientsAsync(
+        IGameContext gameContext,
+        ExtraEventPrize? prize,
+        string eventKey,
+        string runId,
+        IReadOnlyList<ExtraPrizeRecipient> winners,
+        IReadOnlyList<ExtraPrizeRecipient> allFinishers,
         bool hasSeparateWinner,
         string reasonEn,
         string reasonVi,
@@ -87,29 +114,41 @@ internal static class EventExtraPrizeService
 
         var seenPlayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenReferences = new HashSet<Player>();
+        var seenAccounts = new HashSet<Guid>();
         var reference = $"{eventKey}:{runId}";
         var logger = gameContext.LoggerFactory.CreateLogger(typeof(EventExtraPrizeService));
         var rng = randomizer ?? Rand.GetRandomizer();
 
-        foreach (var player in recipients)
+        foreach (var recipient in recipients)
         {
-            if (player.SelectedCharacter is not { } character || !seenReferences.Add(player))
+            var player = recipient.Player;
+            if (player is not null && (Bots.BotFairnessRules.IsBot(player) || player.SelectedCharacter is null || !seenReferences.Add(player)))
             {
                 continue;
             }
 
-            var loginName = player.Account?.LoginName ?? string.Empty;
-            var characterName = character.Name ?? string.Empty;
+            var loginName = player?.Account?.LoginName ?? recipient.LoginName;
+            var characterName = player?.SelectedCharacter?.Name ?? recipient.CharacterName;
+            if (string.IsNullOrWhiteSpace(characterName))
+            {
+                continue;
+            }
+
             var dedupeKey = $"{loginName}|{characterName}";
-            if (!string.IsNullOrWhiteSpace(characterName) && !seenPlayers.Add(dedupeKey))
+            if (!seenPlayers.Add(dedupeKey))
             {
                 continue;
             }
 
-            var accountId = player.Account is { } account ? account.GetId() : Guid.Empty;
+            var accountId = player?.Account is { } account ? account.GetId() : recipient.AccountId;
             if (accountId == Guid.Empty && !string.IsNullOrWhiteSpace(loginName))
             {
                 accountId = await EventRewardLedger.AccountIdOfAsync(gameContext, loginName).ConfigureAwait(false);
+            }
+
+            if (accountId != Guid.Empty && string.IsNullOrWhiteSpace(loginName) && !seenAccounts.Add(accountId))
+            {
+                continue;
             }
 
             var rewardId = EventRewardLedger.RewardIdFor(WaitingRewardKind, reference, loginName, characterName);
@@ -120,7 +159,7 @@ internal static class EventExtraPrizeService
                 if (existing is not null)
                 {
                     // Never re-roll an already-queued grant for the same player and run.
-                    if (existing.PendingCount > 0 && player.Inventory is not null)
+                    if (existing.PendingCount > 0 && player?.Inventory is not null)
                     {
                         await DeliverWaitingAsync(player, announce: false).ConfigureAwait(false);
                     }
@@ -152,7 +191,7 @@ internal static class EventExtraPrizeService
 
             if (accountId == Guid.Empty)
             {
-                if (player.IsConnected && !player.SavesDisabled)
+                if (player is not null && player.IsConnected && !player.SavesDisabled)
                 {
                     await TryDeliverGoodsAsync(player, owed).ConfigureAwait(false);
                 }
@@ -166,7 +205,7 @@ internal static class EventExtraPrizeService
                 continue;
             }
 
-            if (!player.IsConnected || player.SavesDisabled)
+            if (player is null || !player.IsConnected || player.SavesDisabled)
             {
                 continue;
             }
@@ -181,6 +220,12 @@ internal static class EventExtraPrizeService
             }
         }
     }
+
+    private static ExtraPrizeRecipient FromPlayer(Player player) => new(
+        player,
+        player.Account is { } account ? account.GetId() : Guid.Empty,
+        player.Account?.LoginName ?? string.Empty,
+        player.SelectedCharacter?.Name ?? string.Empty);
 
     /// <summary>
     /// Attempts to deliver every waiting extra event prize queued for <paramref name="player"/>'s current character.
@@ -392,6 +437,8 @@ internal static class EventExtraPrizeService
         var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         return player.ShowBlueMessageAsync(isVi ? vi : en);
     }
+
+    internal readonly record struct ExtraPrizeRecipient(Player? Player, Guid AccountId, string LoginName, string CharacterName);
 
     /// <summary>
     /// Persistent ledger payload for a pre-rolled extra event prize awaiting delivery.

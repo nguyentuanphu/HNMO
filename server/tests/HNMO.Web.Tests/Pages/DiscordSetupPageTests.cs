@@ -180,7 +180,9 @@ public class DiscordSetupPageTests
         Assert.That(cut.Markup, Does.Not.Contain(Resources.DiscordUnsavedChanges));
         Assert.That(cut.FindAll("button").First(b => b.TextContent.Contains(Resources.DiscordTestAll)).HasAttribute("disabled"), Is.False);
 
-        cut.Find("#discordLanguage").Change("de");
+        Assert.That(cut.FindAll("#discordLanguage option").Select(o => o.GetAttribute("value")), Is.EqualTo(new[] { "en", "vi" }));
+
+        cut.Find("#discordLanguage").Change("vi");
 
         cut.WaitForState(() => cut.Markup.Contains(Resources.DiscordUnsavedChanges));
         Assert.That(cut.FindAll("button").First(b => b.TextContent.Contains(Resources.DiscordTestAll)).HasAttribute("disabled"), Is.True);
@@ -294,13 +296,13 @@ public class DiscordSetupPageTests
     public void DiscardingRequiresConfirmation()
     {
         var cut = this.RenderLoaded();
-        cut.Find("#discordLanguage").Change("de");
+        cut.Find("#discordLanguage").Change("vi");
         cut.WaitForState(() => cut.Markup.Contains("Discard changes"));
         cut.FindAll("button").Single(button => button.TextContent.Contains("Discard changes")).Click();
         Assert.That(cut.FindAll("[role=alertdialog]"), Has.Count.EqualTo(1));
         cut.FindAll("button").Single(button => button.TextContent.Contains("Keep editing")).Click();
         Assert.That(cut.Markup, Does.Contain(Resources.DiscordUnsavedChanges));
-        Assert.That(cut.Find("#discordLanguage").GetAttribute("value"), Is.EqualTo("de"));
+        Assert.That(cut.Find("#discordLanguage").GetAttribute("value"), Is.EqualTo("vi"));
     }
 
     /// <summary>

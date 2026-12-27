@@ -1639,22 +1639,42 @@ public static class ControlOperations
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>
     /// <param name="lowDiskWarningMb">Threshold (MB) below which <see cref="DiskUsageReport.IsLowDisk"/> is true.</param>
     /// <returns>Disk usage report.</returns>
-    public static DiskUsageReport GetDiskUsage(string saveDirectory, int lowDiskWarningMb = 2048)
+    public static DiskUsageReport GetDiskUsage(string saveDirectory, int lowDiskWarningMb = 2048) =>
+        GetDiskUsage(saveDirectory, lowDiskWarningMb, driveInfoProvider: null);
+
+    /// <summary>Computes drive free space and save/logs/backups/database sizes with an optional test drive probe.</summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="lowDiskWarningMb">Threshold (MB) below which <see cref="DiskUsageReport.IsLowDisk"/> is true.</param>
+    /// <param name="driveInfoProvider">Optional drive-probe callback receiving the resolved query directory (tests only).</param>
+    /// <returns>Disk usage report.</returns>
+    internal static DiskUsageReport GetDiskUsage(
+        string saveDirectory,
+        int lowDiskWarningMb,
+        Func<string, (string DriveRoot, long TotalBytes, long FreeBytes)>? driveInfoProvider)
     {
         var fullSave = Path.GetFullPath(saveDirectory);
-        var root = Path.GetPathRoot(fullSave) ?? fullSave;
+        var queryDir = DiskSpaceHelper.ResolveDriveQueryDirectory(fullSave) ?? fullSave;
+        var root = DiskSpaceHelper.ResolveDriveRoot(queryDir) ?? Path.GetPathRoot(fullSave) ?? fullSave;
         long totalDrive = 0;
         long freeDrive = 0;
         try
         {
-            var drive = new DriveInfo(root);
-            if (drive.IsReady)
+            if (driveInfoProvider is not null)
             {
-                totalDrive = drive.TotalSize;
-                freeDrive = drive.AvailableFreeSpace;
+                (root, totalDrive, freeDrive) = driveInfoProvider(queryDir);
+            }
+            else
+            {
+                // Query the resolved target/ancestor directory rather than Path.GetPathRoot so Linux mounted volumes aren't masked by '/'.
+                var drive = new DriveInfo(queryDir);
+                if (drive.IsReady)
+                {
+                    totalDrive = drive.TotalSize;
+                    freeDrive = drive.AvailableFreeSpace;
+                }
             }
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
         }
 

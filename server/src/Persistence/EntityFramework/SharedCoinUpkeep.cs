@@ -39,16 +39,20 @@ public sealed class SharedCoinUpkeep : IAsyncDisposable
     /// <param name="ownSeasonConnectionString">The connection string of the own season's database, with <paramref name="ownRealm"/>.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">The cancellation token of the start.</param>
+    /// <param name="resolveSharedConnectionString">Optional resolver returning the current shared connection string.</param>
+    /// <param name="resolveOwnSeasonConnectionString">Optional resolver returning the current own season connection string.</param>
     /// <returns>The running upkeep; dispose it when the program ends.</returns>
     public static async Task<SharedCoinUpkeep> StartAsync(
         string sharedConnectionString,
         string? ownRealm,
         string? ownSeasonConnectionString,
         ILogger logger,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string>? resolveSharedConnectionString = null,
+        Func<string?>? resolveOwnSeasonConnectionString = null)
     {
-        var presence = ownRealm is null ? null : new SharedCoinRealmPresence(sharedConnectionString, ownRealm);
-        var upkeep = new SharedCoinUpkeep(presence, new SharedCoinLeftoverRecovery(sharedConnectionString, ownRealm, ownSeasonConnectionString, logger), logger);
+        var presence = ownRealm is null ? null : new SharedCoinRealmPresence(sharedConnectionString, ownRealm, resolveSharedConnectionString);
+        var upkeep = new SharedCoinUpkeep(presence, new SharedCoinLeftoverRecovery(sharedConnectionString, ownRealm, ownSeasonConnectionString, logger, resolveSharedConnectionString, resolveOwnSeasonConnectionString), logger);
         if (presence is not null)
         {
             try

@@ -42,6 +42,7 @@
 #include "Render/Textures/ZzzOpenglUtil.h"
 #include "Engine/Object/ZzzOpenData.h"
 #include "Scenes/SceneCore.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h"
@@ -528,6 +529,29 @@ void SyncSkillCooldownAccount(const wchar_t* account)
     GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
     GameLogic::Skills::CooldownMemory().SetScope(GameLogic::Skills::CooldownMemory().CurrentRealm(),
                                                  account != nullptr ? account : L"");
+}
+
+void SyncAccountLanguageToGameServer()
+{
+    if (SocketClient == nullptr)
+    {
+        return;
+    }
+
+    auto& config = GameConfig::GetInstance();
+    if (!config.HasExplicitUILocale() && !config.IsVietnamese())
+    {
+        return;
+    }
+
+    const std::wstring locale = config.GetUILocale();
+    if (locale.empty())
+    {
+        return;
+    }
+
+    const std::u16string wireLocale(locale.begin(), locale.end());
+    SocketClient->ToGameServer()->SendHnmoAccountLanguage(wireLocale.c_str());
 }
 
 std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
@@ -1214,6 +1238,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
         SceneFlag = CHARACTER_SCENE;
         CurrentProtocolState = REQUEST_CHARACTERS_LIST;
+        SyncAccountLanguageToGameServer();
         SocketClient->ToGameServer()->SendRequestCharacterList(g_pMultiLanguage->GetLanguage());
 
         g_sceneInit.ResetForDisconnect();
@@ -1462,6 +1487,7 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
 
     CreateEffect(BITMAP_MAGIC + 2, o->Position, o->Angle, o->Light, 0, o);
     CurrentProtocolState = RECEIVE_JOIN_MAP_SERVER;
+    SyncAccountLanguageToGameServer();
 
     LockInputStatus = false;
     Input::IME::CheckStatus(true, 0);
@@ -13579,6 +13605,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                 CurrentProtocolState = RECEIVE_LOG_IN_SUCCESS;
                 LogIn = 2;
                 CheckHack();
+                SyncAccountLanguageToGameServer();
                 break;
             case 0x00:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_PASSWORD);
@@ -13587,6 +13614,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                 CurrentProtocolState = RECEIVE_LOG_IN_SUCCESS;
                 LogIn = 2;
                 CheckHack();
+                SyncAccountLanguageToGameServer();
                 break;
             case 0x02:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_ID);

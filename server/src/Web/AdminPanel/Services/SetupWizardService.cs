@@ -388,6 +388,12 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         ArgumentNullException.ThrowIfNull(draft);
 
+        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return [HostBrandResolver.DescribeWhiteLabelLock(featureGate, isVi).Message];
+        }
+
         IReadOnlyList<string> validationErrors;
         if (this._services.GetService<ISetupWizardBrandAdapter>() is { } adapter)
         {
@@ -1534,6 +1540,12 @@ public sealed class SetupWizardService : ISetupWizardService
 
     private async Task<SetupWizardBrandDraft> LoadBrandAsync(CancellationToken cancellationToken)
     {
+        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return new SetupWizardBrandDraft();
+        }
+
         if (this._services.GetService<ISetupWizardBrandAdapter>() is { } adapter)
         {
             return await adapter.LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -1727,6 +1739,49 @@ public sealed class SetupWizardService : ISetupWizardService
         return Task.FromResult(draft);
     }
 
+    /// <summary>Builds the set of host ports already bound by the running instance so unrelated saves don't reject them.</summary>
+    /// <param name="settings">Loaded host settings.</param>
+    /// <returns>The bound port set.</returns>
+    internal static HashSet<int> BuildAlreadyBoundPorts(HostSettings settings)
+    {
+        var bound = new HashSet<int>
+        {
+            settings.WebPort,
+            settings.AdminPort,
+            settings.ConnectServerPort,
+            settings.DatabasePort,
+        };
+        if (settings.ManagementControlPort > 0)
+        {
+            bound.Add(settings.ManagementControlPort);
+        }
+
+        return bound;
+    }
+
+    /// <summary>
+    /// Appends localized guidance pointing administrators to <c>/host-settings</c> when a hidden host setting
+    /// (for example a custom <see cref="HostSettings.PostgresPath"/>) blocks Step 1 season selection.
+    /// </summary>
+    /// <param name="hostErrors">Validation errors returned by <see cref="IHostSettingsService.Validate"/>.</param>
+    /// <param name="isVi"><c>true</c> for Vietnamese, <c>false</c> for English.</param>
+    /// <returns>The error list with Step 1 navigation guidance appended.</returns>
+    internal static IReadOnlyList<string> EnrichStep1HostValidationErrors(IReadOnlyList<string> hostErrors, bool isVi)
+    {
+        if (hostErrors.Count == 0)
+        {
+            return hostErrors;
+        }
+
+        var result = new List<string>(hostErrors.Count + 1);
+        result.AddRange(hostErrors);
+        result.Add(L(
+            isVi,
+            "Open Server settings (/host-settings) to review hidden host paths or ports blocking Step 1.",
+            "Mở Cài đặt server (/host-settings) để kiểm tra đường dẫn hoặc cổng server đang chặn Bước 1."));
+        return result;
+    }
+
     private async Task<IReadOnlyList<string>> SaveDefaultSeasonsAsync(
         SetupWizardSeasonsDraft draft,
         SetupWizardChecklistState checklist,
@@ -1747,13 +1802,8 @@ public sealed class SetupWizardService : ISetupWizardService
         if (this._services.GetService<IHostSettingsService>() is { } settingsService)
         {
             var settings = settingsService.Load();
-            var bound = new HashSet<int>
-            {
-                settings.WebPort,
-                settings.AdminPort,
-                settings.ConnectServerPort,
-                settings.DatabasePort,
-            };
+            var previousSnapshot = settings.CloneAdmissionSnapshot();
+            var bound = BuildAlreadyBoundPorts(settings);
             settings.SeasonSixEnabled = draft.SeasonSixEnabled;
             settings.SeasonNineEnabled = draft.SeasonNineEnabled;
             settings.ArenaEnabled = draft.ArenaEnabled;
@@ -1761,7 +1811,11 @@ public sealed class SetupWizardService : ISetupWizardService
             var hostErrors = settingsService.Validate(settings, bound);
             if (hostErrors.Count > 0)
             {
-                return hostErrors;
+                settings.SeasonSixEnabled = previousSnapshot.SeasonSixEnabled;
+                settings.SeasonNineEnabled = previousSnapshot.SeasonNineEnabled;
+                settings.ArenaEnabled = previousSnapshot.ArenaEnabled;
+                settings.ClassicEnabled = previousSnapshot.ClassicEnabled;
+                return EnrichStep1HostValidationErrors(hostErrors, isVi);
             }
 
             await settingsService.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);

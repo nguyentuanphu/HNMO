@@ -179,7 +179,7 @@ internal static class HostAccountCli
     }
 
     /// <summary>The language of the computer; the packaged launcher runs without culture data, then LANG says it.</summary>
-    private static string? SystemLanguage()
+    internal static string? SystemLanguage()
         => System.Globalization.CultureInfo.CurrentUICulture.Name is { Length: > 0 } name
             ? name
             : Environment.GetEnvironmentVariable("LC_ALL") is { Length: > 0 } all ? all : Environment.GetEnvironmentVariable("LANG");

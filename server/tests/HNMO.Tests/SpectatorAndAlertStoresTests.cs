@@ -222,9 +222,15 @@ public sealed class SpectatorAndAlertStoresTests
         Assert.That(disabledJoin.ErrorCode, Is.EqualTo(LiveErrorCodes.LiveViewDisabled));
 
         var mgr = new SpectatorSessionManager();
+        Assert.That(mgr.CanJoin("bogus", "acct1", "Hero", nowUtc: now), Is.EqualTo(LiveErrorCodes.InvalidRequest));
+        Assert.That(mgr.CanJoin("s6", "acct1", "Hero", nowUtc: now), Is.Null);
+        Assert.That(mgr.CountForRealm("s6", nowUtc: now), Is.Zero, "CanJoin must not consume a session slot.");
+
         Assert.That(mgr.TryJoin("bogus", "acct1", "Hero", nowUtc: now).ErrorCode, Is.EqualTo(LiveErrorCodes.InvalidRequest));
         Assert.That(mgr.TryJoin("s6", "acct1", "Hero1", nowUtc: now).Accepted, Is.True);
+        Assert.That(mgr.CanJoin("s6", "acct1", "Hero2", nowUtc: now), Is.Null);
         Assert.That(mgr.TryJoin("s6", "acct1", "Hero2", nowUtc: now).Accepted, Is.True);
+        Assert.That(mgr.CanJoin("s6", "acct1", "Hero3", nowUtc: now), Is.EqualTo(LiveErrorCodes.SpectatorLimitReached));
         Assert.That(mgr.TryJoin("s6", "acct1", "Hero3", nowUtc: now).ErrorCode, Is.EqualTo(LiveErrorCodes.SpectatorLimitReached));
     }
 

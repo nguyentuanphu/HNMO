@@ -4,6 +4,9 @@
 
 namespace HNMO.GameLogic.Raklion;
 
+using System.ComponentModel;
+using HNMO.GameLogic.PlugIns.EventRewards;
+
 /// <summary>
 /// Describes the run of the raklion event.
 /// </summary>
@@ -182,6 +185,12 @@ public class RaklionEventDefinition
     /// isn't active, the default value is used.
     /// </remarks>
     public int IronKnightStabChance { get; set; } = 30;
+
+    /// <summary>
+    /// Gets or sets an optional extra prize awarded when Selupan is defeated in the Raklion Hatchery.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 
     /// <summary>
     /// Gets the pattern (1 to 7) of Selupan by its remaining health.

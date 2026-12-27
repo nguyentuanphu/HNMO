@@ -82,12 +82,13 @@ public static class PostgresMissedWelcomeCoins
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await PostgresBootstrap.EnsureRuntimeTablesAsync(connection, ["hnmo.one_time_job"], ["hnmo"], SchemaSql, cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         // The seasons' programs start side by side: one at a time, and the others then find the job done.
-        await using (var schema = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext('{JobName}')); {SchemaSql}", connection, transaction))
+        await using (var jobLock = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext('{JobName}'));", connection, transaction))
         {
-            await schema.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await jobLock.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         await using (var mark = new NpgsqlCommand("INSERT INTO hnmo.one_time_job (name, done_utc) VALUES (@name, @now) ON CONFLICT (name) DO NOTHING", connection, transaction))

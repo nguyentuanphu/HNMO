@@ -24,9 +24,10 @@ internal sealed class LiveEventStream(HttpResponse response)
     /// </summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="characterName">The name of the character.</param>
+    /// <param name="password">Optional session password when signed in with password authentication.</param>
     /// <returns>The body of the request.</returns>
-    public object CreateRequest(string loginName, string characterName)
-        => new { loginName, characterName, sessionId = this._sessionId, lootAfter = this._lootSequence, alertsAfter = this._alertSequence };
+    public object CreateRequest(string loginName, string characterName, string? password = null)
+        => new { loginName, password, characterName, sessionId = this._sessionId, lootAfter = this._lootSequence, alertsAfter = this._alertSequence };
 
     /// <summary>
     /// Writes what is new in the update.

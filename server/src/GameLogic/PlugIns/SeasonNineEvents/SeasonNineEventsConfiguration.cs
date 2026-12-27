@@ -5,7 +5,9 @@
 namespace HNMO.GameLogic.PlugIns.SeasonNineEvents;
 
 using System.Collections.Generic;
+using System.ComponentModel;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.EventRewards;
 
 /// <summary>
 /// Configuration for <see cref="SeasonNineEventsPlugIn"/>: Acheron Guardian, Arca Battle,
@@ -63,6 +65,10 @@ public sealed class SeasonNineEventsConfiguration
 
     /// <summary>Gets or sets Acheron Guardian bonus item number.</summary>
     public short AcheronGuardianRewardItemNumber { get; set; } = 212;
+
+    /// <summary>Gets or sets an optional extra prize awarded after defending Acheron Guardian.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize AcheronGuardianExtraPrize { get; set; } = new();
 
     // ---- 2. Arca Battle ----
 
@@ -127,6 +133,10 @@ public sealed class SeasonNineEventsConfiguration
     /// <summary>Gets or sets winning guild Zen bonus.</summary>
     public uint ArcaBattleWinnerZen { get; set; } = 20_000_000;
 
+    /// <summary>Gets or sets an optional extra prize awarded at the end of Arca Battle.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize ArcaBattleExtraPrize { get; set; } = new();
+
     // ---- 3. Chaos Castle Survival ----
 
     /// <summary>Gets or sets a value indicating whether Chaos Castle Survival is enabled.</summary>
@@ -184,6 +194,10 @@ public sealed class SeasonNineEventsConfiguration
     /// <summary>Gets or sets final champion award item number (default 276 Conqueror's Badge).</summary>
     public short ChaosCastleSurvivalFinalAwardItemNumber { get; set; } = 276;
 
+    /// <summary>Gets or sets an optional extra prize awarded at the end of Chaos Castle Survival.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize ChaosCastleSurvivalExtraPrize { get; set; } = new();
+
     // ---- 4. Tormented Square ----
 
     /// <summary>Gets or sets a value indicating whether Tormented Square is enabled.</summary>
@@ -234,6 +248,10 @@ public sealed class SeasonNineEventsConfiguration
     /// <summary>Gets or sets winning team Zen reward per member.</summary>
     public uint TormentedSquareWinnerZen { get; set; } = 12_000_000;
 
+    /// <summary>Gets or sets an optional extra prize awarded at the end of Tormented Square.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize TormentedSquareExtraPrize { get; set; } = new();
+
     // ---- 5. Invasion Manager ----
 
     /// <summary>Gets or sets a value indicating whether the Season 9 Invasion Manager is enabled.</summary>
@@ -261,6 +279,10 @@ public sealed class SeasonNineEventsConfiguration
 
     /// <summary>Gets or sets bonus Zen awarded when defeating Lord Silvester (673).</summary>
     public uint UrukMountainBossRewardZen { get; set; } = 5_000_000;
+
+    /// <summary>Gets or sets an optional extra prize awarded to whoever kills Lord Silvester (673).</summary>
+    [Browsable(false)]
+    public ExtraEventPrize UrukMountainExtraPrize { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether right-clicking Evomon Summoning Scroll (14:244) spawns Evomon (681/690).</summary>
     // Nothing reads it yet, so it is not shown; a saved value stays.
