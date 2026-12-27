@@ -379,6 +379,128 @@ public sealed class PlayerCapAndAddonStatusTests
         }
     }
 
+    /// <summary>
+    /// Verifies across all four seasons (Season 6.3, Season 9, Arena, Classic) that bots never cause
+    /// <see cref="HNMO.ConnectServer.ConnectServer"/> or serialized server-list packets to report
+    /// 100% (Full) while real player logins are still accepted, yet real human logins at capacity still reach 100%.
+    /// </summary>
+    /// <param name="season">The client season byte.</param>
+    /// <param name="episode">The client episode byte.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase((byte)6, (byte)3, TestName = "BotsOnlyNeverFull_Season63")]
+    [TestCase((byte)9, (byte)0, TestName = "BotsOnlyNeverFull_Season9")]
+    [TestCase((byte)106, (byte)3, TestName = "BotsOnlyNeverFull_Arena")]
+    [TestCase((byte)0, (byte)97, TestName = "BotsOnlyNeverFull_Classic")]
+    public async Task BotsOnlyNeverReachFullLoadAcrossAllFourSeasonsAsync(byte season, byte episode)
+    {
+        DeveloperHub.ChangeState(s => s.GraceStartedUtc = DateTime.UtcNow.AddDays(-DeveloperHub.GraceDays - 1));
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = SeedConfigWithClassAndMap(persistence);
+        for (var i = 0; i < 10; i++)
+        {
+            await SeedAccountWithCharacterAsync(persistence, gameConfig, $"bot_{i}", $"Bot{i}", isBot: true).ConfigureAwait(false);
+        }
+
+        for (var i = 0; i < 11; i++)
+        {
+            await SeedAccountWithCharacterAsync(persistence, gameConfig, $"hum_{i}", $"Hero{i}", isBot: false).ConfigureAwait(false);
+        }
+
+        var loginServer = new LoginServer.LoginServer();
+        var gameContext = CreateGameServerContext(persistence, loginServer, gameConfig, maximumPlayers: 100);
+        this._contexts.Add(gameContext);
+
+        var csSettings = new Mock<IConnectServerSettings>();
+        csSettings.SetupGet(s => s.ServerId).Returns((byte)0);
+        csSettings.SetupGet(s => s.ConfigurationId).Returns(Guid.NewGuid());
+        csSettings.SetupGet(s => s.Description).Returns("CS");
+        csSettings.SetupGet(s => s.MaxConnections).Returns(1000);
+        csSettings.SetupGet(s => s.Client).Returns(Mock.Of<IGameClientVersion>(c => c.Season == season && c.Episode == episode));
+
+        var connectServer = new HNMO.ConnectServer.ConnectServer(csSettings.Object, NullLoggerFactory.Instance)
+        {
+            EffectiveMaximumConnectionsProvider = () => LicensedPlayerLimit.Maximum,
+        };
+
+        var endpoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 55901);
+        var serverInfo = new ServerInfo(gameContext.Id, "GS", gameContext.LoadIndicatorPlayerCount, gameContext.ServerConfiguration.MaximumPlayers, gameContext.HumanLoggedInPlayerCount);
+        connectServer.RegisterGameServer(serverInfo, endpoint);
+        var item = connectServer.RegisteredGameServers.Single();
+        void SyncLoad() => connectServer.CurrentConnectionsChanged(gameContext.Id, gameContext.LoadIndicatorPlayerCount, gameContext.HumanLoggedInPlayerCount);
+        gameContext.LoggedInPlayerCountChanged += (_, _) => SyncLoad();
+
+        // 1. Spawn 10 bots against the 10-player licensed limit.
+        var bots = new List<HNMO.GameLogic.Bots.BotPlayer>(10);
+        var humans = new List<LoginTestPlayer>(10);
+        try
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                var bot = new HNMO.GameLogic.Bots.BotPlayer(gameContext);
+                await gameContext.AddPlayerAsync(bot).ConfigureAwait(false);
+                var started = await bot.InitializeAsync($"bot_{i}", $"Bot{i}").ConfigureAwait(false);
+                Assert.That(started, Is.True);
+                bots.Add(bot);
+            }
+
+            SyncLoad();
+            Assert.That(gameContext.LoadIndicatorPlayerCount, Is.EqualTo(10));
+            Assert.That(gameContext.HumanLoggedInPlayerCount, Is.EqualTo(0));
+            Assert.That(item.CurrentConnections, Is.EqualTo(10), "Bots must still count in CurrentConnections.");
+            Assert.That(item.ServerLoadPercentage, Is.LessThan((byte)100), "Bot-only load must stay below 100% (Full) so real players are not turned away.");
+            Assert.That(item.ServerLoadPercentage, Is.EqualTo((byte)99), "Bot-only saturation must still show in the bar (99%).");
+
+            // Verify the serialized server-list packet reflects 99 (new format for S6/S9/Arena, old format for Classic).
+            var serverListField = typeof(HNMO.ConnectServer.ConnectServer).GetField("_serverList", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var serverList = (HNMO.ConnectServer.ServerList)serverListField.GetValue(connectServer)!;
+            var packet = serverList.Serialize();
+            byte packetLoad = season == 0
+                ? new HNMO.Network.Packets.ConnectServer.ServerListResponseOld(packet)[0].LoadPercentage
+                : new HNMO.Network.Packets.ConnectServer.ServerListResponse(packet)[0].LoadPercentage;
+            Assert.That(packetLoad, Is.EqualTo((byte)99));
+
+            // 2. Real player login #1..#9 still succeeds while bots are online, and load stays < 100 until #10.
+            for (var i = 0; i < 9; i++)
+            {
+                var human = await ConnectAtLoginScreenAsync(gameContext, loginServer).ConfigureAwait(false);
+                await new LoginAction().LoginAsync(human, $"hum_{i}", "pw").ConfigureAwait(false);
+                Mock.Get(human.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(v => v.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+                await EnterCharacterWorldAsync(human, $"Hero{i}").ConfigureAwait(false);
+                humans.Add(human);
+            }
+
+            SyncLoad();
+            Assert.That(item.ServerLoadPercentage, Is.EqualTo((byte)99), "9 humans + 10 bots against cap 10 can still admit a 10th human.");
+
+            // 3. Once the 10th human fills the real capacity, an 11th human really is refused and load hits 100% (Full).
+            var tenthHuman = await ConnectAtLoginScreenAsync(gameContext, loginServer).ConfigureAwait(false);
+            await new LoginAction().LoginAsync(tenthHuman, "hum_9", "pw").ConfigureAwait(false);
+            Mock.Get(tenthHuman.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(v => v.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+            await EnterCharacterWorldAsync(tenthHuman, "Hero9").ConfigureAwait(false);
+            humans.Add(tenthHuman);
+
+            SyncLoad();
+            Assert.That(item.ServerLoadPercentage, Is.EqualTo((byte)100), "10 humans at cap 10 must report 100% (Full).");
+
+            var eleventhHuman = await ConnectAtLoginScreenAsync(gameContext, loginServer).ConfigureAwait(false);
+            await new LoginAction().LoginAsync(eleventhHuman, "hum_10", "pw").ConfigureAwait(false);
+            Mock.Get(eleventhHuman.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(v => v.ShowLoginResultAsync(LoginResult.ServerIsFull), Times.Once);
+        }
+        finally
+        {
+            foreach (var bot in bots)
+            {
+                await bot.StopAsync().ConfigureAwait(false);
+            }
+
+            foreach (var human in humans)
+            {
+                await human.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
     private static Persistence.BasicModel.GameConfiguration SeedConfigWithClassAndMap(InMemoryPersistenceContextProvider persistence)
     {
         var ctx = persistence.CreateNewContext();
@@ -406,11 +528,13 @@ public sealed class PlayerCapAndAddonStatusTests
         InMemoryPersistenceContextProvider persistence,
         Persistence.BasicModel.GameConfiguration gameConfig,
         string loginName,
-        string characterName)
+        string characterName,
+        bool isBot = false)
     {
         using var ctx = persistence.CreateNewPlayerContext(gameConfig);
         var account = ctx.CreateNew<Account>();
         account.LoginName = loginName;
+        account.IsBot = isBot;
         account.PasswordHash = global::BCrypt.Net.BCrypt.HashPassword("pw");
         account.State = AccountState.Normal;
 

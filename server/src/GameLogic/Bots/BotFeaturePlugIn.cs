@@ -161,6 +161,27 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         }
     }
 
+    /// <summary>
+    /// Stops all active bots cleanly before the hosting <see cref="GameContext"/> shuts down and resets
+    /// the startup phase so the next start from the Admin Panel runs <see cref="BotConfiguration.ResetBots"/>
+    /// and spawns the population cleanly.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask StopForServerShutdownAsync(GameContext gameContext)
+    {
+        ArgumentNullException.ThrowIfNull(gameContext);
+        if (!this._states.TryGetValue(gameContext, out var state))
+        {
+            return;
+        }
+
+        await this.StopBotsAsync(gameContext, state, "the server is shutting down").ConfigureAwait(false);
+        state.NextRunUtc = DateTime.UtcNow + StartupDelay;
+        state.NextMaintenanceUtc = DateTime.UtcNow + StartupDelay + StartupDelay;
+        state.ResetWaitStartUtc = null;
+    }
+
     /// <inheritdoc />
     public object CreateDefaultConfig()
     {

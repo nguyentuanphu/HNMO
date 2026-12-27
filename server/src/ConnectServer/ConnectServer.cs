@@ -1,4 +1,4 @@
-﻿// <copyright file="ConnectServer.cs" company="HNMO">
+// <copyright file="ConnectServer.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -323,7 +323,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// <param name="nowUtc">The UTC timestamp of the heartbeat.</param>
     /// <param name="maximumConnections">Optional updated maximum connection count.</param>
     /// <returns><see langword="true"/> if the server was registered and updated; otherwise <see langword="false"/>.</returns>
-    public bool RecordHeartbeat(ushort gameServerId, int currentConnections, DateTime nowUtc, int? maximumConnections = null)
+    public bool RecordHeartbeat(ushort gameServerId, int currentConnections, DateTime nowUtc, int? maximumConnections = null, int? humanConnections = null)
     {
         lock (this._registrationLock)
         {
@@ -338,7 +338,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
                 serverListItem.MaximumConnections = maximumConnections.Value;
             }
 
-            serverListItem.CurrentConnections = currentConnections;
+            serverListItem.UpdateConnections(currentConnections, humanConnections ?? currentConnections);
             var normalizedUtc = nowUtc.ToUniversalTime();
             this._lastSeenUtc[gameServerId] = normalizedUtc;
             this.UpdateRemoteEntryTimestampUnlocked(gameServerId, normalizedUtc);
@@ -435,7 +435,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
                 ? existingEntry.EffectiveServerId
                 : this.AllocateEffectiveServerIdUnlocked(key);
 
-            var serverInfo = new ServerInfo(effectiveServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+            var serverInfo = new ServerInfo(effectiveServerId, request.Description, request.CurrentConnections, request.MaximumConnections, request.HumanConnections);
             this._remoteServerIds.Add(effectiveServerId);
             this.RegisterGameServerUnlocked(serverInfo, endPoint);
             registeredAt = this._lastSeenUtc[effectiveServerId];
@@ -476,7 +476,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
                     item.MaximumConnections = request.MaximumConnections.Value;
                 }
 
-                item.CurrentConnections = request.CurrentConnections;
+                item.UpdateConnections(request.CurrentConnections, request.HumanConnections ?? request.CurrentConnections);
                 var now = DateTime.UtcNow;
                 this._lastSeenUtc[entry.EffectiveServerId] = now;
                 this._remoteEntries[key] = entry with { LastSeenUtc = now };
@@ -505,7 +505,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
                 legacyItem.MaximumConnections = request.MaximumConnections.Value;
             }
 
-            legacyItem.CurrentConnections = request.CurrentConnections;
+            legacyItem.UpdateConnections(request.CurrentConnections, request.HumanConnections ?? request.CurrentConnections);
             this._lastSeenUtc[request.ServerId] = DateTime.UtcNow;
             return true;
         }
@@ -553,12 +553,13 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
 
     private void RegisterGameServerUnlocked(ServerInfo gameServer, IPEndPoint publicEndPoint)
     {
+        var humanConnections = gameServer.HumanConnections ?? gameServer.CurrentConnections;
         var existing = this._serverList.GetItem(gameServer.Id);
         if (existing is not null)
         {
             existing.MaximumConnections = gameServer.MaximumConnections;
             existing.EndPoint = publicEndPoint;
-            existing.CurrentConnections = gameServer.CurrentConnections;
+            existing.UpdateConnections(gameServer.CurrentConnections, humanConnections);
             this.ConnectInfos[gameServer.Id] = existing.ConnectInfo;
         }
         else
@@ -574,8 +575,8 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
                 ServerId = gameServer.Id,
                 EndPoint = publicEndPoint,
                 MaximumConnections = gameServer.MaximumConnections,
-                CurrentConnections = gameServer.CurrentConnections,
             };
+            serverListItem.UpdateConnections(gameServer.CurrentConnections, humanConnections);
 
             if (this.ConnectInfos.TryAdd(serverListItem.ServerId, serverListItem.ConnectInfo))
             {
@@ -666,6 +667,10 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
 
     /// <inheritdoc />
     public void CurrentConnectionsChanged(ushort serverId, int currentConnections)
+        => this.CurrentConnectionsChanged(serverId, currentConnections, currentConnections);
+
+    /// <inheritdoc />
+    public void CurrentConnectionsChanged(ushort serverId, int currentConnections, int humanConnections)
     {
         lock (this._registrationLock)
         {
@@ -675,7 +680,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
                 return;
             }
 
-            serverListItem.CurrentConnections = currentConnections;
+            serverListItem.UpdateConnections(currentConnections, humanConnections);
             var now = DateTime.UtcNow;
             this._lastSeenUtc[serverId] = now;
             this.UpdateRemoteEntryTimestampUnlocked(serverId, now);
