@@ -780,13 +780,13 @@ public static partial class DeveloperHub
                 ChangeState(s => s.TrialUsed = true);
                 return (null, "This computer already had its free trial.", "Máy này đã dùng thử miễn phí rồi.");
             case "folder":
-                return (null, "This server folder wasn't sent or isn't valid yet. Restart HNMO and try again.", "Chưa gửi hoặc mã thư mục máy chủ chưa hợp lệ. Hãy khởi động lại HNMO rồi thử lại.");
+                return (null, "This server folder wasn't sent or isn't valid yet. Restart HNMO and try again.", "Chưa gửi hoặc mã thư mục server chưa hợp lệ. Hãy khởi động lại HNMO rồi thử lại.");
             case "setup-required":
                 return (null, "This computer has not sent its setup folder yet; restart HNMO once, wait a minute, then press again.", "Máy này chưa gửi thư mục cài đặt; hãy khởi động lại HNMO một lần, đợi một phút rồi bấm lại.");
             case "limit":
                 return (null, "Too many trial requests from this network today; try again tomorrow.", "Mạng này đã thử nhận gói dùng thử quá nhiều lần hôm nay; hãy thử lại vào ngày mai.");
             case "account-required":
-                return (null, "Sign in with an HNMO Hub account and link this server before starting the free trial.", "Hãy đăng nhập tài khoản HNMO Hub và liên kết máy chủ này trước khi bắt đầu dùng thử.");
+                return (null, "Sign in with an HNMO Hub account and link this server before starting the free trial.", "Hãy đăng nhập tài khoản HNMO Hub và liên kết server này trước khi bắt đầu dùng thử.");
             case "other-folder":
                 return (null, "The signed-in Hub account belongs to a different folder on this computer. Sign in again from this folder's setup page and try again.", "Phiên tài khoản Hub đang dùng thuộc về một thư mục khác trên máy này. Hãy đăng nhập lại từ trang cài đặt của thư mục này rồi thử lại.");
             case "other-machine":
