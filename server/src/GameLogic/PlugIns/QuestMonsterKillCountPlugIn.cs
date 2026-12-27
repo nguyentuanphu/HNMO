@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.Views.Quest;
 using HNMO.PlugIns;
 
@@ -63,7 +64,7 @@ public class QuestMonsterKillCountPlugIn : IAttackableGotKilledPlugIn, ISupportC
 
             foreach (var questState in player.SelectedCharacter.QuestStates)
             {
-                if (questState.ActiveQuest is null)
+                if (questState.ActiveQuest?.IsAvailableInRealm() is not true)
                 {
                     continue;
                 }

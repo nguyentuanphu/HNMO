@@ -11,8 +11,12 @@ using HNMO.Interfaces;
 /// Server-side Classic 0.97d realm rules enforced when running the <c>classic</c> instance
 /// (<see cref="HnmoSeasonInstance.IsClassic"/>): restricts classes to DK/DW/Elf/MG (and their 2nd evolutions),
 /// limits events to Blood Castle 1-6 and Devil Square 1-4, restricts maps to 0.97d worlds (maps 0..16),
-/// and disables post-0.97d progression caps.
+/// disables post-0.97d progression caps, and switches off the skills and quests of later seasons.
 /// </summary>
+/// <remarks>
+/// The rules are checked when something is used, not written into the database: a character which already has a
+/// later skill or quest keeps it stored, it just can't use it on Classic.
+/// </remarks>
 public static class ClassicRules
 {
     /// <summary>Classic 0.97d maximum character level.</summary>
@@ -61,6 +65,34 @@ public static class ClassicRules
         (16, 0), // Blood Castle 6
     };
 
+    /// <summary>
+    /// Classic 0.97d allowed skill numbers: the original skills of DK/DW/Elf/MG, 0.95k and 0.96y.
+    /// Skills of 0.97p (Decay, Ice Storm, Nova), the seasons, master skills and HNMO's own skills are off.
+    /// </summary>
+    public static IReadOnlySet<short> AllowedSkillNumbers { get; } = new HashSet<short>
+    {
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, // Dark Wizard: Poison .. Inferno, Energy Ball
+        15, 16, // 0.95k: Teleport Ally, Soul Barrier
+        18, 19, 20, 21, 22, 23, // Skills of shields and melee weapons: Defense, Falling Slash, Lunge, Uppercut, Cyclone, Slash
+        24, 26, 27, 28, // Fairy Elf: Triple Shot, Heal, Greater Defense, Greater Damage
+        30, 31, 32, 33, 34, 35, 36, // Summons of the Fairy Elf: Goblin .. Soldier
+        41, 42, 43, 47, 48, // Dark Knight: Twisting Slash, Rageful Blow, Death Stab, Impale, Swell Life
+        49, // Fire Breath of the Dinorant
+        51, 52, // Fairy Elf: Ice Arrow, Penetration
+        55, // Magic Gladiator: Fire Slash
+        56, // Power Slash: its first version is not known, but the 0.96y Rune Blade has it, so it stays on.
+    };
+
+    /// <summary>
+    /// Classic 0.97d allowed quests by (Group, Number): the two class quests of Sevina.
+    /// The quests of Marlon came with 0.97p, all others with the seasons.
+    /// </summary>
+    public static IReadOnlySet<(short Group, short Number)> AllowedQuests { get; } = new HashSet<(short Group, short Number)>
+    {
+        (0, 0), // Find the 'Scroll of Emperor'
+        (0, 1), // Treasures of MU
+    };
+
     /// <summary>Gets or sets a test override for <see cref="Active"/> (<c>null</c> = read <see cref="HnmoSeasonInstance.IsClassic"/>).</summary>
     internal static bool? ActiveOverride { get; set; }
 
@@ -78,6 +110,20 @@ public static class ClassicRules
     /// <returns><c>true</c> if allowed.</returns>
     public static bool IsMapAllowed(short mapNumber, int discriminator = 0) =>
         !Active || AllowedMaps.Contains((mapNumber, discriminator));
+
+    /// <summary>Gets a value indicating whether the skill combo of the Blade Knight may be used; it came with 0.97p.</summary>
+    public static bool IsSkillComboAllowed => !Active;
+
+    /// <summary>Gets whether players may learn and use skill <paramref name="skillNumber"/> in Classic 0.97d (or outside Classic).</summary>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <returns><c>true</c> if allowed.</returns>
+    public static bool IsSkillAllowed(short skillNumber) => !Active || AllowedSkillNumbers.Contains(skillNumber);
+
+    /// <summary>Gets whether quest (<paramref name="group"/>, <paramref name="number"/>) is allowed in Classic 0.97d (or outside Classic).</summary>
+    /// <param name="group">The quest group.</param>
+    /// <param name="number">The quest number.</param>
+    /// <returns><c>true</c> if allowed.</returns>
+    public static bool IsQuestAllowed(short group, short number) => !Active || AllowedQuests.Contains((group, number));
 
     /// <summary>Gets whether mini-game <paramref name="type"/> level <paramref name="gameLevel"/> is allowed in Classic 0.97d (or outside Classic).</summary>
     /// <param name="type">The mini-game type.</param>
