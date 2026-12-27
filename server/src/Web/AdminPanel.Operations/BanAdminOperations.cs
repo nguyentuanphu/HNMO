@@ -314,18 +314,14 @@ public sealed class BanAdminOperations(
                                     var note = AccountDeletionStore.FindByLogin(account.LoginName);
                                     if (note is not null && note.PreviousState is not (AccountState.Banned or AccountState.TemporarilyBanned))
                                     {
-<<<<<<< HEAD
                                         if (remaining is not null)
                                         {
                                             return;
                                         }
 
-                                        throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
-=======
                                         throw new AdminOperationException(
                                             AdminOperationException.L("This account is soft-deleted. Use Restore instead.", "Tài khoản này đang bị xóa tạm. Hãy dùng chức năng Khôi phục."),
                                             AdminOperationErrorKind.InvalidInput);
->>>>>>> a6a94c7339095c30cd55ab3d60012db8845a4dc3
                                     }
 
                                     // An account which the deletion locked stays locked until the host restores it.
