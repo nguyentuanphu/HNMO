@@ -14,16 +14,23 @@ using System.Reflection;
 /// </summary>
 /// <remarks>
 /// .NET has no public way to change the local zone of a running process. The zone is cached in the private
-/// <c>TimeZoneInfo.s_cachedData._localTimeZone</c>; <see cref="TimeZoneInfo.ClearCachedData"/> starts a new cache (also
-/// of the offsets of the current year), and the scope sets the zone of that new cache. Disposing clears the cache again,
-/// so the real local zone is read anew. The tests of this assembly don't run in parallel (no Parallelizable attribute).
-/// If a .NET version renames the private fields, <see cref="Use"/> throws, and the test fails instead of passing
-/// without a daylight saving zone.
+/// <c>TimeZoneInfo.s_cachedData._localTimeZone</c>. Rather than calling <see cref="TimeZoneInfo.ClearCachedData"/> (which
+/// leaves <c>_localTimeZone</c> null until another thread computes the OS zone and can overwrite our test zone), the
+/// scope ensures the cache is already populated, swaps <c>_localTimeZone</c> under <c>lock (cache)</c>, and restores
+/// the previous zone on <see cref="Dispose"/>. If a .NET version renames the private fields, <see cref="Use"/> throws,
+/// and the test fails instead of passing without a daylight saving zone.
 /// </remarks>
 internal sealed class LocalTimeZoneScope : IDisposable
 {
-    private LocalTimeZoneScope()
+    private readonly object _cache;
+    private readonly FieldInfo _localField;
+    private readonly TimeZoneInfo _previous;
+
+    private LocalTimeZoneScope(object cache, FieldInfo localField, TimeZoneInfo previous)
     {
+        this._cache = cache;
+        this._localField = localField;
+        this._previous = previous;
     }
 
     /// <summary>Gets a zone with daylight saving time like Sydney's: +10:00, +11:00 from the first Sunday of October
@@ -57,14 +64,19 @@ internal sealed class LocalTimeZoneScope : IDisposable
     /// <returns>The scope.</returns>
     public static IDisposable Use(TimeZoneInfo zone)
     {
-        TimeZoneInfo.ClearCachedData();
+        var previous = TimeZoneInfo.Local;
         var cacheField = typeof(TimeZoneInfo).GetField("s_cachedData", BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException("TimeZoneInfo.s_cachedData wasn't found; the local zone can't be set for the test.");
         var cache = cacheField.GetValue(null) ?? throw new InvalidOperationException("TimeZoneInfo has no cache.");
         var localField = cache.GetType().GetField("_localTimeZone", BindingFlags.NonPublic | BindingFlags.Instance)
             ?? throw new InvalidOperationException("TimeZoneInfo's cache has no _localTimeZone; the local zone can't be set for the test.");
-        localField.SetValue(cache, zone);
-        var scope = new LocalTimeZoneScope();
+
+        lock (cache)
+        {
+            localField.SetValue(cache, zone);
+        }
+
+        var scope = new LocalTimeZoneScope(cache, localField, previous);
         if (TimeZoneInfo.Local.Id != zone.Id)
         {
             scope.Dispose();
@@ -75,5 +87,11 @@ internal sealed class LocalTimeZoneScope : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => TimeZoneInfo.ClearCachedData();
+    public void Dispose()
+    {
+        lock (this._cache)
+        {
+            this._localField.SetValue(this._cache, this._previous);
+        }
+    }
 }
