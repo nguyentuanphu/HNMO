@@ -1373,7 +1373,7 @@
     <value>Không có thú nuôi</value>
   </data>
   <data name="Dark horse" xml:space="preserve">
-    <value>Dark Horse</value>
+    <value>Ngựa Bóng Tối</value>
   </data>
   <data name="%s what is your command?" xml:space="preserve">
     <value>%s muốn ra lệnh gì?</value>
@@ -1481,7 +1481,7 @@
     <value>Lệnh</value>
   </data>
   <data name="Menu (U)" xml:space="preserve">
-    <value>Menu (U)</value>
+    <value>Bảng chọn (U)</value>
   </data>
   <data name="Master skill tree (A)" xml:space="preserve">
     <value>Cây kỹ năng (A)</value>
@@ -4697,7 +4697,7 @@
     <value>Thời gian còn lại</value>
   </data>
   <data name="Magic Skeleton: ( %d/%d )" xml:space="preserve">
-    <value>Magic Skeleton: ( %d/%d )</value>
+    <value>Bộ xương ma thuật: ( %d/%d )</value>
   </data>
   <data name="Entrance is allowed for %d times" xml:space="preserve">
     <value>Được vào %d lần</value>
@@ -6443,6 +6443,6 @@
     <value>Đá phép của %ls</value>
   </data>
   <data name="Menu" xml:space="preserve">
-    <value>Menu</value>
+    <value>Bảng chọn</value>
   </data>
 </root>
