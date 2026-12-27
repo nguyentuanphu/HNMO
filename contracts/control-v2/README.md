@@ -50,6 +50,7 @@ Auth errors:
 - `POST /api/control/v2/broadcast` `{ message, realm? }` (`Operator`, 1 to 160 characters): `{ apiVersion, ok, sent, message, realms }`; `ok` is `false` when a season did not take it; errors `invalid_message` (400), `season_not_on`, `season_no_answer`
 - `POST /api/control/v2/autostart` `{ enabled }` (`Administrator`): `{ apiVersion, ok, autostartEnabled }`; error `autostart_failed` (503)
 - `POST /api/control/v2/theme` `{ theme: "green" | "blue" | "gold" | "red" | "violet" }` (`Operator`): `{ apiVersion, ok, theme }`; the colours of the host's brand go before the theme; errors `invalid_theme` (400), `settings_not_saved` (503)
+- `POST /api/control/v2/backups/encrypted-export` (`Operator`): the newest backup of at most one hour, or a new one, as `application/octet-stream`, encrypted for the recovery key of the host, which no device ever gets. The file begins with `HNMO-ENC-V1\n`. Headers `x-backup-filename`, `x-backup-sha256`, `x-backup-size-bytes`, `x-backup-created-utc`, `x-backup-key-id`; errors `backup_in_progress`, `restore_in_progress`, `update_in_progress` (409), `backup_without_players` (503), `backup_failed` (500). The answer of `pairing/redeem` tells `backupKeyId`, `backupKeySaved` and `serverName`
 - `POST /api/control/v2/connection-check` `{ scope: "local" | "external" }` (`Viewer`): looks at the ports on the host computer; `external` answers `tested: false` with the reason
 
 `ok` of `host-window/maintenance` and `host-window/weekend-boost` is `true` only when at least one realm took the change and none failed.
