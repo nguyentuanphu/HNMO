@@ -23,7 +23,7 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
     public async ValueTask HandleItemDropAsync(Player player, Item sourceItem, Point target, ItemDropArguments cancelArgs)
     {
         if (sourceItem.Definition!.DropItems.Count <= 0
-            || sourceItem.Definition!.DropItems.Where(di => di.SourceItemLevel == sourceItem.Level) is not { } itemDropGroups)
+            || sourceItem.Definition!.DropItems.Where(di => di.SourceItemLevel == sourceItem.Level).ToList() is not { Count: > 0 } itemDropGroups)
         {
             return;
         }
