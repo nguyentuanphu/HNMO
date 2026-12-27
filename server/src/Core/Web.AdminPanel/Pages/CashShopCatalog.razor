@@ -1,0 +1,12 @@
+@page "/cash-shop-catalog"
+@attribute [Authorize(Policy = AdminPolicies.CashShop)]
+
+<PageTitle>Cash Shop Catalog - HNMO AdminPanel</PageTitle>
+
+<h1>Cash Shop Catalog</h1>
+<p>Browse and validate Cash Shop packages.</p>
+
+@code {
+    /// <summary>Cards per catalog page (18, §5.5).</summary>
+    public const int PageSize = 18;
+}

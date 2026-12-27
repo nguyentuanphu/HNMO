@@ -1,0 +1,18 @@
+@page "/network-analyzer"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+
+<PageTitle>Network Analyzer - HNMO AdminPanel</PageTitle>
+
+<h1>Network Analyzer</h1>
+<p>Inspect live connections and archived packet captures.</p>
+
+@code {
+    /// <summary>Connections refresh interval in milliseconds (5 s, §4.5).</summary>
+    public const int ConnectionsRefreshMs = 5_000;
+
+    /// <summary>Live packet refresh interval in milliseconds (250 ms, §4.5).</summary>
+    public const int LivePacketsRefreshMs = 250;
+
+    /// <summary>Maximum packets loaded from an archived session (5,000, §4.5).</summary>
+    public const int MaxArchivedPackets = 5_000;
+}

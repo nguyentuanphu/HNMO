@@ -1,0 +1,13 @@
+@page "/alliance/{GuildId:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Viewer)]
+
+<PageTitle>Alliance - HNMO AdminPanel</PageTitle>
+
+<h1>Alliance</h1>
+<p>Guild ID: @this.GuildId</p>
+
+@code {
+    /// <summary>Gets or sets the guild ID.</summary>
+    [Parameter]
+    public Guid GuildId { get; set; }
+}
