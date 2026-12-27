@@ -61,9 +61,11 @@
 		<div class="btn btn-ok" data-event-click="login_ok_click">{{ok_label}}</div>
 		<div class="btn btn-cancel" data-event-click="login_cancel_click">{{cancel_label}}</div>
 
-		<span class="credential-warning">{{credential_warning}}</span>
-		<span class="trust-warning">{{trust_warning}}</span>
-		<span id="developer_credit" class="developer-credit">{{developer_credit}}</span>
+		<div class="login-below">
+			<span class="trust-warning">{{trust_warning}}</span>
+			<span id="credential_warning" class="credential-warning" data-class-hidden="credential_warning == ''">{{credential_warning}}</span>
+			<span id="developer_credit" class="developer-credit">{{developer_credit}}</span>
+		</div>
 	</div>
 </body>
 </rml>

@@ -8,6 +8,7 @@
 #include "UI/RmlBridge/RmlThemedView.h"
 
 #include <string>
+#include <string_view>
 
 namespace Rml { class ElementDocument; }
 
@@ -145,6 +146,7 @@ private:
     void ApplyCredentialLimits();
     // Shared by FocusUsername()/FocusPassword().
     void FocusCredentialField(const char* elementId, bool selectAll);
+    bool RejectOversizedCredentials(std::string_view utf8User, std::string_view utf8Pass, bool syncModelFields);
 
     const wchar_t* m_cachedDeveloperCreditPtr = nullptr;
     std::string m_cachedDeveloperCreditUtf8;

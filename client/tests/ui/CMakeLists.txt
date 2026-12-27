@@ -515,3 +515,16 @@ target_compile_definitions(v7_hnmo_windows_tests PRIVATE
     MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
 )
+
+mu_add_test(
+    NAME login_credential_warning_tests
+    SOURCES
+        test_login_credential_warning.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient
+    RESOURCE_LOCK ui_executable_config_ini
+)
+target_compile_definitions(login_credential_warning_tests PRIVATE
+    MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
+    MU_FONT_DIR="${CMAKE_SOURCE_DIR}/src/bin/fonts"
+)

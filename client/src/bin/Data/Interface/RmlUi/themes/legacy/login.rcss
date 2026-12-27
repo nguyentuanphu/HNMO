@@ -168,21 +168,28 @@ body {
 }
 
 /* Sits below #panel's own bottom edge by design (top: 252 vs a 245-tall panel), not bottom-anchored
-   to it -- this is overflow content, not a panel-relative element like the buttons. */
-.trust-warning {
+   to it -- overflow content stacked in block flow so wrapped warnings never collide with each other
+   or #developer_credit. */
+.login-below {
 	position: absolute;
-	left: 30rem;
+	left: 12rem;
+	right: 12rem;
 	top: 252rem;
-	width: 280rem;
+}
+
+.trust-warning {
+	display: block;
 	color: token(accent-gold);
 }
 
 .credential-warning {
-	position: absolute;
-	left: 30rem;
-	top: 274rem;
-	width: 280rem;
+	display: block;
+	margin-top: 4rem;
 	color: #ff9b7a;
+}
+
+.credential-warning.hidden {
+	display: none;
 }
 
 /* The buttons' click kinds (click-sound, UI/RmlBridge/RmlClickSounds.h): the Sound
@@ -191,10 +198,8 @@ body {
 .btn-cancel { click-sound: cancel; }
 
 .developer-credit {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 286rem;
+	display: block;
+	margin-top: 6rem;
 	text-align: center;
 	font-size: 10rem;
 	color: token(text-muted);
