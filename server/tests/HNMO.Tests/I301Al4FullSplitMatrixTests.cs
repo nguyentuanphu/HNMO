@@ -295,17 +295,12 @@ public class I301Al4FullSplitMatrixTests
 
         // Verify ConfigFileDatabaseConnectionStringProvider's internal ApplySeason helper skips AdminPanelContext
         // even when invoked with split settings, and never splits AdminPanelContext for any season.
-        var applySeason = typeof(ConfigFileDatabaseConnectionStringProvider).GetMethod(
-            "ApplySeason",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.That(applySeason, Is.Not.Null);
-
         var adminSetting = new ConnectionSetting
         {
             ContextTypeName = typeof(AdminPanelContext).FullName,
             ConnectionString = baseConn,
         };
-        applySeason!.Invoke(null, [adminSetting, typeof(AdminPanelContext)]);
+        ConfigFileDatabaseConnectionStringProvider.ApplySeason(adminSetting, typeof(AdminPanelContext));
         Assert.That(new NpgsqlConnectionStringBuilder(adminSetting.ConnectionString).Database, Is.EqualTo("hnmo"));
     }
 

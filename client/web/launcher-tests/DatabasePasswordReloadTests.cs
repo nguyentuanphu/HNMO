@@ -59,7 +59,19 @@ public sealed class DatabasePasswordReloadTests
             });
 
             var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
-            Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done));
+            if (startOutcome.State == RealmOperationState.Accepted
+                && !string.IsNullOrWhiteSpace(startOutcome.OperationId))
+            {
+                var startDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+                while (startOutcome.State == RealmOperationState.Accepted
+                       && DateTime.UtcNow < startDeadline)
+                {
+                    await Task.Delay(100).ConfigureAwait(false);
+                    startOutcome = env.Launcher.GetOperationSnapshot(startOutcome.OperationId) ?? startOutcome;
+                }
+            }
+
+            Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done), startOutcome.MessageEn);
 
             var initialPid = await env.ReadCurrentPidAsync(season).ConfigureAwait(false);
             var initialEvents = await env.ReadEventsAsync(season).ConfigureAwait(false);

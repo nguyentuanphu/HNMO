@@ -175,7 +175,10 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     /// (<see cref="HnmoSeasonInstance.DatabaseNameFor(string, string, bool)"/>). The admin panel's
     /// users stay in the configured base database: one set of administrators across all seasons.
     /// </summary>
-    private static void ApplySeason(ConnectionSetting setting, Type contextType, string? season = null)
+    /// <param name="setting">The connection setting to adjust.</param>
+    /// <param name="contextType">The EF context type.</param>
+    /// <param name="season">Optional explicit season override.</param>
+    internal static void ApplySeason(ConnectionSetting setting, Type contextType, string? season = null)
     {
         var splitSeasonSix = HnmoSeasonInstance.IsSplitSeasonSixEnabled();
         var targetSeason = string.IsNullOrWhiteSpace(season) ? HnmoSeasonInstance.Current : HnmoSeasonInstance.Parse(season);
