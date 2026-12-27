@@ -69,8 +69,17 @@ public class DropItemAction
                 // Now, we have to decide if we should remove the item from the inventory or not.
                 if (dropArguments.Success)
                 {
-                    await this.RemoveItemFromInventoryAsync(player, item).ConfigureAwait(false);
-                    await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                    if (item.IsStackable() && item.Durability > 1)
+                    {
+                        item.Durability -= 1;
+                        await player.InvokeViewPlugInAsync<IItemDropResultPlugIn>(p => p.ItemDropResultAsync(slot, false)).ConfigureAwait(false);
+                        await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(item, true)).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await this.RemoveItemFromInventoryAsync(player, item).ConfigureAwait(false);
+                        await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                    }
                 }
                 else
                 {

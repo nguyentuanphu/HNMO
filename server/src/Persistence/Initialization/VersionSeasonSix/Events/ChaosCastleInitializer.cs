@@ -14,6 +14,25 @@ using HNMO.Persistence.Initialization.VersionSeasonSix.Maps;
 internal class ChaosCastleInitializer : InitializerBase
 {
     /// <summary>
+    /// Gets the winner bonus experience reward for the given Chaos Castle level.
+    /// Scaled from the classic per-monster reward (50 monsters × 1000..4500) so it sits
+    /// between Blood Castle and Illusion Temple while rewarding the surviving winner.
+    /// </summary>
+    /// <param name="level">The Chaos Castle level (1-7).</param>
+    /// <returns>The bonus experience amount.</returns>
+    internal static int GetWinnerExperienceReward(byte level) => level switch
+    {
+        1 => 50_000,
+        2 => 75_000,
+        3 => 100_000,
+        4 => 125_000,
+        5 => 150_000,
+        6 => 175_000,
+        7 => 225_000,
+        _ => 50_000 * level,
+    };
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ChaosCastleInitializer" /> class.
     /// </summary>
     /// <param name="context">The context.</param>
@@ -183,6 +202,12 @@ internal class ChaosCastleInitializer : InitializerBase
         jewelReward.RewardType = MiniGameRewardType.ItemDrop;
         jewelReward.RequiredSuccess = MiniGameSuccessFlags.Winner | MiniGameSuccessFlags.Alive;
         chaosCastle.Rewards.Add(jewelReward);
+
+        var winnerExpReward = this.Context.CreateNew<MiniGameReward>();
+        winnerExpReward.RewardType = MiniGameRewardType.Experience;
+        winnerExpReward.RewardAmount = GetWinnerExperienceReward(level);
+        winnerExpReward.RequiredSuccess = MiniGameSuccessFlags.Winner | MiniGameSuccessFlags.Alive;
+        chaosCastle.Rewards.Add(winnerExpReward);
 
         if (level > 1)
         {

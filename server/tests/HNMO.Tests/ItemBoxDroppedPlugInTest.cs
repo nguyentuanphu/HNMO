@@ -48,6 +48,28 @@ public class ItemBoxDroppedPlugInTest
         Assert.That(droppedItem.IsPlayerAnOwner(partyMember), Is.True);
     }
 
+    /// <summary>
+    /// Tests that dropping an item whose drop groups only match other levels (such as Wizard's Ring +0)
+    /// is not swallowed or deleted by <see cref="ItemBoxDroppedPlugIn"/>.
+    /// </summary>
+    [Test]
+    public async Task ItemWithoutMatchingSourceLevelIsNotHandledAsync()
+    {
+        var dropGenerator = new Mock<IDropGenerator>(MockBehavior.Strict);
+        var gameContext = GameContextTestHelper.CreateGameContext(dropGenerator: dropGenerator.Object);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+
+        var ring = new BasicModel.Item { Definition = new BasicModel.ItemDefinition(), Level = 0 };
+        ring.Definition!.DropItems.Add(new BasicModel.ItemDropItemGroup { SourceItemLevel = 1 });
+
+        var dropArgs = new IItemDropPlugIn.ItemDropArguments();
+        await new ItemBoxDroppedPlugIn().HandleItemDropAsync(player, ring, player.Position, dropArgs).ConfigureAwait(false);
+
+        Assert.That(dropArgs.WasHandled, Is.False);
+        Assert.That(dropArgs.Success, Is.False);
+        Assert.That(player.CurrentMap!.GetDropsInRange(player.Position, 5).OfType<DroppedItem>(), Is.Empty);
+    }
+
     private static async ValueTask<(Player Opener, Player Other, DroppedItem DroppedItem)> OpenBoxAsync(bool withParty)
     {
         var generatedItem = new BasicModel.Item { Definition = new BasicModel.ItemDefinition() };
