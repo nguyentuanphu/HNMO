@@ -13,7 +13,8 @@ using Npgsql;
 /// </summary>
 /// <param name="sharedConnectionString">The connection string of the shared database.</param>
 /// <param name="realm">The season.</param>
-public sealed class SharedCoinRealmPresence(string sharedConnectionString, string realm) : IAsyncDisposable
+/// <param name="resolveSharedConnectionString">Optional resolver returning the current shared connection string after live credential changes.</param>
+public sealed class SharedCoinRealmPresence(string sharedConnectionString, string realm, Func<string>? resolveSharedConnectionString = null) : IAsyncDisposable
 {
     // Longer than SharedCoinLeftoverRecovery.RealmLimit: a pass that is just settling this season's leftovers ends first.
     private const int LockTimeoutMilliseconds = 20_000;
@@ -40,7 +41,7 @@ public sealed class SharedCoinRealmPresence(string sharedConnectionString, strin
             }
         }
 
-        var connection = new NpgsqlConnection(SharedCoinLeftoverRecovery.Direct(sharedConnectionString));
+        var connection = new NpgsqlConnection(SharedCoinLeftoverRecovery.Direct(resolveSharedConnectionString?.Invoke() ?? sharedConnectionString));
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);

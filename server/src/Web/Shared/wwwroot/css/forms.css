@@ -46,6 +46,13 @@ details[open] > summary::before {
   content: "\e039";
 }
 
+details.event-card > summary::before,
+details[open].event-card > summary::before,
+details > summary.collapsible-section__header::before,
+details[open] > summary.collapsible-section__header::before {
+  content: none;
+}
+
 label > details.info-popup {
   position: relative;
   display: inline-block;
@@ -123,6 +130,7 @@ label > details.info-popup > div {
 .edit-row__head:hover { background: var(--omu-surface-hover); }
 .edit-row__number { flex: 0 0 1.9rem; height: 1.9rem; display: grid; place-items: center; font-weight: 600; border-radius: 50%; background: var(--omu-surface-2); border: 1px solid var(--omu-border); }
 .edit-row__picture { flex: 0 0 56px; min-height: 56px; }
+.edit-row__picture:empty { display: none; }
 .edit-row__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .edit-row__text small { display: block; color: var(--omu-text-muted); }
 .edit-row__buttons { display: flex; flex-wrap: wrap; gap: .25rem; }
@@ -147,7 +155,6 @@ label > details.info-popup > div {
   .event-fields__wide { grid-column: 1 / -1; }
   .edit-row__head { flex-wrap: wrap; }
   .edit-row__text { flex-basis: 55%; }
-  .edit-row__picture:empty { display: none; }
   .edit-row__buttons { margin-left: auto; }
   .stack-table-sort { display: block; margin-bottom: .5rem; min-height: 44px; }
   .stack-table > thead > tr:not(.stack-table__filter) { display: none; }

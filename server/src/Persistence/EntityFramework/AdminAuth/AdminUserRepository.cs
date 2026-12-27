@@ -96,6 +96,26 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
                 migrationCts.CancelAfter(MigrationTimeout);
                 var connString = context.Database.GetConnectionString()
                     ?? ConnectionConfigurator.GetConnectionString<AdminPanelContext>();
+
+                if (context.Database.IsNpgsql() && !string.IsNullOrWhiteSpace(connString))
+                {
+                    await using var adminConn = new Npgsql.NpgsqlConnection(connString);
+                    await adminConn.OpenAsync(migrationCts.Token).ConfigureAwait(false);
+                    var tablesPresent = await PostgresBootstrap.AreTablesPresentAsync(adminConn, migrationCts.Token, PostgresBootstrap.AdminRbacTableNames).ConfigureAwait(false);
+                    var hasPending = (await context.Database.GetPendingMigrationsAsync(migrationCts.Token).ConfigureAwait(false)).Any();
+                    if (tablesPresent && !hasPending && await context.Roles.AnyAsync(migrationCts.Token).ConfigureAwait(false))
+                    {
+                        this._isStorageReady = true;
+                        return true;
+                    }
+
+                    if ((!tablesPresent || hasPending)
+                        && !await PostgresBootstrap.CanCreateSchemaObjectsAsync(adminConn, migrationCts.Token, "admin").ConfigureAwait(false))
+                    {
+                        return false;
+                    }
+                }
+
                 if (!string.IsNullOrWhiteSpace(connString))
                 {
                     await DatabaseMigrationLockKey.WithLockAsync(

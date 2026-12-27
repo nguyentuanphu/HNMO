@@ -62,8 +62,7 @@ internal class SplitSeasonSixReturnPostgresTests
             $"""
              DELETE FROM data."CashShopCoinGrant";
              DELETE FROM hnmo.shared_plugin_setting;
-             CREATE TABLE data."HnmoArenaAccount" ("Login" text PRIMARY KEY, "Points" int NOT NULL);
-             INSERT INTO data."HnmoArenaAccount" VALUES ('legacy1', 77);
+             INSERT INTO data."HnmoArenaAccount" ("Login", "Points") VALUES ('legacy1', 77);
              INSERT INTO config."CharacterClass" SELECT (json_populate_record(NULL::config."CharacterClass", {RowJson("config", "CharacterClass", "'Id', '00000000-0000-0000-0000-0000000000c1', 'GameConfigurationId', '00000000-0000-0000-0000-000000000001'")})).*;
              """).ConfigureAwait(false);
         await AddAccountAsync(this._shared, Deleted, "deleted").ConfigureAwait(false);

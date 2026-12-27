@@ -117,13 +117,7 @@ public sealed class SetupWizardSeasonsAdapter : ISetupWizardSeasonsAdapter
             return [isVi ? admission.ReasonVi : admission.ReasonEn];
         }
 
-        var bound = new HashSet<int>
-        {
-            settings.WebPort,
-            settings.AdminPort,
-            settings.ConnectServerPort,
-            settings.DatabasePort,
-        };
+        var bound = SetupWizardService.BuildAlreadyBoundPorts(settings);
         var hostErrors = this._settingsService.Validate(settings, bound);
         if (hostErrors.Count > 0)
         {
@@ -131,7 +125,7 @@ public sealed class SetupWizardSeasonsAdapter : ISetupWizardSeasonsAdapter
             settings.SeasonNineEnabled = currentSnapshot.SeasonNineEnabled;
             settings.ArenaEnabled = currentSnapshot.ArenaEnabled;
             settings.ClassicEnabled = currentSnapshot.ClassicEnabled;
-            return hostErrors;
+            return SetupWizardService.EnrichStep1HostValidationErrors(hostErrors, isVi);
         }
 
         await this._settingsService.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);

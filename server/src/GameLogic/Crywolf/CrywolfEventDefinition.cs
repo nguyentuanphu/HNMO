@@ -4,6 +4,9 @@
 
 namespace HNMO.GameLogic.Crywolf;
 
+using System.ComponentModel;
+using HNMO.GameLogic.PlugIns.EventRewards;
+
 /// <summary>
 /// Describes the run of the crywolf event.
 /// </summary>
@@ -298,6 +301,12 @@ public class CrywolfEventDefinition
     /// Gets or sets the number of the item, which is dropped for the contractors and heroes when the fortress has been defended.
     /// </summary>
     public short RewardItemNumber { get; set; } = 13;
+
+    /// <summary>
+    /// Gets or sets an optional extra prize awarded when the Crywolf fortress is successfully defended.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 
     /// <summary>
     /// Gets or sets the numbers of the NPCs of the crywolf map, which stay visible when the fortress is occupied.

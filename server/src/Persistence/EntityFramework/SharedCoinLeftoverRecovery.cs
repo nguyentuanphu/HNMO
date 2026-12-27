@@ -18,7 +18,15 @@ using Npgsql;
 /// <param name="ownRealm">The season this program runs; <c>null</c> to settle for all seasons which don't run.</param>
 /// <param name="ownSeasonConnectionString">The connection string of the own season's database, with <paramref name="ownRealm"/>.</param>
 /// <param name="logger">The logger.</param>
-public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, string? ownRealm, string? ownSeasonConnectionString, ILogger logger)
+/// <param name="resolveSharedConnectionString">Optional resolver returning the current shared connection string.</param>
+/// <param name="resolveOwnSeasonConnectionString">Optional resolver returning the current own season connection string.</param>
+public sealed class SharedCoinLeftoverRecovery(
+    string sharedConnectionString,
+    string? ownRealm,
+    string? ownSeasonConnectionString,
+    ILogger logger,
+    Func<string>? resolveSharedConnectionString = null,
+    Func<string?>? resolveOwnSeasonConnectionString = null)
 {
     /// <summary>
     /// The longest time one season is held. A starting season waits longer than that for its running mark
@@ -26,7 +34,7 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
     /// </summary>
     internal static readonly TimeSpan RealmLimit = TimeSpan.FromSeconds(10);
 
-    private readonly string _shared = Direct(sharedConnectionString);
+    private string Shared => Direct(resolveSharedConnectionString?.Invoke() ?? sharedConnectionString);
 
     /// <summary>Runs one pass.</summary>
     /// <param name="minimumAge">Younger coin changes are left alone; they are most likely still being worked on.</param>
@@ -39,7 +47,28 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
         {
             if (ownRealm is null || string.Equals(season.Key, ownRealm, StringComparison.Ordinal))
             {
-                await this.ResolveSeasonAsync(season.Key, season.ToList(), report, cancellationToken).ConfigureAwait(false);
+                var settleable = new List<(string Gid, string Realm, Guid OperationId, string Owner)>();
+                foreach (var leftover in season)
+                {
+                    if (!leftover.CanSettle)
+                    {
+                        logger.LogDebug(
+                            "Shared coins ({Realm}): prepared change {Gid} belongs to login {Owner} and cannot be settled by current login; leaving it for its owner or bridge.",
+                            season.Key,
+                            leftover.Gid,
+                            leftover.Owner);
+                        report.Skipped.Add(leftover.Gid);
+                    }
+                    else
+                    {
+                        settleable.Add((leftover.Gid, leftover.Realm, leftover.OperationId, leftover.Owner));
+                    }
+                }
+
+                if (settleable.Count > 0)
+                {
+                    await this.ResolveSeasonAsync(season.Key, settleable, report, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
@@ -73,14 +102,17 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
         }
     }
 
-    private async Task<List<(string Gid, string Realm, Guid OperationId)>> ListAsync(TimeSpan minimumAge, CancellationToken cancellationToken)
+    private async Task<List<(string Gid, string Realm, Guid OperationId, string Owner, bool CanSettle)>> ListAsync(TimeSpan minimumAge, CancellationToken cancellationToken)
     {
-        var result = new List<(string Gid, string Realm, Guid OperationId)>();
-        await using var connection = new NpgsqlConnection(this._shared);
+        var result = new List<(string Gid, string Realm, Guid OperationId, string Owner, bool CanSettle)>();
+        await using var connection = new NpgsqlConnection(this.Shared);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = new NpgsqlCommand(
             """
-            SELECT gid FROM pg_prepared_xacts
+            SELECT gid,
+                   owner::text,
+                   (owner = current_user OR EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = current_user AND r.rolsuper)) AS can_settle
+            FROM pg_prepared_xacts
             WHERE database = current_database() AND gid LIKE 'hnmo:%' AND prepared <= clock_timestamp() - @age
             ORDER BY prepared;
             """,
@@ -90,9 +122,11 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var gid = reader.GetString(0);
+            var owner = reader.GetString(1);
+            var canSettle = reader.GetBoolean(2);
             if (SharedCoinGid.TryParse(gid, out var realm, out var operationId))
             {
-                result.Add((gid, realm, operationId));
+                result.Add((gid, realm, operationId, owner, canSettle));
             }
         }
 
@@ -101,7 +135,7 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
 
     private async Task ResolveSeasonAsync(
         string realm,
-        IReadOnlyCollection<(string Gid, string Realm, Guid OperationId)> leftovers,
+        IReadOnlyCollection<(string Gid, string Realm, Guid OperationId, string Owner)> leftovers,
         (List<string> Committed, List<string> RolledBack, List<string> KeptPending, List<string> Skipped) report,
         CancellationToken cancellationToken)
     {
@@ -117,7 +151,7 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
 
         // All locks and the decision itself use this one connection: if it breaks, the locks are gone, but then nothing
         // can be decided any more either.
-        await using var shared = new NpgsqlConnection(this._shared);
+        await using var shared = new NpgsqlConnection(this.Shared);
         await shared.OpenAsync(limit.Token).ConfigureAwait(false);
         if ((ownRealm is null && !await TryLockAsync(shared, SharedCoinGid.RunningLockKey(realm), limit.Token).ConfigureAwait(false))
             || !await TryLockAsync(shared, SharedCoinGid.RecoveryLockKey(realm), limit.Token).ConfigureAwait(false))
@@ -126,7 +160,7 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
             return;
         }
 
-        foreach (var (gid, _, operationId) in leftovers)
+        foreach (var (gid, _, operationId, _) in leftovers)
         {
             if (limit.IsCancellationRequested)
             {
@@ -162,7 +196,8 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
     {
         if (ownRealm is not null)
         {
-            return ownSeasonConnectionString is null ? null : Direct(ownSeasonConnectionString);
+            var currentOwn = resolveOwnSeasonConnectionString?.Invoke() ?? ownSeasonConnectionString;
+            return currentOwn is null ? null : Direct(currentOwn);
         }
 
         if (!HnmoSeasonInstance.IsKnown(realm))
@@ -171,7 +206,7 @@ public sealed class SharedCoinLeftoverRecovery(string sharedConnectionString, st
         }
 
         // Coin changes across two databases exist only for a season with a database of its own.
-        var builder = new NpgsqlConnectionStringBuilder(this._shared);
+        var builder = new NpgsqlConnectionStringBuilder(this.Shared);
         builder.Database = HnmoSeasonInstance.DatabaseNameFor(realm, builder.Database ?? string.Empty, splitSeasonSix: true);
         return builder.ConnectionString;
     }

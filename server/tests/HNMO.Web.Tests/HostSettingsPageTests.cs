@@ -284,6 +284,42 @@ public class HostSettingsPageTests
         }
     }
 
+    /// <summary>
+    /// Verifies <see cref="HostSettings.PostgresPath"/> is trimmed before validation and persistence so
+    /// leading/trailing whitespace around a valid Linux PostgreSQL bin directory is not stored in settings.
+    /// </summary>
+    [Test]
+    public void PostgresPathIsTrimmedBeforeValidationAndSave()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        cut.Find("#host-settings-postgres-path").Change(" /usr/lib/postgresql/16/bin ");
+        cut.Find("#save-host-settings-btn").Click();
+
+        Assert.That(cut.FindAll("#host-settings-errors"), Is.Empty);
+        Assert.That(cut.FindAll("#host-settings-status"), Has.Count.EqualTo(1));
+        Assert.That(fakeService.SavedSettings?.PostgresPath, Is.EqualTo("/usr/lib/postgresql/16/bin"));
+
+        // Negative control: untrimmed invalid directory still fails after trimming and is never saved.
+        using var badCtx = new BunitContext();
+        var badService = new FakeHostSettingsService();
+        badCtx.Services.AddSingleton<IHostSettingsService>(badService);
+        badCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        badCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var badCut = badCtx.Render<HostSettingsPage>();
+        badCut.Find("#host-settings-postgres-path").Change(" /usr/bin ");
+        badCut.Find("#save-host-settings-btn").Click();
+
+        Assert.That(badCut.Find("#host-settings-errors").TextContent, Does.Contain(nameof(HostSettings.PostgresPath)));
+        Assert.That(badService.SavedSettings, Is.Null);
+    }
+
     /// <summary>The host computer's own request, or the same one forwarded by the website's admin path.</summary>
     private static Microsoft.AspNetCore.Http.HttpContextAccessor HostRequest(bool forwarded)
     {
@@ -634,6 +670,65 @@ public class HostSettingsPageTests
             catch
             {
             }
+        }
+    }
+
+    /// <summary>
+    /// B104: the database card hides <c>#db-env-override-note</c> when no env var overrides the saved values,
+    /// and shows it with the active override(s) in English and Vietnamese when <c>DB_HOST</c>, <c>DB_ADMIN_USER</c>,
+    /// or <c>DB_ADMIN_PW</c> actually overrides the saved settings.
+    /// </summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostSettingsDatabaseEnvOverrideNoticeIsShown(string culture)
+    {
+        var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var prevHost = Environment.GetEnvironmentVariable("DB_HOST");
+        var prevUser = Environment.GetEnvironmentVariable("DB_ADMIN_USER");
+        var prevPw = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            Environment.SetEnvironmentVariable("DB_HOST", null);
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", null);
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", null);
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            // Hidden when unset.
+            Assert.That(ctx.Render<HostSettingsPage>().FindAll("#db-env-override-note"), Is.Empty);
+
+            // Still hidden when set to the same values already saved.
+            Environment.SetEnvironmentVariable("DB_HOST", "localhost");
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", "postgres");
+            Assert.That(ctx.Render<HostSettingsPage>().FindAll("#db-env-override-note"), Is.Empty);
+
+            // Shown with DB_HOST only: no DB_ADMIN_PW restart guidance yet.
+            Environment.SetEnvironmentVariable("DB_HOST", "db.internal");
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", "hnmo_admin");
+            var hostOnlyNote = ctx.Render<HostSettingsPage>().Find("#db-env-override-note").TextContent;
+            Assert.That(hostOnlyNote, Does.Contain("DB_HOST = db.internal").And.Contain("DB_ADMIN_USER = hnmo_admin").And.Not.Contain("DB_ADMIN_PW"));
+
+            // Shown with the active override(s) when DB_ADMIN_PW also differs (never prints the raw password, and states restart guidance).
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", "super-secret-override");
+
+            var note = ctx.Render<HostSettingsPage>().Find("#db-env-override-note").TextContent;
+            Assert.That(note, Does.Contain("DB_HOST = db.internal").And.Contain("DB_ADMIN_USER = hnmo_admin").And.Contain("DB_ADMIN_PW"));
+            Assert.That(note, Does.Not.Contain("super-secret-override"));
+            Assert.That(note, culture == "vi"
+                ? Does.Contain("đang có hiệu lực").And.Contain("khởi động lại HNMO")
+                : Does.Contain("in force").And.Contain("restart HNMO"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DB_HOST", prevHost);
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", prevUser);
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", prevPw);
+            System.Globalization.CultureInfo.CurrentUICulture = previousCulture;
         }
     }
 }

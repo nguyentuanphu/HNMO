@@ -280,8 +280,17 @@ public class CreditEnforcementTests
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+        // The live view is a frame inside the account page, which shows the credit around it; the frame has none of its own.
+        const string liveViewFrame = "live-watch.html";
         Assert.That(
-            actualHtml.Where(f => !string.Equals(f, "account-profile-preview.html", StringComparison.OrdinalIgnoreCase)),
+            File.ReadAllText(Path.Combine(repoRoot, "client", "web", "src", "ui", "liveWatch.ts")),
+            Does.Contain($"frame.src = '/{liveViewFrame}'"),
+            "live-watch.html is left out below only because it's shown as a frame inside the account page.");
+        Assert.That(File.ReadAllText(Path.Combine(publicDir, "account.html")), Does.Contain("id=\"hnmo-dev-credit\""));
+
+        Assert.That(
+            actualHtml.Where(f => !string.Equals(f, "account-profile-preview.html", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(f, liveViewFrame, StringComparison.OrdinalIgnoreCase)),
             Is.EquivalentTo(expectedCreditHtml),
             "Public/bridge HTML pages must exactly match the shared credit-allowlist HTML files (no standalone Classic HTML page).");
         Assert.That(
