@@ -12,7 +12,11 @@ body[data-website-page="information"] { margin: 0; background: var(--bg); color:
 .information-brand { display: inline-flex; gap: 10px; align-items: center; color: var(--gold); font-weight: 650; text-decoration: none; }
 .information-brand img { object-fit: contain; }
 .information-languages, .information-nav { display: flex; flex-wrap: wrap; gap: 8px; }
-.information-languages button, .information-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--panel); font: inherit; text-decoration: none; }
+.information-languages button, .information-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--panel); font: inherit; text-decoration: none; box-sizing: border-box; }
+@media (max-width: 850px), (pointer: coarse) {
+  .information-brand { min-height: 44px; }
+  .information-languages button, .information-nav a { min-height: 44px; min-width: 44px; justify-content: center; }
+}
 .information-languages button { cursor: pointer; }
 .information-languages button[aria-pressed="true"], .information-nav a[aria-current="page"] { border-color: var(--gold); color: var(--gold); }
 .information-content { min-height: 220px; margin: 18px 0; padding: clamp(16px, 4vw, 36px); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -1267,5 +1267,20 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="VaultAlreadyExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng rồi.</value>
+  </data>
+  <data name="SkillIsSwitchedOff" xml:space="preserve">
+    <value>Kỹ năng {0} đang tắt trên server này.</value>
+  </data>
+  <data name="QuestIsSwitchedOff" xml:space="preserve">
+    <value>Nhiệm vụ này đang tắt trên server này.</value>
+  </data>
+  <data name="GuildPassed" xml:space="preserve">
+    <value>{0} là chủ bang mới: {1} đã vắng mặt {2} ngày.</value>
+  </data>
+  <data name="GuildPassedToYou" xml:space="preserve">
+    <value>Bạn là chủ bang mới: {0} đã vắng mặt {1} ngày.</value>
+  </data>
+  <data name="GuildPassedToOther" xml:space="preserve">
+    <value>Bạn đã vắng mặt {0} ngày nên bang có chủ mới: {1}. Bạn vẫn là thành viên.</value>
   </data>
 </root>

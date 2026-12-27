@@ -50,6 +50,12 @@ public sealed class ResetCharacterRecord
     /// <summary>Gets or sets why the last delegated reset couldn't be done (a <see cref="ResetResult"/> name), until one is done.</summary>
     public string DelegatedBlocked { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the points of the resets (by the reset count before it) which were done by a tier for higher levels.
+    /// The other resets have the points of the tier of their count.
+    /// </summary>
+    public Dictionary<int, int> LevelTierPoints { get; set; } = new();
+
     /// <summary>Gets or sets when the last reset or relife was done.</summary>
     public DateTime? LastAtUtc { get; set; }
 }

@@ -184,7 +184,10 @@ public sealed class HostSettingsService : IHostSettingsService
         {
             if (this._passwordUpdater is null)
             {
-                throw new InvalidOperationException("Changing the database password is only supported when running through HNMO.Startup.");
+                var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                throw new HostVisibleException(isVi
+                    ? "Chỉ hỗ trợ đổi mật khẩu cơ sở dữ liệu khi chạy qua HNMO.Startup."
+                    : "Changing the database password is only supported when running through HNMO.Startup.");
             }
 
             await this._passwordUpdater.UpdatePasswordAsync(settings, newDatabasePassword, cancellationToken).ConfigureAwait(false);

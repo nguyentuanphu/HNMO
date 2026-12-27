@@ -2,6 +2,7 @@
 // Uses only genuine client/server interactions — zero synthetic packet byte injection.
 
 import { expect, type Browser, type Page } from '@playwright/test';
+import { dropCells } from './dropCells.mjs';
 import { BAG, dismissOnboarding, moveAndLand, openInventory } from './helpers.js';
 import { openAdmin, saveAdmin, withAdminPage } from './server-config-fixture.js';
 
@@ -890,17 +891,20 @@ export async function restoreBagExtras(
   isUndroppable: (item: BagSnapshotItem) => boolean = (item) => item.group === 13 && item.number === 61,
 ): Promise<void> {
   const beforeSet = new Set(before.map((b) => `${b.slot}:${b.group}:${b.number}:${b.level}`));
+  let attempt = 0;
   await expect(async () => {
     const extras = (await bagSnapshot(page)).filter(
       (i) => !beforeSet.has(`${i.slot}:${i.group}:${i.number}:${i.level}`) && !isUndroppable(i),
     );
-    for (const item of extras) {
-      await page.evaluate((s) => {
-        const g = (window as unknown as LiveGameWindow).__game;
-        const c = g.online.hero.cell;
-        g.inventory.dropToGround(s, { x: c.x + 1, y: c.y });
-      }, item.slot);
+    // The server refuses a drop on a blocked tile: each item and each attempt takes the next tile around the hero.
+    const cells = dropCells(await page.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.cell));
+    for (const [index, item] of extras.entries()) {
+      const cell = cells[(attempt + index) % cells.length]!;
+      await page.evaluate(([slot, target]) => {
+        (window as unknown as LiveGameWindow).__game.inventory.dropToGround(slot, target);
+      }, [item.slot, cell] as const);
     }
+    attempt += 1;
     const left = (await bagSnapshot(page)).filter(
       (i) => !beforeSet.has(`${i.slot}:${i.group}:${i.number}:${i.level}`) && !isUndroppable(i),
     );
@@ -1163,13 +1167,26 @@ export async function sayLine(page: Page, text: string): Promise<void> {
 /** Guarantees hero stands on safezone and is not changing maps. */
 export async function moveAndSettle(page: Page, mapName: 'lorencia' | 'devias' | 'noria'): Promise<void> {
   if (mapName === 'lorencia') {
-    const alreadySettled = await page.evaluate(() => {
+    const settlement = await page.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       const cell = g.online.hero.cell;
-      if (!g.world || g.online.changingMap || g.online.hero.isWalking) return false;
-      return g.mapNumber === 0 && (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
+      if (!g.world || g.online.changingMap || g.online.hero.isWalking) return 'warp';
+      if (g.mapNumber === 0 && (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0) return 'safe';
+      if (g.mapNumber === 0 && (g.stats?.level ?? 0) < 10) return cell.x >= 176 ? 'walk-east' : 'walk-center';
+      return 'warp';
     });
-    if (alreadySettled) return;
+    if (settlement === 'safe') return;
+    if (settlement === 'walk-east' || settlement === 'walk-center') {
+      if (settlement === 'walk-east') {
+        await walkTowardCell(page, { x: 185, y: 128 }, 3, 25_000).catch(() => undefined);
+      }
+      await walkTowardCell(page, { x: 175, y: 127 }, 2, 25_000).catch(() => undefined);
+      if (!(await isHeroInSafeZone(page))) {
+        await walkTowardCell(page, { x: 146, y: 127 }, 4, 30_000);
+      }
+      await expect.poll(() => isHeroInSafeZone(page), { timeout: 20_000 }).toBe(true);
+      return;
+    }
   }
   await moveAndLand(page, mapName);
   await expect.poll(() => page.evaluate(() => {

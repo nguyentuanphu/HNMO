@@ -35,7 +35,7 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(guide).toContainText('82');
     await expect(guide).toContainText('47');
     const realmResponse = page.waitForResponse(response => response.url().includes('/website/class-guide?serverId=8'));
-    await guide.getByLabel(translated ? 'Máy chủ' : 'Server', { exact: true }).selectOption('8');
+    await guide.getByLabel('Server', { exact: true }).selectOption('8');
     await realmResponse;
     await expect(guide).toContainText('63');
     await expect(guide).not.toContainText('47');

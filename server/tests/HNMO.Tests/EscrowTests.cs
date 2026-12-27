@@ -448,6 +448,50 @@ public class EscrowTests
         Assert.That(escrow.GetEngine().PeekOwedDeliveries("buyer1"), Is.Empty);
     }
 
+    /// <summary>
+    /// Verifies compact desktop JSON commands for Direct VND, Host VND, and Trade Credit (with omitted preset bankName)
+    /// resolve full bank names via <see cref="VietnameseBanks"/> and execute cleanly within the 249-byte C1 payload cap.
+    /// </summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task TheDesktopGamesRealVndAndTradeCreditCommandsWorkWithinPacketSizeAsync()
+    {
+        var (escrow, seller, answers) = await this.CreateDesktopPlayerAsync(requirePin: false).ConfigureAwait(false);
+        seller.Account!.WCoinC = 100;
+        escrow.Configuration!.DirectVndEnabled = true;
+        escrow.Configuration.DirectVndComplianceAcknowledged = true;
+        escrow.Configuration.HostVndEnabled = true;
+        escrow.Configuration.HostVndComplianceAcknowledged = true;
+        escrow.Configuration.HostVndBankBin = "970436";
+        escrow.Configuration.HostVndBankName = "Vietcombank";
+        escrow.Configuration.HostVndBankAccountNumber = "999888777";
+        escrow.Configuration.HostVndBankAccountName = "CHU SERVER";
+        escrow.Configuration.TradeCreditEnabled = true;
+        escrow.Configuration.TradeCreditComplianceAcknowledged = true;
+
+        // Compact DirectVnd create omits bankName when preset BIN is 970407 -> resolved to Techcombank.
+        const string CreateDirect = """{"bankAccountName":"NGUYEN VAN A","bankAccountNumber":"190333444555","bankBin":"970407","clientRequestId":"0123456789abcdef","confirmHighValue":true,"deadlineHours":24,"priceAmount":500000,"slots":[12]}""";
+        Assert.That(System.Text.Encoding.UTF8.GetByteCount(CreateDirect), Is.LessThanOrEqualTo(249));
+        await escrow.HandlePacketAsync(seller, 5, CreateDirect).ConfigureAwait(false);
+
+        const string CreateHost = """{"bankAccountName":"NGUYEN VAN A","bankAccountNumber":"190333444555","bankBin":"970436","clientRequestId":"fedcba9876543210","confirmHighValue":true,"deadlineHours":24,"priceAmount":300000,"slots":[30]}""";
+        Assert.That(System.Text.Encoding.UTF8.GetByteCount(CreateHost), Is.LessThanOrEqualTo(249));
+        await escrow.HandlePacketAsync(seller, 11, CreateHost).ConfigureAwait(false);
+
+        var contracts = escrow.GetEngine().Store.Read(d => d.Contracts.ToList());
+        var dv = contracts.Single(c => c.Mode == EscrowDirectVndEngine.ModeName);
+        var hv = contracts.Single(c => c.Mode == EscrowHostVndEngine.ModeName);
+        Assert.That(dv.DirectVnd!.BankName, Is.EqualTo("Techcombank"));
+        Assert.That(hv.HostVnd!.SellerBankName, Is.EqualTo("Vietcombank"));
+
+        const string RegisterBank = """{"bankAccountName":"NGUYEN VAN A","bankAccountNumber":"190333444555","bankBin":"970422"}""";
+        Assert.That(System.Text.Encoding.UTF8.GetByteCount(RegisterBank), Is.LessThanOrEqualTo(249));
+        await escrow.HandlePacketAsync(seller, 13, RegisterBank).ConfigureAwait(false);
+        var tcAcct = escrow.GetTradeCreditEngine().GetAccount("buyer1");
+        Assert.That(tcAcct.BankLocked, Is.True);
+        Assert.That(tcAcct.VerifiedBankName, Is.EqualTo("MB Bank"), string.Join(" | ", answers));
+    }
+
     private async Task<(EscrowContractsPlugIn Escrow, Player Player, System.Collections.Generic.List<string> Answers)> CreateDesktopPlayerAsync(bool requirePin)
     {
         var answers = new System.Collections.Generic.List<string>();

@@ -16,11 +16,11 @@ type Snapshot = { enabled: false } | {
 };
 
 const copy = {
-  heading: ['Classes', 'Lớp nhân vật'], server: ['Server', 'Máy chủ'], class: ['Class', 'Lớp nhân vật'],
+  heading: ['Classes', 'Lớp nhân vật'], server: ['Server', 'Server'], class: ['Class', 'Lớp nhân vật'],
   loading: ['Loading class configuration…', 'Đang tải cấu hình lớp nhân vật…'],
-  disabled: ['The host has turned off the live class guide.', 'Máy chủ đã tắt hướng dẫn lớp nhân vật trực tiếp.'],
+  disabled: ['The host has turned off the live class guide.', 'Server đã tắt hướng dẫn lớp nhân vật trực tiếp.'],
   unavailable: ['Class configuration is unavailable.', 'Chưa đọc được cấu hình lớp nhân vật.'],
-  empty: ['This server reports no active classes.', 'Máy chủ này chưa công bố lớp nhân vật đang hoạt động.'],
+  empty: ['This server reports no active classes.', 'Server này chưa công bố lớp nhân vật đang hoạt động.'],
   retry: ['Try again', 'Thử lại'], home: ['Starting map', 'Bản đồ khởi đầu'], next: ['Next class', 'Lớp kế tiếp'],
   creation: ['Account level required to create', 'Cấp nhân vật cần có trong tài khoản để tạo'],
   direct: ['Available at character creation', 'Có thể chọn khi tạo nhân vật'],
@@ -28,7 +28,7 @@ const copy = {
   master: ['Master class', 'Lớp Master'], stats: ['Starting attributes', 'Chỉ số khởi đầu'],
   increase: ['Can allocate points', 'Có thể cộng điểm'], constants: ['Configured base values', 'Giá trị cơ sở đã cấu hình'],
   formulas: ['Class formula contributions', 'Thành phần công thức của lớp'],
-  formulaNote: ['The server combines these class contributions with equipment and other active effects.', 'Máy chủ kết hợp các thành phần này với trang bị và hiệu ứng đang áp dụng.'],
+  formulaNote: ['The server combines these class contributions with equipment and other active effects.', 'Server kết hợp các thành phần này với trang bị và hiệu ứng đang áp dụng.'],
   skills: ['Qualified skills', 'Kỹ năng của lớp'], damage: ['Configured attack damage', 'Sát thương kỹ năng đã cấu hình'],
   masterInitial: ['Points to activate', 'Điểm để kích hoạt'],
   masterCap: ['Maximum master skill level', 'Cấp kỹ năng Master tối đa'],

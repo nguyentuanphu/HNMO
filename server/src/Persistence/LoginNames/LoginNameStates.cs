@@ -23,6 +23,7 @@ public static class LoginNameStates
         new("accounts.softDelete", new LoginNamePlace("loginName", AsIs, LoginNameUse.Reserved)) { RowKey = Key("{}", Lower) with { Use = LoginNameUse.Reserved } },
         new("activityLog.entry", Log("account"), Log("partnerAccount")),
         new("antiCheatAudit", Log("[].Account")),
+        new("antiCheatPlayFlags", Own("[].Account")),
         new("arena", Keys("Players", Lower), Own("Players.*.Login")),
         new("bankTopUpPaid", Own("[].Login")),
         new("bankTopUpParked", Typed("[].SuggestedLogin"), Typed("[].ResolvedLogin")),
@@ -172,10 +173,10 @@ public static class LoginNameStates
     /// <summary>Gets the states somebody looked at which have no login name.</summary>
     public static IReadOnlySet<string> WithoutLoginNames { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "catchupCap", "customRanks", "customRanks.character", "eventAlerts",
+        "absentGuildMasters", "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "catchupCap", "customRanks", "customRanks.character", "eventAlerts",
         "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter", "giftBox.send", "guilds", "guilds.guild", "guilds.owed", "guilds.today", "host.setupChecklist",
         "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "liveViewConfig", "moderation.salt", "moneyGates", "news", "news.post",
-        "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
+        "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerRanking", "playerRanking.character", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
         "server.rates", "serverRates", "stateRetention", "talismans", "talismans.character", "timetable", "topRaces.owed", "topRaces.seen",
         "websiteHallOfFame.month", "websiteMail", "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders",
     };

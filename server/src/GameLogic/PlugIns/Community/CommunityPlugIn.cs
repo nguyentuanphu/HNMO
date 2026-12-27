@@ -15,6 +15,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.Guilds;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -42,7 +43,9 @@ public class CommunityPlugIn : IPeriodicTaskPlugIn, IMonsterItemDroppedPlugIn, I
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
     private static readonly ConcurrentDictionary<byte, IGameContext> Contexts = new();
 
-    private DateTime _nextTickUtc = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(15));
+
     private int _running;
     private (CommunityConfiguration Configuration, CommunityEngine Engine)? _engine;
 
@@ -325,14 +328,14 @@ public class CommunityPlugIn : IPeriodicTaskPlugIn, IMonsterItemDroppedPlugIn, I
         var now = DateTime.UtcNow;
         var serverId = ServerIdOf(gameContext);
         Contexts[serverId] = gameContext;
-        if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
+        if (!this._schedule.IsDue(gameContext) || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;
         }
 
         try
         {
-            this._nextTickUtc = now + TickInterval;
+            this._schedule.ScheduleNextRun(gameContext, TickInterval);
             if (serverId == Contexts.Keys.Min())
             {
                 await this.PayZaloAsync(gameContext, now).ConfigureAwait(false);
@@ -361,7 +364,7 @@ public class CommunityPlugIn : IPeriodicTaskPlugIn, IMonsterItemDroppedPlugIn, I
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextTickUtc = DateTime.UtcNow;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <inheritdoc />
     public async ValueTask MonsterItemDroppedAsync(AttackableNpcBase monster, Player killer, DroppedItem droppedItem)

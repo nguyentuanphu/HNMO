@@ -27,6 +27,7 @@ public class CastleSiegeContext : IEventStateProvider
 
     private readonly IGameContext _gameContext;
     private readonly TimeProvider _timeProvider;
+    private GameMap? _siegeMap;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Player, CastleSiegeJoinSide> _notifiedPlayerJoinSides = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Player, byte> _siegeMapPlayers = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, CastleSiegeLifeStone> _lifeStones = new();
@@ -256,14 +257,43 @@ public class CastleSiegeContext : IEventStateProvider
     public bool IsRunningOn(IGameContext gameContext) => ReferenceEquals(this._gameContext, gameContext);
 
     /// <summary>
+    /// Determines whether the player stands on the battle map of the game server which runs the siege.
+    /// A player of another game server who entered that map (because the own server does not host it) is included.
+    /// A player on another game server's own copy of the map is not.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><see langword="true"/> when the player is on the battle map.</returns>
+    public bool IsOnBattleMap(Player player)
+    {
+        if (this.Configuration.CastleSiegeMapDefinition?.Number != player.CurrentMap?.Definition.Number)
+        {
+            return false;
+        }
+
+        if (this.IsRunningOn(player.GameContext))
+        {
+            return true;
+        }
+
+        return this.IsBattleMapInstance(player.CurrentMap);
+    }
+
+    /// <summary>
+    /// Determines whether the map is the battle map instance of the game server which runs the siege.
+    /// </summary>
+    /// <param name="map">The map.</param>
+    /// <returns><see langword="true"/> when it is the battle map instance.</returns>
+    public bool IsBattleMapInstance(GameMap? map)
+        => this._siegeMap is { } siegeMap && ReferenceEquals(map, siegeMap);
+
+    /// <summary>
     /// Gets the side of a player in the current Castle Siege.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns>The assigned side, or <see cref="CastleSiegeJoinSide.None"/>.</returns>
     public CastleSiegeJoinSide GetPlayerJoinSide(Player player)
     {
-        if (!this.IsRunningOn(player.GameContext)
-            || this.Configuration.CastleSiegeMapDefinition?.Number != player.CurrentMap?.Definition.Number)
+        if (!this.IsOnBattleMap(player))
         {
             return CastleSiegeJoinSide.None;
         }
@@ -1112,9 +1142,10 @@ public class CastleSiegeContext : IEventStateProvider
             return;
         }
 
-        foreach (var player in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
+        this._siegeMap = await this._gameContext.GetMapAsync(siegeMapDefinition.Number.ToUnsigned()).ConfigureAwait(false);
+        foreach (var player in await this.GetPlayersOfAllServersAsync().ConfigureAwait(false))
         {
-            if (player.CurrentMap?.Definition.Number == siegeMapDefinition.Number)
+            if (this.IsOnBattleMap(player))
             {
                 this._siegeMapPlayers[player] = 0;
             }

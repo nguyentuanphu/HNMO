@@ -30,11 +30,18 @@ internal sealed partial class HostWindow
 
     internal void ApplyBrand(HostData data)
     {
+        this._windowTheme = HostWindowTheme.NormalizePresetKey(data.WindowTheme);
+        this._hasCustomBrand = data.HasCustomBrand;
+        this._themeHint.IsVisible = data.HasCustomBrand;
         var key = $"{data.AccentColor}|{data.BackgroundColor}|{data.PanelColor}|{data.TextColor}";
         if (!string.Equals(this._themeKey, key, StringComparison.Ordinal))
         {
             this._themeKey = key;
             this.ApplyTheme(HostWindowTheme.Resolve(data.AccentColor, data.BackgroundColor, data.PanelColor, data.TextColor));
+        }
+        else
+        {
+            this.ApplyThemeButtons();
         }
 
         this.ApplyLogo(data.LogoUrl);
@@ -145,6 +152,7 @@ internal sealed partial class HostWindow
             nextMuted);
         Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, next);
         Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, next);
+        this.ApplyThemeButtons(next);
         this._startBar.Foreground = Ui.GreenFor(next);
         this._startBar.Background = Ui.TrackFor(next);
         this._statusLine.Foreground = Ui.AmberFor(next);
@@ -163,6 +171,15 @@ internal sealed partial class HostWindow
         this._footer.Foreground = nextMuted;
         this._footer.IsVisible = true;
         this.ShowAll();
+    }
+
+    private void ApplyThemeButtons(HostWindowTheme? next = null)
+    {
+        var theme = next ?? this._theme;
+        foreach (var (key, button) in this._themeButtons)
+        {
+            Ui.Style(button, string.Equals(key, this._windowTheme, StringComparison.OrdinalIgnoreCase) ? ButtonKind.Primary : ButtonKind.Normal, theme);
+        }
     }
 
     private void ApplyThemeToAvaloniaTree(
@@ -488,12 +505,12 @@ internal sealed partial class HostWindow
         this._runningBelow.Text = realms.Count > 0 ? string.Join(" · ", realms.Select(r => r.Name)) : this.WaitingText();
         var last = this._data?.LastBackup;
         this._backup.Text = last is null ? "—" : TrayState.FormatBackupClockTime(last.Created);
-        this._backupBelow.Text = last is null ? this.T("Host local time", "Giờ trên server") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
+        this._backupBelow.Text = last is null ? this.T("No backup yet", "Chưa có bản sao lưu") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
         this.SetText("online-players", $"Online players ({this._data?.Online ?? 0})", $"Người chơi online ({this._data?.Online ?? 0})");
     }
 
     private string WaitingText() => this._data is not null
-        ? this.T("No realms are set up yet.", "Chưa có season nào được cài đặt.")
+        ? this.T("No seasons are set up yet.", "Chưa có season nào được cài đặt.")
         : this._summaryError is { } error
             ? TrayState.SummaryErrorText(error, this.Language)
             : this.T("Waiting for host status...", "Đang chờ trạng thái server...");
@@ -515,7 +532,7 @@ internal sealed partial class HostWindow
     {
         var realms = this._data?.Realms ?? [];
         var switches = this._data?.Switches ?? [];
-        if (this.Changed("realms", $"{this.Language}|{string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)}"))
+        if (this.Changed("realms", $"{this.Language}|{string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}|{r.Visible}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)}"))
         {
             this.Forget("realm-");
             this._realmStates.Clear();
@@ -563,6 +580,13 @@ internal sealed partial class HostWindow
             this.Action($"realm-restart:{season}", "↻ Restart", "↻ Khởi động lại", () => this.RealmActionAsync(season, name, "restart"), fixedText: true),
             this.Action($"realm-stop:{season}", "■ Stop", "■ Dừng", () => this.RealmActionAsync(season, name, "stop"), ButtonKind.Danger, fixedText: true));
         var rows = new List<Control> { Ui.Flow(this.DynamicText(name, 13.5, bold: true, inline: true), pill, below), buttons };
+        if (realm is { Visible: false })
+        {
+            rows.Add(Ui.Flow(
+                Ui.Text(this.T("Hidden from players", "Đang ẩn với người chơi"), 11.5, Ui.AmberFor(this._theme)),
+                this.Action($"realm-show:{season}", "Show again", "Hiện lại", () => this.ShowRealmAgainAsync(season, name), fixedText: true)));
+        }
+
         var choice = this._data?.Switches.FirstOrDefault(s => Same(s.Season, season));
         if (withSwitch && choice is not null)
         {
@@ -598,7 +622,7 @@ internal sealed partial class HostWindow
         "s6" => "Season 6.3",
         "s9" => "Season 9",
         "arena" => this.T("Arena", "Đấu trường (Arena)"),
-        "classic" => this.T("Classic 0.97d", "Cổ điển 0.97d"),
+        "classic" => this.T("Classic 0.97d", "Classic 0.97d"),
         _ => season,
     };
 
@@ -719,7 +743,7 @@ internal sealed partial class HostWindow
             $"{this.T("Database", "Cơ sở dữ liệu")}: {(data?.DatabaseUp == true ? this.T("healthy", "bình thường") : this.T("not answering", "không phản hồi"))}\n"
             + $"{this.T("Free disk", "Ổ đĩa còn trống")}: {disk}  ·  RAM: {ram}"
             + (web || string.IsNullOrWhiteSpace(data?.WebGameReason) ? string.Empty : $"\n{this.T("Web game reason", "Lý do game web")}: {data.WebGameReason}")
-            + (desktop || data is null ? string.Empty : $"\n{this.T("No realm accepts desktop players yet.", "Chưa có realm nhận người chơi desktop.")}");
+            + (desktop || data is null ? string.Empty : $"\n{this.T("No season accepts desktop players yet.", "Chưa có season nhận người chơi desktop.")}");
     }
 
     private void ShowPhone(PhoneAddresses phone)
@@ -787,7 +811,7 @@ internal sealed partial class HostWindow
 
         this._restoreCard.IsVisible = this.HasInterruptedRestore;
         var time = TrayState.FormatOrDash(this._data?.InterruptedRestoreTime);
-        this._restoreText.Text = this.T($"The realms can't start now. Your data from before the restore ({time}) is safe.", $"Hiện chưa bật được cụm nào. Dữ liệu trước khi khôi phục ({time}) vẫn còn.");
+        this._restoreText.Text = this.T($"The seasons can't start now. Your data from before the restore ({time}) is safe.", $"Hiện chưa bật được season nào. Dữ liệu trước khi khôi phục ({time}) vẫn còn.");
         this._signUpCard.IsVisible = this.NoHostAccount;
         this._relayText.Text = this.T("Web relay not ready. Desktop players can still connect.", "Kết nối game web chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
         this._relayBanner.IsVisible = this._data is { DesktopReady: true, WebGameReady: false } && this.HnmoUp;

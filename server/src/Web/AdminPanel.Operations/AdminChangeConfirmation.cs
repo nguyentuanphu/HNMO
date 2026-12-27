@@ -49,7 +49,9 @@ public sealed class AdminChangeConfirmation
             || confirmation.ExpiresAt <= this._time.GetUtcNow()
             || confirmation.Digest != Binding(actor, operation, arguments, change))
         {
-            throw new AdminOperationException("The confirmation is invalid, expired, already used, or the state changed. Request a new preview.");
+            throw new AdminOperationException(AdminOperationException.L(
+                "The confirmation is invalid, expired, already used, or the state changed. Request a new preview.",
+                "Mã xác nhận không hợp lệ, đã hết hạn, đã được sử dụng hoặc dữ liệu đã thay đổi. Vui lòng tạo bản xem trước mới."));
         }
     }
 
@@ -65,7 +67,11 @@ public sealed class AdminChangeConfirmation
 
         if (this._pending.Count >= 1024 || this._pending.Count(p => p.Value.ActorId == actor.Id && p.Value.Frontend == actor.Frontend) >= 64)
         {
-            throw new AdminOperationException("Too many outstanding previews. Wait for them to expire.", AdminOperationErrorKind.Unavailable);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Too many outstanding previews. Wait for them to expire.",
+                    "Có quá nhiều bản xem trước đang chờ. Vui lòng đợi hết hạn rồi thử lại."),
+                AdminOperationErrorKind.Unavailable);
         }
 
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

@@ -287,7 +287,7 @@ internal sealed partial class HostWindow
 
         if (operation?.OperationId is not { Length: > 0 } id)
         {
-            return (true, this.T($"{name}: HNMO accepted the request; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu; hãy theo dõi trạng thái realm."));
+            return (true, this.T($"{name}: HNMO accepted the request; watch the season status.", $"{name}: HNMO đã nhận yêu cầu; hãy theo dõi trạng thái season."));
         }
 
         var end = DateTimeOffset.UtcNow + PollLimit;
@@ -300,7 +300,7 @@ internal sealed partial class HostWindow
             {
                 if (++unreadable >= 5)
                 {
-                    return (true, this.T($"{name}: HNMO accepted the request but its progress could not be read; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu nhưng không đọc được tiến độ; hãy theo dõi trạng thái realm."));
+                    return (true, this.T($"{name}: HNMO accepted the request but its progress could not be read; watch the season status.", $"{name}: HNMO đã nhận yêu cầu nhưng không đọc được tiến độ; hãy theo dõi trạng thái season."));
                 }
 
                 continue;
@@ -315,7 +315,7 @@ internal sealed partial class HostWindow
             }
         }
 
-        return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái season."));
+        return (true, this.T($"{name}: still working in the background; watch the season status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái season."));
     }
 
     internal Task OpenGameFromMenuAsync() =>
@@ -397,7 +397,7 @@ internal sealed partial class HostWindow
                 var undone = await this.PostAsync("/api/control/restore-snapshots/rollback", new { snapshotId = id }).ConfigureAwait(true);
                 return undone.Ok ? await this.PostAndFollowAsync("/api/control/start", "HNMO").ConfigureAwait(true) : undone;
             },
-            this.T("Your data from before the restore is back and the realms are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các cụm đang chạy.")).ConfigureAwait(true);
+            this.T("Your data from before the restore is back and the seasons are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các season đang chạy.")).ConfigureAwait(true);
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
@@ -522,6 +522,16 @@ internal sealed partial class HostWindow
             _ => (this.T($"Stopping {name}… saving players", $"Đang dừng {name}… đang lưu người chơi"), this.T($"{name} stopped.", $"{name} đã dừng.")),
         };
         await this.RunAsync($"realm-{action}:{season}", running, () => this.PostAndFollowAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/{action}", name), done).ConfigureAwait(true);
+        await this._session.RefreshAsync().ConfigureAwait(true);
+    }
+
+    private async Task ShowRealmAgainAsync(string season, string name)
+    {
+        await this.RunAsync(
+            $"realm-show:{season}",
+            this.T($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            () => this.PostAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/visibility", new { visible = true }),
+            this.T($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
@@ -765,4 +775,30 @@ internal sealed partial class HostWindow
             return result;
         },
         this.T("HNMO Hub unlinked.", "Đã hủy liên kết HNMO Hub."));
+
+    private async Task SetWindowThemeAsync(string theme)
+    {
+        var key = HostWindowTheme.NormalizePresetKey(theme);
+        var preset = HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+        var label = this.T(preset.EnglishName, preset.VietnameseName);
+        if (await this.RunAsync(
+            "settings-theme",
+            this.T($"Applying {label}…", $"Đang đổi sang {label}…"),
+            () => this.PostAsync("/api/control/host-window/theme", new { theme = key }),
+            this.T($"Window colour: {label}.", $"Màu cửa sổ: {label}.")).ConfigureAwait(true))
+        {
+            this._windowTheme = key;
+            if (!this._hasCustomBrand)
+            {
+                this._themeKey = $"{preset.AccentHex}|{preset.BackgroundHex}|{preset.PanelHex}|{preset.TextHex}";
+                this.ApplyTheme(HostWindowTheme.ForPreset(key));
+            }
+            else
+            {
+                this.ApplyThemeButtons();
+            }
+
+            await this._session.RefreshAsync().ConfigureAwait(true);
+        }
+    }
 }

@@ -7,5 +7,5 @@ export function serverNumber(id: number): number {
 export function websiteServerName(id: number, name: string | null | undefined, language: 'en' | 'vi'): string {
   const own = name?.trim();
   if (own && own !== `Server ${id}`) return own;
-  return `${language === 'vi' ? 'Máy chủ' : 'Server'} ${serverNumber(id)}`;
+  return `${language === 'vi' ? 'Server' : 'Server'} ${serverNumber(id)}`;
 }

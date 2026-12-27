@@ -1800,6 +1800,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 connectServerPort = s6ConnectPort,
                 adminUrl = SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standalone), live),
                 startedForPrograms = startedFor.GetValueOrDefault(HnmoSeasonInstance.SeasonSix),
+                visible = live.IsSeasonVisible(HnmoSeasonInstance.SeasonSix),
             },
         };
 
@@ -1851,6 +1852,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 connectServerPort = s.ConnectPort(),
                 adminUrl = s.AdminUrl(),
                 startedForPrograms = startedFor.GetValueOrDefault(s.Season),
+                visible = live.IsSeasonVisible(s.Season),
             });
         }
 
@@ -2196,7 +2198,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 false,
                 "seasonDisabled",
                 "Classic 0.97d is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
-                "Cổ điển 0.97d đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
+                "Classic 0.97d đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
         if (this.CheckStartBlockedErrorLocalizedInternal() is { } startBlocked)

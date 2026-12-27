@@ -114,6 +114,7 @@ public static class ResetStateWriter
                 {
                     from = t.FromResets,
                     to = t.ToResets,
+                    fromLevel = t.FromLevel,
                     level = ResetLevel.Limit(t.RequiredLevel, maximumLevel),
                     levelAfter = t.LevelAfterReset,
                     zen = t.Zen,

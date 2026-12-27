@@ -14,7 +14,7 @@ export const arenaCopy: Record<WebsiteLanguage, Record<string, string>> = {
     startTitle: "Join the fight in minutes.",
   },
   vi: {
-    eyebrow: "Một đấu trường riêng trên máy chủ này",
+    eyebrow: "Một đấu trường riêng trên server này",
     hero: "Cùng trang bị.\nĐọ kỹ năng.",
     intro:
       "Bước vào Đấu trường HNMO với nhân vật chuẩn hóa theo từng class: đấu hạng 1v1, đấu đội 5v5, sinh tồn và bang chiến cuối tuần.",

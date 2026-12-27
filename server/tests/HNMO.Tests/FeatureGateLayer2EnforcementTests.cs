@@ -430,11 +430,11 @@ public sealed class FeatureGateLayer2EnforcementTests
         var config = new BasicModel.GameConfiguration();
         var persistence = new InMemoryPersistenceContextProvider();
 
-        Assert.ThrowsAsync<InvalidOperationException>(() =>
+        Assert.CatchAsync<InvalidOperationException>(() =>
             LegacyServerImportEngine.BuildDryRunPreviewAsync(options, config));
-        Assert.ThrowsAsync<InvalidOperationException>(() =>
+        Assert.CatchAsync<InvalidOperationException>(() =>
             LegacyServerImportEngine.ApplyImportAsync(options, persistence.CreateNewContext(), config, this._tempDir!));
-        Assert.ThrowsAsync<InvalidOperationException>(() =>
+        Assert.CatchAsync<InvalidOperationException>(() =>
             LegacyServerImportEngine.UndoBackupAsync("missing", this._tempDir!, persistence.CreateNewContext(), config));
 
         ApplySignedPolicy(priv, revision: 2, issuedAt: now, expiresAt: now.AddDays(13), enforceFeatureGates: false);
