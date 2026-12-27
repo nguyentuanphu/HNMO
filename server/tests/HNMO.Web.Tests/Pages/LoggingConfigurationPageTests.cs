@@ -291,9 +291,10 @@ public class LoggingConfigurationPageTests
         cut.Find("#logging-as-text").Click();
         await secondLoadEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
 
+        cut.WaitForState(() =>
+            cut.Find("#logging-as-text").HasAttribute("disabled")
+            && cut.Find("#logging-save").HasAttribute("disabled"));
         Assert.That(cut.FindAll("textarea"), Is.Empty, "Textarea must not render before SwitchViewAsync's LoadAsync completes.");
-        Assert.That(cut.Find("#logging-as-text").HasAttribute("disabled"), Is.True);
-        Assert.That(cut.Find("#logging-save").HasAttribute("disabled"), Is.True);
 
         allowSecondLoadToFinish.TrySetResult();
         cut.WaitForState(() => cut.FindAll("textarea").Count > 0 && !cut.Find("#logging-save").HasAttribute("disabled"));
