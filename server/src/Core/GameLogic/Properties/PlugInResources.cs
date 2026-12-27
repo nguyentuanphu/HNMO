@@ -2887,11 +2887,65 @@ public class PlugInResources
     /// <summary>Gets the text <c>WebsitePlugIn_Name</c>.</summary>
     public static string WebsitePlugIn_Name => GetText(nameof(WebsitePlugIn_Name));
 
+    /// <summary>Gets the text <c>AccountSafetyConfiguration_FileName_Description</c>.</summary>
+    public static string AccountSafetyConfiguration_FileName_Description => GetText(nameof(AccountSafetyConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>AccountSafetyConfiguration_FileName_Name</c>.</summary>
+    public static string AccountSafetyConfiguration_FileName_Name => GetText(nameof(AccountSafetyConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>AccountSafetyPlugIn_Description</c>.</summary>
+    public static string AccountSafetyPlugIn_Description => GetText(nameof(AccountSafetyPlugIn_Description));
+
+    /// <summary>Gets the text <c>AccountSafetyPlugIn_Name</c>.</summary>
+    public static string AccountSafetyPlugIn_Name => GetText(nameof(AccountSafetyPlugIn_Name));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_Enabled_Description</c>.</summary>
+    public static string AntiCheatConfiguration_Enabled_Description => GetText(nameof(AntiCheatConfiguration_Enabled_Description));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_Enabled_Name</c>.</summary>
+    public static string AntiCheatConfiguration_Enabled_Name => GetText(nameof(AntiCheatConfiguration_Enabled_Name));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_FileName_Description</c>.</summary>
+    public static string AntiCheatConfiguration_FileName_Description => GetText(nameof(AntiCheatConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_FileName_Name</c>.</summary>
+    public static string AntiCheatConfiguration_FileName_Name => GetText(nameof(AntiCheatConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>AntiCheatPlugIn_Description</c>.</summary>
+    public static string AntiCheatPlugIn_Description => GetText(nameof(AntiCheatPlugIn_Description));
+
+    /// <summary>Gets the text <c>AntiCheatPlugIn_Name</c>.</summary>
+    public static string AntiCheatPlugIn_Name => GetText(nameof(AntiCheatPlugIn_Name));
+
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Description</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Description => GetText(nameof(WorldChatChatCommandPlugIn_Description));
 
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Name</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Name => GetText(nameof(WorldChatChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>LockChatCommandPlugIn_Description</c>.</summary>
+    public static string LockChatCommandPlugIn_Description => GetText(nameof(LockChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>LockChatCommandPlugIn_Name</c>.</summary>
+    public static string LockChatCommandPlugIn_Name => GetText(nameof(LockChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>LockItemChatCommandPlugIn_Description</c>.</summary>
+    public static string LockItemChatCommandPlugIn_Description => GetText(nameof(LockItemChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>LockItemChatCommandPlugIn_Name</c>.</summary>
+    public static string LockItemChatCommandPlugIn_Name => GetText(nameof(LockItemChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>UnlockChatCommandPlugIn_Description</c>.</summary>
+    public static string UnlockChatCommandPlugIn_Description => GetText(nameof(UnlockChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>UnlockChatCommandPlugIn_Name</c>.</summary>
+    public static string UnlockChatCommandPlugIn_Name => GetText(nameof(UnlockChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>UnlockItemChatCommandPlugIn_Description</c>.</summary>
+    public static string UnlockItemChatCommandPlugIn_Description => GetText(nameof(UnlockItemChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>UnlockItemChatCommandPlugIn_Name</c>.</summary>
+    public static string UnlockItemChatCommandPlugIn_Name => GetText(nameof(UnlockItemChatCommandPlugIn_Name));
 
     private static string GetText(string key) => ResourceManager.GetString(key, Culture)!;
 }

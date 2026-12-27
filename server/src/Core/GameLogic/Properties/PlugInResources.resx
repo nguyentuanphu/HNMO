@@ -2881,4 +2881,58 @@
   <data name="CashShopCoinGrantsAdminOperationPlugIn_Name" xml:space="preserve">
     <value>Apply CashShop coin grants</value>
   </data>
+  <data name="AccountSafetyConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON state file path for item locks and PIN lockout tracking.</value>
+  </data>
+  <data name="AccountSafetyConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="AccountSafetyPlugIn_Description" xml:space="preserve">
+    <value>Protects accounts with a 4-digit vault PIN and item locks.</value>
+  </data>
+  <data name="AccountSafetyPlugIn_Name" xml:space="preserve">
+    <value>Account Safety (PIN &amp; Item Lock)</value>
+  </data>
+  <data name="AntiCheatConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Enables anti-cheat connection limits, attack rate checks, and behavioural audits.</value>
+  </data>
+  <data name="AntiCheatConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="AntiCheatConfiguration_FileName_Description" xml:space="preserve">
+    <value>JSON state file path for anti-cheat audit logs.</value>
+  </data>
+  <data name="AntiCheatConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="AntiCheatPlugIn_Description" xml:space="preserve">
+    <value>Monitors IP/PC limits, attack intervals, safe-zone attempts, and behavioural flags.</value>
+  </data>
+  <data name="AntiCheatPlugIn_Name" xml:space="preserve">
+    <value>Anti-Cheat Authority &amp; Audit</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Sets or opens account safety PIN settings (/lock).</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Account Lock (/lock)</value>
+  </data>
+  <data name="LockItemChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Locks an inventory item slot against trade, drop, or mix (/lockitem).</value>
+  </data>
+  <data name="LockItemChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lock Item (/lockitem)</value>
+  </data>
+  <data name="UnlockChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Unlocks the current session using your 4-digit PIN (/unlock).</value>
+  </data>
+  <data name="UnlockChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Unlock Account (/unlock)</value>
+  </data>
+  <data name="UnlockItemChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Requests unlock of a locked inventory item slot (/unlockitem).</value>
+  </data>
+  <data name="UnlockItemChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Unlock Item (/unlockitem)</value>
+  </data>
 </root>

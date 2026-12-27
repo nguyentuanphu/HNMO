@@ -2880,4 +2880,58 @@
   <data name="CashShopCoinGrantsAdminOperationPlugIn_Name" xml:space="preserve">
     <value>Áp dụng cộng xu CashShop</value>
   </data>
+  <data name="AccountSafetyConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu vật phẩm đã khóa và trạng thái khóa mã PIN.</value>
+  </data>
+  <data name="AccountSafetyConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="AccountSafetyPlugIn_Description" xml:space="preserve">
+    <value>Bảo vệ tài khoản bằng mã PIN 4 số và khóa vật phẩm.</value>
+  </data>
+  <data name="AccountSafetyPlugIn_Name" xml:space="preserve">
+    <value>Bảo vệ tài khoản (PIN &amp; Khóa đồ)</value>
+  </data>
+  <data name="AntiCheatConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật kiểm tra giới hạn kết nối, tốc độ đánh và nhật ký chống gian lận.</value>
+  </data>
+  <data name="AntiCheatConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="AntiCheatConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu nhật ký chống gian lận.</value>
+  </data>
+  <data name="AntiCheatConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="AntiCheatPlugIn_Description" xml:space="preserve">
+    <value>Giám sát giới hạn IP/PC, tốc độ đánh, tấn công vùng an toàn và hành vi bất thường.</value>
+  </data>
+  <data name="AntiCheatPlugIn_Name" xml:space="preserve">
+    <value>Chống gian lận &amp; Nhật ký</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt hoặc mở bảng bảo vệ tài khoản bằng mã PIN (/lock).</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Khóa tài khoản (/lock)</value>
+  </data>
+  <data name="LockItemChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Khóa vật phẩm trong hành trang để tránh giao dịch, vứt hoặc ép (/lockitem).</value>
+  </data>
+  <data name="LockItemChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Khóa vật phẩm (/lockitem)</value>
+  </data>
+  <data name="UnlockChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mở khóa phiên chơi bằng mã PIN 4 số (/unlock).</value>
+  </data>
+  <data name="UnlockChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mở khóa tài khoản (/unlock)</value>
+  </data>
+  <data name="UnlockItemChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Yêu cầu mở khóa vật phẩm đang bị khóa (/unlockitem).</value>
+  </data>
+  <data name="UnlockItemChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mở khóa vật phẩm (/unlockitem)</value>
+  </data>
 </root>
