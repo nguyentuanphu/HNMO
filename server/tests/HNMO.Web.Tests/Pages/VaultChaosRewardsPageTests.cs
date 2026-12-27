@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -420,6 +421,78 @@ public sealed class VaultChaosRewardsPageTests
             .ToList();
         Assert.That(reloaded.Any(r => r.RewardAmount == 77777), Is.True);
         Assert.That(reloaded.Any(r => r.RewardAmount == 99999), Is.True, "Reward added by another page must not be deleted.");
+    }
+
+    /// <summary>
+    /// Verifies Doppelganger, Imperial Guardian, and Kanturu are excluded from the reward dropdown,
+    /// the page points hosts to /timetable, any legacy saved rows trigger an EN/VI warning, and Arena hides the extra-prize hint.
+    /// </summary>
+    [TestCase("en", "Event & Boss Timetable", "have no effect")]
+    [TestCase("vi", "Lịch sự kiện & Boss", "không có tác dụng")]
+    public async Task ExcludesDoppelgangerImperialGuardianAndKanturuAndWarnsOnUnusedRowsAsync(
+        string language,
+        string expectedTimetableLink,
+        string expectedWarning)
+    {
+        using (var setup = this._provider.CreateNewContext())
+        {
+            foreach (var (type, name) in new[]
+                     {
+                         (MiniGameType.Doppelganger, "Doppelganger 1"),
+                         (MiniGameType.ImperialGuardian, "Imperial Guardian 1"),
+                         (MiniGameType.Kanturu, "Kanturu"),
+                     })
+            {
+                var def = setup.CreateNew<MiniGameDefinition>();
+                def.Type = type;
+                def.GameLevel = 1;
+                def.Name = name;
+                var unused = setup.CreateNew<MiniGameReward>();
+                unused.RewardType = MiniGameRewardType.Money;
+                unused.RewardAmount = 10000;
+                def.Rewards.Add(unused);
+                this._config.MiniGameDefinitions.Add(def);
+            }
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-ev-select option"), Has.Count.EqualTo(1)), LoadTimeout);
+
+        var optionsText = cut.Find("#vcr-ev-select").TextContent;
+        Assert.Multiple(() =>
+        {
+            Assert.That(optionsText, Does.Contain("Blood Castle"));
+            Assert.That(optionsText, Does.Not.Contain("Doppelganger"));
+            Assert.That(optionsText, Does.Not.Contain("Imperial Guardian"));
+            Assert.That(optionsText, Does.Not.Contain("Kanturu"));
+            Assert.That(cut.Find("#vcr-extra-prize-link a").GetAttribute("href"), Is.EqualTo("timetable"));
+            Assert.That(cut.Find("#vcr-extra-prize-link").TextContent, Does.Contain(expectedTimetableLink));
+            Assert.That(cut.Find("#vcr-unused-rewards-note").TextContent, Does.Contain(expectedWarning));
+        });
+
+        ArenaRules.ActiveForTests.Value = true;
+        try
+        {
+            var arenaCut = this._context.Render<VaultChaosRewards>();
+            arenaCut.WaitForAssertion(() => Assert.That(arenaCut.FindAll("#vcr-ev-select"), Has.Count.EqualTo(1)), LoadTimeout);
+            Assert.Multiple(() =>
+            {
+                Assert.That(arenaCut.FindAll("#vcr-extra-prize-link"), Is.Empty);
+                var note = arenaCut.Find("#vcr-unused-rewards-note").TextContent;
+                Assert.That(note, Does.Contain(expectedWarning));
+                Assert.That(note, Does.Not.Contain("Timetable"));
+                Assert.That(note, Does.Not.Contain("Lịch sự kiện"));
+                Assert.That(note, Does.Not.Contain("extra gifts"));
+                Assert.That(note, Does.Not.Contain("Quà tặng thêm"));
+            });
+        }
+        finally
+        {
+            ArenaRules.ActiveForTests.Value = null;
+        }
     }
 
     private static string IdOf(MiniGameDefinition definition) => ((HNMO.Persistence.IIdentifiable)definition).Id.ToString();

@@ -15,7 +15,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.MiniGames.Doppelganger;
+using HNMO.GameLogic.MiniGames.ImperialGuardian;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.S6Events;
@@ -26,6 +29,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.Shared.Components.Toast;
@@ -46,6 +50,17 @@ public sealed class TimetablePageTests
           "TaskDuration": "06:00:00",
           "Timetable": { "$id": "5", "$values": [ "03:00:30", "11:00:00" ] },
           "SomethingNew": 7
+        }
+        """;
+
+    private const string DoppelgangerText = """
+        {
+          "$id": "1",
+          "HerdMonsters": { "$id": "2", "$values": [ { "$ref": "00000600-0215-0000-0000-000000000000" } ] },
+          "InterimChestMonsters": { "$id": "3", "$values": [ { "$ref": "00000600-0216-0000-0000-000000000000" } ] },
+          "IceWalker": { "$ref": "00000600-0217-0000-0000-000000000000" },
+          "FinalRewardChest": { "$ref": "00000600-0218-0000-0000-000000000000" },
+          "SomethingNew": 42
         }
         """;
 
@@ -386,6 +401,144 @@ public sealed class TimetablePageTests
         var row = this._rows[typeof(TimetablePlugIn)];
         var entry = PlugInSettings.Parse<TimetableConfiguration>(row.CustomConfiguration)!.CustomEntries.Single();
         Assert.That((row.IsActive, entry.Id, entry.ScheduleTimes, entry.NameEn), Is.EqualTo((true, "custom-1", "19:15", "Special Event")));
+    }
+
+    /// <summary>Editing ExtraPrize on Kanturu saves ExtraPrize while preserving existing $ref references and unknown fields.</summary>
+    [Test]
+    public void ExtraPrizeOnKanturuSavesAndPreservesReferences()
+    {
+        var cut = this.Open();
+        cut.Find("#event-event-kanturu").TriggerEvent("ontoggle", EventArgs.Empty);
+        Assert.That(cut.FindAll("#event-kanturu-extra-prize-recipients"), Is.Empty, "Kanturu has no separate winner choice.");
+        cut.Find("#event-kanturu-extra-prize-enabled").Change(true);
+        cut.Find("#event-kanturu-extra-prize-zen").Change("45000");
+        cut.Find("#timetable-save").Click();
+
+        Assert.That(this._errors, Is.Empty);
+        var savedNode = JsonNode.Parse(this._rows[typeof(KanturuStartPlugIn)].CustomConfiguration!)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That((int)savedNode["SomethingNew"]!, Is.EqualTo(7), "Unedited JSON fields must stay preserved.");
+            Assert.That(savedNode["Phases"]!["$values"]![0]!["CountedMonsters"]!["$values"]![0]!["$ref"]?.GetValue<string>(), Is.EqualTo("00000600-0162-0000-0000-000000000000"));
+            Assert.That((bool)savedNode["ExtraPrize"]!["Enabled"]!, Is.True);
+            Assert.That((int)savedNode["ExtraPrize"]!["Zen"]!, Is.EqualTo(45_000));
+            Assert.That((int)savedNode["ExtraPrize"]!["Recipients"]!, Is.EqualTo((int)ExtraEventPrizeRecipients.AllFinishers));
+        });
+    }
+
+    /// <summary>Active Doppelganger and Imperial Guardian definitions render in Other events with finisher-only ExtraPrize and no timetable clashes.</summary>
+    [Test]
+    public async Task DoppelgangerAndImperialGuardianRenderAndSaveInOtherEventsAsync()
+    {
+        var provider = this._context.Services.GetRequiredService<IPersistenceContextProvider>();
+        using (var setup = provider.CreateNewContext())
+        {
+            var dg = setup.CreateNew<MiniGameDefinition>();
+            dg.Type = MiniGameType.Doppelganger;
+            dg.GameLevel = 1;
+            this._game.MiniGameDefinitions.Add(dg);
+
+            var ig = setup.CreateNew<MiniGameDefinition>();
+            ig.Type = MiniGameType.ImperialGuardian;
+            ig.GameLevel = 1;
+            this._game.MiniGameDefinitions.Add(ig);
+
+            var dgRow = setup.CreateNew<PlugInConfiguration>();
+            dgRow.TypeId = typeof(DoppelgangerFeaturePlugIn).GUID;
+            dgRow.IsActive = true;
+            dgRow.CustomConfiguration = DoppelgangerText;
+            this._game.PlugInConfigurations.Add(dgRow);
+            this._rows[typeof(DoppelgangerFeaturePlugIn)] = dgRow;
+
+            var igRow = setup.CreateNew<PlugInConfiguration>();
+            igRow.TypeId = typeof(ImperialGuardianFeaturePlugIn).GUID;
+            igRow.IsActive = true;
+            igRow.SetConfiguration(new ImperialGuardianEventDefinition(), null);
+            this._game.PlugInConfigurations.Add(igRow);
+            this._rows[typeof(ImperialGuardianFeaturePlugIn)] = igRow;
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        // Re-register managers cleanly using a fresh PluginWriteOperations containing Doppelganger and ImperialGuardian.
+        var source = this._context.Services.GetRequiredService<IDataSource<GameConfiguration>>();
+        var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        manager.RegisterPlugIn<IPeriodicTaskPlugIn, GoldenInvasionPlugIn>();
+        manager.RegisterPlugIn<IPeriodicTaskPlugIn, RedDragonInvasionPlugIn>();
+        manager.RegisterPlugIn<IPeriodicTaskPlugIn, KanturuStartPlugIn>();
+        manager.RegisterPlugIn<IPeriodicTaskPlugIn, IllusionTempleStartPlugIn>();
+        manager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+        manager.RegisterPlugIn<IPeriodicTaskPlugIn, WorldBossesPlugIn>();
+        manager.RegisterPlugIn<IPlayerStateChangedPlugIn, TimetablePlugIn>();
+        manager.RegisterPlugIn<IFeaturePlugIn, DoppelgangerFeaturePlugIn>();
+        manager.RegisterPlugIn<IFeaturePlugIn, ImperialGuardianFeaturePlugIn>();
+        var writes = new PluginWriteOperations(provider, source, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), this._writeSettings);
+        using var localContext = new BunitContext();
+        localContext.JSInterop.Mode = JSRuntimeMode.Loose;
+        localContext.Services.AddSingleton(provider);
+        localContext.Services.AddSingleton(source);
+        localContext.Services.AddSingleton(writes);
+        localContext.Services.AddSingleton(Mock.Of<IToastService>());
+        localContext.Services.AddSingleton(Mock.Of<ILogger<Timetable>>());
+        localContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var cut = localContext.Render<Timetable>();
+        cut.WaitForState(() => cut.FindAll("#timetable-save").Count == 1, TimeSpan.FromSeconds(10));
+
+        Assert.That(cut.FindAll("#timetable-other-events #event-event-doppelganger"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#timetable-other-events #event-event-imperialguardian"), Has.Count.EqualTo(1));
+        Assert.That(cut.Find("#week-only").TextContent, Does.Not.Contain("Doppelganger"));
+
+        cut.Find("#event-event-doppelganger").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.Find("#event-doppelganger-extra-prize-enabled").Change(true);
+        cut.Find("#event-doppelganger-extra-prize-zen").Change("88000");
+
+        cut.Find("#event-event-imperialguardian").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.Find("#event-imperialguardian-extra-prize-enabled").Change(true);
+        cut.Find("#event-imperialguardian-extra-prize-zen").Change("99000");
+
+        cut.Find("#timetable-save").Click();
+
+        var savedDgRaw = this._rows[typeof(DoppelgangerFeaturePlugIn)].CustomConfiguration!;
+        var savedDgJson = JsonNode.Parse(savedDgRaw)!.AsObject();
+        var originalDgJson = JsonNode.Parse(DoppelgangerText)!.AsObject();
+        var savedDg = PlugInSettings.Parse<DoppelgangerEventDefinition>(savedDgRaw)!;
+        var savedIg = PlugInSettings.Parse<ImperialGuardianEventDefinition>(this._rows[typeof(ImperialGuardianFeaturePlugIn)].CustomConfiguration)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedDg.ExtraPrize.Enabled, Is.True);
+            Assert.That(savedDg.ExtraPrize.Zen, Is.EqualTo(88_000));
+            Assert.That(JsonNode.DeepEquals(savedDgJson["HerdMonsters"], originalDgJson["HerdMonsters"]), Is.True, savedDgRaw);
+            Assert.That(JsonNode.DeepEquals(savedDgJson["InterimChestMonsters"], originalDgJson["InterimChestMonsters"]), Is.True, savedDgRaw);
+            Assert.That(JsonNode.DeepEquals(savedDgJson["IceWalker"], originalDgJson["IceWalker"]), Is.True, savedDgRaw);
+            Assert.That(JsonNode.DeepEquals(savedDgJson["FinalRewardChest"], originalDgJson["FinalRewardChest"]), Is.True, savedDgRaw);
+            Assert.That(savedDgJson["SomethingNew"]?.GetValue<int>(), Is.EqualTo(42), savedDgRaw);
+            Assert.That(savedIg.ExtraPrize.Enabled, Is.True);
+            Assert.That(savedIg.ExtraPrize.Zen, Is.EqualTo(99_000));
+        });
+    }
+
+    /// <summary>Verifies Arena hides all ExtraPrize boxes and Classic hides inactive mini-games.</summary>
+    [Test]
+    public void ArenaHidesExtraPrizes_AndClassicHidesInactiveEvents()
+    {
+        EventScheduleBook.IsArenaForTests.Value = true;
+        try
+        {
+            var arenaCut = this.Open();
+            arenaCut.Find("#event-event-kanturu").TriggerEvent("ontoggle", EventArgs.Empty);
+            Assert.That(arenaCut.FindAll(".extra-prize"), Is.Empty, "Arena must show no ExtraPrize box.");
+        }
+        finally
+        {
+            EventScheduleBook.IsArenaForTests.Value = null;
+        }
+
+        // Deactivate IllusionTemple MiniGameDefinition + plugin switch (simulating Classic 0.97d) and verify it hides cleanly.
+        this._game.MiniGameDefinitions.Single(d => d.Type == MiniGameType.IllusionTemple).IsActive = false;
+        this._rows[typeof(IllusionTempleStartPlugIn)].IsActive = false;
+        var classicCut = this.Open();
+        Assert.That(classicCut.FindAll("#event-event-illusiontemple"), Is.Empty, "Inactive Classic mini-game must stay hidden.");
     }
 
     private static AngleSharp.Dom.IElement Chip(IRenderedComponent<Timetable> cut, string title) =>

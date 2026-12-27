@@ -260,7 +260,7 @@ internal static class HostWindowSupport
                     StatusCodes.Status409Conflict,
                     "settingsMissing",
                     "Host settings are not set up yet. Finish setup in the admin panel first.",
-                    "Chưa có cài đặt máy chủ. Hãy hoàn tất cài đặt trong trang quản trị trước.");
+                    "Chưa có cài đặt server. Hãy hoàn tất cài đặt trong trang quản trị trước.");
             }
 
             if (IsEnabled(current, normalized) == enabled)

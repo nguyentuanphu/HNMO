@@ -151,7 +151,7 @@ public partial class Timetable
             this._configuration = saved ?? new TimetableConfiguration();
             this._edit = PlugInSettingsEdit.Of(typeof(TimetablePlugIn), saved, isActive);
             var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
-            var book = new EventScheduleBook(this.PersistenceContextProvider, game, this._zone.Id);
+            var book = new EventScheduleBook(this.PersistenceContextProvider, game, this._zone.Id, this.ConfigurationSource);
             await book.LoadAsync().ConfigureAwait(true);
             this._book = book;
         }

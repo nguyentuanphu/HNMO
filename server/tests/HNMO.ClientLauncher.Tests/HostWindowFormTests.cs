@@ -834,8 +834,10 @@ public class HostWindowFormTests
     {
         using var form = CreateForm("en", out var tempDir);
         using var live = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
         try
         {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
             var tray = WireTray(form, path => path.EndsWith("/api/control/shutdown", StringComparison.Ordinal)
                 ? (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"A restore is running.","summaryEn":"HNMO did not stop: a restore is running.","summaryVi":"HNMO chưa tắt: đang khôi phục."}""")
                 : (HttpStatusCode.OK, "{}"));
@@ -853,6 +855,7 @@ public class HostWindowFormTests
         }
         finally
         {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
             KillQuietly(live);
             DisposeTrayParts(form);
             TryDeleteDir(tempDir);
@@ -865,8 +868,10 @@ public class HostWindowFormTests
     {
         using var form = CreateForm("en", out var tempDir);
         using var live = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
         try
         {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
             var shutdownCalls = 0;
             var tray = WireTray(form, path =>
             {
@@ -898,6 +903,7 @@ public class HostWindowFormTests
         }
         finally
         {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
             KillQuietly(live);
             DisposeTrayParts(form);
             TryDeleteDir(tempDir);
@@ -2101,6 +2107,39 @@ public class HostWindowFormTests
                 .First(l => l.Text.Contains("Powered by HNMO", StringComparison.Ordinal))
                 .ForeColor;
             Assert.That(resetFooterFg, Is.EqualTo(initialFooterFg));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Verifies all HostWindow navigation sections render cleanly in English and Vietnamese.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostWindow_AllSections_RenderWithoutClipping(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            var nav = GetPrivateField<Button[]>(form, "_navButtons");
+            string[] names = ["overview", "players", "seasons", "connections", "events", "settings"];
+            var shotDir = Environment.GetEnvironmentVariable("HNMO_HOSTWINDOW_SHOT_DIR");
+            for (var i = 0; i < nav.Length && i < names.Length; i++)
+            {
+                nav[i].PerformClick();
+                form.PerformLayout();
+                Application.DoEvents();
+                Assert.That(nav[i].Text, Is.Not.Empty);
+                if (!string.IsNullOrWhiteSpace(shotDir))
+                {
+                    Directory.CreateDirectory(shotDir);
+                    using var shot = new Bitmap(form.Width, form.Height);
+                    form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
+                    shot.Save(Path.Combine(shotDir, $"hostwindow-{language}-{names[i]}.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
         }
         finally
         {

@@ -227,7 +227,11 @@ public sealed class ChaosCastleContext : MiniGameContext
         int rank = 0;
         foreach (var state in sortedFinishers)
         {
-            this._winner ??= state.Player;
+            if (state.Player.IsAlive && this._winner is null)
+            {
+                this._winner = state.Player;
+            }
+
             rank++;
             state.Rank = rank;
             var (bonusScore, givenMoney, givenExperience) = await this.GiveRewardsAndGetBonusScoreAsync(state.Player, rank).ConfigureAwait(false);
@@ -241,6 +245,14 @@ public sealed class ChaosCastleContext : MiniGameContext
         }
 
         this._highScoreTable = scoreList.AsReadOnly();
+
+        ICollection<Player> winners = this._winner is { } winner ? [winner] : [];
+        await this.GrantExtraPrizeAsync(
+            winners,
+            finishers,
+            hasSeparateWinner: true,
+            reasonEn: $"Chaos Castle {this.Definition.GameLevel}",
+            reasonVi: $"Hỗn Nguyên Lâu {this.Definition.GameLevel}").ConfigureAwait(false);
 
         await this.SaveRankingAsync(sortedFinishers.Select(state => (state.Rank, state.Player.SelectedCharacter!, state.Score))).ConfigureAwait(false);
         await base.GameEndedAsync(finishers).ConfigureAwait(false);

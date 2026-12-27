@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -22,4 +24,10 @@ public abstract class MiniGameStartConfiguration : PeriodicTaskConfiguration
     /// </summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MiniGameStartConfiguration_EntranceClosedMessage_Name), Order = 101)]
     public LocalizedString EntranceClosedMessage { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional extra prize given at the end of the event.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 }
