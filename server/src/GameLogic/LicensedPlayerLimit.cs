@@ -147,6 +147,7 @@ public static class LicensedPlayerLimit
                 try
                 {
                     Publish();
+                    SeasonLoginTracker.Current.RenewActive();
                     DeveloperHub.NotePlayers(TotalCount);
                 }
                 catch (Exception)

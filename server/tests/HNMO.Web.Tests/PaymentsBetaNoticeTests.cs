@@ -100,7 +100,7 @@ public sealed class PaymentsBetaNoticeTests
     /// <param name="expectedText">Expected phrase inside the warning alert.</param>
     /// <param name="forbiddenPlayerText">Player-payment liability phrase that must not appear on Server plan.</param>
     [TestCase("en", "Server plan billing is in beta", "you, the host, are responsible")]
-    [TestCase("vi", "Thanh toán gói máy chủ đang ở giai đoạn thử nghiệm (Beta)", "mọi giao dịch, hoàn tiền")]
+    [TestCase("vi", "Thanh toán gói server đang ở giai đoạn thử nghiệm (Beta)", "mọi giao dịch, hoàn tiền")]
     public void RendersHostPlanNoticeWithoutPlayerLiabilityText(string culture, string expectedText, string forbiddenPlayerText)
     {
         var info = CultureInfo.GetCultureInfo(culture);
@@ -285,7 +285,7 @@ public sealed class PaymentsBetaNoticeTests
         Assert.That(notice.Instance.HostPlan, Is.EqualTo(hostPlan));
         if (hostPlan)
         {
-            Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Contain(isVi ? "Thanh toán gói máy chủ" : "Server plan billing"));
+            Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Contain(isVi ? "Thanh toán gói server" : "Server plan billing"));
             Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Not.Contain(isVi ? "mọi giao dịch, hoàn tiền" : "you, the host, are responsible"));
         }
         else

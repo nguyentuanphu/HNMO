@@ -8,9 +8,9 @@
 @if (this._sharedHost is { } sharedHost)
 {
     <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status" id="shared-settings-note">
-        <span>@L("These settings are the same for every season. They are changed on the Shared Host's panel.", "Cài đặt này dùng chung cho mọi mùa, chỉ đổi được ở trang của máy chủ dùng chung.")</span>
+        <span>@L("These settings are the same for every season. They are changed on the Shared Host's panel.", "Cài đặt này dùng chung cho mọi season, chỉ đổi được ở trang của server dùng chung.")</span>
         <a class="btn btn-primary btn-sm" id="shared-settings-link" href="@(sharedHost.Url + this.Route)" target="_top"
-           title="@L("Open the settings on the Shared Host's panel", "Mở cài đặt ở trang của máy chủ dùng chung")">@L("Change the settings", "Đổi cài đặt")</a>
+           title="@L("Open the settings on the Shared Host's panel", "Mở cài đặt ở trang của server dùng chung")">@L("Change the settings", "Đổi cài đặt")</a>
     </div>
     <fieldset disabled id="shared-settings">
         @this.ChildContent

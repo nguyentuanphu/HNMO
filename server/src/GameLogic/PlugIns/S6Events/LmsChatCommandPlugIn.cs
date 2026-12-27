@@ -33,7 +33,7 @@ public sealed class LmsChatCommandPlugIn : IChatCommandPlugIn
         if (S6EventsPlugIn.Get(player.GameContext) is not { } plugin)
         {
             var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-            await player.ShowBlueMessageAsync(isVi ? "Sự kiện LMS chưa được bật trên máy chủ." : "Last Man Standing is disabled on this server.").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(isVi ? "Sự kiện LMS chưa được bật trên server." : "Last Man Standing is disabled on this server.").ConfigureAwait(false);
             return;
         }
 

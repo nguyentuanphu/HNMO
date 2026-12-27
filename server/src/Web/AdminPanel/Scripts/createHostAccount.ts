@@ -8,9 +8,9 @@ const COPY: Record<string, [string, string]> = {
   ],
   haDisclaimerShort: [
     'HNMO Developments only develops the HNMO software; this server is run by its host.',
-    'HNMO Developments chỉ phát triển phần mềm HNMO; máy chủ này do chủ server vận hành.',
+    'HNMO Developments chỉ phát triển phần mềm HNMO; server này do chủ server vận hành.',
   ],
-  haRefusedTitle: ['Host verification required', 'Cần xác minh từ máy chủ'],
+  haRefusedTitle: ['Host verification required', 'Cần xác minh từ server'],
   haRefusedBody: [
     'Open HNMO from the HNMO icon next to the clock → Open admin panel.',
     'Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.',
@@ -99,11 +99,11 @@ const COPY: Record<string, [string, string]> = {
   ],
   haPageHelpLine: [
     'Create the first administrator account on the host computer with Google, or with a local username and password when offline.',
-    'Tạo tài khoản quản trị viên đầu tiên trên máy chủ bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng.',
+    'Tạo tài khoản quản trị viên đầu tiên trên máy bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng.',
   ],
   haPageHelpText: [
     'Create the first administrator account on the host computer with Google, or with a local username and password when offline. All other server details are configured in the setup wizard afterward.',
-    'Tạo tài khoản quản trị viên đầu tiên trên máy chủ bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập máy chủ khác sẽ được hỏi trong trình hướng dẫn sau bước này.',
+    'Tạo tài khoản quản trị viên đầu tiên trên máy bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập server khác sẽ được hỏi trong trình hướng dẫn sau bước này.',
   ],
   haExists: ['An admin account already exists. Redirecting to sign in…', 'Đã có tài khoản quản trị. Đang chuyển về trang đăng nhập…'],
   haNotReady: ['The database is not ready yet. Wait a moment and try again.', 'Cơ sở dữ liệu chưa sẵn sàng. Hãy chờ một chút rồi thử lại.'],

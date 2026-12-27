@@ -47,7 +47,7 @@
     <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="region" id="holiday-event-confirm-box">
         <div>
             <strong>@L("Confirm starting mini-game", "Xác nhận mở mini-game"):</strong>
-            @L($"Start {evPreview.Label} on the running game server now?", $"Bắt đầu {evPreview.Label} trên máy chủ game ngay bây giờ?")
+            @L($"Start {evPreview.Label} on the running game server now?", $"Bắt đầu {evPreview.Label} trên server game ngay bây giờ?")
         </div>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-sm btn-success" title='@L("Start the event now", "Mở event ngay")' id="holiday-event-confirm-btn" disabled="@this._confirmBusy" @onclick="this.ConfirmStartMiniGameAsync">
@@ -200,7 +200,7 @@ else
                 <hr class="my-1" />
                 <div>
                     <strong>@L("Start a mini-game", "Mở mini-game")</strong>
-                    <div class="small text-muted mb-2">@L("Starts the selected mini-game on the running game server immediately.", "Bắt đầu mini-game đã chọn trên máy chủ game đang chạy ngay lập tức.")</div>
+                    <div class="small text-muted mb-2">@L("Starts the selected mini-game on the running game server immediately.", "Bắt đầu mini-game đã chọn trên server game đang chạy ngay lập tức.")</div>
                     <div class="d-flex flex-wrap gap-2">
                         @foreach (var ev in this._events)
                         {

@@ -18,7 +18,7 @@
                 @L("The bots play in a world of their own, with your game settings, but only in memory. Your players don't meet them, and nothing they get stays. When something goes wrong it is written down and the run goes on; at the end the report shows what worked and what didn't.",
                    "Các bot chơi trong một thế giới riêng, dùng đúng cài đặt game của bạn nhưng chỉ nằm trong bộ nhớ. Người chơi không gặp các bot này, và đồ chúng nhận được không được giữ lại. Gặp lỗi thì ghi lại rồi chạy tiếp; cuối cùng báo cáo cho biết phần nào chạy đúng, phần nào không.")
                 @L("This is for this season. Start it in the panel of each season you want to test: only one runs at a time on this computer, the others wait and start by themselves.",
-                   "Lượt này dành cho mùa này. Muốn thử mùa nào thì bắt đầu trong trang quản trị của mùa đó: mỗi lúc chỉ một mùa chạy trên máy này, các mùa khác chờ rồi tự chạy.")
+                   "Lượt này dành cho season này. Muốn thử season nào thì bắt đầu trong trang quản trị của season đó: mỗi lúc chỉ một season chạy trên máy này, các season khác chờ rồi tự chạy.")
             </p>
             @if (this._message is not null)
             {
@@ -79,7 +79,7 @@
             </div>
             <p class="form-text">
                 @L($"Time zone: {this._zone.Id}. A planned run is forgotten when the server is closed. Events need at least 30 minutes to come to their end.",
-                   $"Múi giờ: {this._zone.Id}. Tắt máy chủ thì lượt đã hẹn mất. Muốn sự kiện chạy tới cuối thì cần ít nhất 30 phút.")
+                   $"Múi giờ: {this._zone.Id}. Tắt server thì lượt đã hẹn mất. Muốn sự kiện chạy tới cuối thì cần ít nhất 30 phút.")
             </p>
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-primary" id="bot-big-start" title="@L("Start the big test run", "Bắt đầu lượt thử lớn")" disabled="@(this.IsLocked || this._chosenClasses.Count == 0)" @onclick="this.Start">@L("Start", "Bắt đầu")</button>
@@ -106,7 +106,7 @@
                 </h3>
                 <p class="form-text" id="bot-big-load">
                     @L($"Highest use of the processor by the run: {run.HighestShare:P0} (it ends by itself above {BotTestLoadGuard.MaximumShare:P0}). Longest delay of the server meanwhile: {run.LongestDelay.TotalMilliseconds:N0} ms (it ends by itself above {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).",
-                       $"Mức dùng CPU cao nhất của lượt thử: {run.HighestShare:P0} (tự dừng khi vượt {BotTestLoadGuard.MaximumShare:P0}). Độ trễ lớn nhất của máy chủ trong lúc đó: {run.LongestDelay.TotalMilliseconds:N0} ms (tự dừng khi vượt {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).")
+                       $"Mức dùng CPU cao nhất của lượt thử: {run.HighestShare:P0} (tự dừng khi vượt {BotTestLoadGuard.MaximumShare:P0}). Độ trễ lớn nhất của server trong lúc đó: {run.LongestDelay.TotalMilliseconds:N0} ms (tự dừng khi vượt {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).")
                 </p>
                 <div class="table-responsive">
                     <table class="table table-sm" id="bot-big-parts">

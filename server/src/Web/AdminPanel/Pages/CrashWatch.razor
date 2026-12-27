@@ -8,7 +8,7 @@
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextCrashWatch">
     <ul class="mb-0 mt-1">
-        <li>@L("When HNMO runs via Start HNMO (Server control), any unexpected exit of the game server process is recorded with its Sydney timestamp, exit code, and trailing server.log lines.", "Khi chạy HNMO qua Start HNMO (Điều khiển máy chủ), mọi lần máy chủ game thoát bất thường sẽ được ghi lại cùng thời gian Sydney, mã thoát và các dòng cuối của server.log.")</li>
+        <li>@L("When HNMO runs via Start HNMO (Server control), any unexpected exit of the game server process is recorded with its Sydney timestamp, exit code, and trailing server.log lines.", "Khi chạy HNMO qua Start HNMO (Điều khiển server), mọi lần server game thoát bất thường sẽ được ghi lại cùng thời gian Sydney, mã thoát và các dòng cuối của server.log.")</li>
         <li>@L("Auto-restart uses escalating backoff up to the hourly restart limit to avoid crash loops.", "Chế độ tự khởi động lại dùng độ trễ tăng dần theo giới hạn mỗi giờ để tránh vòng lặp lỗi.")</li>
     </ul>
 </PageHelp>
@@ -18,7 +18,7 @@
 {
     <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="alert">
         <div>
-            <strong>@L("Unexpected server crash detected!", "Phát hiện sự cố sập máy chủ!")</strong>
+            <strong>@L("Unexpected server crash detected!", "Phát hiện sự cố sập server!")</strong>
             <span class="ms-2">@this.LatestSummary</span>
         </div>
         <button type="button" class="btn btn-sm btn-light"
@@ -30,14 +30,14 @@
 }
 
 <div class="card mb-3">
-    <div class="card-header fw-semibold">@L("Auto-Restart Policy (Server control)", "Chính Sách Tự Khởi Động Lại (Điều khiển máy chủ)")</div>
+    <div class="card-header fw-semibold">@L("Auto-Restart Policy (Server control)", "Chính Sách Tự Khởi Động Lại (Điều khiển server)")</div>
     <div class="card-body">
         <div class="row g-3 align-items-end">
             <div class="col-md-4">
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="cwAutoRestart"
                            @bind="this._settings.AutoRestartOnCrash"
-                           title="@L("Automatically restart the game server after an unexpected crash.", "Tự động khởi động lại máy chủ game khi gặp sự cố đột ngột.")" />
+                           title="@L("Automatically restart the game server after an unexpected crash.", "Tự động khởi động lại server game khi gặp sự cố đột ngột.")" />
                     <label class="form-check-label" for="cwAutoRestart">@L("Auto-Restart on Crash", "Tự Khởi Động Lại")</label>
                 </div>
             </div>
@@ -67,7 +67,7 @@
     </div>
     @if (this._incidents.Count == 0)
     {
-        <div class="card-body text-muted small">@L("No unexpected server crashes recorded.", "Chưa ghi nhận sự cố máy chủ nào.")</div>
+        <div class="card-body text-muted small">@L("No unexpected server crashes recorded.", "Chưa ghi nhận sự cố server nào.")</div>
     }
     else
     {

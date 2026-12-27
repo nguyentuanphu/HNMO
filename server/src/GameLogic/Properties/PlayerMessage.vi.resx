@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -1282,5 +1282,8 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="GuildPassedToOther" xml:space="preserve">
     <value>Bạn đã vắng mặt {0} ngày nên bang có chủ mới: {1}. Bạn vẫn là thành viên.</value>
+  </data>
+  <data name="QuestRequiredToEnterMap" xml:space="preserve">
+    <value>Bạn cần nhận nhiệm vụ tương ứng trước khi vào.</value>
   </data>
 </root>

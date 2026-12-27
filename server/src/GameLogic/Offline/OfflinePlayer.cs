@@ -536,6 +536,8 @@ public class OfflinePlayer : Player
     /// </summary>
     private async ValueTask LogOffAfterSaveAsync()
     {
+        SeasonLoginTracker.Current.Release(this.ReleaseSharedSeasonClaim(), this.Logger);
+
         if (this.GameContext is not IGameServerContext gameServerContext
             || this.ReleaseLoginServerRegistration() is not { } loginName)
         {

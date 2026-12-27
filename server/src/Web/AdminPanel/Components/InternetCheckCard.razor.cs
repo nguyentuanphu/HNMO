@@ -78,8 +78,8 @@ public partial class InternetCheckCard : ComponentBase, IDisposable
         var part = item.Role switch
         {
             "web" => L("Web game", "Game web"),
-            "connect" => L("server list", "danh sách máy chủ"),
-            "classicConnect" => L("server list for the old Windows game", "danh sách máy chủ cho bản game Windows cũ"),
+            "connect" => L("server list", "danh sách server"),
+            "classicConnect" => L("server list for the old Windows game", "danh sách server cho bản game Windows cũ"),
             "chat" => L("friends chat", "chat bạn bè"),
             "httpsRoot" => L("Website (https)", "Trang web (https)"),
             "seasonsJson" => L("Website: list of seasons", "Trang web: danh sách season"),
