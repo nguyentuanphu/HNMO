@@ -977,6 +977,8 @@ internal static class ControlEndpoints
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
                 phonePlay = PhonePlay.ForHost(options.WebPort, saveDir).Select(address => new { kind = address.Kind, url = address.Url, qrPng = address.QrPng }).ToArray(),
+                phonePlayAllowed = HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.PhonePlay, saveDir),
+                tailscaleAllowed = HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.Tailscale, saveDir),
                 showTailscaleToPlayers = hostSettings?.ShowTailscaleToPlayers is true,
                 scheduledRestart = HostRestartCountdown.Status(),
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
@@ -1334,6 +1336,19 @@ internal static class ControlEndpoints
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            if (!HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.OpenPorts, saveDir))
+            {
+                var linked = !string.IsNullOrWhiteSpace(launcher?.HostAccountLabel(saveDir));
+                var locked = InternetCheckPlan.OpenPortsLockedResult(linked);
+                return Results.Ok(new
+                {
+                    reachable = false,
+                    locked = true,
+                    en = locked.En,
+                    vi = locked.Vi,
+                });
             }
 
             var hostSettingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)

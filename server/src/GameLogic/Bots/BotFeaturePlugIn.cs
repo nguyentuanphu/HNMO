@@ -544,6 +544,20 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 return;
             }
 
+            if (BotLimit.Maximum is { } maxBots && state.Manager.BotCount > maxBots)
+            {
+                var excess = state.Manager.Bots.Skip(Math.Max(0, maxBots)).ToList();
+                foreach (var bot in excess)
+                {
+                    await bot.DisconnectAsync().ConfigureAwait(false);
+                }
+
+                if (excess.Count > 0)
+                {
+                    logger.LogInformation("Disconnected {Count} bot(s) to match the active bot limit ({MaxBots}).", excess.Count, maxBots);
+                }
+            }
+
             if (BotHourReport.Of(gameContext).TakeIfDue(state.Manager.BotCount) is { } hour)
             {
                 using var scope = logger.BeginScope(gameContext);
