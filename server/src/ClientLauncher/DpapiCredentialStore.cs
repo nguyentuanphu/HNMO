@@ -25,10 +25,9 @@ public sealed class DpapiCredentialStore
     /// <param name="filePath">Optional storage path override (defaults to <c>%LocalAppData%\HNMO\creds.json</c>).</param>
     public DpapiCredentialStore(string? filePath = null)
     {
-        this._filePath = filePath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "HNMO",
-            "creds.json");
+        this._filePath = string.IsNullOrWhiteSpace(filePath)
+            ? Path.Combine(ServerCatalog.GetUserDataDirectory(), "creds.json")
+            : filePath;
     }
 
     /// <summary>
