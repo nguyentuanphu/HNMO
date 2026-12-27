@@ -264,4 +264,21 @@ internal sealed class WebSharedTests
 
         public string? RouteUrl(UrlRouteContext routeContext) => null;
     }
+
+    /// <summary>OnlineAccountOrdering groups parties together with master first and PartyDisplay formats labels.</summary>
+    [Test]
+    public void OnlineAccountOrderingAndPartyDisplayWork()
+    {
+        var solo = new PartyAccount("u1", "SoloChar", null, 1);
+        var member = new PartyAccount("u2", "MemberChar", "LeaderChar", 3);
+        var leader = new PartyAccount("u3", "LeaderChar", "LeaderChar", 3);
+
+        Assert.That(PartyDisplay.Format(solo), Is.Empty);
+        Assert.That(PartyDisplay.Format(leader), Is.EqualTo("LeaderChar (3)"));
+
+        var ordered = OnlineAccountOrdering.OrderByParty([solo, member, leader]);
+        Assert.That(ordered.Select(a => a.LoginName), Is.EqualTo(new[] { "u3", "u2", "u1" }));
+    }
+
+    private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
