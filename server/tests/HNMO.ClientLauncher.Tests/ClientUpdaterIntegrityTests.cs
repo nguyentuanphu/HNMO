@@ -907,6 +907,7 @@ public class ClientUpdaterIntegrityTests
             };
             runnerPsi.Environment["APPDATA"] = tempAppData;
             runnerPsi.Environment["LOCALAPPDATA"] = tempAppData;
+            runnerPsi.Environment[ServerCatalog.TestUserDataDirectoryEnvVar] = tempAppData;
             runnerProc = Process.Start(runnerPsi)!;
 
             var runnerExited = runnerProc.WaitForExit(20_000);

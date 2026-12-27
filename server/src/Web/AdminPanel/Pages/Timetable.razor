@@ -68,6 +68,10 @@ else
                             {
                                 <div class="event-fields__all"><PrizeBagField Id="@($"{item.Id}-prize")" Prize="prize" Original="PrizeBag.CreateIllusionTemple" Game="this._book.Game" /></div>
                             }
+                            @if (!EventScheduleBook.HideExtraPrizes && item.ExtraPrize is { } extra)
+                            {
+                                <div class="event-fields__all"><ExtraPrizeField Id="@($"{item.Id}-extra-prize")" Prize="extra" HasWinnerChoice="item.HasWinnerChoice" Game="this._book.Game" Changed="this.StateHasChanged" /></div>
+                            }
                             @if (item.Page is { } link)
                             {
                                 <div class="event-fields__all"><a class="btn btn-sm btn-outline-secondary" href="@link">@L("All settings of this event", "Mọi cài đặt của sự kiện này")</a></div>
@@ -77,8 +81,39 @@ else
                 </EditRow>
             }
         </div>
+        @if (this._book.OtherEvents.Count > 0)
+        {
+            <div class="mt-3" id="timetable-other-events">
+                <h3 class="h6">@L("Other events (ticket or NPC entry)", "Sự kiện khác (vào bằng vé hoặc NPC)")</h3>
+                <div class="edit-rows">
+                    @foreach (var item in this._book.OtherEvents)
+                    {
+                        <EditRow @key="item.Id" Title="@item.Title" Detail="@(item.ScheduleDetailOverride ?? this.Detail(item))" IsOn="item.Switch.IsOn" IsLazy="true" id="@($"event-{item.Id}")">
+                            <Picture><GamePicture Kind="item.Picture.Kind" Group="item.Picture.Group" Number="item.Picture.Number" Size="56" KeepSpace="true" /></Picture>
+                            <Buttons>
+                                <div class="form-check form-switch mb-0">
+                                    <input id="@($"on-{item.Id}")" class="form-check-input" type="checkbox" role="switch" @bind="item.Switch.IsOn" aria-label="@item.Title" title="@L("Turn the event on or off", "Bật hoặc tắt sự kiện")" />
+                                </div>
+                            </Buttons>
+                            <ChildContent>
+                                <div class="event-fields">
+                                    @if (!EventScheduleBook.HideExtraPrizes && item.ExtraPrize is { } extra)
+                                    {
+                                        <div class="event-fields__all"><ExtraPrizeField Id="@($"{item.Id}-extra-prize")" Prize="extra" HasWinnerChoice="item.HasWinnerChoice" Game="this._book.Game" Changed="this.StateHasChanged" /></div>
+                                    }
+                                    @if (item.Page is { } link)
+                                    {
+                                        <div class="event-fields__all"><a class="btn btn-sm btn-outline-secondary" href="@link">@L("All settings of this event", "Mọi cài đặt của sự kiện này")</a></div>
+                                    }
+                                </div>
+                            </ChildContent>
+                        </EditRow>
+                    }
+                </div>
+            </div>
+        }
         <p class="text-muted mt-2 mb-0">
-            @L("Doppelganger, Imperial Guardian and Raklion have no daily time; players or the plug-in start them. ", "Doppelganger, Imperial Guardian và Raklion không có giờ cố định; người chơi hoặc plug-in mở chúng. ")
+            @L("Raklion has no daily time; the plug-in opens it on its own schedule. ", "Raklion không có giờ cố định; plug-in tự mở theo lịch riêng. ")
             <a href="plugins">@L("Open the plug-ins", "Mở trang plug-in")</a>
         </p>
     </section>

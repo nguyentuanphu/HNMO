@@ -17,7 +17,7 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     internal const string DisabledMessageEn = "Automatic port forwarding (UPnP/NAT-PMP) is disabled.";
     internal const string DisabledMessageVi = "Tự động mở cổng (UPnP/NAT-PMP) đang tắt.";
     internal const string IpWarningMessageEn = "Enabling UPnP/NAT-PMP exposes your real public IP address directly to players. Confirm the IP exposure acknowledgement to continue, or use Cloudflare Tunnel instead.";
-    internal const string IpWarningMessageVi = "Bật UPnP/NAT-PMP sẽ để lộ địa chỉ IP công khai thật của máy chủ. Vui lòng xác nhận cảnh báo lộ IP để tiếp tục, hoặc dùng Cloudflare Tunnel thay thế.";
+    internal const string IpWarningMessageVi = "Bật UPnP/NAT-PMP sẽ để lộ địa chỉ IP công khai thật của máy chạy HNMO. Vui lòng xác nhận cảnh báo lộ IP để tiếp tục, hoặc dùng Cloudflare Tunnel thay thế.";
     internal const string NoGatewayMessageEn = "No compatible UPnP/NAT-PMP/PCP gateway was found on this network. Use Cloudflare Tunnel or forward ports manually.";
     internal const string NoGatewayMessageVi = "Không tìm thấy router hỗ trợ UPnP/NAT-PMP/PCP trên mạng này. Hãy dùng Cloudflare Tunnel hoặc mở cổng thủ công.";
     internal const string CgnatMessageEn = "CGNAT or double NAT detected (non-public router WAN IP). Direct port forwarding cannot receive players; Cloudflare Tunnel is recommended instead.";

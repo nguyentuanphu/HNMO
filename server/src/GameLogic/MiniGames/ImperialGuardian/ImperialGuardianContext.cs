@@ -50,6 +50,7 @@ public sealed class ImperialGuardianContext : MiniGameContext
     private int _zone;
     private TimerState _timer;
     private ImperialGuardianMonsterScaling? _monsterScaling;
+    private int _isCompleted;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ImperialGuardianContext"/> class.
@@ -161,6 +162,17 @@ public sealed class ImperialGuardianContext : MiniGameContext
     /// <inheritdoc />
     protected override async ValueTask GameEndedAsync(ICollection<Player> finishers)
     {
+        if (Volatile.Read(ref this._isCompleted) != 0)
+        {
+            await this.GrantExtraPrizeAsync(
+                finishers,
+                finishers,
+                hasSeparateWinner: false,
+                reasonEn: "Imperial Guardian",
+                reasonVi: "Hộ Vệ Hoàng Gia",
+                explicitPrize: this._definition.ExtraPrize).ConfigureAwait(false);
+        }
+
         await base.GameEndedAsync(finishers).ConfigureAwait(false);
         this._gates.Clear();
         this._zoneMonsters.Clear();
@@ -311,6 +323,17 @@ public sealed class ImperialGuardianContext : MiniGameContext
 
         // The timer loop ends together with the game, so the time for the loot has its own one.
         _ = Task.Run(this.RunLootTimerAsync, CancellationToken.None);
+
+        Interlocked.Exchange(ref this._isCompleted, 1);
+        var finishers = await this.GetPlayerSnapshotAsync().ConfigureAwait(false);
+        await this.GrantExtraPrizeAsync(
+            finishers,
+            finishers,
+            hasSeparateWinner: false,
+            reasonEn: "Imperial Guardian",
+            reasonVi: "Hộ Vệ Hoàng Gia",
+            explicitPrize: this._definition.ExtraPrize).ConfigureAwait(false);
+
         this.FinishEvent();
     }
 

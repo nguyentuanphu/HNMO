@@ -1,0 +1,51 @@
+.hn-tailscale-switch {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding-left: 0;
+    margin-bottom: 0;
+    min-height: 2.25rem;
+}
+
+.hn-tailscale-switch .form-check-input {
+    float: none;
+    margin: 0;
+    flex: 0 0 auto;
+    width: 2.6em;
+    height: 1.35em;
+    position: relative;
+    cursor: pointer;
+}
+
+.hn-tailscale-switch .form-check-input:disabled {
+    cursor: default;
+}
+
+.hn-tailscale-switch .form-check-label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    cursor: pointer;
+}
+
+.hn-tailscale-switch .form-check-input:disabled ~ .form-check-label {
+    cursor: default;
+}
+
+@media (max-width: 767.98px) {
+    .hn-tailscale-switch {
+        min-height: 44px;
+    }
+
+    .hn-tailscale-switch .form-check-input::after {
+        content: "";
+        position: absolute;
+        inset: -12px -4px;
+    }
+
+    .hn-tailscale-switch .form-check-label {
+        min-height: 44px;
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}

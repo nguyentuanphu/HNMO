@@ -403,7 +403,7 @@ public static class PakRepairAndUpdater
     public static string FormatUpdatePrompt(string serverVersion, string language)
     {
         return string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
-            ? $"Máy chủ này đang chạy {serverVersion}. Cập nhật và chơi"
+            ? $"Server này đang chạy {serverVersion}. Cập nhật rồi chơi"
             : $"This server runs {serverVersion}. Update and play";
     }
 
@@ -609,7 +609,7 @@ public static class PakRepairAndUpdater
             if (source is null)
             {
                 var missingMsg = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
-                    ? "Máy chủ chưa phát hành gói cập nhật client."
+                    ? "Server chưa phát hành gói cập nhật client."
                     : "This server has not published a client update bundle yet.";
                 return new ClientUpdateExecutionResult(ClientUpdateOutcome.ManifestUnavailable, null, 0, missingMsg);
             }
