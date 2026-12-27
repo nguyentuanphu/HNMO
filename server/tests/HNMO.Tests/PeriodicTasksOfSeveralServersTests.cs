@@ -84,7 +84,13 @@ public class PeriodicTasksOfSeveralServersTests
     public async Task ProgressIsSavedOnEveryServerAsync()
     {
         var plugIn = new PeriodicSaveProgressPlugIn();
-        var servers = Enumerable.Range(0, 3).Select(id => CreateServer((byte)id)).ToList();
+        var servers = Enumerable.Range(0, 3).Select(id =>
+        {
+            // The own timer of the server saves too, after a second: on a slow machine, that was counted as well.
+            var created = CreateServer((byte)id);
+            created.Server.StopPeriodicTasks();
+            return created;
+        }).ToList();
 
         for (var second = 0; second < 2; second++)
         {
