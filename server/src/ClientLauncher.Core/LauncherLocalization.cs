@@ -38,6 +38,7 @@ public static class LauncherLocalization
             ["CtaUpdating"] = ("Updating...", "Đang cập nhật..."),
             ["CtaCheckAgain"] = ("↻ Check connection again", "↻ Kiểm tra lại kết nối"),
             ["CtaDownloadClient"] = ("↓ Reinstall / repair files", "↓ Tải lại / sửa tệp"),
+            ["JoinSignInHint"] = ("Sign in on the web or with your password before you join the server.", "Đăng nhập web hoặc bằng mật khẩu trước khi vào server."),
             ["SecondaryWebSignIn"] = ("Web sign in", "Đăng nhập web"),
             ["SecondarySignedInAs"] = ("Signed in: {0}", "Đã đăng nhập: {0}"),
             ["UsePasswordInstead"] = ("Use a password instead ▸", "Dùng mật khẩu thay thế ▸"),

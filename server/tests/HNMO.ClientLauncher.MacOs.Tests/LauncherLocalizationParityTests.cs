@@ -64,6 +64,7 @@ public sealed class LauncherLocalizationParityTests
         ("AddServerShort", "AddServerButton"),
         ("UpdateConfirmTitle", "UpdateModalTitle"),
         ("UpdateConfirmCta", "UpdateModalProceed"),
+        ("JoinSignInHint", "JoinSignInHint"),
     ];
 
     private static readonly Regex DictionaryEntryRegex = new(

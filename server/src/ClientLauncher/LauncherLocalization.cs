@@ -98,6 +98,7 @@ public static class LauncherLocalization
         ["UpdatingCta"] = ("Updating...", "Đang cập nhật..."),
         ["RetryConnectionCta"] = ("↻ Check connection again", "↻ Kiểm tra lại kết nối"),
         ["ServerUnreachableHint"] = ("Server did not respond. Retry or select another server.", "Server chưa phản hồi. Thử lại hoặc chọn server khác."),
+        ["JoinSignInHint"] = ("Sign in on the web or with your password before you join the server.", "Đăng nhập web hoặc bằng mật khẩu trước khi vào server."),
         ["SignInWebShort"] = ("Web sign in", "Đăng nhập web"),
         ["PlayOnPhone"] = ("Play on a phone (QR code) ›", "Chơi trên điện thoại (mã QR) ›"),
         ["PhoneTitle"] = ("Play on a phone", "Chơi trên điện thoại"),

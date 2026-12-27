@@ -380,6 +380,90 @@ public sealed class PasswordFallbackLoginTests
         }
     }
 
+    /// <summary>
+    /// Verifies that at 100% DPI, the default launcher window does not show an unintended vertical scrollbar
+    /// when closed or open, keeps the 4 realm chips on one row, and never clips the "Sign in and play"
+    /// button against the footer even when resized to a shorter viewport.
+    /// </summary>
+    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void DefaultWindow_At100PercentScale_HasNoScrollbarAndNoClippedButtonWhenPasswordOpen(string language)
+    {
+        using var form = CreateForm();
+        form.Show();
+        try
+        {
+            var server = CreateFakeServer("https://play.example.test");
+            form.ApplyHostServerBrandForTests(server);
+            form.SetLanguage(language);
+            Application.DoEvents();
+
+            var bodyHost = GetField<Panel>(form, "_bodyScrollHost");
+            var playCard = GetField<Panel>(form, "_playBoxCard");
+            var chipsPanel = GetField<FlowLayoutPanel>(form, "_realmChipsPanel");
+            var usePwdBtn = GetField<Button>(form, "_usePasswordButton");
+            var signInBtn = GetField<Button>(form, "_passwordSignInPlayButton");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(form.IsPasswordRowVisible, Is.False);
+                Assert.That(bodyHost.VerticalScroll.Visible, Is.False, $"Vertical scrollbar appeared at default 100% size ({language}, closed)");
+                Assert.That(bodyHost.HorizontalScroll.Visible, Is.False, $"Horizontal scrollbar appeared at default 100% size ({language}, closed)");
+
+                var chipTops = chipsPanel.Controls.OfType<Button>().Select(b => b.Top).Distinct().ToArray();
+                Assert.That(chipTops.Length, Is.EqualTo(1), $"Expected 4 default realm chips on 1 row at 100% ({language})");
+            });
+
+            usePwdBtn.PerformClick();
+            Application.DoEvents();
+
+            var signInInHost = ToAncestorRect(signInBtn, bodyHost);
+            var cardInHost = ToAncestorRect(playCard, bodyHost);
+            Assert.Multiple(() =>
+            {
+                Assert.That(form.IsPasswordRowVisible, Is.True);
+                Assert.That(bodyHost.VerticalScroll.Visible, Is.False, $"Vertical scrollbar appeared at default 100% size ({language}, password open)");
+                Assert.That(bodyHost.HorizontalScroll.Visible, Is.False, $"Horizontal scrollbar appeared at default 100% size ({language}, password open)");
+                Assert.That(signInInHost.Top, Is.GreaterThanOrEqualTo(0), "Sign in and play clipped above viewport");
+                Assert.That(signInInHost.Bottom, Is.LessThanOrEqualTo(bodyHost.ClientSize.Height), "Sign in and play clipped below viewport");
+                Assert.That(cardInHost.Bottom, Is.LessThanOrEqualTo(bodyHost.ClientSize.Height), "_playBoxCard clipped below viewport");
+            });
+
+            // Re-open in a shorter window (outer 760x560) where vertical scroll is required: Sign in and play must scroll cleanly into view.
+            usePwdBtn.PerformClick();
+            form.Size = new Size(760, 560);
+            Application.DoEvents();
+            usePwdBtn.PerformClick();
+            Application.DoEvents();
+
+            var compactSignInInHost = ToAncestorRect(signInBtn, bodyHost);
+            Assert.Multiple(() =>
+            {
+                Assert.That(form.IsPasswordRowVisible, Is.True);
+                Assert.That(compactSignInInHost.Top, Is.GreaterThanOrEqualTo(0), $"Sign in and play clipped at top in compact window ({language})");
+                Assert.That(compactSignInInHost.Bottom, Is.LessThanOrEqualTo(bodyHost.ClientSize.Height), $"Sign in and play clipped at bottom in compact window ({language})");
+            });
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
+    private static Rectangle ToAncestorRect(Control child, Control ancestor)
+    {
+        var pt = child.Location;
+        var cur = child.Parent;
+        while (cur is not null && !ReferenceEquals(cur, ancestor))
+        {
+            pt.Offset(cur.Location);
+            cur = cur.Parent;
+        }
+
+        return new Rectangle(pt, child.Size);
+    }
+
     private static MainForm CreateForm(HttpClient? httpClient = null)
     {
         return new MainForm(null, new ServerLogoLoader(), httpClient)
