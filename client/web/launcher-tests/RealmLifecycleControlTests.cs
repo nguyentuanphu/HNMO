@@ -1706,6 +1706,25 @@ public sealed class RealmLifecycleControlTests
             await this._app.DisposeAsync().ConfigureAwait(false);
             try
             {
+                var listenerPidFile = Path.Combine(this.SaveDir, "database", "pg.listener.pid");
+                if (File.Exists(listenerPidFile)
+                    && int.TryParse(File.ReadAllText(listenerPidFile).Trim(), out var listenerPid)
+                    && listenerPid > 0)
+                {
+                    using var listenerProc = Process.GetProcessById(listenerPid);
+                    if (!listenerProc.HasExited)
+                    {
+                        listenerProc.Kill(entireProcessTree: true);
+                        listenerProc.WaitForExit(2000);
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
                 if (Directory.Exists(this.RootDir))
                 {
                     Directory.Delete(this.RootDir, recursive: true);

@@ -1889,14 +1889,11 @@ public sealed class BridgeAuditFixesTests
         public required string PgCtlLogPath { get; init; }
         public required LauncherOptions Options { get; init; }
         public required GameLauncher Launcher { get; init; }
-        public required TcpListener Listener { get; init; }
-        public required CancellationTokenSource ListenerCts { get; init; }
+        public required MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController DbController { get; init; }
 
         public void Dispose()
         {
-            try { this.ListenerCts.Cancel(); } catch { }
-            try { this.Listener.Stop(); } catch { }
-            this.ListenerCts.Dispose();
+            try { this.DbController.Dispose(); } catch { }
             for (var attempt = 0; attempt < 5; attempt++)
             {
                 try
@@ -1942,7 +1939,7 @@ public sealed class BridgeAuditFixesTests
         {
             Directory.CreateDirectory(dbDir);
             File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
-            File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "12345\n");
+            File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "999999\n");
         }
         else
         {
@@ -1954,66 +1951,20 @@ public sealed class BridgeAuditFixesTests
         var pgCtlLog = Path.Combine(work, "pgctl.log");
         var failCounterFile = Path.Combine(work, "fail-counter.txt");
 
+        var (connectPort, adminPort, dbPort, webPort) = TestPorts.FindForAllSeasonsAndWeb();
         var pgRunningFlag = Path.Combine(dbDir, "pg.running");
+        var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
         if (createDbVersion)
         {
             File.WriteAllText(pgRunningFlag, "1");
+            using var ctrlClient = new TcpClient();
+            ctrlClient.Connect(IPAddress.Loopback, dbController.ControlPort);
+            var bytes = Encoding.ASCII.GetBytes("START\n");
+            ctrlClient.GetStream().Write(bytes, 0, bytes.Length);
+            ctrlClient.GetStream().Flush();
+            var ack = new byte[8];
+            _ = ctrlClient.GetStream().Read(ack, 0, ack.Length);
         }
-
-        var listenerCts = new CancellationTokenSource();
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var dbPort = ((IPEndPoint)listener.LocalEndpoint).Port;
-        var listening = true;
-        if (!createDbVersion)
-        {
-            // Nothing can hold the port of a database which doesn't exist yet: the launcher refuses a start on a taken port.
-            listener.Stop();
-            listening = false;
-        }
-
-        _ = Task.Run(async () =>
-        {
-            while (!listenerCts.IsCancellationRequested)
-            {
-                try
-                {
-                    var shouldListen = File.Exists(pgRunningFlag);
-                    if (shouldListen && !listening)
-                    {
-                        listener.Start();
-                        listening = true;
-                    }
-                    else if (!shouldListen && listening)
-                    {
-                        listener.Stop();
-                        listening = false;
-                    }
-
-                    if (listening && listener.Pending())
-                    {
-                        using var c = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await Task.Delay(15, listenerCts.Token).ConfigureAwait(false);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch
-                {
-                    if (listenerCts.IsCancellationRequested)
-                    {
-                        break;
-                    }
-
-                    await Task.Delay(15).ConfigureAwait(false);
-                }
-            }
-        });
 
         var failStopFlagEsc = Path.Combine(work, "pg-fail-stop.flag").Replace("\\", "\\\\");
         var pgCtlLogEsc = pgCtlLog.Replace("\\", "\\\\");
@@ -2026,17 +1977,34 @@ public sealed class BridgeAuditFixesTests
             $$"""
             using System;
             using System.IO;
+            using System.Net;
+            using System.Net.Sockets;
+            using System.Text;
             class Program {
+                static void Tell(int port, string command) {
+                    using (var client = new TcpClient()) {
+                        client.Connect(IPAddress.Loopback, port);
+                        var bytes = Encoding.ASCII.GetBytes(command + "\n");
+                        var stream = client.GetStream();
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush();
+                        var buf = new byte[8];
+                        stream.Read(buf, 0, buf.Length);
+                    }
+                }
                 static int Main(string[] args) {
                     string cmd = args.Length > 0 ? args[0] : "";
                     File.AppendAllText(@"{{pgCtlLogEsc}}", string.Join(" ", args) + "\n");
                     if (cmd == "status") {
-                        return File.Exists(@"{{pgRunningFlagEsc}}") ? 0 : 3;
+                        if (File.Exists(@"{{pgRunningFlagEsc}}")) return 0;
+                        Tell({{dbController.ControlPort}}, "STOP");
+                        return 3;
                     }
                     if (cmd == "start") {
                         Directory.CreateDirectory(@"{{dbDirEsc}}");
                         File.WriteAllText(@"{{pgRunningFlagEsc}}", "1");
                         File.WriteAllText(@"{{pidFileEsc}}", "999999\n");
+                        Tell({{dbController.ControlPort}}, "START");
                         return 0;
                     }
                     if (cmd == "stop") {
@@ -2046,6 +2014,7 @@ public sealed class BridgeAuditFixesTests
                         }
                         if (File.Exists(@"{{pgRunningFlagEsc}}")) File.Delete(@"{{pgRunningFlagEsc}}");
                         if (File.Exists(@"{{pidFileEsc}}")) File.Delete(@"{{pidFileEsc}}");
+                        Tell({{dbController.ControlPort}}, "STOP");
                         return 0;
                     }
                     return 0;
@@ -2187,7 +2156,6 @@ public sealed class BridgeAuditFixesTests
             }
             """);
 
-        var (connectPort, adminPort, _, webPort) = TestPorts.FindForAllSeasonsAndWeb();
         var options = new LauncherOptions
         {
             Enabled = true,
@@ -2211,8 +2179,7 @@ public sealed class BridgeAuditFixesTests
             PgCtlLogPath = pgCtlLog,
             Options = options,
             Launcher = launcher,
-            Listener = listener,
-            ListenerCts = listenerCts,
+            DbController = dbController,
         };
     }
 

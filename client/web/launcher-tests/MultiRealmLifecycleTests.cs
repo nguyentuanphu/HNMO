@@ -704,53 +704,18 @@ public class MultiRealmLifecycleTests
             await File.WriteAllTextAsync(Path.Combine(dbDir, "pg_running.flag"), "1").ConfigureAwait(false);
 
             var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
-            var pgRunningFlag = Path.Combine(dbDir, "pg_running.flag");
-            using var dbPortCts = new CancellationTokenSource();
-            var dbPortListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, dbPort);
-            dbPortListener.Start();
-            var dbPortListening = true;
-            _ = Task.Run(async () =>
+            using var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+            using (var ctrlClient = new TcpClient())
             {
-                while (!dbPortCts.IsCancellationRequested)
-                {
-                    try
-                    {
-                        var shouldListen = File.Exists(pgRunningFlag);
-                        if (shouldListen && !dbPortListening)
-                        {
-                            dbPortListener.Start();
-                            dbPortListening = true;
-                        }
-                        else if (!shouldListen && dbPortListening)
-                        {
-                            dbPortListener.Stop();
-                            dbPortListening = false;
-                        }
+                ctrlClient.Connect(IPAddress.Loopback, dbController.ControlPort);
+                var bytes = Encoding.ASCII.GetBytes("START\n");
+                ctrlClient.GetStream().Write(bytes, 0, bytes.Length);
+                ctrlClient.GetStream().Flush();
+                var ack = new byte[8];
+                _ = ctrlClient.GetStream().Read(ack, 0, ack.Length);
+            }
 
-                        if (dbPortListening && dbPortListener.Pending())
-                        {
-                            using var conn = await dbPortListener.AcceptTcpClientAsync().ConfigureAwait(false);
-                        }
-                        else
-                        {
-                            await Task.Delay(15, dbPortCts.Token).ConfigureAwait(false);
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        break;
-                    }
-                    catch
-                    {
-                        if (dbPortCts.IsCancellationRequested)
-                        {
-                            break;
-                        }
-
-                        await Task.Delay(15).ConfigureAwait(false);
-                    }
-                }
-            });
+            await File.WriteAllTextAsync(Path.Combine(dbDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(serverDir, "connect-base-port.txt"), baseConnectPort.ToString()).ConfigureAwait(false);
 
             var settingsPath = Path.Combine(saveDir, "HostSettings.json");
@@ -1123,8 +1088,7 @@ public class MultiRealmLifecycleTests
             }
             finally
             {
-                dbPortCts.Cancel();
-                try { dbPortListener.Stop(); } catch { }
+                try { dbController.Dispose(); } catch { }
                 await launcher.StopAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
@@ -1139,7 +1103,7 @@ public class MultiRealmLifecycleTests
 
     private static string EnsureFakeProcessHostBuilt()
     {
-        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin-2");
+        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin-3");
         var exe = Path.Combine(outDir, OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost");
         if (File.Exists(exe) && File.Exists(Path.Combine(outDir, "FakeRealmHost.dll")))
         {
@@ -1171,6 +1135,24 @@ public class MultiRealmLifecycleTests
                 using System.Net.Sockets;
                 using System.Text;
 
+                static void TellCtrl(string dbDir, string command)
+                {
+                    var ctrlFile = Path.Combine(dbDir, "pg.ctrl.port");
+                    if (!File.Exists(ctrlFile) || !int.TryParse(File.ReadAllText(ctrlFile).Trim(), out var ctrlPort) || ctrlPort <= 0)
+                    {
+                        return;
+                    }
+
+                    using var client = new TcpClient();
+                    client.Connect(IPAddress.Loopback, ctrlPort);
+                    var bytes = Encoding.ASCII.GetBytes(command + "\n");
+                    var stream = client.GetStream();
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush();
+                    var buf = new byte[8];
+                    _ = stream.Read(buf, 0, buf.Length);
+                }
+
                 var exeName = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? string.Empty).ToLowerInvariant();
                 if (exeName == "pg_ctl")
                 {
@@ -1181,14 +1163,21 @@ public class MultiRealmLifecycleTests
                     var pidFile = Path.Combine(dbDir, "postmaster.pid");
                     if (action == "status")
                     {
-                        return File.Exists(pidFile) && File.Exists(runningFlag) ? 0 : 3;
+                        if (File.Exists(pidFile) && File.Exists(runningFlag))
+                        {
+                            return 0;
+                        }
+
+                        TellCtrl(dbDir, "STOP");
+                        return 3;
                     }
 
                     if (action == "start")
                     {
                         Directory.CreateDirectory(dbDir);
-                        File.WriteAllText(pidFile, Environment.ProcessId.ToString());
+                        File.WriteAllText(pidFile, "999999");
                         File.WriteAllText(runningFlag, "1");
+                        TellCtrl(dbDir, "START");
                         return 0;
                     }
 
@@ -1202,6 +1191,7 @@ public class MultiRealmLifecycleTests
 
                         if (File.Exists(runningFlag)) File.Delete(runningFlag);
                         if (File.Exists(pidFile)) File.Delete(pidFile);
+                        TellCtrl(dbDir, "STOP");
                         return 0;
                     }
 
