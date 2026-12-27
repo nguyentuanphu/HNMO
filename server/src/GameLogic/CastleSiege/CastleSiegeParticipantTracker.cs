@@ -142,7 +142,7 @@ public static class CastleSiegeParticipantTracker
             return ([], []);
         }
 
-        var onlinePlayers = (await context.GameContext.GetPlayersAsync().ConfigureAwait(false))
+        var onlinePlayers = (await context.GetPlayersOfAllServersAsync().ConfigureAwait(false))
             .Where(player => player.SelectedCharacter is not null)
             .GroupBy(player => player.SelectedCharacter!.Id)
             .ToDictionary(group => group.Key, group => group.First());
