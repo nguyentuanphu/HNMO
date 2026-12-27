@@ -81,4 +81,31 @@ test('the HUD shows life, mana, SD and AG like the server says', async ({ page }
     expect(fillBox).not.toBeNull();
     expect(Math.abs(fillBox!.height - barBox!.height * pct)).toBeLessThanOrEqual(2.5);
   }
+
+  // Mana orb cuts from top at true ratio (cover left bottom, within +-2px) and updates <= 150ms.
+  const manaBar = page.locator('.rml-main_frame #bar_mp');
+  const manaFill = page.locator('.rml-main_frame #bar_mp .gauge-fill-vertical');
+  const manaBarBox = await manaBar.boundingBox();
+  expect(manaBarBox).not.toBeNull();
+
+  const manaBgStyle = await manaFill.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { size: cs.backgroundSize, position: cs.backgroundPosition };
+  });
+  expect(manaBgStyle.size).toBe('cover');
+  expect(manaBgStyle.position).toBe('0% 100%');
+
+  for (const pct of [1, 0.5, 0.1, 0]) {
+    const elapsedMs = await page.evaluate((ratio) => {
+      const t0 = performance.now();
+      const g = (window as unknown as { __game: { stats: { mana: number; maxMana: number; changed: (c: string) => void } } }).__game;
+      g.stats.mana = Math.round(g.stats.maxMana * ratio);
+      g.stats.changed('stats');
+      return performance.now() - t0;
+    }, pct);
+    expect(elapsedMs).toBeLessThanOrEqual(150);
+    const manaFillBox = await manaFill.boundingBox();
+    expect(manaFillBox).not.toBeNull();
+    expect(Math.abs(manaFillBox!.height - manaBarBox!.height * pct)).toBeLessThanOrEqual(2.5);
+  }
 });
