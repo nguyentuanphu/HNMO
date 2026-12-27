@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,6 +16,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
@@ -31,6 +33,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using BasicModel = HNMO.Persistence.BasicModel;
+using IIdentifiable = HNMO.Persistence.IIdentifiable;
 
 /// <summary>
 /// Comprehensive tests for T11 PR 2 event extra prizes: Castle Siege, Crywolf, Raklion,
@@ -1038,7 +1041,7 @@ public sealed class EventExtraPrizePart2Tests
         };
         try
         {
-            gameContext.Configuration.Monsters.Add(new BasicModel.MonsterDefinition { Number = InvasionMonsters.GameMaster, Designation = "GameMaster", ObjectKind = NpcObjectKind.PassiveNpc });
+            gameContext.Configuration.Monsters.Add(new BasicModel.MonsterDefinition { Number = (short)InvasionMonsters.GameMaster, Designation = "GameMaster", ObjectKind = NpcObjectKind.PassiveNpc });
             var plugIn = new FindTheGmInvasionPlugIn { Configuration = cfg };
             var state = new InvasionGameServerState(gameContext);
             state.SetAnnouncedMaps([0]);
@@ -1072,7 +1075,7 @@ public sealed class EventExtraPrizePart2Tests
     {
         var (gameContext, _) = CreateGameWithBless();
         var map = (await gameContext.GetMapAsync(0).ConfigureAwait(false))!;
-        gameContext.Configuration.Monsters.Add(new BasicModel.MonsterDefinition { Number = targetMobId, Designation = $"Mob{targetMobId}", ObjectKind = NpcObjectKind.Monster, IsActive = true });
+        gameContext.Configuration.Monsters.Add(new BasicModel.MonsterDefinition { Number = (short)targetMobId, Designation = $"Mob{targetMobId}", ObjectKind = NpcObjectKind.Monster, IsActive = true });
         var plugIn = new TPlugIn
         {
             Configuration = new PeriodicInvasionConfiguration
