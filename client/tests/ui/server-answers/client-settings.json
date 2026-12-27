@@ -13,5 +13,210 @@
   "windowsOff": [
     "vip",
     "arena"
-  ]
+  ],
+  "muHelperPolicy": {
+    "v": 1,
+    "enabled": true,
+    "vipLevel": 0,
+    "features": {
+      "huntingRange": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "longRangeCounterAttack": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "returnToOriginalPosition": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "fallbackBasicAttack": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "selfDefense": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "basicSkill": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "activationSkill1": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "activationSkill2": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "combo": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "buffs": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "partySupport": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "partyHeal": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "autoHealPotion": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "autoHealSkill": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "drainLife": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "darkRaven": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "autoRepair": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "obtainRange": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "pickAllItems": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "pickSelectItems": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "pickJewel": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "pickZen": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "pickAncient": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "pickExcellent": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "pickExtraItems": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "autoAcceptFriend": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      },
+      "autoAcceptGuild": {
+        "mode": 1,
+        "allowed": true,
+        "vipRequired": false,
+        "requiredVipLevel": 0
+      }
+    },
+    "defaults": {
+      "huntingRange": 0,
+      "longRangeCounterAttack": false,
+      "returnToOriginalPosition": false,
+      "maxSecondsAway": 0,
+      "skill1IntervalSeconds": 0,
+      "skill2IntervalSeconds": 0,
+      "useCombo": false,
+      "fallbackBasicAttack": false,
+      "useSelfDefense": false,
+      "buffOnDuration": false,
+      "buffDurationForParty": false,
+      "buffCastIntervalSeconds": 0,
+      "supportParty": false,
+      "autoHealParty": false,
+      "healPartyThresholdPercent": 0,
+      "useHealPotion": false,
+      "potionThresholdPercent": 0,
+      "autoHeal": false,
+      "healThresholdPercent": 0,
+      "useDrainLife": false,
+      "useDarkRaven": false,
+      "darkRavenMode": 0,
+      "repairItem": false,
+      "obtainRange": 8,
+      "pickAllItems": true,
+      "pickSelectItems": false,
+      "pickJewel": false,
+      "pickZen": false,
+      "pickAncient": false,
+      "pickExcellent": false,
+      "pickExtraItems": false,
+      "extraItemNames": [],
+      "autoAcceptFriend": false,
+      "autoAcceptGuild": false
+    }
+  }
 }

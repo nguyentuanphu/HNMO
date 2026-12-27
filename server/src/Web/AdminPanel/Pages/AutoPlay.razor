@@ -48,7 +48,7 @@ else
                 <details id="uap-defaults-section" class="mt-3 border rounded p-2">
                     <summary class="fw-semibold" style="cursor: pointer">@L("New-character defaults (used once if the character has never saved settings)", "Mặc định cho nhân vật mới (áp dụng một lần khi nhân vật chưa từng lưu)")</summary>
                     <p class="small text-muted mt-2 mb-2">@L("Characters that already saved Autoplay settings keep their own values.", "Nhân vật đã lưu cài đặt Autoplay từ trước luôn giữ cài đặt của mình.")</p>
-                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="uap-defaults-reset" @onclick="() => ResetUltimateDefaults(cfg)">@L("Reset defaults to OFF", "Đưa mặc định về TẮT")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="uap-defaults-reset" title="@L("Reset new-character Ultimate Autoplay defaults to OFF", "Đưa mặc định Autoplay Toàn Diện cho nhân vật mới về TẮT")" @onclick="() => ResetUltimateDefaults(cfg)">@L("Reset defaults to OFF", "Đưa mặc định về TẮT")</button>
                     <div class="event-fields mb-3">
                         <div>
                             <label class="form-label" for="uap-def-preset">@L("Default preset", "Cấu hình sẵn mặc định")</label>
@@ -131,12 +131,12 @@ else
             <button type="button" class="btn btn-sm btn-outline-secondary mb-3 d-block" id="muh-price-add" title="@L("One more price at the end", "Thêm một giá ở cuối")" @onclick="() => mh.CostPerStage.Add(Math.Max(1, mh.CostPerStage.LastOrDefault()))">+ @L("Add a price", "Thêm giá")</button>
 
             <details id="muh-features-section" class="mb-3 border rounded p-2" open>
-                <summary class="fw-semibold" style="cursor: pointer">@L("Who may use each MU Helper function (enforced by server)", "Ai được dùng từng chức năng MU Helper (máy chủ kiểm soát)")</summary>
+                <summary class="fw-semibold" style="cursor: pointer">@L("Who may use each MU Helper function (enforced by server)", "Ai được dùng từng chức năng MU Helper (server kiểm soát)")</summary>
                 <div class="d-flex flex-wrap gap-2 mt-2 mb-3" role="group">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-free" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.Free)">@L("All for everyone", "Tất cả cho mọi người")</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-bronze" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.VipOnly)">@L("All from Bronze VIP", "Tất cả từ VIP Đồng")</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-silver" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.HigherVip)">@L("All from Silver VIP", "Tất cả từ VIP Bạc")</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-off" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.Off)">@L("All off", "Tắt tất cả")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-free" title="@L("Allow every MU Helper function for all players", "Cho phép mọi người dùng tất cả chức năng MU Helper")" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.Free)">@L("All for everyone", "Tất cả cho mọi người")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-bronze" title="@L("Require Bronze VIP or higher for every MU Helper function", "Yêu cầu VIP Đồng trở lên cho mọi chức năng MU Helper")" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.VipOnly)">@L("All from Bronze VIP", "Tất cả từ VIP Đồng")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-silver" title="@L("Require Silver VIP or higher for every MU Helper function", "Yêu cầu VIP Bạc trở lên cho mọi chức năng MU Helper")" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.HigherVip)">@L("All from Silver VIP", "Tất cả từ VIP Bạc")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-off" title="@L("Turn off every MU Helper function for all players", "Tắt mọi chức năng MU Helper cho tất cả người chơi")" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.Off)">@L("All off", "Tắt tất cả")</button>
                 </div>
                 @foreach (var grp in HelperFunctionGroups())
                 {
@@ -156,7 +156,7 @@ else
             <details id="muh-defaults-section" class="mb-3 border rounded p-2">
                 <summary class="fw-semibold" style="cursor: pointer">@L("New-character MU Helper defaults (pushed when the character has never saved settings)", "Mặc định MU Helper cho nhân vật mới (gửi khi nhân vật chưa từng lưu)")</summary>
                 <p class="small text-muted mt-2 mb-2">@L("Baseline keeps Obtaining Range = 8 and Pick All Nearby Items = On; characters with saved settings keep their own configuration.", "Mặc định gốc giữ Phạm vi nhặt = 8 và Nhặt tất cả = Bật; nhân vật đã từng lưu sẽ giữ nguyên cài đặt cũ.")</p>
-                <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="muh-defaults-reset" @onclick="() => ResetHelperDefaults(mh)">@L("Restore agreed defaults (Range 8 + Pick All)", "Khôi phục mặc định chuẩn (Phạm vi 8 + Nhặt tất cả)")</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="muh-defaults-reset" title="@L("Restore MU Helper defaults to Range 8 and Pick All", "Khôi phục mặc định MU Helper về Phạm vi 8 và Nhặt tất cả")" @onclick="() => ResetHelperDefaults(mh)">@L("Restore agreed defaults (Range 8 + Pick All)", "Khôi phục mặc định chuẩn (Phạm vi 8 + Nhặt tất cả)")</button>
                 <div class="event-fields mb-3">
                     <AmountField Id="muh-def-huntingrange" TValue="int" Label="@L("Hunting range", "Phạm vi đánh")" Min="0" Max="6" @bind-Value="mh.DefaultHuntingRange" />
                     <AmountField Id="muh-def-maxaway" TValue="int" Label="@L("Max seconds away", "Tối đa giây rời vị trí")" Unit="@L("seconds", "giây")" Min="0" Max="999" @bind-Value="mh.DefaultMaxSecondsAway" />
