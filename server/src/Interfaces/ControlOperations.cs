@@ -1667,11 +1667,22 @@ public static class ControlOperations
         return new DiskUsageReport(root, totalDrive, freeDrive, saveBytes, logsBytes, backupsBytes, databaseBytes, lowDiskWarningMb, isLow);
     }
 
-    private static long SumDirectoryBytes(string path)
+    private static long? SumDirectoryBytes(string path)
     {
-        if (!Directory.Exists(path))
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+            {
+                return 0;
+            }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
             return 0;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return null;
         }
 
         long sum = 0;
@@ -1688,8 +1699,13 @@ public static class ControlOperations
                 }
             }
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException)
         {
+            return 0;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return null;
         }
 
         return sum;

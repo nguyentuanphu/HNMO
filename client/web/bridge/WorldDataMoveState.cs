@@ -147,6 +147,9 @@ internal static class WorldDataMoveTexts
     /// <summary>PostgreSQL isn't HNMO's own and doesn't allow what the shared coins need.</summary>
     internal const string NoPreparedTransactions = "no-prepared-transactions";
 
+    /// <summary>HNMO may not write into a needed folder inside the server folder.</summary>
+    internal const string FolderNoRights = "folder-no-rights";
+
     /// <summary>Gets what the host reads after the move.</summary>
     internal static (string En, string Vi) Done =>
         ("The Season 6.3 data now has its own database. Nothing was lost; the old copy is kept.",
@@ -167,6 +170,11 @@ internal static class WorldDataMoveTexts
             "no-rights" => (
                 "HNMO's database user may not create a database.",
                 "Tài khoản cơ sở dữ liệu của HNMO không có quyền tạo cơ sở dữ liệu."),
+            FolderNoRights => string.IsNullOrWhiteSpace(state.Detail)
+                ? ("HNMO may not write into this folder.",
+                   "HNMO không có quyền ghi vào thư mục này.")
+                : ($"HNMO may not write into this folder ({state.Detail}).",
+                   $"HNMO không có quyền ghi vào thư mục này ({state.Detail})."),
             "open-coin-transfers" => (
                 "A coin transfer isn't finished yet.",
                 "Còn một giao dịch coin chưa hoàn tất."),

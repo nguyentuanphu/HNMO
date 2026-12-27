@@ -6,6 +6,9 @@ namespace HNMO.Tests;
 
 using System;
 using System.IO;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json.Nodes;
 using HNMO.Persistence.EntityFramework;
 
@@ -359,5 +362,106 @@ public class SplitSeasonSixMigratorTests
                 Directory.Delete(tempRoot, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="WorldDataMove.Failed"/> classifies filesystem permission errors into
+    /// <see cref="WorldDataMoveReason.FolderNoRights"/> with only the relative folder name inside the server folder.
+    /// </summary>
+    [Test]
+    public void SplitStateFileFailureMapsToFolderNoRightsWithRelativeFolder()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-folder-rights-test-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(tempRoot, "save");
+        var s6Dir = Path.Combine(saveDir, "s6");
+        Directory.CreateDirectory(s6Dir);
+        File.WriteAllText(Path.Combine(saveDir, "hnmo-state.json"), """{"sections":{"onboarding":{"ActivatedAtUtc":"2026-12-20T00:00:00Z"}}}""");
+
+        try
+        {
+            UnauthorizedAccessException? caught = null;
+            if (OperatingSystem.IsWindows())
+            {
+                var identity = WindowsIdentity.GetCurrent().User!;
+                var rule = DenyWriteWindows(s6Dir, identity);
+                try
+                {
+                    SplitSeasonSixMigrator.SplitStateFile(saveDir);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    caught = ex;
+                }
+                finally
+                {
+                    RestoreWriteWindows(s6Dir, rule);
+                }
+            }
+            else
+            {
+                File.SetUnixFileMode(s6Dir, UnixFileMode.None);
+                try
+                {
+                    SplitSeasonSixMigrator.SplitStateFile(saveDir);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    caught = ex;
+                }
+                finally
+                {
+                    File.SetUnixFileMode(s6Dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+            }
+
+            Assert.That(caught, Is.Not.Null, "Writing into denied save/s6 must fail with UnauthorizedAccessException.");
+            var result = WorldDataMove.Failed(caught!, saveDir);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Ok, Is.False);
+                Assert.That(result.Reason, Is.EqualTo(WorldDataMoveReason.FolderNoRights));
+                Assert.That(result.Detail, Is.EqualTo("save/s6"));
+
+                var movedNested = WorldDataMove.Failed(new UnauthorizedAccessException("Access to the path '/srv/host/save/s6/moved' is denied."), "/srv/host/save");
+                Assert.That(movedNested.Reason, Is.EqualTo(WorldDataMoveReason.FolderNoRights));
+                Assert.That(movedNested.Detail, Is.EqualTo("save/s6/moved"));
+
+                var fallback = WorldDataMove.Failed(new UnauthorizedAccessException("denied"), saveDir);
+                Assert.That(fallback.Reason, Is.EqualTo(WorldDataMoveReason.FolderNoRights));
+                Assert.That(fallback.Detail, Is.EqualTo("save"));
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static FileSystemAccessRule DenyWriteWindows(string directoryPath, IdentityReference identity)
+    {
+        var rule = new FileSystemAccessRule(
+            identity,
+            FileSystemRights.WriteData | FileSystemRights.CreateFiles | FileSystemRights.AppendData | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None,
+            AccessControlType.Deny);
+        var info = new DirectoryInfo(directoryPath);
+        var security = info.GetAccessControl();
+        security.AddAccessRule(rule);
+        info.SetAccessControl(security);
+        return rule;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void RestoreWriteWindows(string directoryPath, FileSystemAccessRule rule)
+    {
+        var info = new DirectoryInfo(directoryPath);
+        var security = info.GetAccessControl();
+        security.RemoveAccessRule(rule);
+        info.SetAccessControl(security);
     }
 }

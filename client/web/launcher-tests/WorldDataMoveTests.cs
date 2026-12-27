@@ -84,16 +84,25 @@ public class WorldDataMoveTests
     [Test]
     public void EveryReasonIsExplained()
     {
-        string[] reasons = ["disk-full", "no-rights", "open-coin-transfers", "in-use", WorldDataMoveTexts.StateNotWritten, "no-prepared-transactions", "changed-twice", "shared-host-failed", "not-confirmed", "account-without-partner", "account-with-two-partners", "unknown-table", "failed"];
-        var texts = reasons.Select(reason => WorldDataMoveTexts.Explain(new("failed", 1, "1", reason, null, 900, 12))).ToList();
+        string[] reasons = ["disk-full", "no-rights", WorldDataMoveTexts.FolderNoRights, "open-coin-transfers", "in-use", WorldDataMoveTexts.StateNotWritten, "no-prepared-transactions", "changed-twice", "shared-host-failed", "not-confirmed", "account-without-partner", "account-with-two-partners", "unknown-table", "failed"];
+        var texts = reasons.Select(reason => WorldDataMoveTexts.Explain(new("failed", 1, "1", reason, "save/s6", 900, 12))).ToList();
         var again = WorldDataMoveTexts.Notice(new("failed", 1, "1", "in-use"));
         var gaveUp = WorldDataMoveTexts.Notice(new("failed", 3, "1", "in-use"));
+        var folderDeniedWithName = WorldDataMoveTexts.Explain(new("failed", 1, "1", WorldDataMoveTexts.FolderNoRights, "save/s6"));
+        var folderDeniedNoName = WorldDataMoveTexts.Explain(new("failed", 1, "1", WorldDataMoveTexts.FolderNoRights));
+        var folderDeniedNotice = WorldDataMoveTexts.Notice(new("failed", 3, "1", WorldDataMoveTexts.FolderNoRights, "save/s6"));
         Assert.Multiple(() =>
         {
             Assert.That(texts.Select(t => t.En).Distinct().Count(), Is.EqualTo(reasons.Length));
             Assert.That(texts.Select(t => t.Vi).Distinct().Count(), Is.EqualTo(reasons.Length));
             Assert.That(texts[0].En, Does.Contain("900").And.Contain("12"));
             Assert.That(WorldDataMoveTexts.Explain(new("failed", 1, "1", "disk-full")).En, Is.EqualTo("The disk is full."));
+            Assert.That(folderDeniedWithName.En, Is.EqualTo("HNMO may not write into this folder (save/s6)."));
+            Assert.That(folderDeniedWithName.Vi, Is.EqualTo("HNMO không có quyền ghi vào thư mục này (save/s6)."));
+            Assert.That(folderDeniedNoName.En, Is.EqualTo("HNMO may not write into this folder."));
+            Assert.That(folderDeniedNoName.Vi, Is.EqualTo("HNMO không có quyền ghi vào thư mục này."));
+            Assert.That(folderDeniedNotice.En, Does.Contain("HNMO may not write into this folder (save/s6).").And.Contain("Try again"));
+            Assert.That(folderDeniedNotice.Vi, Does.Contain("HNMO không có quyền ghi vào thư mục này (save/s6).").And.Contain("Thử lại"));
             Assert.That(again.En, Does.Not.Contain("Try again").And.Contain("restart"));
             Assert.That(gaveUp.En, Does.Contain("Try again"));
             Assert.That(gaveUp.Vi, Does.Contain("Thử lại"));

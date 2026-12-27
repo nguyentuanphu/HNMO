@@ -80,7 +80,7 @@ public static class WorldDataMove
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger?.LogError(ex, "Season 6.3 couldn't be moved into its own database.");
-            return Failed(ex);
+            return Failed(ex, saveDirectory);
         }
     }
 
@@ -114,7 +114,7 @@ public static class WorldDataMove
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger?.LogError(ex, "Season 6.3 couldn't be brought back into the shared database.");
-            return Failed(ex);
+            return Failed(ex, saveDirectory);
         }
     }
 
@@ -245,8 +245,14 @@ public static class WorldDataMove
 
     private static long ToMegabytes(long bytes) => (bytes + (1024 * 1024) - 1) / (1024 * 1024);
 
-    private static WorldDataMoveResult Failed(Exception ex)
-        => ex switch
+    internal static WorldDataMoveResult Failed(Exception ex, string? saveDirectory = null)
+    {
+        if (TryExtractFolderNoRights(ex, saveDirectory, out var relativeFolder))
+        {
+            return new(false, WorldDataMoveReason.FolderNoRights, relativeFolder);
+        }
+
+        return ex switch
         {
             ChangedTwiceException twice => new(false, WorldDataMoveReason.ChangedTwice, twice.Features),
             AccountPartnerException { IsMissing: true } account => new(false, WorldDataMoveReason.AccountWithoutPartner, account.LoginNames),
@@ -257,6 +263,137 @@ public static class WorldDataMove
             PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege } => new(false, WorldDataMoveReason.NoRights, ex.Message),
             _ => new(false, WorldDataMoveReason.Failed, ex.Message),
         };
+    }
+
+    private static bool TryExtractFolderNoRights(Exception ex, string? saveDirectory, out string? relativeFolder)
+    {
+        UnauthorizedAccessException? denied = null;
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is UnauthorizedAccessException ua)
+            {
+                denied = ua;
+                break;
+            }
+        }
+
+        if (denied is null)
+        {
+            relativeFolder = null;
+            return false;
+        }
+
+        relativeFolder = ResolveRelativeFolder(denied.Message, saveDirectory);
+        return true;
+    }
+
+    private static string? ResolveRelativeFolder(string? message, string? saveDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return null;
+        }
+
+        var fullSave = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var saveName = Path.GetFileName(fullSave);
+        if (string.IsNullOrWhiteSpace(saveName))
+        {
+            saveName = "save";
+        }
+
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return saveName;
+        }
+
+        var matchedPath = FindPathUnderRoot(message, fullSave);
+        if (matchedPath is null)
+        {
+            var altRoot = saveDirectory.Replace('\\', '/').TrimEnd('/');
+            matchedPath = FindPathUnderRoot(message.Replace('\\', '/'), altRoot);
+            if (matchedPath is null)
+            {
+                return saveName;
+            }
+
+            fullSave = altRoot;
+        }
+
+        var relative = matchedPath.Length <= fullSave.Length
+            ? string.Empty
+            : matchedPath[fullSave.Length..].TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, '/');
+        if (string.IsNullOrWhiteSpace(relative))
+        {
+            return saveName;
+        }
+
+        var parts = relative.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+        {
+            return saveName;
+        }
+
+        if (!Directory.Exists(matchedPath) && (File.Exists(matchedPath) || parts[^1].Contains('.', StringComparison.Ordinal)))
+        {
+            parts = parts[..^1];
+        }
+
+        return parts.Length == 0 ? saveName : $"{saveName}/{string.Join('/', parts)}";
+    }
+
+    private static string? FindPathUnderRoot(string message, string root)
+    {
+        if (string.IsNullOrEmpty(root))
+        {
+            return null;
+        }
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var index = message.IndexOf(root, comparison);
+        while (index >= 0)
+        {
+            var afterIndex = index + root.Length;
+            if (afterIndex == message.Length || message[afterIndex] is '\\' or '/' or '\'' or '"' || char.IsWhiteSpace(message[afterIndex]))
+            {
+                var quote = index > 0 && message[index - 1] is '\'' or '"' ? message[index - 1] : '\0';
+                var end = afterIndex;
+                while (end < message.Length)
+                {
+                    var ch = message[end];
+                    if (quote != '\0')
+                    {
+                        if (ch == quote)
+                        {
+                            break;
+                        }
+                    }
+                    else if (ch is '\r' or '\n' or '\'' or '"')
+                    {
+                        break;
+                    }
+
+                    end++;
+                }
+
+                var candidate = message[index..end].TrimEnd('.', ',', ';', ' ');
+                if (quote == '\0')
+                {
+                    const string IsDenied = " is denied";
+                    var deniedPos = candidate.IndexOf(IsDenied, StringComparison.OrdinalIgnoreCase);
+                    if (deniedPos >= 0)
+                    {
+                        candidate = candidate[..deniedPos].TrimEnd();
+                    }
+                }
+
+                return candidate;
+            }
+
+            index = message.IndexOf(root, afterIndex, comparison);
+        }
+
+        return null;
+    }
 }
 
 /// <summary>The result of <see cref="WorldDataMove"/>.</summary>
@@ -291,6 +428,9 @@ public static class WorldDataMoveReason
 
     /// <summary>The database user may not create databases, or not copy without the checks of the references.</summary>
     public const string NoRights = "no-rights";
+
+    /// <summary>HNMO may not write into a needed folder inside the server folder.</summary>
+    public const string FolderNoRights = "folder-no-rights";
 
     /// <summary>Coins are on their way between two seasons. The next start of the games settles them.</summary>
     public const string OpenCoinTransfers = "open-coin-transfers";
