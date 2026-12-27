@@ -949,6 +949,255 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
+    internal async Task PrepareAndApplySeasonDatabaseLoginAsync(
+        ProcessStartInfo start,
+        string targetDatabase,
+        string? seasonKey,
+        bool isSharedHost,
+        bool passInitWorld,
+        string? gameAddress,
+        CancellationToken cancellationToken)
+    {
+        var live = this.EffectiveHostSettings();
+        var configuredHost = live.DatabaseHost?.Trim() ?? string.Empty;
+        if (!this._databaseStarted && (string.IsNullOrWhiteSpace(configuredHost) || IsLoopbackDatabaseHost(configuredHost)))
+        {
+            return;
+        }
+
+        var sharedDbName = string.IsNullOrWhiteSpace(live.DatabaseName) ? MainDatabaseName : live.DatabaseName.Trim();
+        var ownerConnString = this.BuildOwnerConnectionString(live);
+        try
+        {
+            await using var probe = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(ownerConnString) { Database = "postgres", Pooling = false, Timeout = 2 }.ConnectionString);
+            await probe.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is NpgsqlException or SocketException or TimeoutException)
+        {
+            return;
+        }
+
+        var fallbackScope = isSharedHost ? "shared" : (string.IsNullOrWhiteSpace(seasonKey) ? "_global" : seasonKey.Trim().ToLowerInvariant());
+        try
+        {
+            if (!await PostgresSeasonLogins.CanCreateRolesAsync(ownerConnString, cancellationToken).ConfigureAwait(false))
+            {
+                const string NoRoleEn = "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
+                const string NoRoleVi = "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên máy chủ này, nên các mùa đang khởi động bằng tài khoản máy chủ như trước đây.";
+                SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, NoRoleEn, NoRoleVi);
+                start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
+        {
+            var checkEn = $"Per-season database login check fell back to the host login ({ex.GetType().Name}); check the logs.";
+            var checkVi = $"Kiểm tra đăng nhập cơ sở dữ liệu riêng theo mùa tạm quay về tài khoản máy chủ ({ex.GetType().Name}); hãy xem nhật ký.";
+            SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, checkEn, checkVi);
+            start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+            return;
+        }
+
+        var splitSeasonSix = this.IsStandaloneSharedHostMode();
+        if (!IsFakeServerBinary(options.ServerProgram))
+        {
+            var stamp = this.ResolveServerBinaryStamp();
+            var needsPrepare = passInitWorld
+                || !SeasonDatabaseLoginStore.IsDatabasePrepared(this.SaveFullPath, targetDatabase, stamp)
+                || !await AreCoreTablesPresentAsync(ownerConnString, targetDatabase, isSharedHost, cancellationToken).ConfigureAwait(false);
+            if (needsPrepare)
+            {
+                var prepared = await this.RunOwnerPrepareDatabaseStepAsync(
+                    seasonKey,
+                    isSharedHost,
+                    passInitWorld,
+                    splitSeasonSix,
+                    gameAddress,
+                    cancellationToken).ConfigureAwait(false);
+                if (!prepared)
+                {
+                    const string En = "Owner database preparation did not finish cleanly; running with the host login for this start.";
+                    const string Vi = "Bước chuẩn bị cơ sở dữ liệu bằng tài khoản chủ chưa hoàn tất; tạm dùng tài khoản máy chủ ở lần khởi động này.";
+                    SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, En, Vi);
+                    start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+                    start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
+                    start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
+                    return;
+                }
+
+                SeasonDatabaseLoginStore.MarkDatabasePrepared(this.SaveFullPath, targetDatabase, stamp);
+            }
+        }
+
+        await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
+
+        var targetRole = SeasonDatabaseLogins.RoleFor(seasonKey, isSharedHost);
+        var outcome = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+            ownerConnString,
+            sharedDbName,
+            this.SaveFullPath,
+            targetRole,
+            targetDatabase,
+            splitSeasonSix,
+            logger,
+            cancellationToken).ConfigureAwait(false);
+
+        if (outcome.UseScopedLogin)
+        {
+            start.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = outcome.RoleName!;
+            start.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = outcome.Password!;
+            start.Environment.Remove("DB_ADMIN_USER");
+            start.Environment.Remove("DB_ADMIN_PW");
+            start.Environment.Remove(SeasonDatabaseLogins.FallbackNoticeVariableName);
+            SeasonDatabaseLoginStore.ClearFallbackNotice(this.SaveFullPath, fallbackScope);
+            logger.LogInformation("Configured scoped database login '{Role}' for {Target} ({Database}).", outcome.RoleName, isSharedHost ? "SharedHost" : seasonKey, targetDatabase);
+            return;
+        }
+
+        if (outcome.SkippedNoCreateRole)
+        {
+            var noRoleEn = outcome.FallbackReasonEn ?? "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
+            var noRoleVi = outcome.FallbackReasonVi ?? "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên máy chủ này, nên các mùa đang khởi động bằng tài khoản máy chủ như trước đây.";
+            SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, noRoleEn, noRoleVi);
+            start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+            return;
+        }
+
+        var en = outcome.FallbackReasonEn ?? $"Per-season database login verification failed for '{targetRole}'; running with the host login for this start.";
+        var vi = outcome.FallbackReasonVi ?? $"Xác minh đăng nhập cơ sở dữ liệu riêng cho '{targetRole}' thất bại; tạm dùng tài khoản máy chủ ở lần khởi động này.";
+        SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, en, vi);
+        start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+        start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
+        start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
+    }
+
+    private static bool IsFakeServerBinary(string? serverProgram)
+        => string.Equals(Path.GetFileNameWithoutExtension(serverProgram ?? string.Empty), "FakeRealmHost", StringComparison.OrdinalIgnoreCase);
+
+    private string ResolveServerBinaryStamp()
+    {
+        var dir = this.Full(options.ServerPath);
+        var dll = Path.Combine(dir, options.ServerProgram + ".dll");
+        var exe = Path.Combine(dir, OperatingSystem.IsWindows() ? options.ServerProgram + ".exe" : options.ServerProgram);
+        var path = File.Exists(dll) ? dll : exe;
+        try
+        {
+            if (File.Exists(path))
+            {
+                var info = new FileInfo(path);
+                return $"{info.LastWriteTimeUtc.Ticks}|{info.Length}";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return options.ServerProgram;
+    }
+
+    private static async Task<bool> AreCoreTablesPresentAsync(string ownerConnString, string database, bool isSharedHost, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var connStr = new NpgsqlConnectionStringBuilder(ownerConnString) { Database = database, Pooling = false, Timeout = 3 }.ConnectionString;
+            await using var conn = new NpgsqlConnection(connStr);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = isSharedHost
+                ? "SELECT to_regclass('data.\"Account\"') IS NOT NULL AND to_regclass('hnmo.player_feature_state') IS NOT NULL AND to_regclass('admin.\"AdminUser\"') IS NOT NULL AND to_regclass('admin.\"Role\"') IS NOT NULL;"
+                : "SELECT to_regclass('data.\"Account\"') IS NOT NULL AND to_regclass('config.\"GameConfiguration\"') IS NOT NULL AND to_regclass('hnmo.player_feature_state') IS NOT NULL AND to_regclass('admin.\"AdminUser\"') IS NOT NULL;";
+            return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+        }
+        catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> RunOwnerPrepareDatabaseStepAsync(
+        string? seasonKey,
+        bool isSharedHost,
+        bool passInitWorld,
+        bool splitSeasonSix,
+        string? gameAddress,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var serverDirectory = this.Full(options.ServerPath);
+            var (program, arguments, bundledRuntimeDir) = ResolveServerInvocation(serverDirectory, options.ServerProgram, gameAddress, initWorld: passInitWorld);
+            var prepArgs = new List<string>(arguments) { SeasonDatabaseLogins.PrepareDatabaseArgument };
+            var start = new ProcessStartInfo(program)
+            {
+                WorkingDirectory = serverDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            foreach (var arg in prepArgs)
+            {
+                start.ArgumentList.Add(arg);
+            }
+
+            if (bundledRuntimeDir is not null)
+            {
+                start.Environment["DOTNET_ROOT"] = bundledRuntimeDir;
+            }
+
+            ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
+            this.ApplyChildDatabaseEnvironment(start.Environment);
+            start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
+            start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
+            start.Environment.Remove(SeasonDatabaseLogins.FallbackNoticeVariableName);
+            start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
+            HandOverSettingsFile(start.Environment, options.SettingsFilePath, logger);
+
+            if (isSharedHost)
+            {
+                var liveForShared = LoadLiveHostSettings(options);
+                foreach (var pair in BuildSharedHostEnvironment(options.HostSetupToken, liveForShared?.SharedHostDatabaseName))
+                {
+                    start.Environment[pair.Key] = pair.Value;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(seasonKey))
+            {
+                start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = seasonKey;
+                if (splitSeasonSix)
+                {
+                    start.Environment[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar] = "1";
+                }
+            }
+
+            using var proc = Process.Start(start);
+            if (proc is null)
+            {
+                return false;
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromMinutes(3));
+            var stdOutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stdErrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            var stderr = await stdErrTask.ConfigureAwait(false);
+            _ = await stdOutTask.ConfigureAwait(false);
+            if (proc.ExitCode != 0)
+            {
+                logger.LogWarning("Owner database preparation step exited with code {ExitCode} ({Stderr}).", proc.ExitCode, stderr.Trim());
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            logger.LogWarning(ex, "Owner database preparation step failed.");
+            return false;
+        }
+    }
+
     private IEnumerable<SecondaryProgram> AllRealmSlots()
         => this.IsStandaloneSharedHostMode()
             ? [this._standaloneSeasonSix, .. this._secondary]
@@ -4513,9 +4762,13 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 allowMissingRealms: allowMissingRealms,
                 allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
 
-            if (dbRestored && !allowMissingRealms)
+            if (dbRestored)
             {
-                LoginRenameRequests.EndInterrupted(fullSaveDir, DateTime.UtcNow);
+                SeasonDatabaseLoginStore.ClearPreparedStamps(fullSaveDir);
+                if (!allowMissingRealms)
+                {
+                    LoginRenameRequests.EndInterrupted(fullSaveDir, DateTime.UtcNow);
+                }
             }
 
             return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
@@ -4815,6 +5068,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
                 // Only now: until the restore is fully recorded, the recovery snapshot has to be kept.
                 restoreSucceeded = true;
+                SeasonDatabaseLoginStore.ClearPreparedStamps(this.SaveFullPath);
             }
             catch (Exception restoreEx)
             {
@@ -8508,7 +8762,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 this.ResetPrimaryWebReadiness("starting");
 
                 generation = Interlocked.Increment(ref this._serverGeneration);
-                startedProc = this.StartServerUnlocked(generation, adminUrl, progress, programCount);
+                startedProc = await this.StartServerUnlockedAsync(generation, adminUrl, progress, programCount, linked.Token).ConfigureAwait(false);
                 Func<bool> serverExited = () => Volatile.Read(ref this._serverGeneration) != generation
                     || !ReferenceEquals(this._server, startedProc)
                     || startedProc.HasExited;
@@ -8663,7 +8917,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
-    private Process StartServerUnlocked(long generation, string adminUrl, LaunchProgressReporter? launchProgress, int? programCount = null)
+    private async Task<Process> StartServerUnlockedAsync(long generation, string adminUrl, LaunchProgressReporter? launchProgress, int? programCount, CancellationToken cancellationToken)
     {
         var serverDirectory = this.Full(options.ServerPath);
         var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
@@ -8725,6 +8979,17 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 start.Environment[pair.Key] = pair.Value;
             }
         }
+
+        var effectiveSharedDb = this.EffectiveHostSettings().DatabaseName;
+        var sharedDbName = string.IsNullOrWhiteSpace(effectiveSharedDb) ? MainDatabaseName : effectiveSharedDb.Trim();
+        await this.PrepareAndApplySeasonDatabaseLoginAsync(
+            start,
+            targetDatabase: sharedDbName,
+            seasonKey: standalone ? null : HnmoSeasonInstance.SeasonSix,
+            isSharedHost: standalone,
+            passInitWorld: false,
+            gameAddress,
+            cancellationToken).ConfigureAwait(false);
 
         this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         start.Environment["HNMO_SHUTDOWN_TOKEN"] = this._serverShutdownToken;
@@ -8999,6 +9264,15 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         start.Environment[pair.Key] = pair.Value;
                     }
                 }
+
+                await this.PrepareAndApplySeasonDatabaseLoginAsync(
+                    start,
+                    targetDatabase: SeasonDatabaseName(secondary.Season, standalone),
+                    seasonKey: secondary.Season,
+                    isSharedHost: false,
+                    passInitWorld,
+                    gameAddress,
+                    linked.Token).ConfigureAwait(false);
 
                 secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;

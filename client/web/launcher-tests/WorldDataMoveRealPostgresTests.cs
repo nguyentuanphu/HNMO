@@ -40,6 +40,7 @@ public sealed partial class WorldDataMoveRealPostgresTests
                 }
             }
             static int Main(string[] args) {
+                if (Array.IndexOf(args, "--prepare-db") >= 0) return 0;
                 string season = Environment.GetEnvironmentVariable("HNMO_SEASON");
                 if (string.IsNullOrEmpty(season)) season = "s6";
                 string mode = Environment.GetEnvironmentVariable("HNMO_HOST_MODE");

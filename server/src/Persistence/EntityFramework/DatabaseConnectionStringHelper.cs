@@ -4,11 +4,13 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using HNMO.Interfaces;
 using Npgsql;
 
 /// <summary>
 /// Shared helper to apply the <c>DB_HOST</c>, <c>DB_ADMIN_USER</c> and <c>DB_ADMIN_PW</c>
-/// environment variables to a connection string.
+/// environment variables to a connection string, as well as scoped per-season credentials
+/// (<c>DB_SEASON_USER</c> and <c>DB_SEASON_PW</c>) when supplied by the launcher.
 /// When the variables are not set (or empty), the connection string is left unchanged,
 /// so the default password <c>admin</c> keeps working and existing databases are unaffected.
 /// </summary>
@@ -61,7 +63,13 @@ public static partial class DatabaseConnectionStringHelper
         var dbHost = Environment.GetEnvironmentVariable(DbHostVariableName);
         var dbAdminUser = Environment.GetEnvironmentVariable(DbAdminUserVariableName);
         var dbAdminPassword = Environment.GetEnvironmentVariable(DbAdminPasswordVariableName);
-        if (string.IsNullOrEmpty(dbHost) && string.IsNullOrEmpty(dbAdminUser) && string.IsNullOrEmpty(dbAdminPassword))
+        var seasonUser = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName);
+        var seasonPassword = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName);
+        var hasSeasonOverride = !string.IsNullOrWhiteSpace(seasonUser) && !string.IsNullOrEmpty(seasonPassword);
+        if (string.IsNullOrEmpty(dbHost)
+            && string.IsNullOrEmpty(dbAdminUser)
+            && string.IsNullOrEmpty(dbAdminPassword)
+            && !hasSeasonOverride)
         {
             return connectionString;
         }
@@ -73,6 +81,13 @@ public static partial class DatabaseConnectionStringHelper
         {
             builder.Host = dbHost;
             changed = true;
+        }
+
+        if (hasSeasonOverride && (overrideAdminCredentials || string.Equals(builder.Username, "postgres", StringComparison.OrdinalIgnoreCase)))
+        {
+            builder.Username = seasonUser!.Trim();
+            builder.Password = seasonPassword;
+            return builder.ToString();
         }
 
         if (overrideAdminCredentials || string.Equals(builder.Username, "postgres", StringComparison.OrdinalIgnoreCase))

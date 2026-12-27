@@ -102,6 +102,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="PendingDatabaseCleanups">Optional leftover <c>_old_</c> database copies pending cleanup after restore.</param>
 /// <param name="StorageOverflows">Optional storage overflow notices emitted when loaded items did not fit.</param>
 /// <param name="DeveloperMachineExempt">Whether this computer holds a verified Hub-signed developer-machine exemption from the folder limit.</param>
+/// <param name="DatabaseLoginFallback">Notice recorded when per-season database logins fell back to the host login.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -121,7 +122,8 @@ public sealed record HostOverview(
     IReadOnlyList<DatabaseCrashRecoveryNotice>? DatabaseCrashRecoveries = null,
     IReadOnlyList<PendingDatabaseCleanupNotice>? PendingDatabaseCleanups = null,
     IReadOnlyList<StorageOverflowNotice>? StorageOverflows = null,
-    bool DeveloperMachineExempt = false);
+    bool DeveloperMachineExempt = false,
+    DatabaseLoginFallbackNotice? DatabaseLoginFallback = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -247,6 +249,7 @@ public sealed class HostOverviewService
                 .Select(s => s.AdvertisedIp)
                 .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
         var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
+        var dbLoginFallback = Safe(() => SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir));
         var sharedOutage = SharedAccountHealth.CurrentOutage;
         var caseConflicts = SharedAccountHealth.CurrentCaseConflicts;
         var result = new HostOverview(
@@ -268,7 +271,8 @@ public sealed class HostOverviewService
             DatabaseRecoveryHealth.CurrentCrashRecoveries,
             DatabaseRecoveryHealth.CurrentPendingCleanups,
             this._readStorageOverflows(),
-            DeveloperHub.IsDeveloperMachineExempt(this._clock()));
+            DeveloperHub.IsDeveloperMachineExempt(this._clock()),
+            dbLoginFallback);
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -400,6 +404,14 @@ public sealed class HostOverviewService
                 $"{storageOverflows.Count} storage overflow notice(s) moved items safely ({targets}). Review details below.",
                 $"{storageOverflows.Count} cảnh báo tràn kho đồ đã chuyển vật phẩm an toàn ({targets}). Xem chi tiết bên dưới.",
                 "#host-storage-overflows"));
+        }
+
+        if (overview.DatabaseLoginFallback is { } loginFallback)
+        {
+            problems.Add(new HostProblem(
+                loginFallback.MessageEn,
+                loginFallback.MessageVi,
+                "server-logs?tab=files"));
         }
 
         return problems;

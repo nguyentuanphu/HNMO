@@ -1702,6 +1702,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                     }
                 }
                 static int Main(string[] args) {
+                    if (Array.IndexOf(args, "--prepare-db") >= 0) return 0;
                     string[] cfg = File.ReadAllLines("stub-config.txt");
                     string eventsPath = cfg[0].Trim();
                     int baseAdmin = int.Parse(cfg[1].Trim());

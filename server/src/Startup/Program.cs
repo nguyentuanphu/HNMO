@@ -340,6 +340,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
+        if (args.Contains(SeasonDatabaseLogins.PrepareDatabaseArgument, StringComparer.OrdinalIgnoreCase))
+        {
+            await exitCts.CancelAsync().ConfigureAwait(false);
+            return;
+        }
+
         while (!exitToken.IsCancellationRequested)
         {
             await Task.Delay(100).ConfigureAwait(false);
@@ -402,6 +408,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         this.ApplyPlayerLicense(isDemo);
+
+        if (args.Contains(SeasonDatabaseLogins.PrepareDatabaseArgument, StringComparer.OrdinalIgnoreCase))
+        {
+            await this.PrepareDatabaseOnlyAsync(args).ConfigureAwait(false);
+            return;
+        }
 
         await this.StartStartingAdminHostAsync(args).ConfigureAwait(false);
 
@@ -2664,6 +2676,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (!await contextProvider.IsDatabaseUpToDateAsync().ConfigureAwait(false))
         {
+            if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
+            {
+                throw new StartupCancelledException(
+                    "The database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+            }
+
             if (await ShouldUpdateAutomaticallyAsync(contextProvider).ConfigureAwait(false))
             {
                 Console.WriteLine("The database schema needs to be updated before the server can be started. Updating...");
@@ -2704,6 +2722,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private async Task BringSharedSettingsBackAsync(string connectionString, ILoggerFactory loggerFactory)
     {
         if (HostMode != HnmoHostMode.AllInOne || HnmoSeasonInstance.IsSplitSeasonSixEnabled())
+        {
+            return;
+        }
+
+        if (SeasonDatabaseLogins.HasActiveProcessLoginOverride()
+            && !string.Equals(HnmoSeasonInstance.Current, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -3040,5 +3064,37 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         plugInManager.DiscoverAndRegisterPlugInsOf<IDataInitializationPlugIn>();
         var initialization = plugInManager.GetStrategy<IDataInitializationPlugIn>(version) ?? throw new Exception("Data initialization plugin not found");
         await initialization.CreateInitialDataAsync(3, createTestAccounts).ConfigureAwait(false);
+    }
+
+    private async Task PrepareDatabaseOnlyAsync(string[] args)
+    {
+        var loggerFactory = LoggerFactory.Create(_ => { });
+        await this.DeterminePersistenceContextProviderAsync(
+            args,
+            loggerFactory,
+            new PrepareNoOpChangeListener(),
+            IConfigurationChangePublisher.None).ConfigureAwait(false);
+
+        if (HostMode != HnmoHostMode.Shared
+            && HnmoSeasonInstance.UsesSeparateSharedDatabase()
+            && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } connString)
+        {
+            var sharedConn = ConnectionConfigurator.SharedDatabaseConnectionString(
+                connString,
+                ConnectionConfigurator.HostSetsPoolSize<HNMO.Persistence.EntityFramework.EntityDataContext>());
+            await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+        }
+    }
+
+    private sealed class PrepareNoOpChangeListener : HNMO.Persistence.EntityFramework.IConfigurationChangeListener
+    {
+        public ValueTask ConfigurationChangedAsync(Type type, Guid id, object configuration, object? parent)
+            => ValueTask.CompletedTask;
+
+        public ValueTask ConfigurationAddedAsync(Type type, Guid id, object configuration, object? parent, Microsoft.EntityFrameworkCore.Metadata.INavigationBase? parentCollectionNavigation)
+            => ValueTask.CompletedTask;
+
+        public ValueTask ConfigurationRemovedAsync(Type type, Guid id, object? parent, Microsoft.EntityFrameworkCore.Metadata.INavigationBase? parentCollectionNavigation)
+            => ValueTask.CompletedTask;
     }
 }
