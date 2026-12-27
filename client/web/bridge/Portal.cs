@@ -286,7 +286,8 @@ internal sealed class Portal(
 
             if (response.StatusCode == HttpStatusCode.OK && action == "password")
             {
-                this._sessions.UpdatePassword(context.Request.Cookies[WebsiteSessions.CookieName], newPassword);
+                this._sessions.RevokeAccount(loginName);
+                this._sessions.Remove(context.Request.Cookies[WebsiteSessions.CookieName]);
             }
 
             if (response.StatusCode == HttpStatusCode.OK
@@ -1102,7 +1103,7 @@ internal sealed class Portal(
     // What the live endpoints need after all checks which the website can do by itself.
     private readonly record struct LiveTarget(string Token, WebsiteSessions.Session Session, string CharacterName, string RealmKey, string BaseUrl, string ApiKey);
 
-    // The checks which the stream and the watch-live endpoint share: a Google session, a valid name, the season, the feature and the key.
+    // The checks which the stream and the watch-live endpoint share: a valid session, a character name, the season, the feature and the key.
     // Answers the request itself and returns null when one of them fails.
     private async Task<LiveTarget?> ResolveLiveTargetAsync(HttpContext context)
     {
@@ -1110,12 +1111,6 @@ internal sealed class Portal(
         if (token is null || !this._sessions.TryGet(token, out var session))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return null;
-        }
-
-        if (session.AuthMethod != WebsiteAuthMethod.Google)
-        {
-            await AnswerLiveErrorAsync(context, StatusCodes.Status403Forbidden, LiveErrorCodes.GoogleAuthRequired).ConfigureAwait(false);
             return null;
         }
 
@@ -1193,7 +1188,9 @@ internal sealed class Portal(
         async Task<HttpResponseMessage> SendAsync(string apiKey)
         {
             using var request = this.ApiRequest(HttpMethod.Post, path, body, apiKey: apiKey, baseUrl: target.BaseUrl);
-            request.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, "google");
+            request.Headers.TryAddWithoutValidation(
+                WebsiteSessions.AuthMethodHeaderName,
+                target.Session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
             return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         }
     }
@@ -1222,7 +1219,16 @@ internal sealed class Portal(
             return;
         }
 
-        if (!this._spectatorLeases.TryAcquire(target.RealmKey, target.Session.LoginName, target.CharacterName, out var lease))
+        IDisposable? lease = null;
+        if (isQuestion)
+        {
+            if (!this._spectatorLeases.CanAcquire(target.RealmKey, target.Session.LoginName, target.CharacterName))
+            {
+                await AnswerLiveErrorAsync(context, StatusCodes.Status429TooManyRequests, LiveErrorCodes.SpectatorLimitReached).ConfigureAwait(false);
+                return;
+            }
+        }
+        else if (!this._spectatorLeases.TryAcquire(target.RealmKey, target.Session.LoginName, target.CharacterName, out lease))
         {
             await AnswerLiveErrorAsync(context, StatusCodes.Status429TooManyRequests, LiveErrorCodes.SpectatorLimitReached).ConfigureAwait(false);
             return;
@@ -1234,10 +1240,12 @@ internal sealed class Portal(
         {
             try
             {
+                var upstreamPath = isQuestion ? "api/website/account/live/spectate/authorize" : "api/website/account/live/spectate";
+                var upstreamPassword = target.Session.AuthMethod == WebsiteAuthMethod.Password ? target.Session.Password : null;
                 using var upstream = await this.SendLiveRequestAsync(
                     target,
-                    "api/website/account/live/spectate",
-                    new { loginName = target.Session.LoginName, characterName = target.CharacterName },
+                    upstreamPath,
+                    new { loginName = target.Session.LoginName, password = upstreamPassword, characterName = target.CharacterName },
                     opening.Token).ConfigureAwait(false);
                 if (!upstream.IsSuccessStatusCode)
                 {
@@ -1382,14 +1390,34 @@ internal sealed class Portal(
             }
         }
 
-        // A sign-out on the website, or a switched off feature, ends the view as well.
+        // A sign-out on the website, a password change, or a switched off feature, ends the view as well.
         async Task<bool> WatchSessionAsync()
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            using var wake = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+            await using var revokeReg = target.Session.RevokedToken.Register(
+                static state =>
+                {
+                    try { ((CancellationTokenSource)state!).Cancel(); }
+                    catch (ObjectDisposedException) { }
+                },
+                wake).ConfigureAwait(false);
             try
             {
-                while (await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false))
+                while (true)
                 {
+                    try
+                    {
+                        if (!await timer.WaitForNextTickAsync(wake.Token).ConfigureAwait(false))
+                        {
+                            break;
+                        }
+                    }
+                    catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+                    {
+                        // Woken immediately by session revocation.
+                    }
+
                     if (!this._sessions.IsStillCurrent(target.Token, target.Session) || !this.IsLiveViewFeatureAllowed(target.RealmKey))
                     {
                         EndSending();
@@ -1437,14 +1465,51 @@ internal sealed class Portal(
         private readonly Dictionary<(string Realm, string Character), int> _byCharacter = new(PairComparer.Instance);
         private readonly Dictionary<(string Realm, string Login), int> _byAccount = new(PairComparer.Instance);
 
+        internal bool CanAcquire(string realmKey, string? loginName, string characterName)
+        {
+            lock (this._gate)
+            {
+                return this.TryResolveCapacityUnsafe(realmKey, loginName, characterName, out _, out _, out _);
+            }
+        }
+
         internal bool TryAcquire(string realmKey, string characterName, out IDisposable? lease)
             => this.TryAcquire(realmKey, null, characterName, out lease);
 
         internal bool TryAcquire(string realmKey, string? loginName, string characterName, out IDisposable? lease)
         {
-            if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var normalizedRealm))
+            lock (this._gate)
             {
-                lease = null;
+                if (!this.TryResolveCapacityUnsafe(realmKey, loginName, characterName, out var normalizedRealm, out var charKey, out var accountKey))
+                {
+                    lease = null;
+                    return false;
+                }
+
+                this._byRealm[normalizedRealm] = this._byRealm.GetValueOrDefault(normalizedRealm) + 1;
+                this._byCharacter[charKey] = this._byCharacter.GetValueOrDefault(charKey) + 1;
+                if (accountKey is { } activeAccountKey)
+                {
+                    this._byAccount[activeAccountKey] = this._byAccount.GetValueOrDefault(activeAccountKey) + 1;
+                }
+
+                lease = new Lease(this, normalizedRealm, charKey, accountKey);
+                return true;
+            }
+        }
+
+        private bool TryResolveCapacityUnsafe(
+            string realmKey,
+            string? loginName,
+            string characterName,
+            out string normalizedRealm,
+            out (string Realm, string Character) charKey,
+            out (string Realm, string Login)? accountKey)
+        {
+            if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out normalizedRealm))
+            {
+                charKey = default;
+                accountKey = null;
                 return false;
             }
 
@@ -1453,33 +1518,19 @@ internal sealed class Portal(
             if (normalizedChar.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength
                 || (normalizedLogin is not null && normalizedLogin.Length > LiveCharacterViewLimits.MaxLoginNameLength))
             {
-                lease = null;
+                charKey = default;
+                accountKey = null;
                 return false;
             }
 
-            var charKey = (normalizedRealm, normalizedChar);
-            var accountKey = normalizedLogin is null ? ((string Realm, string Login)?)null : (normalizedRealm, normalizedLogin);
-            lock (this._gate)
-            {
-                var realmCount = this._byRealm.GetValueOrDefault(normalizedRealm);
-                var charCount = this._byCharacter.GetValueOrDefault(charKey);
-                var accountCount = accountKey is { } ak ? this._byAccount.GetValueOrDefault(ak) : 0;
-                if (realmCount >= maxPerRealm || charCount >= maxPerCharacter || (accountKey is not null && accountCount >= maxPerAccount))
-                {
-                    lease = null;
-                    return false;
-                }
-
-                this._byRealm[normalizedRealm] = realmCount + 1;
-                this._byCharacter[charKey] = charCount + 1;
-                if (accountKey is { } activeAccountKey)
-                {
-                    this._byAccount[activeAccountKey] = accountCount + 1;
-                }
-
-                lease = new Lease(this, normalizedRealm, charKey, accountKey);
-                return true;
-            }
+            charKey = (normalizedRealm, normalizedChar);
+            accountKey = normalizedLogin is null ? null : (normalizedRealm, normalizedLogin);
+            var realmCount = this._byRealm.GetValueOrDefault(normalizedRealm);
+            var charCount = this._byCharacter.GetValueOrDefault(charKey);
+            var accountCount = accountKey is { } ak ? this._byAccount.GetValueOrDefault(ak) : 0;
+            return realmCount < maxPerRealm
+                && charCount < maxPerCharacter
+                && (accountKey is null || accountCount < maxPerAccount);
         }
 
         private void Release(string realmKey, (string Realm, string Character) charKey, (string Realm, string Login)? accountKey)
@@ -1572,7 +1623,8 @@ internal sealed class Portal(
             var stream = new LiveEventStream(context.Response);
             try
             {
-                using (var first = await this.SendLiveRequestAsync(target, "api/website/account/live/update", stream.CreateRequest(target.Session.LoginName, target.CharacterName), duration.Token).ConfigureAwait(false))
+                var updatePassword = target.Session.AuthMethod == WebsiteAuthMethod.Password ? target.Session.Password : null;
+                using (var first = await this.SendLiveRequestAsync(target, "api/website/account/live/update", stream.CreateRequest(target.Session.LoginName, target.CharacterName, updatePassword), duration.Token).ConfigureAwait(false))
                 {
                     if (!first.IsSuccessStatusCode)
                     {
@@ -1615,8 +1667,29 @@ internal sealed class Portal(
         const int MaxFailedUpdates = 6;
         var failedUpdates = 0;
         using var timer = new PeriodicTimer(LiveUpdateInterval);
-        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        using var wake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await using var revokeReg = target.Session.RevokedToken.Register(
+            static state =>
+            {
+                try { ((CancellationTokenSource)state!).Cancel(); }
+                catch (ObjectDisposedException) { }
+            },
+            wake).ConfigureAwait(false);
+        var updatePassword = target.Session.AuthMethod == WebsiteAuthMethod.Password ? target.Session.Password : null;
+        while (true)
         {
+            try
+            {
+                if (!await timer.WaitForNextTickAsync(wake.Token).ConfigureAwait(false))
+                {
+                    return;
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Woken immediately by session revocation.
+            }
+
             if (!this._sessions.IsStillCurrent(target.Token, target.Session))
             {
                 await stream.WriteErrorAsync("session_expired", cancellationToken).ConfigureAwait(false);
@@ -1632,13 +1705,24 @@ internal sealed class Portal(
             var error = "server";
             try
             {
-                using var response = await this.SendLiveRequestAsync(target, "api/website/account/live/update", stream.CreateRequest(target.Session.LoginName, target.CharacterName), cancellationToken).ConfigureAwait(false);
+                using var response = await this.SendLiveRequestAsync(target, "api/website/account/live/update", stream.CreateRequest(target.Session.LoginName, target.CharacterName, updatePassword), cancellationToken).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
                     using var update = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
                     failedUpdates = 0;
                     await stream.WriteAsync(update.RootElement, cancellationToken).ConfigureAwait(false);
                     continue;
+                }
+
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    if (target.Session.AuthMethod != WebsiteAuthMethod.Google)
+                    {
+                        this._sessions.Remove(target.Token);
+                    }
+
+                    await stream.WriteErrorAsync("session_expired", cancellationToken).ConfigureAwait(false);
+                    return;
                 }
 
                 if (response.StatusCode == HttpStatusCode.NotFound)
@@ -2438,6 +2522,7 @@ internal sealed class Portal(
                 }
 
                 passwordChanged = true;
+                this._sessions.RevokeAccount(loginName);
                 logger.LogInformation("Account {Account} set a new password through Google sign-in.", loginName);
             }
 

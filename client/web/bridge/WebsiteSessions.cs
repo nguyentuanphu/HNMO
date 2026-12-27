@@ -35,7 +35,13 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         lock (this._gate)
         {
             var now = clock.GetUtcNow();
-            foreach (var key in this._entries.Where(pair => pair.Value.IdleUntil <= now || pair.Value.Until <= now).Select(pair => pair.Key).ToArray()) this._entries.Remove(key);
+            foreach (var key in this._entries.Where(pair => pair.Value.IdleUntil <= now || pair.Value.Until <= now).Select(pair => pair.Key).ToArray())
+            {
+                if (this._entries.Remove(key, out var expired))
+                {
+                    expired.Revoke();
+                }
+            }
             if (this._entries.Count >= capacity) return null;
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             this._entries.Add(Hash(token), new Session(loginName, password, now.AddHours(8), now.AddHours(1), authMethod, googleVerifiedAtUtc));
@@ -53,21 +59,50 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
             var key = Hash(token);
             var now = clock.GetUtcNow();
             if (!this._entries.TryGetValue(key, out var found)) return false;
-            if (found.IdleUntil <= now || found.Until <= now) { this._entries.Remove(key); return false; }
+            if (found.IdleUntil <= now || found.Until <= now) { this._entries.Remove(key); found.Revoke(); return false; }
             found.IdleUntil = now.AddHours(1);
             session = found;
             return true;
         }
     }
 
-    /// <summary>Revokes an opaque session.</summary>
     /// <summary>Whether the token still names the same, unexpired session (it may have been revoked meanwhile).</summary>
     internal bool IsStillCurrent(string? token, Session session) => this.TryGet(token, out var current) && ReferenceEquals(current, session);
 
+    /// <summary>Revokes an opaque session.</summary>
     internal void Remove(string? token)
     {
         if (token is not { Length: 64 }) return;
-        lock (this._gate) this._entries.Remove(Hash(token));
+        Session? removed;
+        lock (this._gate)
+        {
+            this._entries.Remove(Hash(token), out removed);
+        }
+
+        removed?.Revoke();
+    }
+
+    /// <summary>Revokes every active session belonging to <paramref name="loginName"/> (e.g. after a password change).</summary>
+    internal void RevokeAccount(string? loginName)
+    {
+        var trimmed = loginName?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        List<Session> revoked = [];
+        lock (this._gate)
+        {
+            foreach (var key in this._entries.Where(pair => string.Equals(pair.Value.LoginName, trimmed, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
+            {
+                if (this._entries.Remove(key, out var session))
+                {
+                    revoked.Add(session);
+                }
+            }
+        }
+
+        foreach (var session in revoked)
+        {
+            session.Revoke();
+        }
     }
 
     /// <summary>Only same-origin JSON requests explicitly opting into cookie authentication may mutate account data.</summary>
@@ -221,11 +256,20 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         WebsiteAuthMethod authMethod = WebsiteAuthMethod.Password,
         DateTimeOffset? googleVerifiedAtUtc = null)
     {
+        private readonly CancellationTokenSource _revoked = new();
+
         internal string LoginName { get; } = loginName;
         internal string Password { get; set; } = password;
         internal DateTimeOffset Until { get; } = until;
         internal DateTimeOffset IdleUntil { get; set; } = idleUntil;
         internal WebsiteAuthMethod AuthMethod { get; } = authMethod;
         internal DateTimeOffset? GoogleVerifiedAtUtc { get; } = googleVerifiedAtUtc;
+        internal CancellationToken RevokedToken => this._revoked.Token;
+
+        internal void Revoke()
+        {
+            try { this._revoked.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
     }
 }

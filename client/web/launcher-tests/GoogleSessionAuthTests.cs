@@ -61,6 +61,24 @@ public sealed class GoogleSessionAuthTests
         });
         Assert.That(seenHeader, Is.EqualTo("password"));
 
+        // Password session must stamp "password" and inject password for /portal/account/live/state as well.
+        var pwLiveCtx = new DefaultHttpContext();
+        pwLiveCtx.Request.Method = "POST";
+        pwLiveCtx.Request.Scheme = "http";
+        pwLiveCtx.Request.Host = new HostString("localhost:8080");
+        pwLiveCtx.Request.Path = "/portal/account/live/state";
+        pwLiveCtx.Request.Headers["X-HNMO-Session"] = "1";
+        pwLiveCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName] = "google";
+        pwLiveCtx.Request.Headers.Cookie = $"{WebsiteSessions.CookieName}={pwToken}";
+        pwLiveCtx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{}"));
+        pwLiveCtx.Request.ContentLength = 2;
+        await sessions.InvokeAsync(pwLiveCtx, () =>
+        {
+            seenHeader = pwLiveCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName].FirstOrDefault();
+            return Task.CompletedTask;
+        });
+        Assert.That(seenHeader, Is.EqualTo("password"));
+
         // Google session must stamp "google".
         var gCtx = new DefaultHttpContext();
         gCtx.Request.Method = "POST";

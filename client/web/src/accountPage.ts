@@ -1006,6 +1006,12 @@ async function refresh(page = 0): Promise<boolean> {
   finally { if (current === generation) { loading = false; renderCoins(); } }
 }
 
+function sectionFromHash(): string {
+  const hash = isLiveAddress() ? 'live-view' : location.hash.slice(1);
+  const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
+  return visibleAccountSections().some(s => s.id === requested) ? requested : 'overview';
+}
+
 async function showSignedIn(): Promise<void> {
   element('accountLoginPanel').hidden = true; element('accountRegistration').hidden = true;
   for (const id of ['play', 'gift', 'resets', 'safety']) element(id).hidden = false;
@@ -1016,9 +1022,7 @@ async function showSignedIn(): Promise<void> {
   void ensurePlayModule();
   void ensureIntegrations();
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
-  const hash = isLiveAddress() ? 'live-view' : location.hash.slice(1);
-  const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
-  await openSection(visibleAccountSections().some(s => s.id === requested) ? requested : 'overview');
+  await openSection(sectionFromHash());
 }
 
 async function restoreSession(): Promise<void> {
@@ -1133,7 +1137,6 @@ async function loadDashboardRealms(): Promise<void> {
     switcher.className = 'langs';
     switcher.setAttribute('role', 'group');
     switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm server' : 'Choose realm');
-    switcher.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center';
     const currentSeason = getWebsitePortalSeason() ?? 's6';
     for (const s of seasons) {
       const id = String(s.id || 's6').toLowerCase();
@@ -1192,6 +1195,12 @@ function passwordChanged(): void {
 }
 
 mount();
+window.addEventListener('hashchange', () => {
+  if (!credentials || !snapshot) return;
+  const next = sectionFromHash();
+  if (next === 'live-view') liveView?.selectTab(readLiveTab());
+  if (next !== active) void openSection(next);
+});
 window.addEventListener('hnmo-account-ready', () => { void restoreSession().catch(() => showMessage('serverError')); });
 window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); liveView?.stopStream(); txHistory?.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy?.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
 window.addEventListener('hnmo-website-session-changed', () => {

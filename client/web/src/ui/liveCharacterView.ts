@@ -497,10 +497,11 @@ export function formatLiveErrorMessage(
 ): string {
   const tx = (en: string, vi: string) => (lang === 'vi' ? vi : en);
   switch ((errorCode ?? '').toLowerCase()) {
+    case 'login':
     case 'google_auth_required':
       return tx(
-        'Sign in with Google to use Live Character View.',
-        'Hãy đăng nhập bằng Google để sử dụng Xem trực tiếp nhân vật.',
+        'Sign in to your account to use Live Character View.',
+        'Hãy đăng nhập tài khoản để sử dụng Xem trực tiếp nhân vật.',
       );
     case 'vip_tier_required': {
       const req = extra.requiredVipLevel ?? 1;
@@ -606,7 +607,6 @@ export function formatLiveErrorMessage(
         'Selected realm is unavailable for Live Character View right now.',
         'Server đã chọn hiện không khả dụng cho Xem trực tiếp.',
       );
-    case 'login':
     case 'session_expired':
       return tx(
         'Your website session expired. Sign in again.',
@@ -654,6 +654,7 @@ const shortDay = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 export function mountLiveCharacterView(container: HTMLElement, transport: LiveCharacterTransport): {
   refresh: (season?: string, characterName?: string) => Promise<void>;
+  selectTab: (tabId?: string) => void;
   setLanguage: (lang: LiveLanguage) => void;
   stopStream: () => void;
   dispose: () => void;
@@ -1026,6 +1027,35 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
         stopWatch();
         // Stays closed until the player asks for it again.
         watchKey = key;
+        if (errorCode === 'spectator_stream_unavailable' && transport.checkWatch) {
+          const endOwn = watchRequest;
+          watchState = { kind: 'opening' };
+          render();
+          void transport.checkWatch(shown.season, shown.characterName).then(
+            probe => {
+              if (endOwn !== watchRequest) return;
+              if (!probe.ok && (probe.messageEn || probe.messageVi)) {
+                tell(
+                  probe.messageEn || formatLiveErrorMessage('spectator_stream_unavailable', 'en'),
+                  probe.messageVi || formatLiveErrorMessage('spectator_stream_unavailable', 'vi'),
+                );
+                return;
+              }
+              tell(
+                formatLiveErrorMessage('spectator_stream_unavailable', 'en'),
+                formatLiveErrorMessage('spectator_stream_unavailable', 'vi'),
+              );
+            },
+            () => {
+              if (endOwn !== watchRequest) return;
+              tell(
+                formatLiveErrorMessage('spectator_stream_unavailable', 'en'),
+                formatLiveErrorMessage('spectator_stream_unavailable', 'vi'),
+              );
+            },
+          );
+          return;
+        }
         tell(errorCode ? formatLiveErrorMessage(errorCode, 'en') : 'The live picture has ended.', errorCode ? formatLiveErrorMessage(errorCode, 'vi') : 'Hình trực tiếp đã kết thúc.');
       },
     });
@@ -1232,6 +1262,16 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
 
   return {
     refresh,
+    selectTab(tabId?: string) {
+      const target = tabId ?? transport.readTab?.() ?? '';
+      const before = tabs.selected();
+      tabs.select(target);
+      const after = tabs.selected();
+      if (after === before) return;
+      if (after === 'watch') void openWatch();
+      else stopWatch();
+      render();
+    },
     setLanguage() {
       tabs.relabel();
       render();

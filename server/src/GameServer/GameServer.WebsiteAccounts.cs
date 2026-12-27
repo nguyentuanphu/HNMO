@@ -210,6 +210,17 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
     }
 
     /// <inheritdoc />
+    public string? CheckLiveSpectatorCapacity(string loginName, string characterName, string realmKey)
+    {
+        if (this.FindOwnedPlayerIncludingOffline(loginName, characterName) is not { SelectedCharacter: { } character })
+        {
+            return LiveErrorCodes.CharacterNotFound;
+        }
+
+        return LiveSpectators.CanJoin(realmKey, loginName, character.Name);
+    }
+
+    /// <inheritdoc />
     public ValueTask<LiveSpectatorOpenResult> OpenLiveSpectatorAsync(string loginName, string characterName, string realmKey, CancellationToken cancellationToken)
     {
         if (this.FindOwnedPlayerIncludingOffline(loginName, characterName) is not { SelectedCharacter: { } character })

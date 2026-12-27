@@ -738,14 +738,18 @@ test('buildLivePortalUrl, normalizeLivePortalState, and formatLiveErrorMessage a
   assert.equal(normalized.history30d[0].durationMinutes, 60);
   assert.equal(normalized.history30d[0].dateSydney, '2026-12-20');
 
-  assert.match(view.formatLiveErrorMessage('google_auth_required', 'en'), /Google/);
+  assert.doesNotMatch(view.formatLiveErrorMessage('google_auth_required', 'en'), /Google/i);
+  assert.doesNotMatch(view.formatLiveErrorMessage('google_auth_required', 'vi'), /Google/i);
+  assert.equal(view.formatLiveErrorMessage('login', 'en'), view.formatLiveErrorMessage('google_auth_required', 'en'));
+  assert.match(view.formatLiveErrorMessage('login', 'en'), /Sign in to your account/);
+  assert.match(view.formatLiveErrorMessage('login', 'vi'), /Hãy đăng nhập tài khoản/);
   assert.match(view.formatLiveErrorMessage('vip_tier_required', 'vi', { requiredVipLevel: 2, currentVipLevel: 0 }), /VIP 2/);
   assert.match(view.formatLiveErrorMessage('rate_limited', 'en', { retryAfterSeconds: 5 }), /5s/);
   assert.match(view.formatLiveErrorMessage('live_view_disabled', 'vi'), /chủ server/);
   assert.match(view.formatLiveErrorMessage('switched_off', 'vi'), /Chủ server/);
-  for (const code of ['google_auth_required', 'vip_tier_required', 'feature_not_licensed', 'live_view_disabled', 'not_offlevel', 'confirm_required', 'invalid_request',
+  for (const code of ['login', 'google_auth_required', 'vip_tier_required', 'feature_not_licensed', 'live_view_disabled', 'not_offlevel', 'confirm_required', 'invalid_request',
     'character_not_found', 'rate_limited', 'invalid_push_endpoint', 'subscription_limit_reached', 'control_busy', 'character_dead', 'character_in_event',
-    'duration_limit', 'session_expired', 'login', 'setup', 'temporary', 'server', 'forbidden']) {
+    'spectator_limit_reached', 'spectator_stream_unavailable', 'duration_limit', 'session_expired', 'setup', 'temporary', 'server', 'forbidden']) {
     assert.notEqual(view.formatLiveErrorMessage(code, 'en'), view.formatLiveErrorMessage('unknown', 'en'), code);
     assert.notEqual(view.formatLiveErrorMessage(code, 'en'), view.formatLiveErrorMessage(code, 'vi'), code);
   }
@@ -807,5 +811,143 @@ test('Live View CSS and frame handle 1024x768, phone sideways (landscape), and t
     const bag = host.querySelectorAll('.hnmo-live-bag')[0];
     assert.equal(bag.style.gridTemplateColumns, 'repeat(8, minmax(0, 1fr))');
     assert.equal(bag.style.gridTemplateRows, 'repeat(8, minmax(0, 1fr))');
+  });
+});
+
+test('immediate WebSocket refusal re-queries checkWatch to show 429 spectator limit reason in EN and VI', async () => {
+  const { view } = await loadModules();
+  let checks = 0;
+  let triggerEnd;
+  let probeReply = {
+    ok: false,
+    messageEn: view.formatLiveErrorMessage('spectator_limit_reached', 'en'),
+    messageVi: view.formatLiveErrorMessage('spectator_limit_reached', 'vi'),
+  };
+  await mounted(async ({ host, page, setup, find, wait }) => {
+    assert.equal(checks, 1);
+    triggerEnd('spectator_stream_unavailable');
+    await wait(20);
+    assert.equal(checks, 2, 'immediate WS refusal must re-query checkWatch for the HTTP refusal reason');
+    assert.equal(find('P', /Too many people are watching/).length, 1);
+    setup.language = 'vi';
+    page.setLanguage('vi');
+    assert.equal(find('P', /Đang có quá nhiều người xem nhân vật hoặc server này/).length, 1);
+
+    // If re-query shows no HTTP block (transient socket drop), fall back to unavailable message.
+    probeReply = { ok: true };
+    find('BUTTON', /^Thử lại$/)[0].click();
+    await wait(20);
+    triggerEnd('spectator_stream_unavailable');
+    await wait(20);
+    assert.equal(find('P', /Hiện không xem trực tiếp được nhân vật này/).length, 1);
+  }, {
+    tab: 'watch',
+    transport: {
+      checkWatch: async () => (++checks === 1 ? { ok: true } : probeReply),
+      loadWatch: async () => ({
+        mountLiveWatch: (_stage, options) => {
+          triggerEnd = options.onEnd;
+          return { dispose() {} };
+        },
+      }),
+    },
+  });
+});
+
+test('selectTab switches live view tabs without page reload and stops watch when leaving watch', async () => {
+  let closed = 0;
+  await mounted(async ({ host, page, wait }) => {
+    await wait(10);
+    assert.deepEqual(openPanel(host), ['hnmoLiveTab-watch']);
+    page.selectTab('map');
+    assert.deepEqual(openPanel(host), ['hnmoLiveTab-map']);
+    assert.equal(closed, 1);
+  }, {
+    tab: 'watch',
+    transport: {
+      checkWatch: async () => ({ ok: true }),
+      loadWatch: async () => ({
+        mountLiveWatch: () => ({ dispose() { closed++; } }),
+      }),
+    },
+  });
+});
+
+test('Season 9, Arena, and Classic map artwork, bag artwork, and routes stay distinct per season', async () => {
+  const { art, view } = await loadModules();
+  const cases = [
+    ['s6', 0, 'Lorencia'],
+    ['s9', 95, 'Debenter'],
+    ['arena', 6, 'Arena'],
+    ['classic', 0, 'Lorencia'],
+  ];
+  for (const [season, mapId, mapName] of cases) {
+    const state = view.normalizeLivePortalState({
+      state: { ...apiState({ mapId, mapName }), realm: season },
+      minimap: { mapId, mapName, centerX: 125, centerY: 130, markers: [] },
+    });
+    assert.equal(state.season, season);
+    assert.equal(state.map.mapNumber, mapId);
+    assert.equal(art.liveGamePictureUrl(`map_${mapId}.webp`, season), `/website/game-pictures/map_${mapId}.webp?season=${season}`);
+    assert.equal(art.liveInventoryBackUrl(season), `/website/game-pictures/inventory_back.png?season=${season}`);
+    assert.equal(view.buildLivePortalUrl('state', { season }), `/portal/account/live/state?season=${season}`);
+  }
+});
+
+test('below PushVipTier hides Alerts tab and shows one VIP sentence; independent PushVipTier controls Alerts tab', async () => {
+  const { view } = await loadModules();
+
+  // Case 1: VIP 0 when both stats and push require VIP 1 -> one sentence and zero tabs (no clickable Alerts tab).
+  await mounted(async ({ host, find }) => {
+    const [top, tabs] = host.children;
+    assert.equal(tabs.hidden, true, 'all tabs incl. Alerts must stay hidden when VIP < PushVipTier');
+    assert.equal(find('P', /VIP 1 is required/).length, 1);
+    assert.equal(top.children[3].children[0].textContent, 'VIP 1 is required for this Live View feature (current: VIP 0).');
+  }, {
+    fetchState: async () => ({
+      ...view.emptyLiveSnapshot(
+        's6',
+        'Hero',
+        view.formatLiveErrorMessage('vip_tier_required', 'en', { requiredVipLevel: 1, currentVipLevel: 0 }),
+        view.formatLiveErrorMessage('vip_tier_required', 'vi', { requiredVipLevel: 1, currentVipLevel: 0 }),
+        'vip_tier_required',
+      ),
+      canPush: false,
+    }),
+  });
+
+  // Case 2: PushVipTier = 0 while StatsLootVipTier = 1 -> VIP 0 sees sentence AND Alerts tab.
+  await mounted(async ({ host, find }) => {
+    assert.equal(find('P', /VIP 1 is required/).length, 1);
+    assert.deepEqual(
+      host.findAll(el => el.getAttribute?.('role') === 'tab' && !el.hidden).map(el => el.textContent),
+      ['Alerts'],
+    );
+  }, {
+    fetchState: async () => ({
+      ...view.emptyLiveSnapshot(
+        's6',
+        'Hero',
+        view.formatLiveErrorMessage('vip_tier_required', 'en', { requiredVipLevel: 1, currentVipLevel: 0 }),
+        view.formatLiveErrorMessage('vip_tier_required', 'vi', { requiredVipLevel: 1, currentVipLevel: 0 }),
+        'vip_tier_required',
+      ),
+      canPush: true,
+    }),
+  });
+
+  // Case 3: StatsLootVipTier = 0, PushVipTier = 2 (VIP 1 player) -> Alerts tab hidden while live tabs remain available.
+  await mounted(async ({ host }) => {
+    assert.deepEqual(
+      host.findAll(el => el.getAttribute?.('role') === 'tab' && !el.hidden).map(el => el.textContent),
+      ['Stats', 'Loot', 'Map', 'Watch live', 'Controls'],
+    );
+  }, {
+    fetchState: async () => view.normalizeLivePortalState({
+      state: apiState(),
+      minimap: { mapId: 0, mapName: 'Lorencia', centerX: 125, centerY: 130, markers: [] },
+      loot: { items: [] },
+      canPush: false,
+    }),
   });
 });

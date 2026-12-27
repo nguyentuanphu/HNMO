@@ -13,6 +13,7 @@ import { SpectatorLink } from '../public/js/live/spectatorLink.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DATA = path.resolve(__dirname, '../public/data');
 const CLIENT_DATA = path.resolve(__dirname, '../../src/bin/Data');
+const CLIENT_DATA_S9 = path.resolve(__dirname, '../../src/bin/Data_S9');
 
 const SEASONS = ['s6', 's9', 'arena', 'classic'];
 const DARK_WORLD = {
@@ -61,6 +62,22 @@ function installWatchGlobals(t, warnings = []) {
   globalThis.requestAnimationFrame = () => 0;
   globalThis.fetch = async (input) => {
     const raw = String(input);
+    if (raw.startsWith('/data/s9/')) {
+      const rel = raw.slice('/data/s9/'.length);
+      for (const root of [CLIENT_DATA_S9, PUBLIC_DATA, CLIENT_DATA]) {
+        try {
+          const bytes = await fs.readFile(path.join(root, rel));
+          const text = bytes.toString('utf8');
+          return {
+            ok: true,
+            status: 200,
+            arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+            text: async () => text,
+            json: async () => JSON.parse(text),
+          };
+        } catch { /* try next root */ }
+      }
+    }
     if (raw.startsWith('/data/')) {
       const rel = raw.slice('/data/'.length);
       for (const root of [PUBLIC_DATA, CLIENT_DATA]) {
@@ -327,6 +344,31 @@ test('OnlineWorld propagates isHero to ownHero across spawn, equipment redraw, a
     assert.equal(watchedTransformed.ownHero, true);
     online.dispose();
   } finally {
+    await restore();
+  }
+});
+
+test('LiveWatchView.loadData loads catalog, skills, monsters, buffs, and combat data cleanly across s6, s9, arena, and classic', async (t) => {
+  const warnings = [];
+  const restore = installWatchGlobals(t, warnings);
+  try {
+    const { LiveWatchView, WATCH_QUALITY } = await import('../public/js/live/liveWatchView.js');
+    for (const realm of SEASONS) {
+      const view = new LiveWatchView({
+        canvas: makeFakeCanvas(1024, 768),
+        names: { append() {} },
+        renderer: makeFakeRenderer(),
+        quality: WATCH_QUALITY.computer,
+        onProgress() {},
+        onShown() {},
+      });
+      await view.loadData(realm);
+      assert.equal(currentSeason(), realm === 'arena' ? 's6' : realm);
+      view.disconnect();
+    }
+  } finally {
+    const { setSeason } = await import('../public/js/dataRoot.js');
+    setSeason('s6');
     await restore();
   }
 });

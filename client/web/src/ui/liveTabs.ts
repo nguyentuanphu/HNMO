@@ -14,6 +14,8 @@ export interface LiveTabs {
   root: HTMLElement;
   /** The tab which is shown; empty when none is available. */
   selected: () => string;
+  /** Switches to <paramref name="id"/> when available without triggering user click side effects twice. */
+  select: (id: string) => void;
   /** Shows only these tabs. The wanted tab comes back as soon as it is available again. */
   setAvailable: (ids: readonly string[]) => void;
   relabel: () => void;
@@ -113,6 +115,13 @@ export function createLiveTabs(options: {
   return {
     root,
     selected: () => shown,
+    select(id) {
+      const next = options.tabs.some(tab => tab.id === id) ? id : options.tabs[0].id;
+      const resolved = available.includes(next) ? next : available[0] ?? '';
+      if (next === wanted && shown === resolved) return;
+      wanted = next;
+      show();
+    },
     setAvailable(ids) {
       if (ids.join() === available.join()) return;
       available = [...ids];
