@@ -453,3 +453,132 @@ TEST_CASE("an S9 window's texts leave the native size where theme.ini says so [u
     CHECK(Bridge::StripAttributeEverywhere(R"(<p my-data-style-x="n"/>)", "data-style-x") ==
           R"(<p my-data-style-x="n"/>)");
 }
+
+TEST_CASE("Season 9 mu_helper_config hides unimplemented Ultimate controls while keeping working actions visible [ui][muhelper][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+    Rml::ElementDocument* document = LoadWindow(fixture, "mu_helper_config");
+    REQUIRE(document != nullptr);
+
+    auto tagWithClickActionHasHiddenClass = [](const std::string& rml, const std::string& action, bool& foundTag) -> bool
+    {
+        foundTag = false;
+        const std::string needle = "data-event-click=\"" + action + "\"";
+        const size_t pos = rml.find(needle);
+        if (pos == std::string::npos)
+            return false;
+        const size_t openTag = rml.rfind('<', pos);
+        const size_t closeTag = rml.find('>', pos);
+        if (openTag == std::string::npos || closeTag == std::string::npos || openTag > pos)
+            return false;
+        foundTag = true;
+        const std::string tag = rml.substr(openTag, closeTag - openTag + 1);
+        const size_t clsAttr = tag.find("class=\"");
+        if (clsAttr == std::string::npos)
+            return false;
+        const size_t clsStart = clsAttr + 7;
+        const size_t clsEnd = tag.find('"', clsStart);
+        if (clsEnd == std::string::npos)
+            return false;
+        const std::string classes = " " + tag.substr(clsStart, clsEnd - clsStart) + " ";
+        return classes.find(" hidden ") != std::string::npos;
+    };
+
+    for (const char* hiddenId : {
+             "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+             "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
+             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats"})
+    {
+        CAPTURE(std::string(hiddenId));
+        Rml::Element* el = document->GetElementById(hiddenId);
+        REQUIRE(el != nullptr);
+        CHECK_FALSE(el->IsVisible(true));
+    }
+
+    Rml::ElementList presets;
+    document->QuerySelectorAll(presets, ".hnmo-preset");
+    REQUIRE(presets.size() == 4);
+    int visiblePresets = 0;
+    for (Rml::Element* preset : presets)
+    {
+        if (preset->GetId() == "btn_reset_off")
+        {
+            CHECK(preset->IsVisible(true));
+            ++visiblePresets;
+        }
+        else
+        {
+            CHECK(preset->IsClassSet("hidden"));
+            CHECK_FALSE(preset->IsVisible(true));
+        }
+    }
+    CHECK(visiblePresets == 1);
+
+    Rml::ElementList hiddenRows;
+    document->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
+    REQUIRE(hiddenRows.size() == 21);
+    for (Rml::Element* row : hiddenRows)
+        CHECK_FALSE(row->IsVisible(true));
+
+    for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
+    {
+        CAPTURE(std::string(clsSelector));
+        Rml::ElementList els;
+        document->QuerySelectorAll(els, clsSelector);
+        REQUIRE_FALSE(els.empty());
+        for (Rml::Element* el : els)
+            CHECK_FALSE(el->IsVisible(true));
+    }
+    for (const char* keptId : {"btn_helper_toggle", "btn_reset_off", "uap-autopick-skills", "cb_pick_all", "cb_auto_friend", "cb_auto_guild", "btn_save", "btn_init"})
+    {
+        CAPTURE(std::string(keptId));
+        Rml::Element* el = document->GetElementById(keptId);
+        REQUIRE(el != nullptr);
+        CHECK(el->IsVisible(true));
+    }
+    Rml::ElementList showHudRows;
+    document->QuerySelectorAll(showHudRows, "#sec_hud_stats .hnmo-row.clickable");
+    REQUIRE(showHudRows.size() == 1);
+    CHECK_FALSE(showHudRows[0]->IsClassSet("hidden"));
+    CHECK(showHudRows[0]->IsVisible(true));
+
+    const std::string boundMarkup = UI::Tests::AssetMarkup("s9", "mu_helper_config", true);
+    for (const char* action : {
+             "muhelper_hnmo_preset(0)",
+             "muhelper_hnmo_preset(1)",
+             "muhelper_hnmo_preset(2)",
+             "muhelper_hnmo_action('cycle_target_priority')",
+             "muhelper_hnmo_toggle('boss_focus')",
+             "muhelper_hnmo_toggle('sparkle_guide')",
+             "muhelper_hnmo_toggle('use_mana')",
+             "muhelper_hnmo_toggle('use_sd')",
+             "muhelper_hnmo_toggle('auto_return_death')",
+             "muhelper_hnmo_toggle('alert_death')",
+             "muhelper_hnmo_toggle('alert_bag_full')",
+             "muhelper_hnmo_toggle('auto_deposit_jewels')",
+             "muhelper_hnmo_toggle('prioritize_rare')",
+             "muhelper_hnmo_toggle('return_bag_full')",
+             "muhelper_hnmo_toggle('return_out_potions')",
+             "muhelper_hnmo_toggle('sell_junk')",
+             "muhelper_hnmo_toggle('patrol_enabled')"})
+    {
+        CAPTURE(std::string(action));
+        bool foundTag = false;
+        const bool isHidden = tagWithClickActionHasHiddenClass(boundMarkup, action, foundTag);
+        REQUIRE(foundTag);
+        CHECK(isHidden);
+    }
+    for (const char* keptAction : {"muhelper_hnmo_toggle('show_hud')", "muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
+    {
+        CAPTURE(std::string(keptAction));
+        bool foundTag = false;
+        const bool isHidden = tagWithClickActionHasHiddenClass(boundMarkup, keptAction, foundTag);
+        REQUIRE(foundTag);
+        CHECK_FALSE(isHidden);
+    }
+
+    document->Close();
+    fixture.Refresh();
+}

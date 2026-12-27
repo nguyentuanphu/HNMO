@@ -1,4 +1,4 @@
-// The auto play (helper) settings, as the desktop keeps them (MUHelper::ConfigData,
+﻿// The auto play (helper) settings, as the desktop keeps them (MUHelper::ConfigData,
 // MuHelperData.h). The server stores them per character (MuHelperConfigurationData /
 // MuHelperSaveDataRequest, 257 bytes; see decodeAutoPlayConfig / encodeAutoPlayConfig).
 
@@ -59,7 +59,7 @@ export function defaultAutoPlayConfig(): AutoPlayConfig {
     buffs: [0, 0, 0], buffDuration: false, buffDurationParty: false, buffCastInterval: 0,
     autoHeal: false, healThreshold: 0, supportParty: false, autoHealParty: false, healPartyThreshold: 0,
     useHealPotion: false, potionThreshold: 0, useDrainLife: false, useDarkRaven: false, darkRavenMode: 0,
-    repairItem: false, obtainingRange: 0, pickAllItems: false, pickSelectItems: false, pickJewel: false,
+    repairItem: false, obtainingRange: 8, pickAllItems: true, pickSelectItems: false, pickJewel: false,
     pickZen: false, pickAncient: false, pickExcellent: false, pickExtraItems: false, extraItems: [],
     useSelfDefense: false, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: false,
   };

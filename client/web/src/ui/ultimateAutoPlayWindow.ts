@@ -11,6 +11,8 @@ const tx = (en: string, vi: string) => (currentLanguage() === 'vi' ? vi : en);
 interface UltimateHudModel extends RmlModel {
   visible: boolean;
   minimized: boolean;
+  metrics_hidden: boolean;
+  town_hidden: boolean;
   active: boolean;
   on_trip: boolean;
   is_vip: boolean;
@@ -57,6 +59,8 @@ export class UltimateAutoPlayWindow {
     this.model = {
       visible: false,
       minimized: false,
+      metrics_hidden: false,
+      town_hidden: false,
       active: false,
       on_trip: false,
       is_vip: false,
@@ -134,6 +138,8 @@ export class UltimateAutoPlayWindow {
     const stats = this.opts.extras.stats;
     this.model.visible = showHud;
     this.model.minimized = this.minimized;
+    this.model.metrics_hidden = this.minimized;
+    this.model.town_hidden = this.minimized;
     this.model.active = active;
     this.model.on_trip = onTrip;
     this.model.is_vip = this.opts.extras.policy.isVip;

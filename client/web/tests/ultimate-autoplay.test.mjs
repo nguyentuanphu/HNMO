@@ -70,8 +70,17 @@ test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / cust
   assert.equal(initCfg.fallbackBasicAttack, false);
   assert.equal(defCfg.fallbackBasicAttack, false);
   assert.equal(initCfg.huntingRange, 0);
-  assert.equal(initCfg.obtainingRange, 0);
+  assert.equal(initCfg.obtainingRange, 8);
+  assert.equal(initCfg.pickAllItems, true);
+  assert.equal(defCfg.obtainingRange, 8);
+  assert.equal(defCfg.pickAllItems, true);
   assert.equal(initCfg.maxSecondsAway, 0);
+
+  // Saved server C2 AE settings with pickup disabled (0, false) stay preserved when decoded.
+  const savedZeroPickup = cfgMod.encodeAutoPlayConfig({ ...defCfg, obtainingRange: 0, pickAllItems: false });
+  const decodedZeroPickup = cfgMod.decodeAutoPlayConfig(savedZeroPickup);
+  assert.equal(decodedZeroPickup.obtainingRange, 0);
+  assert.equal(decodedZeroPickup.pickAllItems, false);
 
   assert.equal(defExtras.returnWhenBagFull, false);
   assert.equal(defExtras.returnWhenOutOfPotions, false);
@@ -109,6 +118,11 @@ test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / cust
   const hudSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/ultimateAutoPlayWindow.ts'), 'utf8');
   assert.match(hudSrc, /open_label:\s*tx\('Settings \(Alt\+Z\)',\s*'Cài đặt \(Alt\+Z\)'\)/);
   assert.match(hudSrc, /this\.model\.open_label\s*=\s*tx\('Settings \(Alt\+Z\)',\s*'Cài đặt \(Alt\+Z\)'\)/);
+  assert.match(hudSrc, /this\.model\.metrics_hidden\s*=\s*this\.minimized;/);
+  assert.match(hudSrc, /this\.model\.town_hidden\s*=\s*this\.minimized;/);
+  const hudRml = fs.readFileSync(path.resolve(__dirname, '../../src/bin/Data/Interface/RmlUi/ultimate_autoplay_window.rml'), 'utf8');
+  assert.match(hudRml, /data-class-hidden="metrics_hidden"/);
+  assert.match(hudRml, /data-class-hidden="town_hidden"/);
 });
 
 test('A4: accountPage uses data-account-section="vip" for hiding and accountVip supports S6/S9/Arena/Classic realm selection', () => {

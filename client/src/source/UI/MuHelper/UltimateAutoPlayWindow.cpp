@@ -1,4 +1,4 @@
-#include "stdafx.h"
+﻿#include "stdafx.h"
 #include "UI/MuHelper/UltimateAutoPlayWindow.h"
 
 #include "Data/GameConfig/GameConfig.h"
@@ -101,6 +101,8 @@ namespace mu::ui::window
     {
         c.Bind("visible", &model.visible);
         c.Bind("minimized", &model.minimized);
+        c.Bind("metrics_hidden", &model.metricsHidden);
+        c.Bind("town_hidden", &model.townHidden);
         c.Bind("active", &model.active);
         c.Bind("on_trip", &model.onTrip);
         c.Bind("is_vip", &model.isVip);
@@ -122,7 +124,7 @@ namespace mu::ui::window
         c.BindEventCallback("uap_town",
             [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
             {
-                MUHelper::HnmoState().SetOnTrip(true, "Town");
+                // Town-trip automation is unimplemented on the desktop client and hidden from the HUD.
             });
         c.BindEventCallback("uap_open",
             [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
@@ -156,9 +158,11 @@ namespace mu::ui::window
 
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::visible, "visible", visible);
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::minimized, "minimized", m_minimized);
+        SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::metricsHidden, "metrics_hidden", true);
+        SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::townHidden, "town_hidden", true);
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::active, "active", active);
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::onTrip, "on_trip", onTrip);
-        SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::isVip, "is_vip", policy.isVip);
+        SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::isVip, "is_vip", false);
 
         Rml::String status = onTrip
             ? Tx("Ultimate: Trip", "Ultimate: Về thành")

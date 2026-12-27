@@ -212,6 +212,7 @@ namespace mu::ui::window
 
     private:
         void ApplyConfig();
+        void ResetConfig(bool allOff);
         void InitConfig();
         void SaveConfig();
 

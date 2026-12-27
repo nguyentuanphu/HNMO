@@ -16,7 +16,7 @@
 .mhc-preset-strip .hnmo-preset-off { border-color: #7f1d1d; background-color: #2a1215; }
 
 #mhc_body { position: relative; flex: 1 1 0; min-height: 0; border: 1px solid #5a4b32; background-color: rgba(0, 0, 0, 150); padding: 3px; box-sizing: border-box; pointer-events: auto; }
-#panel .hidden, #panel .collapsed { display: none; }
+#panel #mhc_main .hidden, #panel .hidden, #panel .collapsed { display: none; }
 #mhc_body > * + * { margin-top: 3px; }
 
 .mhc-sec { display: flex; flex-direction: column; border: 1px solid #5a4b32; background-color: rgba(0, 0, 0, 110); }
