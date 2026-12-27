@@ -85,6 +85,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(AddIllusionTempleArenaMonstersUpdatePlugIn)] = "Classic has no Illusion Temple",
         [typeof(AddLordsMixUpdatePlugIn)] = "Classic has no castle siege, so there is no castle senior",
         [typeof(BossDropsUpdatePlugIn)] = "these bosses, the GM Gift and the golden monsters 493 to 502 are switched off in Classic",
+        [typeof(ChaosCastleExperienceRewardUpdatePlugIn)] = "Classic has no Chaos Castle",
         [typeof(CherryBlossomPlayBoxUpdatePlugIn)] = "the box is switched off in Classic",
         [typeof(DarkSideMasteryRangeUpdatePlugIn)] = "Classic has no Rage Fighter and no master skills",
         [typeof(FixCrywolfGateTerrainUpdatePlugIn)] = "Valley of Loren is switched off in Classic",
