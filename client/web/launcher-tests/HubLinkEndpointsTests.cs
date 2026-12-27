@@ -995,6 +995,321 @@ public sealed class HubLinkEndpointsTests
         Assert.That(updatedLink.ExpiresAtUtc, Is.GreaterThan(clock.GetUtcNow().AddDays(25)));
     }
 
+    /// <summary>Verifies GET /auth/callback renders EN/VI state from the host's own link session, gives a neutral page for foreign/missing state, and never leaks address values.</summary>
+    [Test]
+    public async Task AuthCallback_ShowsSessionStateAndNeutralWithoutLeakingQueryAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 27, 4, 0, 0, TimeSpan.Zero));
+        string? capturedState = null;
+        string? capturedNonce = null;
+        var pollStatus = "pending";
+        var exchangeShouldRefuse = false;
+
+        var handler = new StubHttpMessageHandler(async (req, ct) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (req.Method == HttpMethod.Post && path == "/api/auth/client/start")
+            {
+                var body = JsonNode.Parse(await req.Content!.ReadAsStringAsync(ct))!.AsObject();
+                capturedState = body["clientState"]?.GetValue<string>();
+                capturedNonce = body["nonce"]?.GetValue<string>();
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["pollId"] = $"poll-{capturedState}",
+                    ["pollSecret"] = "secret-poll-cb",
+                    ["startUrl"] = $"/auth/client?pollId=poll-{Uri.EscapeDataString(capturedState!)}",
+                });
+            }
+
+            if (req.Method == HttpMethod.Get && path == "/api/auth/client/poll")
+            {
+                if (pollStatus != "ready")
+                {
+                    return JsonResp(HttpStatusCode.OK, new JsonObject { ["status"] = pollStatus });
+                }
+
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["status"] = "ready",
+                    ["state"] = capturedState,
+                    ["authCode"] = "auth-code-cb",
+                });
+            }
+
+            if (req.Method == HttpMethod.Post && path == "/api/auth/client/exchange")
+            {
+                if (exchangeShouldRefuse)
+                {
+                    return JsonResp(HttpStatusCode.Forbidden, new JsonObject { ["error"] = "refused" });
+                }
+
+                var (payload, signature) = this.SignReceipt(new JsonObject
+                {
+                    ["v"] = 1,
+                    ["iss"] = "hnmo-hub",
+                    ["authMethod"] = "account",
+                    ["purpose"] = "account",
+                    ["accountId"] = "acc_cb_1",
+                    ["maskedEmail"] = "cb***@gmail.com",
+                    ["authMethods"] = new JsonArray("google"),
+                    ["machine"] = TestMachine,
+                    ["legacyMachine"] = TestLegacyMachine,
+                    ["folder"] = TestFolder,
+                    ["rev"] = 1,
+                    ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+                    ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+                    ["nonce"] = capturedNonce,
+                    ["unlimitedSeasons"] = true,
+                });
+
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["accountToken"] = "tok_cb_secret",
+                    ["account"] = new JsonObject
+                    {
+                        ["id"] = "acc_cb_1",
+                        ["maskedEmail"] = "cb***@gmail.com",
+                        ["displayName"] = "Callback Host",
+                        ["authMethods"] = new JsonArray("google"),
+                    },
+                    ["hostLink"] = new JsonObject
+                    {
+                        ["payload"] = payload,
+                        ["signature"] = signature,
+                        ["keyId"] = "hub-key-1",
+                    },
+                });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        await using var host = await this.StartTestHostAsync(handler, clock);
+
+        async Task<(HttpStatusCode Status, string Html, HttpResponseMessage Response)> FetchCallbackAsync(
+            string query,
+            string? acceptLanguage = null,
+            bool simulateCrossSiteNavigate = true)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"/auth/callback{query}");
+            if (acceptLanguage is not null)
+            {
+                req.Headers.TryAddWithoutValidation("Accept-Language", acceptLanguage);
+            }
+
+            if (simulateCrossSiteNavigate)
+            {
+                req.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+                req.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "navigate");
+            }
+
+            var resp = await host.Client.SendAsync(req);
+            var html = await resp.Content.ReadAsStringAsync();
+            return (resp.StatusCode, html, resp);
+        }
+
+        void AssertPrivacyAndNoLeak(HttpResponseMessage resp, string html, params string[] forbiddenValues)
+        {
+            Assert.That(resp.Content.Headers.ContentType?.MediaType, Is.EqualTo("text/html"));
+            Assert.That(resp.Headers.CacheControl?.NoStore, Is.True);
+            Assert.That(resp.Headers.TryGetValues("Referrer-Policy", out var refPol) && refPol.Contains("no-referrer"), Is.True);
+            Assert.That(html, Does.Contain("history.replaceState"));
+            foreach (var v in forbiddenValues)
+            {
+                Assert.That(html, Does.Not.Contain(v), $"Callback page must never echo query value '{v}'");
+            }
+        }
+
+        // Foreign and missing state before any session: both get the exact same neutral 200 page and mutate nothing.
+        var (missingStatus, missingEn, missingResp) = await FetchCallbackAsync(string.Empty);
+        using (missingResp)
+        {
+            Assert.That(missingStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(missingResp, missingEn);
+            Assert.That(missingEn, Does.Contain("HNMO"));
+        }
+
+        var (foreignStatus, foreignEn, foreignResp) = await FetchCallbackAsync("?state=foreign-state-999&authCode=foreign-code-999&error=foreign-err-999");
+        using (foreignResp)
+        {
+            Assert.That(foreignStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(foreignResp, foreignEn, "foreign-state-999", "foreign-code-999", "foreign-err-999");
+            Assert.That(foreignEn, Is.EqualTo(missingEn), "Foreign state must return the exact same neutral HTML as missing state");
+        }
+
+        // Start session #1 -> Pending callback page (even if attacker adds ?error=refused, session state controls outcome!).
+        var start1 = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        var session1Id = start1["sessionId"]!.GetValue<string>();
+        var state1 = capturedState!;
+
+        var (pendingEnStatus, pendingEn, pendingEnResp) = await FetchCallbackAsync(
+            $"?state={Uri.EscapeDataString(state1)}&authCode=leak-auth-1&error=leak-err-1",
+            "en-US,en;q=0.9");
+        using (pendingEnResp)
+        {
+            Assert.That(pendingEnStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(pendingEnResp, pendingEn, state1, "leak-auth-1", "leak-err-1");
+            Assert.That(pendingEn, Does.Contain("not confirmed").IgnoreCase);
+            Assert.That(pendingEn, Does.Contain("HNMO"));
+        }
+
+        var (pendingViStatus, pendingVi, pendingViResp) = await FetchCallbackAsync(
+            $"?state={Uri.EscapeDataString(state1)}&authCode=leak-auth-vi",
+            "vi-VN,vi;q=0.9,en;q=0.8");
+        using (pendingViResp)
+        {
+            Assert.That(pendingViStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(pendingViResp, pendingVi, state1, "leak-auth-vi");
+            Assert.That(pendingVi, Does.Contain("lang=\"vi\""));
+            Assert.That(pendingVi, Does.Contain("Chưa xác nhận").IgnoreCase);
+            Assert.That(pendingVi, Does.Contain("HNMO"));
+        }
+
+        // Neutral page must remain distinct from pending, linked, and refused.
+        Assert.That(foreignEn, Is.Not.EqualTo(pendingEn));
+
+        // Poll session #1 to ready + verified link -> Linked callback page (EN & VI).
+        pollStatus = "ready";
+        clock.Advance(TimeSpan.FromSeconds(5));
+        var pollLinked = await PostJsonAsync(host.Client, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(session1Id)}");
+        Assert.That(pollLinked["status"]?.GetValue<string>(), Is.EqualTo("linked"));
+
+        var (linkedEnStatus, linkedEn, linkedEnResp) = await FetchCallbackAsync(
+            $"?state={Uri.EscapeDataString(state1)}&authCode=leak-linked-code",
+            "en");
+        using (linkedEnResp)
+        {
+            Assert.That(linkedEnStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(linkedEnResp, linkedEn, state1, "leak-linked-code", "tok_cb_secret");
+            Assert.That(linkedEn, Does.Contain("linked").IgnoreCase);
+            Assert.That(linkedEn, Does.Contain("close").IgnoreCase);
+            Assert.That(linkedEn, Does.Contain("HNMO"));
+        }
+
+        var (linkedViStatus, linkedVi, linkedViResp) = await FetchCallbackAsync(
+            $"?state={Uri.EscapeDataString(state1)}",
+            "vi");
+        using (linkedViResp)
+        {
+            Assert.That(linkedViStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(linkedViResp, linkedVi, state1);
+            Assert.That(linkedVi, Does.Contain("lang=\"vi\""));
+            Assert.That(linkedVi, Does.Contain("liên kết").IgnoreCase);
+            Assert.That(linkedVi, Does.Contain("đóng").IgnoreCase);
+            Assert.That(linkedVi, Does.Contain("HNMO"));
+        }
+
+        // Foreign state after link still gives neutral page and does not leak account info.
+        var (foreignAfterStatus, foreignAfter, foreignAfterResp) = await FetchCallbackAsync("?state=another-foreign-state");
+        using (foreignAfterResp)
+        {
+            Assert.That(foreignAfterStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(foreignAfterResp, foreignAfter, "another-foreign-state", "cb***@gmail.com");
+            Assert.That(foreignAfter, Is.EqualTo(missingEn));
+        }
+
+        // Start session #2 and refuse at exchange -> Refused callback page (EN & VI), while previous status stays untouched if we unlink/don't unlink.
+        pollStatus = "ready";
+        exchangeShouldRefuse = true;
+        var start2 = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        var session2Id = start2["sessionId"]!.GetValue<string>();
+        var state2 = capturedState!;
+
+        using (var pollReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(session2Id)}"))
+        {
+            pollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
+            using var pollRefusedResp = await host.Client.SendAsync(pollReq);
+            Assert.That((int)pollRefusedResp.StatusCode, Is.GreaterThanOrEqualTo(400));
+        }
+
+        var (refusedEnStatus, refusedEn, refusedEnResp) = await FetchCallbackAsync(
+            $"?state={Uri.EscapeDataString(state2)}&authCode=leak-refused-code",
+            "en");
+        using (refusedEnResp)
+        {
+            Assert.That(refusedEnStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(refusedEnResp, refusedEn, state2, "leak-refused-code");
+            Assert.That(refusedEn, Does.Contain("refused").IgnoreCase);
+            Assert.That(refusedEn, Does.Contain("HNMO"));
+        }
+
+        var (refusedViStatus, refusedVi, refusedViResp) = await FetchCallbackAsync(
+            $"?state={Uri.EscapeDataString(state2)}",
+            "vi");
+        using (refusedViResp)
+        {
+            Assert.That(refusedViStatus, Is.EqualTo(HttpStatusCode.OK));
+            AssertPrivacyAndNoLeak(refusedViResp, refusedVi, state2);
+            Assert.That(refusedVi, Does.Contain("lang=\"vi\""));
+            Assert.That(refusedVi, Does.Contain("từ chối").IgnoreCase);
+            Assert.That(refusedVi, Does.Contain("HNMO"));
+        }
+    }
+
+    /// <summary>Verifies GET /auth/callback refuses forwarded or non-local requests (403) while allowing cross-site browser navigation from loopback.</summary>
+    [Test]
+    public async Task AuthCallback_RefusesRemoteOrForwardedRequestsAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 27, 4, 0, 0, TimeSpan.Zero));
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
+        await using var host = await this.StartTestHostAsync(handler, clock);
+
+        foreach (var header in new[] { "X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "X-Real-IP" })
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "/auth/callback");
+            req.Headers.TryAddWithoutValidation(header, "203.0.113.5");
+            using var resp = await host.Client.SendAsync(req);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), $"Expected 403 when {header} is present");
+        }
+
+        using (var badHostReq = new HttpRequestMessage(HttpMethod.Get, "/auth/callback"))
+        {
+            badHostReq.Headers.Host = "evil.example:8095";
+            using var badHostResp = await host.Client.SendAsync(badHostReq);
+            Assert.That(badHostResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        }
+
+        using (var nonNavCrossSiteReq = new HttpRequestMessage(HttpMethod.Get, "/auth/callback"))
+        {
+            nonNavCrossSiteReq.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+            nonNavCrossSiteReq.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "cors");
+            using var nonNavResp = await host.Client.SendAsync(nonNavCrossSiteReq);
+            Assert.That(nonNavResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        }
+
+        // Direct HostOnly checks for non-loopback socket peer, forwarded-header rewrite spoofing, and iframe framing.
+        var remoteCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        remoteCtx.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Get;
+        remoteCtx.Request.Host = new Microsoft.AspNetCore.Http.HostString("127.0.0.1", 8095);
+        remoteCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.10");
+        Assert.That(HostOnly.IsHostBrowserCallbackRequest(remoteCtx), Is.False);
+
+        var spoofedCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        spoofedCtx.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Get;
+        spoofedCtx.Request.Host = new Microsoft.AspNetCore.Http.HostString("127.0.0.1", 8095);
+        spoofedCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        spoofedCtx.Items[HNMO.Web.ControlAccessPolicy.RawRemoteIpItemKey] = System.Net.IPAddress.Parse("100.64.0.55");
+        Assert.That(HostOnly.IsHostBrowserCallbackRequest(spoofedCtx), Is.False);
+
+        var iframeCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        iframeCtx.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Get;
+        iframeCtx.Request.Host = new Microsoft.AspNetCore.Http.HostString("127.0.0.1", 8095);
+        iframeCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        iframeCtx.Request.Headers["Sec-Fetch-Site"] = "cross-site";
+        iframeCtx.Request.Headers["Sec-Fetch-Mode"] = "navigate";
+        iframeCtx.Request.Headers["Sec-Fetch-Dest"] = "iframe";
+        Assert.That(HostOnly.IsHostBrowserCallbackRequest(iframeCtx), Is.False);
+
+        var validCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        validCtx.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Get;
+        validCtx.Request.Host = new Microsoft.AspNetCore.Http.HostString("127.0.0.1", 8095);
+        validCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        validCtx.Request.Headers["Sec-Fetch-Site"] = "cross-site";
+        validCtx.Request.Headers["Sec-Fetch-Mode"] = "navigate";
+        validCtx.Request.Headers["Sec-Fetch-Dest"] = "document";
+        Assert.That(HostOnly.IsHostBrowserCallbackRequest(validCtx), Is.True);
+    }
+
     private async Task<JsonObject> GetJsonAsync(HttpClient client, string path)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, path);

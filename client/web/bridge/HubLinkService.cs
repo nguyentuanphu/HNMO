@@ -41,6 +41,7 @@ internal sealed class HubLinkService
     private readonly bool _allowTestOverrides;
     private readonly TestStoreHooks? _testStoreHooks;
     private readonly ConcurrentDictionary<string, PendingSession> _sessions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (HubLinkCallbackState Outcome, DateTimeOffset ExpiresUtc)> _callbackOutcomes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _consumedNonces = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _consumedReceipts = new(StringComparer.Ordinal);
 
@@ -442,6 +443,7 @@ internal sealed class HubLinkService
             if (pollResp.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 return new HubLinkResponse(StatusCodes.Status410Gone, new { ok = false, status = "expired", isLinked = false, error = "Hub link session expired." });
             }
 
@@ -458,13 +460,25 @@ internal sealed class HubLinkService
             if (!string.IsNullOrEmpty(pollState) && !FixedTimeEquals(pollState, session.State))
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "invalid", isLinked = false, error = "Hub poll response state mismatch." });
             }
 
             if (string.Equals(pollStatus, "expired", StringComparison.OrdinalIgnoreCase))
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 return new HubLinkResponse(StatusCodes.Status410Gone, new { ok = false, status = "expired", isLinked = false, error = "Hub link session expired." });
+            }
+
+            if (string.Equals(pollStatus, "refused", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pollStatus, "denied", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pollStatus, "rejected", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pollStatus, "cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
+                return new HubLinkResponse(StatusCodes.Status403Forbidden, new { ok = false, status = "refused", isLinked = false, error = "Hub link request was refused." });
             }
 
             if (!string.Equals(pollStatus, "ready", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(authCode))
@@ -482,12 +496,14 @@ internal sealed class HubLinkService
             if (string.IsNullOrEmpty(pollState) || !FixedTimeEquals(pollState, session.State))
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "invalid", isLinked = false, error = "Hub poll response is missing matching state." });
             }
 
             if (this._consumedNonces.ContainsKey(session.Nonce))
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "replay", isLinked = false, error = "Hub link session nonce has already been consumed." });
             }
 
@@ -519,6 +535,12 @@ internal sealed class HubLinkService
 
             if (!exchangeResp.IsSuccessStatusCode)
             {
+                if ((int)exchangeResp.StatusCode is >= 400 and < 500)
+                {
+                    this._sessions.TryRemove(session.SessionId, out _);
+                    this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
+                }
+
                 return new HubLinkResponse(StatusCodes.Status502BadGateway, new { ok = false, status = "error", isLinked = false, error = "Hub auth code exchange failed." });
             }
 
@@ -533,6 +555,7 @@ internal sealed class HubLinkService
             if (!string.IsNullOrEmpty(receiptReplayKey) && this._consumedReceipts.ContainsKey(receiptReplayKey))
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "replay", isLinked = false, error = "Host-link receipt replay detected." });
             }
 
@@ -546,6 +569,7 @@ internal sealed class HubLinkService
             if (!this._consumedNonces.TryAdd(session.Nonce, verifyNow))
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "replay", isLinked = false, error = "Hub link session nonce has already been consumed." });
             }
 
@@ -582,6 +606,7 @@ internal sealed class HubLinkService
             if (!saved)
             {
                 this._sessions.TryRemove(session.SessionId, out _);
+                this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
                 this._logger.LogWarning("Rejected host-link receipt from Hub exchange: {Status}", verification.Status);
                 return new HubLinkResponse(StatusCodes.Status400BadRequest, new
                 {
@@ -597,6 +622,7 @@ internal sealed class HubLinkService
                 this._consumedReceipts[receiptReplayKey] = verifyNow;
             }
 
+            this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Linked);
             session.Completed = true;
             this._sessions.TryRemove(session.SessionId, out _);
             return LinkedResponse(this.GetStatus());
@@ -611,6 +637,86 @@ internal sealed class HubLinkService
             session.Gate.Release();
         }
     }
+
+    /// <summary>
+    /// Reads only this program's own link-session state matching <paramref name="state"/>
+    /// without storing or logging the value from the browser address bar.
+    /// </summary>
+    public HubLinkCallbackState GetCallbackState(string? state)
+    {
+        if (string.IsNullOrWhiteSpace(state) || state.Length > 256)
+        {
+            return HubLinkCallbackState.Neutral;
+        }
+
+        var now = this._timeProvider.GetUtcNow();
+        foreach (var session in this._sessions.Values)
+        {
+            if (now - session.CreatedUtc > SessionLifetime)
+            {
+                continue;
+            }
+
+            if (!session.Completed && FixedTimeEquals(session.State, state))
+            {
+                return HubLinkCallbackState.Pending;
+            }
+        }
+
+        var digest = HashCallbackState(state);
+        if (this._callbackOutcomes.TryGetValue(digest, out var recorded))
+        {
+            if (recorded.ExpiresUtc > now)
+            {
+                return recorded.Outcome;
+            }
+
+            this._callbackOutcomes.TryRemove(digest, out _);
+        }
+
+        return HubLinkCallbackState.Neutral;
+    }
+
+    private void RecordCallbackOutcome(string sessionState, HubLinkCallbackState outcome)
+    {
+        if (string.IsNullOrEmpty(sessionState))
+        {
+            return;
+        }
+
+        var now = this._timeProvider.GetUtcNow();
+        foreach (var entry in this._callbackOutcomes)
+        {
+            if (entry.Value.ExpiresUtc <= now)
+            {
+                this._callbackOutcomes.TryRemove(entry.Key, out _);
+            }
+        }
+
+        if (this._callbackOutcomes.Count >= MaxConsumedReplayEntries)
+        {
+            string? oldestKey = null;
+            var oldestExpiry = DateTimeOffset.MaxValue;
+            foreach (var entry in this._callbackOutcomes)
+            {
+                if (entry.Value.ExpiresUtc < oldestExpiry)
+                {
+                    oldestExpiry = entry.Value.ExpiresUtc;
+                    oldestKey = entry.Key;
+                }
+            }
+
+            if (oldestKey is not null)
+            {
+                this._callbackOutcomes.TryRemove(oldestKey, out _);
+            }
+        }
+
+        this._callbackOutcomes[HashCallbackState(sessionState)] = (outcome, now + SessionLifetime);
+    }
+
+    private static string HashCallbackState(string state)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(state)));
 
     /// <summary>Refreshes the bound host link against Hub and clears local proof immediately if Hub returns <c>409 not-linked</c>.</summary>
     /// <param name="ct">Request cancellation token.</param>
@@ -1129,6 +1235,14 @@ internal sealed class HubLinkService
         }
 
         return (int)AutoRefreshFailureCooldown.TotalSeconds;
+    }
+
+    internal enum HubLinkCallbackState
+    {
+        Neutral = 0,
+        Pending = 1,
+        Linked = 2,
+        Refused = 3,
     }
 
     internal sealed record HubLinkResponse(int StatusCode, object Body);
