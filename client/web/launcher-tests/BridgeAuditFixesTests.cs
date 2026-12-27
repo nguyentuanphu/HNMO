@@ -31,8 +31,64 @@ using NUnit.Framework;
 namespace HNMO.Launcher.Tests;
 
 [TestFixture]
+[NonParallelizable]
 public sealed class BridgeAuditFixesTests
 {
+    private TimeSpan _savedGracefulShutdownTimeout;
+    private TimeSpan _savedProcessKillWaitTimeout;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
+    private string? _savedSealStoreDir;
+    private Func<string, HNMO.Interfaces.Pre108ProbeResult>? _savedTriStateProbe;
+    private string? _sealDir;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
+        this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        this._savedSealStoreDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        this._savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+
+        GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
+
+        this._sealDir = Path.Combine(Path.GetTempPath(), $"hnmo-seal-bridge-{Guid.NewGuid():N}");
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._sealDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new HNMO.Interfaces.Pre108ProbeResult([], []);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
+        GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealStoreDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
+        if (this._sealDir is { Length: > 0 } && Directory.Exists(this._sealDir))
+        {
+            try { Directory.Delete(this._sealDir, recursive: true); } catch { }
+        }
+    }
+
     private static string TestHostSecret() => string.Concat(Enumerable.Repeat("0123456789abcdef", 4));
 
     private static int FreePort()
@@ -1892,11 +1948,11 @@ public sealed class BridgeAuditFixesTests
         public required string PgCtlLogPath { get; init; }
         public required LauncherOptions Options { get; init; }
         public required GameLauncher Launcher { get; init; }
-        public required TcpListener Listener { get; init; }
+        public required MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController DbController { get; init; }
 
         public void Dispose()
         {
-            try { this.Listener.Stop(); } catch { }
+            try { this.DbController.Dispose(); } catch { }
             for (var attempt = 0; attempt < 5; attempt++)
             {
                 try
@@ -1942,7 +1998,7 @@ public sealed class BridgeAuditFixesTests
         {
             Directory.CreateDirectory(dbDir);
             File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
-            File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "12345\n");
+            File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "999999\n");
         }
         else
         {
@@ -1954,45 +2010,71 @@ public sealed class BridgeAuditFixesTests
         var pgCtlLog = Path.Combine(work, "pgctl.log");
         var failCounterFile = Path.Combine(work, "fail-counter.txt");
 
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var dbPort = ((IPEndPoint)listener.LocalEndpoint).Port;
-        if (!createDbVersion)
+        var (connectPort, adminPort, dbPort, webPort) = TestPorts.FindForAllSeasonsAndWeb();
+        var pgRunningFlag = Path.Combine(dbDir, "pg.running");
+        var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+        if (createDbVersion)
         {
-            // Nothing can hold the port of a database which doesn't exist yet: the launcher refuses a start on a taken port.
-            listener.Stop();
+            File.WriteAllText(pgRunningFlag, "1");
+            using var ctrlClient = new TcpClient();
+            ctrlClient.Connect(IPAddress.Loopback, dbController.ControlPort);
+            var bytes = Encoding.ASCII.GetBytes("START\n");
+            ctrlClient.GetStream().Write(bytes, 0, bytes.Length);
+            ctrlClient.GetStream().Flush();
+            var ack = new byte[8];
+            _ = ctrlClient.GetStream().Read(ack, 0, ack.Length);
         }
-
-        _ = Task.Run(async () =>
-        {
-            while (true)
-            {
-                try
-                {
-                    using var c = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
-                }
-                catch
-                {
-                    break;
-                }
-            }
-        });
 
         var failStopFlagEsc = Path.Combine(work, "pg-fail-stop.flag").Replace("\\", "\\\\");
         var pgCtlLogEsc = pgCtlLog.Replace("\\", "\\\\");
+        var pgRunningFlagEsc = pgRunningFlag.Replace("\\", "\\\\");
+        var dbDirEsc = dbDir.Replace("\\", "\\\\");
+        var pidFileEsc = Path.Combine(dbDir, "postmaster.pid").Replace("\\", "\\\\");
         CompileStubExe(
             pgBin,
             "pg_ctl.exe",
             $$"""
             using System;
             using System.IO;
+            using System.Net;
+            using System.Net.Sockets;
+            using System.Text;
             class Program {
+                static void Tell(int port, string command) {
+                    using (var client = new TcpClient()) {
+                        client.Connect(IPAddress.Loopback, port);
+                        var bytes = Encoding.ASCII.GetBytes(command + "\n");
+                        var stream = client.GetStream();
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush();
+                        var buf = new byte[8];
+                        stream.Read(buf, 0, buf.Length);
+                    }
+                }
                 static int Main(string[] args) {
                     string cmd = args.Length > 0 ? args[0] : "";
                     File.AppendAllText(@"{{pgCtlLogEsc}}", string.Join(" ", args) + "\n");
-                    if (cmd == "stop" && File.Exists(@"{{failStopFlagEsc}}")) {
-                        Console.Error.WriteLine("simulated pg_ctl stop failure");
-                        return 1;
+                    if (cmd == "status") {
+                        if (File.Exists(@"{{pgRunningFlagEsc}}")) return 0;
+                        Tell({{dbController.ControlPort}}, "STOP");
+                        return 3;
+                    }
+                    if (cmd == "start") {
+                        Directory.CreateDirectory(@"{{dbDirEsc}}");
+                        File.WriteAllText(@"{{pgRunningFlagEsc}}", "1");
+                        File.WriteAllText(@"{{pidFileEsc}}", "999999\n");
+                        Tell({{dbController.ControlPort}}, "START");
+                        return 0;
+                    }
+                    if (cmd == "stop") {
+                        if (File.Exists(@"{{failStopFlagEsc}}")) {
+                            Console.Error.WriteLine("simulated pg_ctl stop failure");
+                            return 1;
+                        }
+                        if (File.Exists(@"{{pgRunningFlagEsc}}")) File.Delete(@"{{pgRunningFlagEsc}}");
+                        if (File.Exists(@"{{pidFileEsc}}")) File.Delete(@"{{pidFileEsc}}");
+                        Tell({{dbController.ControlPort}}, "STOP");
+                        return 0;
                     }
                     return 0;
                 }
@@ -2133,7 +2215,6 @@ public sealed class BridgeAuditFixesTests
             }
             """);
 
-        var (connectPort, adminPort, _, webPort) = TestPorts.FindForAllSeasonsAndWeb();
         var options = new LauncherOptions
         {
             Enabled = true,
@@ -2157,7 +2238,7 @@ public sealed class BridgeAuditFixesTests
             PgCtlLogPath = pgCtlLog,
             Options = options,
             Launcher = launcher,
-            Listener = listener,
+            DbController = dbController,
         };
     }
 

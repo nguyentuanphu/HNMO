@@ -570,22 +570,202 @@ static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)
     }
 
     // pg_ctl
+    static int ParsePortFromOptions(string[] a)
+    {
+        var opt = ArgAfter(a, "-o");
+        if (string.IsNullOrWhiteSpace(opt))
+        {
+            return 0;
+        }
+
+        var parts = opt.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            if (parts[i] == "-p" && int.TryParse(parts[i + 1], out var p) && p > 0)
+            {
+                return p;
+            }
+        }
+
+        return 0;
+    }
+
+    static bool CanConnectLoopback(int port)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            var task = client.ConnectAsync(IPAddress.Loopback, port);
+            return task.Wait(100) && client.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static void StopListener(string listenerPidFile)
+    {
+        try
+        {
+            if (File.Exists(listenerPidFile) && int.TryParse(File.ReadAllText(listenerPidFile).Trim(), out var lpid) && lpid > 0)
+            {
+                try
+                {
+                    using var proc = System.Diagnostics.Process.GetProcessById(lpid);
+                    proc.Kill(entireProcessTree: false);
+                    proc.WaitForExit(2000);
+                }
+                catch
+                {
+                }
+            }
+        }
+        finally
+        {
+            try { File.Delete(listenerPidFile); } catch { }
+        }
+    }
+
+    static bool TellCtrl(int ctrlPort, string command)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            if (!client.ConnectAsync(IPAddress.Loopback, ctrlPort).Wait(TimeSpan.FromSeconds(5)))
+            {
+                return false;
+            }
+
+            var bytes = Encoding.ASCII.GetBytes(command + "\n");
+            var stream = client.GetStream();
+            stream.Write(bytes, 0, bytes.Length);
+            stream.Flush();
+            var buf = new byte[8];
+            _ = stream.Read(buf, 0, buf.Length);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     var action = cliArgs.Length > 0 ? cliArgs[0].ToLowerInvariant() : string.Empty;
+    if (action == "--fake-pg-listen" && cliArgs.Length >= 3 && int.TryParse(cliArgs[1], out var listenPort))
+    {
+        var marker = cliArgs[2];
+        var listener = new TcpListener(IPAddress.Loopback, listenPort);
+        listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        listener.Start();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        try
+        {
+            while (File.Exists(marker) && DateTime.UtcNow < deadline)
+            {
+                if (listener.Pending())
+                {
+                    using var conn = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    await Task.Delay(25).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            listener.Stop();
+        }
+
+        return 0;
+    }
+
     var pgDataDir = ArgAfter(cliArgs, "-D") ?? Path.Combine(binDir, "pgdata");
     Directory.CreateDirectory(pgDataDir);
     var runningMarker = Path.Combine(pgDataDir, "pg.running");
     var pidFile = Path.Combine(pgDataDir, "postmaster.pid");
+    var listenerPidFile = Path.Combine(pgDataDir, "pg.listener.pid");
+    var ctrlPortFile = Path.Combine(pgDataDir, "pg.ctrl.port");
+    if (!File.Exists(ctrlPortFile))
+    {
+        ctrlPortFile = Path.Combine(binDir, "pg.ctrl.port");
+    }
+
+    var configuredCtrlPort = 0;
+    var hasCtrlPort = File.Exists(ctrlPortFile) && int.TryParse(File.ReadAllText(ctrlPortFile).Trim(), out configuredCtrlPort) && configuredCtrlPort > 0;
     if (action == "start")
     {
-        File.WriteAllText(pidFile, Environment.ProcessId.ToString());
+        StopListener(listenerPidFile);
+        File.WriteAllText(pidFile, "999999");
         File.WriteAllText(runningMarker, DateTimeOffset.UtcNow.ToString("O"));
+        if (hasCtrlPort)
+        {
+            TellCtrl(configuredCtrlPort, "START");
+        }
+        else
+        {
+            var dbPort = ParsePortFromOptions(cliArgs);
+            if (dbPort > 0 && !CanConnectLoopback(dbPort) && Environment.ProcessPath is { Length: > 0 } selfPath)
+            {
+                // On Windows, UseShellExecute = true prevents child processes from inheriting GameLauncher's
+                // redirected stdout/stderr pipes (which would otherwise keep RunAsync waiting until exit).
+                var psi = OperatingSystem.IsWindows()
+                    ? new System.Diagnostics.ProcessStartInfo(selfPath)
+                    {
+                        UseShellExecute = true,
+                        WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                    }
+                    : new System.Diagnostics.ProcessStartInfo(selfPath)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                    };
+                psi.ArgumentList.Add("--fake-pg-listen");
+                psi.ArgumentList.Add(dbPort.ToString());
+                psi.ArgumentList.Add(runningMarker);
+                using var child = System.Diagnostics.Process.Start(psi);
+                if (child is not null)
+                {
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        try { child.StandardInput.Close(); } catch { }
+                    }
+
+                    File.WriteAllText(listenerPidFile, child.Id.ToString());
+                    var waitDeadline = DateTime.UtcNow.AddSeconds(3);
+                    while (DateTime.UtcNow < waitDeadline && !CanConnectLoopback(dbPort))
+                    {
+                        await Task.Delay(25).ConfigureAwait(false);
+                    }
+                }
+            }
+        }
+
         File.AppendAllLines(Path.Combine(pgDataDir, "pg.events.log"), ["PG_STARTED"]);
         return 0;
     }
 
     if (action == "status")
     {
-        return File.Exists(runningMarker) ? 0 : 3;
+        if (File.Exists(runningMarker))
+        {
+            return 0;
+        }
+
+        if (hasCtrlPort)
+        {
+            TellCtrl(configuredCtrlPort, "STOP");
+        }
+        else
+        {
+            StopListener(listenerPidFile);
+        }
+
+        return 3;
     }
 
     if (action == "stop")
@@ -603,8 +783,17 @@ static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)
             return 1;
         }
 
-        File.Delete(runningMarker);
-        File.Delete(pidFile);
+        try { File.Delete(runningMarker); } catch { }
+        try { File.Delete(pidFile); } catch { }
+        if (hasCtrlPort)
+        {
+            TellCtrl(configuredCtrlPort, "STOP");
+        }
+        else
+        {
+            StopListener(listenerPidFile);
+        }
+
         File.AppendAllLines(Path.Combine(pgDataDir, "pg.events.log"), ["PG_STOPPED"]);
         return 0;
     }
