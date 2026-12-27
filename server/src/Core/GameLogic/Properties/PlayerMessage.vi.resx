@@ -1141,7 +1141,7 @@
     <value>Sự kiện Tìm GM đã kết thúc.</value>
   </data>
   <data name="FindTheGmDefaultStartMessage" xml:space="preserve">
-    <value>[Tìm GM] GameMaster ẩn đang xuất hiện tại {mapName}!</value>
+    <value>[Tìm GM] GameMaster ẩn đã xuất hiện tại một bản đồ trong lục địa!</value>
   </data>
   <data name="FindTheGmRewardReceived" xml:space="preserve">
     <value>Chúc mừng! Bạn đã tìm thấy GM và nhận {0} {1} cùng {2} Zen.</value>
