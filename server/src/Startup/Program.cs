@@ -3071,21 +3071,42 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     private async Task PrepareDatabaseOnlyAsync(string[] args)
     {
-        var loggerFactory = LoggerFactory.Create(_ => { });
-        await this.DeterminePersistenceContextProviderAsync(
-            args,
-            loggerFactory,
-            new PrepareNoOpChangeListener(),
-            IConfigurationChangePublisher.None).ConfigureAwait(false);
-
-        if (HostMode != HnmoHostMode.Shared
-            && HnmoSeasonInstance.UsesSeparateSharedDatabase()
-            && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } connString)
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        if (!ConnectionConfigurator.IsInitialized)
         {
-            var sharedConn = ConnectionConfigurator.SharedDatabaseConnectionString(
-                connString,
-                ConnectionConfigurator.HostSetsPoolSize<HNMO.Persistence.EntityFramework.EntityDataContext>());
-            await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+            await new ConfigFileDatabaseConnectionStringProvider().InitializeAsync(default).ConfigureAwait(false);
+        }
+
+        if (!IsDemoMode(args))
+        {
+            var poolLogger = loggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!);
+            await ConnectionConfigurator.DetectServerConnectionsAsync(poolLogger).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await this.DeterminePersistenceContextProviderAsync(
+                args,
+                loggerFactory,
+                new PrepareNoOpChangeListener(),
+                IConfigurationChangePublisher.None).ConfigureAwait(false);
+
+            if (HostMode != HnmoHostMode.Shared
+                && HnmoSeasonInstance.UsesSeparateSharedDatabase()
+                && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } connString)
+            {
+                var sharedConn = ConnectionConfigurator.SharedDatabaseConnectionString(
+                    connString,
+                    ConnectionConfigurator.HostSetsPoolSize<HNMO.Persistence.EntityFramework.EntityDataContext>());
+                await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (Interlocked.Exchange(ref this._sharedCoinUpkeep, null) is { } sharedCoinUpkeep)
+            {
+                await sharedCoinUpkeep.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 

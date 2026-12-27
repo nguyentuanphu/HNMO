@@ -541,6 +541,105 @@ internal sealed class SecondaryPostgresStartupTests
         }
     }
 
+    /// <summary>
+    /// Verifies that <c>HNMO.Startup --prepare-db</c> initializes database connection settings
+    /// before preparing either Shared Host or Split Season 6.3 against real PostgreSQL.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PrepareDatabaseOnly_RealPostgresProcess_SucceedsForSharedHostAndSplitSeasonSixAsync()
+    {
+        var dbBase = "hnmo_prep_" + Guid.NewGuid().ToString("N")[..10];
+        var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, dbBase, splitSeasonSix: true);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(s6Db);
+
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbBase}\"; SELECT 1;").ConfigureAwait(false);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s6Db}\"; SELECT 1;").ConfigureAwait(false);
+
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-prep-db-");
+        try
+        {
+            var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
+            var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                DatabaseHost = builder.Host ?? "127.0.0.1",
+                DatabasePort = builder.Port,
+                DatabaseName = dbBase,
+                DatabaseUser = builder.Username ?? "postgres",
+                DatabasePassword = builder.Password ?? TestPassword,
+                SeasonSixEnabled = true,
+            });
+
+            var startupDll = Path.Combine(AppContext.BaseDirectory, "HNMO.Startup.dll");
+            Assert.That(File.Exists(startupDll), $"HNMO.Startup.dll not found at {startupDll}");
+
+            async Task RunPrepareAsync(string extraArg, string seasonKey)
+            {
+                var psi = new ProcessStartInfo("dotnet", [startupDll, SeasonDatabaseLogins.PrepareDatabaseArgument, extraArg, "-resolveIP:loopback"])
+                {
+                    WorkingDirectory = AppContext.BaseDirectory,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+                psi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = seasonKey;
+                psi.Environment[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar] = "1";
+                psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
+                psi.Environment["DB_ADMIN_USER"] = builder.Username ?? "postgres";
+                psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
+                psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+
+                using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll --prepare-db");
+                var stdout = proc.StandardOutput.ReadToEndAsync();
+                var stderr = proc.StandardError.ReadToEndAsync();
+                if (!proc.WaitForExit(120_000))
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+                    catch
+                    {
+                    }
+
+                    Assert.Fail($"HNMO.Startup.dll --prepare-db timed out.\nSTDOUT:\n{await stdout.ConfigureAwait(false)}\nSTDERR:\n{await stderr.ConfigureAwait(false)}");
+                }
+
+                var outText = await stdout.ConfigureAwait(false);
+                var errText = await stderr.ConfigureAwait(false);
+                Assert.That(proc.ExitCode, Is.EqualTo(0), $"--prepare-db ({extraArg}, {seasonKey}) exited with {proc.ExitCode}.\nSTDOUT:\n{outText}\nSTDERR:\n{errText}");
+            }
+
+            await RunPrepareAsync("--mode:shared", HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
+            await RunPrepareAsync("--mode:allinone", HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
+
+            var sharedLoginTableCount = await ExecuteScalarAsync(
+                this.BuildDatabaseConnectionString(dbBase),
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'data' AND table_name = 'HnmoSeasonLogin';").ConfigureAwait(false);
+            var s6AccountTableCount = await ExecuteScalarAsync(
+                this.BuildDatabaseConnectionString(s6Db),
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'data' AND table_name = 'Account';").ConfigureAwait(false);
+            Assert.That(sharedLoginTableCount, Is.EqualTo(1));
+            Assert.That(s6AccountTableCount, Is.EqualTo(1));
+        }
+        finally
+        {
+            DeleteSeals(tempDir.FullName);
+            try
+            {
+                tempDir.Delete(recursive: true);
+            }
+            catch
+            {
+            }
+        }
+    }
+
     /// <summary>What is in the directories of the seal: names and permissions only, never the content.</summary>
     private static string DescribeSealDirectories()
         => string.Join(

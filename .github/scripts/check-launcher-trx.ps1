@@ -137,6 +137,8 @@ $allowedSkipped = [ordered]@{
     'PortReservationTests.ThePortsOfAllSeasonsAreHeld' = 'Linux only (it reads the port settings of Linux); covered in the job test of server-tests.yml.'
     'HNMO.Launcher.Tests.RealmLifecycleControlTests.RealPostgres_LauncherRestartsPreserveDataAndStopCleanlyAsync' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered when PostgreSQL binaries are provided.'
     'HNMO.Launcher.Tests.SeasonAdmissionIntegrationTests.RealPostgresAdmissionAndTopologyForS9OnlyClassicOnlyAndHubLinkedAllFourAsync' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered when PostgreSQL binaries are provided.'
+    'HNMO.Launcher.Tests.SeasonDatabaseLoginRealPostgresTests.RealPostgres_StartGame_UsesPerSeasonLogins_StripsAdminVars_And_HandlesBackupRestoreAndFallbackAsync' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered in the job launcher-postgres of server-tests.yml.'
+    'HNMO.Launcher.Tests.SeasonDatabaseLoginRealPostgresTests.RealPostgres_DumpWithGrants_RestoresIntoSecondEmptyClusterAndStartsWithScopedLoginsAsync' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered in the job launcher-postgres of server-tests.yml.'
     'HNMO.Launcher.Tests.ObfuscatedBridgeJsonTests.ObfuscatedBridge_ControlStatusAndSummary_Return200WithValidJsonAsync' = 'Requires obfuscar.console global tool; covered in the package workflow (hnmo-package.yml).'
     'HNMO.Launcher.Tests.ObfuscatedSignedSmokeTests.ObfuscatedSignedThreeRealmAndUpdateSmoke_PassesWhenEnabled' = 'Requires HNMO_RUN_OBFUSCATED_SMOKE=1 and the signed/obfuscated package; covered in hnmo-package.yml.'
 }
