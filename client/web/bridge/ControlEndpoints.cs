@@ -1373,7 +1373,7 @@ internal static class ControlEndpoints
                     reachable = false,
                     locked = true,
                     en = "Checking ports from the internet is off for this server until opening ports in the router is enabled.",
-                    vi = "Kiểm tra cổng từ Internet đang tắt cho máy chủ này cho đến khi bật mở cổng trên router.",
+                    vi = "Kiểm tra cổng từ Internet đang tắt cho server này cho đến khi bật mở cổng trên router.",
                 });
             }
 

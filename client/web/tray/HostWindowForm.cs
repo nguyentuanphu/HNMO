@@ -1672,12 +1672,12 @@ internal sealed class HostWindowForm : Form
     private void ShowPhone()
     {
         var homeMissing = this._phone.PhonePlayAllowed == false
-            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho máy chủ này.")
+            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho server này.")
             : this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào.");
         var tailscaleMissing = this._phone.PhonePlayAllowed == false
-            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho máy chủ này.")
+            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho server này.")
             : this._phone.TailscaleAllowed == false
-                ? this.T("Tailscale is off for this server.", "Tailscale đang tắt cho máy chủ này.")
+                ? this.T("Tailscale is off for this server.", "Tailscale đang tắt cho server này.")
                 : this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này.");
         ShowPhoneCode(this._homeCode, this.T("Same Wi-Fi", "Cùng Wi-Fi"), this._phone.HomeUrl, this._phone.HomeQr, homeMissing);
         ShowPhoneCode(this._tailscaleCode, "Tailscale", this._phone.TailscaleUrl, this._phone.TailscaleQr, tailscaleMissing);
