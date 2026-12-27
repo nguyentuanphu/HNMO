@@ -433,7 +433,7 @@ public partial class HostProfile : ComponentBase, IDisposable
                 this._hubLinkStatus = DeveloperHub.IsHostLinkedToHub();
             }
 
-            this.ToastService.ShowSuccess(L("HNMO Hub account unlinked cleanly without stopping running realms.", "Đã hủy liên kết tài khoản HNMO Hub mà không dừng các realm đang chạy."));
+            this.ToastService.ShowSuccess(L("HNMO Hub account unlinked cleanly without stopping running seasons.", "Đã hủy liên kết tài khoản HNMO Hub mà không dừng các season đang chạy."));
         }
         finally
         {

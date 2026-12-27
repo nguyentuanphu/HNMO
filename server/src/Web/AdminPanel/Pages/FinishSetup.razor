@@ -216,7 +216,7 @@ else
                                 <strong class="d-block">@("Season 6.3")</strong>
                                 <span class="small text-body-secondary">
                                     @(this._snapshot.Seasons.SeasonSixEnabled
-                                        ? L("Primary classic-modern realm (shared accounts & coins).", "Cụm chính cổ điển-hiện đại (dùng chung tài khoản & coin).")
+                                        ? L("Primary classic-modern season (shared accounts & coins).", "Season chính cổ điển-hiện đại (dùng chung tài khoản & coin).")
                                         : L("Off for players: background AdminPanel & shared services stay up with S6.3 game ports closed.", "Tắt với người chơi: giữ nền AdminPanel & dịch vụ dùng chung, đóng cổng game S6.3."))
                                 </span>
                             </span>
@@ -248,7 +248,7 @@ else
                                    @bind="this._snapshot.Seasons.ArenaEnabled" />
                             <span>
                                 <strong class="d-block">@L("Arena", "Đấu trường (Arena)")</strong>
-                                <span class="small text-body-secondary">@L("Cross-realm PvP arena battles and balanced templates.", "Đấu trường PvP liên cụm với nhân vật cân bằng sẵn.")</span>
+                                <span class="small text-body-secondary">@L("Cross-season PvP arena battles and balanced templates.", "Đấu trường PvP liên season với nhân vật cân bằng sẵn.")</span>
                                 @if (this.ShowArenaDependencyWarning)
                                 {
                                     <span class="d-block small text-warning-emphasis mt-1" id="wizard-arena-requires-both">
@@ -267,7 +267,7 @@ else
                                    @bind="this._snapshot.Seasons.ClassicEnabled" />
                             <span>
                                 <strong class="d-block">@("Classic 0.97d")</strong>
-                                <span class="small text-body-secondary">@L("Pure 0.97d old-school realm alongside modern seasons.", "Cụm hoài cổ 0.97d thuần cổ điển chạy song song.")</span>
+                                <span class="small text-body-secondary">@L("Pure 0.97d old-school season alongside modern seasons.", "Season 0.97d thuần cổ điển chạy song song.")</span>
                             </span>
                         </label>
                     </div>
@@ -333,7 +333,7 @@ else
                         <input id="wizard-brand-description"
                                class="form-control"
                                maxlength="200"
-                               placeholder="@L("Classic & modern MU realms for friends.", "Các cụm server MU dành cho cộng đồng.")"
+                               placeholder="@L("Classic & modern MU seasons for friends.", "Các server MU dành cho cộng đồng.")"
                                @bind="this._snapshot.Brand.ShortDescription"
                                @bind:event="oninput" />
                         <div class="form-text">@L("Up to 200 plain-text characters.", "Tối đa 200 ký tự văn bản thuần.")</div>

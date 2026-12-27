@@ -192,8 +192,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.SeasonSixEnabled)
                         {
                             var isViBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s6" title="@(isViBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonSix)">
-                                @(isViBtn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s6" title="@(isViBtn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonSix)">
+                                @(isViBtn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>
@@ -262,8 +262,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.SeasonNineEnabled)
                         {
                             var isViS9Btn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s9" title="@(isViS9Btn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonNine)">
-                                @(isViS9Btn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s9" title="@(isViS9Btn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonNine)">
+                                @(isViS9Btn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>
@@ -317,8 +317,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.ArenaEnabled)
                         {
                             var isViArenaBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-arena" title="@(isViArenaBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Arena)">
-                                @(isViArenaBtn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-arena" title="@(isViArenaBtn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Arena)">
+                                @(isViArenaBtn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>
@@ -379,8 +379,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.ClassicEnabled)
                         {
                             var isViClassicBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-classic" title="@(isViClassicBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Classic)">
-                                @(isViClassicBtn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-classic" title="@(isViClassicBtn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Classic)">
+                                @(isViClassicBtn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>

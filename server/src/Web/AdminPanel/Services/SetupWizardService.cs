@@ -1693,8 +1693,8 @@ public sealed class SetupWizardService : ISetupWizardService
             [
                 L(
                     isVi,
-                    "Season 6.3 remains enabled as the primary realm on this build.",
-                    "Season 6.3 luôn được bật làm cụm chính trên bản dựng này."),
+                    "Season 6.3 remains enabled as the primary season on this build.",
+                    "Season 6.3 luôn được bật làm season chính trên bản dựng này."),
             ];
         }
 

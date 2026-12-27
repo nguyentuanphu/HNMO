@@ -281,8 +281,8 @@ public partial class SeasonsPage : IDisposable
 
         var joined = string.Join(", ", startingNames);
         return isVi
-            ? $"Đang khởi động {joined} — các realm đang chạy vẫn hoạt động bình thường. Lần khởi động đầu tiên mất vài phút."
-            : $"Starting {joined} — other running realms stay up. First-time realm initialization may take a few minutes.";
+            ? $"Đang khởi động {joined} — các season đang chạy vẫn hoạt động bình thường. Lần khởi động đầu tiên mất vài phút."
+            : $"Starting {joined} — other running seasons stay up. First-time season initialization may take a few minutes.";
     }
 
     private static string SeasonLabel(string season) => season.ToLowerInvariant() switch
@@ -517,7 +517,7 @@ public partial class SeasonsPage : IDisposable
                 {
                     // The reason first: whatever fails after it, the page never says "saved".
                     this._errors.Add(await ReadRefusalAsync(resp).ConfigureAwait(false)
-                        ?? L("Could not sync realm settings with the launcher.", "Không thể đồng bộ cài đặt realm với trình khởi chạy."));
+                        ?? L("Could not sync season settings with the launcher.", "Không thể đồng bộ cài đặt season với trình khởi chạy."));
                     await this.PutSwitchesBackAsync(previousDiskSettings).ConfigureAwait(false);
                 }
             }
@@ -697,8 +697,8 @@ public partial class SeasonsPage : IDisposable
             {
                 this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đang khởi động lại {displayName} (các realm khác vẫn chạy bình thường)."
-                    : $"Restarting {displayName} (other running realms stay up).";
+                    ? $"Đang khởi động lại {displayName} (các season khác vẫn chạy bình thường)."
+                    : $"Restarting {displayName} (other running seasons stay up).";
                 await this.FetchRealmStatusesAsync().ConfigureAwait(true);
                 this.EnsurePollingIfStarting();
                 _ = this.PollRealmOperationAsync(launcherPort, season, displayName, opId, isVi);
@@ -707,8 +707,8 @@ public partial class SeasonsPage : IDisposable
             {
                 this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đã khởi động lại {displayName} xong (các realm khác vẫn chạy bình thường)."
-                    : $"Restarted {displayName} cleanly (other running realms stayed up).";
+                    ? $"Đã khởi động lại {displayName} xong (các season khác vẫn chạy bình thường)."
+                    : $"Restarted {displayName} cleanly (other running seasons stayed up).";
                 await this.FetchRealmStatusesAsync().ConfigureAwait(true);
                 this.EnsurePollingIfStarting();
             }

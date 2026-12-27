@@ -352,8 +352,8 @@ public partial class HostSettingsPage
                 this._initialGameAddress = savedGameAddress;
                 this._initialGameAddressRefreshSeconds = savedGameAddressRefreshSeconds;
                 this._gameAddressNotice = L(
-                    "Game address saved. Restart Season 6.3 and any enabled secondary realms (Season 9, Arena) for the new advertised IP or refresh interval to take effect.",
-                    "Đã lưu địa chỉ game. Hãy khởi động lại Season 6.3 và các cụm phụ đang bật (Season 9, Arena) để áp dụng IP quảng bá hoặc chu kỳ làm mới mới.");
+                    "Game address saved. Restart Season 6.3 and any enabled secondary seasons (Season 9, Arena) for the new advertised IP or refresh interval to take effect.",
+                    "Đã lưu địa chỉ game. Hãy khởi động lại Season 6.3 và các season phụ đang bật (Season 9, Arena) để áp dụng IP quảng bá hoặc chu kỳ làm mới mới.");
             }
         }
         catch (Exception ex)

@@ -31,7 +31,7 @@ else
     @if (o.SharedAccountOutage is { } outage)
     {
         <div class="alert alert-danger" role="alert" id="host-shared-account-outage">
-            @L($"Shared account database verification failed at {outage.OccurredAtUtc:HH:mm:ss} UTC ({outage.Detail}). Secondary realm logins fail closed until the shared database recovers.", $"Không xác minh được cơ sở dữ liệu tài khoản dùng chung lúc {outage.OccurredAtUtc:HH:mm:ss} UTC ({outage.Detail}). Đăng nhập tại các server phụ bị từ chối an toàn cho đến khi cơ sở dữ liệu dùng chung khôi phục.")
+            @L($"Shared account database verification failed at {outage.OccurredAtUtc:HH:mm:ss} UTC ({outage.Detail}). Secondary season logins fail closed until the shared database recovers.", $"Không xác minh được cơ sở dữ liệu tài khoản dùng chung lúc {outage.OccurredAtUtc:HH:mm:ss} UTC ({outage.Detail}). Đăng nhập tại các season phụ bị từ chối an toàn cho đến khi cơ sở dữ liệu dùng chung khôi phục.")
         </div>
     }
     @if (o.AccountLoginCaseConflicts is { ClashingLogins.Count: > 0 } caseConflicts)

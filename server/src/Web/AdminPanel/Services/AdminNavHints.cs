@@ -19,7 +19,7 @@ public static class AdminNavHints
     {
         [""] = ("Players online, health", "Người online, tình trạng"),
         ["servers"] = ("Start, stop, EXP/drop rates", "Bật/tắt, tỉ lệ EXP/rớt đồ"),
-        ["worlds"] = ("Worlds, seasons, opening", "Cụm server, season, ngày mở"),
+        ["worlds"] = ("Worlds, seasons, opening", "Thế giới, season, ngày mở"),
         ["logged-in"] = ("Who is online, kick", "Ai đang online, ngắt"),
         ["leaderboards"] = ("Levels, resets, guilds", "Cấp, reset, bang hội"),
         ["economy-dashboard"] = ("Zen and coin trends", "Xu hướng Zen và coin"),

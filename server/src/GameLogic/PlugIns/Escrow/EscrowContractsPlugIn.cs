@@ -429,7 +429,7 @@ public sealed class EscrowContractsPlugIn :
     {
         if (this.Configuration is not { Enabled: true })
         {
-            await this.SendStateAsync(player, requested: true, noticeEn: "Escrow contracts are disabled on this server.", noticeVi: "Hợp đồng ký gửi đang tắt trên máy chủ.", isError: true).ConfigureAwait(false);
+            await this.SendStateAsync(player, requested: true, noticeEn: "Escrow contracts are disabled on this server.", noticeVi: "Hợp đồng ký gửi đang tắt trên server.", isError: true).ConfigureAwait(false);
             return;
         }
 
@@ -1017,7 +1017,7 @@ public sealed class EscrowContractsPlugIn :
 
         if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
         {
-            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi máy chủ này đã dùng tăng tốc.", true).ConfigureAwait(false);
+            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi server này đã dùng tăng tốc.", true).ConfigureAwait(false);
             return;
         }
 
@@ -1862,7 +1862,7 @@ public sealed class EscrowContractsPlugIn :
 
         if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
         {
-            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi máy chủ này đã dùng tăng tốc.", true).ConfigureAwait(false);
+            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi server này đã dùng tăng tốc.", true).ConfigureAwait(false);
             return;
         }
 

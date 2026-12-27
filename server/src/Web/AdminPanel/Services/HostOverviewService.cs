@@ -290,8 +290,8 @@ public sealed class HostOverviewService
         else if (overview.SharedAccountOutage is not null)
         {
             problems.Add(new HostProblem(
-                "The shared account database is unreachable; secondary-realm logins are paused until it recovers.",
-                "Không thể kết nối cơ sở dữ liệu tài khoản dùng chung; đăng nhập ở các realm phụ tạm thời bị khóa cho đến khi khôi phục.",
+                "The shared account database is unreachable; secondary-season logins are paused until it recovers.",
+                "Không thể kết nối cơ sở dữ liệu tài khoản dùng chung; đăng nhập ở các season phụ tạm thời bị khóa cho đến khi khôi phục.",
                 "server-logs?tab=files"));
         }
 
