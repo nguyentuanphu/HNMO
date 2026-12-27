@@ -20,7 +20,7 @@
         {
             <GamePicture Kind="this.Kind" Group="this.Group" Number="this.Number" Size="this.PictureSize" KeepSpace="@(this.Kind != GamePictureKind.Map)" />
             <span class="lookup-number__name @(this._current is null && this._isLoaded && !this.IsByNumber ? "text-warning-emphasis" : null)" id="@(this._id)-name">
-                @(this._current?.DisplayName ?? (this.IsByNumber ? this.ValueHint : this._isLoaded ? L("Unknown in this season", "Không có trong mùa này") : L("Loading...", "Đang tải...")))
+                @(this._current?.DisplayName ?? (this.IsByNumber ? this.ValueHint : this._isLoaded ? L("Unknown in this season", "Không có trong season này") : L("Loading...", "Đang tải...")))
                 @if (this._current is { Detail.Length: > 0 }) { <small class="d-block text-muted">@this._current.Detail</small> }
                 @if (this._current is null && this._isLoaded && !this.IsByNumber) { <small class="d-block text-muted">@L("The saved value stays until you choose another.", "Giá trị đã lưu được giữ đến khi bạn chọn cái khác.")</small> }
             </span>
@@ -40,7 +40,7 @@
         </div>
         @if (this.IsByNumber)
         {
-            <p class="small mb-2">@L("The Shared Host has no game data, so please enter the numbers. The page of a season shows them with names.", "Shared Host không có dữ liệu game nên hãy nhập số. Trang của từng mùa hiện tên của chúng.")</p>
+            <p class="small mb-2">@L("The Shared Host has no game data, so please enter the numbers. The page of a season shows them with names.", "Shared Host không có dữ liệu game nên hãy nhập số. Trang của từng season hiện tên của chúng.")</p>
             <div class="d-flex flex-wrap align-items-end gap-2 lookup-number__typed">
                 @if (this.HasCategories)
                 {
@@ -90,7 +90,7 @@
                 </div>
                 @if (this._matches.Count == 0)
                 {
-                    <p class="p-3 mb-0">@L("Nothing with this name in this season.", "Mùa này không có gì mang tên này.")</p>
+                    <p class="p-3 mb-0">@L("Nothing with this name in this season.", "Season này không có gì mang tên này.")</p>
                 }
                 else if (this._matches.Count > this._shown)
                 {

@@ -54,6 +54,43 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .account-item-details dd { margin: 0 0 .5rem; }
 .account-item-details .account-actions { margin-top: 1rem; }
 
+.account-storage-owner {
+  margin: 1rem 0 .45rem;
+  font-size: .95rem;
+  color: var(--gold);
+  overflow-wrap: break-word;
+}
+.account-storage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.account-storage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.account-storage-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.account-storage-name a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.account-storage-list button {
+  padding: 4px 10px;
+  font-size: .82rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  justify-self: end;
+}
+
 .account-profile-banner {
   display: grid;
   align-content: end;
@@ -159,6 +196,7 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 @media (max-width: 850px), (pointer: coarse) {
   #accountMoreClose { min-height: 44px; min-width: 44px; }
   #accountMoreSections button, .account-history-tabs button { min-height: 44px; min-width: 44px; }
+  .account-storage-list button { min-height: 44px; min-width: 44px; padding: 8px 10px; }
   #account-community a:not([hidden]), #account-items li a:not([hidden]) { min-height: 44px; display: inline-flex; align-items: center; }
 }
 

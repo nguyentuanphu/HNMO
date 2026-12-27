@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -1391,5 +1391,8 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="GuildPassedToOther" xml:space="preserve">
     <value>You were away for {0} days, so your guild has a new master: {1}. You are still a member.</value>
+  </data>
+  <data name="QuestRequiredToEnterMap" xml:space="preserve">
+    <value>You need to accept the required quest before entering.</value>
   </data>
 </root>

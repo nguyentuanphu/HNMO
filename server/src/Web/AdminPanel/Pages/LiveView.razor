@@ -13,7 +13,7 @@
         <ul class="mb-0 mt-1">
             <li>@this.L("Players see only their own characters after signing in to their account on the website.", "Người chơi chỉ xem được nhân vật của chính mình sau khi đăng nhập tài khoản trên website.")</li>
             <li>@this.L("Someone who watches can't be seen in the game, can't play the character and never sees the bag or the chat of others.", "Người xem không hiện trong game, không điều khiển được nhân vật và không thấy túi đồ hay lời chat của người khác.")</li>
-            <li>@this.L("The settings are for this season only. Changes work at once.", "Cài đặt chỉ áp dụng cho mùa này. Thay đổi có tác dụng ngay.")</li>
+            <li>@this.L("The settings are for this season only. Changes work at once.", "Cài đặt chỉ áp dụng cho season này. Thay đổi có tác dụng ngay.")</li>
         </ul>
     </PageHelp>
 </div>
@@ -24,7 +24,7 @@
 }
 
 <CollapsibleSection Title="@this.L("Who can use which part", "Ai được dùng phần nào")" StorageKey="live-view-settings" InitiallyExpanded="true">
-        <div class="form-check form-switch mb-3" title="@this.L("Show or hide the live view for all players of this season.", "Bật hoặc tắt xem trực tiếp cho mọi người chơi của mùa này.")">
+        <div class="form-check form-switch mb-3" title="@this.L("Show or hide the live view for all players of this season.", "Bật hoặc tắt xem trực tiếp cho mọi người chơi của season này.")">
             <input class="form-check-input" type="checkbox" id="lv-enabled" @bind="this._config.Enabled" />
             <label class="form-check-label fw-semibold" for="lv-enabled">@this.L("Players can use the live view", "Người chơi được xem trực tiếp")</label>
         </div>
@@ -47,8 +47,8 @@
                 <label class="form-label" for="lv-per-character">@this.L("Viewers per character (1 or 2)", "Người xem mỗi nhân vật (1 hoặc 2)")</label>
                 <input id="lv-per-character" type="number" min="1" max="2" class="form-control" @bind="this._config.MaxSpectatorsPerCharacter" />
             </div>
-            <div class="col-md-4" title="@this.L("How many may watch in the whole season at once. Fewer viewers mean less work for this computer.", "Bao nhiêu người được xem cùng lúc trong cả mùa. Ít người xem thì máy chủ nhẹ hơn.")">
-                <label class="form-label" for="lv-per-season">@this.L("Viewers in this season", "Người xem trong mùa này")</label>
+            <div class="col-md-4" title="@this.L("How many may watch in the whole season at once. Fewer viewers mean less work for this computer.", "Bao nhiêu người được xem cùng lúc trong cả season. Ít người xem thì máy nhẹ hơn.")">
+                <label class="form-label" for="lv-per-season">@this.L("Viewers in this season", "Người xem trong season này")</label>
                 <input id="lv-per-season" type="number" min="1" max="@LiveViewConfig.MaxAllowedSpectatorsPerRealm" class="form-control" @bind="this._config.MaxSpectatorsPerRealm" />
             </div>
             <div class="col-md-4" title="@this.L("After this time the view ends; the player can start it again.", "Hết thời gian này thì ngừng xem; người chơi có thể mở lại.")">
@@ -58,4 +58,4 @@
         </div>
 </CollapsibleSection>
 
-<button id="lv-save" type="button" class="btn btn-primary" title="@this.L("Save the settings of this season.", "Lưu cài đặt của mùa này.")" @onclick="this.SaveAsync">@this.L("Save", "Lưu")</button>
+<button id="lv-save" type="button" class="btn btn-primary" title="@this.L("Save the settings of this season.", "Lưu cài đặt của season này.")" @onclick="this.SaveAsync">@this.L("Save", "Lưu")</button>

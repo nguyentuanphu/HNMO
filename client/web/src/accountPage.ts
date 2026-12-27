@@ -11,7 +11,6 @@ import type { AccountEmail } from './accountEmail.js';
 import type { AccountVip } from './accountVip.js';
 import type { AccountGiftBox } from './accountGiftBox.js';
 import { AccountMobileNavigation } from './accountMobileNavigation.js';
-import type { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
 import type { EscrowAccountHandle } from './escrowAccount.js';
 import type { AccountTransactionHistory } from './accountHistory.js';
 import { coinRewardsShown } from './ui/coinRewards.js';
@@ -91,7 +90,6 @@ let missionsPromise: Promise<AccountMissions> | null = null;
 let email: AccountEmail | null = null;
 let vip: AccountVip | null = null;
 let giftBox: AccountGiftBox | null = null;
-let trackerPrivacy: AccountTrackerPrivacy | null = null;
 let securityPromise: Promise<void> | null = null;
 let vipPromise: Promise<AccountVip> | null = null;
 let rewardsPromise: Promise<AccountGiftBox> | null = null;
@@ -211,15 +209,12 @@ function ensureSecurityModules(): Promise<void> {
   return securityPromise ??= Promise.all([
     loadModule('./accountPassword.js', () => import('./accountPassword.js')),
     loadModule('./accountEmail.js', () => import('./accountEmail.js')),
-    loadModule('./accountTrackerPrivacy.js', () => import('./accountTrackerPrivacy.js')),
-  ]).then(([{ mountAccountPasswordForm }, { AccountEmail }, { AccountTrackerPrivacy }]) => {
+  ]).then(([{ mountAccountPasswordForm }, { AccountEmail }]) => {
     const security = element('account-security');
     mountAccountPasswordForm(security, { text: t, request, message: showMessage, error: showError, changed: passwordChanged });
     email = new AccountEmail({ text: t, language: () => language, request, message: showMessage, error: showError });
-    trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
-    security.append(email.root, trackerPrivacy.root);
+    security.append(email.root);
     email.refreshLanguage(snapshot !== null);
-    trackerPrivacy.refreshLanguage(snapshot !== null);
     element('accountPasswordChange').hidden = !snapshot;
   }).catch((error) => {
     securityPromise = null;
@@ -725,22 +720,45 @@ function renderStoredItems(): void {
 }
 
 function renderStorage(root: HTMLElement, label: AccountTextKey, storage: StoredItems, query: string, details: HTMLDialogElement): void {
-  const list = node('ul');
+  const groups = new Map<string, StoredItem[]>();
   for (const item of storage.items) {
     const terms = [item.name, item.nameVi, item.character, item.serial];
     if (query && !terms.some(value => value?.toLowerCase().includes(query))) continue;
-    const display = language === 'vi' ? item.nameVi || item.name : item.name;
-    const row = node('li', item.character ? `${item.character} · ` : '');
-    const name = `${display || t('unknown')}${item.level > 0 ? ` +${item.level}` : ''}`;
-    const serial = validItemSerial(item.serial);
-    row.append(serial ? itemHistoryLink(name, serial) : document.createTextNode(name));
-    const open = button('storedItemDetails', 'storedItemDetailsHint', () => showStoredItem(details, label, name, item, serial));
-    open.setAttribute('aria-label', `${t('storedItemDetails')} · ${name}`);
-    row.append(' ', open);
-    list.append(row);
+    const owner = item.character ?? '';
+    let bucket = groups.get(owner);
+    if (!bucket) { bucket = []; groups.set(owner, bucket); }
+    bucket.push(item);
   }
-  const emptyLabel = query && storage.items.length ? 'noMatchingStoredItems' : 'noStoredItems';
-  root.replaceChildren(node('h3', t(label)), list.childElementCount ? list : node('p', t(emptyLabel)));
+  const nodes: HTMLElement[] = [node('h3', t(label))];
+  if (!groups.size) {
+    nodes.push(node('p', t(query && storage.items.length ? 'noMatchingStoredItems' : 'noStoredItems')));
+  } else {
+    for (const [owner, items] of groups) {
+      if (owner) {
+        const heading = node('h4', owner);
+        heading.className = 'account-storage-owner';
+        nodes.push(heading);
+      }
+      const list = node('ul');
+      list.className = 'account-storage-list';
+      for (const item of items) {
+        const display = language === 'vi' ? item.nameVi || item.name : item.name;
+        const name = `${display || t('unknown')}${item.level > 0 ? ` +${item.level}` : ''}`;
+        const serial = validItemSerial(item.serial);
+        const row = node('li');
+        row.className = 'account-storage-row';
+        const title = node('span');
+        title.className = 'account-storage-name';
+        title.append(serial ? itemHistoryLink(name, serial) : document.createTextNode(name));
+        const open = button('storedItemDetails', 'storedItemDetailsHint', () => showStoredItem(details, label, name, item, serial));
+        open.setAttribute('aria-label', `${t('storedItemDetails')} · ${name}`);
+        row.append(title, open);
+        list.append(row);
+      }
+      nodes.push(list);
+    }
+  }
+  root.replaceChildren(...nodes);
   if (storage.truncated) root.append(node('p', t('storedItemsTruncated')));
 }
 
@@ -851,7 +869,6 @@ function translate(): void {
   for (const prefix of ['gift', 'reset', 'safety', 'play']) document.querySelector<HTMLButtonElement>(`[data-${prefix}-lang="${language}"]`)?.click();
   integrations?.refreshLanguage();
   email?.refreshLanguage(snapshot !== null);
-  trackerPrivacy?.refreshLanguage(snapshot !== null);
   vip?.refreshLanguage(snapshot !== null);
   giftBox?.refreshLanguage(snapshot !== null && active === 'rewards');
   escrow?.refreshLanguage();
@@ -942,7 +959,6 @@ async function openSection(id: string): Promise<void> {
     if (id === 'security') {
       try {
         await ensureSecurityModules();
-        void trackerPrivacy?.open();
         try { await email?.open(); } catch (error) { showError(error); }
       } catch {
         renderSectionLoadError(id);
@@ -1183,7 +1199,7 @@ function logOut(): void {
   liveView?.stopStream();
   txHistory?.reset();
   document.body?.classList?.remove('hnmo-no-cash-shop');
-  credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy?.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
+  credentials = null; snapshot = null; renderStoredItems(); generation++; element<HTMLFormElement>('accountSignIn').reset();
   // Reload clears credentials retained by the existing gift/reset/safety modules as well.
 }
 
@@ -1202,15 +1218,15 @@ window.addEventListener('hashchange', () => {
   if (next !== active) void openSection(next);
 });
 window.addEventListener('hnmo-account-ready', () => { void restoreSession().catch(() => showMessage('serverError')); });
-window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); liveView?.stopStream(); txHistory?.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy?.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
+window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); liveView?.stopStream(); txHistory?.reset(); credentials = null; snapshot = null; renderStoredItems(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
 window.addEventListener('hnmo-website-session-changed', () => {
-  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); liveView?.stopStream(); txHistory?.reset(); renderStoredItems(); trackerPrivacy?.reset();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); liveView?.stopStream(); txHistory?.reset(); renderStoredItems();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true;
   location.reload();
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); liveView?.stopStream(); txHistory?.reset(); renderStoredItems(); trackerPrivacy?.reset(); loadedLegacy.clear();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); liveView?.stopStream(); txHistory?.reset(); renderStoredItems(); loadedLegacy.clear();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false;
   void restoreSession().catch(() => showMessage('serverError'));
 });

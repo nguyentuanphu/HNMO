@@ -157,7 +157,7 @@ internal sealed class LoginNameDatabase(NpgsqlConnection connection)
         }
 
         // Who is online, and who is just signing in: nobody is, before the seasons open.
-        foreach (var (table, column) in new[] { ("data.\"HnmoOnlinePlayer\"", "\"Login\""), ("data.\"HnmoLicensedLogin\"", "\"Login\""), ("public.hnmo_login_ticket", "login_name") })
+        foreach (var (table, column) in new[] { ("data.\"HnmoOnlinePlayer\"", "\"Login\""), ("data.\"HnmoLicensedLogin\"", "\"Login\""), ("data.\"HnmoSeasonLogin\"", "\"Login\""), ("public.hnmo_login_ticket", "login_name") })
         {
             if (await this.HasTableAsync(table, cancellationToken).ConfigureAwait(false))
             {

@@ -208,7 +208,7 @@ public static class SeasonPanels
         HnmoSeasonInstance.SeasonNine => Properties.Resources.SeasonNineButton,
         HnmoSeasonInstance.Arena => Properties.Resources.ArenaButton,
         HnmoSeasonInstance.Classic => Properties.Resources.ClassicButton,
-        SharedHost => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Máy chủ dùng chung" : "Shared Host",
+        SharedHost => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Server dùng chung" : "Shared Host",
         _ => Properties.Resources.SeasonSixButton,
     };
 

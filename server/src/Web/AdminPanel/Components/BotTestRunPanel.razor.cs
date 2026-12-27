@@ -95,13 +95,13 @@ public partial class BotTestRunPanel : ComponentBase, IDisposable
             var settings = new BotTestSettings(this._class, this._level, this._map < 0 ? null : (short)this._map, TimeSpan.FromMinutes(Math.Clamp(this._minutes, 1, 120)));
             if (!await service.TryStartAsync(settings, this._speed).ConfigureAwait(true))
             {
-                this._message = L("Another test run goes on, here or in another season.", "Đang có một lượt thử khác, ở đây hoặc ở mùa khác.");
+                this._message = L("Another test run goes on, here or in another season.", "Đang có một lượt thử khác, ở đây hoặc ở season khác.");
             }
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "The test run couldn't start.");
-            this._message = L("The test run couldn't start. The server's log says why.", "Không bắt đầu được lượt thử. Nhật ký máy chủ ghi lý do.");
+            this._message = L("The test run couldn't start. The server's log says why.", "Không bắt đầu được lượt thử. Nhật ký server ghi lý do.");
         }
         finally
         {

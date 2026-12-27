@@ -4,6 +4,19 @@
 
 namespace HNMO.Persistence;
 
+/// <summary>Result of claiming a shared per-season login slot.</summary>
+public enum SeasonLoginClaimResult
+{
+    /// <summary>The account was claimed for this season.</summary>
+    Claimed,
+
+    /// <summary>Another live season currently holds the account.</summary>
+    HeldByOtherSeason,
+
+    /// <summary>The shared database could not be reached or read.</summary>
+    Unavailable,
+}
+
 /// <summary>
 /// What the HNMO Arena shares with the players' home servers, in the shared (Season 6.3) database: each account's arena
 /// points (earned in the Arena, spent in the Arena points shop at home) and ranked rating (for the arena titles).
@@ -122,4 +135,44 @@ public interface IArenaShared
     /// <param name="season">This program.</param>
     /// <returns>The whispers.</returns>
     IReadOnlyList<CrossWhisper> TakeCrossWhispers(string season) => [];
+
+    /// <summary>
+    /// Atomically checks that no other live season holds <paramref name="login"/> and claims the row for
+    /// <paramref name="season"/>.
+    /// </summary>
+    /// <param name="login">The account login name.</param>
+    /// <param name="season">This program ("s6", "s9", "arena", "classic").</param>
+    /// <param name="holder">Unique token identifying the running program.</param>
+    /// <param name="ttl">How long the claim stays valid without a heartbeat.</param>
+    /// <returns>Whether the claim succeeded, was refused by another season, or could not be checked.</returns>
+    SeasonLoginClaimResult TryClaimSeasonLogin(string login, string season, string holder, TimeSpan ttl) => SeasonLoginClaimResult.Claimed;
+
+    /// <summary>Records that <paramref name="login"/> is signed in to <paramref name="season"/> (when multi-season sign-in is allowed).</summary>
+    /// <param name="login">The account login name.</param>
+    /// <param name="season">This program ("s6", "s9", "arena", "classic").</param>
+    /// <param name="holder">Unique token identifying the running program.</param>
+    /// <param name="ttl">How long the record stays valid without a heartbeat.</param>
+    void RecordSeasonLogin(string login, string season, string holder, TimeSpan ttl)
+    {
+    }
+
+    /// <summary>Releases a shared season login claim owned by <paramref name="season"/> and <paramref name="holder"/>.</summary>
+    /// <param name="login">The account login name.</param>
+    /// <param name="season">This program ("s6", "s9", "arena", "classic").</param>
+    /// <param name="holder">Unique token identifying the running program.</param>
+    void ReleaseSeasonLogin(string login, string season, string holder)
+    {
+    }
+
+    /// <summary>
+    /// Renews only the currently signed-in <paramref name="logins"/> for <paramref name="season"/> and
+    /// <paramref name="holder"/>, and removes any stale rows for that holder not in <paramref name="logins"/>.
+    /// </summary>
+    /// <param name="season">This program ("s6", "s9", "arena", "classic").</param>
+    /// <param name="holder">Unique token identifying the running program.</param>
+    /// <param name="logins">The accounts currently signed in to this program.</param>
+    /// <param name="ttl">The renewed lifetime from database <c>now()</c>.</param>
+    void RenewSeasonLogins(string season, string holder, IReadOnlyCollection<string> logins, TimeSpan ttl)
+    {
+    }
 }

@@ -24,8 +24,8 @@
         @if (this._featurePolicy.HasHostPausedFeatures)
         {
             <div>
-                @L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
-                <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                @L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt server).")
+                <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt server")</a>
             </div>
         }
     </div>
@@ -80,7 +80,7 @@
             </td>
         </ItemTemplate>
         <EmptyTemplate>
-            <td colspan="3" class="text-center text-muted py-3">@L("Server plugins appear here once loaded from the configuration or matched by your filter.", "Các plugin máy chủ sẽ hiện ở đây khi được nạp từ cấu hình hoặc khớp bộ lọc.")</td>
+            <td colspan="3" class="text-center text-muted py-3">@L("Server plugins appear here once loaded from the configuration or matched by your filter.", "Các plugin server sẽ hiện ở đây khi được nạp từ cấu hình hoặc khớp bộ lọc.")</td>
         </EmptyTemplate>
         <TableFooter>
             <td></td>

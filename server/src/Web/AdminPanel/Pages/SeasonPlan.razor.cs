@@ -231,7 +231,7 @@ public partial class SeasonPlan : ComponentBase
         {
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
-            this.ToastService.ShowSuccess(L("Saved Season Plan.", "Đã lưu Lộ trình mùa giải."));
+            this.ToastService.ShowSuccess(L("Saved Season Plan.", "Đã lưu Lộ trình season."));
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex)

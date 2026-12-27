@@ -97,4 +97,7 @@
   <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
     <value>请先取出城堡长老合成框中的所有物品。</value>
   </data>
+  <data name="QuestRequiredToEnterMap" xml:space="preserve">
+    <value>你需要先接受相应的任务才能进入。</value>
+  </data>
 </root>

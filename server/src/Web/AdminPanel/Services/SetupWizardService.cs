@@ -478,7 +478,7 @@ public sealed class SetupWizardService : ISetupWizardService
                 validationErrors.Add(L(
                     isVi,
                     "Enter a valid SMTP server host name before enabling outbound email.",
-                    "Hãy nhập tên máy chủ SMTP hợp lệ trước khi bật gửi email."));
+                    "Hãy nhập tên server SMTP hợp lệ trước khi bật gửi email."));
             }
 
             if (string.IsNullOrWhiteSpace(smtpFrom) || !WebsiteMailSettingsStore.IsAddress(smtpFrom))
@@ -548,7 +548,7 @@ public sealed class SetupWizardService : ISetupWizardService
                     validationErrors.Add(L(
                         isVi,
                         "Could not save SMTP settings. Check host, port, sender email, and disk permissions.",
-                        "Không thể lưu cài đặt SMTP. Hãy kiểm tra máy chủ, cổng, email gửi và quyền ghi tệp."));
+                        "Không thể lưu cài đặt SMTP. Hãy kiểm tra server, cổng, email gửi và quyền ghi tệp."));
                     return validationErrors;
                 }
             }
@@ -714,8 +714,8 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             return new SetupWizardSmtpTestResult(
                 false,
-                L(false, "Outbound mail sender is unavailable in this host environment.", "Dịch vụ gửi email hiện không khả dụng trong môi trường máy chủ này."),
-                L(true, "Outbound mail sender is unavailable in this host environment.", "Dịch vụ gửi email hiện không khả dụng trong môi trường máy chủ này."));
+                L(false, "Outbound mail sender is unavailable in this host environment.", "Dịch vụ gửi email hiện không khả dụng trong môi trường server này."),
+                L(true, "Outbound mail sender is unavailable in this host environment.", "Dịch vụ gửi email hiện không khả dụng trong môi trường server này."));
         }
 
         try
@@ -731,8 +731,8 @@ public sealed class SetupWizardService : ISetupWizardService
             this._logger.LogWarning(ex, "Wizard SMTP test send failed.");
             return new SetupWizardSmtpTestResult(
                 false,
-                L(false, "Could not deliver the test email. Check your SMTP host, port, TLS, and credentials.", "Không gửi được email thử. Hãy kiểm tra máy chủ SMTP, cổng, TLS và thông tin đăng nhập."),
-                L(true, "Could not deliver the test email. Check your SMTP host, port, TLS, and credentials.", "Không gửi được email thử. Hãy kiểm tra máy chủ SMTP, cổng, TLS và thông tin đăng nhập."));
+                L(false, "Could not deliver the test email. Check your SMTP host, port, TLS, and credentials.", "Không gửi được email thử. Hãy kiểm tra server SMTP, cổng, TLS và thông tin đăng nhập."),
+                L(true, "Could not deliver the test email. Check your SMTP host, port, TLS, and credentials.", "Không gửi được email thử. Hãy kiểm tra server SMTP, cổng, TLS và thông tin đăng nhập."));
         }
     }
 
@@ -770,8 +770,8 @@ public sealed class SetupWizardService : ISetupWizardService
             SessionId: null,
             StartUrl: null,
             RetryAfterSeconds: 0,
-            ErrorEn: L(false, "Hub account linking activates once the host launcher link service is connected.", "Liên kết tài khoản Hub sẽ hoạt động khi dịch vụ liên kết của launcher máy chủ được kết nối."),
-            ErrorVi: L(true, "Hub account linking activates once the host launcher link service is connected.", "Liên kết tài khoản Hub sẽ hoạt động khi dịch vụ liên kết của launcher máy chủ được kết nối.")));
+            ErrorEn: L(false, "Hub account linking activates once the host launcher link service is connected.", "Liên kết tài khoản Hub sẽ hoạt động khi dịch vụ liên kết của launcher server được kết nối."),
+            ErrorVi: L(true, "Hub account linking activates once the host launcher link service is connected.", "Liên kết tài khoản Hub sẽ hoạt động khi dịch vụ liên kết của launcher server được kết nối.")));
     }
 
     /// <inheritdoc />
@@ -786,8 +786,8 @@ public sealed class SetupWizardService : ISetupWizardService
             Status: "error",
             RetryAfterSeconds: 0,
             LinkStatus: null,
-            ErrorEn: L(false, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh máy chủ này."),
-            ErrorVi: L(true, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh máy chủ này.")));
+            ErrorEn: L(false, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh server này."),
+            ErrorVi: L(true, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh server này.")));
     }
 
     /// <inheritdoc />
@@ -800,8 +800,8 @@ public sealed class SetupWizardService : ISetupWizardService
 
         return Task.FromResult(new SetupWizardHubLinkUnlinkResult(
             Ok: false,
-            ErrorEn: L(false, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh máy chủ này."),
-            ErrorVi: L(true, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh máy chủ này.")));
+            ErrorEn: L(false, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh server này."),
+            ErrorVi: L(true, "Hub account linking is not active in this host context.", "Liên kết tài khoản Hub chưa hoạt động trong ngữ cảnh server này.")));
     }
 
     /// <inheritdoc />
@@ -822,7 +822,7 @@ public sealed class SetupWizardService : ISetupWizardService
                 L(
                     isVi,
                     "Active seasons can only be changed directly on the host computer.",
-                    "Chỉ có thể thay đổi các mùa giải đang chạy trực tiếp trên máy chủ."),
+                    "Chỉ có thể thay đổi các season đang chạy trực tiếp trên máy."),
             ];
         }
 
@@ -1059,8 +1059,8 @@ public sealed class SetupWizardService : ISetupWizardService
             {
                 return new SetupWizardPlayerGoogleTestResult(
                     true,
-                    L(false, "Verified: your own Google Client ID is active on this server's Website (/website/settings, /portal/google & /portal/google-ticket).", "Đã xác minh: Google Client ID của bạn đang hoạt động trên Website của máy chủ (/website/settings, /portal/google & /portal/google-ticket)."),
-                    L(true, "Verified: your own Google Client ID is active on this server's Website (/website/settings, /portal/google & /portal/google-ticket).", "Đã xác minh: Google Client ID của bạn đang hoạt động trên Website của máy chủ (/website/settings, /portal/google & /portal/google-ticket)."));
+                    L(false, "Verified: your own Google Client ID is active on this server's Website (/website/settings, /portal/google & /portal/google-ticket).", "Đã xác minh: Google Client ID của bạn đang hoạt động trên Website của server (/website/settings, /portal/google & /portal/google-ticket)."),
+                    L(true, "Verified: your own Google Client ID is active on this server's Website (/website/settings, /portal/google & /portal/google-ticket).", "Đã xác minh: Google Client ID của bạn đang hoạt động trên Website của server (/website/settings, /portal/google & /portal/google-ticket)."));
             }
 
             return new SetupWizardPlayerGoogleTestResult(
@@ -1373,10 +1373,10 @@ public sealed class SetupWizardService : ISetupWizardService
                 ? $"Website (:{webPort}) did not answer on {publicAddress}. Check firewall/port forwarding."
                 : "Website responded, but one or more enabled season game ports appear closed.";
         var summaryVi = websiteReachable && allPortsOpen
-            ? $"Website (:{webPort}) và cả {portResults.Count} cổng mùa giải đang bật đều kết nối được trên {publicAddress}."
+            ? $"Website (:{webPort}) và cả {portResults.Count} cổng season đang bật đều kết nối được trên {publicAddress}."
             : !websiteReachable
                 ? $"Website (:{webPort}) không phản hồi trên {publicAddress}. Hãy kiểm tra tường lửa/mở cổng."
-                : "Website đã phản hồi nhưng một hoặc nhiều cổng game của mùa giải đang bật bị đóng.";
+                : "Website đã phản hồi nhưng một hoặc nhiều cổng game của season đang bật bị đóng.";
 
         return new SetupWizardAddressCheckResult(
             publicAddress,
@@ -1579,7 +1579,7 @@ public sealed class SetupWizardService : ISetupWizardService
             validationErrors.Add(L(
                 isVi,
                 "Server name must be 1–60 characters without <, > or \\.",
-                "Tên máy chủ phải từ 1–60 ký tự và không chứa <, > hoặc \\."));
+                "Tên server phải từ 1–60 ký tự và không chứa <, > hoặc \\."));
         }
 
         if (description.Length > 200 || IsDisallowedBrandText(description, disallowBackslash: false))
@@ -1739,8 +1739,8 @@ public sealed class SetupWizardService : ISetupWizardService
             [
                 L(
                     isVi,
-                    "Season 6.3 remains enabled as the primary realm on this build.",
-                    "Season 6.3 luôn được bật làm cụm chính trên bản dựng này."),
+                    "Season 6.3 remains enabled as the primary season on this build.",
+                    "Season 6.3 luôn được bật làm season chính trên bản dựng này."),
             ];
         }
 

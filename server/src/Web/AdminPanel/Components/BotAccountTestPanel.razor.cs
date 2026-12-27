@@ -73,13 +73,13 @@ public partial class BotAccountTestPanel : IDisposable
         {
             if (!await this._service!.TryStartAsync().ConfigureAwait(true))
             {
-                this._message = L("Another test run goes on, here or in another season. Try again when it is over.", "Đang có lượt thử khác, ở đây hoặc ở mùa khác. Đợi xong rồi thử lại.");
+                this._message = L("Another test run goes on, here or in another season. Try again when it is over.", "Đang có lượt thử khác, ở đây hoặc ở season khác. Đợi xong rồi thử lại.");
             }
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "The test with real accounts couldn't start.");
-            this._message = L("The test couldn't start. The server's log says why.", "Không bắt đầu được. Xem lý do trong nhật ký máy chủ.");
+            this._message = L("The test couldn't start. The server's log says why.", "Không bắt đầu được. Xem lý do trong nhật ký server.");
         }
         finally
         {

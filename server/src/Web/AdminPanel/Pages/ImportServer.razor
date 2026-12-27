@@ -6,15 +6,15 @@
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
 
-<AdminPageTitle>@L("Import from Another Server", "Nhập Dữ Liệu Từ Máy Chủ Khác")</AdminPageTitle>
+<AdminPageTitle>@L("Import from Another Server", "Nhập Dữ Liệu Từ Server Khác")</AdminPageTitle>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
-        <h3 class="mb-0">@L("Import from Another Server", "Nhập Dữ Liệu Từ Máy Chủ Khác")</h3>
+        <h3 class="mb-0">@L("Import from Another Server", "Nhập Dữ Liệu Từ Server Khác")</h3>
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextImportServer">
     <ul class="mb-0 mt-1">
-        <li>@L("Point this local-only tool at an extracted Season 6 or Season 9 server configuration folder on the host machine and optionally a local MSSQL connection string.", "Trỏ công cụ nội bộ này tới thư mục cấu hình máy chủ Season 6 hoặc Season 9 trên máy chủ này và tùy chọn chuỗi kết nối MSSQL cục bộ.")</li>
+        <li>@L("Point this local-only tool at an extracted Season 6 or Season 9 server configuration folder on the host machine and optionally a local MSSQL connection string.", "Trỏ công cụ nội bộ này tới thư mục cấu hình server Season 6 hoặc Season 9 trên máy này và tùy chọn chuỗi kết nối MSSQL cục bộ.")</li>
         <li>@L("Always run Dry-Run Preview first: the importer detects the version automatically, counts mappable entries, and lists Season 9-only or unmapped items that will be skipped.", "Luôn chạy Xem Trước Thử (Dry-Run) trước: trình nhập tự nhận diện phiên bản, đếm số mục tương thích và liệt kê các mục chỉ có ở Season 9 hoặc không khớp để bỏ qua.")</li>
         <li>@L("Applying an import writes an atomic pre-import backup snapshot first under your local save folder. Use Undo Import at any time to restore prior rates, shops, plugin configs, and remove imported records.", "Khi áp dụng, hệ thống luôn sao lưu trạng thái trước khi nhập vào thư mục save. Có thể nhấn Hoàn Tác Nhập bất kỳ lúc nào để khôi phục dữ liệu cũ.")</li>
         <li>@L("Security: Account passwords from legacy databases are NEVER read or stored in plaintext. Accounts are created with a BCrypt-hashed random reset token or a BCrypt hash of your temporary migration passphrase.", "Bảo mật: Mật khẩu cũ KHÔNG BAO GIỜ được đọc hoặc lưu dạng rõ. Tài khoản mới luôn dùng mã băm BCrypt (token đặt lại ngẫu nhiên hoặc mật khẩu tạm thời).")</li>
@@ -25,7 +25,7 @@
 @if (!this.IsHostComputer)
 {
     <div class="alert alert-warning" role="alert" id="import-server-host-only">
-        @L("Importing from local server folders or local MSSQL databases is only available from the host computer.", "Chỉ máy chủ gốc mới có thể nhập dữ liệu từ thư mục máy chủ cục bộ hoặc cơ sở dữ liệu MSSQL cục bộ.")
+        @L("Importing from local server folders or local MSSQL databases is only available from the host computer.", "Chỉ máy gốc mới có thể nhập dữ liệu từ thư mục server cục bộ hoặc cơ sở dữ liệu MSSQL cục bộ.")
     </div>
     return;
 }
@@ -35,8 +35,8 @@
     <div class="card-body">
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label" title="@L("Absolute path on this machine containing the server Data / XML / INI config folders.", "Đường dẫn tuyệt đối trên máy chủ này chứa các thư mục cấu hình Data / XML / INI.")">
-                    @L("Local Server Config Folder", "Thư Mục Cấu Hình Máy Chủ")
+                <label class="form-label" title="@L("Absolute path on this machine containing the server Data / XML / INI config folders.", "Đường dẫn tuyệt đối trên máy này chứa các thư mục cấu hình Data / XML / INI.")">
+                    @L("Local Server Config Folder", "Thư Mục Cấu Hình Server")
                 </label>
                 <input type="text"
                        class="form-control form-control-sm"
@@ -54,8 +54,8 @@
             </div>
 
             <div class="col-md-6">
-                <label class="form-label" for="impSourceZone" title="@L("The time zone the old server ran in. Happy hours and event start times in its files are converted to HNMO's time zone.", "Múi giờ máy chủ cũ đã chạy. Giờ vàng và giờ sự kiện trong file sẽ được đổi sang múi giờ của HNMO.")">
-                    @L("Time zone of the server files", "Múi giờ của file máy chủ")
+                <label class="form-label" for="impSourceZone" title="@L("The time zone the old server ran in. Happy hours and event start times in its files are converted to HNMO's time zone.", "Múi giờ server cũ đã chạy. Giờ vàng và giờ sự kiện trong file sẽ được đổi sang múi giờ của HNMO.")">
+                    @L("Time zone of the server files", "Múi giờ của file server")
                 </label>
                 <select id="impSourceZone" class="form-select form-select-sm" @bind="this._options.SourceTimeZone">
                     <option value="">@L("Same as HNMO (no conversion)", "Giống HNMO (không đổi giờ)")</option>
@@ -86,7 +86,7 @@
                     </div>
                     <div class="form-check">
                         <input id="impDrops" class="form-check-input" type="checkbox" @bind="this._options.ImportDropLists" />
-                        <label class="form-check-label" for="impDrops" title="@L("Import monster/global DropManager item groups.", "Nhập danh sách rơi đồ theo quái/toàn máy chủ.")">@L("Item Drop Lists", "Danh Sách Rơi Đồ")</label>
+                        <label class="form-check-label" for="impDrops" title="@L("Import monster/global DropManager item groups.", "Nhập danh sách rơi đồ theo quái/toàn server.")">@L("Item Drop Lists", "Danh Sách Rơi Đồ")</label>
                     </div>
                     <div class="form-check">
                         <input id="impShops" class="form-check-input" type="checkbox" @bind="this._options.ImportShops" />
