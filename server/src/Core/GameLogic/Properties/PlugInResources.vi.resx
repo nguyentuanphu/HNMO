@@ -3433,5 +3433,154 @@
   </data>
   <data name="UnlockItemChatCommandPlugIn_Name" xml:space="preserve">
     <value>Mở khóa vật phẩm (/unlockitem)</value>
+  <data name="ArenaShopConfiguration_Items_Description" xml:space="preserve">
+    <value>Danh sách vật phẩm có thể đổi bằng điểm vinh dự Arena.</value>
+  </data>
+  <data name="ArenaShopConfiguration_Items_Name" xml:space="preserve">
+    <value>Vật phẩm cửa hàng</value>
+  </data>
+  <data name="ArenaShopPlugIn_Description" xml:space="preserve">
+    <value>Cho phép dùng điểm vinh dự Arena mua vật phẩm tiêu hao trên máy chủ chính.</value>
+  </data>
+  <data name="ArenaShopPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng điểm Arena</value>
+  </data>
+  <data name="ChaosRatesConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật điều chỉnh tỷ lệ thành công Máy Chaos toàn máy chủ và theo công thức.</value>
+  </data>
+  <data name="ChaosRatesConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="ChaosRatesConfiguration_ServerWideMultiplier_Description" xml:space="preserve">
+    <value>Hệ số nhân tỷ lệ thành công Máy Chaos toàn máy chủ (0.1 đến 10.0).</value>
+  </data>
+  <data name="ChaosRatesConfiguration_ServerWideMultiplier_Name" xml:space="preserve">
+    <value>Hệ số toàn máy chủ</value>
+  </data>
+  <data name="ChaosRatesPlugIn_Description" xml:space="preserve">
+    <value>Điều chỉnh tỷ lệ thành công ép đồ Máy Chaos toàn cục và theo công thức.</value>
+  </data>
+  <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
+    <value>Tỷ lệ Máy Chaos</value>
+  </data>
+  <data name="ContractChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mở cửa sổ hợp đồng ký gửi (/contract [tên]).</value>
+  </data>
+  <data name="ContractChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Hợp đồng ký gửi (/contract)</value>
+  </data>
+  <data name="EscrowConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật hệ thống hợp đồng ký gửi giữa người chơi.</value>
+  </data>
+  <data name="EscrowConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="EscrowConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu hợp đồng ký gửi và lịch sử.</value>
+  </data>
+  <data name="EscrowConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="EscrowContractsPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp hợp đồng ký gửi vật phẩm giữa người chơi với phí và thời gian chờ.</value>
+  </data>
+  <data name="EscrowContractsPlugIn_Name" xml:space="preserve">
+    <value>Hợp đồng ký gửi</value>
+  </data>
+  <data name="GremoryCaseSessionPlugIn_Description" xml:space="preserve">
+    <value>Xóa bộ nhớ đệm Hòm Gremory khi người chơi Season 9 rời thế giới.</value>
+  </data>
+  <data name="GremoryCaseSessionPlugIn_Name" xml:space="preserve">
+    <value>Phiên Hòm Gremory</value>
+  </data>
+  <data name="JewelBankConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu số dư và lịch sử Ngân hàng Ngọc.</value>
+  </data>
+  <data name="JewelBankConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="JewelBankPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp Ngân hàng Ngọc theo tài khoản cho ngọc thường và ngọc khóa.</value>
+  </data>
+  <data name="JewelBankPlugIn_Name" xml:space="preserve">
+    <value>Ngân hàng Ngọc HNMO</value>
+  </data>
+  <data name="MarketConfiguration_FileName_Description" xml:space="preserve">
+    <value>Đường dẫn tệp JSON lưu tin rao Chợ Vật Phẩm và đồ chờ giao.</value>
+  </data>
+  <data name="MarketConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="MarketPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp Chợ Vật Phẩm giữa người chơi với phí giao dịch và hạn đăng.</value>
+  </data>
+  <data name="MarketPlugIn_Name" xml:space="preserve">
+    <value>Chợ Vật Phẩm HNMO</value>
+  </data>
+  <data name="MossGambleConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật phiếu quay thưởng tại NPC Moss (#492).</value>
+  </data>
+  <data name="MossGambleConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="MossGambleConfiguration_PriceZen_Description" xml:space="preserve">
+    <value>Số Zen thu cho mỗi phiếu quay thưởng Moss.</value>
+  </data>
+  <data name="MossGambleConfiguration_PriceZen_Name" xml:space="preserve">
+    <value>Giá phiếu (Zen)</value>
+  </data>
+  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Description" xml:space="preserve">
+    <value>Dùng bảng trọng số dòng hoàn hảo khi quay vũ khí.</value>
+  </data>
+  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Name" xml:space="preserve">
+    <value>Trọng số dòng hoàn hảo</value>
+  </data>
+  <data name="MossGamblePlugIn_Description" xml:space="preserve">
+    <value>Xử lý phiếu quay vũ khí ngẫu nhiên tại Moss Merchant ở Elbeland.</value>
+  </data>
+  <data name="MossGamblePlugIn_Name" xml:space="preserve">
+    <value>Thương nhân Moss</value>
+  </data>
+  <data name="MultiVaultConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật nhiều trang rương đồ và chuyển trang bằng lệnh /vault.</value>
+  </data>
+  <data name="MultiVaultConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="MultiVaultPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp nhiều trang rương đồ cho mỗi tài khoản (/vault).</value>
+  </data>
+  <data name="MultiVaultPlugIn_Name" xml:space="preserve">
+    <value>Rương đồ nhiều trang</value>
+  </data>
+  <data name="TopUpMilestonesConfiguration_AllowWebsite_Description" xml:space="preserve">
+    <value>Cho phép xem và nhận mốc tích lũy nạp trên website.</value>
+  </data>
+  <data name="TopUpMilestonesConfiguration_AllowWebsite_Name" xml:space="preserve">
+    <value>Cho phép trên web</value>
+  </data>
+  <data name="TopUpMilestonesPlugIn_Description" xml:space="preserve">
+    <value>Trao thưởng các mốc tích lũy nạp VND.</value>
+  </data>
+  <data name="TopUpMilestonesPlugIn_Name" xml:space="preserve">
+    <value>Mốc tích lũy nạp</value>
+  </data>
+  <data name="VaultChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Chuyển hoặc mua thêm trang rương đồ (/vault [N|buy]).</value>
+  </data>
+  <data name="VaultChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Rương nhiều trang (/vault)</value>
+  </data>
+  <data name="VipConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Bật các cấp VIP, thưởng EXP/Zen và nhận xu hằng ngày.</value>
+  </data>
+  <data name="VipConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Đang bật</value>
+  </data>
+  <data name="VipPlugIn_Description" xml:space="preserve">
+    <value>Quản lý các cấp thành viên VIP, thưởng EXP/Zen và nhận xu hằng ngày.</value>
+  </data>
+  <data name="VipPlugIn_Name" xml:space="preserve">
+    <value>Thành viên VIP</value>
   </data>
 </root>
