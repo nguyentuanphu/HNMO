@@ -292,7 +292,6 @@ internal sealed partial class HostWindow : Window
         this.Register("settings-language", this._english);
         this.Register("settings-language", this._vietnamese);
         var language = Ui.CardOf(Ui.Card, this.Heading("Language", "Ngôn ngữ"), Ui.Flow(this._english, this._vietnamese));
-<<<<<<< HEAD
         this._keepRunningHint = this.Say(
             "Open HNMO again to show this window again.",
             "Mở lại HNMO để hiện lại cửa sổ này.",
@@ -300,7 +299,6 @@ internal sealed partial class HostWindow : Window
             Ui.Muted);
         this._keepRunningHint.Margin = new Thickness(26, 0, 0, 4);
         this._keepRunningHint.IsVisible = !OperatingSystem.IsMacOS();
-=======
         this.Localize(
             this._themeHint,
             "Custom brand colours are currently active and take priority over the preset.",
@@ -316,7 +314,6 @@ internal sealed partial class HostWindow : Window
         }
 
         var themeCard = Ui.CardOf(Ui.Card, this.Heading("Window colour", "Màu cửa sổ"), this._themeHint, themeFlow);
->>>>>>> a72026d79e3711ec830bd1a94f863561c91fc878
         var options = this.LockablePage(
             Ui.CardOf(
                 Ui.Card,
