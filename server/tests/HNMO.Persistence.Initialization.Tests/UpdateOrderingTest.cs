@@ -5,7 +5,10 @@
 namespace HNMO.Persistence.Initialization.Tests;
 
 using HNMO.DataModel.Configuration;
+using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// Tests the dependency ordering of configuration updates.
@@ -166,6 +169,98 @@ internal class UpdateOrderingTest
     }
 
     /// <summary>
+    /// B109: when an update throws <see cref="ConfigurationUpdateBlockedException"/>, direct and transitive dependents
+    /// are skipped without calling their apply logic, while independent updates still run.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BlockedUpdateSkipsDirectAndTransitiveDependentsAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using (var setup = provider.CreateNewContext())
+        {
+            setup.CreateNew<GameConfiguration>();
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var applied = new List<Guid>();
+        var blocker = new StubUpdatePlugIn(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc))
+        {
+            OnApply = (_, _) => throw new ConfigurationUpdateBlockedException("BlockedTest", "cannot apply safely"),
+        };
+        var directDependent = new StubUpdatePlugIn(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), dependsOn: [blocker.Key]);
+        directDependent.OnApply = (_, _) =>
+        {
+            applied.Add(directDependent.Key);
+            return ValueTask.CompletedTask;
+        };
+        var transitiveDependent = new StubUpdatePlugIn(new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc), dependsOn: [directDependent.Key])
+        {
+            OnApply = (_, _) => throw new AssertionException("Transitive dependent must be skipped when ancestor is blocked."),
+        };
+        var independent = new StubUpdatePlugIn(new DateTime(2026, 1, 4, 0, 0, 0, DateTimeKind.Utc));
+        independent.OnApply = (_, _) =>
+        {
+            applied.Add(independent.Key);
+            return ValueTask.CompletedTask;
+        };
+
+        var service = new DataUpdateService(provider, new PlugInManager(null, new NullLoggerFactory(), null, null));
+        var progress = new List<(Guid Key, bool Completed)>();
+        await service.ApplyUpdatesAsync([transitiveDependent, independent, directDependent, blocker], new Progress<(Guid, bool)>(progress.Add)).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(applied, Is.EqualTo(new[] { independent.Key }));
+            Assert.That(service.BlockedUpdates, Has.Count.EqualTo(1));
+            Assert.That(service.BlockedUpdates[0].UpdateName, Is.EqualTo("BlockedTest"));
+            Assert.That(progress.Any(p => p.Key == directDependent.Key || p.Key == transitiveDependent.Key), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// B109: when a versioned dependency already has v1 installed and its v2 bump is blocked,
+    /// an update requiring v2 is still skipped.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BlockedVersionBumpSkipsDependentRequiringMinVersionAsync()
+    {
+        var bump = new StubUpdatePlugIn(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc))
+        {
+            Version = 2,
+            OnApply = (_, _) => throw new ConfigurationUpdateBlockedException("BumpV2", "blocked"),
+        };
+        var provider = new InMemoryPersistenceContextProvider();
+        using (var setup = provider.CreateNewContext())
+        {
+            setup.CreateNew<GameConfiguration>();
+            var oldMarker = setup.CreateNew<ConfigurationUpdate>();
+            oldMarker.Key = bump.Key;
+            oldMarker.Version = 1;
+            oldMarker.InstalledAt = DateTime.UtcNow;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var dependentRan = false;
+        var dependent = new StubUpdatePlugIn(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc))
+        {
+            DependsOn = new[] { new UpdateDependency(bump.Key, 2) },
+            OnApply = (_, _) =>
+            {
+                dependentRan = true;
+                return ValueTask.CompletedTask;
+            },
+        };
+
+        var service = new DataUpdateService(provider, new PlugInManager(null, new NullLoggerFactory(), null, null));
+        await service.ApplyUpdatesAsync([dependent, bump], new Progress<(Guid, bool)>()).ConfigureAwait(false);
+
+        Assert.That(dependentRan, Is.False);
+        Assert.That(service.BlockedUpdates, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
     /// A configurable update stub with a unique key.
     /// </summary>
     private sealed class StubUpdatePlugIn : IConfigurationUpdatePlugIn
@@ -210,7 +305,11 @@ internal class UpdateOrderingTest
         /// <inheritdoc />
         public IEnumerable<UpdateDependency> DependsOn { get; set; }
 
+        /// <summary>Gets or sets the optional apply callback for test behavior.</summary>
+        public Func<IContext, GameConfiguration, ValueTask>? OnApply { get; set; }
+
         /// <inheritdoc />
-        public ValueTask ApplyUpdateAsync(IContext context, GameConfiguration gameConfiguration) => ValueTask.CompletedTask;
+        public ValueTask ApplyUpdateAsync(IContext context, GameConfiguration gameConfiguration) =>
+            this.OnApply?.Invoke(context, gameConfiguration) ?? ValueTask.CompletedTask;
     }
 }

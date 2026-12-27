@@ -208,6 +208,13 @@ public sealed class OfflineControlsAndSpectatorTests
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xF1), Is.False); // Login/Auth
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xF3), Is.False); // Private inventory/state
 
+            // The attack of a Dark Raven, and of 0xBF only the chain lightning.
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xA8, 0x01), Is.True);
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xBF, null), Is.False);
+            Assert.That(
+                Enumerable.Range(0, 256).Where(subCode => SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xBF, (byte)subCode)),
+                Is.EqualTo(new[] { 0x0A }));
+
             // Unknown opcode fails closed.
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xEE), Is.False);
 

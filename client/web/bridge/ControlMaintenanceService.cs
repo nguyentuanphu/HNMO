@@ -95,7 +95,7 @@ internal sealed class ControlMaintenanceService(
                 {
                     dumped = await ControlEndpoints.DumpDatabaseAsync(
                         dumpPath,
-                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken, stateFixed: files.Take).ConfigureAwait(false); },
+                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, cancellationToken, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else

@@ -77,9 +77,10 @@ public static class DatabasePath
 
         try
         {
-            return new DriveInfo(Path.GetPathRoot(folder)!).DriveType != DriveType.Network;
+            var target = HNMO.Interfaces.DiskSpaceHelper.ResolveDriveQueryDirectory(folder) ?? Path.GetFullPath(folder);
+            return new DriveInfo(target).DriveType != DriveType.Network;
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             return false;
         }

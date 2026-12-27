@@ -231,7 +231,8 @@ public static class WorldDataMove
         }
 
         var needed = NeededBytes(shared, realm, isWayBack);
-        var free = new DriveInfo(Path.GetFullPath(directory)).AvailableFreeSpace;
+        var queryDir = HNMO.Interfaces.DiskSpaceHelper.ResolveDriveQueryDirectory(directory) ?? Path.GetFullPath(directory);
+        var free = new DriveInfo(queryDir).AvailableFreeSpace;
         return free >= needed
             ? null
             : new WorldDataMoveResult(false, WorldDataMoveReason.DiskFull, NeededMegabytes: ToMegabytes(needed), FreeMegabytes: ToMegabytes(free));

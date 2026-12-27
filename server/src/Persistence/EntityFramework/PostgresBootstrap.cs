@@ -240,6 +240,57 @@ public static class PostgresBootstrap
     public static void EnsureSharedSchema(string connectionString)
         => EnsureSharedSchema(connectionString, null);
 
+    /// <summary>All non-EF runtime shared/store tables created during owner bootstrap so runtime stores check read-only.</summary>
+    internal static readonly string[] SharedRuntimeTableNames =
+    [
+        "hnmo.player_feature_state",
+        "hnmo.archived_feature_state",
+        "hnmo.chat_log",
+        "hnmo.shared_plugin_setting",
+        "hnmo.item_origin",
+        "hnmo.item_trace_event",
+        "hnmo.item_trace_meta",
+        "data.\"GiftItemTag\"",
+        "data.\"GmCommandLog\"",
+        "hnmo.item_auctions",
+        "hnmo.item_auction_bids",
+        "hnmo.item_auction_deliveries",
+        "hnmo.item_auction_payouts",
+        "public.hnmo_login_ticket",
+        "hnmo.one_time_job",
+        "data.\"HnmoArenaAccount\"",
+        "data.\"HnmoArenaSchedule\"",
+        "data.\"HnmoArenaGuildXp\"",
+        "data.\"HnmoOnlinePlayer\"",
+        "data.\"HnmoLicensedLogin\"",
+        "data.\"HnmoSeasonLogin\"",
+        "data.\"HnmoCrossWhisper\"",
+    ];
+
+    /// <summary>The <c>admin</c> RBAC tables created during owner admin bootstrap.</summary>
+    internal static readonly string[] AdminRbacTableNames =
+    [
+        "admin.\"AdminUser\"",
+        "admin.\"Role\"",
+        "admin.\"RoleGrant\"",
+        "admin.\"UserRole\"",
+        "admin.\"KeyRole\"",
+    ];
+
+    private const string CanCreateSchemaObjectsSql = """
+        SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolsuper)
+            OR has_database_privilege(current_user, current_database(), 'CREATE')
+            OR (
+                NOT EXISTS (
+                    SELECT 1 FROM unnest(@schemas) AS s
+                    WHERE NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = s))
+                AND COALESCE(
+                    (SELECT bool_and(has_schema_privilege(current_user, s, 'CREATE')) FROM unnest(@schemas) AS s),
+                    false));
+        """;
+
+    private const int RuntimeDdlAdvisoryLockKey = 724819203;
+
     /// <summary>Ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
     /// <param name="logger">Optional logger used to record count-only warnings if pre-existing case-duplicate logins defer index creation.</param>
@@ -276,11 +327,154 @@ public static class PostgresBootstrap
             return;
         }
 
+        // Non-owner runtime logins never run DDL or take locks on the maintenance database when tables already exist.
+        if (await TryVerifySharedSchemaReadyReadOnlyAsync(connectionString, cacheKey, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         await WithDatabaseBootstrapLockAsync(
             connectionString,
             conn => EnsureSharedSchemaUnlockedAsync(conn, connectionString, logger, cancellationToken),
             logger,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Read-only check whether all specified <paramref name="regclasses"/> already exist in the connected database.</summary>
+    /// <param name="conn">Open PostgreSQL connection.</param>
+    /// <param name="regclasses">Schema-qualified table names passed to <c>to_regclass</c>.</param>
+    /// <returns><see langword="true"/> when every table exists.</returns>
+    internal static bool AreTablesPresent(NpgsqlConnection conn, params string[] regclasses)
+    {
+        if (regclasses.Length == 0)
+        {
+            return true;
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COALESCE(bool_and(to_regclass(t) IS NOT NULL), true) FROM unnest(@tables) AS t;";
+        cmd.Parameters.AddWithValue("tables", regclasses);
+        return cmd.ExecuteScalar() is true;
+    }
+
+    /// <summary>Asynchronously checks (read-only) whether all specified <paramref name="regclasses"/> already exist.</summary>
+    /// <param name="conn">Open PostgreSQL connection.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="regclasses">Schema-qualified table names passed to <c>to_regclass</c>.</param>
+    /// <returns><see langword="true"/> when every table exists.</returns>
+    internal static async Task<bool> AreTablesPresentAsync(NpgsqlConnection conn, CancellationToken cancellationToken, params string[] regclasses)
+    {
+        if (regclasses.Length == 0)
+        {
+            return true;
+        }
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COALESCE(bool_and(to_regclass(t) IS NOT NULL), true) FROM unnest(@tables) AS t;";
+        cmd.Parameters.AddWithValue("tables", regclasses);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    /// <summary>Checks whether the current login can create schemas/tables for <paramref name="schemas"/>.</summary>
+    /// <param name="conn">Open PostgreSQL connection.</param>
+    /// <param name="schemas">Schemas that DDL would create or modify.</param>
+    /// <returns><see langword="true"/> when the login is permitted to create objects.</returns>
+    internal static bool CanCreateSchemaObjects(NpgsqlConnection conn, params string[] schemas)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = CanCreateSchemaObjectsSql;
+        cmd.Parameters.AddWithValue("schemas", schemas);
+        return cmd.ExecuteScalar() is true;
+    }
+
+    /// <summary>Asynchronously checks whether the current login can create schemas/tables for <paramref name="schemas"/>.</summary>
+    /// <param name="conn">Open PostgreSQL connection.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="schemas">Schemas that DDL would create or modify.</param>
+    /// <returns><see langword="true"/> when the login is permitted to create objects.</returns>
+    internal static async Task<bool> CanCreateSchemaObjectsAsync(NpgsqlConnection conn, CancellationToken cancellationToken, params string[] schemas)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = CanCreateSchemaObjectsSql;
+        cmd.Parameters.AddWithValue("schemas", schemas);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    /// <summary>
+    /// Verifies runtime tables read-only via <c>to_regclass</c>. When already created by owner bootstrap, zero DDL runs.
+    /// When missing, creates them under the DDL advisory lock only if the connected login has create privileges;
+    /// otherwise throws before attempting forbidden DDL.
+    /// </summary>
+    /// <param name="conn">Open PostgreSQL connection.</param>
+    /// <param name="regclasses">Required table names.</param>
+    /// <param name="schemas">Schemas touched if creation runs.</param>
+    /// <param name="ddlSql">Idempotent creation SQL when missing and allowed.</param>
+    internal static void EnsureRuntimeTables(NpgsqlConnection conn, string[] regclasses, string[] schemas, string ddlSql)
+    {
+        if (AreTablesPresent(conn, regclasses))
+        {
+            return;
+        }
+
+        if (!CanCreateSchemaObjects(conn, schemas))
+        {
+            throw new InvalidOperationException(
+                $"Required PostgreSQL table(s) ({string.Join(", ", regclasses)}) do not exist and login '{conn.UserName}' is not permitted to create them. Run owner database bootstrap first.");
+        }
+
+        using var tx = conn.BeginTransaction();
+        using (var lockCmd = new NpgsqlCommand($"SELECT pg_advisory_xact_lock({RuntimeDdlAdvisoryLockKey});", conn, tx))
+        {
+            lockCmd.ExecuteNonQuery();
+        }
+
+        using (var cmd = new NpgsqlCommand(ddlSql, conn, tx))
+        {
+            cmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// Asynchronously verifies runtime tables read-only via <c>to_regclass</c>, creating them only when missing and permitted.
+    /// </summary>
+    /// <param name="conn">Open PostgreSQL connection.</param>
+    /// <param name="regclasses">Required table names.</param>
+    /// <param name="schemas">Schemas touched if creation runs.</param>
+    /// <param name="ddlSql">Idempotent creation SQL when missing and allowed.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    internal static async Task EnsureRuntimeTablesAsync(
+        NpgsqlConnection conn,
+        string[] regclasses,
+        string[] schemas,
+        string ddlSql,
+        CancellationToken cancellationToken)
+    {
+        if (await AreTablesPresentAsync(conn, cancellationToken, regclasses).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (!await CanCreateSchemaObjectsAsync(conn, cancellationToken, schemas).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException(
+                $"Required PostgreSQL table(s) ({string.Join(", ", regclasses)}) do not exist and login '{conn.UserName}' is not permitted to create them. Run owner database bootstrap first.");
+        }
+
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (var lockCmd = new NpgsqlCommand($"SELECT pg_advisory_xact_lock({RuntimeDdlAdvisoryLockKey});", conn, tx))
+        {
+            await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using (var cmd = new NpgsqlCommand(ddlSql, conn, tx))
+        {
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Clears the in-process shared-schema cache entry for <paramref name="connectionString"/> (e.g. after database recreation).</summary>
@@ -330,11 +524,31 @@ public static class PostgresBootstrap
             return;
         }
 
+        if (await IsSharedSchemaReadyAsync(conn, cancellationToken).ConfigureAwait(false))
+        {
+            // When tables exist, still let owner attempts install the Account login index if missing and allowed, without re-running table DDL.
+            if (!await CanCreateSchemaObjectsAsync(conn, cancellationToken, "hnmo", "data", "public").ConfigureAwait(false))
+            {
+                EnsuredSharedSchema.TryAdd(cacheKey, 0);
+                return;
+            }
+        }
+
         await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = SharedSchemaSql + PostgresItemTraceStore.SchemaSql + PostgresArenaShared.SeasonLoginSchemaSql;
+            cmd.CommandText = string.Join(
+                Environment.NewLine,
+                SharedSchemaSql,
+                PostgresItemTraceStore.SchemaSql,
+                PostgresGiftItemStore.EnsureTableSql,
+                PostgresGmCommandLogStore.EnsureTableSql,
+                PostgresItemAuctionStore.SchemaSql,
+                PostgresSharedLoginTicketStore.CreateTable,
+                PostgresMissedWelcomeCoins.SchemaSql,
+                PostgresArenaShared.SeasonLoginSchemaSql,
+                PostgresArenaShared.SchemaSql);
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -344,6 +558,48 @@ public static class PostgresBootstrap
         {
             EnsuredSharedSchema.TryAdd(cacheKey, 0);
         }
+    }
+
+    private static async Task<bool> TryVerifySharedSchemaReadyReadOnlyAsync(string connectionString, string cacheKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (await CanCreateSchemaObjectsAsync(conn, cancellationToken, "hnmo", "data", "public").ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            if (await IsSharedSchemaReadyAsync(conn, cancellationToken).ConfigureAwait(false))
+            {
+                EnsuredSharedSchema.TryAdd(cacheKey, 0);
+                return true;
+            }
+
+            throw new InvalidOperationException(
+                $"Shared PostgreSQL runtime tables are missing and login '{conn.UserName}' is not permitted to create them. Run owner database bootstrap first.");
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        {
+            // Target DB does not exist yet; WithDatabaseBootstrapLockAsync creates it as owner.
+        }
+
+        return false;
+    }
+
+    private static async Task<bool> IsSharedSchemaReadyAsync(NpgsqlConnection conn, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT COALESCE(bool_and(to_regclass(t) IS NOT NULL), true)
+                   AND EXISTS (
+                       SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = 'hnmo' AND table_name = 'player_feature_state' AND column_name = 'version')
+            FROM unnest(@tables) AS t;
+            """;
+        cmd.Parameters.AddWithValue("tables", SharedRuntimeTableNames);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
     }
 
     /// <summary>

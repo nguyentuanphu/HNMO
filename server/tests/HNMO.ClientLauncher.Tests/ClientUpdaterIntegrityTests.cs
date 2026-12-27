@@ -1457,6 +1457,50 @@ public class ClientUpdaterIntegrityTests
             responder(request, cancellationToken);
     }
 
+    /// <summary>
+    /// Linux T7: <see cref="ClientUpdateTransactionStore.EnsureSufficientDiskSpace"/> passes the resolved target
+    /// directory (or nearest existing ancestor when the leaf does not exist yet) instead of root <c>/</c>.
+    /// </summary>
+    [Test]
+    public void EnsureSufficientDiskSpace_QueriesTargetOrNearestAncestorInsteadOfRoot()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-updater-disk-" + Guid.NewGuid().ToString("N"));
+        var existingClientDir = Path.Combine(tempRoot, "client");
+        var missingNestedDir = Path.Combine(tempRoot, "nested-new", "client");
+        Directory.CreateDirectory(existingClientDir);
+
+        try
+        {
+            var observedPaths = new List<string>();
+            ClientUpdateTransactionStore.AvailableFreeSpaceProviderForTests = queryDir =>
+            {
+                observedPaths.Add(queryDir);
+                return 10_000_000L;
+            };
+
+            ClientUpdateTransactionStore.EnsureSufficientDiskSpace(existingClientDir, 1_000_000L);
+            ClientUpdateTransactionStore.EnsureSufficientDiskSpace(missingNestedDir, 1_000_000L);
+
+            Assert.Throws<IOException>(() =>
+                ClientUpdateTransactionStore.EnsureSufficientDiskSpace(missingNestedDir, 50_000_000L));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(observedPaths, Has.Count.EqualTo(3));
+                Assert.That(observedPaths[0], Is.Not.EqualTo(Path.GetPathRoot(existingClientDir)));
+                Assert.That(Path.GetFileName(observedPaths[0]), Is.EqualTo("client"));
+                Assert.That(observedPaths[1], Is.Not.EqualTo(Path.GetPathRoot(missingNestedDir)));
+                Assert.That(Path.GetFileName(observedPaths[1]), Is.EqualTo(Path.GetFileName(tempRoot)));
+                Assert.That(observedPaths[2], Is.EqualTo(observedPaths[1]));
+            });
+        }
+        finally
+        {
+            ClientUpdateTransactionStore.AvailableFreeSpaceProviderForTests = null;
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class FailingMidStream(byte[] initial, int failAfterBytes) : Stream
     {
         private int _pos;

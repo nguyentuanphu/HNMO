@@ -231,7 +231,6 @@ public static class HostSettingsValidator
         {
             (nameof(HostSettings.DataPath), settings.DataPath),
             (nameof(HostSettings.VendorPath), settings.VendorPath),
-            (nameof(HostSettings.PostgresPath), settings.PostgresPath),
             (nameof(HostSettings.SavePath), settings.SavePath),
             (nameof(HostSettings.ServerPath), settings.ServerPath),
             (nameof(HostSettings.LicenseFilePath), settings.LicenseFilePath),
@@ -241,6 +240,15 @@ public static class HostSettingsValidator
             {
                 errors.Add(T($"{name} must be a relative path inside the HNMO folder (for example \"../save\").", $"{Vi(name)} phải là đường dẫn tương đối nằm trong thư mục HNMO (ví dụ \"../save\")."));
             }
+        }
+
+        // Unbundled Linux/macOS packages use a canonical system PostgreSQL bin directory (for example /usr/lib/postgresql/16/bin),
+        // while arbitrary system directories such as /usr/bin remain blocked so arbitrary executables cannot be started.
+        if (!IsValidPostgresPath(settings.PostgresPath))
+        {
+            errors.Add(T(
+                $"{nameof(HostSettings.PostgresPath)} must be a relative path inside the HNMO folder (for example \"../postgres/bin\") or a standard system PostgreSQL bin folder (for example \"/usr/lib/postgresql/16/bin\").",
+                $"{Vi(nameof(HostSettings.PostgresPath))} phải là đường dẫn tương đối nằm trong thư mục HNMO (ví dụ \"../postgres/bin\") hoặc thư mục bin PostgreSQL hệ thống chuẩn (ví dụ \"/usr/lib/postgresql/16/bin\")."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.ServerProgram) || settings.ServerProgram.IndexOfAny(['/', '\\', ':']) >= 0 || settings.ServerProgram.Contains("..", StringComparison.Ordinal))
@@ -539,6 +547,101 @@ public static class HostSettingsValidator
             else if (segment != ".")
             {
                 depth++;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Tells whether <paramref name="path"/> is valid for <see cref="HostSettings.PostgresPath"/>:
+    /// either inside the HNMO install folder (<see cref="IsInsideInstallFolder"/>) or a canonical,
+    /// traversal-free system PostgreSQL <c>bin</c> directory written by unbundled Linux/macOS packages
+    /// (for example <c>/usr/lib/postgresql/16/bin</c>, <c>/usr/pgsql-16/bin</c>, Homebrew, or Postgres.app).
+    /// </summary>
+    /// <param name="path">The configured <c>PostgresPath</c>.</param>
+    /// <returns><c>true</c> if valid for PostgreSQL tooling lookup; otherwise <c>false</c>.</returns>
+    public static bool IsValidPostgresPath(string? path)
+        => IsInsideInstallFolder(path) || IsStandardSystemPostgresBinPath(path);
+
+    private static bool IsStandardSystemPostgresBinPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        var trimmed = path.Trim();
+        if (!trimmed.StartsWith('/')
+            || trimmed.Any(char.IsControl)
+            || trimmed.Contains('\\', StringComparison.Ordinal)
+            || trimmed.Contains(':', StringComparison.Ordinal)
+            || trimmed.Contains("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        trimmed = trimmed.TrimEnd('/');
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        var segments = trimmed[1..].Split('/');
+        foreach (var segment in segments)
+        {
+            if (segment.Length == 0 || segment == "." || segment == "..")
+            {
+                return false;
+            }
+        }
+
+        return segments switch
+        {
+            ["usr", "lib", "postgresql", var version, "bin"] => IsPostgresVersionSegment(version),
+            ["usr", var pgsql, "bin"] when pgsql.StartsWith("pgsql-", StringComparison.Ordinal) => IsPostgresVersionSegment(pgsql["pgsql-".Length..]),
+            ["opt", "homebrew", "opt", var formula, "bin"] => IsHomebrewPostgresFormula(formula),
+            ["usr", "local", "opt", var formula, "bin"] => IsHomebrewPostgresFormula(formula),
+            ["Applications", "Postgres.app", "Contents", "Versions", var version, "bin"] => version == "latest" || IsPostgresVersionSegment(version),
+            _ => false,
+        };
+    }
+
+    private static bool IsHomebrewPostgresFormula(string formula)
+    {
+        if (formula == "postgresql")
+        {
+            return true;
+        }
+
+        const string prefix = "postgresql@";
+        return formula.StartsWith(prefix, StringComparison.Ordinal)
+            && IsPostgresVersionSegment(formula[prefix.Length..]);
+    }
+
+    private static bool IsPostgresVersionSegment(string segment)
+    {
+        if (segment.Length is 0 or > 12)
+        {
+            return false;
+        }
+
+        var seenDot = false;
+        for (var i = 0; i < segment.Length; i++)
+        {
+            var c = segment[i];
+            if (c == '.')
+            {
+                if (seenDot || i == 0 || i == segment.Length - 1)
+                {
+                    return false;
+                }
+
+                seenDot = true;
+            }
+            else if (!char.IsAsciiDigit(c))
+            {
+                return false;
             }
         }
 

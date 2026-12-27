@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic.PlugIns.SeasonNineEvents;
 
 using System.Collections.Generic;
+using System.ComponentModel;
+using HNMO.GameLogic.PlugIns.EventRewards;
 
 /// <summary>
 /// One configurable scheduled invasion group managed by the Season 9 Invasion Manager.
@@ -45,4 +47,8 @@ public sealed class S9InvasionScheduleEntry
     // Nothing reads it yet, so it is not shown; a saved value stays.
     [System.ComponentModel.Browsable(false)]
     public bool AnnounceDeath { get; set; } = true;
+
+    /// <summary>Gets or sets an optional extra prize awarded to whoever kills the invasion boss.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 }

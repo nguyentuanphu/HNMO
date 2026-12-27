@@ -22,6 +22,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
 {
     internal const string CookieName = "hnmo.website.session";
     internal const string AuthMethodHeaderName = "X-HNMO-Auth-Method";
+    internal const string SessionIdHeaderName = "X-HNMO-Session-Id";
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _entries = new(StringComparer.Ordinal);
 
@@ -35,7 +36,13 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         lock (this._gate)
         {
             var now = clock.GetUtcNow();
-            foreach (var key in this._entries.Where(pair => pair.Value.IdleUntil <= now || pair.Value.Until <= now).Select(pair => pair.Key).ToArray()) this._entries.Remove(key);
+            foreach (var key in this._entries.Where(pair => pair.Value.IdleUntil <= now || pair.Value.Until <= now).Select(pair => pair.Key).ToArray())
+            {
+                if (this._entries.Remove(key, out var expired))
+                {
+                    expired.Revoke();
+                }
+            }
             if (this._entries.Count >= capacity) return null;
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             this._entries.Add(Hash(token), new Session(loginName, password, now.AddHours(8), now.AddHours(1), authMethod, googleVerifiedAtUtc));
@@ -53,21 +60,88 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
             var key = Hash(token);
             var now = clock.GetUtcNow();
             if (!this._entries.TryGetValue(key, out var found)) return false;
-            if (found.IdleUntil <= now || found.Until <= now) { this._entries.Remove(key); return false; }
+            if (found.IdleUntil <= now || found.Until <= now) { this._entries.Remove(key); found.Revoke(); return false; }
             found.IdleUntil = now.AddHours(1);
             session = found;
             return true;
         }
     }
 
-    /// <summary>Revokes an opaque session.</summary>
     /// <summary>Whether the token still names the same, unexpired session (it may have been revoked meanwhile).</summary>
     internal bool IsStillCurrent(string? token, Session session) => this.TryGet(token, out var current) && ReferenceEquals(current, session);
 
+    /// <summary>Revokes an opaque session.</summary>
     internal void Remove(string? token)
     {
         if (token is not { Length: 64 }) return;
-        lock (this._gate) this._entries.Remove(Hash(token));
+        Session? removed;
+        lock (this._gate)
+        {
+            this._entries.Remove(Hash(token), out removed);
+        }
+
+        removed?.Revoke();
+    }
+
+    /// <summary>Revokes every active session belonging to <paramref name="loginName"/> (e.g. after a password change).</summary>
+    internal void RevokeAccount(string? loginName)
+    {
+        var trimmed = loginName?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        List<Session> revoked = [];
+        lock (this._gate)
+        {
+            foreach (var key in this._entries.Where(pair => string.Equals(pair.Value.LoginName, trimmed, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
+            {
+                if (this._entries.Remove(key, out var session))
+                {
+                    revoked.Add(session);
+                }
+            }
+        }
+
+        foreach (var session in revoked)
+        {
+            session.Revoke();
+        }
+    }
+
+    /// <summary>
+    /// Handles a password change: ends running live streams and updates credentials/ID on the caller's matching session while revoking all other sessions for <paramref name="loginName"/>.
+    /// </summary>
+    internal void OnPasswordChanged(string? loginName, string? callerToken, string? newPassword)
+    {
+        var trimmed = loginName?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        var callerHash = callerToken is { Length: 64 } && callerToken.All(Uri.IsHexDigit) ? Hash(callerToken) : null;
+        Session? callerSession = null;
+        List<Session> revoked = [];
+        lock (this._gate)
+        {
+            foreach (var key in this._entries.Keys.ToArray())
+            {
+                var session = this._entries[key];
+                if (!string.Equals(session.LoginName, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (callerHash is not null && string.Equals(key, callerHash, StringComparison.Ordinal))
+                {
+                    callerSession = session;
+                }
+                else if (this._entries.Remove(key, out var other))
+                {
+                    revoked.Add(other);
+                }
+            }
+        }
+
+        callerSession?.RotateForPasswordChange(newPassword);
+        foreach (var other in revoked)
+        {
+            other.Revoke();
+        }
     }
 
     /// <summary>Only same-origin JSON requests explicitly opting into cookie authentication may mutate account data.</summary>
@@ -127,26 +201,28 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
             return;
         }
 
+        Session? found;
         lock (this._gate)
         {
-            if (this._entries.TryGetValue(Hash(token), out var found))
-            {
-                found.Password = newPassword;
-            }
+            this._entries.TryGetValue(Hash(token), out found);
         }
+
+        found?.RotateForPasswordChange(newPassword);
     }
 
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
     internal async Task InvokeAsync(HttpContext context, Func<Task> next)
     {
-        // Always strip client-supplied auth-method headers so downstream handlers trust only server-stamped values.
+        // Always strip client-supplied auth headers so downstream handlers trust only server-stamped values.
         context.Request.Headers.Remove(AuthMethodHeaderName);
+        context.Request.Headers.Remove(SessionIdHeaderName);
         if (!IsAccountPath(context.Request.Path) || context.Request.Headers["X-HNMO-Session"] != "1") { await next().ConfigureAwait(false); return; }
         context.Response.Headers.CacheControl = "no-store";
         if (!IsSameOrigin(context)) { context.Response.StatusCode = 403; return; }
         var token = context.Request.Cookies[CookieName];
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
         context.Request.Headers[AuthMethodHeaderName] = session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password";
+        context.Request.Headers[SessionIdHeaderName] = session.Id;
         if (session.AuthMethod == WebsiteAuthMethod.Google && !IsPasswordlessPath(context.Request.Path))
         {
             // The game server would refuse the empty password as a wrong one. The page has to ask for the password instead.
@@ -221,11 +297,45 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         WebsiteAuthMethod authMethod = WebsiteAuthMethod.Password,
         DateTimeOffset? googleVerifiedAtUtc = null)
     {
+        private readonly object _gate = new();
+        private readonly CancellationTokenSource _revoked = new();
+        private CancellationTokenSource _streamsRevoked = new();
+        private string _id = Guid.NewGuid().ToString("N");
+        private string _password = password;
+
+        internal string Id { get { lock (this._gate) return this._id; } }
         internal string LoginName { get; } = loginName;
-        internal string Password { get; set; } = password;
+        internal string Password { get { lock (this._gate) return this._password; } set { lock (this._gate) this._password = value; } }
         internal DateTimeOffset Until { get; } = until;
         internal DateTimeOffset IdleUntil { get; set; } = idleUntil;
         internal WebsiteAuthMethod AuthMethod { get; } = authMethod;
         internal DateTimeOffset? GoogleVerifiedAtUtc { get; } = googleVerifiedAtUtc;
+        internal CancellationToken RevokedToken => this._revoked.Token;
+        internal CancellationToken StreamRevokedToken { get { lock (this._gate) return this._streamsRevoked.Token; } }
+
+        internal void RotateForPasswordChange(string? newPassword)
+        {
+            CancellationTokenSource previous;
+            lock (this._gate)
+            {
+                if (!string.IsNullOrEmpty(newPassword) && this.AuthMethod != WebsiteAuthMethod.Google)
+                {
+                    this._password = newPassword;
+                }
+
+                this._id = Guid.NewGuid().ToString("N");
+                previous = this._streamsRevoked;
+                this._streamsRevoked = new CancellationTokenSource();
+            }
+
+            try { previous.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
+        internal void Revoke()
+        {
+            try { this._revoked.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
     }
 }
