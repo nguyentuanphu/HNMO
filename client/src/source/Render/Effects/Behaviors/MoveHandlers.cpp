@@ -7825,17 +7825,19 @@ namespace Render::Effects::Behaviors
             // blur
             float Start_Frame = 5.0f;
             float End_Frame = 13.0f;
+            const int ownerSkillAction = Engine::Object::EffectiveSkillAction(pOwner);
+            const float ownerSkillFrame = Engine::Object::EffectiveSkillFrame(pOwner);
 
-            if (pOwner->AnimationFrame > End_Frame || pObject->AI == 1)
+            if (ownerSkillFrame > End_Frame || pObject->AI == 1)
             {
                 pObject->AI = 1;
             }
-            else if (pOwner->CurrentAction == PLAYER_SKILL_FLAMESTRIKE)
+            else if (ownerSkillAction == PLAYER_SKILL_FLAMESTRIKE)
             {
-                pObject->AnimationFrame = pOwner->AnimationFrame;
+                pObject->AnimationFrame = ownerSkillFrame;
 
                 pOwnerModel->BodyScale = pOwner->Scale;
-                pOwnerModel->CurrentAction = pOwner->CurrentAction;
+                pOwnerModel->CurrentAction = ownerSkillAction;
                 VectorCopy(pOwner->Angle, pOwnerModel->BodyAngle);
                 VectorCopy(pOwner->Position, pOwnerModel->BodyOrigin);
 
@@ -7854,7 +7856,7 @@ namespace Render::Effects::Behaviors
 
                 float fOwnerActionSpeed = pOwnerModel->Actions[pOwnerModel->CurrentAction].PlaySpeed * FPS_ANIMATION_FACTOR;
                 float fOwnerSpeedPerFrame = fOwnerActionSpeed / 10.f;
-                float fOwnerAnimationFrame = pOwner->AnimationFrame - fOwnerActionSpeed;
+                float fOwnerAnimationFrame = ownerSkillFrame - fOwnerActionSpeed;
 
                 float fActionSpeed = pObject->Velocity * FPS_ANIMATION_FACTOR;
                 float fSpeedPerFrame = fActionSpeed / 10.f;
@@ -9421,7 +9423,9 @@ namespace Render::Effects::Behaviors
         Vector(1.f, 1.f, 1.f, Light);
         vec3_t Angle;
     {
-        if (o->Owner->AnimationFrame > Models[o->Owner->Type].Actions[PLAYER_SKILL_GIANTSWING].NumAnimationKeys)
+        const float ownerSkillFrame = Engine::Object::EffectiveSkillFrame(o->Owner);
+        if (Engine::Object::EffectiveSkillAction(o->Owner) != PLAYER_SKILL_GIANTSWING
+            || ownerSkillFrame > Models[o->Owner->Type].Actions[PLAYER_SKILL_GIANTSWING].NumAnimationKeys)
             o->Live = false;
 
         BMD* b = &Models[o->Owner->Type];
@@ -9430,7 +9434,7 @@ namespace Render::Effects::Behaviors
         b->TransformByObjectBone(_EndPos, o->Owner, 4);
         CreateJointFpsChecked(BITMAP_SWORDEFF, _StartPos, _EndPos, o->Owner->Angle, 0, o->Owner, 100.0f);
 
-        if (o->Owner->AnimationFrame > 6 && o->LifeTime > 50)
+        if (ownerSkillFrame > 6 && o->LifeTime > 50)
         {
             vec3_t Light, Angle;
             Vector(0.4f, 0.5f, 1.0f, Light);
@@ -9453,7 +9457,7 @@ namespace Render::Effects::Behaviors
             o->LifeTime = 45;
         }
 
-        if (o->Owner->AnimationFrame > 11 && o->LifeTime > 20)
+        if (ownerSkillFrame > 11 && o->LifeTime > 20)
         {
             vec3_t Light, Angle, vPosition;
             Vector(0.5f, 0.5f, 1.0f, Light);
@@ -9933,8 +9937,9 @@ namespace Render::Effects::Behaviors
     bool Move_MODEL_DRAGON_KICK_DUMMY(OBJECT* o, int index, float Luminosity)
     {
     {
-        if (o->Owner->AnimationFrame > Models[o->Owner->Type].Actions[PLAYER_SKILL_DRAGONKICK].NumAnimationKeys
-            || o->Owner->CurrentAction != PLAYER_SKILL_DRAGONKICK)
+        const float ownerSkillFrame = Engine::Object::EffectiveSkillFrame(o->Owner);
+        if (ownerSkillFrame > Models[o->Owner->Type].Actions[PLAYER_SKILL_DRAGONKICK].NumAnimationKeys
+            || Engine::Object::EffectiveSkillAction(o->Owner) != PLAYER_SKILL_DRAGONKICK)
         {
             o->LifeTime = 0;
             o->Live = false;
@@ -9946,15 +9951,17 @@ namespace Render::Effects::Behaviors
             vec3_t _StartPos, _EndPos;
             BMD* pModel = &Models[o->Type];
 
-            if (o->Owner->AnimationFrame > 4 && o->Owner->AnimationFrame < 5)
+            if (ownerSkillFrame > 4 && ownerSkillFrame < 5)
             {
                 float fDelay = o->Velocity * 10.0f;
                 float fActionSpeed = pModel->Actions[o->CurrentAction].PlaySpeed * static_cast<float>(FPS_ANIMATION_FACTOR);
                 float fSpeedPerFrame = fActionSpeed / fDelay;
-                float fAnimationFrame = o->Owner->AnimationFrame - fActionSpeed;
+                float fAnimationFrame = ownerSkillFrame - fActionSpeed;
                 o->AlphaTarget = fSpeedPerFrame * (o->Velocity / pModel->Actions[o->CurrentAction].PlaySpeed);
 
                 pModel = &Models[o->Owner->Type];
+                const int prevModelAction = pModel->CurrentAction;
+                pModel->CurrentAction = PLAYER_SKILL_DRAGONKICK;
                 for (int i = 0; i < fDelay; i++)
                 {
                     pModel->Animation(BoneTransform, fAnimationFrame, o->Owner->PriorAnimationFrame, o->Owner->PriorAction, o->Owner->Angle, o->Owner->HeadAngle, false, false);
@@ -9965,13 +9972,14 @@ namespace Render::Effects::Behaviors
                     CreateJointFpsChecked(BITMAP_GROUND_WIND, _StartPos, _EndPos, o->Angle, i, o, 150.0f);
                     fAnimationFrame += fSpeedPerFrame;
                 }
+                pModel->CurrentAction = prevModelAction;
             }
 
             vec3_t vPosition;
             if (o->Owner->m_sTargetIndex < 0)
                 return true;
             VectorCopy(CharactersClient[o->Owner->m_sTargetIndex].Object.Position, vPosition);
-            if (o->Owner->AnimationFrame > 5)
+            if (ownerSkillFrame > 5)
             {
                 for (int j = 0; j < 2; ++j)
                 {
@@ -10009,7 +10017,7 @@ namespace Render::Effects::Behaviors
             VectorCopy(o->Owner->Angle, o->Angle);
             VectorCopy(o->Owner->Position, o->Position);
 
-            if (o->Owner->AnimationFrame > 8)
+            if (ownerSkillFrame > 8)
             {
                 o->LifeTime = 150;
             }
@@ -10033,24 +10041,28 @@ namespace Render::Effects::Behaviors
         vec3_t Angle;
         float Matrix[3][4];
     {
-        if (o->Owner->AnimationFrame > Models[o->Owner->Type].Actions[PLAYER_SKILL_DRAGONLORE].NumAnimationKeys
-            || o->Owner->CurrentAction != PLAYER_SKILL_DRAGONLORE)
+        const int ownerSkillAction = Engine::Object::EffectiveSkillAction(o->Owner);
+        const float ownerSkillFrame = Engine::Object::EffectiveSkillFrame(o->Owner);
+        if (ownerSkillFrame > Models[o->Owner->Type].Actions[PLAYER_SKILL_DRAGONLORE].NumAnimationKeys
+            || ownerSkillAction != PLAYER_SKILL_DRAGONLORE)
         {
             o->Live = false;
             o->LifeTime = 0;
             return true;
         }
         // A bitwise &, not &&: the random check draws whenever the frame is above 2.
-        if (o->Owner->AnimationFrame > 2 && ((o->Owner->AnimationFrame < 8) & rand_fps_check(1)))
+        if (ownerSkillFrame > 2 && ((ownerSkillFrame < 8) & rand_fps_check(1)))
         {
             BMD* pModel = &Models[o->Owner->Type];
             vec3_t _StartPos, _EndPos;
 
             float fDelay = o->Velocity * 10.0f * FPS_ANIMATION_FACTOR;
-            float fActionSpeed = pModel->Actions[o->Owner->CurrentAction].PlaySpeed;
+            float fActionSpeed = pModel->Actions[ownerSkillAction].PlaySpeed;
             float fSpeedPerFrame = fActionSpeed / fDelay;
-            float fAnimationFrame = o->Owner->AnimationFrame - fActionSpeed;
+            float fAnimationFrame = ownerSkillFrame - fActionSpeed;
 
+            const int prevModelAction = pModel->CurrentAction;
+            pModel->CurrentAction = ownerSkillAction;
             for (int i = 0; i < fDelay; i++)
             {
                 pModel->Animation(BoneTransform, fAnimationFrame, o->Owner->PriorAnimationFrame, o->Owner->PriorAction, o->Owner->Angle, o->Owner->HeadAngle, false, false);
@@ -10062,26 +10074,27 @@ namespace Render::Effects::Behaviors
                 CreateJoint(BITMAP_LAVA, _EndPos, _EndPos, o->Owner->Angle, 7 + i, o->Owner, 20.0f);
                 fAnimationFrame += fSpeedPerFrame;
             }
+            pModel->CurrentAction = prevModelAction;
         }
         vec3_t vLight, vAngle, vPos;
         Vector(1.0f, 1.0f, 1.0f, vLight);
         VectorCopy(o->Owner->Angle, vAngle);
 
-        if (o->Owner->AnimationFrame > 5 && o->LifeTime > 100)
+        if (ownerSkillFrame > 5.0f && o->LifeTime > 100)
         {
             Vector(1.0f, 0.12f, 0.0f, vLight);
             CreateEffectFpsChecked(MODEL_SHOCKWAVE01, o->Owner->Position, vAngle, vLight, 1, o->Owner, -1, 0, 0, 0, 1.0f);
             o->LifeTime = 95;
         }
 
-        if (o->Owner->AnimationFrame > 5 && o->LifeTime > 80)
+        if (ownerSkillFrame > 5.0f && o->LifeTime > 80)
         {
             Vector(1.0f, 0.1f, 0.0f, vLight);
             CreateEffectFpsChecked(MODEL_SHOCKWAVE_GROUND01, o->Position, o->Angle, vLight, 1, o, -1, 0, 0, 0, 1.0f);
             o->LifeTime = 80;
         }
 
-        if (o->Owner->AnimationFrame > 5)
+        if (ownerSkillFrame > 5.0f)
         {
             Vector(1.0f, 1.0f, 1.0f, vLight);
             float fScale = o->Scale * (Random::Rand() % 5 + 18) * 0.1f;

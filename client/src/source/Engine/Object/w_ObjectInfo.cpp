@@ -103,6 +103,7 @@ void OBJECT::Initialize()
     AI = 0;
     CurrentAction = 0;
     PriorAction = 0;
+    SkillPose = {};
 
     ExtState = 0;
     Teleport = 0;

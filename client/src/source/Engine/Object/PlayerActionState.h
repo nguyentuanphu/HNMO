@@ -53,4 +53,29 @@ namespace Engine::Object
     {
         return currentAction >= PLAYER_SIT1 && currentAction <= PLAYER_POSE_FEMALE1;
     }
+
+    // True when a player's current action is one of the idle mounted stances that
+    // SetPlayerStop switches to after a short mounted cast clip completes.
+    inline bool IsMountedStandAction(int currentAction)
+    {
+        switch (currentAction)
+        {
+        case PLAYER_STOP_RIDE:
+        case PLAYER_STOP_RIDE_WEAPON:
+        case PLAYER_DARKLORD_STAND:
+        case PLAYER_STOP_RIDE_HORSE:
+        case PLAYER_FENRIR_STAND:
+        case PLAYER_FENRIR_STAND_TWO_SWORD:
+        case PLAYER_FENRIR_STAND_ONE_RIGHT:
+        case PLAYER_FENRIR_STAND_ONE_LEFT:
+        case PLAYER_RAGE_UNI_STOP_ONE_RIGHT:
+        case PLAYER_RAGE_FENRIR_STAND:
+        case PLAYER_RAGE_FENRIR_STAND_TWO_SWORD:
+        case PLAYER_RAGE_FENRIR_STAND_ONE_RIGHT:
+        case PLAYER_RAGE_FENRIR_STAND_ONE_LEFT:
+            return true;
+        default:
+            return false;
+        }
+    }
 }
