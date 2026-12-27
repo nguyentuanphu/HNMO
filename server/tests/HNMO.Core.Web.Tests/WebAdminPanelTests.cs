@@ -693,6 +693,70 @@ internal sealed class WebAdminPanelTests
             => Task.FromResult<NetworkArchiveController.ArchivedSession?>(session);
     }
 
+    /// <summary>AdminNavEntry and AdminNavScopeBadge enforce §5.6 realm visibility and EN/VI labels.</summary>
+    [Test]
+    public void AdminNavEntryAndScopeBadgeEnforceRealmMatrix()
+    {
+        var arenaOnly = new AdminNavEntry("/arena", OnlySeasons: ["arena"], HiddenOutsideSeason: true);
+        Assert.That(arenaOnly.IsVisible("arena"), Is.True);
+        Assert.That(arenaOnly.IsVisible("s6"), Is.False);
+
+        var s9Events = new AdminNavEntry("/s9-events", OnlySeasons: ["s9"], HiddenOutsideSeason: false);
+        Assert.That(s9Events.IsVisible("classic"), Is.True);
+        Assert.That(s9Events.GetBadgeSeason("classic"), Is.EqualTo("s9"));
+        Assert.That(s9Events.GetBadgeSeason("s9"), Is.Null);
+
+        var en = CultureInfo.GetCultureInfo("en-US");
+        var vi = CultureInfo.GetCultureInfo("vi-VN");
+        Assert.That(AdminNavScopeBadge.GetLabel("classic", en), Is.EqualTo("Classic 0.97d only"));
+        Assert.That(AdminNavScopeBadge.GetLabel("classic", vi), Is.EqualTo("Chỉ Cổ điển 0.97d"));
+        Assert.That(AdminNavScopeBadge.GetLabel("arena", en), Is.EqualTo("Arena only"));
+        Assert.That(AdminNavScopeBadge.GetLabel("arena", vi), Is.EqualTo("Chỉ Đấu trường"));
+    }
+
+    /// <summary>AdminLoginWorkflow enforces 5-attempt lockout, remote 2FA setup requirement, and trusted browser bypass.</summary>
+    [Test]
+    public void AdminLoginWorkflowEnforcesLockoutAndMfaRules()
+    {
+        var tickets = new SignInTicketService();
+        var loginService = new AdminLoginService(tickets);
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var workflow = new AdminLoginWorkflow(loginService, clock);
+
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "admin",
+            PasswordHash = BCryptPasswordHasher.HashPassword("correct"),
+            Role = nameof(AdminRole.Administrator),
+            SecurityStamp = "s1",
+            IsTwoFactorEnabled = false,
+        };
+
+        var failures = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            var res = workflow.CheckPassword(user, "wrong", fromAfar: false, hasTrustedBrowserCookie: false, isPersistent: false, ref failures);
+            Assert.That(res.State, Is.EqualTo(AdminLoginWorkflow.LoginState.Failed));
+        }
+
+        var locked = workflow.CheckPassword(user, "wrong", fromAfar: false, hasTrustedBrowserCookie: false, isPersistent: false, ref failures);
+        Assert.That(locked.State, Is.EqualTo(AdminLoginWorkflow.LoginState.LockedOut));
+
+        clock.Advance(TimeSpan.FromMinutes(6));
+        var remoteNo2Fa = workflow.CheckPassword(user, "correct", fromAfar: true, hasTrustedBrowserCookie: false, isPersistent: false, ref failures);
+        Assert.That(remoteNo2Fa.State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorSetupRequired));
+
+        user.IsTwoFactorEnabled = true;
+        var need2Fa = workflow.CheckPassword(user, "correct", fromAfar: true, hasTrustedBrowserCookie: false, isPersistent: false, ref failures);
+        Assert.That(need2Fa.State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+
+        var trusted = workflow.CheckPassword(user, "correct", fromAfar: true, hasTrustedBrowserCookie: true, isPersistent: true, ref failures);
+        Assert.That(trusted.State, Is.EqualTo(AdminLoginWorkflow.LoginState.Succeeded));
+        Assert.That(tickets.TryRedeem(trusted.Ticket, out var redeemed), Is.True);
+        Assert.That(redeemed!.Claims.Any(c => c.Type == AdminLoginService.AmrClaimType && c.Value == "mfa"), Is.True);
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
