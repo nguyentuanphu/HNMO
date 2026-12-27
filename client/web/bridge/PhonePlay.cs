@@ -43,22 +43,9 @@ internal static class PhonePlay
     /// <param name="tailscaleAddress">The address of Tailscale, if there is one.</param>
     /// <returns>The addresses.</returns>
     internal static IReadOnlyList<PhoneAddress> Create(int webPort, string? homeAddress, string? tailscaleAddress)
-    {
-        var result = new List<PhoneAddress>(2);
-        Add(Home, homeAddress);
-        Add(Tailscale, tailscaleAddress);
-        return result;
-
-        void Add(string kind, string? address)
-        {
-            // A phone which opens "localhost" looks for the game on itself.
-            if (IPAddress.TryParse(address, out var ip) && !IPAddress.IsLoopback(ip))
-            {
-                var url = $"http://{ip}{(webPort == 80 ? string.Empty : ":" + webPort)}/";
-                result.Add(new(kind, url, Convert.ToBase64String(DrawQr(url))));
-            }
-        }
-    }
+        => PhonePlayNetwork.CreateAddressUrls(webPort, homeAddress, tailscaleAddress)
+            .Select(target => new PhoneAddress(target.Kind, target.Url, Convert.ToBase64String(DrawQr(target.Url))))
+            .ToList();
 
     /// <summary>Chooses what a player is told.</summary>
     /// <param name="addresses">The addresses of this computer.</param>

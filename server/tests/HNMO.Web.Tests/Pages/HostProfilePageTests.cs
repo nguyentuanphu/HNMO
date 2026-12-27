@@ -46,6 +46,7 @@ public sealed class HostProfilePageTests
     private InMemoryPersistenceContextProvider _provider = null!;
     private InMemoryAdminUserRepository _users = null!;
     private AdminUser _user = null!;
+    private HostSettings _hostSettings = null!;
 
     /// <summary>The page with a Game name plug-in row and a stored host account.</summary>
     /// <returns>The task.</returns>
@@ -54,6 +55,7 @@ public sealed class HostProfilePageTests
     {
         this._oldCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        HNMO.GameLogic.HostFeatureSource.Use(null);
         this._provider = new InMemoryPersistenceContextProvider();
         GameConfiguration configuration;
         using (var setup = this._provider.CreateNewContext())
@@ -78,8 +80,9 @@ public sealed class HostProfilePageTests
         this._user.SecurityStamp = "s";
         await this._users.AddAsync(this._user).ConfigureAwait(false);
 
+        this._hostSettings = new HostSettings { PublicAddress = "play.example.com", GameAddress = "public", GameAddressRefreshSeconds = 300 };
         var settings = new Mock<IHostSettingsService>();
-        settings.Setup(s => s.Load()).Returns(new HostSettings { PublicAddress = "play.example.com", GameAddress = "public", GameAddressRefreshSeconds = 300 });
+        settings.Setup(s => s.Load()).Returns(() => this._hostSettings);
 
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -112,6 +115,7 @@ public sealed class HostProfilePageTests
     [TearDown]
     public void TearDown()
     {
+        HNMO.GameLogic.HostFeatureSource.Use(null);
         this._context.Dispose();
         CultureInfo.CurrentUICulture = this._oldCulture;
     }
@@ -231,5 +235,168 @@ public sealed class HostProfilePageTests
                 System.IO.File.Delete(stateFile + ".bak");
             }
         }
+    }
+
+    /// <summary>When PublicAddress is localhost or any loopback/unspecified address, HostProfile uses the home network URL and never renders localhost/loopback.</summary>
+    /// <param name="publicAddress">The configured public address.</param>
+    [TestCase("localhost")]
+    [TestCase("LOCALHOST")]
+    [TestCase("sub.localhost")]
+    [TestCase("127.0.0.1")]
+    [TestCase("127.127.127.127")]
+    [TestCase("::1")]
+    [TestCase("[::1]")]
+    [TestCase("0:0:0:0:0:0:0:1")]
+    [TestCase("0.0.0.0")]
+    public void LoopbackPublicAddressNeverShowsLocalhostUrlOrQr(string publicAddress)
+    {
+        this._hostSettings.PublicAddress = publicAddress;
+        var page = this._context.Render<HostProfile>(p => p
+            .Add(c => c.FindHomeNetworkAddress, () => "192.168.1.20")
+            .Add(c => c.FindTailscaleAddress, () => "100.64.0.9"));
+        page.WaitForState(() => page.FindAll("#profile-phone-reach").Count == 1, Timeout);
+
+        var url = page.Find("#profile-phone-url").GetAttribute("value") ?? string.Empty;
+        Assert.That(url, Is.EqualTo("http://192.168.1.20:8080/"));
+        Assert.That(page.Find("#profile-phone-open").GetAttribute("href"), Is.EqualTo("http://192.168.1.20:8080/"));
+        Assert.That(page.Find("#profile-phone-qr").InnerHtml, Does.Contain("<svg"));
+        Assert.That(page.FindAll("#profile-phone-tailscale-card"), Is.Empty, "Tailscale stays hidden while ShowTailscaleToPlayers is off");
+        Assert.That(page.FindAll("#profile-phone-fallback-note"), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Covers home-network and Tailscale combinations across ShowTailscaleToPlayers, WebPort 80, Tailscale rule, and all four seasons.</summary>
+    /// <param name="season">The active season key.</param>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public void LoopbackFallbackFollowsPhonePlayAndTailscaleRulesAcrossAllSeasons(string season)
+    {
+        var prevSeason = Environment.GetEnvironmentVariable("HNMO_SEASON");
+        Environment.SetEnvironmentVariable("HNMO_SEASON", season);
+        try
+        {
+            this._hostSettings.PublicAddress = "localhost";
+            this._hostSettings.WebPort = 80;
+            this._hostSettings.ShowTailscaleToPlayers = true;
+
+            var both = this._context.Render<HostProfile>(p => p
+                .Add(c => c.FindHomeNetworkAddress, () => "10.0.0.5")
+                .Add(c => c.FindTailscaleAddress, () => "100.64.0.9"));
+            both.WaitForState(() => both.FindAll("#profile-phone-tailscale-card").Count == 1, Timeout);
+
+            Assert.That(both.Find("#profile-phone-url").GetAttribute("value"), Is.EqualTo("http://10.0.0.5/"));
+            Assert.That(both.Find("#profile-phone-qr").InnerHtml, Does.Contain("<svg"));
+            Assert.That(both.Find("#profile-phone-url-tailscale").GetAttribute("value"), Is.EqualTo("http://100.64.0.9/"));
+            Assert.That(both.Find("#profile-phone-open-tailscale").GetAttribute("href"), Is.EqualTo("http://100.64.0.9/"));
+            Assert.That(both.Find("#profile-phone-qr-tailscale").InnerHtml, Does.Contain("<svg"));
+
+            // Tailscale-only fallback when home network is unavailable and ShowTailscaleToPlayers is enabled.
+            var tailscaleOnly = this._context.Render<HostProfile>(p => p
+                .Add(c => c.FindHomeNetworkAddress, () => null)
+                .Add(c => c.FindTailscaleAddress, () => "100.64.0.9"));
+            tailscaleOnly.WaitForState(() => tailscaleOnly.FindAll("#profile-phone-qr").Count == 1, Timeout);
+            Assert.That(tailscaleOnly.Find("#profile-phone-url").GetAttribute("value"), Is.EqualTo("http://100.64.0.9/"));
+            Assert.That(tailscaleOnly.FindAll("#profile-phone-tailscale-card"), Is.Empty);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_SEASON", prevSeason);
+        }
+    }
+
+    /// <summary>When the Tailscale host rule is off, the Tailscale card is withheld even if ShowTailscaleToPlayers is enabled.</summary>
+    [Test]
+    public void TailscaleRuleOffHidesTailscaleAddressOnHostProfile()
+    {
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(
+            true,
+            null,
+            now,
+            hostSwitches: new HNMO.Integrity.HostFeatureSwitches(new Dictionary<string, bool> { [HNMO.Integrity.HostFeatureKeys.Tailscale] = false })));
+        this._hostSettings.PublicAddress = "localhost";
+        this._hostSettings.ShowTailscaleToPlayers = true;
+
+        var page = this._context.Render<HostProfile>(p => p
+            .Add(c => c.FindHomeNetworkAddress, () => "192.168.1.20")
+            .Add(c => c.FindTailscaleAddress, () => "100.64.0.9"));
+        page.WaitForState(() => page.FindAll("#profile-phone-qr").Count == 1, Timeout);
+
+        Assert.That(page.Find("#profile-phone-url").GetAttribute("value"), Is.EqualTo("http://192.168.1.20:8080/"));
+        Assert.That(page.FindAll("#profile-phone-tailscale-card"), Is.Empty);
+    }
+
+    /// <summary>When PublicAddress is localhost and neither home network nor Tailscale is usable, shows no QR code and explains why in EN and VI.</summary>
+    /// <param name="language">The UI culture.</param>
+    /// <param name="hiddenTailscale">Whether Tailscale exists locally while ShowTailscaleToPlayers is off.</param>
+    [TestCase("en", false)]
+    [TestCase("en", true)]
+    [TestCase("vi", false)]
+    [TestCase("vi", true)]
+    public void LoopbackWithNoUsableFallbackShowsNoQrAndExplainsWhy(string language, bool hiddenTailscale)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        this._hostSettings.PublicAddress = "localhost";
+        this._hostSettings.ShowTailscaleToPlayers = false;
+
+        var page = this._context.Render<HostProfile>(p => p
+            .Add(c => c.FindHomeNetworkAddress, () => null)
+            .Add(c => c.FindTailscaleAddress, () => hiddenTailscale ? "100.64.0.9" : null));
+        page.WaitForState(() => page.FindAll("#profile-phone-qr-empty").Count == 1, Timeout);
+
+        Assert.That(page.FindAll("#profile-phone-qr"), Is.Empty);
+        Assert.That(page.FindAll("#profile-phone-tailscale-card"), Is.Empty);
+        Assert.That(page.FindAll("#profile-phone-open"), Is.Empty);
+        Assert.That(page.Find("#profile-phone-url").GetAttribute("value") ?? string.Empty, Is.Empty);
+
+        var reason = page.Find("#profile-phone-qr-empty").TextContent;
+        Assert.That(reason, Does.Contain("localhost"));
+        if (hiddenTailscale)
+        {
+            Assert.That(reason, Does.Contain("Tailscale"));
+        }
+    }
+
+    /// <summary>Host-configured public IP/domain is preserved directly without replacing it with LAN/Tailscale.</summary>
+    [Test]
+    public void ExplicitPublicAddressIsPreservedDirectly()
+    {
+        this._hostSettings.PublicAddress = "203.0.113.10";
+        this._hostSettings.ShowTailscaleToPlayers = true;
+
+        var page = this._context.Render<HostProfile>(p => p
+            .Add(c => c.FindHomeNetworkAddress, () => "192.168.1.20")
+            .Add(c => c.FindTailscaleAddress, () => "100.64.0.9"));
+        page.WaitForState(() => page.FindAll("#profile-phone-qr").Count == 1, Timeout);
+
+        Assert.That(page.Find("#profile-phone-url").GetAttribute("value"), Is.EqualTo("http://203.0.113.10:8080/"));
+        Assert.That(page.FindAll("#profile-phone-tailscale-card"), Is.Empty);
+        Assert.That(page.FindAll("#profile-phone-fallback-note"), Is.Empty);
+    }
+
+    /// <summary>When PhonePlay is turned off for this server, no URL or QR code is shown and the card explains why.</summary>
+    /// <param name="language">The UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void DisabledPhonePlayHidesUrlAndExplainsWhy(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(
+            true,
+            null,
+            now,
+            hostSwitches: new HNMO.Integrity.HostFeatureSwitches(new Dictionary<string, bool> { [HNMO.Integrity.HostFeatureKeys.PhonePlay] = false })));
+        this._hostSettings.PublicAddress = "localhost";
+
+        var page = this._context.Render<HostProfile>(p => p
+            .Add(c => c.FindHomeNetworkAddress, () => "192.168.1.20")
+            .Add(c => c.FindTailscaleAddress, () => "100.64.0.9"));
+        page.WaitForState(() => page.FindAll("#profile-phone-reach").Count == 1, Timeout);
+
+        Assert.That(page.FindAll("#profile-phone-qr"), Is.Empty);
+        Assert.That(page.FindAll("#profile-phone-open"), Is.Empty);
+        Assert.That(page.Find("#profile-phone-url").GetAttribute("value") ?? string.Empty, Is.Empty);
+        var reason = page.Find("#profile-phone-qr-empty").TextContent;
+        Assert.That(reason, language == "vi" ? Does.Contain("tắt") : Does.Contain("switched off").IgnoreCase);
     }
 }
