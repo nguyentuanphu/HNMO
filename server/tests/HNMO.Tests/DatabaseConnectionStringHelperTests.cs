@@ -22,6 +22,8 @@ public sealed class DatabaseConnectionStringHelperTests
     private string? _previousUser;
     private string? _previousPassword;
     private string? _previousSeason;
+    private string? _previousSeasonUser;
+    private string? _previousSeasonPassword;
 
     /// <summary>Captures environment variables modified by tests.</summary>
     [SetUp]
@@ -31,6 +33,8 @@ public sealed class DatabaseConnectionStringHelperTests
         this._previousUser = Environment.GetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminUserVariableName);
         this._previousPassword = Environment.GetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminPasswordVariableName);
         this._previousSeason = Environment.GetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName);
+        this._previousSeasonUser = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName);
+        this._previousSeasonPassword = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName);
     }
 
     /// <summary>Restores environment variables after each test.</summary>
@@ -41,6 +45,8 @@ public sealed class DatabaseConnectionStringHelperTests
         Environment.SetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminUserVariableName, this._previousUser);
         Environment.SetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminPasswordVariableName, this._previousPassword);
         Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, this._previousSeason);
+        Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName, this._previousSeasonUser);
+        Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName, this._previousSeasonPassword);
     }
 
     /// <summary>
@@ -173,6 +179,52 @@ public sealed class DatabaseConnectionStringHelperTests
             Assert.That(accountBuilder.Username, Is.EqualTo("account"));
             Assert.That(accountBuilder.Password, Is.EqualTo("account"));
             Assert.That(accountBuilder.Database, Is.EqualTo(expectedEntityDb));
+        });
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ConfigFileDatabaseConnectionStringProvider.ApplyConfiguration"/> replaces non-postgres
+    /// legacy roles (<c>config</c>, <c>account</c>, <c>friend</c>, <c>guild</c>) when <c>DB_SEASON_USER</c> and
+    /// <c>DB_SEASON_PW</c> are set.
+    /// </summary>
+    /// <param name="legacyUser">The legacy connection string user from <c>ConnectionSettings.xml</c>.</param>
+    [TestCase("config")]
+    [TestCase("account")]
+    [TestCase("friend")]
+    [TestCase("guild")]
+    public void ConfigProvider_AppliesSeasonLoginOverrideToAllNonAdminConnectionSettingsContexts(string legacyUser)
+    {
+        Environment.SetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminUserVariableName, null);
+        Environment.SetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminPasswordVariableName, null);
+        Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName, "hnmo_s9_1234abcd");
+        Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName, "season-runtime-secret");
+
+        var setting = new ConnectionSetting
+        {
+            ContextTypeName = typeof(ConfigurationContext).FullName,
+            ConnectionString = $"Server=127.0.0.1;Port=5432;User Id={legacyUser};Password={legacyUser};Database=hnmo;Command Timeout=60;",
+            DatabaseEngine = DatabaseEngine.Npgsql,
+        };
+
+        ConfigFileDatabaseConnectionStringProvider.ApplyConfiguration(
+            setting,
+            typeof(ConfigurationContext),
+            new HostSettings
+            {
+                DatabaseHost = "127.0.0.1",
+                DatabasePort = 5432,
+                DatabaseName = "hnmo",
+                DatabaseUser = "postgres",
+                DatabasePassword = "admin",
+            },
+            HnmoSeasonInstance.SeasonNine);
+
+        var applied = new NpgsqlConnectionStringBuilder(setting.ConnectionString!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(applied.Username, Is.EqualTo("hnmo_s9_1234abcd"));
+            Assert.That(applied.Password, Is.EqualTo("season-runtime-secret"));
+            Assert.That(applied.Database, Is.EqualTo("hnmo_s9"));
         });
     }
 }

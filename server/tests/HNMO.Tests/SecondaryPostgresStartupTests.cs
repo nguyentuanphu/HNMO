@@ -626,9 +626,154 @@ internal sealed class SecondaryPostgresStartupTests
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'data' AND table_name = 'Account';").ConfigureAwait(false);
             Assert.That(sharedLoginTableCount, Is.EqualTo(1));
             Assert.That(s6AccountTableCount, Is.EqualTo(1));
+
+            // Prepare scoped folder login for Shared Host, then launch Shared Host strictly under DB_SEASON_USER/DB_SEASON_PW.
+            var oldKeyDir = SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests;
+            var oldMachine = SeasonDatabaseLoginStore.MachineEntropyOverrideForTests;
+            var oldForceUnix = SeasonDatabaseLoginStore.ForceUnixFormatForTests;
+            bool scopedOk;
+            string? scopedRole;
+            string? scopedPassword;
+            string? scopedReason;
+            try
+            {
+                SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = Path.Combine(tempDir.FullName, "unix-keys");
+                SeasonDatabaseLoginStore.MachineEntropyOverrideForTests = "prep-db-test-machine";
+                SeasonDatabaseLoginStore.ForceUnixFormatForTests = true;
+                var scopedOutcome = await HNMO.Persistence.EntityFramework.PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                    this.BuildDatabaseConnectionString(dbBase),
+                    dbBase,
+                    tempDir.FullName,
+                    SeasonDatabaseLogins.SharedHostRoleFor(tempDir.FullName),
+                    dbBase,
+                    splitSeasonSix: true,
+                    NullLogger.Instance,
+                    CancellationToken.None).ConfigureAwait(false);
+                scopedOk = scopedOutcome.UseScopedLogin;
+                scopedRole = scopedOutcome.RoleName;
+                scopedPassword = scopedOutcome.Password;
+                scopedReason = scopedOutcome.FallbackReasonEn;
+            }
+            finally
+            {
+                SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = oldKeyDir;
+                SeasonDatabaseLoginStore.MachineEntropyOverrideForTests = oldMachine;
+                SeasonDatabaseLoginStore.ForceUnixFormatForTests = oldForceUnix;
+            }
+
+            Assert.That(scopedOk, Is.True, scopedReason);
+
+            var sharedAdminPort = FindFreeTcpPort();
+            var sharedShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            var sharedPsi = new ProcessStartInfo("dotnet", [startupDll, "--mode:shared", "-resolveIP:loopback"])
+            {
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            sharedPsi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+            sharedPsi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = HnmoSeasonInstance.SeasonSix;
+            sharedPsi.Environment[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar] = "1";
+            sharedPsi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{sharedAdminPort}";
+            sharedPsi.Environment["HNMO_SHUTDOWN_TOKEN"] = sharedShutdownToken;
+            sharedPsi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
+            sharedPsi.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = scopedRole!;
+            sharedPsi.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = scopedPassword!;
+            sharedPsi.Environment["DB_ADMIN_USER"] = null;
+            sharedPsi.Environment["DB_ADMIN_PW"] = null;
+            sharedPsi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+
+            using var sharedProc = Process.Start(sharedPsi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll --mode:shared");
+            var sharedOut = sharedProc.StandardOutput.ReadToEndAsync();
+            var sharedErr = sharedProc.StandardError.ReadToEndAsync();
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                var deadline = DateTime.UtcNow.AddSeconds(60);
+                var sharedReady = false;
+                while (DateTime.UtcNow < deadline && !sharedProc.HasExited)
+                {
+                    try
+                    {
+                        using var resp = await http.GetAsync($"http://127.0.0.1:{sharedAdminPort}/api/internal/endpoints").ConfigureAwait(false);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            sharedReady = true;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    await Task.Delay(300).ConfigureAwait(false);
+                }
+
+                Assert.That(
+                    sharedReady,
+                    Is.True,
+                    $"Shared Host failed to open admin port {sharedAdminPort} under scoped login '{scopedRole}' (HasExited={sharedProc.HasExited}).\nOUT:\n{Tail(sharedOut)}\nERR:\n{Tail(sharedErr)}");
+            }
+            finally
+            {
+                if (!sharedProc.HasExited)
+                {
+                    try
+                    {
+                        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{sharedAdminPort}/api/internal/shutdown");
+                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", sharedShutdownToken);
+                        using var _ = await http.SendAsync(req).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                    }
+
+                    if (!sharedProc.WaitForExit(15_000))
+                    {
+                        try
+                        {
+                            sharedProc.Kill(entireProcessTree: true);
+                            sharedProc.WaitForExit(5000);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
         }
         finally
         {
+            NpgsqlConnection.ClearAllPools();
+            foreach (var dropDb in new[] { s6Db, dbBase })
+            {
+                try
+                {
+                    await ExecuteScalarAsync(
+                        this._maintenanceConnString,
+                        $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{dropDb}' AND pid <> pg_backend_pid();").ConfigureAwait(false);
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"DROP DATABASE IF EXISTS \"{dropDb}\"; SELECT 1;").ConfigureAwait(false);
+                    this._createdDatabases.Remove(dropDb);
+                }
+                catch
+                {
+                }
+            }
+
+            foreach (var role in SeasonDatabaseLogins.AllRolesFor(tempDir.FullName))
+            {
+                try
+                {
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"DROP ROLE IF EXISTS \"{role}\"; SELECT 1;").ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
             DeleteSeals(tempDir.FullName);
             try
             {

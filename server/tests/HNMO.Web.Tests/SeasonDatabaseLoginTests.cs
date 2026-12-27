@@ -273,6 +273,29 @@ public sealed class SeasonDatabaseLoginTests
         });
     }
 
+    /// <summary><c>DB_SEASON_USER</c> and <c>DB_SEASON_PW</c> also override non-postgres ConnectionSettings roles (<c>config</c>, <c>account</c>, <c>friend</c>, <c>guild</c>).</summary>
+    /// <param name="legacyUser">The legacy connection string user from ConnectionSettings.xml.</param>
+    [TestCase("config")]
+    [TestCase("account")]
+    [TestCase("friend")]
+    [TestCase("guild")]
+    public void DatabaseConnectionStringHelper_AppliesSeasonLoginOverrideToAllNonAdminRoles(string legacyUser)
+    {
+        Environment.SetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminUserVariableName, null);
+        Environment.SetEnvironmentVariable(DatabaseConnectionStringHelper.DbAdminPasswordVariableName, null);
+        Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName, "hnmo_s9_1234abcd");
+        Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName, "season-runtime-secret");
+
+        var raw = $"Server=127.0.0.1;Port=5432;User Id={legacyUser};Password={legacyUser};Database=hnmo_s9;Command Timeout=60;";
+        var applied = new NpgsqlConnectionStringBuilder(DatabaseConnectionStringHelper.ApplyEnvironmentVariables(raw));
+        Assert.Multiple(() =>
+        {
+            Assert.That(applied.Username, Is.EqualTo("hnmo_s9_1234abcd"));
+            Assert.That(applied.Password, Is.EqualTo("season-runtime-secret"));
+            Assert.That(applied.Database, Is.EqualTo("hnmo_s9"));
+        });
+    }
+
     /// <summary>Prepared stamps track per-database readiness and clear cleanly.</summary>
     [Test]
     public void PreparedDatabaseStamp_TracksAndClearsPerDatabase()

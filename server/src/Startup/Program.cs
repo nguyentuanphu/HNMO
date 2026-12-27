@@ -2495,12 +2495,31 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
                 await using (var dataContext = new EntityDataContext())
                 {
-                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
+                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database).ConfigureAwait(false)).Any())
+                    {
+                        if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
+                        {
+                            throw new StartupCancelledException(
+                                "The database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                        }
+
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
+                    }
                 }
 
                 await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
                 {
-                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
+                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(adminContext.Database).ConfigureAwait(false)).Any())
+                    {
+                        if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
+                        {
+                            throw new StartupCancelledException(
+                                "The admin database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                        }
+
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
+                    }
+
                     await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext).ConfigureAwait(false);
                 }
 

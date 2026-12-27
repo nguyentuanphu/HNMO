@@ -83,7 +83,7 @@ public static partial class DatabaseConnectionStringHelper
             changed = true;
         }
 
-        if (hasSeasonOverride && (overrideAdminCredentials || string.Equals(builder.Username, "postgres", StringComparison.OrdinalIgnoreCase)))
+        if (hasSeasonOverride)
         {
             builder.Username = seasonUser!.Trim();
             builder.Password = seasonPassword;
