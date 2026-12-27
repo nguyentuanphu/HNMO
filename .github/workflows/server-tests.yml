@@ -19,8 +19,13 @@ env:
   HNMO_DEVELOPER_HUB: "off"
 
 jobs:
-  test:
+  test-part:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -28,20 +33,181 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build
         run: dotnet build server/src/HNMO.sln -c Release
-      - name: Test
-        run: dotnet test server/src/HNMO.sln -c Release --no-build
-      - name: Test the Linux host window
-        run: dotnet test client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj -c Release
-      - name: Test the Linux-only launcher parts
-        run: dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true -p:EnableLinuxLauncherTests=true --filter "FullyQualifiedName~LocalPortProbeTests|FullyQualifiedName~PortReservationTests"
+      - name: Run server and Linux client tests (part ${{ matrix.part }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          part="${{ matrix.part }}"
+          out_dir="$PWD/TestResults/part-${part}"
+          mkdir -p "$out_dir"
+          : > "$out_dir/projects.txt"
+          : > "$out_dir/sln-test-projects.txt"
+
+          # Discover every test project in HNMO.sln so no new test project can be silently missed.
+          mapfile -t sln_projects < <(grep -oE '\.\.\\tests\\[^"]+\.csproj' server/src/HNMO.sln | sed 's|\\|/|g; s|^\.\./|server/|' | sort -u)
+          for proj in "${sln_projects[@]}"; do
+            is_test="$(dotnet msbuild "$proj" -nologo -getProperty:IsTestProject | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+            if [ "$is_test" = "true" ]; then
+              printf '%s\n' "$proj" >> "$out_dir/sln-test-projects.txt"
+            fi
+          done
+
+          run_proj() {
+            local proj="$1"
+            local name
+            name="$(basename "$proj" .csproj)"
+            printf '%s\n' "$proj" >> "$out_dir/projects.txt"
+            dotnet test "$proj" -c Release --no-build \
+              --results-directory "$out_dir" \
+              --logger "trx;LogFileName=${name}.trx"
+          }
+
+          if [ "$part" = "1" ]; then
+            run_proj "server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj"
+          elif [ "$part" = "2" ]; then
+            run_proj "server/tests/HNMO.Tests/HNMO.Tests.csproj"
+          else
+            while IFS= read -r proj; do
+              case "$proj" in
+                server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj|server/tests/HNMO.Tests/HNMO.Tests.csproj)
+                  continue
+                  ;;
+              esac
+              run_proj "$proj"
+            done < "$out_dir/sln-test-projects.txt"
+
+            printf '%s\n' "client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj" >> "$out_dir/projects.txt"
+            dotnet test client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj -c Release \
+              --results-directory "$out_dir" \
+              --logger "trx;LogFileName=HNMO.HostWindow.Tests.trx"
+
+            printf '%s\n' "client/web/launcher-tests/HNMO.Launcher.Tests.csproj" >> "$out_dir/projects.txt"
+            dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true -p:EnableLinuxLauncherTests=true \
+              --filter "FullyQualifiedName~LocalPortProbeTests|FullyQualifiedName~PortReservationTests" \
+              --results-directory "$out_dir" \
+              --logger "trx;LogFileName=HNMO.Launcher.Tests.trx"
+          fi
+      - name: Upload test part results
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-part-${{ matrix.part }}-results
+          path: TestResults/part-${{ matrix.part }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # Keeps the top-level check name "test", runs even if a part fails so "test" is red (never skipped),
+  # and proves all 3 parts covered every test project exactly once with zero failures.
+  test:
+    needs: test-part
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require all test parts to succeed
+        shell: bash
+        run: |
+          if [ "${{ needs.test-part.result }}" != "success" ]; then
+            echo "::error::test-part did not succeed (result=${{ needs.test-part.result }})."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-part-*-results
+          path: trx-artifacts
+          merge-multiple: false
+      - name: Verify all 3 parts ran every project once and sum test counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root_dir = Path("trx-artifacts")
+          expected_sln = None
+          part_projects = {}
+          all_projects = []
+
+          for p in (1, 2, 3):
+              pdir = root_dir / f"test-part-{p}-results"
+              sln_list = [l.strip() for l in (pdir / "sln-test-projects.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+              if expected_sln is None:
+                  expected_sln = set(sln_list)
+              elif set(sln_list) != expected_sln:
+                  print(f"::error::sln-test-projects.txt mismatch in part {p}", file=sys.stderr)
+                  sys.exit(1)
+              projs = [l.strip() for l in (pdir / "projects.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+              if len(projs) != len(set(projs)):
+                  print(f"::error::Duplicate project in part {p}: {projs}", file=sys.stderr)
+                  sys.exit(1)
+              part_projects[p] = set(projs)
+              all_projects.extend(projs)
+
+          expected_all = set(expected_sln) | {
+              "client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj",
+              "client/web/launcher-tests/HNMO.Launcher.Tests.csproj",
+          }
+          if len(all_projects) != len(set(all_projects)):
+              print("::error::Overlap of test projects between test parts.", file=sys.stderr)
+              sys.exit(1)
+          missing_proj = sorted(expected_all - set(all_projects))
+          extra_proj = sorted(set(all_projects) - expected_all)
+          if missing_proj or extra_proj:
+              print(f"::error::Project coverage mismatch: missing={missing_proj} extra={extra_proj}", file=sys.stderr)
+              sys.exit(1)
+
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          part_totals = {}
+          total_passed = 0
+          total_skipped = 0
+
+          for p in (1, 2, 3):
+              pdir = root_dir / f"test-part-{p}-results"
+              trxs = sorted(pdir.glob("*.trx"))
+              if len(trxs) != len(part_projects[p]):
+                  print(f"::error::Part {p} TRX count ({len(trxs)}) != project count ({len(part_projects[p])})", file=sys.stderr)
+                  sys.exit(1)
+              p_total = 0
+              for trx in trxs:
+                  counters = ET.parse(trx).getroot().find("t:ResultSummary/t:Counters", ns)
+                  if counters is None:
+                      print(f"::error::Missing Counters in {trx}", file=sys.stderr)
+                      sys.exit(1)
+                  t = int(counters.attrib.get("total", "0"))
+                  passed = int(counters.attrib.get("passed", "0"))
+                  failed = int(counters.attrib.get("failed", "0"))
+                  err = int(counters.attrib.get("error", "0"))
+                  timeout = int(counters.attrib.get("timeout", "0"))
+                  aborted = int(counters.attrib.get("aborted", "0"))
+                  not_exec = int(counters.attrib.get("notExecuted", "0"))
+                  if t <= 0 or failed > 0 or err > 0 or timeout > 0 or aborted > 0 or (passed + not_exec) != t:
+                      print(f"::error::Invalid TRX counters in {trx.name}: total={t} passed={passed} skipped={not_exec} failed={failed} err={err} timeout={timeout} aborted={aborted}", file=sys.stderr)
+                      sys.exit(1)
+                  print(f"  part {p}: {trx.name}: total={t}, passed={passed}, skipped={not_exec}")
+                  p_total += t
+                  total_passed += passed
+                  total_skipped += not_exec
+              part_totals[p] = p_total
+
+          grand_total = sum(part_totals.values())
+          print(
+              f"Test 3-way proof passed: projects={len(part_projects[1])}+{len(part_projects[2])}+{len(part_projects[3])}={len(expected_all)} (0 missing, 0 overlap); "
+              f"tests=part1({part_totals[1]})+part2({part_totals[2]})+part3({part_totals[3]})={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
+          )
+          PY
 
   # The tests that need a real PostgreSQL database (HNMO_TEST_POSTGRES=1; owner, 11 Dec 2026: they must run in CI, not
   # only by hand). A throwaway PostgreSQL 16 on this runner only (trust authentication on localhost, so the passwords
   # of ConnectionSettings.xml are accepted as they are). Each test class wants a server that holds nothing but its own
   # database, so every class runs on its own, after every non-system database of the previous class was dropped.
-  postgres:
+  postgres-part:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     services:
       postgres:
         image: postgres:16
@@ -67,11 +233,23 @@ jobs:
           psql -d postgres -Atc "SHOW max_prepared_transactions; SHOW max_connections"
       - name: Build
         run: dotnet build server/src/HNMO.sln -c Release
-      - name: Run every PostgreSQL test class on its own
+      - name: Run PostgreSQL test classes (part ${{ matrix.part }})
+        shell: bash
         run: |
           set -u
+          part="${{ matrix.part }}"
+          out_dir="$PWD/TestResults/pg-part-${part}"
+          mkdir -p "$out_dir"
+          : > "$out_dir/classes.txt"
           failed=()
+          idx=0
           for file in $(grep -rl 'HNMO_TEST_POSTGRES' server/tests --include='*.cs' | sort); do
+            assigned=$(( (idx % 3) + 1 ))
+            idx=$((idx + 1))
+            if [ "$assigned" != "$part" ]; then
+              continue
+            fi
+            printf '%s\n' "$file" >> "$out_dir/classes.txt"
             class="$(basename "$file" .cs)"
             project="$(dirname "$file")"
             while [ ! -f "$project"/*.csproj ] && [ "$project" != server/tests ]; do project="$(dirname "$project")"; done
@@ -85,7 +263,7 @@ jobs:
               export HNMO_TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=postgres"
             fi
             echo "::group::$class"
-            if ! dotnet test "$project" -c Release --no-build --filter "FullyQualifiedName~.$class" --logger "console;verbosity=normal"; then
+            if ! dotnet test "$project" -c Release --no-build --filter "FullyQualifiedName~.$class" --logger "console;verbosity=normal" --results-directory "$out_dir" --logger "trx;LogFileName=${class}.trx"; then
               failed+=("$class")
             fi
             echo "::endgroup::"
@@ -94,6 +272,106 @@ jobs:
             echo "::error::PostgreSQL test classes that failed: ${failed[*]}"
             exit 1
           fi
+      - name: Upload postgres part results
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-part-${{ matrix.part }}-results
+          path: TestResults/pg-part-${{ matrix.part }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # Keeps the top-level check name "postgres", runs even if a part fails so "postgres" is red (never skipped),
+  # and proves all 3 parts covered every PostgreSQL test file exactly once with zero failures.
+  postgres:
+    needs: postgres-part
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require all postgres parts to succeed
+        shell: bash
+        run: |
+          if [ "${{ needs.postgres-part.result }}" != "success" ]; then
+            echo "::error::postgres-part did not succeed (result=${{ needs.postgres-part.result }})."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: postgres-part-*-results
+          path: trx-artifacts
+          merge-multiple: false
+      - name: Verify all 3 parts ran every PostgreSQL class once and sum test counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -rl 'HNMO_TEST_POSTGRES' server/tests --include='*.cs' | sort > trx-artifacts/expected-classes.txt
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root_dir = Path("trx-artifacts")
+          expected = [l.strip() for l in (root_dir / "expected-classes.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+          expected_set = set(expected)
+
+          part_classes = {}
+          all_classes = []
+          for p in (1, 2, 3):
+              pdir = root_dir / f"postgres-part-{p}-results"
+              cls = [l.strip() for l in (pdir / "classes.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+              if len(cls) != len(set(cls)):
+                  print(f"::error::Duplicate class in postgres part {p}", file=sys.stderr)
+                  sys.exit(1)
+              part_classes[p] = cls
+              all_classes.extend(cls)
+
+          if len(all_classes) != len(set(all_classes)):
+              print("::error::Overlap of classes between postgres parts.", file=sys.stderr)
+              sys.exit(1)
+
+          missing = sorted(expected_set - set(all_classes))
+          extra = sorted(set(all_classes) - expected_set)
+          if missing or extra:
+              print(f"::error::Postgres class coverage mismatch: missing={missing} extra={extra}", file=sys.stderr)
+              sys.exit(1)
+
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          part_totals = {}
+          total_passed = 0
+          total_skipped = 0
+
+          for p in (1, 2, 3):
+              pdir = root_dir / f"postgres-part-{p}-results"
+              p_total = 0
+              for trx in sorted(pdir.glob("*.trx")):
+                  counters = ET.parse(trx).getroot().find("t:ResultSummary/t:Counters", ns)
+                  if counters is None:
+                      continue
+                  t = int(counters.attrib.get("total", "0"))
+                  passed = int(counters.attrib.get("passed", "0"))
+                  failed = int(counters.attrib.get("failed", "0"))
+                  err = int(counters.attrib.get("error", "0"))
+                  timeout = int(counters.attrib.get("timeout", "0"))
+                  aborted = int(counters.attrib.get("aborted", "0"))
+                  not_exec = int(counters.attrib.get("notExecuted", "0"))
+                  if failed > 0 or err > 0 or timeout > 0 or aborted > 0 or (passed + not_exec) != t:
+                      print(f"::error::Invalid TRX counters in {trx.name}: total={t} passed={passed} skipped={not_exec} failed={failed} err={err} timeout={timeout} aborted={aborted}", file=sys.stderr)
+                      sys.exit(1)
+                  p_total += t
+                  total_passed += passed
+                  total_skipped += not_exec
+              if p_total <= 0:
+                  print(f"::error::Postgres part {p} executed 0 tests!", file=sys.stderr)
+                  sys.exit(1)
+              part_totals[p] = p_total
+
+          grand_total = sum(part_totals.values())
+          print(
+              f"Postgres 3-way proof passed: classes={len(part_classes[1])}+{len(part_classes[2])}+{len(part_classes[3])}={len(expected_set)} (0 missing, 0 overlap); "
+              f"tests=part1({part_totals[1]})+part2({part_totals[2]})+part3({part_totals[3]})={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
+          )
+          PY
 
   launcher-part:
     runs-on: windows-2022
