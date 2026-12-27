@@ -1341,6 +1341,188 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
   }
 });
 
+test('QuestWindows preserves newly opened quest windows when RightDockCoordinator.willOpen closes a prior quest window', async () => {
+  const env = installTestEnv({ width: 1280, height: 720 });
+  let setTheme = null;
+  try {
+    const { setSeason, parseSeason } = await import(jsUrl('dataRoot.js'));
+    ({ setTheme } = await import(jsUrl('ui/rml.js')));
+    setSeason(parseSeason('s6'));
+    setTheme('legacy');
+    const { Inventory } = await import(jsUrl('game/inventory.js'));
+    const { ItemWindows } = await import(jsUrl('ui/itemWindows.js'));
+    const { RightDockCoordinator } = await import(jsUrl('ui/rightDockCoordinator.js'));
+    const { CharacterWindow } = await import(jsUrl('ui/characterWindow.js'));
+    const { PartyWindow } = await import(jsUrl('ui/partyWindow.js'));
+    const { Party } = await import(jsUrl('game/party.js'));
+    const { QuestWindows } = await import(jsUrl('ui/questWindows.js'));
+    const { QuestLog } = await import(jsUrl('game/quests.js'));
+
+    const conn = makeConnection();
+    const stats = makeStats();
+    const inventory = new Inventory(conn);
+    const itemWindows = new ItemWindows({ inventory, parent: env.document.body });
+    const party = new Party(conn, () => 'Hero');
+    const coordinator = new RightDockCoordinator({
+      applyToItemWindows: (dockedRight, widthPx) => {
+        itemWindows.dockedRight = dockedRight;
+        itemWindows.dockedRightWidth = widthPx;
+        itemWindows.placeAll();
+      },
+      leftColumnsWidth: () => itemWindows.leftColumnsWidth,
+    });
+    itemWindows.dockedRightWidth = () => coordinator.rightOccupiedWidth();
+    itemWindows.dockedRightHeight = () => coordinator.rightMaxHeight();
+
+    const characterWindow = new CharacterWindow({
+      connection: conn, stats, inventory, classIndex: 0, name: 'Hero',
+      dockRight: () => coordinator.rightOffsetFor('character'),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onOpen: () => coordinator.willOpen('character'),
+      onToggle: (open) => coordinator.setOpen('character', open, characterWindow.dockedWidth),
+    });
+    const partyWindow = new PartyWindow({
+      connection: conn, party, heroName: 'Hero', mapName: () => 'Lorencia',
+      onOpen: () => coordinator.willOpen('party'),
+      onToggle: (open) => coordinator.setOpen('party', open, partyWindow.dockedWidth),
+    });
+    const quests = new QuestWindows({
+      connection: conn,
+      hero: { name: 'Hero', baseClass: 0, level: () => 400, money: () => 0, bagItems: () => [] },
+      message: () => {},
+      closeOthers: (opening, fromPlayer = false) => coordinator.willOpen(opening ?? 'npc_dialogue', fromPlayer),
+      dockRight: (kind) => coordinator.rightOffsetFor(kind),
+      dockTotalWidth: () => coordinator.totalRowWidth(),
+      onDockedChange: (kind, open, w) => coordinator.setOpen(kind, open, w),
+    });
+    quests.log = new QuestLog(conn, { words: new Map([[1, 'Spider Hunt!'], [2, 'Next Quest']]), dialogues: new Map(), progress: new Map(), legacy: [] }, quests.hero, quests);
+
+    coordinator.register('character', { slotOrder: 0, isOpen: () => characterWindow.isOpen, dockedWidth: () => characterWindow.dockedWidth, close: () => characterWindow.close(), place: () => characterWindow.place() });
+    coordinator.register('party', { slotOrder: 1, isOpen: () => partyWindow.isOpen, dockedWidth: () => partyWindow.dockedWidth, close: () => partyWindow.close(), place: () => partyWindow.place() });
+    for (const k of ['my_quest', 'npc_dialogue', 'quest_progress', 'quest_progress_etc', 'npc_quest']) {
+      coordinator.register(k, {
+        slotOrder: k === 'my_quest' || k === 'quest_progress_etc' ? 10 : 1,
+        isOpen: () => quests.isKindOpen(k),
+        dockedWidth: () => quests.dockedWidthOf(k),
+        close: () => quests.closeKind(k),
+        place: () => quests.place(),
+      });
+    }
+
+    const waitUntil = async (pred, label) => {
+      for (let i = 0; i < 100; i++) {
+        if (pred()) return;
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      assert.ok(pred(), `Timed out waiting for ${label}`);
+    };
+
+    // 1. my_quest_info open -> quest_progress_etc opens (one-quest-window.spec.ts:46): closeKind('my_quest') must not abort progressEtc!
+    quests.toggleMyQuest();
+    await waitUntil(() => quests.isMyQuestOpen, 'my_quest opens first');
+    await quests.showProgress(1, true, false);
+    assert.equal(quests.isMyQuestOpen, false, 'my_quest closed when quest_progress_etc opened');
+    assert.equal(quests.isProgressEtcOpen, true, 'quest_progress_etc must stay open after closing my_quest');
+    assert.equal(itemWindows.dockedRight, 1);
+    assert.equal(itemWindows.dockedRightWidth(), 190);
+
+    // 2. quest_progress_etc open -> T opens my_quest_info (one-quest-window.spec.ts:61): closeKind('quest_progress_etc') must not abort my_quest!
+    quests.toggleMyQuest();
+    await waitUntil(() => quests.isMyQuestOpen, 'my_quest opens over quest_progress_etc');
+    assert.equal(quests.isProgressEtcOpen, false);
+    assert.equal(quests.isMyQuestOpen, true);
+    assert.equal(itemWindows.dockedRight, 1);
+
+    // 3. npc_dialogue open -> quest_progress opens (quests.spec.ts:94 & Trial quest): closeKind('npc_dialogue') must not abort progress!
+    quests.openDialogue(0);
+    await waitUntil(() => quests.isDialogueOpen, 'npc_dialogue opens over my_quest');
+    assert.equal(quests.isMyQuestOpen, false);
+    await quests.showProgress(1, false, false);
+    assert.equal(quests.isDialogueOpen, false, 'npc_dialogue closed when quest_progress opened');
+    assert.equal(quests.isKindOpen('quest_progress'), true, 'quest_progress must stay open after closing npc_dialogue');
+    assert.equal(itemWindows.dockedRight, 1);
+    assert.equal(itemWindows.dockedRightWidth(), 190);
+
+    // 4. quest_progress open -> npc_quest opens: closeKind('quest_progress') must not abort npc_quest!
+    quests.showLegacyQuest();
+    await waitUntil(() => quests.isKindOpen('npc_quest'), 'npc_quest opens over quest_progress');
+    assert.equal(quests.isKindOpen('quest_progress'), false);
+    assert.equal(quests.isKindOpen('npc_quest'), true);
+    quests.closeAll();
+    assert.equal(itemWindows.dockedRight, 0);
+
+    // 5. Character + my_quest -> quest_progress_etc keeps Character at slot 0 and docks quest_progress_etc at slot 10 (380px total).
+    await characterWindow.open();
+    quests.toggleMyQuest();
+    await waitUntil(() => quests.isMyQuestOpen, 'my_quest beside character');
+    assert.equal(itemWindows.columnsWidth, 380);
+    await quests.showProgress(1, true, false);
+    assert.equal(characterWindow.isOpen, true, 'Character stays open beside quest_progress_etc');
+    assert.equal(quests.isMyQuestOpen, false);
+    assert.equal(quests.isProgressEtcOpen, true);
+    assert.equal(itemWindows.columnsWidth, 380);
+    characterWindow.close();
+    quests.closeAll();
+    assert.equal(itemWindows.dockedRight, 0);
+
+    // 6. Mid-fetch Group A preemption: if Party opens while quest_progress_etc is loading, closeKind cancels it cleanly.
+    setTheme('modern');
+    let releaseEtc = null;
+    try {
+      let paused = false;
+      env.setAsyncRmlGate((url) => {
+        if (paused || !url.endsWith('/quest_progress_etc.rml')) return undefined;
+        paused = true;
+        return new Promise((resolve) => { releaseEtc = resolve; });
+      });
+      const pendingEtc = quests.showProgress(1, true, false);
+      assert.ok(releaseEtc, 'quest_progress_etc fetch paused');
+      await partyWindow.open();
+      releaseEtc();
+      releaseEtc = null;
+      await pendingEtc;
+      assert.equal(quests.isProgressEtcOpen, false, 'preempted quest_progress_etc must remain closed');
+      assert.equal(partyWindow.isOpen, true);
+      assert.equal(itemWindows.dockedRight, 1);
+      partyWindow.close();
+      assert.equal(itemWindows.dockedRight, 0);
+    } finally {
+      env.setAsyncRmlGate(null);
+      releaseEtc?.();
+    }
+
+    // 7. Rapid sequential showProgress while initial fetch is in flight must not kill the newer request on resolution.
+    setTheme('classic');
+    let releaseSecondEtc = null;
+    try {
+      let paused = false;
+      env.setAsyncRmlGate((url) => {
+        if (paused || !url.endsWith('/quest_progress_etc.rml')) return undefined;
+        paused = true;
+        return new Promise((resolve) => { releaseSecondEtc = resolve; });
+      });
+      const firstOpen = quests.showProgress(1, true, false);
+      const secondOpen = quests.showProgress(2, true, false);
+      assert.ok(releaseSecondEtc, 'rapid showProgress paused on single RML load');
+      releaseSecondEtc();
+      releaseSecondEtc = null;
+      await Promise.all([firstOpen, secondOpen]);
+      assert.equal(quests.isProgressEtcOpen, true, 'superseded first open must not close newer open');
+      assert.equal(quests.state.progressEtc, 2);
+      assert.equal(itemWindows.dockedRight, 1);
+      quests.closeAll();
+      assert.equal(itemWindows.dockedRight, 0);
+    } finally {
+      env.setAsyncRmlGate(null);
+      releaseSecondEtc?.();
+    }
+  } finally {
+    setTheme?.('legacy');
+    await new Promise((r) => setTimeout(r, 25));
+    env.cleanup();
+  }
+});
+
 test('main.ts wires all 7 non-castle_window docked groups into RightDockCoordinator', () => {
   const mainSrc = fs.readFileSync(path.join(webRoot, 'src/main.ts'), 'utf8');
   for (const id of [

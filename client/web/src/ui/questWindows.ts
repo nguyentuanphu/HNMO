@@ -1092,12 +1092,12 @@ export class QuestWindows implements QuestEvents {
 
   /** HideAllGroupA: the other windows close without their closing process; only one quest window stays open. */
   private hideGroupA(except?: QuestWindow, fromPlayer = false): number {
-    const epoch = ++this.openEpoch;
+    // Capture openEpoch AFTER closeOthers: RightDockCoordinator.willOpen closes other quest kinds via closeKind(), which bumps openEpoch.
     this.options.closeOthers?.(this.kindOf(except), fromPlayer);
     for (const window of this.windows()) if (window !== except) window.view.close();
     this.hideItem();
     this.questAlertChanged();
-    return epoch;
+    return ++this.openEpoch;
   }
 
   place(): void { this.placeAll(); }
@@ -1125,7 +1125,10 @@ export class QuestWindows implements QuestEvents {
       const epoch = this.hideGroupA(this.myQuest, true);
       this.click();
       void this.myQuest.opening().then(() => {
-        if (epoch !== this.openEpoch) { this.myQuest.view.close(); return; }
+        if (epoch !== this.openEpoch) {
+          if (!this.myQuest.view.isWanted) this.myQuest.view.close();
+          return;
+        }
         this.placeAll();
       });
     }
@@ -1137,7 +1140,7 @@ export class QuestWindows implements QuestEvents {
     const epoch = this.hideGroupA(this.dialogue);
     this.dialogue.contribution = contribution;
     void this.dialogue.opening().then(() => {
-      if (epoch !== this.openEpoch) this.dialogue.view.close();
+      if (epoch !== this.openEpoch && !this.dialogue.view.isWanted) this.dialogue.view.close();
     });
   }
 
@@ -1155,7 +1158,10 @@ export class QuestWindows implements QuestEvents {
     this.sound('SOUND_INTERFACE01');
     window.index = index;
     return window.view.open().then(() => {
-      if (epoch !== this.openEpoch) { window.view.close(); return; }
+      if (epoch !== this.openEpoch) {
+        if (!window.view.isWanted) window.view.close();
+        return;
+      }
       window.setContents(index);
       this.placeAll();
       this.questAlertChanged();
@@ -1184,7 +1190,7 @@ export class QuestWindows implements QuestEvents {
     // HideAll, then the NPC quest window.
     const epoch = this.hideGroupA(this.npcQuest);
     void this.npcQuest.opening().then(() => {
-      if (epoch !== this.openEpoch) this.npcQuest.view.close();
+      if (epoch !== this.openEpoch && !this.npcQuest.view.isWanted) this.npcQuest.view.close();
     });
   }
 
