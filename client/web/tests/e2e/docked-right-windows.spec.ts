@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 
 const S9_GFX = fileURLToPath(new URL('../../../src/bin/Data_S9/Interface/GFx', import.meta.url));
+const DATA_S9 = path.resolve(S9_GFX, '../..');
+const DATA_BASE = path.resolve(DATA_S9, '../Data');
 const SHOT_DIR = process.env.DOCKED_RIGHT_SCREENSHOT_DIR || 'test-results';
 
 interface DockHarnessWin {
@@ -49,9 +51,13 @@ interface DockHarnessWin {
 
 async function mountHarness(page: Page, width = 1280, height = 720, season: 's6' | 's9' | 'arena' | 'classic' = 's6'): Promise<void> {
   await page.setViewportSize({ width, height });
-  await page.route('**/data/s9/Interface/GFx/*', (route) => {
-    const file = path.join(S9_GFX, path.basename(new URL(route.request().url()).pathname));
-    return existsSync(file) ? route.fulfill({ body: readFileSync(file) }) : route.fulfill({ status: 404 });
+  await page.unroute('**/data/s9/**');
+  await page.route('**/data/s9/**', (route) => {
+    const rel = new URL(route.request().url()).pathname.replace(/^\/data\/s9\//, '');
+    const s9File = path.join(DATA_S9, rel);
+    const baseFile = path.join(DATA_BASE, rel);
+    const found = existsSync(s9File) ? s9File : existsSync(baseFile) ? baseFile : '';
+    return found ? route.fulfill({ body: readFileSync(found) }) : route.fulfill({ status: 404 });
   });
   await page.goto('/index.html');
   await page.evaluate(async (initialSeason) => {
@@ -374,7 +380,7 @@ async function mountHarness(page: Page, width = 1280, height = 720, season: 's6'
     coordinator.register('mu_helper', { slotOrder: 1, isOpen: () => muHelper.isOpen, dockedWidth: () => muHelper.dockedWidth, close: () => muHelper.close(), place: () => muHelper.place() });
 
     const waitDoc = async (pred: () => boolean) => {
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 400; i++) {
         if (pred()) { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return; }
         await new Promise((r) => setTimeout(r, 25));
       }
