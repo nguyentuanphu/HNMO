@@ -33,7 +33,7 @@ const READD_MAX_OFFSET = 3 * TERRAIN_SCALE; // ...and drawn at most 3 cells (wor
 const READD_BLEND_SECONDS = 0.35; // ...eases into place this fast (see lastShown); anything else snaps
 const LAST_SHOWN_CAP = 64;      // at most this many remembered looks; the oldest go first
 
-const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, SERVER_MESSAGE: 0x0d, ADD_PLAYERS: 0x12, ADD_TRANSFORMED: 0x45, APPEARANCE: 0x25, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, WALKED: 0xd4, CHARACTER: 0xf3 };
+const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, MAP_EVENT_STATE: 0x0b, SERVER_MESSAGE: 0x0d, WEATHER: 0x0f, ADD_PLAYERS: 0x12, ADD_TRANSFORMED: 0x45, SHOW_EFFECT: 0x48, APPEARANCE: 0x25, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, PET_MODE: 0xa7, WALKED: 0xd4, CHARACTER: 0xf3 };
 const MAP_CHANGED_SUB_CODE = 0x0f;
 const HERO_STATE_SUB_CODE = 0x08;
 
@@ -59,6 +59,10 @@ interface HeroStateChangedPacket { PlayerId: number; NewState: number }
 interface OutOfScopePacket { Objects: { Id: number }[] }
 interface ObjectWalkedPacket { ObjectId: number; TargetX: number; TargetY: number }
 interface ObjectMovedPacket { ObjectId: number; PositionX: number; PositionY: number }
+interface WeatherStatusUpdatePacket { Weather: number; Variation: number }
+interface ShowEffectPacket { PlayerId: number; Effect: number }
+interface PetModePacket { Pet: number; PetCommandMode: number; TargetId: number }
+interface MapEventStatePacket { Enable: boolean; Event: number }
 
 /** How a player is drawn. A change makes a new one, so a model still loading knows that it is out of date. */
 interface PlayerLook { name: string; bodySet: number; equipment: EquipmentAppearance; skin: number | null }
@@ -182,6 +186,17 @@ export class OnlineWorld {
   /** A character or NPC spoke above its head (ObjectMessage, C1 01). */
   onCharactersCleared?: () => void;
   onObjectMessage?: (speaker: Character | null, id: number, message: string) => void;
+  /** Current map weather state (WeatherStatusUpdate, C1 0F). */
+  weather: { weather: number; variation: number; rainTarget: number } = { weather: 0, variation: 0, rainTarget: 0 };
+  onWeather?: (weather: number, variation: number, rainTarget: number) => void;
+  /** Current map invasion state (MapEventState, C1 0B). */
+  mapEventState: { event: number; enable: boolean; enableEvent: number } = { event: 0, enable: false, enableEvent: 0 };
+  onMapEventState?: (event: number, enable: boolean, enableEvent: number) => void;
+  /** Viewport effect (ShowEffect, C1 48). */
+  onEffect?: (target: Character | null, playerId: number, effect: number) => void;
+  /** Dark Raven pet mode (PetMode, C1 A7). */
+  petMode: { pet: number; mode: number; targetId: number } | null = null;
+  onPetMode?: (pet: number, mode: number, targetId: number) => void;
   /** Also asked before TalkToNpcRequest: true when the click was handled otherwise (a Crywolf altar's contract). */
   beforeTalk?: (npc: Character) => boolean;
 
@@ -231,6 +246,26 @@ export class OnlineWorld {
       else if (code === Code.OUT_OF_SCOPE && bytes[0] === 0xc1) this.remove(read<OutOfScopePacket>('ServerToClient', 'MapObjectOutOfScope', bytes));
       else if (code === Code.WALKED && bytes[0] === 0xc1) this.walked(read<ObjectWalkedPacket>('ServerToClient', 'ObjectWalkedExtended', bytes));
       else if (code === Code.MOVED && bytes[0] === 0xc1) this.moved(read<ObjectMovedPacket>('ServerToClient', 'ObjectMoved', bytes));
+      else if (code === Code.WEATHER && bytes[0] === 0xc1) {
+        const w = read<WeatherStatusUpdatePacket>('ServerToClient', 'WeatherStatusUpdate', bytes);
+        const rainTarget = w.Weather === 1 ? (w.Variation & 15) * 6 : 0;
+        this.weather = { weather: w.Weather, variation: w.Variation, rainTarget };
+        this.onWeather?.(w.Weather, w.Variation, rainTarget);
+      } else if (code === Code.SHOW_EFFECT && bytes[0] === 0xc1) {
+        const e = read<ShowEffectPacket>('ServerToClient', 'ShowEffect', bytes);
+        const id = e.PlayerId & ID_MASK;
+        const target = id === this.playerId ? this.hero : (this.characters.get(id) ?? null);
+        this.onEffect?.(target, id, e.Effect);
+      } else if (code === Code.PET_MODE && bytes[0] === 0xc1) {
+        const p = read<PetModePacket>('ServerToClient', 'PetMode', bytes);
+        this.petMode = { pet: p.Pet, mode: p.PetCommandMode, targetId: p.TargetId };
+        this.onPetMode?.(p.Pet, p.PetCommandMode, p.TargetId);
+      } else if (code === Code.MAP_EVENT_STATE && bytes[0] === 0xc1) {
+        const ev = read<MapEventStatePacket>('ServerToClient', 'MapEventState', bytes);
+        const enableEvent = ev.Enable && (ev.Event === 1 || ev.Event === 3) ? ev.Event : 0;
+        this.mapEventState = { event: ev.Event, enable: ev.Enable, enableEvent };
+        this.onMapEventState?.(ev.Event, ev.Enable, enableEvent);
+      }
     } catch (error) {
       console.warn('Packet not handled:', error);
     }
