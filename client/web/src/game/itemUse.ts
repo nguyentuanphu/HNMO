@@ -217,6 +217,7 @@ const between = (type: number, first: number, last: number) => type >= first && 
 export function consumeDecision(item: Item, context: UseContext): UseDecision {
   const type = typeOf(item);
   if (type === ItemKind.TOWN_PORTAL_SCROLL || type === ItemKind.MAGIC_BACKPACK || type === ItemKind.VAULT_EXPANSION_CERTIFICATE) return 'use';
+  if (type === HELPER + 15 || between(type, HELPER + 54, HELPER + 58) || type === HELPER + 66) return 'use';
   const isPotion = between(type, ItemKind.APPLE, ItemKind.ALE) || between(type, ItemKind.SMALL_SHIELD_POTION, ItemKind.LARGE_COMPLEX_POTION);
   if (isPotion || (type === ItemKind.REMEDY_OF_LOVE && item.level === 0)
     || between(type, ItemKind.JACK_OLANTERN_BLESSINGS, ItemKind.JACK_OLANTERN_DRINK)
@@ -246,17 +247,15 @@ export function consumeDecision(item: Item, context: UseContext): UseDecision {
   return 'continue';
 }
 
-// Items the desktop answers with a dialog or an event window first (fruits, reset fruits, tickets,
+// Items the desktop answers with a dialog or an event window first (tickets,
 // talismans of resurrection and mobility, armor of guardsman, …): not dropped or worn by a right click.
 function isKnownWithDialog(type: number): boolean {
   return [
-    HELPER + 15, // fruits
     HELPER + 18, // invisibility cloak
     HELPER + 29, // armor of guardsman
     HELPER + 46, HELPER + 47, HELPER + 51, HELPER + 61, HELPER + 121, POTION + 19, // tickets and invitations
-    HELPER + 66, // invitation to the Santa village
     HELPER + 69, HELPER + 70, // talismans of resurrection and mobility
-  ].includes(type) || between(type, HELPER + 54, HELPER + 58); // reset fruits
+  ].includes(type);
 }
 
 // GameLogic::Items::IsHighValueItem: what the game won't put on the ground.
