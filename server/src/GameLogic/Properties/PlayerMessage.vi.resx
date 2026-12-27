@@ -1268,4 +1268,7 @@ Mở rộng hành trang: {18}</value>
   <data name="VaultAlreadyExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng rồi.</value>
   </data>
+  <data name="QuestRequiredToEnterMap" xml:space="preserve">
+    <value>Bạn cần nhận nhiệm vụ tương ứng trước khi vào.</value>
+  </data>
 </root>

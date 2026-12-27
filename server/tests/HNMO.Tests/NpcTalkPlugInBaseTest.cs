@@ -161,6 +161,87 @@ public class NpcTalkPlugInBaseTest
         Assert.That(args.HasBeenHandled, Is.False);
     }
 
+    /// <summary>
+    /// Tests that trying to enter Barracks (NPC 407) without Quest 5/6 or Refuge (NPC 408) without Quest 6
+    /// sends the localized refusal message in English and Vietnamese and closes the NPC dialog state.
+    /// </summary>
+    /// <param name="npcNumber">The NPC number (407 or 408).</param>
+    /// <param name="activeQuestNumber">Optional active quest number that still does not qualify.</param>
+    /// <param name="languageIsoCode">The player's account language ISO code.</param>
+    /// <param name="expectedText">Expected substring in the refusal message.</param>
+    [TestCase((short)407, null, "en", "required quest")]
+    [TestCase((short)407, null, "vi", "nhiệm vụ tương ứng")]
+    [TestCase((short)408, (short)5, "en", "required quest")]
+    [TestCase((short)408, (short)5, "vi", "nhiệm vụ tương ứng")]
+    public async ValueTask EnteringQuestMapWithoutQualifyingQuestNotifiesAndClosesDialogAsync(
+        short npcNumber,
+        short? activeQuestNumber,
+        string languageIsoCode,
+        string expectedText)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Culture = System.Globalization.CultureInfo.GetCultureInfo(languageIsoCode);
+        var currentMap = player.CurrentMap!;
+        var targetMapNumber = (short)(npcNumber == 407 ? 41 : 42);
+        var targetMapDef = new BasicModel.GameMapDefinition
+        {
+            Number = targetMapNumber,
+            Name = targetMapNumber == 41 ? "Barracks of Balgass" : "Balgass Refuge",
+            IsActive = true,
+            TerrainData = new byte[ushort.MaxValue + 3],
+        };
+        targetMapDef.ExitGates.Add(new BasicModel.ExitGate { Map = targetMapDef, X1 = 50, Y1 = 50, X2 = 55, Y2 = 55, IsSpawnGate = true });
+        player.GameContext.Configuration.Maps.Add(targetMapDef);
+
+        var npcDef = new BasicModel.MonsterDefinition
+        {
+            Number = npcNumber,
+            Designation = npcNumber == 407 ? "Werewolf Quarrel" : "Gatekeeper",
+            ObjectKind = NpcObjectKind.Guard,
+        };
+        player.GameContext.Configuration.Monsters.Add(npcDef);
+
+        NpcTalkPlugInBase talkPlugIn = npcNumber == 407 ? new WerewolfQuarrelNpcPlugin() : new GatekeeperNpcPlugin();
+        talkPlugIn.Configuration = talkPlugIn.CreateDefaultConfig(player.GameContext.Configuration);
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(talkPlugIn);
+
+        if (activeQuestNumber is { } qn)
+        {
+            player.SelectedCharacter!.QuestStates.Add(new BasicModel.CharacterQuestState
+            {
+                Group = 0,
+                ActiveQuest = new BasicModel.QuestDefinition { Group = 0, Number = qn, Name = $"Quest {qn}" },
+            });
+        }
+
+        player.SelectedCharacter!.Inventory!.Money = 5_000_000;
+
+        var messages = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<HNMO.Interfaces.MessageType>()))
+            .Callback((string text, HNMO.Interfaces.MessageType _) => messages.Add(text))
+            .Returns(ValueTask.CompletedTask);
+
+        var npc = new NonPlayerCharacter(new MonsterSpawnArea(), npcDef, currentMap);
+        await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);
+        Assert.That(player.OpenedNpc, Is.SameAs(npc));
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.NpcDialogOpened));
+
+        EnterQuestMapAction action = npcNumber == 407 ? new EnterBarracksOfBalgassAction() : new EnterBalgassRefugeeAction();
+        await action.TryEnterQuestMapAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.SelectedCharacter.CurrentMap!.Number, Is.EqualTo(currentMap.Definition.Number));
+        Assert.That(player.Money, Is.EqualTo(5_000_000));
+        Assert.That(player.OpenedNpc, Is.Null, "Refusal must close the opened NPC dialog.");
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld), "Player must not stay stuck in NpcDialogOpened.");
+        Assert.That(messages, Has.Count.EqualTo(1));
+        Assert.That(messages[0], Does.Contain(expectedText));
+
+        // Player can talk to the NPC again immediately because the dialog was closed cleanly.
+        await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);
+        Assert.That(player.OpenedNpc, Is.SameAs(npc));
+    }
+
     private static NonPlayerCharacter CreateNpc(Player player, short number)
     {
         return new Mock<NonPlayerCharacter>(new MonsterSpawnArea(), new MonsterDefinition { Number = number }, player.CurrentMap!).Object;
