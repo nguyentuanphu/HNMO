@@ -614,8 +614,7 @@ export class EventMatches {
     const classic = currentSeason() === 'classic';
     const all = (kind === 'devilSquare' ? DEVIL_SQUARE_LEVELS : BLOOD_CASTLE_LEVELS)[isSpecialClass(hero.classIndex) ? 1 : 0];
     const bands = classic ? classicBands(all, kind === 'devilSquare' ? CLASSIC_SQUARES : CLASSIC_CASTLES) : all;
-    const index = bands.findIndex(([low, high]) => hero.level >= low && hero.level <= high);
-    return index < 0 ? 0 : index;
+    return activeBand(bands, hero);
   }
 
   /** The entry window's enabled button: BloodCastleEnterRequest (castle 1-8) / DevilSquareEnterRequest (square 0-6), the ticket found by the server. */

@@ -62,3 +62,21 @@ test('useTicket rejects 13:121 outside safe zone with message box', () => {
   assert.equal(sent.length, 0);
   assert.equal(oks.length, 1);
 });
+
+test('useTicket sends Master band (DS 6, BC 7) for Master level 400 character', () => {
+  const { events, sent } = createHarness({ level: 400, classIndex: 0, master: true });
+
+  assert.equal(events.useTicket(12, { group: 13, number: 46, level: 0 }), true);
+  assert.deepEqual(sent.at(-1), {
+    dir: 'ClientToServer',
+    name: 'MiniGameOpeningStateRequest',
+    values: { EventType: 1, EventLevel: 6 },
+  });
+
+  assert.equal(events.useTicket(13, { group: 13, number: 47, level: 0 }), true);
+  assert.deepEqual(sent.at(-1), {
+    dir: 'ClientToServer',
+    name: 'MiniGameOpeningStateRequest',
+    values: { EventType: 2, EventLevel: 7 },
+  });
+});
