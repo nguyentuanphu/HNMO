@@ -160,6 +160,10 @@ export class BugReportWindow {
   }) {
     this.panel = createHnmoPanel('hnmo-bug-panel', tx('Report a bug', 'Báo lỗi'));
     installDesktopButton(() => this.toggle());
+    onLanguageChange(() => {
+      this.panel.setTitle(tx('Report a bug', 'Báo lỗi'));
+      if (this.panel.isOpen()) this.render();
+    });
   }
 
   isOpen(): boolean {
@@ -229,6 +233,8 @@ export class BugReportWindow {
     const select = document.createElement('select');
     select.id = 'bug-category';
     select.setAttribute('aria-label', tx('Kind of bug', 'Loại lỗi'));
+    select.style.maxWidth = '100%';
+    select.style.flex = '1 1 130px';
     for (const category of s.categories) {
       const option = document.createElement('option');
       option.value = category;
@@ -278,6 +284,7 @@ export class BugReportWindow {
     });
     const row = document.createElement('div');
     row.style.display = 'flex';
+    row.style.flexWrap = 'wrap';
     row.style.gap = '8px';
     row.style.alignItems = 'center';
     row.style.marginTop = '6px';

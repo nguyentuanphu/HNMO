@@ -1,4 +1,4 @@
-﻿// <copyright file="ItemTable.razor.cs" company="HNMO">
+// <copyright file="ItemTable.razor.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -11,11 +11,16 @@ using System.Linq.Expressions;
 using System.Reflection;
 using HNMO.DataModel;
 using HNMO.DataModel.Composition;
+using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared;
 using HNMO.Web.Shared.Components.Form.Modal;
 using HNMO.Web.Shared.Components.Modal;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// A component that shows a collection of <typeparamref name="TItem"/> in a table.
@@ -83,6 +88,12 @@ public partial class ItemTable<TItem>
     /// </summary>
     [CascadingParameter(Name = "SaveContextAsync")]
     public Func<IContext, ValueTask<bool>>? SaveContextAsync { get; set; }
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    private ILogger<ItemTable<TItem>> Logger =>
+        this.Services.GetService<ILogger<ItemTable<TItem>>>() ?? NullLogger<ItemTable<TItem>>.Instance;
 
     /// <summary>
     /// Gets the filtered list of items based on the current search term.
@@ -240,7 +251,8 @@ public partial class ItemTable<TItem>
             {
                 this.Value.Remove(item);
                 await this.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-                await this.InvokeAsync(() => this._modal.ShowMessageAsync(HNMO.Web.Shared.Properties.Resources.ValidationError, ex.Message)).ConfigureAwait(false);
+                var message = this.FormatHostError(ex, "ItemTable.OnCreateClickAsync failed");
+                await this.InvokeAsync(() => this._modal.ShowMessageAsync(HNMO.Web.Shared.Properties.Resources.ValidationError, message)).ConfigureAwait(false);
                 return;
             }
 
@@ -272,6 +284,23 @@ public partial class ItemTable<TItem>
         return false;
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private string FormatHostError(Exception ex, string actionContext)
+    {
+        if (ex is AdminOperationException or ValidationException or IHostVisibleException)
+        {
+            this.Logger.LogWarning(ex, "{Action}: {Reason}", actionContext, ex.Message);
+            return ex.Message;
+        }
+
+        this.Logger.LogError(ex, "{Action}", actionContext);
+        return L(
+            "That action could not be completed. Check the server logs and try again.",
+            "Không thể thực hiện thao tác này. Vui lòng kiểm tra nhật ký server và thử lại.");
+    }
+
     private async Task OnRemoveClickAsync(TItem item)
     {
         if (this.IsReadOnly)
@@ -294,7 +323,8 @@ public partial class ItemTable<TItem>
             {
                 this.PersistenceContext.RestoreDeleted(item);
                 this.Value?.Add(item);
-                await this.InvokeAsync(() => this._modal.ShowMessageAsync(HNMO.Web.Shared.Properties.Resources.ValidationError, ex.Message)).ConfigureAwait(false);
+                var message = this.FormatHostError(ex, "ItemTable.OnRemoveClickAsync failed");
+                await this.InvokeAsync(() => this._modal.ShowMessageAsync(HNMO.Web.Shared.Properties.Resources.ValidationError, message)).ConfigureAwait(false);
             }
         }
     }
@@ -309,7 +339,7 @@ public partial class ItemTable<TItem>
 
         if (!await this.PersistenceContext.SaveChangesAsync().ConfigureAwait(false))
         {
-            throw new InvalidOperationException("Could not save changes to the database.");
+            throw new HostVisibleException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
         }
     }
 

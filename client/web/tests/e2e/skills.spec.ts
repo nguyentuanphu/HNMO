@@ -67,3 +67,46 @@ test('skill list, skill popup, hotkeys', async ({ page }) => {
   await expect(cells).toHaveCount(0);
   await expectNoPageErrors(errors);
 });
+
+test('skill bar redraws Drain Life, Chain Drive, and Dragon Slasher when skill data arrives after the bar opens', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.evaluate(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the page's own modules
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason('s6');
+    await (await load('i18n')).setLanguage('en');
+    for (const el of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) el.style.display = 'none';
+    const stats = { level: 400, strength: 1000, agility: 500, energy: 500, leadership: 0, life: 50, maxLife: 100, mana: 25, maxMana: 100, shield: 100, maxShield: 100, ability: 10, maxAbility: 40, masterLevel: 0, experience: 5, nextExperience: 10, onChange: () => () => undefined };
+    const conn = { onPacket: () => () => undefined, send: () => undefined };
+    const { SkillList, loadSkillData } = await load('game/skills');
+    const { Hud } = await load('ui/hud');
+    const list = new SkillList(conn, 5, () => undefined);
+    // Strengthened master forms loaded before skill_eng.bmd arrives: 458 (Drain Life), 558 (Chain Drive), 564 (Dragon Slasher).
+    list.handle(new Uint8Array([
+      0xc1, 18, 0xf3, 0x11, 3, 0,
+      0, 458 & 0xff, 458 >> 8, 1,
+      1, 558 & 0xff, 558 >> 8, 1,
+      2, 564 & 0xff, 564 >> 8, 1,
+    ]));
+    const cfg = new Uint8Array(20).fill(0xff);
+    cfg[2] = 458 >> 8; cfg[3] = 458 & 0xff;
+    cfg[4] = 558 >> 8; cfg[5] = 558 & 0xff;
+    cfg[6] = 564 >> 8; cfg[7] = 564 & 0xff;
+    list.applyKeyConfiguration(cfg);
+    const hud = new Hud(stats, { inventory: () => undefined }, { item: () => null, count: () => 0, use: () => undefined });
+    hud.setSkills({ list, usable: () => true, hasPet: () => false });
+    await hud.open(document.body);
+    Object.assign(window, { __loadLateSkills: loadSkillData });
+  });
+
+  const hud = page.locator('.rml-main_frame');
+  for (const sel of ['#current_skill_slot', '#skill_slot_0', '#skill_slot_1', '#skill_slot_2']) {
+    await expect(hud.locator(`${sel} .skill-icon`)).not.toHaveAttribute('data-decorator', /^image\(/);
+  }
+
+  await page.evaluate(() => (window as unknown as { __loadLateSkills: () => Promise<unknown> }).__loadLateSkills());
+  for (const sel of ['#current_skill_slot', '#skill_slot_0', '#skill_slot_1', '#skill_slot_2']) {
+    await expect(hud.locator(`${sel} .skill-icon`)).toHaveAttribute('data-decorator', /^image\(master-icon-lit-/);
+  }
+});
+

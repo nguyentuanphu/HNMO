@@ -9,6 +9,7 @@
 #include "Core/Input/KeyState.h"
 #include "Core/Input/SyntheticInput.h"
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -22,6 +23,7 @@
 #include "UI/Diagnostics/DiagnosticsOverlay.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Core/Utilities/PlatformInfo.h"
+#include "Core/Platform/MacAppBundle.h"
 #include "Core/Text/Utf8.h"
 #include "Core/Text/WideString.h"
 #include "Render/Text/CUIRenderText.h"
@@ -262,18 +264,29 @@ double GetTargetFps()
  * @param outMessage Buffer to receive the log message
  * @param messageSize Its size, in characters
  */
-static void GenerateScreenshotFilename(wchar_t* outFileName, wchar_t* outMessage, size_t messageSize)
+static std::wstring GenerateScreenshotFilename(wchar_t* outFileName, wchar_t* outMessage, size_t messageSize)
 {
     SYSTEMTIME st;
     GetLocalTime(&st);
     mu_swprintf(outFileName, L"Screen(%02d_%02d-%02d_%02d)-%04d.jpg",
         st.wMonth, st.wDay, st.wHour, st.wMinute, GrabScreen);
-    mu_swprintf(outMessage, I18N::Game::SScreenshotSaved, outFileName);
+    std::wstring targetPath = outFileName;
+    std::wstring displayPath = outFileName;
+#ifdef __APPLE__
+    std::error_code cwdError;
+    const std::filesystem::path cwd = std::filesystem::current_path(cwdError);
+    const auto location = mu::platform::ResolveMacScreenshotLocation(
+        Core::Text::ToUtf8(outFileName), cwdError ? std::filesystem::path{} : cwd);
+    targetPath = location.filePath.empty() ? std::wstring{} : Core::Text::FromUtf8(location.filePath.string());
+    displayPath = Core::Text::FromUtf8(location.displayText);
+#endif
+    mu_swprintf(outMessage, I18N::Game::SScreenshotSaved, displayPath.c_str());
 
     // The server list's screenshot template, " [Valhalla / MaxiDK]", as much of it as fits.
     const std::wstring server =
         L" " + g_ServerListManager->GetSelectServerTitle(Data::ServerList::ChannelNamePlace::Screenshot, Hero->ID);
     Core::Text::AppendWideString(outMessage, messageSize, server.c_str());
+    return targetPath;
 }
 
 /**
@@ -295,7 +308,15 @@ static std::wstring GenerateScriptedScreenshotFilename()
                 st.wSecond, scriptedCaptureCount);
     scriptedCaptureCount = (scriptedCaptureCount + 1) % 10000;
 
+#ifdef __APPLE__
+    std::error_code cwdError;
+    const std::filesystem::path cwd = std::filesystem::current_path(cwdError);
+    const auto location = mu::platform::ResolveMacScreenshotLocation(
+        Core::Text::ToUtf8(fileName), cwdError ? std::filesystem::path{} : cwd);
+    return location.filePath.empty() ? std::wstring{} : Core::Text::FromUtf8(location.filePath.string());
+#else
     return fileName;
+#endif
 }
 
 static ScreenshotCaptureState g_screenshotCapture;
@@ -430,10 +451,14 @@ static bool BeginScreenshotCapture(const std::wstring& fileName, const std::wstr
 
 static void RequestScreenshot()
 {
-    wchar_t screenshotText[256];
-    GenerateScreenshotFilename(GrabFileName, screenshotText, std::size(screenshotText));
+    wchar_t screenshotText[512];
+    const std::wstring targetPath = GenerateScreenshotFilename(GrabFileName, screenshotText, std::size(screenshotText));
+    if (targetPath.empty())
+    {
+        return;
+    }
 
-    if (BeginScreenshotCapture(GrabFileName, screenshotText))
+    if (BeginScreenshotCapture(targetPath, screenshotText))
     {
         g_screenshotQuality = BestScreenshotQuality;
     }
@@ -462,6 +487,10 @@ bool RequestScriptedScreenshot(const std::wstring& path, int quality, Screenshot
     if (fileName.empty())
     {
         fileName = GenerateScriptedScreenshotFilename();
+        if (fileName.empty())
+        {
+            return false;
+        }
     }
 
     if (!BeginScreenshotCapture(fileName, L""))

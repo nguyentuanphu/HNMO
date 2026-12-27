@@ -158,7 +158,7 @@ public sealed class SeasonPanelsNextToSharedHostTests
     [TestCase("en", "s9", "Season 9")]
     [TestCase("en", "arena", "Arena")]
     [TestCase("en", "classic", "Classic 0.97d")]
-    [TestCase("vi", "classic", "Cổ điển 0.97d")]
+    [TestCase("vi", "classic", "Classic 0.97d")]
     public void LoginNamesThePanel(string culture, string season, string expected)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);

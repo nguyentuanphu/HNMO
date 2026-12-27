@@ -1387,7 +1387,7 @@ public static class TrayState
     {
         if (standaloneSharedHost && enabledRealmCount <= 0 && status == TrayStatus.Ready && !maintenanceMode)
         {
-            return (L("Shared Host (0 seasons)", "Shared Host (0 season)", language), "healthy");
+            return (L("Shared Host (0 seasons)", "Chương trình chung (0 season)", language), "healthy");
         }
 
         return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language);

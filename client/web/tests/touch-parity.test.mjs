@@ -27,6 +27,11 @@ test('Web/Mobile touch parity: IME offset, scrollable #touchMore, gauge touch-ac
   const mobileHudSrc = readSrc('src/ui/mobileHud.ts');
   assert.match(mobileHudSrc, /b\.dataset\.menuEvent\s*=\s*entry\.event/);
   assert.doesNotMatch(mobileHudSrc, /body\[data-panel-open="true"\]\s+#touchBar\b/);
+  const touchArtSrc = readSrc('src/ui/touchArt.ts');
+  assert.match(touchArtSrc, /'hnmo-bug-report-open':\s*'guide'/);
+  assert.match(touchArtSrc, /'hnmo-catchup-open':\s*'reset'/);
+  assert.match(touchArtSrc, /'hnmo-event-alerts-open':\s*'missions'/);
+  assert.match(touchArtSrc, /'hnmo-arena-open':\s*'boss'/);
 
   const autoPlaySrc = readSrc('src/ui/autoPlayWindows.ts');
   assert.match(autoPlaySrc, /hit\.style\.touchAction\s*=\s*'none'/);
@@ -59,6 +64,6 @@ test('a table with many columns fits a narrow phone: its rows wrap and every val
   assert.match(narrow, /\.hnmo-table td, \.hnmo-table td:last-child \{[^}]*white-space: normal/);
   assert.match(narrow, /td\[data-label\]::before \{ content: attr\(data-label\)/);
   const ranking = readSrc('src/ui/rankingWindow.ts');
-  assert.equal(ranking.match(/this\.appendTable\(parent, table\)/g)?.length, 4);
+  assert.equal(ranking.match(/this\.appendTable\(parent, table\)/g)?.length, 7);
   assert.doesNotMatch(ranking, /style\.minWidth/, 'a fixed width in the cell would keep the row wide');
 });

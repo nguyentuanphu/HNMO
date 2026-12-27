@@ -131,7 +131,7 @@ const char* RealmSwitchingStatusText(GameLogic::SeasonNine::RealmKey realm)
     case RealmKey::Arena:
         return vi ? "Đang chuyển Arena..." : "Switching to Arena...";
     case RealmKey::Classic:
-        return vi ? "Đang chuyển Cổ điển 0.97d..." : "Switching to Classic 0.97d...";
+        return vi ? "Đang chuyển Classic 0.97d..." : "Switching to Classic 0.97d...";
     case RealmKey::SeasonSix:
     default:
         return vi ? "Đang chuyển Season 6.3..." : "Switching to Season 6.3...";
@@ -717,7 +717,7 @@ void CServerSelWin::UpdateDisplay()
             {GameLogic::SeasonNine::RealmKey::SeasonSix, "s6", "Season 6.3"},
             {GameLogic::SeasonNine::RealmKey::SeasonNine, "s9", "Season 9"},
             {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
-            {GameLogic::SeasonNine::RealmKey::Classic, "classic", IsVietnameseLocale() ? "Cổ điển 0.97d" : "Classic 0.97d"},
+            {GameLogic::SeasonNine::RealmKey::Classic, "classic", IsVietnameseLocale() ? "Classic 0.97d" : "Classic 0.97d"},
         }};
         // Only the realms this client can enter (Arena and Classic appear only when active).
         const auto shownRealms = GameLogic::SeasonNine::RealmTabsToShow(cache.Discovery());

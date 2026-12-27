@@ -39,7 +39,9 @@ public static class SharedPlugInSettingsAccess
             && (hostMode == HnmoHostMode.Realm || (hostMode != HnmoHostMode.Shared && usesSeparateSharedDb)))
         {
             throw new AdminOperationException(
-                "Shared host and website plug-in settings can only be changed on the Shared Host panel.",
+                AdminOperationException.L(
+                    "Shared host and website plug-in settings can only be changed on the Shared Host panel.",
+                    "Cài đặt plugin dùng chung của host và website chỉ có thể được thay đổi trên bảng điều khiển Shared Host."),
                 AdminOperationErrorKind.Forbidden);
         }
     }
