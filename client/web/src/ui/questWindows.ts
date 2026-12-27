@@ -1122,7 +1122,7 @@ export class QuestWindows implements QuestEvents {
     if (!this.log) return;
     if (this.myQuest.view.isOpen) this.hide(this.myQuest);
     else {
-      const epoch = this.hideGroupA(this.myQuest, true);
+      const epoch = this.hideGroupA(this.myQuest);
       this.click();
       void this.myQuest.opening().then(() => {
         if (epoch !== this.openEpoch) { this.myQuest.view.close(); return; }
@@ -1148,9 +1148,9 @@ export class QuestWindows implements QuestEvents {
   /** GensJoinAnswered / GensLeaveAnswered / GensRewardAnswered: dropped when the dialogue has closed. */
   gensAnswered(state: number): void { this.dialogue.gensAnswered(state); }
 
-  showProgress(index: number, byEtc: boolean, fromPlayer = false): Promise<void> {
+  showProgress(index: number, byEtc: boolean, _fromPlayer = false): Promise<void> {
     const window = byEtc ? this.progressEtc : this.progress;
-    const epoch = this.hideGroupA(window, fromPlayer);
+    const epoch = this.hideGroupA(window);
     if (window.view.isOpen) { window.setContents(index); this.placeAll(); return Promise.resolve(); }
     this.sound('SOUND_INTERFACE01');
     window.index = index;

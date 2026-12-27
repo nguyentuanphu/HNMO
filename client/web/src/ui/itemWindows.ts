@@ -1273,7 +1273,6 @@ export class ItemWindows {
 
   /** Opens the trade window next to the inventory; the vault and a merchant close (HideAllGroupA). */
   async openTrade(): Promise<void> {
-    this.onBeforeOpen('secondary');
     this.tooltip.hide();
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
