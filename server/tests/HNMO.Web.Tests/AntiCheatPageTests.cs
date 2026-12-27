@@ -161,7 +161,7 @@ public class AntiCheatPageTests
     /// <param name="expectedWindowsNote">Expected note below the windows check.</param>
     /// <returns>The task.</returns>
     [TestCase("en", "Bot-Like Play Flags (Flag Only — Host Decides)", "Flagged Players Review (1)", "Dismiss", "Open in Bans", "Robotic attack rhythm", "Windows: 3 (allowed: 2)", "The reason.", "These checks only mark", "your choice on the page")]
-    [TestCase("vi", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — Chủ Phòng Quyết Định)", "Danh Sách Đánh Dấu Chơi Như Bot (1)", "Bỏ qua", "Mở trang khóa", "Nhịp đánh như máy", "Cửa sổ: 3 (cho phép: 2)", "Lý do.", "Các kiểm tra này chỉ đánh dấu", "do bạn chọn ở trang")]
+    [TestCase("vi", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — chủ server quyết định)", "Danh Sách Đánh Dấu Chơi Như Bot (1)", "Bỏ qua", "Mở trang khóa", "Nhịp đánh như máy", "Cửa sổ: 3 (cho phép: 2)", "Lý do.", "Các kiểm tra này chỉ đánh dấu", "do bạn chọn ở trang")]
     public async Task BotLikePlaySettingsAndFlaggedPlayersReview_RendersEnVi_AndSupportsDismissAndOpenInBansAsync(
         string culture,
         string expectedSettingsHeader,
