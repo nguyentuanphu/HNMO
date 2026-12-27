@@ -135,8 +135,8 @@ public partial class BotsSettings : ComponentBase
 
         var fewest = (int)Math.Round(most * Math.Clamp(cfg.MinOnlineSharePercent, 0, 100) / 100.0);
         return cfg.PresenceRotation && fewest < most
-            ? string.Format(L("Up to {0:N0} bots in the evening and about {1:N0} at the quietest hour, but never more than {2}% of a server's places.", "Buổi tối tối đa {0:N0} bot, lúc vắng nhất khoảng {1:N0} bot, nhưng không quá {2}% số chỗ của máy chủ."), most, fewest, share)
-            : string.Format(L("Up to {0:N0} bots, day and night, but never more than {1}% of a server's places.", "Tối đa {0:N0} bot cả ngày đêm, nhưng không quá {1}% số chỗ của máy chủ."), most, share);
+            ? string.Format(L("Up to {0:N0} bots in the evening and about {1:N0} at the quietest hour, but never more than {2}% of a server's places.", "Buổi tối tối đa {0:N0} bot, lúc vắng nhất khoảng {1:N0} bot, nhưng không quá {2}% số chỗ của server."), most, fewest, share)
+            : string.Format(L("Up to {0:N0} bots, day and night, but never more than {1}% of a server's places.", "Tối đa {0:N0} bot cả ngày đêm, nhưng không quá {1}% số chỗ của server."), most, share);
     }
 
     private void ToggleForbiddenMap(GameMapDefinition map, bool forbidden)

@@ -14,8 +14,8 @@
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextWorlds">
     <ul class="mb-0 mt-1">
-        <li>@this.T("A world is a group of game servers of this season with its own name, rates and text in the server choice. All worlds of a season share its players and characters.", "Một thế giới là một nhóm máy chủ game của mùa này, có tên, tỉ lệ và dòng chữ riêng ở màn hình chọn máy chủ. Mọi thế giới của một mùa dùng chung người chơi và nhân vật.")</li>
-        <li>@this.T("Saving a world sets the rates of its own game servers.", "Lưu một thế giới sẽ đặt tỉ lệ cho các máy chủ game của chính nó.")</li>
+        <li>@this.T("A world is a group of game servers of this season with its own name, rates and text in the server choice. All worlds of a season share its players and characters.", "Một thế giới là một nhóm server game của season này, có tên, tỉ lệ và dòng chữ riêng ở màn hình chọn server. Mọi thế giới của một season dùng chung người chơi và nhân vật.")</li>
+        <li>@this.T("Saving a world sets the rates of its own game servers.", "Lưu một thế giới sẽ đặt tỉ lệ cho các server game của chính nó.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -60,7 +60,7 @@ else
                 <tr>
                     <th title="@this.T("Unique world identifier", "Mã thế giới duy nhất")">@this.T("ID", "Mã")</th>
                     <th title="@this.T("World display names", "Tên hiển thị thế giới")">@this.T("Name", "Tên")</th>
-                    <th title="@this.T("Assigned game server IDs", "Các sub-server thuộc thế giới")">@this.T("Servers", "Máy chủ")</th>
+                    <th title="@this.T("Assigned game server IDs", "Các sub-server thuộc thế giới")">@this.T("Servers", "Server")</th>
                     <th title="@this.T("EXP / Drop / Zen multipliers", "Hệ số EXP / Rớt đồ / Zen")">@this.T("Rates", "Tỷ lệ")</th>
                     <th title="@this.T("Event preset label", "Nhãn lịch sự kiện")">@this.T("Events", "Sự kiện")</th>
                     <th title="@this.T("Opening time in Sydney time", "Thời gian mở cửa theo giờ Sydney")">@this.T("Opening (Sydney)", "Giờ mở (Sydney)")</th>
@@ -98,7 +98,7 @@ else
                         <td>
                             @if (world.ServerIds.Count == 0)
                             {
-                                <span class="badge bg-secondary">@this.T("No game server", "Chưa có máy chủ game")</span>
+                                <span class="badge bg-secondary">@this.T("No game server", "Chưa có server game")</span>
                             }
                             else if (!world.IsRunning)
                             {
@@ -169,7 +169,7 @@ else
                     <input class="form-control" @bind="this._editingWorld.NameVi" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="editSeason" title="@this.T("Players pick a world on the website and in the game's server list; its season decides the game data and the season-only features. Season 6.3 is the default.", "Người chơi chọn thế giới trên website và trong danh sách máy chủ; phiên bản quyết định dữ liệu game và các tính năng riêng. Mặc định là Season 6.3.")">@this.T("Season", "Phiên bản")</label>
+                    <label class="form-label" for="editSeason" title="@this.T("Players pick a world on the website and in the game's server list; its season decides the game data and the season-only features. Season 6.3 is the default.", "Người chơi chọn thế giới trên website và trong danh sách server; phiên bản quyết định dữ liệu game và các tính năng riêng. Mặc định là Season 6.3.")">@this.T("Season", "Phiên bản")</label>
                     <select class="form-select" id="editSeason" @bind="this._editingWorld.Season">
                         <option value="@WorldSeason.Season6">Season 6.3</option>
                         <option value="@WorldSeason.Season9">Season 9</option>
@@ -178,7 +178,7 @@ else
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@this.T("The time players see in the server choice, in Sydney time (yyyy-MM-dd HH:mm)", "Giờ người chơi thấy ở màn hình chọn máy chủ, theo giờ Sydney (yyyy-MM-dd HH:mm)")">@this.T("Opening (Sydney)", "Giờ mở (Sydney)")</label>
+                    <label class="form-label" title="@this.T("The time players see in the server choice, in Sydney time (yyyy-MM-dd HH:mm)", "Giờ người chơi thấy ở màn hình chọn server, theo giờ Sydney (yyyy-MM-dd HH:mm)")">@this.T("Opening (Sydney)", "Giờ mở (Sydney)")</label>
                     <input class="form-control" @bind="this._editingOpeningSydney" placeholder="2026-12-01 19:00" />
                     <small class="form-text text-muted" id="editOpeningNote">@this.T("Only shown to players: it doesn't keep them out before. Stop the world until then.", "Chỉ hiện cho người chơi xem, không chặn vào sớm. Hãy dừng thế giới tới lúc đó.")</small>
                 </div>
@@ -215,11 +215,11 @@ else
                     <input class="form-control" @bind="this._editingWorld.EventPresetVi" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" title="@this.T("The text the game's server choice shows under the worlds for this world, in English. Empty: the game's own text (season and rates)", "Dòng chữ màn hình chọn máy chủ trong game hiện dưới danh sách thế giới cho thế giới này, tiếng Anh. Để trống: dòng chữ mặc định của game (season và tỉ lệ)")">@this.T("Server choice text (EN)", "Chữ màn hình chọn máy chủ (EN)")</label>
+                    <label class="form-label" title="@this.T("The text the game's server choice shows under the worlds for this world, in English. Empty: the game's own text (season and rates)", "Dòng chữ màn hình chọn server trong game hiện dưới danh sách thế giới cho thế giới này, tiếng Anh. Để trống: dòng chữ mặc định của game (season và tỉ lệ)")">@this.T("Server choice text (EN)", "Chữ màn hình chọn server (EN)")</label>
                     <input id="editServerChoiceTextEn" class="form-control" maxlength="200" @bind="this._editingWorld.ServerChoiceTextEn" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" title="@this.T("The text the game's server choice shows under the worlds for this world, in Vietnamese. Empty: the game's own text (season and rates)", "Dòng chữ màn hình chọn máy chủ trong game hiện dưới danh sách thế giới cho thế giới này, tiếng Việt. Để trống: dòng chữ mặc định của game (season và tỉ lệ)")">@this.T("Server choice text (VI)", "Chữ màn hình chọn máy chủ (VI)")</label>
+                    <label class="form-label" title="@this.T("The text the game's server choice shows under the worlds for this world, in Vietnamese. Empty: the game's own text (season and rates)", "Dòng chữ màn hình chọn server trong game hiện dưới danh sách thế giới cho thế giới này, tiếng Việt. Để trống: dòng chữ mặc định của game (season và tỉ lệ)")">@this.T("Server choice text (VI)", "Chữ màn hình chọn server (VI)")</label>
                     <input id="editServerChoiceTextVi" class="form-control" maxlength="200" @bind="this._editingWorld.ServerChoiceTextVi" />
                 </div>
             </div>
@@ -234,7 +234,7 @@ else
 <div class="card mb-4">
     <div class="card-header"><strong>@this.T("New world", "Thế giới mới")</strong></div>
     <div class="card-body">
-        <p id="worlds-create-note">@this.T("Its game servers get their own name, rates and text. The players, characters and the database stay the same as in the other worlds of this season.", "Các máy chủ game của thế giới mới có tên, tỉ lệ và dòng chữ riêng. Người chơi, nhân vật và cơ sở dữ liệu vẫn dùng chung với các thế giới khác của mùa này.")</p>
+        <p id="worlds-create-note">@this.T("Its game servers get their own name, rates and text. The players, characters and the database stay the same as in the other worlds of this season.", "Các server game của thế giới mới có tên, tỉ lệ và dòng chữ riêng. Người chơi, nhân vật và cơ sở dữ liệu vẫn dùng chung với các thế giới khác của season này.")</p>
         <div class="row g-3">
             <div class="col-md-4">
                 <label class="form-label" for="createSource">@this.T("Copy rates and texts from", "Chép tỉ lệ và dòng chữ từ")</label>
@@ -250,7 +250,7 @@ else
                 <input class="form-control" id="createId" @bind="this._newWorld.NewWorldId" placeholder="s2-phoenix" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" for="createServers">@this.T("Game server IDs", "Mã máy chủ game")</label>
+                <label class="form-label" for="createServers">@this.T("Game server IDs", "Mã server game")</label>
                 <input class="form-control" id="createServers" @bind="this._newWorldServerIds" placeholder="1,2" />
             </div>
             <div class="col-md-4">
@@ -269,7 +269,7 @@ else
 <div class="card mb-4">
     <div class="card-header"><strong>@this.T("Move a character", "Chuyển nhân vật")</strong></div>
     <div class="card-body">
-        <p id="worlds-transfer-reason">@this.T("Not available: all worlds of this season already share the same characters, so there is nothing to move.", "Chưa dùng được: các thế giới của mùa này dùng chung nhân vật, nên không có gì để chuyển.")</p>
+        <p id="worlds-transfer-reason">@this.T("Not available: all worlds of this season already share the same characters, so there is nothing to move.", "Chưa dùng được: các thế giới của season này dùng chung nhân vật, nên không có gì để chuyển.")</p>
         <button type="button" class="btn btn-outline-secondary" id="worlds-transfer" title="@this.T("Not available, see the text above", "Chưa dùng được, xem dòng chữ phía trên")" disabled aria-describedby="worlds-transfer-reason">@this.T("Move a character", "Chuyển nhân vật")</button>
     </div>
 </div>

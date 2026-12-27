@@ -109,8 +109,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
 @if (SeasonPanels.SharedHostOfSeason(this._panels) is { } sharedHostPanel)
 {
     <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 py-2 small" id="seasons-shared-host-hint" role="note">
-        <span>@L("This is one season's panel. Host and shared settings are on the Shared Host's panel.", "Đây là trang quản trị của một season. Cài đặt máy chủ và cài đặt dùng chung nằm ở trang của Máy chủ dùng chung.")</span>
-        <a class="btn btn-sm btn-outline-primary" id="seasons-shared-host-link" href="@(sharedHostPanel.Url)seasons" target="_top" title="@L("Open this page on the Shared Host's panel", "Mở trang này trên trang của Máy chủ dùng chung")">@L("Open Shared Host", "Mở Máy chủ dùng chung")</a>
+        <span>@L("This is one season's panel. Host and shared settings are on the Shared Host's panel.", "Đây là trang quản trị của một season. Cài đặt server và cài đặt dùng chung nằm ở trang của Server dùng chung.")</span>
+        <a class="btn btn-sm btn-outline-primary" id="seasons-shared-host-link" href="@(sharedHostPanel.Url)seasons" target="_top" title="@L("Open this page on the Shared Host's panel", "Mở trang này trên trang của Server dùng chung")">@L("Open Shared Host", "Mở Server dùng chung")</a>
     </div>
 }
 
@@ -130,7 +130,7 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
     {
         <section class="card mb-3" id="season-card-shared">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <strong>@L("Shared Host", "Máy chủ dùng chung")</strong>
+                <strong>@L("Shared Host", "Server dùng chung")</strong>
                 @if (sharedPanel.IsCurrent)
                 {
                     <span class="badge text-bg-primary" id="season-shared-status">@Resources.SeasonYouAreHere</span>
@@ -138,12 +138,12 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
             </div>
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
-                    <p class="mb-1">@L("Has no season of its own: it keeps the accounts, coins, website and host settings of all seasons.", "Không có season riêng: giữ tài khoản, coin, website và cài đặt máy chủ của mọi season.")</p>
+                    <p class="mb-1">@L("Has no season of its own: it keeps the accounts, coins, website and host settings of all seasons.", "Không có season riêng: giữ tài khoản, coin, website và cài đặt server của mọi season.")</p>
                     <p class="small font-monospace mb-0">@this.FormatPorts(settings.ConnectServerPort, settings.GetPrimaryAdminPort())</p>
                 </div>
                 @if (sharedPanel is { IsCurrent: false, Url: { } sharedUrl })
                 {
-                    <a class="btn btn-sm btn-outline-primary" id="season-shared-open" href="@sharedUrl" target="_top" title="@L("Open the Shared Host's panel", "Mở trang quản trị của Máy chủ dùng chung")">@Resources.SeasonsOpenPanel</a>
+                    <a class="btn btn-sm btn-outline-primary" id="season-shared-open" href="@sharedUrl" target="_top" title="@L("Open the Shared Host's panel", "Mở trang quản trị của Server dùng chung")">@Resources.SeasonsOpenPanel</a>
                 }
             </div>
         </section>
@@ -192,8 +192,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.SeasonSixEnabled)
                         {
                             var isViBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s6" title="@(isViBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonSix)">
-                                @(isViBtn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s6" title="@(isViBtn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonSix)">
+                                @(isViBtn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>
@@ -262,8 +262,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.SeasonNineEnabled)
                         {
                             var isViS9Btn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s9" title="@(isViS9Btn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonNine)">
-                                @(isViS9Btn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s9" title="@(isViS9Btn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonNine)">
+                                @(isViS9Btn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>
@@ -317,8 +317,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.ArenaEnabled)
                         {
                             var isViArenaBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-arena" title="@(isViArenaBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Arena)">
-                                @(isViArenaBtn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-arena" title="@(isViArenaBtn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Arena)">
+                                @(isViArenaBtn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>
@@ -379,8 +379,8 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                         @if (this.IsHostComputer && settings.ClassicEnabled)
                         {
                             var isViClassicBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-classic" title="@(isViClassicBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Classic)">
-                                @(isViClassicBtn ? "Khởi động lại realm này" : "Restart this realm")
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-classic" title="@(isViClassicBtn ? "Khởi động lại season này" : "Restart this season")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Classic)">
+                                @(isViClassicBtn ? "Khởi động lại season này" : "Restart this season")
                             </button>
                         }
                     </div>
@@ -415,7 +415,7 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
 }
 else
 {
-    <div class="alert alert-secondary" id="seasons-empty" role="status">@L("Host season settings are not loaded yet. Save or initialize host settings on the host computer.", "Chưa tải được cài đặt các mùa của máy chủ. Hãy khởi tạo hoặc lưu cài đặt trên máy chủ.")</div>
+    <div class="alert alert-secondary" id="seasons-empty" role="status">@L("Host season settings are not loaded yet. Save or initialize host settings on the host computer.", "Chưa tải được cài đặt các season của server. Hãy khởi tạo hoặc lưu cài đặt trên máy.")</div>
 }
 
 @code {

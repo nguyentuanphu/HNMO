@@ -13,11 +13,11 @@
 <PageHelp Text="@Resources.PageHelpTextEscrowContracts">
     <ul class="mb-0 mt-1">
         <li>@L("Players open Contracts in-game via Shift+C or /contract.", "Người chơi mở Hợp đồng trong game bằng Shift+C hoặc /contract.")</li>
-        <li>@L("The server holds the seller's goods. Payment and delivery happen in the same moment, so nobody can cheat the other. Whoever is offline or has a full bag gets the things later, in the Contracts window.", "Máy chủ giữ hàng của người bán. Trả tiền và giao hàng diễn ra cùng một lúc nên không ai lừa được ai. Ai đang offline hoặc đầy túi sẽ nhận sau, trong cửa sổ Hợp đồng.")</li>
+        <li>@L("The server holds the seller's goods. Payment and delivery happen in the same moment, so nobody can cheat the other. Whoever is offline or has a full bag gets the things later, in the Contracts window.", "Server giữ hàng của người bán. Trả tiền và giao hàng diễn ra cùng một lúc nên không ai lừa được ai. Ai đang offline hoặc đầy túi sẽ nhận sau, trong cửa sổ Hợp đồng.")</li>
         <li>@L("Freeze stops an open contract while you look into it. Cancel ends it and gives the goods back to the seller.", "Đóng băng để tạm dừng hợp đồng trong lúc bạn kiểm tra. Hủy để kết thúc hợp đồng và trả hàng cho người bán.")</li>
     </ul>
 </PageHelp>
-<p class="text-muted">@L("Safe trades between players: the server holds the goods until the buyer has paid. Here you set the rules, stop or cancel contracts, decide disputes and see the fees.", "Giao dịch an toàn giữa người chơi: máy chủ giữ hàng đến khi người mua trả xong. Tại đây bạn đặt quy tắc, tạm dừng hoặc hủy hợp đồng, xử lý tranh chấp và xem phí.")</p>
+<p class="text-muted">@L("Safe trades between players: the server holds the goods until the buyer has paid. Here you set the rules, stop or cancel contracts, decide disputes and see the fees.", "Giao dịch an toàn giữa người chơi: server giữ hàng đến khi người mua trả xong. Tại đây bạn đặt quy tắc, tạm dừng hoặc hủy hợp đồng, xử lý tranh chấp và xem phí.")</p>
 
 @if (this._isLoading)
 {
@@ -30,7 +30,7 @@ else if (this._configuration is { } c)
         <section class="card mb-3 border-danger" id="escrow-bound-alerts">
             <div class="card-body">
                 <h2 class="h5">@L("Bound items: sales to settle by hand", "Vật phẩm đã khóa: giao dịch cần xử lý thủ công")</h2>
-                <p class="text-muted small">@L("A bound item belongs to one account and can't be sold. Nothing was refunded for these sales: the server holds the goods and any payout which the seller has not claimed yet.", "Vật phẩm đã khóa thuộc về một tài khoản và không bán được. Các giao dịch này chưa được hoàn gì: máy chủ đang giữ hàng và phần tiền người bán chưa nhận.")</p>
+                <p class="text-muted small">@L("A bound item belongs to one account and can't be sold. Nothing was refunded for these sales: the server holds the goods and any payout which the seller has not claimed yet.", "Vật phẩm đã khóa thuộc về một tài khoản và không bán được. Các giao dịch này chưa được hoàn gì: server đang giữ hàng và phần tiền người bán chưa nhận.")</p>
                 <ol class="text-muted small">
                     <li>@L("Where the buyer is owed money, give it back on the Gift box / Mail page. It asks for a reason and is written to the activity log.", "Nếu cần hoàn tiền cho người mua, hãy hoàn bằng trang Hộp thư quà tặng. Trang yêu cầu lý do và được ghi vào nhật ký hoạt động.")</li>
                     <li>@L("Then return the goods to the seller or release the payout to the seller, never both.", "Sau đó trả hàng cho người bán hoặc giải phóng tiền cho người bán, không bao giờ cả hai.")</li>
@@ -73,7 +73,7 @@ else if (this._configuration is { } c)
                             <div class="small mt-2" data-escrow-frozen="@frozen.DeliveryId">
                                 @if (frozen.Items.Count > 0)
                                 {
-                                    <span>@L("Goods held by the server", "Hàng máy chủ đang giữ"): <strong>@GoodsText(frozen.Items, frozen.Zen, frozen.Jewels)</strong></span>
+                                    <span>@L("Goods held by the server", "Hàng server đang giữ"): <strong>@GoodsText(frozen.Items, frozen.Zen, frozen.Jewels)</strong></span>
                                     <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (Shift+C).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+C).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                     @if (this._confirmReturnId == frozen.DeliveryId)
                                     {
@@ -86,7 +86,7 @@ else if (this._configuration is { } c)
                                 }
                                 else
                                 {
-                                    <span>@L("Payout held by the server", "Tiền máy chủ đang giữ"): <strong>@(GoodsText([], frozen.Zen, frozen.Jewels) is { Length: > 0 } payout ? payout : Money(0, EscrowCurrency.Zen))</strong></span>
+                                    <span>@L("Payout held by the server", "Tiền server đang giữ"): <strong>@(GoodsText([], frozen.Zen, frozen.Jewels) is { Length: > 0 } payout ? payout : Money(0, EscrowCurrency.Zen))</strong></span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary ms-2" title="@L("Give the payout to the seller (only when the goods don't go back to the seller).", "Trả tiền cho người bán (chỉ khi hàng không trả về người bán).")" @onclick="() => this.ReleaseFrozenPayoutAsync(frozen)">@L("Release payout to seller", "Giải phóng tiền cho người bán")</button>
                                 }
                             </div>
@@ -106,7 +106,7 @@ else if (this._configuration is { } c)
         <section class="card mb-3 border-warning" id="escrow-stuck-bound">
             <div class="card-body">
                 <h2 class="h5">@L("Bound items set aside", "Vật phẩm đã khóa đang tạm giữ")</h2>
-                <p class="text-muted">@L("These items became bound while the server held them, and the server doesn't know whom to give them to. They block nothing. Return them to the account which put them in.", "Các vật phẩm này bị khóa trong lúc máy chủ giữ, và máy chủ không biết phải trả cho ai. Chúng không chặn gì cả. Hãy trả về tài khoản đã ký gửi.")</p>
+                <p class="text-muted">@L("These items became bound while the server held them, and the server doesn't know whom to give them to. They block nothing. Return them to the account which put them in.", "Các vật phẩm này bị khóa trong lúc server giữ, và server không biết phải trả cho ai. Chúng không chặn gì cả. Hãy trả về tài khoản đã ký gửi.")</p>
                 <div class="edit-rows">
                     @foreach (var stuck in this._stuckBound)
                     {
@@ -328,7 +328,7 @@ else if (this._configuration is { } c)
                         }
                         else if (canFreeze)
                         {
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="escrow-freeze-@contract.ContractId" title="@L("Stop the contract while you look into it; the server keeps the goods", "Tạm dừng hợp đồng để kiểm tra; máy chủ vẫn giữ hàng")" @onclick="() => this.FreezeAsync(contract.ContractId, true)">@L("Freeze", "Đóng băng")</button>
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="escrow-freeze-@contract.ContractId" title="@L("Stop the contract while you look into it; the server keeps the goods", "Tạm dừng hợp đồng để kiểm tra; server vẫn giữ hàng")" @onclick="() => this.FreezeAsync(contract.ContractId, true)">@L("Freeze", "Đóng băng")</button>
                         }
                         @if (canCancel)
                         {
@@ -550,7 +550,7 @@ else if (this._configuration is { } c)
             </div>
             <div>
                 <label class="form-label" for="tc-topup-ref">@L("Number of the payment", "Mã giao dịch")</label>
-                <input class="form-control form-control-sm" id="tc-topup-ref" type="text" title="@L("The same number can't be used twice. Empty: the server makes one.", "Không dùng lại được cùng một mã. Để trống: máy chủ tự tạo mã.")" @bind="this._tcTopUpRef" />
+                <input class="form-control form-control-sm" id="tc-topup-ref" type="text" title="@L("The same number can't be used twice. Empty: the server makes one.", "Không dùng lại được cùng một mã. Để trống: server tự tạo mã.")" @bind="this._tcTopUpRef" />
             </div>
             <div class="align-self-end">
                 <button type="button" class="btn btn-sm btn-outline-success" id="tc-topup-btn" @onclick="this.IssueTradeCreditTopUpAsync" title="@L("The player has the credits at once", "Người chơi có tín dụng ngay")">@L("Give credits", "Nạp tín dụng")</button>

@@ -114,7 +114,7 @@ public partial class Setup
     }
 
     private static string SharedHostNote => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-        ? "Máy chủ dùng chung giữ tài khoản và cài đặt chung, không có thế giới nào. Tạo hoặc cài lại thế giới trong trang quản trị của từng Season."
+        ? "Server dùng chung giữ tài khoản và cài đặt chung, không có thế giới nào. Tạo hoặc cài lại thế giới trong trang quản trị của từng Season."
         : "The Shared Host keeps the accounts and the shared settings and has no world. Create or reinstall a world in the admin panel of its season.";
 
     /// <summary>

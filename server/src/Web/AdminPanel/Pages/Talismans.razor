@@ -14,7 +14,7 @@
     <ul class="mb-0 mt-1">
         <li>@L("A talisman works by itself as long as it lies in the bag, and stops as soon as it is taken out.", "Bùa tự có tác dụng khi nằm trong túi đồ (không cần trang bị) và hết tác dụng ngay khi lấy ra.")</li>
         <li>@L("It can also give one of the game's own buffs. Choose the buff by its name.", "Bùa cũng có thể cho một hiệu ứng có sẵn của game. Chọn hiệu ứng theo tên.")</li>
-        <li>@L("The server remembers how many points each character got, so nobody gets more than the limit.", "Máy chủ ghi nhớ số điểm mỗi nhân vật đã nhận, nên không ai vượt quá giới hạn.")</li>
+        <li>@L("The server remembers how many points each character got, so nobody gets more than the limit.", "Server ghi nhớ số điểm mỗi nhân vật đã nhận, nên không ai vượt quá giới hạn.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -36,7 +36,7 @@ else
             <div class="event-fields">
                 <AmountField Id="tal-cap" TValue="int" Label="@L("Most extra points for a character", "Điểm cộng thêm tối đa mỗi nhân vật")" Hint="@L("All stat scrolls together never give a character more than this.", "Tổng điểm từ mọi sách không vượt quá số này.")" Min="1" Max="1_000_000" @bind-Value="c.GlobalStatPointsCap" />
                 <div>
-                    <label class="form-label" for="tal-file" title="@L("The server keeps here how many points each character already got. Leave it as it is.", "Máy chủ lưu tại đây số điểm mỗi nhân vật đã nhận. Hãy giữ nguyên.")">@L("File with the points", "Tệp lưu điểm")</label>
+                    <label class="form-label" for="tal-file" title="@L("The server keeps here how many points each character already got. Leave it as it is.", "Server lưu tại đây số điểm mỗi nhân vật đã nhận. Hãy giữ nguyên.")">@L("File with the points", "Tệp lưu điểm")</label>
                     <input class="form-control form-control-sm" id="tal-file" @bind="c.FileName" />
                 </div>
             </div>

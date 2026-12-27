@@ -353,11 +353,11 @@ public sealed class CloudflareTunnelCardTests
     /// <param name="messageKey">Bridge message key.</param>
     /// <param name="expectedText">Expected localized message.</param>
     [TestCase("en", "launcherDisabled", "Launcher control is disabled on this server.")]
-    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
+    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên server này.")]
     [TestCase("en", "autoTunnelDisabled", "Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.")]
-    [TestCase("vi", "autoTunnelDisabled", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ.")]
+    [TestCase("vi", "autoTunnelDisabled", "Auto-tunnel đang tạm ngưng trên server này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt server.")]
     [TestCase("en", "cloudflaredNotInstalled", "cloudflared is not installed on the host computer. Install Cloudflare Tunnel (cloudflared) or place it next to HNMO, then try again.")]
-    [TestCase("vi", "cloudflaredNotInstalled", "cloudflared chưa được cài đặt trên máy chủ. Hãy cài Cloudflare Tunnel (cloudflared) hoặc đặt nó cạnh HNMO, rồi thử lại.")]
+    [TestCase("vi", "cloudflaredNotInstalled", "cloudflared chưa được cài đặt trên máy. Hãy cài Cloudflare Tunnel (cloudflared) hoặc đặt nó cạnh HNMO, rồi thử lại.")]
     [TestCase("en", "tunnelExited", "The tunnel stopped unexpectedly. Check the launcher log and try again.")]
     [TestCase("vi", "tunnelExited", "Tunnel đã dừng bất ngờ. Hãy xem nhật ký trình khởi chạy và thử lại.")]
     [TestCase("en", "tunnelInvalidMode", "Tunnel mode must be 'quick' or 'named'.")]

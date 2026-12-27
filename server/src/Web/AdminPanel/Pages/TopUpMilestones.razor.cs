@@ -254,7 +254,7 @@ public partial class TopUpMilestones : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to load top-up milestone settings.");
-            this._errors.Add(L("Could not load top-up milestone settings. See the server log for details.", "Không tải được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký máy chủ.", "Aufladestufen konnten nicht geladen werden. Details stehen im Serverprotokoll.", "无法加载充值里程碑设置。详情请查阅服务器日志。"));
+            this._errors.Add(L("Could not load top-up milestone settings. See the server log for details.", "Không tải được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký server.", "Aufladestufen konnten nicht geladen werden. Details stehen im Serverprotokoll.", "无法加载充值里程碑设置。详情请查阅服务器日志。"));
         }
         finally
         {
@@ -336,7 +336,7 @@ public partial class TopUpMilestones : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to save top-up milestones configuration.");
-            this._errors.Add(L("Could not save top-up milestone settings. See the server log for details.", "Không lưu được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký máy chủ.", "Aufladestufen konnten nicht gespeichert werden. Details stehen im Serverprotokoll.", "无法保存充值里程碑设置。详情请查阅服务器日志。"));
+            this._errors.Add(L("Could not save top-up milestone settings. See the server log for details.", "Không lưu được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký server.", "Aufladestufen konnten nicht gespeichert werden. Details stehen im Serverprotokoll.", "无法保存充值里程碑设置。详情请查阅服务器日志。"));
         }
         finally
         {

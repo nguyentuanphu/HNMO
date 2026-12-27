@@ -163,7 +163,7 @@ public sealed class ExtraPrizeFieldTests
 
     /// <summary>Verifies a previously saved inactive item shows a clear warning in the editor.</summary>
     [TestCase("en", "Not active in this season")]
-    [TestCase("vi", "Không có hiệu lực trong mùa này")]
+    [TestCase("vi", "Không có hiệu lực trong season này")]
     public void InactiveSavedItemDisplaysWarning(string language, string expectedWarning)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);

@@ -38,7 +38,7 @@ else
                 <AmountField Id="jb-depfee" TValue="int" Label="@L("Fee for putting in", "Phí mỗi lần gửi")" Unit="Zen" Min="0" Max="100_000_000" @bind-Value="c.DepositZenFee" />
                 <AmountField Id="jb-wdfee" TValue="int" Label="@L("Fee for taking out", "Phí mỗi lần rút")" Unit="Zen" Min="0" Max="100_000_000" @bind-Value="c.WithdrawZenFee" />
                 <div>
-                    <label class="form-label" for="jb-file" title="@L("The server keeps older balances under this name. Leave it as it is.", "Máy chủ lưu số dư cũ theo tên này. Hãy giữ nguyên.")">@L("File with older balances", "Tệp số dư cũ")</label>
+                    <label class="form-label" for="jb-file" title="@L("The server keeps older balances under this name. Leave it as it is.", "Server lưu số dư cũ theo tên này. Hãy giữ nguyên.")">@L("File with older balances", "Tệp số dư cũ")</label>
                     <input class="form-control form-control-sm" id="jb-file" @bind="c.FileName" />
                 </div>
                 <div class="event-fields__all d-flex flex-wrap gap-4">
