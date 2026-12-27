@@ -5,8 +5,10 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Security.Core;
 
@@ -28,6 +30,214 @@ public static partial class ServerPlanText
     /// <returns>"Server plan" or "Gói máy chủ".</returns>
     public static string Name(bool vi) => vi ? "Gói server" : "Server plan";
 
+    /// <summary>Gets the effective Community plan concurrent player limit allowed by <paramref name="rules"/>.</summary>
+    /// <param name="rules">Active host rules, or <see langword="null"/> when no restrictions apply.</param>
+    /// <param name="fallback">Default limit when the host rules impose no lower cap.</param>
+    /// <returns>Effective player cap.</returns>
+    public static int CommunityPlayerLimit(HostFeatureRules? rules, int fallback = LicensedPlayerLimit.DefaultMaximum)
+        => rules?.PlayerLimit is { } cap ? Math.Min(fallback, cap) : fallback;
+
+    /// <summary>Gets whether any host function is currently closed by <paramref name="rules"/>.</summary>
+    /// <param name="rules">Active host rules, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when at least one function is disallowed.</returns>
+    public static bool HasClosedFunctions(HostFeatureRules? rules)
+        => rules is not null && HostFeatureRules.All.Any(f => !rules.IsAllowed(f.Key));
+
+    /// <summary>Gets the notice cutoff timestamp (UTC) when <paramref name="rules"/> is in its 14-day update notice period.</summary>
+    /// <param name="rules">Active host rules, or <see langword="null"/>.</param>
+    /// <returns>Notice cutoff UTC timestamp, or <see langword="null"/>.</returns>
+    public static DateTimeOffset? NoticeEndsUtc(HostFeatureRules? rules)
+        => rules is { IsNoticeTime: true } ? (rules.NoticeEndsUtc ?? DeveloperHub.HostRulesNoticeEndsUtc()) : null;
+
+    /// <summary>Formats a notice cutoff timestamp in the host's local date format for EN or VI.</summary>
+    /// <param name="noticeEndsUtc">Cutoff UTC timestamp.</param>
+    /// <param name="vi">Whether Vietnamese formatting is requested.</param>
+    /// <returns>Formatted local date string.</returns>
+    public static string NoticeDateText(DateTimeOffset noticeEndsUtc, bool vi)
+        => noticeEndsUtc.ToLocalTime().ToString(vi ? "dd/MM/yyyy" : "d MMM yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>Formats the Community plan summary line shown on the Start page (<see cref="HNMO.Web.AdminPanel.Components.Dashboard.HostOverviewPanel"/>).</summary>
+    /// <param name="rules">Active host rules (<see cref="HostFeatureSource.Current"/>).</param>
+    /// <param name="vi">Whether Vietnamese copy is requested.</param>
+    /// <returns>Localized Community plan summary sentence.</returns>
+    public static string CommunityOverviewSummary(HostFeatureRules? rules, bool vi)
+    {
+        var cap = CommunityPlayerLimit(rules);
+        var closed = HasClosedFunctions(rules);
+        if (rules is null || (rules.IsLinked && !closed && rules.PlayerLimit is null))
+        {
+            return vi
+                ? $"Gói hiện tại: Cộng đồng (tối đa {cap} người chơi cùng lúc)."
+                : $"Current plan: Community (up to {cap} players at once).";
+        }
+
+        if (rules.IsNoticeTime)
+        {
+            var offlineCap = HostFeatureRules.DefaultOfflinePlayerLimit;
+            var offlineBots = HostFeatureRules.DefaultOfflineBotLimit;
+            if (NoticeEndsUtc(rules) is { } cutoff)
+            {
+                var date = NoticeDateText(cutoff, vi);
+                return vi
+                    ? $"Gói hiện tại: Cộng đồng (tối đa {cap} người chơi cùng lúc đến ngày {date}, sau đó còn {offlineCap} người chơi, 1 season, {offlineBots} bot và một số chức năng sẽ khoá nếu chưa có tài khoản Google)."
+                    : $"Current plan: Community (up to {cap} players at once until {date}, then {offlineCap} players, 1 season, {offlineBots} bots, and some functions close without a Google account).";
+            }
+
+            return vi
+                ? $"Gói hiện tại: Cộng đồng (tối đa {cap} người chơi cùng lúc trong {HostFeatureRules.NoticeDays} ngày sau khi cập nhật, sau đó còn {offlineCap} người chơi, 1 season, {offlineBots} bot và một số chức năng sẽ khoá nếu chưa có tài khoản Google)."
+                : $"Current plan: Community (up to {cap} players at once during the {HostFeatureRules.NoticeDays}-day update notice, then {offlineCap} players, 1 season, {offlineBots} bots, and some functions close without a Google account).";
+        }
+
+        if (!rules.IsLinked)
+        {
+            var bots = rules.IsAllowed(HostFeatureKeys.Bots) ? rules.BotLimit : 0;
+            var botsTextEn = bots is { } bEn ? $"{bEn} bots" : "unlimited bots";
+            var botsTextVi = bots is { } bVi ? $"{bVi} bot" : "không giới hạn bot";
+            var closedEn = closed ? ", and some functions stay closed" : string.Empty;
+            var closedVi = closed ? ", và một số chức năng bị khoá" : string.Empty;
+            return vi
+                ? $"Gói hiện tại: Cộng đồng — chưa có tài khoản Google: tối đa {cap} người chơi cùng lúc, 1 season, {botsTextVi}{closedVi}."
+                : $"Current plan: Community — without a Google account: up to {cap} players at once, 1 season, {botsTextEn}{closedEn}.";
+        }
+
+        return vi
+            ? $"Gói hiện tại: Cộng đồng (tối đa {cap} người chơi cùng lúc{(closed ? "; một số chức năng bị khoá" : string.Empty)})."
+            : $"Current plan: Community (up to {cap} players at once{(closed ? "; some functions stay closed" : string.Empty)}).";
+    }
+
+    /// <summary>Formats the Community plan player-limit bullet shown on the Server plan page.</summary>
+    /// <param name="rules">Active host rules (<see cref="HostFeatureSource.Current"/>).</param>
+    /// <param name="vi">Whether Vietnamese copy is requested.</param>
+    /// <returns>Localized bullet text.</returns>
+    public static string CommunityPlayerLimitLine(HostFeatureRules? rules, bool vi)
+    {
+        var cap = CommunityPlayerLimit(rules);
+        if (rules is { IsNoticeTime: true })
+        {
+            var offlineCap = HostFeatureRules.DefaultOfflinePlayerLimit;
+            if (NoticeEndsUtc(rules) is { } cutoff)
+            {
+                var date = NoticeDateText(cutoff, vi);
+                return vi
+                    ? $"Tối đa {cap} người chơi cùng lúc đến ngày {date} (sau đó còn {offlineCap} nếu chưa có tài khoản Google)"
+                    : $"Up to {cap} players at once until {date} (then {offlineCap} without a Google account)";
+            }
+
+            return vi
+                ? $"Tối đa {cap} người chơi cùng lúc trong {HostFeatureRules.NoticeDays} ngày (sau đó còn {offlineCap} nếu chưa có tài khoản Google)"
+                : $"Up to {cap} players at once for {HostFeatureRules.NoticeDays} days (then {offlineCap} without a Google account)";
+        }
+
+        if (rules is { IsLinked: false })
+        {
+            return vi
+                ? $"Tối đa {cap} người chơi cùng lúc (tối đa {LicensedPlayerLimit.DefaultMaximum} khi đăng nhập Google)"
+                : $"Up to {cap} players at once (up to {LicensedPlayerLimit.DefaultMaximum} with a Google account)";
+        }
+
+        return vi
+            ? $"Tối đa {cap} người chơi cùng lúc"
+            : $"Up to {cap} players at once";
+    }
+
+    /// <summary>Formats the Community plan bot-limit bullet for unlinked or bot-capped hosts; returns <see langword="null"/> when uncapped.</summary>
+    /// <param name="rules">Active host rules (<see cref="HostFeatureSource.Current"/>).</param>
+    /// <param name="vi">Whether Vietnamese copy is requested.</param>
+    /// <returns>Localized bullet text, or <see langword="null"/>.</returns>
+    public static string? CommunityBotLimitLine(HostFeatureRules? rules, bool vi)
+    {
+        if (rules is null)
+        {
+            return null;
+        }
+
+        var bots = rules.IsAllowed(HostFeatureKeys.Bots) ? rules.BotLimit : 0;
+        if (rules.IsNoticeTime && bots is null)
+        {
+            var offlineBots = HostFeatureRules.DefaultOfflineBotLimit;
+            if (NoticeEndsUtc(rules) is { } cutoff)
+            {
+                var date = NoticeDateText(cutoff, vi);
+                return vi
+                    ? $"Bot: không giới hạn đến ngày {date} (sau đó tối đa {offlineBots} mỗi season nếu chưa có tài khoản Google)"
+                    : $"Bots: no limit until {date} (then up to {offlineBots} per season without a Google account)";
+            }
+
+            return vi
+                ? $"Bot: không giới hạn trong {HostFeatureRules.NoticeDays} ngày (sau đó tối đa {offlineBots} mỗi season nếu chưa có tài khoản Google)"
+                : $"Bots: no limit for {HostFeatureRules.NoticeDays} days (then up to {offlineBots} per season without a Google account)";
+        }
+
+        if (bots is { } cap)
+        {
+            return vi
+                ? $"Tối đa {cap} bot mỗi season"
+                : $"Up to {cap} bots per season";
+        }
+
+        return null;
+    }
+
+    /// <summary>Formats the feature-availability bullet shown on the Server plan page.</summary>
+    /// <param name="rules">Active host rules (<see cref="HostFeatureSource.Current"/>).</param>
+    /// <param name="vi">Whether Vietnamese copy is requested.</param>
+    /// <returns>Localized bullet text.</returns>
+    public static string FeaturesLimitLine(HostFeatureRules? rules, bool vi)
+    {
+        if (rules is { IsNoticeTime: true })
+        {
+            if (NoticeEndsUtc(rules) is { } cutoff)
+            {
+                var date = NoticeDateText(cutoff, vi);
+                return vi
+                    ? $"Bao gồm mọi tính năng đến ngày {date} (một số chức năng sẽ khoá nếu chưa có tài khoản Google)"
+                    : $"All features included until {date} (some close without a Google account after that)";
+            }
+
+            return vi
+                ? $"Bao gồm mọi tính năng trong {HostFeatureRules.NoticeDays} ngày (một số chức năng sẽ khoá nếu chưa có tài khoản Google)"
+                : $"All features included for {HostFeatureRules.NoticeDays} days (some close without a Google account after that)";
+        }
+
+        if (!HasClosedFunctions(rules))
+        {
+            return vi ? "Bao gồm mọi tính năng" : "All features included";
+        }
+
+        return rules is { IsLinked: false }
+            ? (vi
+                ? "Một số chức năng bị khoá khi chưa có tài khoản Google (đăng nhập Google để mở tất cả)"
+                : "Some functions stay closed without a Google account (sign in with Google to open everything)")
+            : (vi
+                ? "Một số chức năng đang tắt cho server này"
+                : "Some functions are switched off for this server");
+    }
+
+    /// <summary>Formats the Community status alert inside the Server plan details card.</summary>
+    /// <param name="license">Resolved local license status.</param>
+    /// <param name="rules">Active host rules (<see cref="HostFeatureSource.Current"/>).</param>
+    /// <param name="vi">Whether Vietnamese copy is requested.</param>
+    /// <returns>Localized alert line.</returns>
+    public static string LicenseStatusCommunityLine(LicenseStatusInfo license, HostFeatureRules? rules, bool vi)
+    {
+        var cap = CommunityPlayerLimit(rules, license.MaximumPlayers);
+        if (rules is { IsNoticeTime: true })
+        {
+            var offlineCap = HostFeatureRules.DefaultOfflinePlayerLimit;
+            if (NoticeEndsUtc(rules) is { } cutoff)
+            {
+                var date = NoticeDateText(cutoff, vi);
+                return vi
+                    ? $"Gói hiện tại: Cộng đồng: tối đa {cap} người chơi cùng lúc đến ngày {date} (sau đó còn {offlineCap} nếu chưa có tài khoản Google)."
+                    : $"Current plan: Community: up to {cap} players at once until {date} (then {offlineCap} without a Google account).";
+            }
+        }
+
+        return vi
+            ? $"Gói hiện tại: Cộng đồng: tối đa {cap} người chơi cùng lúc."
+            : $"Current plan: Community: up to {cap} players at once.";
+    }
+
     /// <summary>
     /// Why a plan file that is there can't be used, in plan words (the status message is written for the log).
     /// </summary>
@@ -37,7 +247,7 @@ public static partial class ServerPlanText
     public static (string En, string Vi) Problem(LicenseStatusInfo status, bool freeLimitsNow = true)
     {
         var message = status.Message ?? string.Empty;
-        var free = LicensedPlayerLimit.DefaultMaximum;
+        var free = CommunityPlayerLimit(HostFeatureSource.Current());
         var tailEn = $" The Community plan's limits apply for now: up to {free} players at once.";
         var tailVi = $" Hiện áp dụng giới hạn của gói Cộng đồng: tối đa {free} người chơi cùng lúc.";
         (string En, string Vi) reason;

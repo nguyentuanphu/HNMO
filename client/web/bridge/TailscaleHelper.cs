@@ -114,33 +114,7 @@ internal static class TailscaleHelper
         return false;
     }
 
-    public static string? DetectLocalTailscaleIpv4()
-    {
-        try
-        {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up)
-                {
-                    continue;
-                }
-
-                foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
-                {
-                    if (IsTailscaleIpv4(unicast.Address))
-                    {
-                        return unicast.Address.ToString();
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Ignore enumeration failures in restricted environments.
-        }
-
-        return null;
-    }
+    public static string? DetectLocalTailscaleIpv4() => PhonePlayNetwork.FindLocalTailscaleIpv4();
 
     public static string BuildQrSvg(string url)
     {

@@ -50,8 +50,10 @@ public partial class HostProfile : ComponentBase, IDisposable
     private string _tunnelUrl = string.Empty;
     private bool _directoryOptIn;
     private string _directoryLabel = string.Empty;
+    private bool _showTailscaleToPlayers;
     private string? _phoneReachError;
-    private string _phoneQrSvg = string.Empty;
+    private PhonePlayNetwork.HostProfileResolution _phoneResolution = new([], false, string.Empty, false);
+    private List<ResolvedPhoneCard> _phoneCards = [];
     private bool _isLoading = true;
     private bool _saving;
     private bool _isHostComputer;
@@ -59,6 +61,14 @@ public partial class HostProfile : ComponentBase, IDisposable
     private bool _disposed;
     private IHubFeatureGate? _subscribedGate;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
+
+    /// <summary>Gets or sets the home network address finder (tests only).</summary>
+    [Parameter]
+    public Func<string?>? FindHomeNetworkAddress { get; set; }
+
+    /// <summary>Gets or sets the Tailscale address finder (tests only).</summary>
+    [Parameter]
+    public Func<string?>? FindTailscaleAddress { get; set; }
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
@@ -145,7 +155,25 @@ public partial class HostProfile : ComponentBase, IDisposable
         }
     }
 
-    private string EffectivePhonePlayUrl => this.BuildEffectivePhonePlayUrl();
+    private string EffectivePhonePlayUrl => this._phoneCards.Count > 0 ? this._phoneCards[0].Url : string.Empty;
+
+    private ResolvedPhoneCard? PrimaryPhoneCard => this._phoneCards.Count > 0 ? this._phoneCards[0] : null;
+
+    private ResolvedPhoneCard? SecondaryPhoneCard => this._phoneCards.Count > 1 ? this._phoneCards[1] : null;
+
+    private string PhonePlayEmptyMessage => this._phoneResolution.EmptyReason switch
+    {
+        PhonePlayNetwork.EmptyReasonPhonePlayDisabled =>
+            L("Play on Phone is switched off for this server.", "Chức năng chơi trên điện thoại đang tắt với server này."),
+        PhonePlayNetwork.EmptyReasonInvalidPublicAddress =>
+            L("The configured public address isn't a valid host name or IP address. Update it in Host settings or set a Tunnel URL.", "Địa chỉ công khai hiện tại không phải tên miền hay địa chỉ IP hợp lệ. Hãy sửa trong Cài đặt server hoặc nhập URL Tunnel."),
+        PhonePlayNetwork.EmptyReasonNoUsableFallback when this._phoneResolution.HasHiddenTailscale =>
+            L("No QR code: the public address points only to this computer (localhost), no home Wi-Fi/LAN address was found, and Tailscale for players is turned off. Turn on \"Show the Tailscale address to players\" below, connect to Wi-Fi/LAN, or set a Public address / Tunnel URL.", "Chưa tạo mã QR: địa chỉ công khai đang trỏ về chính máy này (localhost), không tìm thấy địa chỉ mạng Wi-Fi/LAN gia đình và Tailscale cho người chơi đang tắt. Hãy bật \"Hiện địa chỉ Tailscale cho người chơi\" bên dưới, kết nối Wi-Fi/LAN, hoặc nhập Địa chỉ công khai / URL Tunnel."),
+        PhonePlayNetwork.EmptyReasonNoUsableFallback =>
+            L("No QR code: the public address points only to this computer (localhost), so a phone scanning it would open itself, and no home network or shown Tailscale address was found. Connect this computer to Wi-Fi/LAN, enable Tailscale for players, or set a Public address / Tunnel URL.", "Chưa tạo mã QR: địa chỉ công khai đang trỏ về chính máy này (localhost) nên điện thoại quét vào sẽ tự mở chính nó, và chưa tìm thấy địa chỉ mạng gia đình hoặc Tailscale nào được bật. Hãy kết nối máy này với Wi-Fi/LAN, bật Tailscale cho người chơi, hoặc nhập Địa chỉ công khai / URL Tunnel."),
+        _ =>
+            L("Set a Public address or Tunnel URL to generate a QR code.", "Nhập Địa chỉ công khai hoặc Tunnel URL để tạo mã QR."),
+    };
 
     /// <inheritdoc />
     public void Dispose()
@@ -191,6 +219,7 @@ public partial class HostProfile : ComponentBase, IDisposable
             this._gameAddress = settings.GameAddress?.Trim() ?? string.Empty;
             this._gameAddressRefreshSeconds = settings.GameAddressRefreshSeconds;
             this._webPort = settings.WebPort > 0 ? settings.WebPort : 8080;
+            this._showTailscaleToPlayers = settings.ShowTailscaleToPlayers;
             this.LoadPhoneReach();
             var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider, this.Services.GetService<HostBrandState>(), this.FeatureGate).ConfigureAwait(true);
             this._brand = snapshot.Brand;
@@ -246,7 +275,7 @@ public partial class HostProfile : ComponentBase, IDisposable
                 this._brandName = snapshot.EffectiveName;
                 this._brandMonogram = snapshot.Monogram;
                 this._brandLogoUrl = snapshot.AdminLogoUrl;
-                this.RefreshQrSvg();
+                this.RefreshPhoneReach();
                 this.StateHasChanged();
             }
         });
@@ -303,62 +332,47 @@ public partial class HostProfile : ComponentBase, IDisposable
             this._directoryLabel = stored.PublicDirectoryLabel ?? string.Empty;
         }
 
-        this.RefreshQrSvg();
+        this.RefreshPhoneReach();
     }
 
-    private string BuildEffectivePhonePlayUrl()
+    private void RefreshPhoneReach()
     {
-        var tunnel = this._tunnelUrl.Trim();
-        if (this.IsAutoTunnelAllowed && tunnel.Length > 0 && TryValidateHttpUrl(tunnel, out var normalizedTunnel))
-        {
-            return normalizedTunnel;
-        }
-
-        var addr = this._publicAddress.Trim();
-        if (addr.Length == 0 || string.Equals(addr, "0.0.0.0", StringComparison.Ordinal) || addr.Any(char.IsWhiteSpace) || addr.Contains('@', StringComparison.Ordinal))
-        {
-            return string.Empty;
-        }
-
-        var formattedHost = addr.Contains(':', StringComparison.Ordinal) && !addr.StartsWith('[') ? $"[{addr}]" : addr;
-        var candidate = this._webPort == 80 ? $"http://{formattedHost}/" : $"http://{formattedHost}:{this._webPort}/";
-        return TryValidateHttpUrl(candidate, out var normalizedFallback) ? normalizedFallback : string.Empty;
+        this._phoneResolution = PhonePlayNetwork.ResolveHostProfilePhoneReach(
+            this._publicAddress,
+            this._tunnelUrl,
+            this.IsAutoTunnelAllowed,
+            this._webPort,
+            HostFeatureSource.IsAllowed(HostFeatureKeys.PhonePlay),
+            this._showTailscaleToPlayers,
+            HostFeatureSource.IsAllowed(HostFeatureKeys.Tailscale),
+            this.FindHomeNetworkAddress,
+            this.FindTailscaleAddress);
+        this._phoneCards = this._phoneResolution.Targets
+            .Select(target => new ResolvedPhoneCard(target.Kind, target.Url, BuildQrSvg(target.Url)))
+            .ToList();
     }
 
-    private void RefreshQrSvg()
+    private Task OnTailscaleShownChangedAsync(bool shown)
     {
-        var url = this.EffectivePhonePlayUrl;
-        if (string.IsNullOrEmpty(url) || !HostFeatureSource.IsAllowed(HostFeatureKeys.PhonePlay))
-        {
-            this._phoneQrSvg = string.Empty;
-            return;
-        }
+        this._showTailscaleToPlayers = shown;
+        this.RefreshPhoneReach();
+        return Task.CompletedTask;
+    }
 
+    private string PhoneCardLabel(string kind) => kind switch
+    {
+        PhonePlayNetwork.HomeKind => L("Home network (Wi-Fi / LAN)", "Mạng gia đình (Wi-Fi / LAN)"),
+        PhonePlayNetwork.TailscaleKind => L("Tailscale", "Tailscale"),
+        PhonePlayNetwork.TunnelKind => L("Tunnel / custom public URL", "URL Tunnel / công khai tùy chỉnh"),
+        _ => L("Phone / browser play URL", "Đường dẫn chơi trên điện thoại / trình duyệt"),
+    };
+
+    private static string BuildQrSvg(string url)
+    {
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
         var svg = new SvgQRCode(data);
-        this._phoneQrSvg = svg.GetGraphic(3, "#000000", "#ffffff", drawQuietZones: true);
-    }
-
-    private static bool TryValidateHttpUrl(string value, out string normalized)
-    {
-        normalized = string.Empty;
-        var trimmed = value.Trim();
-        if (trimmed.Length == 0 || trimmed.Any(char.IsWhiteSpace))
-        {
-            return false;
-        }
-
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-            || !string.IsNullOrEmpty(uri.UserInfo)
-            || string.IsNullOrWhiteSpace(uri.Host))
-        {
-            return false;
-        }
-
-        normalized = uri.AbsoluteUri;
-        return true;
+        return svg.GetGraphic(3, "#000000", "#ffffff", drawQuietZones: true);
     }
 
     private Task SavePhoneReachAsync()
@@ -383,7 +397,7 @@ public partial class HostProfile : ComponentBase, IDisposable
             return Task.CompletedTask;
         }
 
-        if (tunnel.Length > 0 && !TryValidateHttpUrl(tunnel, out tunnel))
+        if (tunnel.Length > 0 && !PhonePlayNetwork.TryValidateHttpUrl(tunnel, out tunnel))
         {
             this._phoneReachError = L("The tunnel URL must be a valid http:// or https:// URL without credentials or spaces.", "URL tunnel phải là địa chỉ http:// hoặc https:// hợp lệ, không chứa tài khoản hay khoảng trắng.");
             return Task.CompletedTask;
@@ -396,7 +410,7 @@ public partial class HostProfile : ComponentBase, IDisposable
             this._directoryLabel = label.Length > 40 ? label[..40] : label;
             var payload = new HostPhoneReachSettings(this._tunnelUrl, this._directoryOptIn, this._directoryLabel);
             HnmoStateStore.OpenShared(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
-            this.RefreshQrSvg();
+            this.RefreshPhoneReach();
             this.ToastService.ShowSuccess(L("Phone-reach & directory settings saved.", "Đã lưu cài đặt điện thoại & danh bạ."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -442,4 +456,6 @@ public partial class HostProfile : ComponentBase, IDisposable
     }
 
     private sealed record HostPhoneReachSettings(string TunnelUrl, bool PublicDirectoryOptIn, string PublicDirectoryLabel);
+
+    private sealed record ResolvedPhoneCard(string Kind, string Url, string QrSvg);
 }

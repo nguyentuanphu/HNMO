@@ -157,6 +157,10 @@ else
         </section>
 
         <section class="col-12 col-lg-6" id="host-licence" aria-labelledby="host-licence-title">
+            @{
+                var hostRules = HNMO.GameLogic.HostFeatureSource.Current();
+                var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            }
             <div class="card h-100"><div class="card-body">
                 <h2 class="h5" id="host-licence-title">@L("Server plan", "Gói server")</h2>
                 @if (o.Licence is { IsValid: true } licence)
@@ -166,7 +170,7 @@ else
                 }
                 else
                 {
-                    <p class="mb-1">@L($"Current plan: Community (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Cộng đồng (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
+                    <p class="mb-1" id="host-plan-summary">@ServerPlanText.CommunityOverviewSummary(hostRules, isVi)</p>
                 }
 
                 @if (o.DeveloperMachineExempt)
@@ -179,6 +183,10 @@ else
                 }
 
                 <a href="server-plan" class="btn btn-sm btn-outline-primary" id="host-licence-link">@L("Plan details", "Chi tiết gói")</a>
+                @if (hostRules is { IsLinked: false } && o.Licence is not { IsValid: true })
+                {
+                    <a href="host-profile" class="btn btn-sm btn-primary ms-1" id="host-licence-google-link">@L("Sign in with Google", "Đăng nhập Google")</a>
+                }
             </div></div>
         </section>
 
