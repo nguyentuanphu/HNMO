@@ -286,8 +286,7 @@ internal sealed class Portal(
 
             if (response.StatusCode == HttpStatusCode.OK && action == "password")
             {
-                this._sessions.RevokeAccount(loginName);
-                this._sessions.Remove(context.Request.Cookies[WebsiteSessions.CookieName]);
+                this._sessions.OnPasswordChanged(loginName, context.Request.Cookies[WebsiteSessions.CookieName], newPassword);
             }
 
             if (response.StatusCode == HttpStatusCode.OK
@@ -1402,9 +1401,17 @@ internal sealed class Portal(
         // A sign-out on the website, a password change, or a switched off feature, ends the view as well.
         async Task<bool> WatchSessionAsync()
         {
+            var streamRevoked = target.Session.StreamRevokedToken;
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
             using var wake = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
             await using var revokeReg = target.Session.RevokedToken.Register(
+                static state =>
+                {
+                    try { ((CancellationTokenSource)state!).Cancel(); }
+                    catch (ObjectDisposedException) { }
+                },
+                wake).ConfigureAwait(false);
+            await using var streamRevokeReg = streamRevoked.Register(
                 static state =>
                 {
                     try { ((CancellationTokenSource)state!).Cancel(); }
@@ -1427,7 +1434,7 @@ internal sealed class Portal(
                         // Woken immediately by session revocation.
                     }
 
-                    if (!this._sessions.IsStillCurrent(target.Token, target.Session) || !this.IsLiveViewFeatureAllowed(target.RealmKey))
+                    if (streamRevoked.IsCancellationRequested || !this._sessions.IsStillCurrent(target.Token, target.Session) || !this.IsLiveViewFeatureAllowed(target.RealmKey))
                     {
                         EndSending();
                         return true;
@@ -1676,8 +1683,16 @@ internal sealed class Portal(
         const int MaxFailedUpdates = 6;
         var failedUpdates = 0;
         using var timer = new PeriodicTimer(LiveUpdateInterval);
+        var streamRevoked = target.Session.StreamRevokedToken;
         using var wake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await using var revokeReg = target.Session.RevokedToken.Register(
+            static state =>
+            {
+                try { ((CancellationTokenSource)state!).Cancel(); }
+                catch (ObjectDisposedException) { }
+            },
+            wake).ConfigureAwait(false);
+        await using var streamRevokeReg = streamRevoked.Register(
             static state =>
             {
                 try { ((CancellationTokenSource)state!).Cancel(); }
@@ -1699,7 +1714,7 @@ internal sealed class Portal(
                 // Woken immediately by session revocation.
             }
 
-            if (!this._sessions.IsStillCurrent(target.Token, target.Session))
+            if (streamRevoked.IsCancellationRequested || !this._sessions.IsStillCurrent(target.Token, target.Session))
             {
                 await stream.WriteErrorAsync("session_expired", cancellationToken).ConfigureAwait(false);
                 return;
@@ -2531,7 +2546,7 @@ internal sealed class Portal(
                 }
 
                 passwordChanged = true;
-                this._sessions.RevokeAccount(loginName);
+                this._sessions.OnPasswordChanged(loginName, context.Request.Cookies[WebsiteSessions.CookieName], request.NewPassword);
                 logger.LogInformation("Account {Account} set a new password through Google sign-in.", loginName);
             }
 

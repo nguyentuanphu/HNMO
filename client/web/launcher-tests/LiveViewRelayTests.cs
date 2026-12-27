@@ -618,7 +618,7 @@ public sealed class LiveViewRelayTests
         upstreamBuilder.Logging.ClearProviders();
         upstreamBuilder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var upstream = upstreamBuilder.Build();
-        upstream.MapPost("/api/website/account/login", () => Results.Json(new { loginName = "ann" }));
+        upstream.MapPost("/api/website/account/overview", context => context.Response.WriteAsJsonAsync(new { loginName = "ann", characters = Array.Empty<object>() }));
         upstream.MapPost("/api/website/account/live/update", async (HttpContext context) =>
         {
             if (Volatile.Read(ref banned) != 0)

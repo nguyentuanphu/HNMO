@@ -232,6 +232,48 @@ public sealed class GoogleSessionAuthTests
         }
     }
 
+    [Test]
+    public void WebsiteSessions_OnPasswordChanged_PreservesCallerCookieWithRotatedIdAndRevokesStreamsAndOtherSessions()
+    {
+        var sessions = new WebsiteSessions(TimeProvider.System);
+        var callerToken = sessions.Create("alice", "old-pw", WebsiteAuthMethod.Password, null)!;
+        var otherToken = sessions.Create("alice", "old-pw", WebsiteAuthMethod.Password, null)!;
+        var bobToken = sessions.Create("bob", "bob-pw", WebsiteAuthMethod.Password, null)!;
+        var googleCallerToken = sessions.Create("guser", string.Empty, WebsiteAuthMethod.Google, DateTimeOffset.UtcNow)!;
+
+        Assert.That(sessions.TryGet(callerToken, out var callerSession), Is.True);
+        Assert.That(sessions.TryGet(otherToken, out var otherSession), Is.True);
+        Assert.That(sessions.TryGet(bobToken, out var bobSession), Is.True);
+        Assert.That(sessions.TryGet(googleCallerToken, out var googleSession), Is.True);
+
+        var oldCallerId = callerSession!.Id;
+        var oldCallerStreamToken = callerSession.StreamRevokedToken;
+        var otherRevokedToken = otherSession!.RevokedToken;
+        var bobRevokedToken = bobSession!.RevokedToken;
+        var oldGoogleId = googleSession!.Id;
+        var oldGoogleStreamToken = googleSession.StreamRevokedToken;
+
+        sessions.OnPasswordChanged("alice", callerToken, "new-pw");
+
+        Assert.That(sessions.TryGet(callerToken, out var updatedCaller), Is.True);
+        Assert.That(updatedCaller!.Password, Is.EqualTo("new-pw"));
+        Assert.That(updatedCaller.Id, Is.Not.EqualTo(oldCallerId));
+        Assert.That(oldCallerStreamToken.IsCancellationRequested, Is.True);
+        Assert.That(updatedCaller.StreamRevokedToken.IsCancellationRequested, Is.False);
+        Assert.That(updatedCaller.RevokedToken.IsCancellationRequested, Is.False);
+        Assert.That(sessions.TryGet(otherToken, out _), Is.False);
+        Assert.That(otherRevokedToken.IsCancellationRequested, Is.True);
+        Assert.That(sessions.TryGet(bobToken, out _), Is.True);
+        Assert.That(bobRevokedToken.IsCancellationRequested, Is.False);
+
+        sessions.OnPasswordChanged("guser", googleCallerToken, "new-pw");
+        Assert.That(sessions.TryGet(googleCallerToken, out var updatedGoogle), Is.True);
+        Assert.That(updatedGoogle!.Password, Is.EqualTo(string.Empty));
+        Assert.That(updatedGoogle.Id, Is.Not.EqualTo(oldGoogleId));
+        Assert.That(oldGoogleStreamToken.IsCancellationRequested, Is.True);
+        Assert.That(updatedGoogle.StreamRevokedToken.IsCancellationRequested, Is.False);
+    }
+
     private sealed class GoogleStubHandler : HttpMessageHandler
     {
         public HttpResponseMessage? ByEmailResponse { get; set; }

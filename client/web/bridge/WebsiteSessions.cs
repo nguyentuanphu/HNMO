@@ -106,6 +106,44 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         }
     }
 
+    /// <summary>
+    /// Handles a password change: ends running live streams and updates credentials/ID on the caller's matching session while revoking all other sessions for <paramref name="loginName"/>.
+    /// </summary>
+    internal void OnPasswordChanged(string? loginName, string? callerToken, string? newPassword)
+    {
+        var trimmed = loginName?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        var callerHash = callerToken is { Length: 64 } && callerToken.All(Uri.IsHexDigit) ? Hash(callerToken) : null;
+        Session? callerSession = null;
+        List<Session> revoked = [];
+        lock (this._gate)
+        {
+            foreach (var key in this._entries.Keys.ToArray())
+            {
+                var session = this._entries[key];
+                if (!string.Equals(session.LoginName, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (callerHash is not null && string.Equals(key, callerHash, StringComparison.Ordinal))
+                {
+                    callerSession = session;
+                }
+                else if (this._entries.Remove(key, out var other))
+                {
+                    revoked.Add(other);
+                }
+            }
+        }
+
+        callerSession?.RotateForPasswordChange(newPassword);
+        foreach (var other in revoked)
+        {
+            other.Revoke();
+        }
+    }
+
     /// <summary>Only same-origin JSON requests explicitly opting into cookie authentication may mutate account data.</summary>
     internal static bool IsSameOrigin(HttpContext context)
     {
@@ -163,13 +201,13 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
             return;
         }
 
+        Session? found;
         lock (this._gate)
         {
-            if (this._entries.TryGetValue(Hash(token), out var found))
-            {
-                found.Password = newPassword;
-            }
+            this._entries.TryGetValue(Hash(token), out found);
         }
+
+        found?.RotateForPasswordChange(newPassword);
     }
 
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
@@ -259,16 +297,40 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         WebsiteAuthMethod authMethod = WebsiteAuthMethod.Password,
         DateTimeOffset? googleVerifiedAtUtc = null)
     {
+        private readonly object _gate = new();
         private readonly CancellationTokenSource _revoked = new();
+        private CancellationTokenSource _streamsRevoked = new();
+        private string _id = Guid.NewGuid().ToString("N");
+        private string _password = password;
 
-        internal string Id { get; } = Guid.NewGuid().ToString("N");
+        internal string Id { get { lock (this._gate) return this._id; } }
         internal string LoginName { get; } = loginName;
-        internal string Password { get; set; } = password;
+        internal string Password { get { lock (this._gate) return this._password; } set { lock (this._gate) this._password = value; } }
         internal DateTimeOffset Until { get; } = until;
         internal DateTimeOffset IdleUntil { get; set; } = idleUntil;
         internal WebsiteAuthMethod AuthMethod { get; } = authMethod;
         internal DateTimeOffset? GoogleVerifiedAtUtc { get; } = googleVerifiedAtUtc;
         internal CancellationToken RevokedToken => this._revoked.Token;
+        internal CancellationToken StreamRevokedToken { get { lock (this._gate) return this._streamsRevoked.Token; } }
+
+        internal void RotateForPasswordChange(string? newPassword)
+        {
+            CancellationTokenSource previous;
+            lock (this._gate)
+            {
+                if (!string.IsNullOrEmpty(newPassword) && this.AuthMethod != WebsiteAuthMethod.Google)
+                {
+                    this._password = newPassword;
+                }
+
+                this._id = Guid.NewGuid().ToString("N");
+                previous = this._streamsRevoked;
+                this._streamsRevoked = new CancellationTokenSource();
+            }
+
+            try { previous.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
 
         internal void Revoke()
         {
