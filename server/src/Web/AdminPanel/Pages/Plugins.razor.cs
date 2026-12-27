@@ -65,7 +65,7 @@ public partial class Plugins
                 this.Logger.LogError(ex, "Failed to load plug-in {PlugInId}.", id);
                 this._loadError = L(
                     "Could not open the requested plug-in settings. Check the server logs and try again.",
-                    "Không thể mở cài đặt plugin được yêu cầu. Vui lòng kiểm tra nhật ký máy chủ và thử lại.");
+                    "Không thể mở cài đặt plugin được yêu cầu. Vui lòng kiểm tra nhật ký server và thử lại.");
             }
 
             this.PlugInId = null;

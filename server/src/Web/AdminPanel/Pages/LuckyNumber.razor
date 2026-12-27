@@ -28,7 +28,7 @@ else
 
     @if (!this._givesCoins)
     {
-        <div class="alert alert-info" id="lucky-no-coins">@L("The cash shop of this season is off, so the winners get no coins, only the items. The amounts of coins stay saved.", "Cash shop của mùa này đang tắt nên người trúng không nhận coin, chỉ nhận vật phẩm. Số coin đã đặt vẫn được giữ.")</div>
+        <div class="alert alert-info" id="lucky-no-coins">@L("The cash shop of this season is off, so the winners get no coins, only the items. The amounts of coins stay saved.", "Cash shop của season này đang tắt nên người trúng không nhận coin, chỉ nhận vật phẩm. Số coin đã đặt vẫn được giữ.")</div>
     }
 
     <EventCard Id="lucky" Title="@L("Daily Lucky Number", "Con số may mắn")" About="@L("Players pick a number with the L key; once a day the game draws one.", "Người chơi bấm phím L để chọn số; mỗi ngày trò chơi quay một lần.")" @bind-IsOn="this._isActive" Summary="@this.Summary">

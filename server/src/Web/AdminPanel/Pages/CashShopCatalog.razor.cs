@@ -638,7 +638,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         {
             this.ToastService.ShowError(L(
                 "Only Classic 0.97d items can be added when Classic 0.97d is selected.",
-                "Chỉ được thêm vật phẩm Classic 0.97d khi đang chọn máy chủ Classic 0.97d."));
+                "Chỉ được thêm vật phẩm Classic 0.97d khi đang chọn server Classic 0.97d."));
             return Task.CompletedTask;
         }
 

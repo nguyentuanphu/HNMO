@@ -247,7 +247,7 @@ public partial class ClientUpdatesTab : ComponentBase
         "responseTooLarge" => L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép."),
         "invalidResponse" => L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ."),
         "timeout" => L("The launcher request timed out. Check the launcher status and try again.", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
-        "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này."),
+        "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên server này."),
         "invalidRequest" => L("Invalid client update request.", "Yêu cầu cập nhật client không hợp lệ."),
         "versionRequired" => L("Version is required.", "Cần nhập phiên bản."),
         "maintenanceUnavailable" => L("Maintenance service is unavailable.", "Dịch vụ bảo trì hiện không khả dụng."),

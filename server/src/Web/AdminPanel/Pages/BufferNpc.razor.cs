@@ -81,7 +81,7 @@ public partial class BufferNpc : ComponentBase
     private bool IsKnown(short effect) => this._effects.Any(known => known.Number == effect);
 
     private string EffectName(short effect) =>
-        this._effects.FirstOrDefault(known => known.Number == effect).Name ?? L("Unknown in this season", "Không có trong mùa này");
+        this._effects.FirstOrDefault(known => known.Number == effect).Name ?? L("Unknown in this season", "Không có trong season này");
 
     private void AddEffect(string? number)
     {

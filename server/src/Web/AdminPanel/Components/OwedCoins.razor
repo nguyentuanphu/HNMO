@@ -9,7 +9,7 @@
     <div class="alert alert-warning" role="status" id="owed-coins">
         <strong>@string.Format(CultureInfo.CurrentCulture, L("Coins not added yet: {0}.", "Coin chưa cộng được: {0}.", "Noch nicht gutgeschriebene Münzen: {0}.", "尚未发放的点数：{0}。"), this._owed.Count)</strong>
         @string.Join("; ", this._owed.Take(MaximumShown).Select(Describe))@(this._owed.Count > MaximumShown ? "; …" : ".")
-        @L("The server tries again by itself; each is added once.", "Máy chủ tự thử lại; mỗi khoản chỉ cộng một lần.", "Der Server versucht es selbst erneut; jede Gutschrift zählt einmal.", "服务器会自动重试，每笔只发放一次。")
+        @L("The server tries again by itself; each is added once.", "Server tự thử lại; mỗi khoản chỉ cộng một lần.", "Der Server versucht es selbst erneut; jede Gutschrift zählt einmal.", "服务器会自动重试，每笔只发放一次。")
     </div>
 }
 

@@ -304,7 +304,7 @@ public partial class DbLogRetention : ComponentBase
             this.ServiceProvider.GetService<ILogger<DbLogRetention>>()?.LogError(ex, "Database log export and purge failed.");
             var message = L(
                 "Database log export failed. Check the server logs for details.",
-                "Xuất nhật ký CSDL thất bại. Kiểm tra nhật ký máy chủ để biết chi tiết.");
+                "Xuất nhật ký CSDL thất bại. Kiểm tra nhật ký server để biết chi tiết.");
             this._lastMessage = message;
             this.ToastService.ShowError(message);
         }
@@ -388,7 +388,7 @@ public partial class DbLogRetention : ComponentBase
         "responseTooLarge" => L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép."),
         "invalidResponse" => L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ."),
         "timeout" => L("The launcher request timed out. Check the launcher status and try again.", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
-        "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này."),
+        "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên server này."),
         "maintenanceUnavailable" => action == "vacuum"
             ? L("VACUUM refused: Maintenance service is unavailable.", "Yêu cầu VACUUM bị từ chối: Dịch vụ bảo trì hiện không khả dụng.")
             : L("Maintenance service is unavailable.", "Dịch vụ bảo trì hiện không khả dụng."),

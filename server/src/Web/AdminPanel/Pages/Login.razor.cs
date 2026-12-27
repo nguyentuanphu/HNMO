@@ -267,13 +267,13 @@ public partial class Login : IAsyncDisposable
         if (current == SeasonPanels.SharedHost)
         {
             return isVi
-                ? "Trang quản trị của Máy chủ dùng chung: tài khoản, website và cài đặt của mọi season."
+                ? "Trang quản trị của Server dùng chung: tài khoản, website và cài đặt của mọi season."
                 : "The Shared Host's panel: accounts, website and settings of all seasons.";
         }
 
         var season = HNMO.Interfaces.HnmoSeasonInstance.Describe(current);
         return isVi
-            ? $"Trang quản trị của {season.DisplayNameVi}. Đăng nhập bằng chính tài khoản chủ máy của Máy chủ dùng chung."
+            ? $"Trang quản trị của {season.DisplayNameVi}. Đăng nhập bằng chính tài khoản chủ máy của Server dùng chung."
             : $"The panel of {season.DisplayName}. Sign in with the same host account as on the Shared Host.";
     }
 
@@ -346,7 +346,7 @@ public partial class Login : IAsyncDisposable
                     break;
                 case AdminLoginStatus.TwoFactorSetupRequired:
                     this._errorMessage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-                        ? "Đăng nhập từ xa cần mã 6 số. Hãy bật mã xác thực cho tài khoản này trên máy chủ trước (Bảo mật tài khoản), rồi đăng nhập lại."
+                        ? "Đăng nhập từ xa cần mã 6 số. Hãy bật mã xác thực cho tài khoản này trên máy trước (Bảo mật tài khoản), rồi đăng nhập lại."
                         : "Signing in from afar needs the 6-digit code. Set up the authenticator for this user on the host computer first (Account security), then sign in again.";
                     break;
                 case AdminLoginStatus.Succeeded:

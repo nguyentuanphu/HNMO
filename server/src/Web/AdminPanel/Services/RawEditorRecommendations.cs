@@ -30,7 +30,7 @@ internal static class RawEditorRecommendations
         [typeof(CastleSiegeConfiguration)] = new("castle-siege", "Castle Siege Management", "Quản lý Công Thành Chiến"),
 
         // Rules
-        [typeof(GameConfiguration)] = new("servers", "Servers & Rates", "Máy chủ & Tỉ lệ"),
+        [typeof(GameConfiguration)] = new("servers", "Servers & Rates", "Server & Tỉ lệ"),
 
         // Items
         [typeof(ItemDefinition)] = new("item-definitions", "Item Definitions", "Định nghĩa vật phẩm"),
@@ -42,13 +42,13 @@ internal static class RawEditorRecommendations
         [typeof(MonsterDefinition)] = new("monster-strength", "Monster Strength", "Sức mạnh quái vật"),
 
         // System
-        [typeof(SystemConfiguration)] = new("host-settings", "Host & Server Settings", "Cài đặt Host & Máy chủ"),
-        [typeof(GameServerConfiguration)] = new("servers", "Servers & Rates", "Máy chủ & Tỉ lệ"),
+        [typeof(SystemConfiguration)] = new("host-settings", "Host & Server Settings", "Cài đặt Host & Server"),
+        [typeof(GameServerConfiguration)] = new("servers", "Servers & Rates", "Server & Tỉ lệ"),
 
         // Outside root types reachable from EditConfig links
         [typeof(Guild)] = new("guilds", "Guilds", "Bang hội"),
-        [typeof(GameServerDefinition)] = new("servers", "Servers & Rates", "Máy chủ & Tỉ lệ"),
-        [typeof(ChatServerDefinition)] = new("servers", "Servers & Rates", "Máy chủ & Tỉ lệ"),
+        [typeof(GameServerDefinition)] = new("servers", "Servers & Rates", "Server & Tỉ lệ"),
+        [typeof(ChatServerDefinition)] = new("servers", "Servers & Rates", "Server & Tỉ lệ"),
     };
 
     /// <summary>

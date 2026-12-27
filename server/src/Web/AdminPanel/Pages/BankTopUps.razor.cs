@@ -329,7 +329,7 @@ public partial class BankTopUps
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "The bank top-up settings couldn't be saved.");
-            this._errors.Add(L("Could not save. See the server log.", "Không lưu được. Xem nhật ký máy chủ."));
+            this._errors.Add(L("Could not save. See the server log.", "Không lưu được. Xem nhật ký server."));
         }
         finally
         {
@@ -346,7 +346,7 @@ public partial class BankTopUps
                 ? SeasonPanels.NameOf(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix)
                 : season is null && this.Service.OnlySeason is { } only
                     ? SeasonPanels.NameOf(only)
-                    : L("Pick a season", "Chọn mùa")
+                    : L("Pick a season", "Chọn season")
             : SeasonPanels.NameOf(BankTopUpOutbox.SeasonOf(season));
     }
 
@@ -377,7 +377,7 @@ public partial class BankTopUps
                     this.ToastService.ShowInfo(L("Already credited: nothing added again.", "Đã cộng trước đó: không cộng thêm."));
                     break;
                 case BankTopUpResult.SeasonRequired:
-                    this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn mùa của khoản nạp này trước."));
+                    this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn season của khoản nạp này trước."));
                     break;
                 default:
                     this.ToastService.ShowError(ConfirmFailureText(result));
@@ -431,8 +431,8 @@ public partial class BankTopUps
         nameof(BankTopUpResult.WrongRecipientOrCurrency) => L("Wrong recipient/currency", "Sai TK nhận/tiền tệ"),
         nameof(BankTopUpResult.BelowRequested) => L("Underpaid", "Chuyển thiếu tiền"),
         nameof(BankTopUpResult.MissingTransferId) => L("Missing transfer id", "Thiếu mã giao dịch"),
-        nameof(BankTopUpResult.SeasonRequired) => L("Which season?", "Chưa rõ mùa"),
-        nameof(BankTopUpResult.CodeUsedTwice) => L("Two seasons used this code", "Hai mùa dùng cùng mã nạp"),
+        nameof(BankTopUpResult.SeasonRequired) => L("Which season?", "Chưa rõ season"),
+        nameof(BankTopUpResult.CodeUsedTwice) => L("Two seasons used this code", "Hai season dùng cùng mã nạp"),
         nameof(BankTopUpResult.BelowMinimum) => L("Below the minimum", "Dưới mức tối thiểu"),
         _ => reason,
     };
@@ -475,7 +475,7 @@ public partial class BankTopUps
                     this.ToastService.ShowError(L("Conflict: this bank reference was already credited to another grant. Check history and dismiss if duplicate.", "Xung đột: mã giao dịch này đã được cộng trước đó. Kiểm tra lịch sử và bỏ qua nếu bị trùng."));
                     break;
                 case BankTopUpResult.SeasonRequired:
-                    this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn mùa của khoản nạp này trước."));
+                    this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn season của khoản nạp này trước."));
                     break;
                 case BankTopUpResult.BelowMinimum:
                     this.ToastService.ShowError(L("Amount yields less than 1 coin at the current rate.", "Số tiền không đủ 1 coin theo tỉ giá hiện tại."));

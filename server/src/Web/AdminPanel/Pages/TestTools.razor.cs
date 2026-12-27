@@ -114,7 +114,7 @@ public partial class TestTools : ComponentBase
 
         if (HNMO.GameLogic.Bots.BotLimit.IsLimited)
         {
-            this._message = L("Link an HNMO account first (page Host profile).", "Hãy liên kết tài khoản HNMO trước (trang Hồ sơ máy chủ).");
+            this._message = L("Link an HNMO account first (page Host profile).", "Hãy liên kết tài khoản HNMO trước (trang Hồ sơ server).");
             return;
         }
 

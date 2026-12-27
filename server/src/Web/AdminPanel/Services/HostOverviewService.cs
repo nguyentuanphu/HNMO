@@ -347,8 +347,8 @@ public sealed class HostOverviewService
         else if (overview.SharedAccountOutage is not null)
         {
             problems.Add(new HostProblem(
-                "The shared account database is unreachable; secondary-realm logins are paused until it recovers.",
-                "Không thể kết nối cơ sở dữ liệu tài khoản dùng chung; đăng nhập ở các realm phụ tạm thời bị khóa cho đến khi khôi phục.",
+                "The shared account database is unreachable; secondary-season logins are paused until it recovers.",
+                "Không thể kết nối cơ sở dữ liệu tài khoản dùng chung; đăng nhập ở các season phụ tạm thời bị khóa cho đến khi khôi phục.",
                 "server-logs?tab=files"));
         }
 
@@ -369,7 +369,7 @@ public sealed class HostOverviewService
 
         if (overview.FolderSeat.IsBlocked)
         {
-            problems.Add(new HostProblem("This folder has no place in the server plan: the plan allows fewer folders than are in use.", "Thư mục này không có chỗ trong gói máy chủ: gói cho ít thư mục hơn số đang dùng.", ServerPlanText.Route));
+            problems.Add(new HostProblem("This folder has no place in the server plan: the plan allows fewer folders than are in use.", "Thư mục này không có chỗ trong gói server: gói cho ít thư mục hơn số đang dùng.", ServerPlanText.Route));
         }
 
         if (string.Equals(DeveloperHub.Integrity, "modified", StringComparison.OrdinalIgnoreCase))
@@ -388,7 +388,7 @@ public sealed class HostOverviewService
             {
                 problems.Add(new HostProblem(
                     "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
-                    "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
+                    "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Server vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
                     ServerPlanText.Route));
             }
         }

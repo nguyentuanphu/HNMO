@@ -51,7 +51,7 @@ public static class CrashWatchPolicy
                 DelaySeconds: 0,
                 CrashesLastHour: recentCount,
                 SummaryEn: $"Game server stopped unexpectedly (exit code {exitCode}). Auto-restart is OFF.",
-                SummaryVi: $"Máy chủ game dừng đột ngột (mã thoát {exitCode}). Tự khởi động lại đang TẮT.");
+                SummaryVi: $"Server game dừng đột ngột (mã thoát {exitCode}). Tự khởi động lại đang TẮT.");
         }
 
         if (recentCount > cap)
@@ -62,7 +62,7 @@ public static class CrashWatchPolicy
                 DelaySeconds: 0,
                 CrashesLastHour: recentCount,
                 SummaryEn: $"Game server crashed (exit code {exitCode}). Hourly restart limit ({cap}/h) reached — manual check required.",
-                SummaryVi: $"Máy chủ gặp sự cố (mã {exitCode}). Đã vượt giới hạn tự khởi động ({cap}/giờ) — cần kiểm tra thủ công.");
+                SummaryVi: $"Server gặp sự cố (mã {exitCode}). Đã vượt giới hạn tự khởi động ({cap}/giờ) — cần kiểm tra thủ công.");
         }
 
         var delay = baseDelay * Math.Min(4, recentCount);
@@ -72,6 +72,6 @@ public static class CrashWatchPolicy
             DelaySeconds: delay,
             CrashesLastHour: recentCount,
             SummaryEn: $"Game server crashed (exit code {exitCode}). Auto-restarting in {delay}s (#{recentCount} this hour).",
-            SummaryVi: $"Máy chủ gặp sự cố (mã {exitCode}). Đang tự khởi động lại sau {delay} giây (lần {recentCount} trong giờ).");
+            SummaryVi: $"Server gặp sự cố (mã {exitCode}). Đang tự khởi động lại sau {delay} giây (lần {recentCount} trong giờ).");
     }
 }

@@ -28,7 +28,7 @@
     <value>Mã hóa mạng</value>
   </data>
   <data name="Plugins which will be executed when a client connects to a server. It provides network packet encryptors and decryptors for a specific game client version." xml:space="preserve">
-    <value>Plugin chạy khi client kết nối tới máy chủ. Cung cấp bộ mã hóa và giải mã gói tin cho một phiên bản client game.</value>
+    <value>Plugin chạy khi client kết nối tới server. Cung cấp bộ mã hóa và giải mã gói tin cho một phiên bản client game.</value>
   </data>
   <data name="Data initialization" xml:space="preserve">
     <value>Khởi tạo dữ liệu</value>

@@ -42,7 +42,7 @@ public sealed class GameWords(GameConfiguration? configuration)
             return group > 0 ? $"{group}/{number}" : number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        return name ?? EventText.L("something unknown in this season", "thứ không có trong mùa này");
+        return name ?? EventText.L("something unknown in this season", "thứ không có trong season này");
     }
 
     /// <summary>Gets the names of the few items which are another item at a certain level.</summary>

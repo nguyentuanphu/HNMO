@@ -13,7 +13,7 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Bots & AI Population", "Bot & Người chơi AI")" />
 
 <h1>@L("Bots & AI Population", "Bot & Người chơi AI")</h1>
-<PageHelp Text="@L("Players run by the server: how many there are, when they are online, what they may wear and where they may go. At the end you see who is online now.", "Người chơi do máy chủ điều khiển: có bao nhiêu, online lúc nào, được mặc đồ gì và đi đâu. Cuối trang cho biết bot nào đang online.")" />
+<PageHelp Text="@L("Players run by the server: how many there are, when they are online, what they may wear and where they may go. At the end you see who is online now.", "Người chơi do server điều khiển: có bao nhiêu, online lúc nào, được mặc đồ gì và đi đâu. Cuối trang cho biết bot nào đang online.")" />
 
 @if (this._isLoading || this._configuration is not { } cfg)
 {
@@ -30,7 +30,7 @@ else
             @if (BotLimit.IsLimited)
             {
                 <div class="alert alert-info" id="bots-limit" role="status">
-                    @string.Format(L("This server can have up to {0} bots at once in a season. With a linked HNMO account there is no such limit. A higher number you saved before is kept.", "Máy chủ này có tối đa {0} bot cùng lúc trong một season. Liên kết tài khoản HNMO thì không còn giới hạn này. Số lớn hơn đã lưu trước đây vẫn được giữ."), BotLimit.Maximum)
+                    @string.Format(L("This server can have up to {0} bots at once in a season. With a linked HNMO account there is no such limit. A higher number you saved before is kept.", "Server này có tối đa {0} bot cùng lúc trong một season. Liên kết tài khoản HNMO thì không còn giới hạn này. Số lớn hơn đã lưu trước đây vẫn được giữ."), BotLimit.Maximum)
                     <a href="host-profile">@L("Link an account", "Liên kết tài khoản")</a>
                 </div>
             }
@@ -43,7 +43,7 @@ else
                 </div>
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-enabled" @bind="cfg.Enabled" />
-                    <label class="form-check-label" for="bots-enabled">@L("Spawn bots after server start", "Sinh bot sau khi máy chủ khởi động")</label>
+                    <label class="form-check-label" for="bots-enabled">@L("Spawn bots after server start", "Sinh bot sau khi server khởi động")</label>
                 </div>
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-rotation" @bind="cfg.PresenceRotation" />
@@ -136,7 +136,7 @@ else
             </div>
 
             <div class="border rounded p-2 bg-light-subtle">
-                <div class="small fw-semibold mb-2">@L("Once, at the next start of the server:", "Làm một lần, khi máy chủ khởi động lần tới:")</div>
+                <div class="small fw-semibold mb-2">@L("Once, at the next start of the server:", "Làm một lần, khi server khởi động lần tới:")</div>
                 <div class="d-flex flex-wrap gap-3">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-reset-flag" @bind="cfg.ResetBots" />
@@ -220,7 +220,7 @@ else
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-include-load" @bind="cfg.IncludeBotsInLoadIndicators" />
-                        <label class="form-check-label" for="bots-include-load">@L("Count bots in the server load and the online number which players see", "Tính bot vào chỉ báo tải máy chủ & số lượng online công khai")</label>
+                        <label class="form-check-label" for="bots-include-load">@L("Count bots in the server load and the online number which players see", "Tính bot vào chỉ báo tải server & số lượng online công khai")</label>
                         <div class="form-text">@L("Bots are always hidden from public rankings, website player counts, activity tracker, and Discord /char.", "Bot luôn được ẩn khỏi bảng xếp hạng công khai, số người chơi trên website, lịch sử hoạt động và lệnh Discord /char.")</div>
                     </div>
                 </div>
@@ -275,13 +275,13 @@ else
                     <td>@item.StartedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</td>
                 </ItemTemplate>
                 <EmptyTemplate>
-                    <td colspan="6" class="text-center text-muted py-3">@L("Active bot accounts appear here once enabled above and started on a game server.", "Tài khoản bot đang chạy sẽ hiện ở đây sau khi bật ở trên và khởi động trên máy chủ game.")</td>
+                    <td colspan="6" class="text-center text-muted py-3">@L("Active bot accounts appear here once enabled above and started on a game server.", "Tài khoản bot đang chạy sẽ hiện ở đây sau khi bật ở trên và khởi động trên server game.")</td>
                 </EmptyTemplate>
             </DataTable>
         }
         else
         {
-            <p class="text-muted mb-0" id="bots-monitor-inactive">@L("Bot monitoring becomes live here when the bot plug-in is active on a running in-process game server.", "Bảng theo dõi bot trực tiếp sẽ hiển thị khi plug-in bot đang bật trên máy chủ game đang chạy.")</p>
+            <p class="text-muted mb-0" id="bots-monitor-inactive">@L("Bot monitoring becomes live here when the bot plug-in is active on a running in-process game server.", "Bảng theo dõi bot trực tiếp sẽ hiển thị khi plug-in bot đang bật trên server game đang chạy.")</p>
         }
     </div>
 </section>
