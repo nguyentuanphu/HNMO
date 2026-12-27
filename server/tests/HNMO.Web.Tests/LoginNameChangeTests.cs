@@ -196,6 +196,26 @@ public sealed class LoginNameChangeTests
         Assert.That(json!.ToJsonString(), Is.EqualTo("""{"Contracts":[{"LapsedBuyers":{"PAY1":"FreshOne","PAY2":"other"},"LatePayments":[{"BuyerLogin":"FreshOne"},{"BuyerLogin":"other"}]}]}"""));
     }
 
+    /// <summary>Active bot-like play flags follow when an account is renamed so its review marks stay attached.</summary>
+    [Test]
+    public void AntiCheatPlayFlagsFollowAccountRename()
+    {
+        var entries = new[]
+        {
+            new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlayFlagEntry { Id = "1", Account = Old, Signal = HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatSignal.RoboticCadence, HitCount = 2 },
+            new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlayFlagEntry { Id = "2", Account = "other", Signal = HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatSignal.MultiWindow, HitCount = 1 },
+        };
+        var json = System.Text.Json.JsonSerializer.SerializeToNode(entries)!;
+        var state = LoginNameStates.Find("antiCheatPlayFlags")!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(new LoginNameChange(Old, New).Rename(json, state), Is.True);
+            Assert.That(json[0]!["Account"]!.GetValue<string>(), Is.EqualTo(New));
+            Assert.That(json[1]!["Account"]!.GetValue<string>(), Is.EqualTo("other"));
+            Assert.That(new LoginNameChange(Old, New).Rename(json, state), Is.False);
+        });
+    }
+
     /// <summary>Large and small letters alone are no new name.</summary>
     [Test]
     public void SameNameIsRefused() => Assert.That(() => new LoginNameChange("mixed", "MIXED"), Throws.ArgumentException);

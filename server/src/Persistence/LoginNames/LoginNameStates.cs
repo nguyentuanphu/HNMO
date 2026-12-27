@@ -23,6 +23,7 @@ public static class LoginNameStates
         new("accounts.softDelete", new LoginNamePlace("loginName", AsIs, LoginNameUse.Reserved)) { RowKey = Key("{}", Lower) with { Use = LoginNameUse.Reserved } },
         new("activityLog.entry", Log("account"), Log("partnerAccount")),
         new("antiCheatAudit", Log("[].Account")),
+        new("antiCheatPlayFlags", Own("[].Account")),
         new("arena", Keys("Players", Lower), Own("Players.*.Login")),
         new("bankTopUpPaid", Own("[].Login")),
         new("bankTopUpParked", Typed("[].SuggestedLogin"), Typed("[].ResolvedLogin")),
