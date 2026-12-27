@@ -957,8 +957,9 @@ partial class MainForm
         };
         this._developerCreditLabel = new Label
         {
-            Dock = DockStyle.Left,
             AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = Padding.Empty,
             Padding = new Padding(0, 0, 16, 0),
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F),
@@ -969,7 +970,9 @@ partial class MainForm
         };
         this._creditFooterLabel = new Label
         {
-            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = Padding.Empty,
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F),
             Text = LauncherLocalization.Get("HostDisclaimerSuffix", "en"),
@@ -977,8 +980,21 @@ partial class MainForm
             UseMnemonic = false,
             Visible = true,
         };
-        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
-        this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
+        var creditRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = Color.Transparent,
+        };
+        creditRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        creditRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        creditRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        creditRow.Controls.Add(this._developerCreditLabel, 0, 0);
+        creditRow.Controls.Add(this._creditFooterLabel, 1, 0);
+        this._creditFooterPanel.Controls.Add(creditRow);
 
         this.Controls.Add(this._bodyScrollHost);
         this._bodyScrollHost.Controls.Add(this._shellTable);

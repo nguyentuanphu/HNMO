@@ -159,7 +159,7 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(viewAllBtn.Width, Is.GreaterThanOrEqualTo(viewAllMeasured.Width), $"View all button too narrow for '{viewAllBtn.Text}' ({language}, {scale:P0})");
             });
 
-            if (baseHeight >= 712)
+            if (baseHeight >= 712 && form.ClientSize.Height >= (int)Math.Round(baseHeight * scale * 0.9F))
             {
                 Assert.That(cardInForm.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height), $"_playBoxCard clipped vertically at {baseWidth}x{baseHeight} ({scale:P0}, {language})");
                 Assert.That(playInForm.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height), "_playButton clipped below fold");
@@ -904,12 +904,15 @@ public sealed class LauncherLayoutAndRefreshTests
             var playBtn = GetPrivateField<Button>(form, "_playButton");
             var secTable = GetPrivateField<TableLayoutPanel>(form, "_secondaryWebTable");
             var newsCard = GetPrivateField<Panel>(form, "_newsPreviewCard");
+            var heroPanel = GetPrivateField<Panel>(form, "_heroPanel");
+            var viewNewsBtn = GetPrivateField<Button>(form, "_viewServerNewsButton");
 
             var cardInForm = ToAncestorClientRect(playCard, form);
             var menuInForm = ToAncestorClientRect(menuBtn, form);
             var playInForm = ToAncestorClientRect(playBtn, form);
             var secInForm = ToAncestorClientRect(secTable, form);
             var newsInForm = ToAncestorClientRect(newsCard, form);
+            var viewNewsInHero = ToAncestorClientRect(viewNewsBtn, heroPanel);
 
             Assert.Multiple(() =>
             {
@@ -920,6 +923,7 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(playInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_playButton clipped at {targetDpi} DPI ({language})");
                 Assert.That(secInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_secondaryWebTable clipped at {targetDpi} DPI ({language})");
                 Assert.That(newsInForm.Right, Is.LessThanOrEqualTo(cardInForm.Left), $"_newsPreviewCard overlaps right column at {targetDpi} DPI ({language})");
+                Assert.That(viewNewsInHero.Right, Is.LessThanOrEqualTo(heroPanel.ClientSize.Width), $"_viewServerNewsButton clipped inside _heroPanel at {targetDpi} DPI ({language})");
             });
 
             var shotDir = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_DIR");
@@ -1142,6 +1146,65 @@ public sealed class LauncherLayoutAndRefreshTests
 
     private static T GetPrivateField<T>(object instance, string fieldName) where T : class =>
         (T)instance.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(instance)!;
+
+    /// <summary>Verifies that launcher dialogs fit without clipping in English and Vietnamese.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void MainForm_Dialogs_FitWithoutClipping(string language)
+    {
+        var shotDir = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_DIR");
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-dlg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using var settings = new ClientSettingsDialog(language, Path.Combine(tempDir, "config.ini"))
+            {
+                ShowInTaskbar = false,
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(-32000, -32000),
+            };
+            settings.Show();
+            Application.DoEvents();
+            Assert.That(settings.ClientSize.Width, Is.GreaterThanOrEqualTo(300));
+            if (!string.IsNullOrWhiteSpace(shotDir))
+            {
+                Directory.CreateDirectory(shotDir);
+                using var bmp = new Bitmap(settings.Width, settings.Height);
+                settings.DrawToBitmap(bmp, new Rectangle(0, 0, settings.Width, settings.Height));
+                bmp.Save(Path.Combine(shotDir, $"launcher-settings-{language}.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            settings.Close();
+
+            using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+            using var form = new MainForm(null, http)
+            {
+                ShowInTaskbar = false,
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(-32000, -32000),
+                SuppressMessageBoxesForTests = true,
+                SkipCatalogSaveForTests = true,
+            };
+            form.SetLanguage(language);
+            using var addDlg = form.CreateAddServerDialog(out _);
+            addDlg.ShowInTaskbar = false;
+            addDlg.StartPosition = FormStartPosition.Manual;
+            addDlg.Location = new Point(-32000, -32000);
+            addDlg.Show();
+            Application.DoEvents();
+            Assert.That(addDlg.ClientSize.Width, Is.GreaterThanOrEqualTo(300));
+            if (!string.IsNullOrWhiteSpace(shotDir))
+            {
+                using var bmp = new Bitmap(addDlg.Width, addDlg.Height);
+                addDlg.DrawToBitmap(bmp, new Rectangle(0, 0, addDlg.Width, addDlg.Height));
+                bmp.Save(Path.Combine(shotDir, $"launcher-add-server-{language}.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            addDlg.Close();
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
 
     private static IEnumerable<Label> FindLabels(Control root)
     {

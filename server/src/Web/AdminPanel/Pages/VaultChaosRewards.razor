@@ -4,6 +4,7 @@
 
 @using System.Globalization
 @using HNMO.DataModel.Configuration
+@using HNMO.GameLogic.PlugIns.Arena
 @using HNMO.GameLogic.PlugIns.GameplayRules
 @using HNMO.Web.AdminPanel.Operations
 @using HNMO.Web.AdminPanel.Properties
@@ -118,6 +119,17 @@ else
                         </select>
                     </div>
                 </div>
+                @if (!ArenaRules.Active)
+                {
+                    <p class="small text-muted mb-2" id="vcr-extra-prize-link">
+                        @L("Doppelganger, Imperial Guardian and Kanturu don't use this list — set their extra gifts or Zen on the ", "Doppelganger, Hộ Vệ Hoàng Gia và Tháp Tinh Luyện Kanturu không dùng danh sách này — hãy đặt Quà tặng thêm hoặc Zen tại trang ")
+                        <a href="timetable">@L("Event & Boss Timetable", "Lịch sự kiện & Boss")</a>@L(".", ".")
+                    </p>
+                }
+                @if (this.UnusedExcludedRewardsText() is { } unusedText)
+                {
+                    <div class="alert alert-warning" role="status" id="vcr-unused-rewards-note">@unusedText</div>
+                }
                 @if (this._editableRewards.Any(r => this.KillOf(r) is not null))
                 {
                     <div class="alert alert-info" role="status" id="vcr-kill-note">@L("Some rewards here are only given after a certain monster or gate fell. Saving keeps that rule; it can't be changed on this page, and a reward you add here doesn't have it.", "Một số phần thưởng chỉ được trao sau khi một quái hoặc cổng nhất định bị hạ. Khi lưu, quy tắc đó vẫn được giữ; không thể đổi quy tắc ở trang này và phần thưởng bạn thêm ở đây không có quy tắc đó.")</div>

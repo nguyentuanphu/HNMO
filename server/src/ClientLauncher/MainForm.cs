@@ -45,7 +45,8 @@ public partial class MainForm : Form
     private static readonly Color StatusAmber = Color.FromArgb(241, 198, 126);
     private static readonly Color StatusRed = Color.FromArgb(245, 166, 143);
 
-    private readonly DpapiCredentialStore _credentialStore = new();
+    private readonly DpapiCredentialStore _credentialStore;
+    private readonly string _catalogPath;
     private readonly HttpClient _httpClient;
     private readonly HttpClient _downloadHttpClient;
     private readonly bool _ownsHttpClient;
@@ -153,6 +154,8 @@ public partial class MainForm : Form
     {
         ArgumentNullException.ThrowIfNull(logoLoader);
         this.InitializeComponent();
+        this._catalogPath = ServerCatalog.DefaultPath;
+        this._credentialStore = new DpapiCredentialStore();
         this._logoLoader = logoLoader;
         this._ownsLogoLoader = ownsLogoLoader;
         this._ownsHttpClient = httpClient is null;
@@ -164,7 +167,7 @@ public partial class MainForm : Form
         this._recoveryErrorMessage = recovery.Message;
         this.TryLoadLauncherIcon();
         this._hostProfile = HostProfileLoader.Load(this._clientDir);
-        this._servers.AddRange(ServerCatalog.Load());
+        this._servers.AddRange(ServerCatalog.Load(this._catalogPath));
 
         if (this._hostProfile.Profile is not null)
         {
@@ -383,6 +386,9 @@ public partial class MainForm : Form
 
     /// <summary>Gets the currently selected server entry, if any.</summary>
     internal SavedServerEntry? SelectedServer => this._selectedServer;
+
+    /// <summary>Gets the resolved server catalog file path used by this form (for tests).</summary>
+    internal string CatalogPathForTests => this._catalogPath;
 
     /// <summary>Gets the combined list of saved and deduplicated LAN-discovered servers.</summary>
     internal IReadOnlyList<SavedServerEntry> DisplayedServers
@@ -1634,7 +1640,10 @@ public partial class MainForm : Form
     {
         var sanitized = joinRequest with { Ticket = null, Username = null };
         var selected = ServerCatalog.UpsertFromJoin(this._servers, sanitized);
-        ServerCatalog.Save(this._servers);
+        if (!this.SkipCatalogSaveForTests)
+        {
+            ServerCatalog.Save(this._servers, this._catalogPath);
+        }
         if (!string.IsNullOrWhiteSpace(joinRequest.Ticket) && !string.IsNullOrWhiteSpace(joinRequest.Username))
         {
             this._pendingTicketUser = joinRequest.Username;
@@ -1903,7 +1912,7 @@ public partial class MainForm : Form
 
         if (saveCatalog && !this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers);
+            ServerCatalog.Save(this._servers, this._catalogPath);
         }
 
         this.RebuildServerCards();
@@ -1944,7 +1953,7 @@ public partial class MainForm : Form
         entry.PingMs = pingMs;
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers);
+            ServerCatalog.Save(this._servers, this._catalogPath);
         }
 
         if (ReferenceEquals(this.SelectedServer, entry))
@@ -3078,7 +3087,10 @@ public partial class MainForm : Form
 
         s.SelectedSeason = season.Id;
         var portChanged = ServerCatalog.SynchronizeSelectedSeasonPort(s);
-        ServerCatalog.Save(this._servers);
+        if (!this.SkipCatalogSaveForTests)
+        {
+            ServerCatalog.Save(this._servers, this._catalogPath);
+        }
         this.RebuildRealmChips(s);
         if (portChanged)
         {
@@ -3247,8 +3259,23 @@ public partial class MainForm : Form
         this._heroSubtitleLabel.Location = new Point(sidePad, this._heroHeadlineLabel.Bottom + gap6);
 
         this._heroActionsPanel.MaximumSize = new Size(maxWidth, 0);
+        var btnGapX = (int)Math.Round(10F * scale);
+        var btnGapY = (int)Math.Round(6F * scale);
+        if (this._viewServerNewsButton is not null)
+        {
+            this._viewServerNewsButton.MaximumSize = new Size(maxWidth, 0);
+            this._viewServerNewsButton.AutoEllipsis = true;
+            this._viewServerNewsButton.Margin = new Padding(0, 0, btnGapX, btnGapY);
+        }
+        if (this._resumeButton is not null)
+        {
+            this._resumeButton.MaximumSize = new Size(maxWidth, 0);
+            this._resumeButton.AutoEllipsis = true;
+            this._resumeButton.Margin = new Padding(0, 0, 0, btnGapY);
+        }
+        var effectiveBottomPad = Math.Max(0, bottomPad - btnGapY - (int)Math.Round(4F * scale));
         var neededActionsTop = this._heroSubtitleLabel.Bottom + gap12;
-        var targetHeroH = Math.Max(baseHeroH, neededActionsTop + this._heroActionsPanel.Height + bottomPad);
+        var targetHeroH = Math.Max(baseHeroH, neededActionsTop + this._heroActionsPanel.Height + effectiveBottomPad);
         if (this._heroPanel.Height != targetHeroH)
         {
             this._heroPanel.Height = targetHeroH;
@@ -3256,7 +3283,7 @@ public partial class MainForm : Form
 
         this._heroActionsPanel.Location = new Point(
             sidePad,
-            Math.Max(neededActionsTop, this._heroPanel.ClientSize.Height - bottomPad - this._heroActionsPanel.Height));
+            Math.Max(neededActionsTop, this._heroPanel.ClientSize.Height - effectiveBottomPad - this._heroActionsPanel.Height));
 
         if (this._newsPreviewCard is not null && this._leftColumnPanel is not null)
         {
@@ -3670,6 +3697,13 @@ public partial class MainForm : Form
         prompt.CancelButton = cancel;
 
         urlBox = box;
+        prompt.ResumeLayout(false);
+        prompt.PerformLayout();
+        var neededH = layout.GetPreferredSize(new Size(prompt.ClientSize.Width, 0)).Height;
+        if (neededH > prompt.ClientSize.Height)
+        {
+            prompt.ClientSize = new Size(prompt.ClientSize.Width, neededH);
+        }
         return this.ConfigureResponsiveModalDialog(prompt);
     }
 
@@ -3931,7 +3965,7 @@ public partial class MainForm : Form
 
         if (!this.SkipCatalogSaveForTests || catalogPath is not null)
         {
-            ServerCatalog.Save(this._servers, catalogPath);
+            ServerCatalog.Save(this._servers, catalogPath ?? this._catalogPath);
         }
 
         this.RefreshServerList(target);
@@ -3960,7 +3994,7 @@ public partial class MainForm : Form
 
         if (!this.SkipCatalogSaveForTests || catalogPath is not null)
         {
-            ServerCatalog.Save(this._servers, catalogPath);
+            ServerCatalog.Save(this._servers, catalogPath ?? this._catalogPath);
         }
 
         this.RefreshServerList(this.DisplayedServers.FirstOrDefault());
@@ -4045,7 +4079,7 @@ public partial class MainForm : Form
         this._servers.Add(added);
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers);
+            ServerCatalog.Save(this._servers, this._catalogPath);
         }
 
         this.RefreshServerList(added);
@@ -4651,7 +4685,10 @@ public partial class MainForm : Form
 
             s.LastPlayedUtc = DateTimeOffset.UtcNow;
             s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
-            ServerCatalog.Save(this._servers);
+            if (!this.SkipCatalogSaveForTests)
+            {
+                ServerCatalog.Save(this._servers, this._catalogPath);
+            }
 
             var launcher = new Launcher
             {
