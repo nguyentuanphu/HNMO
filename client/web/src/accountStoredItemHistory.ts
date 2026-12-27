@@ -28,7 +28,7 @@ export function appendStoredItemHistory(dialog: HTMLDialogElement, serial: strin
       if (signal.aborted || !dialog.open || !dialog.isConnected) return;
       load.hidden = true;
       if (!data.enabled) {
-        status.textContent = copy('The host has disabled item history.', 'Máy chủ đã tắt lịch sử vật phẩm.');
+        status.textContent = copy('The host has disabled item history.', 'Server đã tắt lịch sử vật phẩm.');
         return;
       }
 

@@ -4,9 +4,9 @@ import { websiteServerName } from '../public/js/websiteServerName.js';
 
 test('a server without a name of its own is numbered from 1 and in the visitor\'s language', () => {
   assert.equal(websiteServerName(0, 'Server 0', 'en'), 'Server 1');
-  assert.equal(websiteServerName(2, 'Server 2', 'vi'), 'Máy chủ 3');
+  assert.equal(websiteServerName(2, 'Server 2', 'vi'), 'Server 3');
   assert.equal(websiteServerName(21, null, 'en'), 'Server 2');
-  assert.equal(websiteServerName(0, '  ', 'vi'), 'Máy chủ 1');
+  assert.equal(websiteServerName(0, '  ', 'vi'), 'Server 1');
 });
 
 test("the host's own name stays", () => {

@@ -36,6 +36,80 @@ public class GuildServerTest : GuildTestBase
     }
 
     /// <summary>
+    /// A guild passes to another member while its master isn't in the game: the old master becomes a normal member,
+    /// which both keep after the guild is loaded again.
+    /// </summary>
+    [Test]
+    public async ValueTask LeadershipPassesOnlyWhileTheMasterIsAwayAsync()
+    {
+        var successorId = Guid.NewGuid();
+        await this.GuildServer.PlayerEnteredGameAsync(this.GuildMaster.Id, this.GuildMaster.Name, 0).ConfigureAwait(false);
+        var guildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        await this.GuildServer.CreateGuildMemberAsync(guildId, successorId, "Successor", GuildPosition.BattleMaster, 1).ConfigureAwait(false);
+
+        Assert.That(await this.GuildServer.PassLeadershipAsync(guildId, this.GuildMaster.Name, "Successor").ConfigureAwait(false), Is.False, "The master is in the game.");
+
+        await this.GuildServer.GuildMemberLeftGameAsync(guildId, this.GuildMaster.Id, 0).ConfigureAwait(false);
+        Assert.That(await this.GuildServer.PassLeadershipAsync(guildId, this.GuildMaster.Name, "Nobody").ConfigureAwait(false), Is.False);
+        Assert.That(await this.GuildServer.PassLeadershipAsync(guildId, "Successor", this.GuildMaster.Name).ConfigureAwait(false), Is.False, "Not the master.");
+        Assert.That(await this.GuildServer.PassLeadershipAsync(guildId, this.GuildMaster.Name, "Successor").ConfigureAwait(false), Is.True);
+        Assert.That(await this.GuildServer.PassLeadershipAsync(guildId, this.GuildMaster.Name, "Successor").ConfigureAwait(false), Is.False, "Only once.");
+
+        this.GameServer1.Verify(s => s.AssignGuildToPlayerAsync("Successor", It.Is<GuildMemberStatus>(g => g.Position == GuildPosition.GuildMaster)), Times.Once);
+        await this.GuildServer.GuildMemberLeftGameAsync(guildId, successorId, 1).ConfigureAwait(false);
+        Assert.That(await this.GuildServer.GetGuildPositionAsync(successorId).ConfigureAwait(false), Is.EqualTo(GuildPosition.GuildMaster));
+        Assert.That(await this.GuildServer.GetGuildPositionAsync(this.GuildMaster.Id).ConfigureAwait(false), Is.EqualTo(GuildPosition.NormalMember));
+    }
+
+    /// <summary>
+    /// A member becomes the master, or is removed, while the game server is still busy with its entry: nobody else has to
+    /// wait for that, and the player ends with the current state.
+    /// </summary>
+    /// <param name="isRemoved">Whether the member is removed.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask AChangeDuringTheEntryIsToldAsync(bool isRemoved)
+    {
+        await this.GuildServer.PlayerEnteredGameAsync(this.GuildMaster.Id, this.GuildMaster.Name, 0).ConfigureAwait(false);
+        var guildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        var memberId = Guid.NewGuid();
+        await this.GuildServer.CreateGuildMemberAsync(guildId, memberId, "Successor", GuildPosition.NormalMember, 1).ConfigureAwait(false);
+        await this.GuildServer.GuildMemberLeftGameAsync(guildId, this.GuildMaster.Id, 0).ConfigureAwait(false);
+
+        var busy = new TaskCompletionSource();
+        var told = new List<string>();
+        this.GameServer1.Setup(s => s.AssignGuildToPlayerAsync("Successor", It.IsAny<GuildMemberStatus>())).Returns(async (string _, GuildMemberStatus status) =>
+        {
+            if (status.Position == GuildPosition.NormalMember)
+            {
+                await busy.Task.ConfigureAwait(false);
+            }
+
+            told.Add(status.Position.ToString());
+        });
+        this.GameServer1.Setup(s => s.GuildPlayerKickedAsync("Successor")).Returns(() =>
+        {
+            told.Add("removed");
+            return ValueTask.CompletedTask;
+        });
+
+        var entry = this.GuildServer.PlayerEnteredGameAsync(memberId, "Successor", 1).AsTask();
+        if (isRemoved)
+        {
+            await this.GuildServer.KickMemberAsync(guildId, "Successor").AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        else
+        {
+            Assert.That(await this.GuildServer.PassLeadershipAsync(guildId, this.GuildMaster.Name, "Successor").AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.True);
+        }
+
+        Assert.That(entry.IsCompleted, Is.False);
+        busy.SetResult();
+        await entry.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(told[^1], Is.EqualTo(isRemoved ? "removed" : nameof(GuildPosition.GuildMaster)));
+    }
+
+    /// <summary>
     /// Tests that a persistent guild identifier can be resolved by name without an online guild member.
     /// </summary>
     [Test]

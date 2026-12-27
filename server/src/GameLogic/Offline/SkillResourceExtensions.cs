@@ -25,6 +25,11 @@ internal static class SkillResourceExtensions
             return true;
         }
 
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(skill))
+        {
+            return false;
+        }
+
         foreach (var requirement in skill.ConsumeRequirements)
         {
             int required = player.GetRequiredValue(requirement, skillEntry);

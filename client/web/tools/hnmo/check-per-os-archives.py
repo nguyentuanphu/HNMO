@@ -95,6 +95,10 @@ FORBIDDEN_ALWAYS: tuple[str, ...] = (
     "controlrecoverypage.min.js",
 )
 
+REQUIRED_ALWAYS: tuple[str, ...] = (
+    "server/wwwroot/_content/HNMO.Web.Map/js/HNMO.Web.Map.js",
+)
+
 
 FORBIDDEN_PG_TRIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("postgres share/locale", re.compile(r"^postgres/(?:[^/]+/)?share/locale/")),
@@ -114,7 +118,14 @@ def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> boo
 
 FORBIDDEN_LEGACY_DATA_S9 = "data_s9/"
 
-def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
+def _check_name(
+    target: str,
+    raw_name: str,
+    source: str,
+    bad: list[str],
+    size: int = 0,
+    found_required: set[str] | None = None,
+) -> None:
     raw_norm = raw_name.replace("\\", "/")
     if not raw_norm or raw_norm.endswith("/"):
         return
@@ -144,6 +155,9 @@ def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None
         return
     norm = rel_orig.lower()
 
+    if found_required is not None and rel_orig in REQUIRED_ALWAYS and size > 0:
+        found_required.add(rel_orig)
+
     if norm.startswith(FORBIDDEN_LEGACY_DATA_S9):
         bad.append(f"{source}: {raw_name} (forbidden legacy {FORBIDDEN_LEGACY_DATA_S9} directory; use Data/packs/s9/)")
         return
@@ -169,20 +183,36 @@ def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None
     _check_pg_trim(raw_name, norm, source, bad)
 
 
-def _scan_zip_bytes(target: str, data: bytes, source: str, bad: list[str]) -> int:
+def _scan_zip_bytes(
+    target: str,
+    data: bytes,
+    source: str,
+    bad: list[str],
+    found_required: set[str] | None = None,
+) -> int:
     count = 0
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         for info in zf.infolist():
             if info.is_dir():
                 continue
             count += 1
-            _check_name(target, info.filename, source, bad)
+            _check_name(target, info.filename, source, bad, size=info.file_size, found_required=found_required)
             if info.filename.lower().endswith(".zip"):
-                count += _scan_zip_bytes(target, zf.read(info.filename), f"{source}!{info.filename}", bad)
+                count += _scan_zip_bytes(
+                    target, zf.read(info.filename), f"{source}!{info.filename}", bad, found_required=found_required
+                )
     return count
 
 
-def _scan_tar_stream(target: str, fileobj: io.BufferedIOBase | None, path: Path | None, mode: str, source: str, bad: list[str]) -> int:
+def _scan_tar_stream(
+    target: str,
+    fileobj: io.BufferedIOBase | None,
+    path: Path | None,
+    mode: str,
+    source: str,
+    bad: list[str],
+    found_required: set[str] | None = None,
+) -> int:
     count = 0
     kwargs = {"fileobj": fileobj, "mode": mode} if fileobj is not None else {"name": path, "mode": mode}
     with tarfile.open(**kwargs) as tf:
@@ -190,11 +220,13 @@ def _scan_tar_stream(target: str, fileobj: io.BufferedIOBase | None, path: Path 
             if not member.isfile():
                 continue
             count += 1
-            _check_name(target, member.name, source, bad)
+            _check_name(target, member.name, source, bad, size=member.size, found_required=found_required)
             if member.name.lower().endswith(".zip"):
                 extracted = tf.extractfile(member)
                 if extracted is not None:
-                    count += _scan_zip_bytes(target, extracted.read(), f"{source}!{member.name}", bad)
+                    count += _scan_zip_bytes(
+                        target, extracted.read(), f"{source}!{member.name}", bad, found_required=found_required
+                    )
     return count
 
 
@@ -206,18 +238,28 @@ def scan_archive(target: str, archive_path: Path) -> tuple[int, int, list[str]]:
 
     size_bytes = archive_path.stat().st_size
     bad: list[str] = []
+    found_required: set[str] = set()
     lower = archive_path.name.lower()
     if lower.endswith(".zip"):
-        count = _scan_zip_bytes(target, archive_path.read_bytes(), archive_path.name, bad)
+        count = _scan_zip_bytes(target, archive_path.read_bytes(), archive_path.name, bad, found_required=found_required)
     elif lower.endswith(".tar.gz") or lower.endswith(".tgz"):
-        count = _scan_tar_stream(target, None, archive_path, "r:gz", archive_path.name, bad)
+        count = _scan_tar_stream(
+            target, None, archive_path, "r:gz", archive_path.name, bad, found_required=found_required
+        )
     elif lower.endswith(".tar"):
-        count = _scan_tar_stream(target, None, archive_path, "r:", archive_path.name, bad)
+        count = _scan_tar_stream(
+            target, None, archive_path, "r:", archive_path.name, bad, found_required=found_required
+        )
     elif lower.endswith(".deb"):
         proc = subprocess.run(["dpkg-deb", "--fsys-tarfile", str(archive_path)], capture_output=True, check=True)
-        count = _scan_tar_stream(target, io.BytesIO(proc.stdout), None, "r:", archive_path.name, bad)
+        count = _scan_tar_stream(
+            target, io.BytesIO(proc.stdout), None, "r:", archive_path.name, bad, found_required=found_required
+        )
     else:
         raise ValueError(f"Unsupported archive format: {archive_path}")
+    for req in REQUIRED_ALWAYS:
+        if req not in found_required:
+            bad.append(f"{archive_path.name}: missing or empty required file {req}")
     return size_bytes, count, bad
 
 
@@ -235,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
         all_bad.extend(bad)
 
     if all_bad:
-        print(f"::error::Found {len(all_bad)} cross-OS file(s) in {args.target} archive(s):", file=sys.stderr)
+        print(f"::error::Archive verification failed with {len(all_bad)} issue(s) for {args.target}:", file=sys.stderr)
         for item in all_bad[:20]:
             print(f"  - {item}", file=sys.stderr)
         return 1

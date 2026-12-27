@@ -23,7 +23,7 @@
         @if (!this.IsActive || !this.Configuration.AllowWebsite)
         {
             <p class="small" id="news-preview-website-off">@EventText.L("Players don't see it here, because news on the website is off. They read this:", "Người chơi không thấy bài ở đây vì tin tức trên website đang tắt. Họ đọc thấy:")</p>
-            <div class="pp-box" lang="@context.Culture.Name"><p>@context.L("News feed is switched off on this server.", "Mục tin tức đang tắt trên máy chủ này.")</p></div>
+            <div class="pp-box" lang="@context.Culture.Name"><p>@context.L("News feed is switched off on this server.", "Mục tin tức đang tắt trên server này.")</p></div>
         }
         else if (place < 0)
         {

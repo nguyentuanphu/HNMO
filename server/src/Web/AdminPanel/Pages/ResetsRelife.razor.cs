@@ -149,7 +149,15 @@ public partial class ResetsRelife : ComponentBase
 
             tier.FromResets = Math.Max(0, tier.FromResets);
             tier.ToResets = Math.Max(-1, tier.ToResets);
+            tier.FromLevel = Math.Clamp(tier.FromLevel, 0, levelLimit);
             tier.RequiredLevel = Math.Clamp(tier.RequiredLevel, 1, levelLimit);
+            if (tier.FromLevel > 0 && tier.RequiredLevel > tier.FromLevel)
+            {
+                errors.Add(T(
+                    $"Tier {number} starts at level {tier.FromLevel}, but asks for level {tier.RequiredLevel}: nobody could reset in between.",
+                    $"Mức {number} bắt đầu từ cấp {tier.FromLevel} nhưng đòi cấp {tier.RequiredLevel}: không ai reset được ở khoảng giữa."));
+            }
+
             tier.LevelAfterReset = Math.Clamp(tier.LevelAfterReset, 1, levelLimit);
             tier.Zen = Math.Max(0, tier.Zen);
             tier.Coins = Math.Clamp(tier.Coins, 0, 1_000_000);
@@ -166,7 +174,7 @@ public partial class ResetsRelife : ComponentBase
                 var (x, y) = (list[a], list[b]);
                 var xEnd = x.ToResets < 0 ? int.MaxValue : x.ToResets;
                 var yEnd = y.ToResets < 0 ? int.MaxValue : y.ToResets;
-                if (x.FromResets <= yEnd && y.FromResets <= xEnd)
+                if (x.FromLevel == y.FromLevel && x.FromResets <= yEnd && y.FromResets <= xEnd)
                 {
                     errors.Add(T($"Tiers {a + 1} and {b + 1} overlap: the first one counts.", $"Mức {a + 1} và {b + 1} trùng nhau: mức đầu được dùng."));
                 }
