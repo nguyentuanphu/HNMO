@@ -168,3 +168,259 @@ test('Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HU
 
   await expectNoPageErrors(errors);
 });
+
+test('Auto Play skill and buff boxes draw single 20x28 sprites without shrinking the whole sheet', async ({ page }) => {
+  test.setTimeout(5 * 60_000);
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await enterWorld(page, 'test400');
+  await dismissOnboarding(page);
+
+  await page.keyboard.press('z');
+  const win = page.locator('.rml-mu_helper_config');
+  const onePage = win.locator('#hnmo_autoplay_onepage');
+  await expect(onePage).toBeVisible(OPEN);
+
+  await onePage.locator('#uap-autopick-skills').click();
+
+  // Wait until at least Basic and Skill 1 (or any attack skill slot) are populated with non-zero skill IDs and rendered.
+  await expect.poll(async () => onePage.evaluate((rootEl) => {
+    const filled = [...rootEl.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')].filter((el) => Number(el.dataset.apSlotIco || 0) > 0);
+    return filled.filter((el) => {
+      const bg = getComputedStyle(el).backgroundImage;
+      return Boolean(bg && bg !== 'none');
+    }).length;
+  })).toBeGreaterThanOrEqual(2);
+
+  // If Buff 1 wasn't populated by Auto-Pick yet, open the buff picker and select one if available so buff boxes are tested too.
+  const hasBuff = await onePage.evaluate((rootEl) => [...rootEl.querySelectorAll<HTMLElement>('[data-ap-section="buffs"] [data-ap-slot-ico]')].some((el) => Number(el.dataset.apSlotIco || 0) > 0));
+  if (!hasBuff) {
+    await onePage.locator('[data-ap-toggle-sec="buffs"]').click();
+    await onePage.locator('[data-ap-slot="3"]').click();
+    const firstBuffPick = page.locator('.rml-mu_helper_skill_picker .mhsp-entry').first();
+    if (await firstBuffPick.count().catch(() => 0)) {
+      await firstBuffPick.click();
+    }
+  }
+
+  // Keep Basic / Skill 1 / Skill 2 in view at the top of the scroll area when capturing screenshots.
+  await onePage.evaluate((rootEl) => {
+    const sc = rootEl.querySelector<HTMLElement>('.hnmo-ap-scroll');
+    if (sc) sc.scrollTop = 0;
+  });
+
+  if (process.env.AUTOPLAY_SCREENSHOT_OUT) {
+    await page.screenshot({ path: process.env.AUTOPLAY_SCREENSHOT_OUT });
+  }
+
+  // Expand Buffs & Party as well so all slot elements stay attached and measured.
+  const buffsSection = onePage.locator('[data-ap-section="buffs"]');
+  if (await buffsSection.evaluate((el) => el.classList.contains('collapsed'))) {
+    await onePage.locator('[data-ap-toggle-sec="buffs"]').click();
+  }
+  await expect(buffsSection).not.toHaveClass(/\bcollapsed\b/);
+
+  // Inspect every populated skill slot box: it must use the single cropped 20x28 sprite tile, never background-size: cover.
+  const slots = await onePage.evaluate((rootEl) => {
+    const items = [...rootEl.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')];
+    return items.map((el) => {
+      const cs = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      return {
+        skillId: Number(el.dataset.apSlotIco || 0),
+        decorator: el.dataset.decorator ?? '',
+        backgroundImage: cs.backgroundImage,
+        backgroundSize: cs.backgroundSize,
+        width: rect.width,
+        height: rect.height,
+      };
+    });
+  });
+
+  const populated = slots.filter((s) => s.skillId > 0);
+  expect(populated.length).toBeGreaterThanOrEqual(2);
+  for (const slot of populated) {
+    expect(slot.backgroundImage).toMatch(/url\(/);
+    expect(slot.backgroundSize).not.toBe('cover');
+    expect(slot.backgroundSize).not.toBe('contain');
+    // Cropping one 20x28 cell out of the multi-cell sheet yields > 150% background-size on both axes.
+    const parts = slot.backgroundSize.trim().split(/\s+/);
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    for (const part of parts.slice(0, 2)) {
+      if (part.endsWith('%')) {
+        expect(parseFloat(part)).toBeGreaterThan(150);
+      } else {
+        expect(parseFloat(part)).toBeGreaterThan(slot.width * 2);
+      }
+    }
+    // Box keeps the 20:28 native game skill icon aspect ratio (~0.714).
+    const ratio = slot.width / slot.height;
+    expect(Math.abs(ratio - (20 / 28))).toBeLessThan(0.06);
+    expect(slot.decorator).toMatch(/^image\(skill-icon-/);
+  }
+
+  await expectNoPageErrors(errors);
+});
+
+for (const mode of [
+  { name: 's9', season: 's9', width: 1280, height: 720, phone: false },
+  { name: 'classic', season: 'classic', width: 1280, height: 720, phone: false },
+  { name: 'phone', season: 's6', width: 390, height: 844, phone: true },
+] as const) {
+  test(`Auto Play skill and buff boxes crop single 20x28 sprites (${mode.name})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: mode.width, height: mode.height });
+    await page.goto('/index.html');
+
+    await page.evaluate(async ({ season, phone }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- page modules loaded dynamically
+      const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+      (await load('dataRoot')).setSeason(season);
+      await (await load('game/skills')).loadSkillData();
+      if (phone) {
+        document.body.classList.add('hnmo-modern-hud');
+      }
+      for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) {
+        element.style.display = 'none';
+      }
+
+      const { AutoPlaySettingsWindow } = await load('ui/autoPlayWindows');
+      const { initialAutoPlayConfig } = await load('game/autoPlayConfig');
+      const { AutoPlayExtras } = await load('game/autoPlayExtras');
+      const { SkillList } = await load('game/skills');
+
+      const fakeConn = { onPacket: () => () => undefined };
+      const skillList = new SkillList(fakeConn, 1, () => undefined);
+      skillList.skills.set(0, 41);
+      skillList.skills.set(1, 42);
+      skillList.skills.set(2, 43);
+      skillList.skills.set(3, 48);
+
+      let cfg = initialAutoPlayConfig();
+      const extras = new AutoPlayExtras(
+        'HeroDemo',
+        {
+          active: () => false,
+          start: () => undefined,
+          stop: () => undefined,
+          hero: () => ({ cell: { x: 125, y: 125 }, dead: false } as any),
+          mapNumber: () => 0,
+          mapWarpName: () => 'Lorencia',
+          say: () => undefined,
+          walkTo: () => false,
+          npcs: () => [],
+          talkTo: () => undefined,
+          shopOpen: () => false,
+          shopItems: () => new Map(),
+          buy: () => undefined,
+          sell: () => false,
+          selling: () => false,
+          closeShop: () => undefined,
+          bagItems: () => [],
+          bagFull: () => false,
+          healingPotions: () => 0,
+          isHealingPotion: () => false,
+          isKeeper: () => false,
+          message: () => undefined,
+          experience: () => 0,
+          money: () => 0,
+          hasJewels: () => false,
+          depositAllJewels: () => false,
+          monsters: () => [],
+          huntingRange: () => cfg.huntingRange,
+          setOrigin: () => undefined,
+          applyUltimateHooks: () => undefined,
+        },
+        season,
+      );
+
+      const win = new AutoPlaySettingsWindow({
+        skills: skillList,
+        classIndex: 1, // Blade Knight
+        config: () => cfg,
+        onSave: (next: typeof cfg) => { cfg = next; },
+      });
+
+      win.attachExtras({
+        extras,
+        mapName: () => 'Lorencia',
+        onAutoPickSkills: () => {
+          const next = { ...cfg, skills: [41, 42, 43] as [number, number, number], buffs: [48, 0, 0] as [number, number, number] };
+          cfg = next;
+          win.load(next);
+          return true;
+        },
+      });
+
+      await win.open(0);
+    }, { season: mode.season, phone: mode.phone });
+
+    const win = page.locator('.rml-mu_helper_config');
+    const onePage = win.locator('#hnmo_autoplay_onepage');
+    await expect(onePage).toBeVisible(OPEN);
+
+    await onePage.locator('#uap-autopick-skills').click();
+    await onePage.locator('[data-ap-toggle-sec="buffs"]').click();
+    await expect(onePage.locator('[data-ap-section="buffs"]')).not.toHaveClass(/\bcollapsed\b/);
+
+    await expect.poll(async () => onePage.evaluate((rootEl) => {
+      const filled = [...rootEl.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')].filter((el) => Number(el.dataset.apSlotIco || 0) > 0);
+      return filled.filter((el) => {
+        const bg = getComputedStyle(el).backgroundImage;
+        return Boolean(bg && bg !== 'none');
+      }).length;
+    })).toBeGreaterThanOrEqual(4);
+
+    // Keep Basic / Skill 1 / Skill 2 visible (and Buff 1..3 if in tall enough view) when capturing.
+    await onePage.evaluate((rootEl) => {
+      const sc = rootEl.querySelector<HTMLElement>('.hnmo-ap-scroll');
+      if (sc) sc.scrollTop = 0;
+    });
+
+    if (process.env.AUTOPLAY_THEME_SHOT_DIR && process.env.AUTOPLAY_PHASE) {
+      await page.screenshot({ path: `${process.env.AUTOPLAY_THEME_SHOT_DIR}/${mode.name}-${process.env.AUTOPLAY_PHASE}.png` });
+    }
+
+    const slots = await onePage.evaluate((rootEl) => {
+      const items = [...rootEl.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')];
+      return items.map((el) => {
+        const cs = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        return {
+          skillId: Number(el.dataset.apSlotIco || 0),
+          decorator: el.dataset.decorator ?? '',
+          backgroundImage: cs.backgroundImage,
+          backgroundSize: cs.backgroundSize,
+          width: rect.width,
+          height: rect.height,
+        };
+      });
+    });
+
+    const populated = slots.filter((s) => s.skillId > 0);
+    expect(populated.length).toBeGreaterThanOrEqual(4);
+    for (const slot of populated) {
+      expect(slot.backgroundImage).toMatch(/url\(/);
+      expect(slot.backgroundSize).not.toBe('cover');
+      expect(slot.backgroundSize).not.toBe('contain');
+      const parts = slot.backgroundSize.trim().split(/\s+/);
+      expect(parts.length).toBeGreaterThanOrEqual(2);
+      for (const part of parts.slice(0, 2)) {
+        if (part.endsWith('%')) {
+          expect(parseFloat(part)).toBeGreaterThan(150);
+        } else {
+          expect(parseFloat(part)).toBeGreaterThan(slot.width * 2);
+        }
+      }
+      const ratio = slot.width / slot.height;
+      expect(Math.abs(ratio - (20 / 28))).toBeLessThan(0.06);
+      expect(slot.decorator).toMatch(/^image\(skill-icon-/);
+    }
+
+    await expectNoPageErrors(errors);
+  });
+}
+

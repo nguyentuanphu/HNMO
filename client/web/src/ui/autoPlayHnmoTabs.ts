@@ -7,7 +7,7 @@ import { defaultExtrasSettings, type AutoPlayExtras, type AutoPlayExtrasSettings
 import type { TargetPriority } from '../game/autoPlay.js';
 import { skillIconSprite, skillInfo } from '../game/skills.js';
 import { gameArtStyle } from './gameArt.js';
-import { decoratorBackground } from './rml.js';
+import { applyDecorator } from './rml.js';
 
 export type AutoPlaySectionId = 'combat' | 'buffs' | 'recovery' | 'loot' | 'patrol' | 'stats';
 
@@ -205,9 +205,9 @@ const HNMO_TABS_CSS = `
 .hnmo-slot-title { font-size: 8.5px; text-align: center; }
 .hnmo-slot-btn-wrap { position: relative; }
 .hnmo-slot-btn {
-  width: 32px; height: 32px; border: 0; background: none; cursor: pointer; display: grid; place-items: center; padding: 0; pointer-events: auto;
+  width: 32px; height: 38px; border: 0; background: none; cursor: pointer; display: grid; place-items: center; padding: 0; pointer-events: auto;
 }
-.hnmo-slot-ico { width: 22px; height: 22px; background-size: cover !important; background-position: center !important; }
+.hnmo-slot-ico { display: block; width: 20px; height: 28px; pointer-events: none; }
 .hnmo-slot-clr {
   position: absolute; top: -5px; right: -7px; width: 15px; height: 15px; border: 0; background: none;
   font-size: 12px; font-weight: 700; line-height: 15px; padding: 0; cursor: pointer; text-align: center; pointer-events: auto;
@@ -724,12 +724,8 @@ export class AutoPlayHnmoTabs {
   private populateSkillIcons(root: HTMLElement): void {
     for (const ico of root.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')) {
       const skillId = Number(ico.dataset.apSlotIco || 0);
-      if (skillId <= 0) continue;
-      const sprite = skillIconSprite(skillId, true);
-      if (!sprite) continue;
-      void decoratorBackground(`image(${sprite})`).then((css) => {
-        if (ico.isConnected) ico.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
-      }).catch(() => undefined);
+      const sprite = skillId > 0 ? skillIconSprite(skillId, true) : '';
+      applyDecorator(ico, sprite ? `image(${sprite})` : 'none');
     }
   }
 
