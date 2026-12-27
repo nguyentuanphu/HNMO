@@ -755,7 +755,7 @@ const copy = {
     luckyWinning: "Số trúng",
     luckyWinners: "Người trúng",
     luckyNone: "Chưa có kỳ quay nào.",
-    luckyExact: "trùng đúng",
+    luckyExact: "đúng số",
     luckyFee: "Phí",
     luckyFree: "Miễn phí",
     marriageNav: "Kết hôn",
