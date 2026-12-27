@@ -575,6 +575,34 @@ bool IsRefusedRelayPort(int port) =>
 var app = builder.Build();
 launcherOfAddresses = launcherOptions.Enabled ? app.Services.GetService<GameLauncher>() : null;
 var realmReadiness = app.Services.GetRequiredService<RealmReadiness>();
+var domainTunnel = new CloudflaredTunnelService(
+    app.Environment.ContentRootPath,
+    app.Services.GetRequiredService<ILogger<CloudflaredTunnelService>>(),
+    saveDir: resolvedSaveDir,
+    settingsProvider: LoadLiveSettings);
+app.Lifetime.ApplicationStopping.Register(domainTunnel.Dispose);
+if (!isToolCommand)
+{
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
+    {
+        try
+        {
+            var bootSettings = LoadLiveSettings() ?? hostSettings;
+            if (bootSettings is { CloudflaredAutoStart: true } && CloudflaredTokenStore.HasToken(resolvedSaveDir))
+            {
+                var bootWebPort = bootSettings.WebPort is >= 1 and <= 65535 ? bootSettings.WebPort : launcherOptions.WebPort;
+                await domainTunnel.StartConfiguredAsync(bootWebPort, bootSettings, app.Lifetime.ApplicationStopping).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning("Cloudflare tunnel auto-start failed: {Message}", ex.Message);
+        }
+    }));
+}
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     // The probes go through this web server's own /relay, at the address it really listens on.
@@ -746,6 +774,11 @@ app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSecond
 // Runs before UseRateLimiter so auth-strict can partition by parsed loginName under shared NAT IPs.
 app.Use((context, next) => AccountGuessGuard.InvokeWithBodyLimitAsync(context, next, app.Logger));
 app.UseRateLimiter();
+TunnelEndpoints.UseCloudflareAdminGate(
+    app,
+    LoadLiveSettings,
+    ct => AdminGateway.Current?.PathAsync(ct) ?? Task.FromResult("/adminpanel"),
+    isOwnTunnelActive: () => domainTunnel.IsRunning);
 var visitorLimits = new VisitorLimits(app.Configuration.GetSection("Limits").Get<VisitorLimitOptions>() ?? new VisitorLimitOptions());
 
 string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector, bool fallbackEnabled, string fallbackUrl)
@@ -879,6 +912,7 @@ app.MapGet("/", (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-store";
     return Results.Redirect("/home.html");
 });
+TunnelEndpoints.MapRealmEntryRoutes(app, LoadLiveSettings, launcherOptions, startingLauncher);
 var gameLogoUrl = string.Empty;
 async Task RefreshGameInfoAsync(HttpContext context)
 {
@@ -1015,9 +1049,13 @@ app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFact
     var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
     var seasons = BuildDownloadSeasons(metadata, basePort);
     var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
-    var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
+    var liveDownload = LoadLiveSettings();
+    var (webUrl, gameHost) = ClientDownloadPage.ResolveSplitEndpoint(
+        ctx.Request.Host.Host,
+        liveDownload?.PublicDomainUrl,
+        liveDownload?.GameAddress ?? launcherOptions.GameAddress);
     var season = ctx.Request.Query["season"].ToString();
-    var json = ClientDownloadPage.BuildServerProfileJson(displayName, safeHost, basePort, season, seasons);
+    var json = ClientDownloadPage.BuildServerProfileJson(displayName, gameHost, basePort, season, seasons, webUrl);
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
@@ -1035,19 +1073,25 @@ app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory client
     var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
     var seasons = BuildDownloadSeasons(metadata, basePort);
     var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
+    var liveDownload = LoadLiveSettings();
+    var (webUrl, gameHost) = ClientDownloadPage.ResolveSplitEndpoint(
+        ctx.Request.Host.Host,
+        liveDownload?.PublicDomainUrl,
+        liveDownload?.GameAddress ?? launcherOptions.GameAddress);
     var season = ctx.Request.Query["season"].ToString();
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Content(
         ClientDownloadPage.RenderHtml(
             displayName,
-            ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host),
+            gameHost,
             basePort,
             clientUrl,
             season,
             seasons,
             metadata.LogoUrl,
             metadata.Theme,
-            status),
+            status,
+            webUrl),
         "text/html; charset=utf-8");
 }).RequireRateLimiting("website-read");
 
@@ -1298,6 +1342,7 @@ ControlEndpoints.Map(
         app.Logger,
         loopbackPortProvider: () => launcherOptions.WebPort),
     app.Services.GetRequiredService<UpnpPortForwardingEngine>());
+TunnelEndpoints.Map(app, launcherOptions, domainTunnel, LoadLiveSettings, resolvedSaveDir);
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), ResolvePrimaryAdminUrl);
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",

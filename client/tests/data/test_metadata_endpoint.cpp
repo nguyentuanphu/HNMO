@@ -493,3 +493,30 @@ TEST_CASE("T48 an explicit WebScheme wins over LocalWebHttp [data][i173]")
     off.host = "localhost";
     CHECK(ResolveMetadataEndpoint(off).BaseUrl() == "https://localhost:443");
 }
+
+TEST_CASE("T49 WebHost separates HTTPS metadata endpoint from loopback ConnectHost [data][109]")
+{
+    MetadataEndpointSettings split;
+    split.host = "127.0.0.1";
+    split.webHost = "play.example.com";
+    split.localWebHttp = true; // even with LocalWebHttp=1, remote WebHost stays strictly HTTPS
+    const auto resolved = ResolveMetadataEndpoint(split);
+    REQUIRE(resolved.ok);
+    CHECK(resolved.scheme == WebScheme::Https);
+    CHECK(resolved.port == 443);
+    CHECK(resolved.urlHost == "play.example.com");
+    CHECK(resolved.BaseUrl() == "https://play.example.com:443");
+
+    // Explicit WebScheme=http against remote WebHost is refused even though ConnectHost is 127.0.0.1
+    split.scheme = "http";
+    const auto refused = ResolveMetadataEndpoint(split);
+    CHECK_FALSE(refused.ok);
+    CHECK(refused.error == MetadataEndpointError::HttpNotLoopback);
+
+    // Invalid WebHost is refused even if ConnectHost is valid
+    split.scheme = "https";
+    split.webHost = "not a valid host";
+    const auto badWeb = ResolveMetadataEndpoint(split);
+    CHECK_FALSE(badWeb.ok);
+    CHECK(badWeb.error == MetadataEndpointError::BadHost);
+}
