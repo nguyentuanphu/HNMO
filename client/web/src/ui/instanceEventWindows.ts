@@ -11,6 +11,7 @@
 // setUpInstanceEvents() wires them to game/instanceEvents.ts with one call from main.ts.
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { ensureGameArt } from './gameArt.js';
 import { fitPx } from './guildWindows.js';
 import { drawItem } from './itemIcons.js';
 import {
@@ -318,11 +319,12 @@ class TempleHud {
   // The three hover tooltips of SyncSkill, 20 units above the hovered zone.
   private showTooltip(zone: HTMLElement, kind: 'skill' | 'needed' | 'kills'): void {
     this.hideTooltip();
+    void ensureGameArt();
     const temple = this.events.temple;
     const tip = document.createElement('div');
-    tip.className = 'hnmo-temple-tooltip';
+    tip.className = 'hnmo-box hnmo-temple-tooltip';
     Object.assign(tip.style, {
-      position: 'fixed', zIndex: '96', pointerEvents: 'none', background: 'rgba(0, 0, 0, 0.8)', border: '1px solid #555',
+      position: 'fixed', zIndex: '96', pointerEvents: 'none',
       padding: '3px 6px', font: '12px "DejaVu Sans", Tahoma, sans-serif', textAlign: 'center', whiteSpace: 'nowrap',
     });
     const row = (text: string, color: string) => { const div = document.createElement('div'); div.textContent = text; div.style.color = color; tip.append(div); };
