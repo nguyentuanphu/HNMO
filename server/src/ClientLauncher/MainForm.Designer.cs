@@ -66,7 +66,7 @@ partial class MainForm
     // Inline collapsible password fallback & hidden support diagnostics triggers.
     private Panel _passwordRowPanel = null!;
     private TableLayoutPanel _passwordTable = null!;
-    private TableLayoutPanel _passwordInputRow = null!;
+    private TableLayoutPanel _rememberShowRow = null!;
     private Label _passwordUsernameLabel = null!;
     private Label _passwordLabel = null!;
     private CheckBox _rememberMeCheckBox = null!;
@@ -901,7 +901,16 @@ partial class MainForm
             Text = LauncherLocalization.Get("Password", "en"),
             UseMnemonic = false,
         };
-        this._passwordInputRow = new TableLayoutPanel
+        this._passwordTextBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 6),
+            BackColor = windowBg,
+            ForeColor = textLight,
+            UseSystemPasswordChar = true,
+        };
+        this._passwordTextBox.KeyDown += this.PasswordTextBoxKeyDown;
+        this._rememberShowRow = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
@@ -909,26 +918,29 @@ partial class MainForm
             ColumnCount = 2,
             RowCount = 1,
             BackColor = innerBg,
-            Margin = new Padding(0, 2, 0, 6),
+            Margin = new Padding(0, 2, 0, 0),
             Padding = Padding.Empty,
         };
-        this._passwordInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        this._passwordInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        this._passwordTextBox = new TextBox
+        this._rememberShowRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        this._rememberShowRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        this._rememberMeCheckBox = new CheckBox
         {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            BackColor = windowBg,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 2, 8, 0),
             ForeColor = textLight,
-            UseSystemPasswordChar = true,
+            Text = LauncherLocalization.Get("RememberMe", "en"),
+            Checked = false,
+            UseMnemonic = false,
         };
-        this._passwordTextBox.KeyDown += this.PasswordTextBoxKeyDown;
+        this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
         this._showPasswordButton = new Button
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Anchor = AnchorStyles.Right,
             MinimumSize = new Size(52, 24),
-            Margin = new Padding(6, 0, 0, 0),
+            Margin = Padding.Empty,
             Padding = new Padding(8, 2, 8, 2),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
@@ -942,19 +954,8 @@ partial class MainForm
         this._showPasswordButton.FlatAppearance.BorderColor = borderMuted;
         this._showPasswordButton.FlatAppearance.BorderSize = 1;
         this._showPasswordButton.Click += this.ShowPasswordButtonClick;
-        this._passwordInputRow.Controls.Add(this._passwordTextBox, 0, 0);
-        this._passwordInputRow.Controls.Add(this._showPasswordButton, 1, 0);
-        this._rememberMeCheckBox = new CheckBox
-        {
-            AutoSize = true,
-            Anchor = AnchorStyles.Left,
-            Margin = new Padding(0, 2, 0, 0),
-            ForeColor = textLight,
-            Text = LauncherLocalization.Get("RememberMe", "en"),
-            Checked = false,
-            UseMnemonic = false,
-        };
-        this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
+        this._rememberShowRow.Controls.Add(this._rememberMeCheckBox, 0, 0);
+        this._rememberShowRow.Controls.Add(this._showPasswordButton, 1, 0);
         this._passwordSignInPlayButton = new Button
         {
             Dock = DockStyle.Fill,
@@ -978,8 +979,8 @@ partial class MainForm
         this._passwordTable.Controls.Add(this._passwordUsernameLabel, 0, 0);
         this._passwordTable.Controls.Add(this._usernameTextBox, 1, 0);
         this._passwordTable.Controls.Add(this._passwordLabel, 0, 1);
-        this._passwordTable.Controls.Add(this._passwordInputRow, 1, 1);
-        this._passwordTable.Controls.Add(this._rememberMeCheckBox, 1, 2);
+        this._passwordTable.Controls.Add(this._passwordTextBox, 1, 1);
+        this._passwordTable.Controls.Add(this._rememberShowRow, 1, 2);
         this._passwordTable.Controls.Add(this._passwordSignInPlayButton, 0, 3);
         this._passwordTable.SetColumnSpan(this._passwordSignInPlayButton, 2);
         this._passwordRowPanel.Controls.Add(this._passwordTable);

@@ -282,14 +282,22 @@ public sealed class PasswordFallbackLoginTests
     }
 
     /// <summary>
-    /// Verifies that opening the password panel at 100%, 150%, and 200% scale never squeezes the
-    /// server cards or overlaps any visible row in the right column.
+    /// Verifies that opening the password panel at 100%, 150%, and 200% scale (in EN, VI, and narrow window)
+    /// keeps every row's height, prevents overlap, and keeps account and password fields identical in Left, Width, and Height.
     /// </summary>
     /// <param name="scaleFactor">UI scale multiplier (1.0, 1.5, or 2.0).</param>
-    [TestCase(1.0F)]
-    [TestCase(1.5F)]
-    [TestCase(2.0F)]
-    public void OpenPasswordPanel_AtScale_KeepsEveryRowHeightAndPreventsOverlap(float scaleFactor)
+    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="narrow">Whether to resize to a narrow window.</param>
+    [TestCase(1.0F, "en", false)]
+    [TestCase(1.5F, "en", false)]
+    [TestCase(2.0F, "en", false)]
+    [TestCase(1.0F, "vi", false)]
+    [TestCase(2.0F, "vi", false)]
+    [TestCase(1.0F, "vi", true)]
+    public void OpenPasswordPanel_AtScale_KeepsEveryRowHeightEqualFieldsAndPreventsOverlap(
+        float scaleFactor,
+        string language,
+        bool narrow)
     {
         using var form = CreateForm();
         form.Show();
@@ -297,7 +305,13 @@ public sealed class PasswordFallbackLoginTests
         {
             var server = CreateFakeServer("https://play.example.test");
             form.ApplyHostServerBrandForTests(server);
+            form.SetLanguage(language);
             GetField<Button>(form, "_usePasswordButton").PerformClick();
+            if (narrow)
+            {
+                form.Size = new Size(780, 620);
+            }
+
             if (scaleFactor > 1.0F)
             {
                 form.Scale(new SizeF(scaleFactor, scaleFactor));
@@ -310,10 +324,29 @@ public sealed class PasswordFallbackLoginTests
 
             var playBoxTable = GetField<TableLayoutPanel>(form, "_playBoxTable");
             var serverCards = GetField<FlowLayoutPanel>(form, "_serverCardsPanel");
+            var userBox = GetField<TextBox>(form, "_usernameTextBox");
+            var passBox = GetField<TextBox>(form, "_passwordTextBox");
+            var rememberRow = GetField<TableLayoutPanel>(form, "_rememberShowRow");
+            var rememberBox = GetField<CheckBox>(form, "_rememberMeCheckBox");
+            var showBtn = GetField<Button>(form, "_showPasswordButton");
             var signInBtn = GetField<Button>(form, "_passwordSignInPlayButton");
 
             Assert.That(serverCards.Height, Is.GreaterThanOrEqualTo(40), $"scale={scaleFactor}");
             Assert.That(signInBtn.Visible && signInBtn.Height > 0, Is.True, $"scale={scaleFactor}");
+
+            // Account and password fields must have identical Left, Width, and Height.
+            Assert.That(passBox.Left, Is.EqualTo(userBox.Left), $"Left mismatch at scale={scaleFactor}, lang={language}, narrow={narrow}");
+            Assert.That(passBox.Width, Is.EqualTo(userBox.Width), $"Width mismatch at scale={scaleFactor}, lang={language}, narrow={narrow}");
+            Assert.That(passBox.Height, Is.EqualTo(userBox.Height), $"Height mismatch at scale={scaleFactor}, lang={language}, narrow={narrow}");
+            Assert.That(userBox.Width, Is.GreaterThan(80));
+
+            // Tab order: account -> password -> remember -> show -> sign in
+            Assert.That(userBox.TabIndex, Is.EqualTo(0));
+            Assert.That(passBox.TabIndex, Is.EqualTo(1));
+            Assert.That(rememberRow.TabIndex, Is.EqualTo(2));
+            Assert.That(rememberBox.TabIndex, Is.EqualTo(0));
+            Assert.That(showBtn.TabIndex, Is.EqualTo(1));
+            Assert.That(signInBtn.TabIndex, Is.EqualTo(3));
 
             var visibleRows = playBoxTable.Controls
                 .Cast<Control>()
@@ -337,7 +370,8 @@ public sealed class PasswordFallbackLoginTests
             {
                 Directory.CreateDirectory(outDir);
                 var pct = (int)Math.Round(scaleFactor * 100);
-                SaveFormScreenshot(form, Path.Combine(outDir, $"after-scale{pct}-en.png"));
+                var suffix = narrow ? "narrow" : $"{pct}";
+                SaveFormScreenshot(form, Path.Combine(outDir, $"after-{language}-{suffix}.png"));
             }
         }
         finally

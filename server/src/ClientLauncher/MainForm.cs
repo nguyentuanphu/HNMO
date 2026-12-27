@@ -2468,7 +2468,7 @@ public partial class MainForm : Form
 
         this._passwordRowPanel.BackColor = this.BgInner;
         this._passwordTable.BackColor = this.BgInner;
-        this._passwordInputRow.BackColor = this.BgInner;
+        this._rememberShowRow.BackColor = this.BgInner;
         this._passwordUsernameLabel.ForeColor = this.TextMuted;
         this._passwordLabel.ForeColor = this.TextMuted;
         this._rememberMeCheckBox.ForeColor = this.TextLight;
@@ -2929,9 +2929,10 @@ public partial class MainForm : Form
         this._passwordTable.TabIndex = 6;
         this._usernameTextBox.TabIndex = 0;
         this._passwordTextBox.TabIndex = 1;
-        this._showPasswordButton.TabIndex = 2;
-        this._rememberMeCheckBox.TabIndex = 3;
-        this._passwordSignInPlayButton.TabIndex = 4;
+        this._rememberShowRow.TabIndex = 2;
+        this._rememberMeCheckBox.TabIndex = 0;
+        this._showPasswordButton.TabIndex = 1;
+        this._passwordSignInPlayButton.TabIndex = 3;
     }
 
     private void ServerCardPaint(object? sender, PaintEventArgs e)
