@@ -40,6 +40,9 @@ public static class DeveloperHubAddress
     /// <summary>Gets the address of the hub page on which a host confirms the plan for a reinstalled computer.</summary>
     public static string ConfirmComputer => Url.Length == 0 ? string.Empty : Url + "/account?confirm=computer";
 
+    /// <summary>Gets the address of the signed Hub external reachability probe (<c>POST /api/reachability</c>).</summary>
+    public static string ReachabilityCheck => Url.Length == 0 ? string.Empty : Url + "/api/reachability";
+
     /// <summary>Gets the hub address an <c>HNMO_DEVELOPER_HUB</c> value gives.</summary>
     /// <param name="value">The variable's value; <c>null</c> when it isn't set.</param>
     /// <returns>The address without a trailing slash, the default when unset, empty when off.</returns>

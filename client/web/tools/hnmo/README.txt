@@ -18,16 +18,30 @@ START
            muốn hiện cửa sổ console hãy chạy `Start HNMO.bat /window` hoặc đặt `"ConsoleWindow": true`.
            Lưu ý: đóng cửa sổ console thường hoặc đăng xuất trên Windows chỉ cho ~5 giây trước
            khi bị buộc tắt; hãy dùng "Stop HNMO" ở khay hệ thống hoặc chế độ dịch vụ Windows để lưu xong người chơi.)
-  macOS:   extract HNMO-macos.zip and double-click "Start HNMO.app". Your save
-           is under Library/Application Support/HNMO in your home folder.
-           Logs: Library/Application Support/HNMO/save/logs/console.log.
+  macOS:   extract HNMO-macos.zip and double-click "Start HNMO.app". It runs in the
+           background (no Dock icon or Terminal window opens). The first start
+           sets up the folder and database and can take up to a few minutes; wait for the
+           ready dialog ("Sign up as host" / "Open admin panel").
+           Your save is under ~/Library/Application Support/HNMO/save.
+           Logs: ~/Library/Application Support/HNMO/save/logs/console.log
+           (also launcher.log, server.log, database.log, update.log).
+           Tip: ~/Library is hidden in Finder — press Cmd+Shift+G and paste
+           ~/Library/Application Support/HNMO.
+           To stop: choose "Stop HNMO" on http://127.0.0.1:8095/server-control or
+           run "~/Library/Application Support/HNMO/stop-hnmo.sh" in Terminal.
            The portable HNMO.zip still supports Start HNMO.command and
            keeps saves inside its HNMO folder.
-           (Tiếng Việt: Giải nén HNMO-macos.zip rồi bấm đúp "Start HNMO.app".
-           Dữ liệu lưu tại Library/Application Support/HNMO trong thư mục người dùng.
-           Nhật ký: Library/Application Support/HNMO/save/logs/console.log.
-           Dừng server: chọn "Stop HNMO" trong trang quản trị http://127.0.0.1:8095/server-control
-           hoặc chạy stop-hnmo.sh trong thư mục đó.)
+           (Tiếng Việt: Giải nén HNMO-macos.zip rồi bấm đúp "Start HNMO.app". Ứng dụng
+           chạy nền, không hiện biểu tượng trên Dock hay cửa sổ Terminal. Lần đầu mở có thể mất
+           vài phút để cài đặt thư mục và cơ sở dữ liệu; hãy chờ hộp thoại sẵn sàng
+           ("Đăng ký làm chủ server" / "Mở trang quản trị").
+           Dữ liệu lưu tại ~/Library/Application Support/HNMO/save.
+           Nhật ký: ~/Library/Application Support/HNMO/save/logs/console.log
+           (cùng launcher.log, server.log, database.log, update.log).
+           Mẹo: ~/Library bị ẩn trong Finder — bấm Cmd+Shift+G rồi dán
+           ~/Library/Application Support/HNMO.
+           Dừng server: chọn "Tắt HNMO" trong trang quản trị http://127.0.0.1:8095/server-control
+           hoặc chạy "~/Library/Application Support/HNMO/stop-hnmo.sh" trong Terminal.)
   Ubuntu/Debian: open "HNMO-linux-x64.deb" (or "HNMO-linux-arm64.deb") in the software installer, choose Install,
            then open HNMO from the applications menu. The first launch copies the
            files to `~/.local/share/HNMO` (or `$XDG_DATA_HOME/HNMO`).
@@ -94,8 +108,8 @@ PLAY ON IPHONE (TAILSCALE)
   Start HNMO và xác nhận bằng mật khẩu hoặc Touch ID.)
   Admin panel (Server control): http://127.0.0.1:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
   On Windows, right-click the HNMO icon next to the clock > Open the admin panel (or click Sign up in the HNMO host window on first run). On first run, the sign-up link opens http://127.0.0.1:8095/create-host-account.
-  If a restore or an update stopped halfway and the realms can't start: on Windows press "Get my data back" in the HNMO window; on Linux/macOS run ./start-hnmo.sh --rescue while HNMO is running.
-  (Tiếng Việt: Nếu khôi phục hoặc cập nhật bị dừng giữa chừng: trên Windows bấm "Lấy lại dữ liệu" trong cửa sổ HNMO; trên Linux/macOS chạy ./start-hnmo.sh --rescue khi HNMO đang chạy.)
+  If a restore or an update stopped halfway and the realms can't start: on Windows press "Get my data back" in the HNMO window; on Linux run ./start-hnmo.sh --rescue (on macOS Start HNMO.app: cd "~/Library/Application Support/HNMO" && ./start-hnmo.sh --rescue) while HNMO is running.
+  (Tiếng Việt: Nếu khôi phục hoặc cập nhật bị dừng giữa chừng: trên Windows bấm "Lấy lại dữ liệu" trong cửa sổ HNMO; trên Linux chạy ./start-hnmo.sh --rescue, trên macOS với Start HNMO.app chạy cd "~/Library/Application Support/HNMO" && ./start-hnmo.sh --rescue khi HNMO đang chạy.)
   Windows 11 "Smart App Control blocked a file": Windows marks everything that came from
   the internet. Before unzipping: right-click HNMO.zip, Properties, tick "Unblock", OK,
   then Extract All again. Already unzipped: open PowerShell in the HNMO folder and run
@@ -115,10 +129,11 @@ ACCOUNTS AND COINS
   - My coins: shows an account's coins.
   First, once, on the host computer:
     1. On first start, no browser opens automatically. On Windows, click "Sign up" (or the offline host link) in the HNMO host window;
-       on Linux/macOS, open the sign-up link printed in your terminal (run ./start-hnmo.sh to print it) to create the host account:
+       on macOS with Start HNMO.app, click "Sign up as host" in the ready dialog (can take up to a few minutes on first start; no Terminal opens);
+       on Linux or portable macOS HNMO.zip, open the sign-up link printed in your terminal (run ./start-hnmo.sh to print it) to create the host account:
        sign in with Google first, or use the offline link for a name and password of 12 or more characters. Nothing is made for you.
        Once created, it signs you in and opens the setup wizard (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
-       No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
+       No browser on this computer? With HNMO running, run the command in the HNMO folder (on macOS Start HNMO.app: ~/Library/Application Support/HNMO): ./start-hnmo.sh --create-admin --email you@example.com
        (Start HNMO.bat --create-admin --email ... on Windows); it shows the host agreement
        (--language vi for Vietnamese), asks whether you accept it, then asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
@@ -156,7 +171,8 @@ UPDATES
   game, stops HNMO, puts the new files in and starts it again (a few minutes; players
   are disconnected meanwhile). The save game stays as it is. If the new version doesn't
   start, the old files and the save game from before the update come back by themselves.
-  What happened is in save/logs/update.log; the backup is in save/backups.
+  What happened is in save/logs/update.log; the backup is in save/backups
+  (on macOS Start HNMO.app: under ~/Library/Application Support/HNMO/save/).
 
 PLAYERS AT ONCE
   The Community plan lets up to 10 players be in the game at once, Season 6.3, Season 9,

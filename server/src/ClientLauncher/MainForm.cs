@@ -82,6 +82,9 @@ public partial class MainForm : Form
     private string? _recoveryErrorMessage;
     private bool _isCachedNewsBadgeShown;
     private bool _isResumeButtonShown;
+    private WssRelayForwarder? _relayForwarder;
+    private readonly List<Process> _relayGameProcesses = new();
+    private bool _isLaunchingGame;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainForm"/> class.
@@ -350,6 +353,18 @@ public partial class MainForm : Form
     /// <summary>Gets or sets an optional test hook intercepting actual game process launch after launch gates pass.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<SavedServerEntry, string?, string?, bool>? LaunchHookForTests { get; set; }
+
+    /// <summary>Gets or sets an optional test hook overriding TCP ping checks during launch.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, int, Task<int?>>? MeasurePingOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets an optional factory creating the relay forwarder during launch tests.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<WssRelayForwarder>? CreateRelayForwarderForTests { get; set; }
+
+    /// <summary>Gets or sets an optional confirmation hook when closing while a relay-started game is running.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<bool>? ConfirmCloseWhileRelayGameRunningForTests { get; set; }
 
     /// <summary>Gets the count of launch attempts rejected by the central update/recovery launch gate (for tests).</summary>
     internal int LaunchBlockedCountForTests { get; private set; }
@@ -1291,6 +1306,87 @@ public partial class MainForm : Form
     }
 
     /// <inheritdoc />
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        this.HandleFormClosingWithRelayCheck(e);
+        base.OnFormClosing(e);
+    }
+
+    internal void TrackRelayGameProcess(Process process)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        this._relayGameProcesses.RemoveAll(static p => !IsProcessStillRunning(p));
+        this._relayGameProcesses.Add(process);
+    }
+
+    internal bool HasRunningRelayGame()
+    {
+        if (this._relayForwarder is null)
+        {
+            return false;
+        }
+
+        this._relayGameProcesses.RemoveAll(static p => !IsProcessStillRunning(p));
+        return this._relayGameProcesses.Count > 0;
+    }
+
+    internal void HandleFormClosingWithRelayCheck(FormClosingEventArgs e)
+    {
+        if (e.Cancel
+            || (e.CloseReason != CloseReason.UserClosing && e.CloseReason != CloseReason.None)
+            || !this.HasRunningRelayGame())
+        {
+            return;
+        }
+
+        var body = LauncherLocalization.Get("RelayGameStillRunningBody", this._language);
+        var title = LauncherLocalization.Get("RelayGameStillRunningTitle", this._language);
+        bool confirmClose;
+        if (this.ConfirmCloseWhileRelayGameRunningForTests is not null)
+        {
+            this.LastDialogMessageForTests = body;
+            confirmClose = this.ConfirmCloseWhileRelayGameRunningForTests();
+        }
+        else if (this.SuppressMessageBoxesForTests)
+        {
+            this.LastDialogMessageForTests = body;
+            confirmClose = false;
+        }
+        else
+        {
+            confirmClose = MessageBox.Show(
+                this,
+                body,
+                title,
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
+        if (!confirmClose)
+        {
+            e.Cancel = true;
+            this.WindowState = FormWindowState.Minimized;
+        }
+    }
+
+    private static bool IsProcessStillRunning(Process process)
+    {
+        try
+        {
+            return !process.HasExited;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         this.CleanupNativeAndAsyncResources(disposing: true);
@@ -1356,6 +1452,9 @@ public partial class MainForm : Form
 
         this._ownedLauncherIcon?.Dispose();
         this._ownedLauncherIcon = null;
+
+        this._relayForwarder?.Dispose();
+        this._relayForwarder = null;
 
         if (this._ownsHttpClient)
         {
@@ -1623,7 +1722,7 @@ public partial class MainForm : Form
                 launchTicket = gameTicket;
             }
 
-            this.LaunchGameForServer(entry, user, launchTicket);
+            await this.LaunchGameForServerAsync(entry, user, launchTicket).ConfigureAwait(true);
         }
     }
 
@@ -1777,7 +1876,7 @@ public partial class MainForm : Form
 
         ServerCatalog.SynchronizeSelectedSeasonPort(entry);
         var initialPort = entry.Port;
-        var pingTask = ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, ct);
+        var pingTask = ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, entry.WebsiteUrl, this._httpClient, ct);
         SavedServerEntry? live = null;
         var fetchedLive = false;
         if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
@@ -1818,7 +1917,7 @@ public partial class MainForm : Form
         {
             try
             {
-                var updatedPing = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, ct).ConfigureAwait(true);
+                var updatedPing = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, entry.WebsiteUrl, this._httpClient, ct).ConfigureAwait(true);
                 if (!IsCurrentRefresh())
                 {
                     return false;
@@ -1860,7 +1959,7 @@ public partial class MainForm : Form
         int? pingMs;
         try
         {
-            pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort, ct).ConfigureAwait(true);
+            pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort, entry.WebsiteUrl, this._httpClient, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -2682,6 +2781,16 @@ public partial class MainForm : Form
 
     private void ApplyPrimaryCtaState(SavedServerEntry? s, bool needsUpdate)
     {
+        if (this._isLaunchingGame)
+        {
+            this._playButton.Enabled = false;
+            this._playButton.BackColor = PlayButtonDisabledBackColor;
+            this._playButton.ForeColor = PlayButtonDisabledForeColor;
+            this._playButton.FlatAppearance.BorderColor = ControlBorder;
+            this._playButton.Invalidate();
+            return;
+        }
+
         var cta = this.ResolveSelectedPrimaryCta(s);
         _ = needsUpdate; // Kept aligned with ResolveSelectedPrimaryCta
 
@@ -4051,7 +4160,7 @@ public partial class MainForm : Form
 
     private void PlayButtonClick(object? sender, EventArgs e)
     {
-        if (this._isUpdating || this._selectedServer is not { } s)
+        if (this._isUpdating || this._isLaunchingGame || this._selectedServer is not { } s)
         {
             return;
         }
@@ -4062,7 +4171,7 @@ public partial class MainForm : Form
     private async Task ExecutePrimaryCtaAsync(SavedServerEntry s)
     {
         var cta = this.CurrentPrimaryCta;
-        if (cta == PrimaryCtaAction.Updating || this._isUpdating)
+        if (cta == PrimaryCtaAction.Updating || this._isUpdating || this._isLaunchingGame)
         {
             this.LaunchBlockedCountForTests++;
             return;
@@ -4095,7 +4204,7 @@ public partial class MainForm : Form
             this.ForgetLogin(s);
         }
 
-        this.LaunchGameForServer(s, null, null);
+        await this.LaunchGameForServerAsync(s, null, null).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -4508,9 +4617,9 @@ public partial class MainForm : Form
         return updateSucceeded;
     }
 
-    private void LaunchGameForServer(SavedServerEntry s, string? ticketUser, string? ticket)
+    internal async Task LaunchGameForServerAsync(SavedServerEntry s, string? ticketUser, string? ticket)
     {
-        if (this._isUpdating)
+        if (this._isUpdating || this._isLaunchingGame)
         {
             this.LaunchBlockedCountForTests++;
             return;
@@ -4570,6 +4679,7 @@ public partial class MainForm : Form
         }
 
         string? exePath = null;
+        var canLaunch = false;
         TryPrepareClientLaunch(
             this._clientDir,
             resolveExe: () =>
@@ -4577,59 +4687,7 @@ public partial class MainForm : Form
                 exePath = GameExeLocator.Resolve(null, this._clientDir);
                 return exePath;
             },
-            launchAction: () =>
-            {
-                ServerCatalog.SynchronizeSelectedSeasonPort(s);
-                var port = s.Port;
-                var availableSeasons = s.Seasons.Count > 0
-                    ? s.Seasons
-                    : BuildOfflineFallbackSeasons(s.Port);
-                var matched = availableSeasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
-                if (matched is not null)
-                {
-                    port = matched.Port;
-                }
-
-                if (!this._servers.Contains(s))
-                {
-                    this._servers.Add(s);
-                }
-
-                s.LastPlayedUtc = DateTimeOffset.UtcNow;
-                s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
-                if (!this.SkipCatalogSaveForTests)
-                {
-                    this.SaveCatalog();
-                }
-
-                var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
-                    HostProfileLoader.LauncherDirectory,
-                    legacyExeDirectory: Path.GetDirectoryName(exePath) ?? Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
-                ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, this._language);
-
-                var launcher = new Launcher
-                {
-                    HostAddress = s.Host,
-                    HostPort = port,
-                    MainExePath = exePath!,
-                    IsRegistryOptional = true,
-                    LoginUsername = ticketUser,
-                    LoginTicket = ticket,
-                    HostName = s.Name,
-                    Realm = s.SelectedSeason,
-                    Language = this._language,
-                };
-                launcher.LaunchClient();
-                this.RebuildServerCards();
-                this.BindSelectedServer();
-                this.LayoutNewsHeaderRow();
-                this.LayoutHeroActionsRow();
-                if (this._selectedServer is { LogoUrl.Length: > 0 } sel
-                    && !this._logoLoader.TryGetCached(sel.LogoUrl!, out _))
-                {
-                    _ = this.LoadServerLogoAsync(sel);
-                }
-            },
+            launchAction: () => canLaunch = true,
             showMissingExe: () => this.ShowMessageBoxOrCapture(
                 string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("GameNotFound", this._language), GameExeLocator.DefaultFileName),
                 "HNMO",
@@ -4655,6 +4713,191 @@ public partial class MainForm : Form
                     MessageBoxIcon.Warning) == DialogResult.Yes;
             },
             runRepair: () => this.RepairButtonClick(this, EventArgs.Empty));
+
+        if (!canLaunch)
+        {
+            return;
+        }
+
+        this._isLaunchingGame = true;
+        this._playButton.Enabled = false;
+        this._playButton.BackColor = PlayButtonDisabledBackColor;
+        this._playButton.ForeColor = PlayButtonDisabledForeColor;
+        this._playButton.FlatAppearance.BorderColor = ControlBorder;
+        this._playButton.Invalidate();
+        try
+        {
+            ServerCatalog.SynchronizeSelectedSeasonPort(s);
+            var endpoint = await this.PrepareLaunchEndpointAsync(s).ConfigureAwait(true);
+            if (!endpoint.Ok)
+            {
+                return;
+            }
+
+            if (!this._servers.Contains(s))
+            {
+                this._servers.Add(s);
+            }
+
+            s.LastPlayedUtc = DateTimeOffset.UtcNow;
+            s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
+            if (!this.SkipCatalogSaveForTests)
+            {
+                this.SaveCatalog();
+            }
+
+            var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+                HostProfileLoader.LauncherDirectory,
+                legacyExeDirectory: Path.GetDirectoryName(exePath) ?? Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
+            ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, this._language);
+
+            var launcher = new Launcher
+            {
+                HostAddress = endpoint.ConnectHost,
+                HostPort = endpoint.Port,
+                MainExePath = exePath!,
+                IsRegistryOptional = true,
+                LoginUsername = ticketUser,
+                LoginTicket = ticket,
+                HostName = s.Name,
+                Realm = s.SelectedSeason,
+                Language = this._language,
+                WebHost = endpoint.WebHost,
+                WebScheme = endpoint.WebScheme,
+                WebPort = endpoint.WebPort,
+            };
+            launcher.LaunchClient();
+            if (endpoint.UsedRelay && launcher.LastLaunchedProcess is { } gameProc)
+            {
+                this.TrackRelayGameProcess(gameProc);
+            }
+
+            this.RebuildServerCards();
+            if (this._selectedServer is { LogoUrl.Length: > 0 } sel
+                && !this._logoLoader.TryGetCached(sel.LogoUrl!, out _))
+            {
+                _ = this.LoadServerLogoAsync(sel);
+            }
+        }
+        finally
+        {
+            this._isLaunchingGame = false;
+            if (!this._isClosingOrDisposed && !this.IsDisposed)
+            {
+                this.BindSelectedServer();
+                this.LayoutNewsHeaderRow();
+                this.LayoutHeroActionsRow();
+            }
+        }
+    }
+
+    internal async Task<(bool Ok, string ConnectHost, int Port, string? WebHost, string? WebScheme, int? WebPort, bool UsedRelay)> PrepareLaunchEndpointAsync(SavedServerEntry s)
+    {
+        ServerCatalog.SynchronizeSelectedSeasonPort(s);
+        var port = s.Port;
+        var availableSeasons = s.Seasons.Count > 0
+            ? s.Seasons
+            : BuildOfflineFallbackSeasons(s.Port);
+        var matched = availableSeasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+        if (matched is not null)
+        {
+            port = matched.Port;
+        }
+
+        var connectHost = s.Host;
+        string? webHost = null;
+        string? webScheme = null;
+        int? webPort = null;
+        var usedRelay = false;
+
+        if (!string.IsNullOrWhiteSpace(s.WebsiteUrl)
+            && Uri.TryCreate(s.WebsiteUrl.Trim(), UriKind.Absolute, out var siteUri)
+            && string.Equals(siteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            webHost = siteUri.Host;
+            webScheme = "https";
+            webPort = siteUri.IsDefaultPort ? 443 : siteUri.Port;
+
+            int? tcpPing;
+            try
+            {
+                tcpPing = await (this.MeasurePingOverrideForTests is not null
+                    ? this.MeasurePingOverrideForTests(s.Host, port)
+                    : ServerCatalog.MeasurePingAsync(s.Host, port, cancellationToken: this._lifetimeCts.Token)).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (this._lifetimeCts.IsCancellationRequested)
+            {
+                return (false, connectHost, port, webHost, webScheme, webPort, false);
+            }
+
+            // When raw TCP game port isn't open (Cloudflare Tunnel mode), run loopback WSS /relay forwarder cleanly.
+            // If starting the relay fails, show a clear error and abort launching with an unreachable host.
+            if (tcpPing is null)
+            {
+                try
+                {
+                    await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
+                    var forwarder = this.CreateRelayForwarderForTests?.Invoke() ?? new WssRelayForwarder();
+                    this._relayForwarder = forwarder;
+                    await forwarder.StartFromWebsiteAsync(siteUri, this._httpClient, this._lifetimeCts.Token).ConfigureAwait(true);
+                    if (forwarder.BoundPorts.Contains(port))
+                    {
+                        connectHost = "127.0.0.1";
+                        usedRelay = true;
+                    }
+                    else
+                    {
+                        string errorMsg;
+                        if (forwarder.Conflicts.Count > 0)
+                        {
+                            var c = forwarder.Conflicts[0];
+                            errorMsg = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase)
+                                ? c.MessageVi
+                                : c.MessageEn;
+                        }
+                        else
+                        {
+                            errorMsg = string.Format(
+                                CultureInfo.CurrentCulture,
+                                LauncherLocalization.Get("RelayConnectFailed", this._language),
+                                port);
+                        }
+
+                        await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
+                        this.LaunchBlockedCountForTests++;
+                        this.ShowMessageBoxOrCapture(errorMsg, "HNMO", MessageBoxIcon.Warning);
+                        return (false, connectHost, port, webHost, webScheme, webPort, false);
+                    }
+                }
+                catch (OperationCanceledException) when (this._lifetimeCts.IsCancellationRequested)
+                {
+                    await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
+                    return (false, connectHost, port, webHost, webScheme, webPort, false);
+                }
+                catch (Exception)
+                {
+                    await this.DisposeRelayForwarderAsync().ConfigureAwait(true);
+                    this.LaunchBlockedCountForTests++;
+                    var errorMsg = string.Format(
+                        CultureInfo.CurrentCulture,
+                        LauncherLocalization.Get("RelayConnectFailed", this._language),
+                        port);
+                    this.ShowMessageBoxOrCapture(errorMsg, "HNMO", MessageBoxIcon.Error);
+                    return (false, connectHost, port, webHost, webScheme, webPort, false);
+                }
+            }
+        }
+
+        return (true, connectHost, port, webHost, webScheme, webPort, usedRelay);
+    }
+
+    private async Task DisposeRelayForwarderAsync()
+    {
+        if (this._relayForwarder is { } forwarder)
+        {
+            this._relayForwarder = null;
+            await forwarder.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private void SignInWebsiteButtonClick(object? sender, EventArgs e)

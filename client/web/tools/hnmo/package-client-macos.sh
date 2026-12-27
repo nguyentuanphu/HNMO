@@ -609,29 +609,37 @@ Getting Started
 ---------------
 HNMO needs {arch_en} and macOS {min_macos} or newer.
 
-1. Drag HNMO.app to the Applications folder first. Do not open it from Downloads:
-   macOS then runs a read-only copy, and updates cannot be saved.
+1. Drag HNMO.app to the Applications folder first. Do not open it straight from Downloads:
+   macOS may otherwise run a temporary read-only copy where hnmo-server.json beside the app
+   is not seen and updates cannot apply cleanly.
 2. Double-click HNMO.app to open the launcher (see "First open" below).
    - Or click "Play" on an HNMO server website to open the hnmo://join link automatically.
 3. Choose your server and realm (Season 6.3, Season 9, Arena, or Classic 0.97d), then click Play.
    - To pre-configure a server offline, place hnmo-server.json beside HNMO.app.
-   - User settings (~/Library/Application Support/HNMO/client.ini), saves, logs, and launcher
-     updates are stored outside HNMO.app and never inside the app bundle.
+   - All user data stays outside HNMO.app (never inside the app bundle):
+     - Game settings: ~/Library/Application Support/HNMO/client.ini
+     - Game logs (HNMO-error.log): ~/Library/Application Support/HNMO/logs/
+     - Screenshots (Print Screen): ~/Pictures/HNMO/
+       (fallback: ~/Library/Application Support/HNMO/screenshots/)
+     - Launcher settings, updates, and launcher-errors.log:
+       ~/Library/Application Support/HNMO-client/
+   - Tip: ~/Library is hidden in Finder. Press Cmd+Shift+G (Go -> Go to Folder...) and paste
+     one of the paths above.
 
 First open
 ----------
 HNMO is not registered with Apple, so macOS blocks it the first time and says it
 cannot check the app. Only continue if you downloaded HNMO from its official page
 or from a server you trust.
-1. Double-click HNMO.app, then close the message (do not move the app to the Trash).
+1. Double-click HNMO.app, then click "Done" (do not move the app to the Trash).
 2. Open System Settings -> Privacy & Security and scroll down to Security.
-3. Next to the message about HNMO, click "Open Anyway" and confirm.
+3. Next to the message about HNMO, click "Open Anyway" and confirm with your password or Touch ID.
 macOS asks only once. Later you open HNMO with a normal double-click.
 
 Support & Maintenance
 ---------------------
-- Options: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
-- Support -> Repair files: re-hashes Data/hnmo.pak against its signed manifest.
+- Settings: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
+- Support -> Verify & repair game files: re-hashes Data/hnmo.pak against its signed manifest.
 - Support -> Export problem report (.zip): creates a redacted diagnostic archive without passwords/tickets.
 
 
@@ -642,21 +650,37 @@ HNMO cần {arch_vi} và macOS {min_macos} trở lên.
 
 Bắt đầu
 -------
-1. Kéo HNMO.app vào thư mục Applications (Ứng dụng) trước. Đừng mở ngay trong mục
-   Tải về: khi đó macOS chạy một bản chỉ đọc nên không lưu được bản cập nhật.
+1. Kéo HNMO.app vào thư mục Applications (Ứng dụng) trước. Đừng mở thẳng từ mục
+   Tải về (Downloads): macOS có thể chạy một bản tạm chỉ đọc, không thấy tệp
+   hnmo-server.json đặt cạnh ứng dụng và không áp dụng được bản cập nhật.
 2. Nhấp đúp vào HNMO.app để mở (xem mục "Mở lần đầu" bên dưới).
-3. Chọn máy chủ và thế giới (Season 6.3, Season 9, Arena hoặc Classic 0.97d) rồi bấm "Chơi ngay".
-   - Cài đặt người dùng (~/Library/Application Support/HNMO/client.ini), dữ liệu lưu, nhật ký và
-     bản cập nhật luôn nằm ngoài HNMO.app.
+   - Hoặc bấm "Play" / "Chơi" trên trang web server HNMO để tự mở liên kết hnmo://join.
+3. Chọn server và season (Season 6.3, Season 9, Arena hoặc Classic 0.97d) rồi bấm "Vào game".
+   - Để cấu hình sẵn server ngoại tuyến, đặt hnmo-server.json cạnh HNMO.app.
+   - Mọi dữ liệu người dùng luôn nằm ngoài HNMO.app (không bao giờ ghi vào trong gói ứng dụng):
+     - Cài đặt game: ~/Library/Application Support/HNMO/client.ini
+     - Nhật ký game (HNMO-error.log): ~/Library/Application Support/HNMO/logs/
+     - Ảnh chụp màn hình (Print Screen): ~/Pictures/HNMO/
+       (dự phòng: ~/Library/Application Support/HNMO/screenshots/)
+     - Cài đặt launcher, bản cập nhật và launcher-errors.log:
+       ~/Library/Application Support/HNMO-client/
+   - Mẹo: thư mục ~/Library bị ẩn trong Finder. Bấm Cmd+Shift+G (Đi -> Đi tới Thư mục...)
+     rồi dán một trong các đường dẫn trên.
 
 Mở lần đầu
 ----------
 HNMO chưa đăng ký với Apple nên lần đầu macOS sẽ chặn và báo không kiểm tra được
-ứng dụng. Chỉ mở tiếp nếu bạn tải HNMO từ trang chính thức hoặc từ máy chủ bạn tin tưởng.
-1. Nhấp đúp vào HNMO.app rồi đóng thông báo (đừng chuyển ứng dụng vào Thùng rác).
+ứng dụng. Chỉ mở tiếp nếu bạn tải HNMO từ trang chính thức hoặc từ server bạn tin tưởng.
+1. Nhấp đúp vào HNMO.app rồi bấm "Xong" (Done) — đừng chuyển ứng dụng vào Thùng rác.
 2. Mở Cài đặt hệ thống -> Quyền riêng tư & Bảo mật, kéo xuống phần Bảo mật.
-3. Bên cạnh thông báo về HNMO, bấm "Vẫn mở" (Open Anyway) rồi xác nhận.
+3. Bên cạnh thông báo về HNMO, bấm "Vẫn mở" (Open Anyway) rồi xác nhận bằng mật khẩu hoặc Touch ID.
 macOS chỉ hỏi một lần. Những lần sau bạn chỉ cần nhấp đúp để mở.
+
+Hỗ trợ & Bảo trì
+----------------
+- Cài đặt: chỉnh độ phân giải, chế độ cửa sổ, chất lượng đồ họa, âm lượng và ngôn ngữ.
+- Hỗ trợ -> Sửa lỗi tệp game: kiểm tra lại mã băm Data/hnmo.pak theo tệp kê khai đã ký.
+- Hỗ trợ -> Xuất báo lỗi (.zip): tạo tệp chẩn đoán đã ẩn mật khẩu và vé đăng nhập.
 """
 with Path(out_path).open("w", encoding="utf-8", newline="\n") as fh:
     fh.write(text)
