@@ -30,11 +30,15 @@ struct RankingRmlModel
     bool loading = true;
     bool isOff = false;
     bool isEmpty = false;
+    bool hasByClass = false;
+    bool hasDefeated = false;
+    bool hasPlayTime = false;
     bool hasOnline = false;
     bool hasGuilds = false;
     bool hasEvents = false;
     bool hasClass = true;
     bool hasThird = true;
+    bool isScoreFirst = false;
     int tab = 0;
     Rml::String title;
     Rml::String loadingLabel;
@@ -43,6 +47,9 @@ struct RankingRmlModel
     Rml::String mineText;
     Rml::String updatedText;
     Rml::String charactersTab;
+    Rml::String byClassTab;
+    Rml::String defeatedTab;
+    Rml::String playTimeTab;
     Rml::String onlineTab;
     Rml::String guildsTab;
     Rml::String eventsTab;
@@ -64,9 +71,12 @@ public:
     enum Tab
     {
         Characters = 0,
-        Online = 1,
-        Guilds = 2,
-        Events = 3,
+        ByClass = 1,
+        Defeated = 2,
+        PlayTime = 3,
+        Online = 4,
+        Guilds = 5,
+        Events = 6,
     };
 
     static CHnmoRankingWindow& Instance();

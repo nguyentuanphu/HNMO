@@ -282,6 +282,33 @@ test('A command which is too long is not sent, says so, and leaves the buttons u
     assert.match(messages.at(-1), /receipt picture/);
     pay();
     assert.deepEqual(JSON.parse(sent[0].fields.Payload), { contractId: 'ESC-1' });
+
+    // Rendered DirectVnd flow: when an oversized receipt is rejected on send, fileBtn label reverts immediately via render().
+    win.unlockActionLock();
+    sent.length = 0;
+    const direct = {
+      ...baseState().openContracts[0],
+      contractId: 'C-DIRECT-TOO-LONG',
+      mode: 'DirectVnd',
+      status: 'ReservedForPayment',
+      directVnd: { bankBin: '', bankName: 'Bank', bankAccountNumber: '', bankAccountName: '', paymentReference: 'HNMO-TL', sellerBondCoins: 0, serviceFeeCoins: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    win.open('open');
+    win.handlePacket(statePacket(baseState({ openContracts: [direct] })));
+    sent.length = 0;
+    win.pendingReceiptName = 'receipt.png';
+    win.pendingReceiptMime = 'image/png';
+    win.pendingReceiptBase64 = 'A'.repeat(5000);
+    win.render();
+    assert.equal(win.panel.body.findButtons('Receipt: receipt.png').length, 1);
+    win.panel.body.findButtons("I've Paid")[0].click();
+    assert.equal(sent.length, 0);
+    assert.match(messages.at(-1), /receipt picture/);
+    assert.equal(win.panel.body.findButtons('Receipt: receipt.png').length, 0);
+    assert.equal(win.panel.body.findButtons('Attach Receipt').length, 1);
+    win.panel.body.findButtons("I've Paid")[0].click();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(JSON.parse(sent[0].fields.Payload), { contractId: 'C-DIRECT-TOO-LONG' });
   } finally {
     undoDom();
   }
@@ -334,6 +361,45 @@ test('EscrowWindow says that a transfer is only safe while the payment time runs
     // Paid: nothing more to send.
     win.handlePacket(statePacket(baseState({ openContracts: [{ ...direct, status: 'BuyerMarkedPaid' }] })));
     assert.equal(notes(win.panel.body).length, 0);
+  } finally {
+    undoDom();
+  }
+});
+
+test('EscrowWindow hides native file input behind a .hnmo-btn trigger and clears selection when oversized', () => {
+  const undoDom = installFakeDom();
+  try {
+    const messages = [];
+    const win = new EscrowWindow({ send: () => {}, message: (m) => messages.push(m) });
+    win.open('open');
+    const contract = baseState().openContracts[0];
+    const direct = {
+      ...contract, contractId: 'C-DIRECT-FILE', mode: 'DirectVnd', status: 'ReservedForPayment',
+      directVnd: { bankBin: '', bankName: 'Bank', bankAccountNumber: '', bankAccountName: '', paymentReference: 'HNMO-F', sellerBondCoins: 0, serviceFeeCoins: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    win.handlePacket(statePacket(baseState({ openContracts: [direct], directVndMaxReceiptBytes: 100 })));
+
+    const walk = (el, pred, out = []) => {
+      if (pred(el)) out.push(el);
+      for (const c of el?.children ?? []) walk(c, pred, out);
+      return out;
+    };
+    const fileInputs = walk(win.panel.body, (el) => el?.tagName === 'INPUT' && el.type === 'file');
+    assert.equal(fileInputs.length, 1);
+    assert.equal(fileInputs[0].hidden, true);
+    const attachButtons = win.panel.body.findButtons('Attach Receipt');
+    assert.equal(attachButtons.length, 1);
+    assert.match(attachButtons[0].className, /\bhnmo-btn\b/);
+
+    let clicked = false;
+    fileInputs[0].click = () => { clicked = true; };
+    attachButtons[0].click();
+    assert.equal(clicked, true);
+
+    fileInputs[0].files = [{ name: 'big.png', size: 2048, type: 'image/png' }];
+    for (const fn of fileInputs[0].listeners.get('change') ?? []) fn({ target: fileInputs[0] });
+    assert.match(messages.at(-1), /size limit/i);
+    assert.equal(attachButtons[0].textContent, 'Attach Receipt');
   } finally {
     undoDom();
   }

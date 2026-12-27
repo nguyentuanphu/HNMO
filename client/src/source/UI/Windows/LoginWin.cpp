@@ -26,6 +26,7 @@
 #include "UI/Dialogs/MessageBox.h"
 #include "UI/Windows/RememberPasswordPrompt.h"
 
+#include "Network/Server/ClientDeviceId.h"
 #include "Network/Server/ServerListManager.h"
 #ifdef _WIN32
 #include <dpapi.h>
@@ -639,6 +640,7 @@ void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* psz
 
     if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
     {
+        SendClientDeviceId();
         SocketClient->ToGameServer()->SendLogin(pszUsername, pszPassword, Version, Serial);
     }
 
@@ -691,6 +693,7 @@ bool CLoginWin::TrySubmitOneTimeTicket()
     SyncSkillCooldownAccount(LogInID);
     CurrentProtocolState = REQUEST_LOG_IN;
 
+    SendClientDeviceId();
     SocketClient->ToGameServer()->SendHnmoTicketLogin(u16User.c_str(), u16Ticket.c_str());
     Core::Platform::SecureWipeU16String(u16Ticket);
     if (g_pSystemLogBox != nullptr)

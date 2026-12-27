@@ -78,12 +78,36 @@ TEST_CASE("the rankings show characters, players online, guilds and events [ui][
     CHECK(model.rows[1].first == "12,500");
     CHECK(model.rows[1].second == "1");
 
+    window.SelectTab(CHnmoRankingWindow::ByClass);
+    REQUIRE(model.rows.size() == 3);
+    CHECK(model.rows[0].isHead);
+    CHECK(model.rows[0].name == "Blade Knight");
+    CHECK(model.rows[1].name == "RankHero");
+    CHECK(model.rows[1].first == "2");
+    CHECK(model.rows[1].second == "400 +50");
+    CHECK_FALSE(model.isScoreFirst);
+
+    window.SelectTab(CHnmoRankingWindow::Defeated);
+    REQUIRE(model.rows.size() == 2);
+    CHECK(model.isScoreFirst);
+    CHECK(model.rows[0].first == "4");
+    CHECK(model.rows[0].second == "400 +50");
+    CHECK(model.rows[1].first == "2");
+
+    window.SelectTab(CHnmoRankingWindow::PlayTime);
+    REQUIRE(model.rows.size() == 2);
+    CHECK(model.isScoreFirst);
+    CHECK(model.rows[0].first == "3h 5m");
+    CHECK(model.rows[1].first == "1h");
+
     window.SelectTab(9);
-    CHECK(model.tab == CHnmoRankingWindow::Events);
+    CHECK(model.tab == CHnmoRankingWindow::PlayTime);
 
     Language vietnamese(L"vi");
     REQUIRE(Show(Answer("rankings")));
     CHECK(model.title == "Bảng xếp hạng");
+    CHECK(model.rows[0].first == "3g 5p");
+    window.SelectTab(CHnmoRankingWindow::Events);
     CHECK(model.rows[0].name == "Huyết Lâu");
     window.SelectTab(CHnmoRankingWindow::Characters);
 }
@@ -109,6 +133,24 @@ TEST_CASE("the rankings leave out what the host switched off and Classic doesn't
     CHECK_FALSE(model.hasGuilds);
     CHECK(model.tab == CHnmoRankingWindow::Characters);
     CHECK(model.mineText.find("RankHero: not in the top 10") == 0);
+
+    window.SelectTab(CHnmoRankingWindow::ByClass);
+    answer["showByClass"] = false;
+    REQUIRE(Show(answer.dump()));
+    CHECK_FALSE(model.hasByClass);
+    CHECK(model.tab == CHnmoRankingWindow::Characters);
+
+    window.SelectTab(CHnmoRankingWindow::Defeated);
+    answer["showDefeated"] = false;
+    REQUIRE(Show(answer.dump()));
+    CHECK_FALSE(model.hasDefeated);
+    CHECK(model.tab == CHnmoRankingWindow::Characters);
+
+    window.SelectTab(CHnmoRankingWindow::PlayTime);
+    answer["showPlayTime"] = false;
+    REQUIRE(Show(answer.dump()));
+    CHECK_FALSE(model.hasPlayTime);
+    CHECK(model.tab == CHnmoRankingWindow::Characters);
 
     answer["characters"] = nlohmann::json::array();
     REQUIRE(Show(answer.dump()));

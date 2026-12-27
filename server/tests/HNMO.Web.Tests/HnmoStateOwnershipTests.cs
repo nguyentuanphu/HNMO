@@ -25,11 +25,11 @@ public sealed class HnmoStateOwnershipTests
     /// <summary>The state of each season. New state belongs here or in <see cref="HnmoStateOwnership"/>.</summary>
     private static readonly string[] SeasonState =
     [
-        "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "arena", "bugReports", "catchupCap", "combiningLeftovers", "community",
+        "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "antiCheatPlayFlags", "arena", "bugReports", "catchupCap", "combiningLeftovers", "community",
         "customRanks", "duplicateItems", "economy.dailySnapshot", "escrow", "eventAlerts", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
         "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "hostWindow", "itemMarket", "itemStacks.account",
         "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "mountChain", "multiVault.account", "multiVault.storage",
-        "news", "offlineWhispers", "onboarding", "partyOptions", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
+        "news", "offlineWhispers", "onboarding", "partyOptions", "playerRanking", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
         "s6Events", "s9.muun", "s9Events", "seasonPlan", "serverRates", "stateRetention", "storage.overflow.corrupt",
         "storage.overflow.items", "storage.overflow.notices", "talismans", "timetable", "topRaces", "topUpMilestones", "unpaidCoinGrants",
         "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders", "websiteHallOfFame.month", "websiteTracker.optOut", "worldBosses",

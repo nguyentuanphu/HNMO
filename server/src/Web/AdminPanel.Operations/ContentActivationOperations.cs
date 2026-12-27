@@ -88,7 +88,11 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
     {
         if (target == GameVersion.Unknown || !Enum.IsDefined(target))
         {
-            throw new AdminOperationException("Choose a known game version.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Choose a known game version.",
+                    "Hãy chọn một phiên bản game hợp lệ."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         return this.ChangeAsync(
@@ -115,7 +119,11 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         var deactivate = (deactivateIds ?? []).ToHashSet();
         if (activate.Count + deactivate.Count == 0 || activate.Count + deactivate.Count > MaximumIdentifiers || activate.Overlaps(deactivate))
         {
-            throw new AdminOperationException($"Specify between 1 and {MaximumIdentifiers} distinct identifiers from content_list, each to either activate or deactivate.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    $"Specify between 1 and {MaximumIdentifiers} distinct identifiers from content_list, each to either activate or deactivate.",
+                    $"Hãy chỉ định từ 1 đến {MaximumIdentifiers} mã định danh phân biệt từ content_list, mỗi mã để kích hoạt hoặc vô hiệu hóa."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         // The identifiers are bound by their fingerprint, so that large selections still fit into the audit.
@@ -235,12 +243,18 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
 
         var configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
         var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("The active game configuration could not be loaded.");
+            ?? throw new AdminOperationException(AdminOperationException.L(
+                "The active game configuration could not be loaded.",
+                "Không thể tải cấu hình game đang hoạt động."));
         var rules = new PlayerRules(config);
         var content = Enumerate(config, rules).ToList();
         if (requiredIds is not null && requiredIds.Except(content.Select(c => c.Entry.Id)).Any())
         {
-            throw new AdminOperationException("Every identifier must belong to a map, character class, monster, item, mini game, skill or quest of the active game configuration. Use content_list.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Every identifier must belong to a map, character class, monster, item, mini game, skill or quest of the active game configuration. Use content_list.",
+                    "Mọi mã định danh phải thuộc về một bản đồ, lớp nhân vật, quái vật, vật phẩm, mini game, kỹ năng hoặc nhiệm vụ của cấu hình game đang hoạt động. Hãy dùng content_list."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         var changes = content.Where(c => getRequestedState(c) is { } requested && requested != c.Entry.IsActive).ToList();

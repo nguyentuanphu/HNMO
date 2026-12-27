@@ -5059,4 +5059,22 @@ public class PacketStructureTests
         Assert.That(4 + 8, Is.LessThanOrEqualTo(expectedLength), 
             "Field 'Language' exceeds packet boundary");
     }
+
+    /// <summary>
+    /// Tests the packet size calculation for HnmoClientDevice.
+    /// </summary>
+    [Test]
+    public void HnmoClientDevice_PacketSizeValidation()
+    {
+        // Fixed-length packet validation
+        const int expectedLength = 40;
+        var actualLength = HnmoClientDeviceRef.Length;
+        
+        Assert.That(actualLength, Is.EqualTo(expectedLength), 
+            "Packet length mismatch: declared length does not match calculated size");
+        
+        // Validate field 'DeviceId' boundary
+        Assert.That(4 + 36, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'DeviceId' exceeds packet boundary");
+    }
 }

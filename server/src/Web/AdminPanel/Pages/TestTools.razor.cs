@@ -13,6 +13,8 @@ using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// Test tools page (C5): bulk test/GM accounts, simulated bots, one-time password list, and safe cleanup.
@@ -41,6 +43,9 @@ public partial class TestTools : ComponentBase
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
 
+    private ILogger<TestTools> Logger =>
+        this.Services.GetService<ILogger<TestTools>>() ?? NullLogger<TestTools>.Instance;
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
@@ -67,10 +72,17 @@ public partial class TestTools : ComponentBase
             return;
         }
 
-        var list = await this._service.CreateTestAccountsAsync(this._accPrefix, this._accCount, this._accPreset).ConfigureAwait(true);
-        this._lastCredentials.Clear();
-        this._lastCredentials.AddRange(list);
-        this._message = L($"Created {list.Count} test account(s).", $"Đã tạo {list.Count} tài khoản thử.");
+        try
+        {
+            var list = await this._service.CreateTestAccountsAsync(this._accPrefix, this._accCount, this._accPreset).ConfigureAwait(true);
+            this._lastCredentials.Clear();
+            this._lastCredentials.AddRange(list);
+            this._message = L($"Created {list.Count} test account(s).", $"Đã tạo {list.Count} tài khoản thử.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, "TestTools.CreateTestAccountsAsync failed");
+        }
     }
 
     private async Task CreateGmAccountsAsync()
@@ -80,10 +92,17 @@ public partial class TestTools : ComponentBase
             return;
         }
 
-        var list = await this._service.CreateGmAccountsAsync(this._gmPrefix, this._gmCount, this._gmRights).ConfigureAwait(true);
-        this._lastCredentials.Clear();
-        this._lastCredentials.AddRange(list);
-        this._message = L($"Created {list.Count} GM account(s).", $"Đã tạo {list.Count} tài khoản GM.");
+        try
+        {
+            var list = await this._service.CreateGmAccountsAsync(this._gmPrefix, this._gmCount, this._gmRights).ConfigureAwait(true);
+            this._lastCredentials.Clear();
+            this._lastCredentials.AddRange(list);
+            this._message = L($"Created {list.Count} GM account(s).", $"Đã tạo {list.Count} tài khoản GM.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, "TestTools.CreateGmAccountsAsync failed");
+        }
     }
 
     private void StartBots()
@@ -99,8 +118,15 @@ public partial class TestTools : ComponentBase
             return;
         }
 
-        var count = this._service.StartBots(this._botCount, [this._botMap], this._botBehaviour);
-        this._message = L($"Started {count} bot(s).", $"Đã bật {count} bot.");
+        try
+        {
+            var count = this._service.StartBots(this._botCount, [this._botMap], this._botBehaviour);
+            this._message = L($"Started {count} bot(s).", $"Đã bật {count} bot.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, "TestTools.StartBots failed");
+        }
     }
 
     private void StopBots()
@@ -110,8 +136,15 @@ public partial class TestTools : ComponentBase
             return;
         }
 
-        var stopped = this._service.StopAllBots();
-        this._message = L($"Stopped {stopped} bot(s).", $"Đã dừng {stopped} bot.");
+        try
+        {
+            var stopped = this._service.StopAllBots();
+            this._message = L($"Stopped {stopped} bot(s).", $"Đã dừng {stopped} bot.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, "TestTools.StopBots failed");
+        }
     }
 
     private async Task DeleteAllAsync()
@@ -122,10 +155,17 @@ public partial class TestTools : ComponentBase
             return;
         }
 
-        var deleted = await this._service.DeleteAllTestDataAsync().ConfigureAwait(true);
-        this._lastCredentials.Clear();
-        this.RefreshSpeedState();
-        this._message = L($"Deleted {deleted} test account(s) and stopped all bots.", $"Đã xoá {deleted} tài khoản thử và dừng toàn bộ bot.");
+        try
+        {
+            var deleted = await this._service.DeleteAllTestDataAsync().ConfigureAwait(true);
+            this._lastCredentials.Clear();
+            this.RefreshSpeedState();
+            this._message = L($"Deleted {deleted} test account(s) and stopped all bots.", $"Đã xoá {deleted} tài khoản thử và dừng toàn bộ bot.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, "TestTools.DeleteAllAsync failed");
+        }
     }
 
     private static string ActionLabel(string action) => action switch
@@ -154,11 +194,18 @@ public partial class TestTools : ComponentBase
             return;
         }
 
-        this._speedSnapshot = this._service.SetTestSpeed(this._speedMultiplier, this._fastClickToMove, this._isHostComputer, "host-panel");
-        this.RefreshSpeedState();
-        this._message = L(
-            $"Test speed updated: {this._speedSnapshot.SpeedMultiplier}x, fast click-to-move {(this._speedSnapshot.FastClickToMove ? "ON" : "OFF")}.",
-            $"Đã cập nhật tốc độ thử: {this._speedSnapshot.SpeedMultiplier}x, nhấp nhanh {(this._speedSnapshot.FastClickToMove ? "BẬT" : "TẮT")}.");
+        try
+        {
+            this._speedSnapshot = this._service.SetTestSpeed(this._speedMultiplier, this._fastClickToMove, this._isHostComputer, "host-panel");
+            this.RefreshSpeedState();
+            this._message = L(
+                $"Test speed updated: {this._speedSnapshot.SpeedMultiplier}x, fast click-to-move {(this._speedSnapshot.FastClickToMove ? "ON" : "OFF")}.",
+                $"Đã cập nhật tốc độ thử: {this._speedSnapshot.SpeedMultiplier}x, nhấp nhanh {(this._speedSnapshot.FastClickToMove ? "BẬT" : "TẮT")}.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, "TestTools.ApplyTestSpeed failed");
+        }
     }
 
     private void ResetTestSpeed()
@@ -168,9 +215,16 @@ public partial class TestTools : ComponentBase
             return;
         }
 
-        this._speedSnapshot = this._service.ResetTestSpeed(this._isHostComputer, "host-panel");
-        this.RefreshSpeedState();
-        this._message = L("Test speed reset to 1x and fast click-to-move turned off.", "Đã đặt lại tốc độ thử về 1x và tắt nhấp nhanh.");
+        try
+        {
+            this._speedSnapshot = this._service.ResetTestSpeed(this._isHostComputer, "host-panel");
+            this.RefreshSpeedState();
+            this._message = L("Test speed reset to 1x and fast click-to-move turned off.", "Đã đặt lại tốc độ thử về 1x và tắt nhấp nhanh.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, "TestTools.ResetTestSpeed failed");
+        }
     }
 
     private void RefreshSpeedState()

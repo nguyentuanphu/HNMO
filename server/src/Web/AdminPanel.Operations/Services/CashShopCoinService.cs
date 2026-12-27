@@ -8,7 +8,9 @@ using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Operations;
 
 /// <summary>
 /// Shows and grants the cash shop coins of accounts.
@@ -248,7 +250,7 @@ public class CashShopCoinService
         if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
         {
             // Never report coins as granted when they weren't saved.
-            throw new InvalidOperationException("The coin grant wasn't saved.");
+            throw new HostVisibleException(AdminOperationException.L("The coin grant wasn't saved.", "Chưa lưu được lượt cộng xu."));
         }
 
         return grant;
