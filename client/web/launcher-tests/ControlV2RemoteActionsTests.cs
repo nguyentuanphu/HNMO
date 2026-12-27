@@ -91,9 +91,9 @@ public class ControlV2RemoteActionsTests
     [Test]
     public Task TheRoleOfTheDeviceDecidesAsync() => this.RunAsync(async (client, calls) =>
     {
-        foreach (var path in new[] { "kick-player", "broadcast", "autostart", "theme", "backups/encrypted-export" })
+        foreach (var path in new[] { "kick-player", "broadcast", "autostart", "theme", "backups/encrypted-export", "realms/s9/visibility" })
         {
-            using var response = await client.PostAsJsonAsync("/api/control/v2/" + path, new { realm = "s6", playerName = "Hero", message = "Hi", enabled = true });
+            using var response = await client.PostAsJsonAsync("/api/control/v2/" + path, new { realm = "s6", playerName = "Hero", message = "Hi", enabled = true, visible = false });
             await AssertErrorAsync(response, HttpStatusCode.Forbidden, "insufficient_role");
         }
 
@@ -562,6 +562,192 @@ public class ControlV2RemoteActionsTests
                 {
                 }
             }
+        }
+    }
+
+    /// <summary>An Operator can hide a season from players and HVR without disabling or locking host controls.</summary>
+    [Test]
+    public Task SeasonVisibility_UpdatesStatusWithoutLockingHostControlsAsync() => this.RunAsync(async (client, calls) =>
+    {
+        using var badRealm = await client.PostAsJsonAsync("/api/control/v2/realms/s99/visibility", new { visible = false });
+        await AssertErrorAsync(badRealm, HttpStatusCode.BadRequest, "invalid_realm");
+
+        using var badVisible = await client.PostAsJsonAsync("/api/control/v2/realms/s9/visibility", new { visible = "no" });
+        await AssertErrorAsync(badVisible, HttpStatusCode.BadRequest, "invalid_visibility");
+
+        using var hideResp = await client.PostAsJsonAsync("/api/control/v2/realms/s9/visibility", new { visible = false });
+        Assert.That(hideResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var hideJson = await hideResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(hideJson.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(hideJson.GetProperty("realm").GetString(), Is.EqualTo("s9"));
+            Assert.That(hideJson.GetProperty("visible").GetBoolean(), Is.False);
+        });
+
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/control/v2/status");
+        var realms = status.GetProperty("realms").EnumerateArray().ToDictionary(r => r.GetProperty("realm").GetString()!, r => r);
+        Assert.Multiple(() =>
+        {
+            Assert.That(realms["s6"].GetProperty("visible").GetBoolean(), Is.True);
+            Assert.That(realms["s9"].GetProperty("visible").GetBoolean(), Is.False);
+            Assert.That(realms["s9"].GetProperty("enabled").GetBoolean(), Is.True);
+            Assert.That(realms["arena"].GetProperty("visible").GetBoolean(), Is.True);
+            Assert.That(realms["classic"].GetProperty("visible").GetBoolean(), Is.True);
+        });
+
+        var saved = HostSettingsStore.LoadToSave(this._settingsPath);
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.IsSeasonVisible("s9"), Is.False);
+            Assert.That(saved.SeasonNineEnabled, Is.True);
+        });
+
+        // Cannot hide the last visible enabled season while s9 is already hidden.
+        using var lastHide = await client.PostAsJsonAsync("/api/control/v2/realms/s6/visibility", new { visible = false });
+        await AssertErrorAsync(lastHide, HttpStatusCode.Conflict, "last_visible_season");
+
+        // Nor can the last visible enabled season be switched OFF while remaining enabled seasons stay hidden.
+        var admission = new HNMO.Integrity.SeasonAdmissionService(
+            Path.GetDirectoryName(this._settingsPath)!,
+            linkStatusReader: () => new HNMO.Interfaces.HostHubLinkStatus(true, "ho***@example.test", "acc", ["google"], DateTimeOffset.UtcNow, "Linked"));
+        var switchOffLastVisible = await HostWindowSupport.ApplyAsync(
+            this._settingsPath,
+            "s6",
+            enabled: false,
+            admission,
+            () => new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s6", "s9" },
+            seasonNineDataAvailable: true,
+            sync: null,
+            CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(switchOffLastVisible.Allowed, Is.False);
+            Assert.That(switchOffLastVisible.StatusCode, Is.EqualTo(409));
+            Assert.That(switchOffLastVisible.ReasonKey, Is.EqualTo(HostSettings.LastVisibleSeasonErrorKey));
+            Assert.That(switchOffLastVisible.ReasonEn, Is.EqualTo(HostSettings.LastVisibleSeasonMessageEn));
+        });
+
+        // Host controls (e.g. broadcast to hidden season) still work when hidden from players.
+        using var broadcast = await client.PostAsJsonAsync("/api/control/v2/broadcast", new { message = "Staff check", realm = "s9" });
+        Assert.That(broadcast.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(calls, Has.Count.EqualTo(1));
+
+        using var showResp = await client.PostAsJsonAsync("/api/control/v2/realms/s9/visibility", new { visible = true });
+        Assert.That(showResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var shownStatus = await client.GetFromJsonAsync<JsonElement>("/api/control/v2/status");
+        var s9Shown = shownStatus.GetProperty("realms").EnumerateArray().First(r => r.GetProperty("realm").GetString() == "s9");
+        Assert.That(s9Shown.GetProperty("visible").GetBoolean(), Is.True);
+    }, ControlDeviceRole.Operator);
+
+    /// <summary>Verifies crashState and faults detect real failures, scrub filesystem paths, and ignore stale shutdown failures once healthy.</summary>
+    [Test]
+    public void CrashStateAndFaults_DetectFaultsAndScrubPaths()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-v2-faults-");
+        try
+        {
+            BackupAlarm.Failed(dir.FullName, automatic: true, DateTimeOffset.UtcNow);
+            var options = new LauncherOptions { SavePath = dir.FullName, SeasonNineEnabled = true, SeasonNineDataAvailable = false };
+            var settings = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true };
+            var realms = new[]
+            {
+                new ControlV2RealmStatus("s6", "Season 6.3", true, true, true, true, "ready", 0, 44406, 8095),
+                new ControlV2RealmStatus("s9", "Season 9", true, false, false, false, "failed", 0, 44506, 8096),
+                new ControlV2RealmStatus("arena", "Arena", false, false, false, false, "off", 0, 44606, 8097),
+                new ControlV2RealmStatus("classic", "Classic 0.97d", false, false, false, false, "off", 0, 44706, 8098),
+            };
+            var sampleWinPath = string.Concat("C:", "\\SecretFolder\\HNMO\\save\\server.exe");
+            var samplePosixPath = string.Concat("/", "home", "/testuser/hnmo");
+            var incidents = new[]
+            {
+                new CrashIncident
+                {
+                    Id = "c1",
+                    OccurredAtUtc = DateTimeOffset.UtcNow.AddMinutes(-2),
+                    ExitCode = -1,
+                    SummaryEn = $"Crashed in {sampleWinPath} and {samplePosixPath}",
+                    SummaryVi = $"Lỗi tại {sampleWinPath}",
+                    Acknowledged = false,
+                },
+            };
+
+            var (crashState, faults) = ControlV2Endpoints.BuildCrashStateAndFaults(
+                healthy: false,
+                options,
+                settings,
+                launcher: null,
+                dir.FullName,
+                new ControlV2DiskSummary(500_000_000, 100_000_000_000, 10_000_000, LowDiskWarning: true),
+                realms,
+                sharedHost: null,
+                incidents,
+                probePortOwners: false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(crashState.Crashed, Is.True);
+                Assert.That(crashState.ReasonCode, Is.EqualTo("REALM_FAILED"));
+                Assert.That(crashState.MessageEn, Is.Not.Null.And.Not.Empty);
+                Assert.That(crashState.MessageVi, Is.Not.Null.And.Not.Empty);
+                Assert.That(faults.Select(f => f.Code), Is.SupersetOf(new[] { "LOW_DISK_SPACE", "BACKUP_FAILED", "MISSING_DATA_S9", "REALM_FAILED" }));
+                Assert.That(faults.All(f => !string.IsNullOrWhiteSpace(f.MessageEn) && !string.IsNullOrWhiteSpace(f.MessageVi)), Is.True);
+                Assert.That(ControlV2Endpoints.ScrubDiskPaths(incidents[0].SummaryEn), Does.Not.Contain("SecretFolder").And.Not.Contain("testuser"));
+            });
+
+            var healthyRealms = new[]
+            {
+                new ControlV2RealmStatus("s6", "Season 6.3", true, true, true, true, "ready", 1, 44406, 8095),
+                new ControlV2RealmStatus("s9", "Season 9", false, false, false, false, "off", 0, 44506, 8096),
+                new ControlV2RealmStatus("arena", "Arena", false, false, false, false, "off", 0, 44606, 8097),
+                new ControlV2RealmStatus("classic", "Classic 0.97d", false, false, false, false, "off", 0, 44706, 8098),
+            };
+            var cleanDir = Path.Combine(dir.FullName, "clean");
+            Directory.CreateDirectory(cleanDir);
+            File.WriteAllText(
+                Path.Combine(cleanDir, "last-shutdown.json"),
+                """{"Ok":false,"State":"failed","RealmsSaved":true,"AllRealmsExited":true,"DatabaseStopped":false,"Error":"postgres stopped abnormally","SummaryEn":"Database stopped unexpectedly.","SummaryVi":"Cơ sở dữ liệu dừng đột ngột.","CompletedUtc":"2026-12-26T00:00:00Z"}""");
+
+            // While unhealthy, the failed last-shutdown.json surfaces as crashed + fault.
+            var (unhealthyCrash, unhealthyFaults) = ControlV2Endpoints.BuildCrashStateAndFaults(
+                healthy: false,
+                new LauncherOptions { SavePath = cleanDir, SeasonNineEnabled = false, SeasonNineDataAvailable = true },
+                new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false },
+                launcher: null,
+                cleanDir,
+                new ControlV2DiskSummary(50_000_000_000, 100_000_000_000, 10_000_000, LowDiskWarning: false),
+                [new ControlV2RealmStatus("s6", "Season 6.3", true, false, false, false, "stopped", 0, 44406, 8095)],
+                sharedHost: null,
+                [],
+                probePortOwners: false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(unhealthyCrash.Crashed, Is.True);
+                Assert.That(unhealthyCrash.ReasonCode, Is.EqualTo("DB_START_FAILED"));
+                Assert.That(unhealthyFaults.Select(f => f.Code), Contains.Item("DB_START_FAILED"));
+            });
+
+            // Once HNMO is healthy again, that old last-shutdown.json must not report crashed or any fault.
+            var (healthyCrash, healthyFaults) = ControlV2Endpoints.BuildCrashStateAndFaults(
+                healthy: true,
+                new LauncherOptions { SavePath = cleanDir, SeasonNineEnabled = false, SeasonNineDataAvailable = true },
+                new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false },
+                launcher: null,
+                cleanDir,
+                new ControlV2DiskSummary(50_000_000_000, 100_000_000_000, 10_000_000, LowDiskWarning: false),
+                healthyRealms,
+                sharedHost: null,
+                [],
+                probePortOwners: false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(healthyCrash.Crashed, Is.False);
+                Assert.That(healthyFaults, Is.Empty);
+            });
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
         }
     }
 

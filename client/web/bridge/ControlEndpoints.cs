@@ -12,6 +12,8 @@ internal sealed record HostWindowKickDto(string? Season, string PlayerName);
 
 internal sealed record HostWindowToggleDto(bool Enabled);
 
+internal sealed record HostWindowThemeDto(string? Theme);
+
 internal sealed record HostWindowCountdownDto(int Minutes);
 
 internal sealed record ControlBackupRequest(bool? Manual = null);
@@ -821,6 +823,73 @@ internal static class ControlEndpoints
             return ToOperationHttpResult(op);
         });
 
+        app.MapPost("/api/control/realms/{season}/visibility", async (string season, HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(season, out var normalized))
+            {
+                return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            var (tooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, 1024, ctx.RequestAborted).ConfigureAwait(false);
+            if (tooLarge)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "payload_too_large",
+                    "Request body is too large.",
+                    "Nội dung yêu cầu quá lớn.");
+            }
+
+            bool visible = true;
+            if (bodyBytes.Length > 0 && !bodyBytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(bodyBytes);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        return ControlV2Endpoints.BuildErrorResult(
+                            StatusCodes.Status400BadRequest,
+                            "invalid_json",
+                            "Request body must be a JSON object.",
+                            "Nội dung yêu cầu phải là JSON hợp lệ.");
+                    }
+
+                    if (doc.RootElement.TryGetProperty("visible", out var visEl))
+                    {
+                        if (visEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        {
+                            return ControlV2Endpoints.BuildErrorResult(
+                                StatusCodes.Status400BadRequest,
+                                "invalid_visibility",
+                                "Set visible to true or false.",
+                                "Hãy đặt visible là true hoặc false.");
+                        }
+
+                        visible = visEl.GetBoolean();
+                    }
+                }
+                catch (JsonException)
+                {
+                    return ControlV2Endpoints.BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_json",
+                        "Request body must be a JSON object.",
+                        "Nội dung yêu cầu phải là JSON hợp lệ.");
+                }
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, HostSettingsStore.FileName);
+            return ControlV2Endpoints.SetRealmVisibility(settingsPath, options.SettingsFilePath, normalized, visible, logger, "host window");
+        });
+
         app.MapGet("/api/control/host-window/summary", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -891,6 +960,8 @@ internal static class ControlEndpoints
                 interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
+                windowTheme = HostWindowColours.ThemeOf(hostSettings),
+                hasCustomBrand = HostWindowColours.BrandOf(hostSettings, saveDir) is not null,
                 accentColor = windowColours.Accent ?? string.Empty,
                 backgroundColor = windowColours.Background ?? string.Empty,
                 panelColor = windowColours.Surface ?? string.Empty,
@@ -1127,6 +1198,55 @@ internal static class ControlEndpoints
 
             HostRecentEvents.Record(body.Enabled ? "Players see the Tailscale address." : "Players no longer see the Tailscale address.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
+        });
+
+        app.MapPost("/api/control/host-window/theme", (HttpContext ctx, HostWindowThemeDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var theme = body.Theme?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (!HostWindowColours.IsTheme(theme))
+            {
+                const string invalidEn = "There is no such colour theme.";
+                const string invalidVi = "Không có bộ màu này.";
+                return Results.Json(new { ok = false, error = "invalid_theme", message = $"{invalidEn} / {invalidVi}", messageEn = invalidEn, messageVi = invalidVi }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            HostSettings savedSettings;
+            try
+            {
+                var settings = HostSettingsStore.LoadToSave(settingsPath);
+                settings.WindowTheme = theme;
+                HostSettingsStore.Save(settingsPath, settings);
+                savedSettings = settings;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+            {
+                logger.LogError(ex, "Could not save the theme of the server launcher.");
+                const string messageEn = "This wasn't saved: the settings file can't be written now. Try again.";
+                const string messageVi = "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.";
+                return Results.Json(new { ok = false, error = "settings_not_saved", message = $"{messageEn} / {messageVi}", messageEn, messageVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var windowColours = HostWindowColours.Of(savedSettings, saveDir);
+            var hasCustomBrand = HostWindowColours.BrandOf(savedSettings, saveDir) is not null;
+            HostRecentEvents.Record($"Changed launcher theme to {theme}.", options.SettingsFilePath);
+            return Results.Ok(new
+            {
+                ok = true,
+                theme,
+                hasCustomBrand,
+                accentColor = windowColours.Accent ?? string.Empty,
+                backgroundColor = windowColours.Background ?? string.Empty,
+                panelColor = windowColours.Surface ?? string.Empty,
+                textColor = windowColours.Text ?? string.Empty,
+            });
         });
 
         app.MapPost("/api/control/host-window/weekend-boost", async (HttpContext ctx, HostWindowToggleDto body) =>
