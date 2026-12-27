@@ -80,6 +80,7 @@ public sealed class LauncherLayoutAndRefreshTests
             var cardsPanel = GetPrivateField<FlowLayoutPanel>(form, "_serverCardsPanel");
             var chipsPanel = GetPrivateField<FlowLayoutPanel>(form, "_realmChipsPanel");
             var playBtn = GetPrivateField<Button>(form, "_playButton");
+            var signInHintLbl = GetPrivateField<Label>(form, "_signInHintLabel");
             var secTable = GetPrivateField<TableLayoutPanel>(form, "_secondaryWebTable");
             var signInBtn = GetPrivateField<Button>(form, "_signInWebsiteButton");
             var heroPanel = GetPrivateField<Panel>(form, "_heroPanel");
@@ -96,6 +97,7 @@ public sealed class LauncherLayoutAndRefreshTests
 
             var cardInForm = ToAncestorClientRect(playCard, form);
             var menuInForm = ToAncestorClientRect(menuBtn, form);
+            var signInHintInForm = ToAncestorClientRect(signInHintLbl, form);
             var playInForm = ToAncestorClientRect(playBtn, form);
             var secInForm = ToAncestorClientRect(secTable, form);
 
@@ -123,6 +125,12 @@ public sealed class LauncherLayoutAndRefreshTests
                 {
                     Assert.That(b.Height, Is.GreaterThanOrEqualTo(minTouchH), $"Button '{b.Text}' height {b.Height} < {minTouchH} at {scale:P0} ({language})");
                 }
+                Assert.That(signInHintLbl.Visible, Is.True, "_signInHintLabel must stay visible above _playButton");
+                Assert.That(signInHintLbl.UseMnemonic, Is.False);
+                Assert.That(signInHintLbl.Text, Is.EqualTo(LauncherLocalization.Get("JoinSignInHint", language)));
+                Assert.That(signInHintInForm.Left, Is.GreaterThanOrEqualTo(cardInForm.Left));
+                Assert.That(signInHintInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), "_signInHintLabel clipped inside _playBoxCard");
+                Assert.That(signInHintInForm.Bottom, Is.LessThanOrEqualTo(playInForm.Top), "_signInHintLabel must be above _playButton");
                 Assert.That(playBtn.Visible, Is.True);
                 Assert.That(playBtn.Text, Is.Not.Empty);
                 Assert.That(playInForm.Left, Is.GreaterThanOrEqualTo(cardInForm.Left));
@@ -161,7 +169,9 @@ public sealed class LauncherLayoutAndRefreshTests
 
             if (baseHeight >= 712 && form.ClientSize.Height >= (int)Math.Round(baseHeight * scale * 0.9F))
             {
+                Assert.That(bodyHost.VerticalScroll.Visible, Is.False, $"Vertical scrollbar appeared at {baseWidth}x{baseHeight} ({scale:P0}, {language})");
                 Assert.That(cardInForm.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height), $"_playBoxCard clipped vertically at {baseWidth}x{baseHeight} ({scale:P0}, {language})");
+                Assert.That(signInHintInForm.Bottom, Is.LessThanOrEqualTo(bodyHost.Bottom), "_signInHintLabel clipped below fold without scrolling");
                 Assert.That(playInForm.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height), "_playButton clipped below fold");
                 Assert.That(secInForm.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height), "_secondaryWebTable clipped below fold");
             }

@@ -1056,6 +1056,189 @@
   <data name="MuHelperConfiguration_MaxLevel_Name" xml:space="preserve">
     <value>Cấp nhân vật tối đa</value>
   </data>
+  <data name="MuHelperConfiguration_HuntingRangeMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Phạm vi đánh</value>
+  </data>
+  <data name="MuHelperConfiguration_LongRangeCounterAttackMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Đánh trả tầm xa</value>
+  </data>
+  <data name="MuHelperConfiguration_ReturnToOriginalPositionMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Về vị trí ban đầu</value>
+  </data>
+  <data name="MuHelperConfiguration_FallbackBasicAttackMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Đánh thường dự phòng</value>
+  </data>
+  <data name="MuHelperConfiguration_SelfDefenseMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Phản kích PVP</value>
+  </data>
+  <data name="MuHelperConfiguration_BasicSkillMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Ô kỹ năng cơ bản</value>
+  </data>
+  <data name="MuHelperConfiguration_ActivationSkill1Mode_Name" xml:space="preserve">
+    <value>Quyền dùng: Kỹ năng kích hoạt 1</value>
+  </data>
+  <data name="MuHelperConfiguration_ActivationSkill2Mode_Name" xml:space="preserve">
+    <value>Quyền dùng: Kỹ năng kích hoạt 2</value>
+  </data>
+  <data name="MuHelperConfiguration_ComboMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Kỹ năng Combo</value>
+  </data>
+  <data name="MuHelperConfiguration_BuffsMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Ô Buff và giãn cách</value>
+  </data>
+  <data name="MuHelperConfiguration_PartySupportMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Hỗ trợ và buff tổ đội</value>
+  </data>
+  <data name="MuHelperConfiguration_PartyHealMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Ưu tiên hồi máu tổ đội</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoHealPotionMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Tự uống bình máu</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoHealSkillMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Kỹ năng tự hồi máu</value>
+  </data>
+  <data name="MuHelperConfiguration_DrainLifeMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Kỹ năng Hút sinh lực</value>
+  </data>
+  <data name="MuHelperConfiguration_DarkRavenMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Điều khiển Quạ Tinh</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoRepairMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Tự động sửa đồ</value>
+  </data>
+  <data name="MuHelperConfiguration_ObtainRangeMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Phạm vi nhặt đồ</value>
+  </data>
+  <data name="MuHelperConfiguration_PickAllItemsMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Nhặt tất cả đồ gần</value>
+  </data>
+  <data name="MuHelperConfiguration_PickSelectItemsMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Nhặt theo bộ lọc</value>
+  </data>
+  <data name="MuHelperConfiguration_PickJewelMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Lọc Ngọc và Đá quý</value>
+  </data>
+  <data name="MuHelperConfiguration_PickZenMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Lọc Zen</value>
+  </data>
+  <data name="MuHelperConfiguration_PickAncientMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Lọc Đồ Thần và Set</value>
+  </data>
+  <data name="MuHelperConfiguration_PickExcellentMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Lọc Đồ Hoàn Hảo</value>
+  </data>
+  <data name="MuHelperConfiguration_PickExtraItemsMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Lọc nhặt thêm theo tên</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoAcceptFriendMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Tự nhận nhóm Bạn bè</value>
+  </data>
+  <data name="MuHelperConfiguration_AutoAcceptGuildMode_Name" xml:space="preserve">
+    <value>Quyền dùng: Tự nhận nhóm Bang hội</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultHuntingRange_Name" xml:space="preserve">
+    <value>Mặc định: Phạm vi đánh</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultLongRangeCounterAttack_Name" xml:space="preserve">
+    <value>Mặc định: Đánh trả tầm xa</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultReturnToOriginalPosition_Name" xml:space="preserve">
+    <value>Mặc định: Về vị trí ban đầu</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultMaxSecondsAway_Name" xml:space="preserve">
+    <value>Mặc định: Tối đa giây rời vị trí</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultSkill1IntervalSeconds_Name" xml:space="preserve">
+    <value>Mặc định: Giãn cách kỹ năng 1</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultSkill2IntervalSeconds_Name" xml:space="preserve">
+    <value>Mặc định: Giãn cách kỹ năng 2</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseCombo_Name" xml:space="preserve">
+    <value>Mặc định: Dùng Combo</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultFallbackBasicAttack_Name" xml:space="preserve">
+    <value>Mặc định: Đánh thường dự phòng</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseSelfDefense_Name" xml:space="preserve">
+    <value>Mặc định: Phản kích PVP</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultBuffOnDuration_Name" xml:space="preserve">
+    <value>Mặc định: Tự buff theo thời gian</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultBuffDurationForParty_Name" xml:space="preserve">
+    <value>Mặc định: Buff cho cả tổ đội</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultBuffCastIntervalSeconds_Name" xml:space="preserve">
+    <value>Mặc định: Giãn cách cast Buff</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultSupportParty_Name" xml:space="preserve">
+    <value>Mặc định: Hỗ trợ tổ đội</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoHealParty_Name" xml:space="preserve">
+    <value>Mặc định: Ưu tiên hồi máu tổ đội</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultHealPartyThresholdPercent_Name" xml:space="preserve">
+    <value>Mặc định: Hồi máu tổ đội theo % HP</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseHealPotion_Name" xml:space="preserve">
+    <value>Mặc định: Tự uống bình máu</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPotionThresholdPercent_Name" xml:space="preserve">
+    <value>Mặc định: Uống bình máu theo % HP</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoHeal_Name" xml:space="preserve">
+    <value>Mặc định: Kỹ năng tự hồi máu</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultHealThresholdPercent_Name" xml:space="preserve">
+    <value>Mặc định: Hồi máu bằng kỹ năng theo % HP</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseDrainLife_Name" xml:space="preserve">
+    <value>Mặc định: Hút sinh lực</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultUseDarkRaven_Name" xml:space="preserve">
+    <value>Mặc định: Dùng Quạ Tinh</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultDarkRavenBehavior_Name" xml:space="preserve">
+    <value>Mặc định: Chế độ Quạ Tinh</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultRepairItem_Name" xml:space="preserve">
+    <value>Mặc định: Tự động sửa đồ</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultObtainRange_Name" xml:space="preserve">
+    <value>Mặc định: Phạm vi nhặt đồ</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickAllItems_Name" xml:space="preserve">
+    <value>Mặc định: Nhặt tất cả đồ gần</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickSelectItems_Name" xml:space="preserve">
+    <value>Mặc định: Nhặt theo bộ lọc</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickJewel_Name" xml:space="preserve">
+    <value>Mặc định: Nhặt Ngọc và Đá quý</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickZen_Name" xml:space="preserve">
+    <value>Mặc định: Nhặt Zen</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickAncient_Name" xml:space="preserve">
+    <value>Mặc định: Nhặt Đồ Thần và Set</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickExcellent_Name" xml:space="preserve">
+    <value>Mặc định: Nhặt Đồ Hoàn Hảo</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultPickExtraItems_Name" xml:space="preserve">
+    <value>Mặc định: Nhặt thêm theo tên</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultExtraItemNames_Name" xml:space="preserve">
+    <value>Mặc định: Tên vật phẩm nhặt thêm</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoAcceptFriend_Name" xml:space="preserve">
+    <value>Mặc định: Tự nhận nhóm Bạn bè</value>
+  </data>
+  <data name="MuHelperConfiguration_DefaultAutoAcceptGuild_Name" xml:space="preserve">
+    <value>Mặc định: Tự nhận nhóm Bang hội</value>
+  </data>
   <data name="RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name" xml:space="preserve">
     <value>Tổng phần trăm hồi phục</value>
   </data>

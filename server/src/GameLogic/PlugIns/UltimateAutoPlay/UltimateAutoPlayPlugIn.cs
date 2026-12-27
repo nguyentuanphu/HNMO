@@ -111,6 +111,8 @@ public sealed class UltimateAutoPlayPlugIn :
             {
                 this._lastSentVipLevel[player] = vipLevel;
                 await SendPolicyAsync(player, this, configuration, vipLevel).ConfigureAwait(false);
+                var realmJson = SeasonNineSystems.SeasonNineSystemsPlugIn.BuildRealmClientStateJson(gameContext, await SeasonNineSystems.ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false), vipLevel);
+                await player.InvokeViewPlugInAsync<IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(realmJson)).ConfigureAwait(false);
             }
         }
     }

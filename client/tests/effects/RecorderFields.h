@@ -17,7 +17,8 @@
     F(Live) F(bBillBoard) F(m_bCollisionCheck) F(m_bRenderShadow) F(EnableShadow) F(LightEnable) F(m_bActionStart)   \
     F(m_bRenderAfterCharacter) F(Visible) F(AlphaEnable) F(EnableBoneMatrix) F(ContrastEnable) F(ChromeEnable)       \
     F(OwnsBoneTransform)                                                                                             \
-    F(AI) F(CurrentAction) F(PriorAction) F(ExtState) F(Teleport) F(Kind) F(Skill) F(m_byNumCloth)                   \
+    F(AI) F(CurrentAction) F(PriorAction) F(SkillPose.Active) F(SkillPose.Action) F(SkillPose.ShownAction)          \
+    F(SkillPose.AnimationFrame) F(ExtState) F(Teleport) F(Kind) F(Skill) F(m_byNumCloth)                             \
     F(m_byHurtByDeathstab) F(WeaponLevel) F(DamageTime) F(m_byBuildTime) F(m_bySkillCount) F(m_bySkillSerialNum)     \
     F(Block) F(m_pCloth) F(ScreenX) F(ScreenY) F(Weapon) F(Type) F(SubType) F(m_iAnimation) F(HiddenMesh)            \
     F(LifeTime) F(BlendMesh) F(AttackPoint) F(RenderType) F(InitialSceneTime) F(LinkBone) F(m_dwTime) F(Scale)       \
@@ -58,7 +59,8 @@
     F(CastRenderTime) F(m_byFriend) F(MonsterSkill) F(ID) F(Movement) F(MovementType) F(CollisionTime)               \
     F(GuildMarkIndex) F(Key) F(TargetCharacter) F(Level) F(MonsterIndex) F(Damage) F(Hit) F(MoveSpeed)               \
     F(AttackSpeed) F(MagicSpeed) F(Action) F(LongRangeAttack) F(SelectItem) F(Item) F(FreezeType) F(PriorPositionX)  \
-    F(PriorPositionY) F(PositionX) F(PositionY) F(m_iFenrirSkillTarget) F(LastAttackEffectTime) F(m_iDeleteTime)     \
+    F(PriorPositionY) F(PositionX) F(PositionY) F(m_iFenrirSkillTarget) F(LastAttackEffectTime)                      \
+    F(LastRageBuffFootAction) F(m_iDeleteTime)                                                                       \
     F(LastCritDamageEffect) F(ExtendStateTime) F(JumpTime) F(StormTime) F(AttackTime) F(ProtectGuildMarkWorldTime)   \
     F(AttackRange) F(Freeze) F(Duplication) F(Rot) F(Run) F(HealthStatus) F(ShieldStatus) F(TargetPosition)          \
     F(Light) F(BodyPart) F(Weapon) F(Wing) F(Helper) F(Flag) F(Path) F(m_pParts) F(m_pPet) F(m_PetInfo) F(OwnerID)   \
@@ -84,10 +86,10 @@
 // Windows build without iterator debugging (OBJECT holds a std::map and
 // std::vectors, whose size depends on it).
 #if defined(_MSC_VER) && defined(_WIN64) && defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL == 0
-static_assert(sizeof(OBJECT) == 776, "OBJECT changed: update RECORDER_OBJECT_FIELDS");
+static_assert(sizeof(OBJECT) == 792, "OBJECT changed: update RECORDER_OBJECT_FIELDS");
 static_assert(sizeof(PARTICLE) == 136, "PARTICLE changed: update RECORDER_PARTICLE_FIELDS");
 static_assert(sizeof(JOINT) == 9800, "JOINT changed: update RECORDER_JOINT_FIELDS");
-static_assert(sizeof(CHARACTER) == 1896, "CHARACTER changed: update RECORDER_CHARACTER_FIELDS");
+static_assert(sizeof(CHARACTER) == 1912, "CHARACTER changed: update RECORDER_CHARACTER_FIELDS");
 static_assert(sizeof(PART_t) == 48, "PART_t changed: update RECORDER_PART_FIELDS");
 static_assert(sizeof(PATH_t) == 48, "PATH_t changed: update RECORDER_PATH_FIELDS");
 static_assert(sizeof(PET_INFO) == 24, "PET_INFO changed: update RECORDER_PET_INFO_FIELDS");

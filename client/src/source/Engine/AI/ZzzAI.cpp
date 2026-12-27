@@ -332,6 +332,11 @@ void SetAction(OBJECT* o, int Action, bool bBlending)
     BMD* b = &Models[o->Type];
     if (Action >= b->NumActions)
         return;
+    if (o->SkillPose.Active && Action != o->CurrentAction && Action != o->SkillPose.ShownAction &&
+        !Engine::Object::IsMountedStandAction(Action))
+    {
+        Engine::Object::ClearSkillPose(o);
+    }
     if (o->CurrentAction != Action)
     {
         o->PriorAction = o->CurrentAction;

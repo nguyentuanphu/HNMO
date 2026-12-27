@@ -17,6 +17,7 @@
 #include "World/MapInfra/MapManager.h"
 #include "Network/Server/WSclient.h"
 #include "Engine/Object/ZzzInterface.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "Data/GameData/ItemData/ItemType.h"
@@ -468,44 +469,63 @@ int CMonkSystem::GetRepeatedlyCnt()
     return m_nRepeatedlyCnt;
 }
 
-bool CMonkSystem::SetRageSkillAni(int _nSkill, OBJECT* _pObj)
+namespace
 {
-    switch (_nSkill)
+int RageSkillOnFootAction(int skill)
+{
+    switch (skill)
     {
     case AT_SKILL_KILLING_BLOW:
     case AT_SKILL_KILLING_BLOW_STR:
     case AT_SKILL_KILLING_BLOW_MASTERY:
-        SetAction(_pObj, PLAYER_SKILL_THRUST);
-        return true;
+        return PLAYER_SKILL_THRUST;
     case AT_SKILL_BEAST_UPPERCUT:
     case AT_SKILL_BEAST_UPPERCUT_STR:
     case AT_SKILL_BEAST_UPPERCUT_MASTERY:
-        SetAction(_pObj, PLAYER_SKILL_STAMP);
-        return true;
+        return PLAYER_SKILL_STAMP;
     case AT_SKILL_CHAIN_DRIVE:
     case AT_SKILL_CHAIN_DRIVE_STR:
-        SetAction(_pObj, PLAYER_SKILL_GIANTSWING);
-        return true;
+        return PLAYER_SKILL_GIANTSWING;
     case AT_SKILL_DARKSIDE:
     case AT_SKILL_DARKSIDE_STR:
-        SetAction(_pObj, PLAYER_SKILL_DARKSIDE_READY);
-        return true;
+        return PLAYER_SKILL_DARKSIDE_READY;
     case AT_SKILL_DRAGON_ROAR:
     case AT_SKILL_DRAGON_ROAR_STR:
-        SetAction(_pObj, PLAYER_SKILL_DRAGONLORE);
-        return true;
+        return PLAYER_SKILL_DRAGONLORE;
     case AT_SKILL_DRAGON_KICK:
-        SetAction(_pObj, PLAYER_SKILL_DRAGONKICK);
-        return true;
-    case AT_SKILL_ATT_UP_OURFORCES:
-    case AT_SKILL_HP_UP_OURFORCES:
-    case AT_SKILL_HP_UP_OURFORCES_STR:
-    case AT_SKILL_DEF_UP_OURFORCES:
-    case AT_SKILL_DEF_UP_OURFORCES_STR:
-    case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
+        return PLAYER_SKILL_DRAGONKICK;
+    case AT_SKILL_PHOENIX_SHOT:
+        return PLAYER_SKILL_PHOENIX_SHOT;
+    default:
+        return -1;
+    }
+}
+} // namespace
+
+bool CMonkSystem::SetRageSkillAni(int _nSkill, OBJECT* _pObj)
+{
+    const int action = RageSkillOnFootAction(_nSkill);
+    if (action < 0)
+    {
         return false;
     }
-    return false;
+    SetAction(_pObj, action);
+    return true;
+}
+
+bool CMonkSystem::SetRageSkillAni(int _nSkill, CHARACTER* _pCha)
+{
+    if (_pCha == nullptr)
+    {
+        return false;
+    }
+    const int action = RageSkillOnFootAction(_nSkill);
+    if (action < 0)
+    {
+        return false;
+    }
+    GameLogic::Combat::SetRiderAwareAction(_pCha, action);
+    return true;
 }
 
 bool CMonkSystem::IsRageHalfwaySkillAni(int _nSkill)
@@ -551,13 +571,17 @@ bool CMonkSystem::SendAttackPacket(CHARACTER* _pCha, int _nMoveTarget, int _nSki
     if ((TerrainWall[TargetIndex] & TW_NOMOVE) != TW_NOMOVE && (TerrainWall[TargetIndex] & TW_NOGROUND) != TW_NOGROUND)
     {
 #ifdef SEND_POSITION_TO_SERVER
-        // if(!InChaosCastle())
-        SocketClient->ToGameServer()->SendInstantMoveRequest(CharPosX, CharPosY);
+        if (SocketClient != nullptr)
+        {
+            SocketClient->ToGameServer()->SendInstantMoveRequest(CharPosX, CharPosY);
+        }
 #endif
 
         VectorCopy(CharactersClient[_nMoveTarget].Object.Position, _pCha->TargetPosition);
-        //몬스터의 넉백효과의 의해 이펙트가 혼란스러움 방지
-        if (!(pObj->CurrentAction == PLAYER_SKILL_GIANTSWING && m_btAttState == FRAME_SECONDATT))
+        // Keep the second Chain Drive hit facing steady despite knockback; hang on the skill, not CurrentAction.
+        const bool isChainDriveSecondHit =
+            (_nSkill == AT_SKILL_CHAIN_DRIVE || _nSkill == AT_SKILL_CHAIN_DRIVE_STR) && m_btAttState == FRAME_SECONDATT;
+        if (!isChainDriveSecondHit)
             pObj->Angle[2] = CreateAngle2D(pObj->Position, _pCha->TargetPosition);
 
         SendRequestMagic(_nSkill, CharactersClient[_nMoveTarget].Key);
@@ -570,17 +594,19 @@ bool CMonkSystem::SendAttackPacket(CHARACTER* _pCha, int _nMoveTarget, int _nSki
 bool CMonkSystem::RageFighterEffect(const OBJECT* _pObj, int _Type)
 {
     BMD* b = &Models[_Type];
-    if (_pObj->CurrentAction == PLAYER_SKILL_DARKSIDE_READY)
+    const int skillAction = Engine::Object::EffectiveSkillAction(_pObj);
+    const float skillFrame = Engine::Object::EffectiveSkillFrame(_pObj);
+    if (skillAction == PLAYER_SKILL_DARKSIDE_READY)
     {
         Vector(1.f, 1.f, 1.f, b->BodyLight);
         float fAlpha = 1.0f;
         int _nAniKey = Models[_pObj->Type].Actions[PLAYER_SKILL_DARKSIDE_READY].NumAnimationKeys;
-        float _nRoop = (float)(180.0f / _nAniKey) * _pObj->AnimationFrame + 180.0f;
+        float _nRoop = (float)(180.0f / _nAniKey) * skillFrame + 180.0f;
         fAlpha = sinf(_nRoop * Q_PI / 180) * 0.7f + 1.0f;
         b->RenderBody(RENDER_TEXTURE, fAlpha, _pObj->BlendMesh, _pObj->BlendMeshLight, _pObj->BlendMeshTexCoordU, _pObj->BlendMeshTexCoordV);
         return true;
     }
-    else if (_pObj->CurrentAction == PLAYER_SKILL_DARKSIDE_ATTACK)
+    else if (skillAction == PLAYER_SKILL_DARKSIDE_ATTACK)
     {
         Vector(1.0f, 1.0f, 1.0f, b->BodyLight);
         float fAlpha = _pObj->Alpha;
@@ -588,17 +614,17 @@ bool CMonkSystem::RageFighterEffect(const OBJECT* _pObj, int _Type)
         b->RenderBody(RENDER_TEXTURE | RENDER_BRIGHT, fAlpha, _pObj->BlendMesh, _pObj->BlendMeshLight, _pObj->BlendMeshTexCoordU, _pObj->BlendMeshTexCoordV);
         return true;
     }
-    else if (_pObj->CurrentAction == PLAYER_SKILL_ATT_UP_OURFORCES
-        || _pObj->CurrentAction == PLAYER_SKILL_HP_UP_OURFORCES)
+    else if (skillAction == PLAYER_SKILL_ATT_UP_OURFORCES
+        || skillAction == PLAYER_SKILL_HP_UP_OURFORCES)
     {
         float fAlpha = 1.0f;
-        if (_pObj->AnimationFrame < 4)
+        if (skillFrame < 4)
         {
-            fAlpha = fAlpha - _pObj->AnimationFrame * 0.1f;
+            fAlpha = fAlpha - skillFrame * 0.1f;
         }
-        else if (_pObj->AnimationFrame > 8)
+        else if (skillFrame > 8)
         {
-            fAlpha = (_pObj->AnimationFrame - 6) * 0.1f + 0.4f;
+            fAlpha = (skillFrame - 6) * 0.1f + 0.4f;
         }
         else
         {
@@ -1058,6 +1084,11 @@ void CMonkSystem::InitConsecutiveState(float _fFirstFrame, float _fSecondFrame, 
 
 bool CMonkSystem::IsConsecutiveAtt(float _fAttFrame)
 {
+    if (m_fFirstFrame <= 0.f)
+    {
+        return false;
+    }
+
     if (_fAttFrame >= m_fFirstFrame && _fAttFrame < m_fSecondFrame)
     {
         if (m_btAttState == FRAME_FIRSTATT)

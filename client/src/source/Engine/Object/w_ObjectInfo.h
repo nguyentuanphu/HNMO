@@ -5,6 +5,7 @@
 #include <vector>
 #include "Core/Math/ZzzMathLib.h"
 #include "Engine/Object/ObjectPose.h"
+#include "Engine/Object/PlayerActionState.h"
 #include "GameLogic/Buffs/w_Buff.h"
 
 class	CInterpolateContainer
@@ -138,6 +139,16 @@ public:
     unsigned char AI;
     unsigned short CurrentAction;
     unsigned short PriorAction;
+    // Shadow skill-pose state kept alive alongside a shorter seated mount clip so
+    // skill effects, afterimages and gates track the full on-foot action and keys.
+    struct SkillPoseState
+    {
+        bool Active = false;
+        unsigned short Action = 0;
+        unsigned short ShownAction = 0;
+        float AnimationFrame = 0.0f;
+    };
+    SkillPoseState SkillPose{};
 
 public:
     BYTE          ExtState;
@@ -246,3 +257,38 @@ public:
 
     CInterpolateContainer	m_Interpolates;
 };
+
+namespace Engine::Object
+{
+    inline int EffectiveSkillAction(const OBJECT* o)
+    {
+        if (o == nullptr)
+        {
+            return 0;
+        }
+        return o->SkillPose.Active ? static_cast<int>(o->SkillPose.Action) : static_cast<int>(o->CurrentAction);
+    }
+
+    inline float EffectiveSkillFrame(const OBJECT* o)
+    {
+        if (o == nullptr)
+        {
+            return 0.0f;
+        }
+        return o->SkillPose.Active ? o->SkillPose.AnimationFrame : o->AnimationFrame;
+    }
+
+    inline void ClearSkillPose(OBJECT* o)
+    {
+        if (o != nullptr)
+        {
+            o->SkillPose = {};
+        }
+    }
+
+    inline bool IsSkillPoseVisualActionAllowed(const OBJECT* o)
+    {
+        return o != nullptr && o->SkillPose.Active &&
+               (o->CurrentAction == o->SkillPose.ShownAction || IsMountedStandAction(o->CurrentAction));
+    }
+} // namespace Engine::Object

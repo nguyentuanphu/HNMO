@@ -59,7 +59,14 @@ public static class UltimateAutoPlayPolicyWriter
         UltimateFeatureMode Clamp(UltimateFeatureMode mode, string subFeatureId)
             => gate.IsFeatureAllowed(subFeatureId) ? mode : UltimateFeatureMode.Off;
 
-        var features = new Dictionary<string, object>(9)
+        var defaultPreset = cfg.DefaultPreset is "balanced" or "afkFarm" or "bossHunt" or "custom"
+            ? cfg.DefaultPreset
+            : "custom";
+        var defaultTargetPriority = cfg.DefaultTargetPriority is "nearest" or "aggroFirst" or "lowestHp"
+            ? cfg.DefaultTargetPriority
+            : "nearest";
+
+        var features = new Dictionary<string, object>(13)
         {
             ["sparkleGuide"] = Feature(Clamp(cfg.SparkleGuide, "ultimate-autoplay:sparkle-guide"), enabled, effectiveVipLevel),
             ["extrasTown"] = Feature(Clamp(cfg.ExtrasTown, "ultimate-autoplay:extras-town"), enabled, effectiveVipLevel),
@@ -70,9 +77,40 @@ public static class UltimateAutoPlayPolicyWriter
             ["survival"] = Feature(Clamp(cfg.Survival, "ultimate-autoplay:survival"), enabled, effectiveVipLevel),
             ["bossFocus"] = Feature(Clamp(cfg.BossFocus, "ultimate-autoplay:boss-focus"), enabled, effectiveVipLevel),
             ["presetsStats"] = Feature(Clamp(cfg.PresetsAndStats, "ultimate-autoplay:presets-stats"), enabled, effectiveVipLevel),
+            ["stopTimer"] = Feature(Clamp(cfg.StopTimer, "ultimate-autoplay:plug-in"), enabled, effectiveVipLevel),
+            ["alerts"] = Feature(Clamp(cfg.Alerts, "ultimate-autoplay:plug-in"), enabled, effectiveVipLevel),
+            ["hudBar"] = Feature(Clamp(cfg.HudBar, "ultimate-autoplay:plug-in"), enabled, effectiveVipLevel),
+            ["autoPickSkills"] = Feature(Clamp(cfg.AutoPickSkills, "ultimate-autoplay:plug-in"), enabled, effectiveVipLevel),
         };
 
-        return JsonSerializer.Serialize(new { v = 2, enabled, isVip = effectiveVipLevel > 0, vipLevel = effectiveVipLevel, features }, JsonOptions);
+        var defaults = new
+        {
+            preset = defaultPreset,
+            returnWhenBagFull = cfg.DefaultReturnWhenBagFull,
+            returnWhenOutOfPotions = cfg.DefaultReturnWhenOutOfPotions,
+            potionsToBuy = Math.Clamp(cfg.DefaultPotionsToBuy, 0, 255),
+            sellJunk = cfg.DefaultSellJunk,
+            stopAfterMinutes = Math.Clamp(cfg.DefaultStopAfterMinutes, 0, 1440),
+            alertOnDeath = cfg.DefaultAlertOnDeath,
+            alertOnBagFull = cfg.DefaultAlertOnBagFull,
+            useManaPotion = cfg.DefaultUseManaPotion,
+            manaThreshold = Math.Clamp(cfg.DefaultManaThreshold, 0, 99),
+            manaPotionsToBuy = Math.Clamp(cfg.DefaultManaPotionsToBuy, 0, 255),
+            useSdPotion = cfg.DefaultUseSdPotion,
+            sdThreshold = Math.Clamp(cfg.DefaultSdThreshold, 0, 99),
+            autoDepositJewels = cfg.DefaultAutoDepositJewels,
+            targetPriority = defaultTargetPriority,
+            prioritizeRareDrops = cfg.DefaultPrioritizeRareDrops,
+            patrolEnabled = cfg.DefaultPatrolEnabled,
+            patrolIdleSeconds = Math.Clamp(cfg.DefaultPatrolIdleSeconds, 0, 120),
+            retreatHpPercent = Math.Clamp(cfg.DefaultRetreatHpPercent, 0, 90),
+            autoReturnAfterDeath = cfg.DefaultAutoReturnAfterDeath,
+            showUltimateHud = cfg.DefaultShowUltimateHud,
+            sparkleGuide = cfg.DefaultSparkleGuide,
+            bossFocus = cfg.DefaultBossFocus,
+        };
+
+        return JsonSerializer.Serialize(new { v = 2, enabled, isVip = effectiveVipLevel > 0, vipLevel = effectiveVipLevel, features, defaults }, JsonOptions);
     }
 
     private static object Feature(UltimateFeatureMode mode, bool enabled, int vipLevel)

@@ -106,8 +106,8 @@ void RenderCircle(int Type, vec3_t ObjectPosition, float ScaleBottom, float Scal
 void RenderCircle2D(int Type, vec3_t ObjectPosition, float ScaleBottom, float ScaleTop, float Height,
                     float Rotation = 0.f, float TextureV = 0.f, float TextureVScale = 0.f);
 
-void CreateTeleportBegin(OBJECT* o);
-void CreateTeleportEnd(OBJECT* o);
+void CreateTeleportBegin(OBJECT* o, CHARACTER* c = nullptr);
+void CreateTeleportEnd(OBJECT* o, CHARACTER* c = nullptr);
 void CreateMagicShiny(CHARACTER* c, int Hand = 0);
 
 bool AttackCharacterRange(int Index, vec3_t Position, float Range, BYTE Serial, short PKKey = -1,

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "GameLogic/Combat/HnmoSkillCast.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 
 #include "Audio/DSPlaySound.h"
 #include "Audio/SoundPlaces.h"
@@ -90,24 +91,28 @@ void PlayCasterAction(CHARACTER* c, Hnmo::CasterAction action)
     {
     case Hnmo::CasterAction::Wheel:
         SetAttackSpeed();
-        SetAction(o, c->Helper.Type == MODEL_HORN_OF_FENRIR ? PLAYER_FENRIR_ATTACK_MAGIC : PLAYER_ATTACK_SKILL_WHEEL);
+        SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL);
         break;
     case Hnmo::CasterAction::Sword:
     case Hnmo::CasterAction::BowShot:
     case Hnmo::CasterAction::Fist:
-        SetPlayerAttack(c);
+        if (GameLogic::Items::IsRideableMountModel(c->Helper.Type) && !c->SafeZone)
+            SetRiderAwareAction(c, PLAYER_ATTACK_FIST);
+        else
+            SetPlayerAttack(c);
         break;
     case Hnmo::CasterAction::Vitality:
-        if (GameLogic::Items::IsRideableMountModel(c->Helper.Type))
+        if (GameLogic::Items::IsRideableMountModel(c->Helper.Type) && !c->SafeZone)
             SetPlayerMagic(c);
         else
             SetAction(o, PLAYER_SKILL_VITALITY);
         break;
     case Hnmo::CasterAction::Roar:
-        SetAction(o, PLAYER_SKILL_HP_UP_OURFORCES);
+        SetRiderAwareAction(c, PLAYER_SKILL_HP_UP_OURFORCES);
         break;
     case Hnmo::CasterAction::Curse:
-        SetAction(o, c->Helper.Type == MODEL_HORN_OF_FENRIR ? PLAYER_SKILL_SLEEP_FENRIR : PLAYER_SKILL_SLEEP);
+        SetRiderAwareAction(c, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR, PLAYER_SKILL_SLEEP_UNI,
+                            PLAYER_SKILL_SLEEP_DINO);
         break;
     case Hnmo::CasterAction::Magic:
     default:

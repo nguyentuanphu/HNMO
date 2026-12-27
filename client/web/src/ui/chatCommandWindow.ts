@@ -2,7 +2,8 @@
 // Special button or by pressing J. Shows server-provided slash commands (`AvailableChatCommand`,
 // 0xF5 0x01), parameters with validation/cycling/own-value hints, favourites and templates.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { fitTextPx, nativeLineHeightPx, nativeTextPx, dockTop, uiScale } from './nativeText.js';
+import { fitTextPx, fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
+import { dockedPanelWidth } from './seasonNineLayout.js';
 import { divideStringByPixel, textWidth } from '../game/questData.js';
 import { keepTypingInside } from './guildWindows.js';
 import type { Connection } from '../net/connection.js';
@@ -171,6 +172,9 @@ export function buildCommandLine(cmd: AvailableCommand, values: readonly string[
 export class ChatCommandWindow {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
+  private openEpoch = 0;
+  private wanted = false;
+  private reportedOpen = false;
   private commands: AvailableCommand[] = [];
   private expectedCount = 0;
   private complete = false;
@@ -252,6 +256,7 @@ export class ChatCommandWindow {
   }
 
   get isOpen(): boolean { return this.doc !== null; }
+  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
   get commandCount(): number { return this.commands.length; }
 
   async toggle(): Promise<void> {
@@ -261,20 +266,32 @@ export class ChatCommandWindow {
   }
 
   async open(): Promise<void> {
+    this.wanted = true;
     if (this.doc) return;
     if (this.commands.length === 0) {
       try { this.options.connection.send('ClientToServer', 'ChatCommandListRequest', {}); } catch { /* ignore */ }
     }
-    this.opening ??= this.load().finally(() => { this.opening = null; });
-    await this.opening;
+    let run: Promise<void>;
+    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
+      if (this.opening === run) this.opening = null;
+    });
+    await run;
   }
 
   close(): void {
-    if (!this.doc) return;
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
+    if (!this.doc) {
+      if (wasReported) this.options.onToggle?.(false);
+      return;
+    }
     this.editedParam = -1;
     this.doc.close();
     this.doc = null;
-    this.options.onToggle?.(false);
+    if (wasReported) this.options.onToggle?.(false);
   }
 
   private handlePacket(bytes: Uint8Array): void {
@@ -333,7 +350,7 @@ export class ChatCommandWindow {
     }
   }
 
-  private async load(): Promise<void> {
+  private async load(epoch: number): Promise<void> {
     this.options.onOpen?.();
     this.rebuildOrder();
     this.selectedRow = -1;
@@ -341,7 +358,7 @@ export class ChatCommandWindow {
     this.editedParam = -1;
     this.showPage(Page.COMMANDS);
     const doc = await openDocument('chat_command', this.model, { parent: document.body, scale: uiScale() });
-    if (this.doc) { doc.close(); return; }
+    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
@@ -365,6 +382,7 @@ export class ChatCommandWindow {
     keepTypingInside(doc.host);
     this.place();
     this.sync();
+    this.reportedOpen = true;
     this.options.onToggle?.(true);
   }
 
@@ -652,11 +670,11 @@ export class ChatCommandWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
     this.doc.setScale(scale);
     Object.assign(panel.style, {
       left: `${window.innerWidth - PANEL_WIDTH * scale}px`,
-      top: `${dockTop()}px`,
+      top: `${fittedDockTop(429, scale)}px`,
       transform: `scale(${scale})`,
       transformOrigin: 'left top',
     });

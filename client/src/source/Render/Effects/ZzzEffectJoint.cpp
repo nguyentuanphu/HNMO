@@ -2810,7 +2810,8 @@ void CreateJoint(int Type, vec3_t Position, vec3_t TargetPosition, vec3_t Angle,
                 o->MaxTails = 10;
                 o->m_bCreateTails = true;
                 Vector(1.0f, 1.0f, 1.0f, o->Light);
-                o->Velocity = Models[o->Target->Type].Actions[o->Target->CurrentAction].PlaySpeed;
+                o->Velocity =
+                    Models[o->Target->Type].Actions[Engine::Object::EffectiveSkillAction(o->Target)].PlaySpeed;
             }
             break;
             }
