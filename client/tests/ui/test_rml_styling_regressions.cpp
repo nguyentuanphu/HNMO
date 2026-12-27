@@ -1520,7 +1520,7 @@ TEST_CASE("move command column headers separate level and cost cleanly across th
         if (isS9)
         {
             panel.SetClass("s9w-move_command", true);
-            document->GetBody()->SetClass("s9-canvas-text", true);
+            document->SetClass("s9-canvas-text", true);
         }
         else
         {
