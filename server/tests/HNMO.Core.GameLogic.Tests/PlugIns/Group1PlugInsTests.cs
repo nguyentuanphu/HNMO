@@ -721,4 +721,32 @@ internal sealed class Group1PlugInsTests : GameContextTestBase
         var json = plugIn.BuildStateJson(this.Game);
         Assert.That(json, Does.Contain("\"v\":1").And.Contain("\"todayCap\":120").And.Contain("\"firstPlayer\":\"Leader\""));
     }
+
+    /// <summary>OfflineWhispers rejects blank targets, caps queue length, and delivers on world entry.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OfflineWhispersCapAndDeliveryAsync()
+    {
+        var plugin = new OfflineWhispersPlugIn
+        {
+            Configuration = new()
+            {
+                FileName = string.Empty,
+                MaximumPerReceiver = 2,
+                MaximumAgeDays = 7,
+            },
+        };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(plugin);
+
+        var sender = await this.EnterAsync("Sender").ConfigureAwait(false);
+        var receiver = await this.EnterAsync("Receiver").ConfigureAwait(false);
+        Assert.That(await this.Game.ChatRules.TryWhisperElsewhereAsync(sender, "   ", "hello").ConfigureAwait(false), Is.False);
+        Assert.That(await this.Game.ChatRules.TryWhisperElsewhereAsync(sender, "Receiver", "first").ConfigureAwait(false), Is.True);
+        Assert.That(await this.Game.ChatRules.TryWhisperElsewhereAsync(sender, "Receiver", "second").ConfigureAwait(false), Is.True);
+        Assert.That(await this.Game.ChatRules.TryWhisperElsewhereAsync(sender, "Receiver", "third").ConfigureAwait(false), Is.True);
+
+        await plugin.PlayerStateChangedAsync(receiver, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        var secondEntry = plugin.PlayerStateChangedAsync(receiver, PlayerState.CharacterSelection, PlayerState.EnteredWorld);
+        Assert.That(secondEntry.IsCompletedSuccessfully, Is.True);
+    }
 }

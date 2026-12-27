@@ -29,13 +29,17 @@ public class SetResetsChatCommandPlugIn : TargetChatCommandPlugInBase<TargetValu
     /// <inheritdoc />
     protected override ValueTask HandleTargetAsync(Player player, Player target, Character character, ItemAwareAttributeSystem attributes, TargetValueChatCommandArgs arguments)
     {
-        if (ResetFeaturePlugIn.Find(player.GameContext)?.Configuration is not { } settings)
+        var options = ResetOptionsPlugIn.Find(player.GameContext)?.Configuration;
+        var settings = ResetFeaturePlugIn.Find(player.GameContext)?.Configuration;
+        if (options is null && settings is null)
         {
             player.ShowMessage(() => PlayerMessage.ResetSystemInactive);
             return default;
         }
 
-        var limit = settings.ResetLimit ?? 0;
+        var limit = options is not null
+            ? (options.MaximumResets > 0 ? options.MaximumResets : 0)
+            : (settings?.ResetLimit ?? 0);
         if (limit > 0 && (arguments.Amount < 0 || arguments.Amount > limit))
         {
             Show(player, () => PlayerMessage.InvalidResetsWithLimits, limit);

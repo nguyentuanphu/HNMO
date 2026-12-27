@@ -326,7 +326,7 @@ public class QolPlugIn :
     private static QolMiningRewardConfig PickWeightedReward(IReadOnlyList<QolMiningRewardConfig> rewards)
     {
         var totalWeight = rewards.Sum(r => r.Weight);
-        var roll = Random.Shared.Next(totalWeight);
+        var roll = Rand.NextInt(0, totalWeight);
         var cumulative = 0;
         foreach (var reward in rewards)
         {
