@@ -24,6 +24,7 @@
     <Compile Include="..\SharedTestUsings.cs" Link="SharedTestUsings.cs" />
     <Compile Include="..\HNMO.Tests\NoGitHubLinksGuardTests.cs" Link="NoGitHubLinksGuardTests.cs" />
     <Compile Include="..\HNMO.Tests\RepoHygieneGuardTests.cs" Link="RepoHygieneGuardTests.cs" />
+    <Compile Include="..\HNMO.Tests\LocaleKeyCoverageTests.cs" Link="LocaleKeyCoverageTests.cs" />
   </ItemGroup>
 
   <ItemGroup>
