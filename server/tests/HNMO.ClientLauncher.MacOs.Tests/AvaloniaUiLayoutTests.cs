@@ -958,6 +958,7 @@ public sealed class AvaloniaUiLayoutTests
                 overrideClientRoot: clientDir,
                 overrideUserDataDir: userDir,
                 autoRefreshOnOpen: false);
+            win.Show();
             try
             {
                 win.ApplyTemplate();
@@ -965,6 +966,8 @@ public sealed class AvaloniaUiLayoutTests
                 Assert.That(rootContent, Is.Not.Null);
                 var shotDir = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_DIR");
                 var shotTag = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_TAG") ?? "mac";
+                var defaultWidth = win.Width;
+                var defaultHeight = win.Height;
 
                 foreach (var (lang, expectedText, code) in new[]
                 {
@@ -973,10 +976,15 @@ public sealed class AvaloniaUiLayoutTests
                 })
                 {
                     win.SwitchLanguage(lang);
-                    foreach (var (w, h, sizeTag) in new[] { (win.Width, win.Height, "default"), (win.MinWidth, win.MinHeight, "min") })
+                    foreach (var (w, h, sizeTag) in new[] { (defaultWidth, defaultHeight, "default"), (win.MinWidth, win.MinHeight, "min") })
                     {
+                        win.Width = w;
+                        win.Height = h;
+                        win.UpdateLayout();
+                        Dispatcher.UIThread.RunJobs();
                         rootContent!.Measure(new Size(w, h));
                         rootContent.Arrange(new Rect(0, 0, w, h));
+                        win.UpdateLayout();
 
                         if (sizeTag == "default" && !string.IsNullOrWhiteSpace(shotDir))
                         {
@@ -984,7 +992,7 @@ public sealed class AvaloniaUiLayoutTests
                             using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(
                                 new PixelSize((int)Math.Round(w), (int)Math.Round(h)),
                                 new Vector(96, 96));
-                            bmp.Render(rootContent);
+                            bmp.Render(win);
                             using var stream = File.Create(Path.Combine(shotDir, $"{shotTag}-{code}.png"));
 #pragma warning disable CS0618
                             bmp.Save(stream);
@@ -995,6 +1003,7 @@ public sealed class AvaloniaUiLayoutTests
                         var cta = win.FindControl<Button>("PrimaryCtaButton");
                         var rightCard = win.FindControl<Border>("RightColumnCardBorder");
                         var feedback = win.FindControl<TextBlock>("StatusFeedbackText");
+                        var heroStatus = win.FindControl<TextBlock>("HeroStatusLabel");
 
                         Assert.Multiple(() =>
                         {
@@ -1002,8 +1011,9 @@ public sealed class AvaloniaUiLayoutTests
                             Assert.That(cta, Is.Not.Null);
                             Assert.That(rightCard, Is.Not.Null);
                             Assert.That(feedback, Is.Not.Null);
+                            Assert.That(heroStatus, Is.Not.Null);
                         });
-                        if (hint is null || cta is null || rightCard is null || feedback is null)
+                        if (hint is null || cta is null || rightCard is null || feedback is null || heroStatus is null)
                         {
                             return;
                         }
@@ -1022,6 +1032,7 @@ public sealed class AvaloniaUiLayoutTests
                             Assert.That(hint.DesiredSize.Height, Is.GreaterThan(0));
                             Assert.That(hint.Bounds.Width, Is.GreaterThanOrEqualTo(hint.DesiredSize.Width), $"Hint horizontally clipped ({code}, {sizeTag})");
                             Assert.That(hint.Bounds.Height, Is.GreaterThanOrEqualTo(hint.DesiredSize.Height), $"Hint vertically clipped ({code}, {sizeTag})");
+                            Assert.That(heroStatus.Bounds.Width, Is.GreaterThanOrEqualTo(heroStatus.DesiredSize.Width), $"HeroStatusLabel horizontally clipped ({code}, {sizeTag})");
                             Assert.That(hintBottomRight.Y, Is.LessThanOrEqualTo(ctaTopLeft.Y), $"Hint must be above PrimaryCtaButton ({code}, {sizeTag})");
                             Assert.That(hintTopLeft.Y, Is.GreaterThanOrEqualTo(feedbackBottomRight.Y), $"Hint must not overlap StatusFeedbackText ({code}, {sizeTag})");
                             Assert.That(hintBottomRight.X, Is.LessThanOrEqualTo(rightCard.Bounds.Width), $"Hint must fit inside RightColumnCardBorder ({code}, {sizeTag})");
