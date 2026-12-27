@@ -137,7 +137,22 @@ internal sealed class FakeHnmo : IDisposable
                 if (context.Request.HttpMethod == "POST")
                 {
                     using var reader = new StreamReader(context.Request.InputStream);
-                    this.Posts.Enqueue((path, await reader.ReadToEndAsync().ConfigureAwait(false)));
+                    var postBody = await reader.ReadToEndAsync().ConfigureAwait(false);
+                    this.Posts.Enqueue((path, postBody));
+                    if (path == "/api/control/host-window/theme" && !this.Answers.ContainsKey(path))
+                    {
+                        var posted = JsonNode.Parse(postBody)?["theme"]?.GetValue<string>();
+                        var key = HNMO.Tray.HostWindowTheme.NormalizePresetKey(posted);
+                        var preset = HNMO.Tray.HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+                        this.Summary["windowTheme"] = preset.Key;
+                        if (this.Summary["hasCustomBrand"]?.GetValue<bool>() != true)
+                        {
+                            this.Summary["accentColor"] = preset.AccentHex ?? string.Empty;
+                            this.Summary["backgroundColor"] = preset.BackgroundHex ?? string.Empty;
+                            this.Summary["panelColor"] = preset.PanelHex ?? string.Empty;
+                            this.Summary["textColor"] = preset.TextHex ?? string.Empty;
+                        }
+                    }
                 }
 
                 var (status, body) = this.Answers.TryGetValue(path, out var set) ? set

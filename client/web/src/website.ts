@@ -244,6 +244,7 @@ const copy = {
     feeShort: "Fee",
     eventPlayers: "Players",
     showAll: "Show all",
+    showMore: "See more",
     showLess: "Show fewer",
     scheduleTitle: "Starting in the next 24 hours.",
     ttAll: "All",
@@ -268,6 +269,9 @@ const copy = {
     luckyWinning: "Winning #",
     luckyWinners: "Winners",
     luckyNone: "No draws recorded yet.",
+    luckyExact: "exact",
+    luckyFee: "Fee",
+    luckyFree: "Free",
     marriageNav: "Marriage",
     marriageTitle: "Married couples in the realm.",
     marriageOffline: "Marriage is currently turned off or unavailable.",
@@ -503,7 +507,7 @@ const copy = {
     missionsDaily: "Hằng ngày",
     missionsWeekly: "Hằng tuần",
     missionsReset: "Nhiệm vụ ngày mới sau",
-    missionsOffline: "Không xem được nhiệm vụ: máy chủ không trả lời.",
+    missionsOffline: "Không xem được nhiệm vụ: server không trả lời.",
     missionsNone: "Hiện chưa có nhiệm vụ nào.",
     missionsReward: "Phần thưởng",
     missionsStreak: "Hoàn thành nhiệm vụ ngày nhiều ngày liên tục: mỗi %d ngày được thưởng thêm (%s).",
@@ -525,16 +529,16 @@ const copy = {
     newSteps: "Các bước hướng dẫn",
     newOptional: "không bắt buộc",
     newFinal: "Khi xong mọi bước",
-    newOffline: "Không xem được hướng dẫn tân thủ: máy chủ không trả lời.",
-    newOff: "Máy chủ này đang tắt hướng dẫn tân thủ và quà tân thủ.",
+    newOffline: "Không xem được hướng dẫn tân thủ: server không trả lời.",
+    newOff: "Server này đang tắt hướng dẫn tân thủ và quà tân thủ.",
     newLevel: "Nhân vật tới cấp %d cũng được tính là mới.",
     newGiftsPerAccount: "Mỗi tài khoản nhận quà của hướng dẫn một lần.",
     bossesNav: "Boss thế giới",
     bossesTitle: "Boss thế giới",
     bossesHint: "Các boss mạnh xuất hiện theo lịch (giờ Sydney; giờ của bạn trong ngoặc). Mọi người gây sát thương đều được chia thưởng theo hạng: top 3, top 10, người đủ sát thương và đòn cuối. Không gây sát thương thì không có thưởng. Hạ boss được điểm săn boss cho bảng xếp hạng tuần.",
-    bossesOffline: "Không xem được boss thế giới: máy chủ không trả lời.",
+    bossesOffline: "Không xem được boss thế giới: server không trả lời.",
     bossesNone: "Hiện chưa có boss thế giới nào.",
-    bossesOff: "Boss thế giới đang tắt trên máy chủ này.",
+    bossesOff: "Boss thế giới đang tắt trên server này.",
     bossesNext: "Lần xuất hiện tới",
     bossesIn: "sau",
     bossesYourTime: "Giờ của bạn",
@@ -560,8 +564,8 @@ const copy = {
     guildsNav: "Bang hội",
     guildsTitle: "Cấp bang hội và bảng xếp hạng tuần",
     guildsHint: "Thành viên nâng cấp bang hội bằng cách chơi: quái vật, sự kiện, boss thế giới, nhiệm vụ, thời gian trong trò chơi và công thành. Mỗi cấp cho thành viên đang chơi một hiệu ứng nhỏ. Mỗi thứ Hai lúc 00:00 (giờ Sydney) các bang đứng đầu tuần nhận thưởng cho mọi thành viên.",
-    guildsOffline: "Không xem được bang hội: máy chủ không trả lời.",
-    guildsOff: "Cấp bang hội đang tắt trên máy chủ này.",
+    guildsOffline: "Không xem được bang hội: server không trả lời.",
+    guildsOff: "Cấp bang hội đang tắt trên server này.",
     guildsLadder: "Bảng xếp hạng tuần này",
     guildsLastWeek: "Bang thắng tuần trước",
     guildsWeekOf: "Tuần từ",
@@ -603,9 +607,9 @@ const copy = {
     communityHighlights: "Nổi bật gần đây",
     communityNoEvents: "Hiện không có sự kiện cộng đồng nào.",
     communityNoHighlights: "Chưa có gì: đồ hiếm, boss thế giới và tin bang hội sẽ hiện ở đây.",
-    communityOffline: "Mục cộng đồng tạm thời không có: máy chủ không trả lời.",
-    communityOff: "Phần thưởng cộng đồng đang tắt trên máy chủ này.",
-    communityDiscordHow: "Discord: tham gia máy chủ, mở cửa sổ cộng đồng (K) trong trò chơi, lấy mã liên kết rồi gõ /link MÃ trong Discord. Bạn nhận %s một lần.",
+    communityOffline: "Mục cộng đồng tạm thời không có: server không trả lời.",
+    communityOff: "Phần thưởng cộng đồng đang tắt trên server này.",
+    communityDiscordHow: "Discord: tham gia server, mở cửa sổ cộng đồng (K) trong trò chơi, lấy mã liên kết rồi gõ /link MÃ trong Discord. Bạn nhận %s một lần.",
     communityZaloHow: "Zalo: tham gia nhóm, yêu cầu trong cửa sổ cộng đồng (K) và đăng mã nhận được vào nhóm. Quản trị viên duyệt và bạn nhận %s một lần.",
     communityCodeHow: "Nhập mã sự kiện trong cửa sổ cộng đồng (K), một lần mỗi tài khoản.",
     communityWinnersHow: "Người thắng",
@@ -622,8 +626,8 @@ const copy = {
     racesUpcoming: "Cuộc đua sắp tới",
     racesHistory: "Người thắng trước đây",
     racesNoHistory: "Chưa có cuộc đua nào kết thúc.",
-    racesOffline: "Mục đua top tạm thời không có: máy chủ không trả lời.",
-    racesOff: "Đua top đang tắt trên máy chủ này.",
+    racesOffline: "Mục đua top tạm thời không có: server không trả lời.",
+    racesOff: "Đua top đang tắt trên server này.",
     racesEnds: "Kết thúc sau %s",
     racesEndsAt: "%s giờ Sydney (%s giờ của bạn)",
     racesStarts: "Bắt đầu %s giờ Sydney (%s giờ của bạn)",
@@ -664,18 +668,18 @@ const copy = {
     giftHint: "Gift code tặng coin, zen và vật phẩm. Nhập trong game bằng /code MÃ trong khung chat hoặc trong cửa sổ Gift code (cửa sổ cộng đồng K, hoặc menu \"thêm\" trên màn hình cảm ứng), hoặc trên trang tài khoản với tên tài khoản và mật khẩu. Mỗi mã có điều kiện riêng: thời gian (giờ Sydney), số lượt, một lần mỗi tài khoản hoặc mỗi nhân vật, cấp hoặc lớp nhân vật.",
     giftAccountLink: "Nhập mã trên trang tài khoản",
     giftNone: "Hiện chưa có gift code công khai: hãy theo dõi bài đăng cộng đồng.",
-    giftOffline: "Mục gift code tạm thời không có: máy chủ không trả lời.",
-    giftOff: "Gift code đang tắt trên máy chủ này.",
+    giftOffline: "Mục gift code tạm thời không có: server không trả lời.",
+    giftOff: "Gift code đang tắt trên server này.",
     giftUntil: "đến %s giờ Sydney (%s giờ của bạn)",
     giftFrom: "từ %s giờ Sydney (%s giờ của bạn)",
     giftLeft: "còn %s lượt",
     giftPerAccount: "một lần mỗi tài khoản",
     giftPerCharacter: "một lần mỗi nhân vật",
     giftLevels: "cấp %s",
-    giftNoWebsite: "Trên máy chủ này, mã chỉ nhập được trong game.",
+    giftNoWebsite: "Trên server này, mã chỉ nhập được trong game.",
     resetsNav: "Reset",
     resetsTitle: "Xếp hạng reset và relife",
-    resetsHint: "Số lần reset trong tháng (giờ Sydney) và relife (đại reset). Reset ở NPC reset hoặc bằng /reset, xem điều kiện lần tiếp theo bằng /reset info, relife bằng /relife, hoặc để máy chủ tự reset khi treo máy offline bằng /uythac on. Bạn cũng có thể reset, cộng hoặc tẩy điểm và bật/tắt ủy thác reset trên trang tài khoản.",
+    resetsHint: "Số lần reset trong tháng (giờ Sydney) và relife (đại reset). Reset ở NPC reset hoặc bằng /reset, xem điều kiện lần tiếp theo bằng /reset info, relife bằng /relife, hoặc để server tự reset khi treo máy offline bằng /uythac on. Bạn cũng có thể reset, cộng hoặc tẩy điểm và bật/tắt ủy thác reset trên trang tài khoản.",
     resetsAccountLink: "Reset trên trang tài khoản",
     resetsMonth: "Tháng này (%s)",
     resetsPrevious: "Tháng trước (%s)",
@@ -683,8 +687,8 @@ const copy = {
     resetsRules: "Các mức reset",
     resetsNone: "Chưa có lần reset nào.",
     resetsNoRelifes: "Chưa có relife nào.",
-    resetsOffline: "Bảng xếp hạng reset tạm thời không có: máy chủ không trả lời.",
-    resetsOff: "Hệ thống reset đang tắt trên máy chủ này.",
+    resetsOffline: "Bảng xếp hạng reset tạm thời không có: server không trả lời.",
+    resetsOff: "Hệ thống reset đang tắt trên server này.",
     resetsCount: "Reset",
     resetsRelifeCount: "Relife",
     resetsTierRange: "Reset %s",
@@ -726,6 +730,7 @@ const copy = {
     feeShort: "Phí",
     eventPlayers: "Người",
     showAll: "Xem tất cả",
+    showMore: "Xem thêm",
     showLess: "Thu gọn",
     scheduleTitle: "Bắt đầu trong 24 giờ tới.",
     ttAll: "Tất cả",
@@ -745,14 +750,17 @@ const copy = {
     ttGmWinners: "Người thắng Truy tìm GM gần đây",
     luckyNav: "Con số may mắn",
     luckyTitle: "Quay số may mắn hàng ngày.",
-    luckyOffline: "Tính năng Con số may mắn hiện đang tắt hoặc máy chủ chưa trả lời.",
+    luckyOffline: "Tính năng Con số may mắn hiện đang tắt hoặc server chưa trả lời.",
     luckyDate: "Ngày",
     luckyWinning: "Số trúng",
     luckyWinners: "Người trúng",
     luckyNone: "Chưa có kỳ quay nào.",
+    luckyExact: "đúng số",
+    luckyFee: "Phí",
+    luckyFree: "Miễn phí",
     marriageNav: "Kết hôn",
     marriageTitle: "Các cặp đôi trong lục địa.",
-    marriageOffline: "Tính năng Kết hôn hiện đang tắt hoặc máy chủ chưa trả lời.",
+    marriageOffline: "Tính năng Kết hôn hiện đang tắt hoặc server chưa trả lời.",
     marriagePair: "Cặp đôi",
     marriageCoupleTitle: "Danh hiệu",
     marriageDate: "Ngày cưới (Sydney)",
@@ -789,7 +797,7 @@ const copy = {
     noUpcoming: "Không có sự kiện nào bắt đầu trong 24 giờ tới.",
     noRanking: "Chưa có dữ liệu.",
     partUnavailable: "Tạm thời chưa có.",
-    detailsOffline: "Chưa lấy được xếp hạng, lịch và rơi đồ: máy chủ không trả lời. Không hiển thị số liệu cũ.",
+    detailsOffline: "Chưa lấy được xếp hạng, lịch và rơi đồ: server không trả lời. Không hiển thị số liệu cũ.",
     yourTime: "Giờ địa phương của bạn",
     eventTimes: "%s giờ Sydney (%s giờ của bạn)",
     accountNav: "Tài khoản",
@@ -800,16 +808,16 @@ const copy = {
     email: "Bạn có thể thêm e-mail sau ở trang tài khoản: e-mail được xác nhận bằng mã gửi tới hộp thư.",
     registerButton: "Tạo tài khoản",
     googleTitle: "Đăng nhập bằng Google",
-    googleOff: "Máy chủ này chưa bật đăng nhập bằng Google.",
+    googleOff: "Server này chưa bật đăng nhập bằng Google.",
     googleNew: "Chưa có tài khoản game nào dùng địa chỉ Google này. Hãy chọn tên tài khoản và mật khẩu game:",
     googleLinked: "Tài khoản game của bạn:",
     newPassword: "Mật khẩu game mới (không bắt buộc)",
     setPassword: "Đặt mật khẩu mới",
     registered: "Đã tạo tài khoản. Bạn có thể vào trò chơi ngay.",
     passwordChanged: "Đã đặt mật khẩu game mới.",
-    networkError: "Máy chủ chưa trả lời. Hãy thử lại sau ít phút.",
+    networkError: "Server chưa trả lời. Hãy thử lại sau ít phút.",
     contact: "Cộng đồng:",
-    realm: "Máy chủ",
+    realm: "Server",
     events: "Sự kiện",
     world: "Thế giới",
     start: "Bắt đầu",
@@ -819,25 +827,25 @@ const copy = {
     intro:
       "Lập tổ đội, khám phá thế giới và bắt đầu cuộc phiêu lưu mới. Hành trình của bạn bắt đầu từ đây.",
     play: "Vào trò chơi →",
-    explore: "Khám phá máy chủ",
+    explore: "Khám phá server",
     downloadClient: "Tải bản PC",
     browser: "Chơi ngay trên trình duyệt thông qua trình khởi chạy.",
-    live: "MÁY CHỦ TRỰC TIẾP",
+    live: "SERVER ĐANG CHẠY",
     refresh: "Làm mới ↻",
-    source: "Dữ liệu trực tiếp từ máy chủ trò chơi",
-    realmTitle: "Tìm hiểu máy chủ.",
-    server: "Máy chủ",
+    source: "Dữ liệu trực tiếp từ server trò chơi",
+    realmTitle: "Tìm hiểu server.",
+    server: "Server",
     seasonChoice: "Phiên bản",
     seasonAll: "Tất cả",
-    seasonHint: "Mỗi thế giới chơi một phiên bản. Chọn phiên bản ở đây, rồi chọn đúng thế giới đó trong danh sách máy chủ của game.",
+    seasonHint: "Mỗi thế giới chơi một phiên bản. Chọn phiên bản ở đây, rồi chọn đúng thế giới đó trong danh sách server của game.",
     worldOpenNow: "Đang mở",
     worldOpensAt: "Mở lúc",
     worldLockedNotice: "Thế giới mở cửa lúc %s (giờ Sydney).",
     truth:
-      "Tỷ lệ và quy tắc lấy từ máy chủ đang chạy. Không dùng số liệu ước tính.",
+      "Tỷ lệ và quy tắc lấy từ server đang chạy. Không dùng số liệu ước tính.",
     eventsTitle: "Sự kiện",
     eventTitle: "Sẵn sàng thử thách.",
-    eventHint: "Quy tắc sự kiện từ máy chủ · không ước tính giờ mở",
+    eventHint: "Quy tắc sự kiện từ server · không ước tính giờ mở",
     worldTitle: "Tìm vị trí của bạn trong thế giới.",
     classes: "Lớp nhân vật",
     maps: "Khám phá bản đồ",
@@ -847,7 +855,7 @@ const copy = {
     create: "Tạo tài khoản",
     createText: "Đăng ký tại trang tài khoản của trình khởi chạy trò chơi.",
     choose: "Chọn con đường của bạn",
-    chooseText: "Đăng nhập trên website và bấm Chơi ngay để vào thẳng phần chọn máy chủ, hoặc mở trò chơi trực tiếp trên trình duyệt.",
+    chooseText: "Đăng nhập trên website và bấm Chơi ngay để vào thẳng phần chọn server, hoặc mở trò chơi trực tiếp trên trình duyệt.",
     download: "Mang theo thế giới của bạn",
     downloadText:
       "Một bản tải cho Windows, Ubuntu và macOS. Giải nén rồi chạy Start HNMO.bat (Windows) hoặc start-hnmo.sh (Ubuntu, macOS).",
@@ -855,10 +863,10 @@ const copy = {
     marketNav: "Chợ vật phẩm",
     marketTitle: "Chợ vật phẩm an toàn",
     marketHint: "Mua bán vật phẩm qua kho giữ đồ trong game (phím Shift+T) và trên website. Đồ đã mua sẽ được chuyển vào Kho chợ trong game.",
-    marketOffline: "Không xem được Chợ vật phẩm: máy chủ không trả lời.",
-    marketOff: "Chợ vật phẩm đang tắt trên máy chủ này.",
+    marketOffline: "Không xem được Chợ vật phẩm: server không trả lời.",
+    marketOff: "Chợ vật phẩm đang tắt trên server này.",
     marketNone: "Hiện chưa có vật phẩm nào được rao bán.",
-    marketServer: "Máy chủ",
+    marketServer: "Server",
     arenaNav: "Đấu trường",
     arenaTitle: "Bảng xếp hạng Đấu trường",
     arenaHint: "Đấu xếp hạng 1v1 ở Đấu trường HNMO: mọi người dùng nhân vật đấu trường giống nhau theo class. Tuần này tính từ thứ Hai, giờ Sydney.",
@@ -885,7 +893,7 @@ const copy = {
     jbHint: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (Shift+B trong game) và rút bất cứ lúc nào. Hỗ trợ tẩy hoàn điểm Master qua Shift+B, /clearmaster hoặc trang Reset.",
     jbHintClassic: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (Shift+B trong game) và rút bất cứ lúc nào.",
     jbOffline: "Không xem được Ngân hàng ngọc.",
-    jbOff: "Ngân hàng ngọc đang tắt trên máy chủ này.",
+    jbOff: "Ngân hàng ngọc đang tắt trên server này.",
     jbNone: "Chưa cấu hình loại ngọc nào.",
     jbJewel: "Loại ngọc",
     jbCap: "Giới hạn/Tài khoản",
@@ -893,7 +901,7 @@ const copy = {
     cuTitle: "Giới hạn cấp & Reset đuổi kịp",
     cuHint: "Giới hạn tiến độ theo ngày giúp người chơi mới dễ dàng đuổi kịp. Tự động tăng theo giờ Sydney.",
     cuOffline: "Không xem được giới hạn đuổi kịp.",
-    cuOff: "Tính năng giới hạn đuổi kịp đang tắt trên máy chủ này.",
+    cuOff: "Tính năng giới hạn đuổi kịp đang tắt trên server này.",
     cuLevelCap: "Giới hạn cấp hôm nay: Cấp %s / %s",
     cuResetCap: "Giới hạn reset hôm nay: %s lần",
     cuUnlockedBy: "Mở khóa bởi %s (+%s/ngày theo giờ Sydney).",
@@ -901,9 +909,9 @@ const copy = {
     cuNextRise: "Lần tăng tiếp theo (Sydney): %s",
     spNav: "Lộ trình mùa",
     spTitle: "Lộ trình mở khóa mùa giải",
-    spHint: "Tính năng mở dần theo từng giai đoạn (+9 -> Master -> Harmony -> Cánh C2 -> Sói Tinh -> Đồ 380 -> Cánh C3) theo ngày hoặc điều kiện máy chủ.",
+    spHint: "Tính năng mở dần theo từng giai đoạn (+9 -> Master -> Harmony -> Cánh C2 -> Sói Tinh -> Đồ 380 -> Cánh C3) theo ngày hoặc điều kiện server.",
     spOffline: "Không xem được Lộ trình mùa giải.",
-    spOff: "Lộ trình khóa tính năng đang tắt trên máy chủ này.",
+    spOff: "Lộ trình khóa tính năng đang tắt trên server này.",
     spOpen: "ĐÃ MỞ",
     spLocked: "ĐANG KHÓA",
     leftoversNav: "Đổi đồ dư",
@@ -939,17 +947,17 @@ const copy = {
     partySpotsNone: "Hiện chưa có nhóm nào đang tuyển ở bãi săn.",
     newsNav: "Tin tức",
     newsTitle: "Tin tức & Thông báo",
-    newsHint: "Thông báo mới nhất, lịch bảo trì (giờ Sydney) và sự kiện máy chủ từ quản trị viên.",
+    newsHint: "Thông báo mới nhất, lịch bảo trì (giờ Sydney) và sự kiện server từ quản trị viên.",
     newsPinned: "Ghim",
     newsEmpty: "Hiện chưa có bài viết nào.",
-    newsOffline: "Mục tin tức tạm thời không có: máy chủ không trả lời.",
-    newsOff: "Mục tin tức đang tắt trên máy chủ này.",
+    newsOffline: "Mục tin tức tạm thời không có: server không trả lời.",
+    newsOff: "Mục tin tức đang tắt trên server này.",
     newsAtSydney: "%s giờ Sydney",
     footer: "Dữ liệu trò chơi trực tiếp. English & Tiếng Việt.",
     top: "Về đầu trang ↑",
     unavailable:
-      "Chưa lấy được dữ liệu. Hãy khởi động máy chủ trò chơi rồi làm mới.",
-    loading: "Đang kết nối máy chủ…",
+      "Chưa lấy được dữ liệu. Hãy khởi động server trò chơi rồi làm mới.",
+    loading: "Đang kết nối server…",
     online: "Đã kết nối",
     offline: "Chưa kết nối",
     players: "Người chơi trực tuyến / sức chứa",
@@ -959,15 +967,15 @@ const copy = {
     characters: "Số nhân vật mỗi tài khoản",
     party: "Số thành viên tổ đội tối đa",
     master: "Kinh nghiệm master",
-    realmRulesTitle: "Quy tắc máy chủ chính",
+    realmRulesTitle: "Quy tắc server chính",
     level: "Cấp độ",
     duration: "Thời lượng (phút)",
     capacity: "Số người tối đa",
     fee: "Phí tham gia",
     required: "Cấp độ yêu cầu",
-    empty: "Máy chủ chưa cung cấp mục nào.",
+    empty: "Server chưa cung cấp mục nào.",
     updated: "Cập nhật",
-    all: "Máy chủ",
+    all: "Server",
     dropRateLabel: "Tỉ lệ rơi đồ",
     zenRateLabel: "Tỉ lệ rơi Zen",
     pvpAccessLabel: "PvP / Quyền vào",
@@ -976,7 +984,7 @@ const copy = {
     mapsRate: "Kinh nghiệm bản đồ",
     nameFallback: "Chưa có tên",
     noSchedule:
-      "Nguồn dữ liệu này chưa cung cấp lịch mở sự kiện và bảng xếp hạng toàn máy chủ.",
+      "Nguồn dữ liệu này chưa cung cấp lịch mở sự kiện và bảng xếp hạng toàn server.",
   },
 };
 type CopyKey = keyof typeof copy.en;
@@ -1186,6 +1194,11 @@ function renderStats(realm: Realm): void {
     stats.append(item);
   }
 }
+const PREVIEW_ROWS = 5;
+const expandedEvents = new Set<string>();
+const expandedTables = new Set<string>();
+let showAllMaps = false;
+
 function renderEvents(realm: Realm): void {
   const target = clear("event-list");
   // One card per event (its levels in a table), named from the server's translations.
@@ -1207,19 +1220,42 @@ function renderEvents(realm: Realm): void {
     const labels = [t("level"), t("levelRange"), t("minutes"), t("eventPlayers"), ...(withFee ? [t("feeShort")] : [])];
     labels.forEach((label, index) => head.append(node("th", label, index === 0 ? "" : "num")));
     table.append(head);
-    for (const event of [...levels].sort((a, b) => a.level - b.level)) {
+    const extraRows: HTMLTableRowElement[] = [];
+    const sorted = [...levels].sort((a, b) => a.level - b.level);
+    const expanded = expandedEvents.has(key);
+    sorted.forEach((event, rowIndex) => {
       const row = document.createElement("tr");
-      row.append(
-        node("td", String(event.level), "rank"),
-        node("td", `${event.minimumLevel}–${event.maximumLevel}`, "num"),
-        node("td", String(Math.round(event.durationSeconds / 60)), "num"),
-        node("td", String(event.capacity), "num"),
-      );
-      if (withFee) row.append(node("td", event.entranceFee.toLocaleString(language), "num"));
+      const values: [string, string][] = [
+        [String(event.level), "rank"],
+        [`${event.minimumLevel}–${event.maximumLevel}`, "num"],
+        [String(Math.round(event.durationSeconds / 60)), "num"],
+        [String(event.capacity), "num"],
+      ];
+      if (withFee) values.push([event.entranceFee.toLocaleString(language), "num"]);
+      values.forEach(([text, cls], colIndex) => {
+        const td = node("td", text, cls);
+        if (labels[colIndex]) td.dataset.label = labels[colIndex];
+        row.append(td);
+      });
+      if (rowIndex >= PREVIEW_ROWS) {
+        row.hidden = !expanded;
+        extraRows.push(row);
+      }
       table.append(row);
-    }
+    });
     const wrap = node("div", "", "table-wrap");
     wrap.append(table);
+    if (extraRows.length > 0) {
+      const btn = node("button", t(expanded ? "showLess" : "showMore"), "secondary table-more") as HTMLButtonElement;
+      btn.type = "button";
+      btn.addEventListener("click", () => {
+        const next = !expandedEvents.has(key);
+        if (next) expandedEvents.add(key); else expandedEvents.delete(key);
+        for (const r of extraRows) r.hidden = !next;
+        btn.textContent = t(next ? "showLess" : "showMore");
+      });
+      wrap.append(btn);
+    }
     card.append(wrap);
     target.append(card);
   }
@@ -1235,13 +1271,29 @@ function renderMaps(): void {
     localized(map.name).toLocaleLowerCase(language).includes(query),
   );
   const target = clear("maps");
-  for (const map of maps) {
+  const extraRows: HTMLElement[] = [];
+  const expanded = showAllMaps || query.length > 0;
+  maps.forEach((map, index) => {
     const row = node("div", "", "map-row");
     row.append(
       node("span", localized(map.name)),
       node("small", `${map.expMultiplier}×`),
     );
+    if (!query && index >= PREVIEW_ROWS) {
+      row.hidden = !expanded;
+      extraRows.push(row);
+    }
     target.append(row);
+  });
+  if (extraRows.length > 0) {
+    const btn = node("button", t(showAllMaps ? "showLess" : "showMore"), "secondary table-more") as HTMLButtonElement;
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      showAllMaps = !showAllMaps;
+      for (const r of extraRows) r.hidden = !showAllMaps;
+      btn.textContent = t(showAllMaps ? "showLess" : "showMore");
+    });
+    target.append(btn);
   }
   if (!maps.length) empty("maps");
 }
@@ -1569,6 +1621,8 @@ const EVENT_NAMES: Record<string, [string, string]> = {
 
 function table(id: string, headers: [string, boolean][], rows: (string | number)[][], emptyText: string): void {
   const target = clear(id);
+  const wrap = target.parentElement;
+  wrap?.querySelectorAll(".table-more").forEach((btn) => btn.remove());
   if (!rows.length) {
     const row = document.createElement("tr");
     const cell = node("td", emptyText, "muted") as HTMLTableCellElement;
@@ -1580,10 +1634,32 @@ function table(id: string, headers: [string, boolean][], rows: (string | number)
   const head = document.createElement("tr");
   for (const [label, numeric] of headers) head.append(node("th", label, numeric ? "num" : ""));
   target.append(head);
-  for (const values of rows) {
+  const extraRows: HTMLTableRowElement[] = [];
+  const limitRows = id !== "drop-table";
+  const expanded = expandedTables.has(id);
+  rows.forEach((values, rowIndex) => {
     const row = document.createElement("tr");
-    values.forEach((value, index) => row.append(node("td", String(value), index === 0 ? "rank" : headers[index]?.[1] ? "num" : "")));
+    values.forEach((value, index) => {
+      const td = node("td", String(value), index === 0 ? "rank" : headers[index]?.[1] ? "num" : "");
+      if (headers[index]?.[0] && String(value).trim().length > 0) td.dataset.label = headers[index][0];
+      row.append(td);
+    });
+    if (limitRows && rowIndex >= PREVIEW_ROWS) {
+      row.hidden = !expanded;
+      extraRows.push(row);
+    }
     target.append(row);
+  });
+  if (limitRows && extraRows.length > 0 && wrap) {
+    const btn = node("button", t(expanded ? "showLess" : "showMore"), "secondary table-more") as HTMLButtonElement;
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      const next = !expandedTables.has(id);
+      if (next) expandedTables.add(id); else expandedTables.delete(id);
+      for (const r of extraRows) r.hidden = !next;
+      btn.textContent = t(next ? "showLess" : "showMore");
+    });
+    wrap.append(btn);
   }
 }
 
@@ -1657,12 +1733,12 @@ function renderDetails(): void {
   const drops = details?.drops;
   if (drops === null || drops === undefined) table("drop-table", [], [], details ? t("partUnavailable") : "");
   else table("drop-table", [[t("dropGroup"), false], [t("chance"), true], [t("monsterLevel"), false], [t("monster"), false], [t("items"), true]],
-    (showAllDrops ? drops : drops.slice(0, 15)).map((d) => [localized(d.name), `${d.chancePercent}%`,
+    (showAllDrops ? drops : drops.slice(0, PREVIEW_ROWS)).map((d) => [localized(d.name), `${d.chancePercent}%`,
       d.minimumMonsterLevel === null && d.maximumMonsterLevel === null ? "—" : `${d.minimumMonsterLevel ?? 0}–${d.maximumMonsterLevel ?? "∞"}`,
       d.monster ? localized(d.monster) : t("anyMonster"), d.itemCount]), t("noRanking"));
   const more = element("drops-more");
-  more.hidden = !drops || drops.length <= 15;
-  more.textContent = t(showAllDrops ? "showLess" : "showAll");
+  more.hidden = !drops || drops.length <= PREVIEW_ROWS;
+  more.textContent = t(showAllDrops ? "showLess" : "showMore");
 }
 
 async function refreshDetails(): Promise<void> {
@@ -1728,7 +1804,7 @@ function renderMissions(): void {
     }
   }
   const minutes = missions?.nextDaily ? Math.max(0, Math.ceil((missions.nextDaily - Date.now()) / 60000)) : null;
-  element("missions-reset").textContent = minutes === null ? "" : `${t("missionsReset")} ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  element("missions-reset").textContent = minutes === null ? "" : `${t("missionsReset")} ${Math.floor(minutes / 60)} ${language === "vi" ? "giờ" : "h"} ${minutes % 60} ${language === "vi" ? "phút" : "min"}`;
   const extra: string[] = [];
   if (missions?.streak) extra.push(t("missionsStreak").replace("%d", String(missions.streak.bonusDay)).replace("%s", rewardLine(missions.streak.bonus)));
   if (missions?.earnedDailyCap) extra.push(t("missionsCap").replace("%d", String(missions.earnedDailyCap)));
@@ -1887,7 +1963,7 @@ function bossCountdown(at: number): string {
   const seconds = Math.max(0, Math.round((at - (Date.now() + bossesSkew)) / 1000));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  return hours > 0 ? `${hours} h ${String(minutes).padStart(2, "0")} min` : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+  return hours > 0 ? `${hours} ${language === "vi" ? "giờ" : "h"} ${String(minutes).padStart(2, "0")} ${language === "vi" ? "phút" : "min"}` : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 function dayName(day: string): string {
@@ -2200,23 +2276,54 @@ function raceCountdown(at: number): string {
   const minutes = Math.max(0, Math.ceil((at - (Date.now() + topRacesSkew)) / 60000));
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
-  return days > 0 ? `${days} d ${hours} h` : `${hours} h ${String(minutes % 60).padStart(2, "0")} min`;
+  return language === "vi"
+    ? (days > 0 ? `${days} ngày ${hours} giờ` : `${hours} giờ ${String(minutes % 60).padStart(2, "0")} phút`)
+    : (days > 0 ? `${days} d ${hours} h` : `${hours} h ${String(minutes % 60).padStart(2, "0")} min`);
 }
 
-function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
+const expandedRaces = new Set<string>();
+function raceTable(raceKey: string, kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
   if (lines.length === 0) return node("p", t("racesNobody"), "muted");
   const table = document.createElement("table");
   table.className = "table";
   const head = document.createElement("tr");
-  for (const label of ["#", t("racesPlayer"), t("racesValue")]) head.append(node("th", label));
+  const labels = ["#", t("racesPlayer"), t("racesValue")];
+  for (const label of labels) head.append(node("th", label));
   table.append(head);
-  for (const line of lines) {
+  let expanded = expandedRaces.has(raceKey);
+  const extraRows: HTMLTableRowElement[] = [];
+  lines.forEach((line, rowIndex) => {
     const row = document.createElement("tr");
-    row.append(node("td", String(line.rank)), node("td", line.name), node("td", raceValue(kind, line.value)));
+    [String(line.rank), line.name, raceValue(kind, line.value)].forEach((val, colIndex) => {
+      const td = node("td", val);
+      if (labels[colIndex]) td.dataset.label = labels[colIndex];
+      row.append(td);
+    });
+    if (rowIndex >= PREVIEW_ROWS) {
+      row.hidden = !expanded;
+      extraRows.push(row);
+    }
     table.append(row);
-  }
+  });
   const wrap = node("div", "", "table-wrap");
   wrap.append(table);
+  if (extraRows.length > 0) {
+    const label = () => t(expanded ? "showLess" : "showMore");
+    const btn = node("button", label(), "secondary table-more") as HTMLButtonElement;
+    btn.type = "button";
+    btn.title = label();
+    btn.setAttribute("aria-expanded", String(expanded));
+    btn.addEventListener("click", () => {
+      expanded = !expanded;
+      if (expanded) expandedRaces.add(raceKey);
+      else expandedRaces.delete(raceKey);
+      for (const r of extraRows) r.hidden = !expanded;
+      btn.textContent = label();
+      btn.title = label();
+      btn.setAttribute("aria-expanded", String(expanded));
+    });
+    wrap.append(btn);
+  }
   return wrap;
 }
 
@@ -2235,7 +2342,7 @@ function renderTopRaces(): void {
     box.append(node("p", `${t("racesEnds").replace("%s", raceCountdown(entry.end))} · ${t("racesEndsAt").replace("%s", bossClock(entry.end, getHostTimeZone())).replace("%s", bossClock(entry.end))}`, "race-time"));
     for (const table of entry.tables) {
       if (table.cls >= 0 && race.scope === "PerClass") box.append(node("h5", raceClass(table.cls)));
-      box.append(raceTable(race.kind, table.lines));
+      box.append(raceTable(`${race.id}:${table.cls}`, race.kind, table.lines));
     }
     if (entry.tables.length === 0) box.append(node("p", t("racesNobody"), "muted"));
     const prizes = node("ul", "", "boss-news race-prizes");
@@ -2348,7 +2455,7 @@ setInterval(() => {
 // ---------- resets (the month's reset ranking, relifes and the tiers, /website/resets) ----------
 
 interface PublicResetEntry { rank: number; name: string; cls: number; value: number; resets: number; relifes: number }
-interface PublicResetTier { from: number; to: number; level: number; zen: number; zenTimesReset: boolean; coins: number; coinType: string; points: number; mode: "Total" | "Add" | "Keep"; dailyLimit: number }
+interface PublicResetTier { from: number; to: number; fromLevel?: number; level: number; zen: number; zenTimesReset: boolean; coins: number; coinType: string; points: number; mode: "Total" | "Add" | "Keep"; dailyLimit: number }
 interface PublicResets {
   enabled: boolean; month?: string; previousMonth?: string;
   monthly?: PublicResetEntry[]; previous?: PublicResetEntry[]; relifes?: PublicResetEntry[];
@@ -2392,7 +2499,7 @@ function renderResets(): void {
     const mode = tier.mode === "Add" ? t("resetsModeAdd") : tier.mode === "Keep" ? t("resetsModeKeep") : t("resetsModeTotal");
     const range = tier.to >= 0 ? `${tier.from + 1}-${tier.to + 1}` : `${tier.from + 1}+`;
     const item = node("li", "");
-    item.append(node("strong", fill(t("resetsTierRange"), range)), document.createTextNode(": " + fill(t("resetsTierLine"), tier.level, resetCost(tier.zen, tier.coins, tier.coinType, tier.zenTimesReset), tier.points, mode, tier.dailyLimit > 0 ? tier.dailyLimit : t("resetsNoLimit"))));
+    item.append(node("strong", fill(t("resetsTierRange"), range)), document.createTextNode(": " + fill(t("resetsTierLine"), Math.max(tier.level, tier.fromLevel ?? 0), resetCost(tier.zen, tier.coins, tier.coinType, tier.zenTimesReset), tier.points, mode, tier.dailyLimit > 0 ? tier.dailyLimit : t("resetsNoLimit"))));
     rules.append(item);
   }
   const vip = data.rules.vip;
@@ -2474,7 +2581,7 @@ function renderPublicMilestones(): void {
     if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewards.push(`${step.zen.toLocaleString(vi ? "vi-VN" : "en-AU")} Zen`);
     for (const item of step.items) {
-      rewards.push(`${item.name ? localized(item.name) : `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
+      rewards.push(`${item.name ? localized(item.name) : `${vi ? "Vật phẩm" : "Item"} ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
     }
     const p = document.createElement("p");
     p.textContent = rewards.join(" · ");
@@ -2648,6 +2755,7 @@ interface PublicLuckyNumber {
   timeZone: string;
   minNumber: number;
   maxNumber: number;
+  entryCostZen?: number;
   odds: { exactPercent: number; lastDigitPercent: number };
   prizes: {
     exact: { coins: number; coinType: string; jewelCount: number; jewelName: string };
@@ -2674,8 +2782,17 @@ function renderLuckyNumber(): void {
   // A season without a cash shop gives no coins: its prize is only the item.
   const { coins, coinType, jewelCount, jewelName } = luckyData.prizes.exact;
   const exactPrize = [coins > 0 && `${coins} ${coinName(coinType)}`, jewelCount > 0 && `${jewelCount}x ${jewelName}`].filter(Boolean).join(" + ");
+  const locale = language === "vi" ? "vi-VN" : "en-US";
+  const feeText = typeof luckyData.entryCostZen === "number"
+    ? (luckyData.entryCostZen > 0 ? `${t("luckyFee")}: ${luckyData.entryCostZen.toLocaleString(locale)} Zen` : t("luckyFree"))
+    : "";
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
-  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact${exactPrize && ` · ${exactPrize}`}`;
+  summary.textContent = [
+    `${luckyData.minNumber}–${luckyData.maxNumber}`,
+    `${luckyData.odds.exactPercent}% ${t("luckyExact")}`,
+    feeText,
+    exactPrize,
+  ].filter(Boolean).join(" · ");
   table(
     "lucky-draws",
     [[t("luckyDate"), false], [t("luckyWinning"), true], [t("luckyWinners"), false]],
@@ -2728,7 +2845,9 @@ function renderMarriage(): void {
   }
 
   notice.textContent = "";
-  rulesEl.textContent = `Lv ${marriageData.rules.minLevel}+ · +${marriageData.rules.partyExpBonusPercent}% EXP · +${marriageData.rules.partyDefenseBonus} Def`;
+  rulesEl.textContent = language === "vi"
+    ? `Cấp ${marriageData.rules.minLevel}+ · +${marriageData.rules.partyExpBonusPercent}% EXP · +${marriageData.rules.partyDefenseBonus} Phòng thủ`
+    : `Lv ${marriageData.rules.minLevel}+ · +${marriageData.rules.partyExpBonusPercent}% EXP · +${marriageData.rules.partyDefenseBonus} Def`;
   table(
     "marriage-couples",
     [[t("marriagePair"), false], [t("marriageCoupleTitle"), false], [t("marriageDate"), false], [t("marriageDays"), true]],
@@ -3075,7 +3194,7 @@ function renderSeasonPlan(): void {
     const parts: string[] = [];
     if (st.unlockAt) parts.push(`${vi ? "Ngày (Sydney)" : "Date (Sydney)"}: ${fmt.format(st.unlockAt)}`);
     if (st.requiredBossId) parts.push(`Boss: ${st.requiredBossId} (${st.currentBossKills}/${Math.max(1, st.requiredBossKills)})`);
-    if (st.requiredPlayerLevel > 0 && st.requiredPlayersCount > 0) parts.push(`Lv.${st.requiredPlayerLevel}: ${st.currentPlayers}/${st.requiredPlayersCount}`);
+    if (st.requiredPlayerLevel > 0 && st.requiredPlayersCount > 0) parts.push(`${vi ? "Cấp" : "Lv."} ${st.requiredPlayerLevel}: ${st.currentPlayers}/${st.requiredPlayersCount}`);
     if (parts.length > 0) card.append(node("p", parts.join(" • ")));
     wrap.append(card);
   }
@@ -3160,7 +3279,7 @@ function renderLeftovers(): void {
     (leftoversData?.offers ?? []).filter((o) => o.enabled).map((o) => [
       isVi ? o.nameVi : o.nameEn,
       String(o.inputCount),
-      `${o.rewardCoins > 0 ? `${o.rewardCoins} Coins ` : ""}${o.rewardZen > 0 ? `${o.rewardZen.toLocaleString()} Zen` : ""}`.trim() || "Reward",
+      `${o.rewardCoins > 0 ? `${o.rewardCoins} ${isVi ? "Xu" : "Coins"} ` : ""}${o.rewardZen > 0 ? `${o.rewardZen.toLocaleString()} Zen` : ""}`.trim() || (isVi ? "Phần thưởng" : "Reward"),
     ]),
     t("empty"),
   );

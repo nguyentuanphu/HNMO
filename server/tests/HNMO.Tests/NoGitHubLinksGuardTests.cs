@@ -97,6 +97,7 @@ public partial class NoGitHubLinksGuardTests
         "client/src/CMakeLists.txt",
         "client/CHANGELOG.md",
         "client/README.md",
+        "client/tools/build-macos-x64-libs.sh",
         "docs/feature-audit-2026-11-20.md",
         "docs/feature-audit-shops-events-2026-11-20.md",
     };

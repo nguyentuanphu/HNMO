@@ -68,14 +68,28 @@ public static class PlayerQuestExtensions
     /// <param name="player">The player.</param>
     /// <returns>The available quests of the currently opened NPC depending on the players character class.</returns>
     public static IEnumerable<QuestDefinition> GetAvailableQuestsOfOpenedNpc(this Player player)
+        => player.GetQuestsOfOpenedNpcForClass().Where(q => !player.IsSwitchedOff(q));
+
+    /// <summary>
+    /// Determines whether the host switched a quest off, so that the player can't start it. A started quest can be finished.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The quest.</param>
+    /// <returns><c>true</c>, if the player can't start it.</returns>
+    public static bool IsSwitchedOff(this Player player, QuestDefinition quest)
+        => PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(quest) && !player.HasStarted(quest);
+
+    /// <summary>
+    /// Gets the quests of the currently opened NPC which fit to the player, also the ones which the host switched off.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The quests.</returns>
+    public static IEnumerable<QuestDefinition> GetQuestsOfOpenedNpcForClass(this Player player)
     {
         return player.OpenedNpc?.Definition.Quests
-                   .Where(q => q.QualifiedCharacter is null
-                               || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
                    .Where(q => q.IsInLevelRangeOf(player) || q.IsInProgressFor(player))
                    .Where(q => !player.GetQuestState(q.Group).HasFinishedForGood(q))
-                   .Where(q => !q.EvolvesIntoInactiveClass(player))
-                   .Where(q => !q.LeadsToEvolutionOfLastClass(player))
+                   .Where(q => player.IsQuestOfClass(q) || q.IsInProgressFor(player))
                ?? Enumerable.Empty<QuestDefinition>();
     }
 
@@ -103,6 +117,28 @@ public static class PlayerQuestExtensions
         return quest.MinimumCharacterLevel <= player.Level
                && (quest.MaximumCharacterLevel == default || quest.MaximumCharacterLevel >= player.Level);
     }
+
+    /// <summary>
+    /// Determines whether a quest of any NPC is for the player's class and not for lower levels only. The player may have
+    /// to reach its level first.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The quest.</param>
+    /// <returns><c>true</c>, if the player can do it now or later.</returns>
+    public static bool IsQuestOfClass(this Player player, QuestDefinition quest)
+        => (quest.QualifiedCharacter is null || Equals(quest.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
+           && (quest.MaximumCharacterLevel == default || quest.MaximumCharacterLevel >= player.Level)
+           && !quest.EvolvesIntoInactiveClass(player)
+           && !quest.LeadsToEvolutionOfLastClass(player);
+
+    /// <summary>
+    /// Determines whether the player is doing a quest now.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The quest.</param>
+    /// <returns><c>true</c>, if the player started it and hasn't finished it yet.</returns>
+    public static bool HasStarted(this Player player, QuestDefinition quest)
+        => player.SelectedCharacter?.QuestStates.Any(s => s.ActiveQuest is { } active && active.Group == quest.Group && active.Number == quest.Number) is true;
 
     /// <summary>
     /// Determines whether the quest rewards the player with an evolution into the next

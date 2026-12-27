@@ -965,11 +965,14 @@ public class JewelBankControllerTests
     /// Canceling <c>ClearMasterAsync</c> while <see cref="ILoginServer.TryReserveAccountAsync"/> is pending
     /// must NOT release the reservation when the task later resolves to <see langword="false"/> or faults.
     /// </summary>
-    /// <param name="fault">When true, faults the reserve task instead of returning false.</param>
+    /// <param name="reserved">The late result of the reserve task; <see langword="null"/> faults it.</param>
+    /// <param name="expectedReleases">The expected number of releases. The successful reserve is the control: its release
+    /// is already seen at the check, so a wrong one of the other cases would be seen, too.</param>
     /// <returns>Async task.</returns>
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task ClearMasterAsyncDoesNotReleaseReservationWhenCanceledReserveReturnsFalseOrFaultsAsync(bool fault)
+    [TestCase(false, 0)]
+    [TestCase(null, 0)]
+    [TestCase(true, 1)]
+    public async Task ClearMasterAsyncReleasesACanceledReservationOnlyWhenItSucceedsLaterAsync(bool? reserved, int expectedReleases)
     {
         var persistence = new InMemoryPersistenceContextProvider();
         var gameConfig = new GameConfiguration();
@@ -1004,7 +1007,8 @@ public class JewelBankControllerTests
         }
 
         var reserveStartedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var reserveTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Without RunContinuationsAsynchronously, so that its result is handled before SetResult / SetException returns.
+        var reserveTcs = new TaskCompletionSource<bool>();
         var loginServer = new Mock<ILoginServer>();
         loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
         loginServer
@@ -1035,17 +1039,17 @@ public class JewelBankControllerTests
         await abortCts.CancelAsync().ConfigureAwait(false);
 
         Assert.CatchAsync<OperationCanceledException>(async () => await callTask.ConfigureAwait(false));
-        if (fault)
+
+        // The detached continuation runs within these calls (see reserveTcs), so there is nothing to wait for.
+        if (reserved is { } result)
         {
-            reserveTcs.SetException(new InvalidOperationException("simulated reserve failure"));
+            reserveTcs.SetResult(result);
         }
         else
         {
-            reserveTcs.SetResult(false);
+            reserveTcs.SetException(new InvalidOperationException("simulated reserve failure"));
         }
 
-        // Wait briefly for the detached continuation to finish observing the reserve task result.
-        await Task.Delay(100).ConfigureAwait(false);
-        loginServer.Verify(l => l.ReleaseAccountReservationAsync("hero1", It.IsAny<int>()), Times.Never);
+        loginServer.Verify(l => l.ReleaseAccountReservationAsync("hero1", It.IsAny<int>()), Times.Exactly(expectedReleases));
     }
 }

@@ -37,6 +37,11 @@
     .warn { color: var(--gold); font-size: 14px; }
     .off { color: var(--muted); }
     .lang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    @media (max-width: 850px), (pointer: coarse) {
+      input { min-height: 44px; box-sizing: border-box; }
+      button { min-height: 44px; min-width: 44px; box-sizing: border-box; }
+      .lang a, [data-test-vip]:not([hidden]), [data-information-footer] a:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; box-sizing: border-box; }
+    }
     .primary { border-color: var(--gold); background: var(--gold); color: #1a1408; font-weight: 600; }
     .primary[disabled] { opacity: .5; cursor: default; }
     .state { font-weight: 600; }
@@ -60,7 +65,7 @@
         <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> · <span data-t="title">Top up coins</span></h1>
         <span class="beta-badge" data-t="betaBadge">Beta</span>
       </div>
-      <div class="lang"><button type="button" data-lang="en">EN</button><button type="button" data-lang="vi">VN</button> <a href="/account.html?play=1" data-enter-game data-t="play">Play the game →</a></div>
+      <div class="lang"><button type="button" data-lang="en">EN</button><button type="button" data-lang="vi">VI</button> <a href="/account.html?play=1" data-enter-game data-t="play">Play the game →</a></div>
     </header>
     <p class="panel warn" id="paymentsBetaNotice" data-t="betaNotice">Payments are in beta. Please test before using real money; the server host is responsible for all transactions, refunds, and compliance.</p>
 

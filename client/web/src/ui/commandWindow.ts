@@ -109,7 +109,7 @@ export class CommandWindow {
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
     addWebStyle(doc, WEB_CSS);
-    doc.host.style.zIndex = '26';
+    doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';

@@ -63,7 +63,8 @@ public sealed partial class SettingsWindow : Window
         this._iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
             clientRoot,
             legacyExeDirectory: System.IO.Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS"));
-        this._iniSettings = ConfigIniSettingsStore.Load(this._iniPath);
+        var defaultLocale = uiLanguage == LauncherLanguage.Vietnamese ? "vi" : "en";
+        this._iniSettings = ConfigIniSettingsStore.Load(this._iniPath, defaultLocale);
         this._isWritable = ConfigIniSettingsStore.IsConfigFileWritable(this._iniPath);
 
         this.Title = LauncherLocalization.Get("SettingsTitle", uiLanguage);

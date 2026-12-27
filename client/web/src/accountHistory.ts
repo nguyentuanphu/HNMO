@@ -240,13 +240,37 @@ export class AccountTransactionHistory {
     }
     thead.append(headRow);
     const tbody = this.node('tbody');
-    for (const row of rows) {
+    const extraRows: HTMLTableRowElement[] = [];
+    rows.forEach((row, rowIndex) => {
       const tr = this.node('tr');
-      for (const cell of row) tr.append(this.node('td', cell));
+      row.forEach((cell, colIndex) => {
+        const td = this.node('td', cell);
+        if (headers[colIndex]) td.dataset.label = headers[colIndex];
+        tr.append(td);
+      });
+      if (rowIndex >= 5) {
+        tr.hidden = true;
+        extraRows.push(tr);
+      }
       tbody.append(tr);
-    }
+    });
     table.append(thead, tbody);
     wrap.append(table);
+    if (extraRows.length > 0) {
+      let expanded = false;
+      const label = () => expanded ? this.t('Show less', 'Thu gọn') : this.t('See more', 'Xem thêm');
+      const btn = this.node('button', label(), 'table-more');
+      btn.type = 'button';
+      btn.title = label();
+      btn.addEventListener('click', () => {
+        expanded = !expanded;
+        for (const r of extraRows) r.hidden = !expanded;
+        const next = label();
+        btn.textContent = next;
+        btn.title = next;
+      });
+      wrap.append(btn);
+    }
     return wrap;
   }
 
@@ -323,7 +347,7 @@ export class AccountTransactionHistory {
     if (this.marketError) {
       panel.append(this.node('p', this.t('Item Market state is currently unavailable.', 'Trạng thái chợ hiện chưa thể truy cập.')));
     } else if (state?.enabled === false || this.market?.enabled === false) {
-      panel.append(this.node('p', this.t('Item Market website view is turned off on this realm.', 'Mục Chợ vật phẩm trên web đang tắt ở máy chủ này.')));
+      panel.append(this.node('p', this.t('Item Market website view is turned off on this realm.', 'Mục Chợ vật phẩm trên web đang tắt ở server này.')));
     }
 
     const pendingZen = state?.pendingZen ?? 0;
@@ -385,7 +409,7 @@ export class AccountTransactionHistory {
     if (this.jewelsError) {
       panel.append(this.node('p', this.t('Jewel Bank is currently unavailable.', 'Ngân hàng Ngọc hiện chưa thể truy cập.')));
     } else if (state?.enabled === false || this.jewels?.enabled === false) {
-      panel.append(this.node('p', this.t('Jewel Bank website view is turned off on this realm.', 'Ngân hàng Ngọc trên web đang tắt ở máy chủ này.')));
+      panel.append(this.node('p', this.t('Jewel Bank website view is turned off on this realm.', 'Ngân hàng Ngọc trên web đang tắt ở server này.')));
     }
 
     const jewelBalances = asList(state?.jewels);

@@ -59,6 +59,17 @@ internal class ClientSettings
     public ClientLanguage LangSelection { get; set; }
 
     /// <summary>
+    /// Returns whether the Windows registry contains an explicit saved <c>LangSelection</c> value.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    public static bool HasSavedLanguage()
+    {
+        using var currentUserKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry32);
+        using var key = currentUserKey.OpenSubKey(@"SOFTWARE\WebZen\Mu\Config");
+        return key?.GetValue("LangSelection") is string raw && !string.IsNullOrWhiteSpace(raw);
+    }
+
+    /// <summary>
     /// Loads the settings from the windows registry.
     /// </summary>
     [SupportedOSPlatform("windows")]

@@ -119,6 +119,7 @@ export interface FieldEvents {
   gateSwitch: GateSwitchWindow;
   catapult: CatapultWindow;
   siegeHud: SiegeHud;
+  close(sendClose?: boolean): void;
 }
 
 interface Summon { Id: number; TypeNumber: number; CurrentPositionX: number; CurrentPositionY: number; TargetPositionX: number; TargetPositionY: number; Rotation: number; OwnerCharacterName: string }
@@ -291,7 +292,7 @@ export function setUpFieldEvents(options: FieldEventsOptions): FieldEvents {
     closeOthers: () => { options.closeOthers(); for (const w of [guard, senior, gatekeeper, gateSwitch, catapult]) w?.window.close(false); },
     hero: () => { const g = heroGuild(); return { ...options.hero(), money: options.inventory.money, guildStatus: g.status, guildName: g.name, allianceName: g.alliance }; },
     bag: () => options.inventory.items,
-    openStore: () => { options.openMix(MixType.CASTLE_SENIOR); return true; },
+    openStore: () => { senior?.window.close(false); options.openMix(MixType.CASTLE_SENIOR); return true; },
   };
   guard = new GuardWindow(windowOptions);
   senior = new SeniorWindow(windowOptions);
@@ -373,5 +374,8 @@ export function setUpFieldEvents(options: FieldEventsOptions): FieldEvents {
   };
   requestAnimationFrame(frame);
 
-  return { kalimaTooltip: hellasTooltipLines, crywolf, crywolfHud, siege, dialogs, progress, guard, senior, gatekeeper, gateSwitch, catapult, siegeHud };
+  return {
+    kalimaTooltip: hellasTooltipLines, crywolf, crywolfHud, siege, dialogs, progress, guard, senior, gatekeeper, gateSwitch, catapult, siegeHud,
+    close: (sendClose = false) => { for (const w of [guard, senior, gatekeeper, gateSwitch, catapult]) w?.window.close(sendClose); },
+  };
 }

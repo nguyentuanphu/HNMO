@@ -128,6 +128,16 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
         }
     }
 
+    private static string Quests => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Nhiệm vụ" : "Quests";
+
+    private static string ClassQuestHint => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+        ? "Các nhiệm vụ chuyển nghề nối tiếp nhau: khi nhiệm vụ này tắt, người chơi chưa hoàn thành nó cũng không nhận được các nhiệm vụ sau."
+        : "The quests to the next class follow each other: while this one is off, players who haven't finished it aren't offered the later ones either.";
+
+    // The quests to the next class are the quest group 0, see QuestConstants.LegacyQuestGroup of the game server.
+    private static bool IsClassQuest(ContentActivationEntry entry)
+        => entry.Type == ContentActivationType.Quests && entry.Key.StartsWith("0/", StringComparison.Ordinal);
+
     private bool HasPendingChanges => this._pendingStates.Count > 0;
 
     private IReadOnlyList<ContentActivationEntry> SelectedEntries =>
@@ -214,6 +224,8 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
             ContentActivationType.Monsters => Resources.Monsters,
             ContentActivationType.Items => Resources.Items,
             ContentActivationType.MiniGames => Resources.MiniGames,
+            ContentActivationType.Skills => Resources.Skills,
+            ContentActivationType.Quests => Quests,
             _ => contentType.ToString(),
         };
     }

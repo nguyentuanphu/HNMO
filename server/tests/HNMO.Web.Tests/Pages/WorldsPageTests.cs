@@ -185,6 +185,45 @@ public sealed class WorldsPageTests
         Assert.That((main.MasterExperienceMultiplier, main.DatabaseName, main.TransferEnabled), Is.EqualTo((7d, "kept", true)));
     }
 
+    /// <summary>
+    /// As long as characters can't be moved, the page says so in the language of the host, the button is off, and the operation refuses.
+    /// </summary>
+    [Test]
+    public void CharacterTransferSaysThatItIsNotAvailableYet()
+    {
+        var cut = this._context.Render<Worlds>();
+        Assert.That(cut.Find("#worlds-transfer-reason").TextContent, Does.Contain("Not available"));
+        Assert.That(cut.FindAll("button").Single(b => b.TextContent.Contains("Move a character", StringComparison.Ordinal)).HasAttribute("disabled"), Is.True);
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        cut.Render();
+        Assert.That(cut.Find("#worlds-transfer-reason").TextContent, Does.Contain("Chưa dùng được"));
+
+        var operations = this._context.Services.GetRequiredService<WorldsOperations>();
+        var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
+        Assert.That(refusal!.Message, Does.Contain("isn't available yet"));
+    }
+
+    /// <summary>
+    /// A new world can't take over the characters of its template yet: the page says so, the choice is off, and the operation refuses.
+    /// </summary>
+    [Test]
+    public void CopyingCharactersToANewWorldSaysThatItIsNotAvailableYet()
+    {
+        var cut = this._context.Render<Worlds>();
+        Assert.That(cut.Find("#worlds-create-note").TextContent, Does.Contain("stay the same"));
+        Assert.That(cut.FindAll("option").Any(o => o.GetAttribute("value") == nameof(WorldTemplateMode.CopiedCharacters)), Is.False);
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        cut.Render();
+        Assert.That(cut.Find("#worlds-create-note").TextContent, Does.Contain("vẫn dùng chung"));
+
+        var operations = this._context.Services.GetRequiredService<WorldsOperations>();
+        var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.CreateFromTemplateAsync(
+            new WorldTemplateCreateRequest { SourceWorldId = "main", NewWorldId = "s2", Mode = WorldTemplateMode.CopiedCharacters }).ConfigureAwait(false));
+        Assert.That(refusal!.Message, Does.Contain("isn't available yet"));
+    }
+
     /// <summary>Verifies <see cref="WebsiteController.GetWorldsAsync"/> exposes grouped world snapshots.</summary>
     /// <returns>A task.</returns>
     [Test]
@@ -295,7 +334,7 @@ public sealed class WorldsPageTests
         serverProvider.SetupGet(p => p.Servers).Returns(Array.Empty<IManageableServer>());
         var loginServer = new Mock<ILoginServer>();
         loginServer.Setup(l => l.TryReserveAccountAsync("alice", It.IsAny<int>())).ReturnsAsync(false);
-        var ops = new WorldsOperations(this._registry, serverProvider.Object, new InMemoryPersistenceContextProvider(), AdminOperationTestServices.CreateExecutor(), loginServer.Object);
+        var ops = new WorldsOperations(new WorldRegistryService { IsCharacterTransferAvailable = true }, serverProvider.Object, new InMemoryPersistenceContextProvider(), AdminOperationTestServices.CreateExecutor(), loginServer.Object);
 
         var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await ops.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
 
