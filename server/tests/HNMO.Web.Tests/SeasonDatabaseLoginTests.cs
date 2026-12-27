@@ -409,7 +409,7 @@ public sealed class SeasonDatabaseLoginTests
         SeasonDatabaseLoginStore.RecordFallbackNotice(saveDir, "s9", "Season 9 fallback.", "Mùa 9 quay về tài khoản máy chủ.");
 
         var beforeClear = SeasonDatabaseLoginStore.TryReadFallbackNoticesBySeason(saveDir);
-        Assert.That(beforeClear.Keys, Is.EquivalentTo(["s6", "s9"]));
+        Assert.That(beforeClear.Keys, Is.EquivalentTo(new[] { "s6", "s9" }));
 
         SeasonDatabaseLoginStore.ClearFallbackNotice(saveDir, "s9");
         var afterS9 = SeasonDatabaseLoginStore.TryReadFallbackNoticesBySeason(saveDir);
