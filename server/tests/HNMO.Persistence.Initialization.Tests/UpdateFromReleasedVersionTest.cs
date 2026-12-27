@@ -76,6 +76,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(HolidayBoxContentsUpdatePlugInSeason6)] = typeof(HolidayBoxContentsUpdatePlugInClassic),
         [typeof(LocalizeEventNoticesUpdatePlugInSeason6)] = typeof(LocalizeEventNoticesUpdatePlugIn097d),
         [typeof(AttackRhythmWindowUpdatePlugInSeason6)] = typeof(AttackRhythmWindowUpdatePlugIn097d),
+        [typeof(DeduplicatePoisonAndIceEffectsUpdatePlugInSeason6)] = typeof(DeduplicatePoisonAndIceEffectsUpdatePlugIn097d),
     };
 
     private static readonly Dictionary<Type, string> NotForClassic = new()
@@ -99,6 +100,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(SealItemDropRateUpdatePlugIn)] = "the seals are switched off in Classic",
         [typeof(SocketItemDropsUpdatePlugIn)] = "Classic has no socket items",
         [typeof(StarterKitWeaponsDefaultsUpdatePlugIn)] = "a Classic database of 1.0.8 has today's kit already",
+        [typeof(SwampMedusaAndLorenCrownUpdatePlugIn)] = "Swamp of Calmness and Valley of Loren are switched off in Classic",
         [typeof(TableCorrectionsUpdatePlugIn)] = "the Life Stone, the Cursed Santa and Jack O'Lantern Blessings are switched off in Classic",
     };
 
