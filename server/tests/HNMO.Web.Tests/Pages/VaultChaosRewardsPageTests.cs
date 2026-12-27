@@ -495,6 +495,40 @@ public sealed class VaultChaosRewardsPageTests
         }
     }
 
+    /// <summary>
+    /// Verifies Experience rows render a strictly empty picture span (so desktop and phone CSS :empty matches identically)
+    /// while Money rows still include their coin picture, and the rewards EventCard carries the <c>event-card</c> class.
+    /// </summary>
+    [Test]
+    public async Task ExperienceRowPictureIsEmptyElement_AndRewardsCardUsesEventCardClassAsync()
+    {
+        using (var setup = this._provider.CreateNewContext())
+        {
+            var bc = this._config.MiniGameDefinitions.Single(d => d.Type == MiniGameType.BloodCastle);
+            var exp = setup.CreateNew<MiniGameReward>();
+            exp.RewardType = MiniGameRewardType.Experience;
+            exp.RewardAmount = 6000;
+            exp.Rank = 1;
+            bc.Rewards.Add(exp);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-rewards-list .vcr-reward"), Has.Count.EqualTo(2)), LoadTimeout);
+
+        var cardClasses = cut.Find("#vcr-rewards").GetAttribute("class") ?? string.Empty;
+        var rows = cut.FindAll("#vcr-rewards-list .vcr-reward");
+        var moneyRow = rows.Single(r => r.QuerySelector(".edit-row__head")?.TextContent.Contains("Zen", StringComparison.Ordinal) == true);
+        var expRow = rows.Single(r => r.QuerySelector(".edit-row__head")?.TextContent.Contains("EXP", StringComparison.Ordinal) == true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cardClasses, Does.Contain("event-card"));
+            Assert.That(moneyRow.QuerySelector(".edit-row__picture")?.InnerHtml.Trim(), Is.Not.Empty);
+            Assert.That(expRow.QuerySelector(".edit-row__picture")?.InnerHtml, Is.EqualTo(string.Empty));
+        });
+    }
+
     private static string IdOf(MiniGameDefinition definition) => ((HNMO.Persistence.IIdentifiable)definition).Id.ToString();
 
     private static string Again<T>(PlugInConfiguration plugIn) => JsonSerializer.Serialize(JsonSerializer.Deserialize<T>(plugIn.CustomConfiguration ?? "{}"));

@@ -69,25 +69,25 @@ public partial class TopUpMilestones : ComponentBase
             var id = draft.Id.Trim();
             if (string.IsNullOrWhiteSpace(id))
             {
-                errors.Add(L("Each milestone step needs a non-empty ID.", "Mỗi mốc cần mã không để trống.", "Für jede Aufladestufe ist eine Kennung erforderlich.", "每个里程碑都必须有编号。"));
+                errors.Add(L("Each milestone step needs a non-empty ID.", "Mỗi mốc cần mã không để trống."));
                 continue;
             }
 
             if (!seenIds.Add(id))
             {
-                errors.Add(L($"Duplicate step ID '{id}'.", $"Trùng mã mốc '{id}'.", $"Die Stufenkennung '{id}' ist doppelt vorhanden.", $"等级编号“{id}”已存在。"));
+                errors.Add(L($"Duplicate step ID '{id}'.", $"Trùng mã mốc '{id}'."));
                 continue;
             }
 
             if (draft.ThresholdVnd <= 0)
             {
-                errors.Add(L($"Step '{id}' threshold must be positive.", $"Số tiền mốc '{id}' phải dương.", $"Der Schwellenwert für Stufe '{id}' muss größer als null sein.", $"等级“{id}”的门槛必须大于零。"));
+                errors.Add(L($"Step '{id}' threshold must be positive.", $"Số tiền mốc '{id}' phải dương."));
                 continue;
             }
 
             if (!TryParseItems(draft.ItemsText, out var items, out var itemError))
             {
-                errors.Add(L($"Step '{id}': {itemError}", $"Mốc '{id}': {itemError}", $"Stufe '{id}': {itemError}", $"等级“{id}”：{itemError}"));
+                errors.Add(L($"Step '{id}': {itemError}", $"Mốc '{id}': {itemError}"));
                 continue;
             }
 
@@ -121,14 +121,8 @@ public partial class TopUpMilestones : ComponentBase
             : new TopUpMilestoneEngine(new TopUpMilestonesConfiguration(), TopUpMilestoneStore.Open(fileName))
                 .CountPaid(BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidTopUpsSection)).Store;
 
-    private static string L(string en, string vi, string de, string zh) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
-        {
-            "vi" => vi,
-            "de" => de,
-            "zh" => zh,
-            _ => en,
-        };
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private static bool TryParseItems(string? text, out List<TopUpMilestoneItem> items, out string error)
     {
@@ -146,21 +140,21 @@ public partial class TopUpMilestones : ComponentBase
                 || !short.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var group)
                 || !short.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
             {
-                error = L("Invalid item syntax (use group:number[:level[:qty]]).", "Cú pháp vật phẩm không hợp lệ (dùng nhóm:mã[:cấp[:sl]]).", "Ungültige Gegenstandsangabe (Gruppe:Nr.[:Stufe[:Menge]]).", "物品格式无效（请使用组:编号[:等级[:数量]]）。");
+                error = L("Invalid item syntax (use group:number[:level[:qty]]).", "Cú pháp vật phẩm không hợp lệ (dùng nhóm:mã[:cấp[:sl]]).");
                 return false;
             }
 
             byte level = 0;
             if (parts.Length >= 3 && !byte.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out level))
             {
-                error = L("Invalid item level.", "Cấp vật phẩm không hợp lệ.", "Ungültige Gegenstandsstufe.", "物品等级无效。");
+                error = L("Invalid item level.", "Cấp vật phẩm không hợp lệ.");
                 return false;
             }
 
             var qty = 1;
             if (parts.Length >= 4 && (!int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out qty) || qty <= 0))
             {
-                error = L("Invalid item quantity.", "Số lượng vật phẩm không hợp lệ.", "Ungültige Gegenstandsmenge.", "物品数量无效。");
+                error = L("Invalid item quantity.", "Số lượng vật phẩm không hợp lệ.");
                 return false;
             }
 
@@ -189,27 +183,25 @@ public partial class TopUpMilestones : ComponentBase
         var gift = this._words.Reward(draft.Reward, draft.RewardItems.ItemsText);
         var amount = EventText.Amount(draft.ThresholdVnd);
         return gift.Length == 0
-            ? L($"{amount} VND in total: no gift.", $"Nạp tổng cộng {amount} đ: không có quà.", $"Insgesamt {amount} VND: kein Geschenk.", $"累计 {amount} VND：无礼物。")
-            : L($"{amount} VND in total: {gift}. Once for each account.", $"Nạp tổng cộng {amount} đ: {gift}. Mỗi tài khoản một lần.", $"Insgesamt {amount} VND: {gift}. Einmal pro Konto.", $"累计 {amount} VND：{gift}。每个账户一次。");
+            ? L($"{amount} VND in total: no gift.", $"Nạp tổng cộng {amount} đ: không có quà.")
+            : L($"{amount} VND in total: {gift}. Once for each account.", $"Nạp tổng cộng {amount} đ: {gift}. Mỗi tài khoản một lần.");
     }
 
     private string Summary(TopUpMilestonesConfiguration configuration)
     {
         if (this._stepDrafts.Count == 0)
         {
-            return L("There is no step, so nobody gets a gift.", "Chưa có mốc nào nên không ai nhận quà.", "Es gibt keine Stufe, daher bekommt niemand ein Geschenk.", "没有里程碑，因此没有人获得礼物。");
+            return L("There is no step, so nobody gets a gift.", "Chưa có mốc nào nên không ai nhận quà.");
         }
 
         var least = EventText.Amount(this._stepDrafts.Min(draft => draft.ThresholdVnd));
         var most = EventText.Amount(this._stepDrafts.Max(draft => draft.ThresholdVnd));
         var where = configuration.AllowWebsite
-            ? L("in the game or on the website", "trong game hoặc trên trang web", "im Spiel oder auf der Website", "在游戏内或网站")
-            : L("in the game", "trong game", "im Spiel", "在游戏内");
+            ? L("in the game or on the website", "trong game hoặc trên trang web")
+            : L("in the game", "trong game");
         return L(
             $"{this._stepDrafts.Count} gifts, from {least} to {most} VND topped up in total. Players collect them {where}.",
-            $"{this._stepDrafts.Count} phần quà, từ tổng nạp {least} đ đến {most} đ. Người chơi nhận {where}.",
-            $"{this._stepDrafts.Count} Geschenke, von insgesamt {least} bis {most} VND. Spieler holen sie {where} ab.",
-            $"共 {this._stepDrafts.Count} 份礼物，累计充值 {least} 至 {most} VND。玩家可{where}领取。");
+            $"{this._stepDrafts.Count} phần quà, từ tổng nạp {least} đ đến {most} đ. Người chơi nhận {where}.");
     }
 
     private string ClaimedText(IEnumerable<string> stepIds) =>
@@ -254,7 +246,7 @@ public partial class TopUpMilestones : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to load top-up milestone settings.");
-            this._errors.Add(L("Could not load top-up milestone settings. See the server log for details.", "Không tải được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký server.", "Aufladestufen konnten nicht geladen werden. Details stehen im Serverprotokoll.", "无法加载充值里程碑设置。详情请查阅服务器日志。"));
+            this._errors.Add(L("Could not load top-up milestone settings. See the server log for details.", "Không tải được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký server."));
         }
         finally
         {
@@ -323,7 +315,7 @@ public partial class TopUpMilestones : ComponentBase
 
             this._store = OpenStore(this._configuration.FileName);
             this.RefreshAccounts();
-            this.ToastService.ShowSuccess(L("Top-up milestone settings saved.", "Đã lưu cài đặt thưởng mốc nạp.", "Aufladestufen gespeichert.", "已保存充值里程碑设置。"));
+            this.ToastService.ShowSuccess(L("Top-up milestone settings saved.", "Đã lưu cài đặt thưởng mốc nạp."));
             if (hasOtherChanges)
             {
                 await this.LoadAsync().ConfigureAwait(true);
@@ -336,7 +328,7 @@ public partial class TopUpMilestones : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to save top-up milestones configuration.");
-            this._errors.Add(L("Could not save top-up milestone settings. See the server log for details.", "Không lưu được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký server.", "Aufladestufen konnten nicht gespeichert werden. Details stehen im Serverprotokoll.", "无法保存充值里程碑设置。详情请查阅服务器日志。"));
+            this._errors.Add(L("Could not save top-up milestone settings. See the server log for details.", "Không lưu được cài đặt thưởng mốc nạp. Xem chi tiết trong nhật ký server."));
         }
         finally
         {
@@ -354,7 +346,7 @@ public partial class TopUpMilestones : ComponentBase
         this._errors.Clear();
         if (string.IsNullOrWhiteSpace(this._manualLogin) || this._manualVnd <= 0 || string.IsNullOrWhiteSpace(this._manualReference))
         {
-            this._errors.Add(L("Enter login name, positive VND amount, and a unique transfer reference.", "Nhập tên tài khoản, số tiền VND dương và mã giao dịch riêng.", "Kontoname, positiver VND-Betrag und eindeutige Überweisungsreferenz sind erforderlich.", "请输入登录账号、正数 VND 金额及唯一的转账编号。"));
+            this._errors.Add(L("Enter login name, positive VND amount, and a unique transfer reference.", "Nhập tên tài khoản, số tiền VND dương và mã giao dịch riêng."));
             return;
         }
 
@@ -368,16 +360,14 @@ public partial class TopUpMilestones : ComponentBase
 
         if (!outcome.Recorded)
         {
-            this._errors.Add(L("That transfer reference was already recorded.", "Mã giao dịch này đã được ghi nhận trước đó.", "Diese Überweisungsreferenz wurde bereits erfasst.", "该转账编号已登记。"));
+            this._errors.Add(L("That transfer reference was already recorded.", "Mã giao dịch này đã được ghi nhận trước đó."));
             return;
         }
 
         this.RefreshAccounts();
         this.ToastService.ShowSuccess(L(
             $"Recorded {this._manualVnd:N0} VND for {this._manualLogin.Trim()} (total {outcome.NewTotalVnd:N0} VND).",
-            $"Đã ghi nhận {this._manualVnd:N0} đ cho {this._manualLogin.Trim()} (tổng {outcome.NewTotalVnd:N0} đ).",
-            $"Für {this._manualLogin.Trim()} wurden {this._manualVnd:N0} VND erfasst (insgesamt {outcome.NewTotalVnd:N0} VND).",
-            $"已为 {this._manualLogin.Trim()} 登记 {this._manualVnd:N0} VND（总额 {outcome.NewTotalVnd:N0} VND）。"));
+            $"Đã ghi nhận {this._manualVnd:N0} đ cho {this._manualLogin.Trim()} (tổng {outcome.NewTotalVnd:N0} đ)."));
         this._manualReference = string.Empty;
     }
 

@@ -35,6 +35,14 @@ public sealed class ControlV2LauncherTests
 
     private string _saveDir = string.Empty;
     private TimeSpan _waitTimeout;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
+    private string? _savedSealDir;
+    private Func<string, HNMO.Interfaces.Pre108ProbeResult>? _savedTriStateProbe;
+    private readonly List<IDisposable> _dbControllers = [];
 
     private string LockFile => Path.Combine(this._saveDir, ControlOperations.HostLockFileName);
 
@@ -45,9 +53,23 @@ public sealed class ControlV2LauncherTests
     {
         // A busy computer needs longer than the 15 seconds after which a start only answers "accepted".
         this._waitTimeout = GameLauncher.ControlSyncWaitTimeout;
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromMinutes(2);
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
         this._saveDir = Path.Combine(Path.GetTempPath(), "hnmo-v2-launcher-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._saveDir);
+        this._savedSealDir = HNMO.Interfaces.GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        this._savedTriStateProbe = HNMO.Interfaces.GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+        HNMO.Interfaces.GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(this._saveDir, "grandfather-seal");
+        HNMO.Interfaces.GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new HNMO.Interfaces.Pre108ProbeResult([], []);
         HostRestartCountdown.Cancel();
         HostRecentEvents.ClearForTests();
     }
@@ -55,9 +77,22 @@ public sealed class ControlV2LauncherTests
     [TearDown]
     public void TearDown()
     {
+        HNMO.Interfaces.GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealDir;
+        HNMO.Interfaces.GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
         GameLauncher.ControlSyncWaitTimeout = this._waitTimeout;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
         HostRestartCountdown.Cancel();
         HostRecentEvents.ClearForTests();
+        foreach (var controller in this._dbControllers)
+        {
+            try { controller.Dispose(); } catch { }
+        }
+
+        this._dbControllers.Clear();
         try
         {
             Directory.Delete(this._saveDir, recursive: true);
@@ -552,6 +587,9 @@ public sealed class ControlV2LauncherTests
         }
 
         var (connectPort, adminPort, databasePort) = TestPorts.FindForAllSeasons();
+        var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(databasePort);
+        this._dbControllers.Add(dbController);
+        File.WriteAllText(Path.Combine(postgresDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
         HostSettingsStore.Save(this.SettingsFile, new HostSettings
         {
             LauncherEnabled = true,

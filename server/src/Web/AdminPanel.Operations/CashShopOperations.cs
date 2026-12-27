@@ -44,15 +44,15 @@ public sealed class CashShopOperations(CashShopCoinService coins, AdminOperation
             async actor =>
             {
                 AccountWriteOperations.ValidateReason(reason);
+                if (amount == 0 || string.IsNullOrWhiteSpace(reference) || reference.Length > 100 || reason.Length > 200)
+                {
+                    throw new AdminOperationException($"Supply a nonzero {nameof(amount)} and a unique {nameof(reference)} of at most 100 characters and a {nameof(reason)} of at most 200 characters.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (amount > 0)
                 {
                     // K3: giving coins is for the host or a delegated admin only (taking coins back is not a gift).
                     await executor.Gifts.AuthorizeAsync(actor, reason, 0, amount, cancellationToken).ConfigureAwait(false);
-                }
-
-                if (amount == 0 || string.IsNullOrWhiteSpace(reference) || reference.Length > 100 || reason.Length > 200)
-                {
-                    throw new AdminOperationException($"Supply a nonzero {nameof(amount)} and a unique {nameof(reference)} of at most 100 characters and a {nameof(reason)} of at most 200 characters.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 var (status, grant) = await coins.GrantAsync(loginName, coinType, amount, reason, reference, actor.Name, cancellationToken).ConfigureAwait(false);

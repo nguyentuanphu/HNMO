@@ -262,8 +262,8 @@ public class DatabaseConnectionLimitTests
         }
     }
 
-    // A database which just ends still counts as running for a moment: whoever needs it gets it started again, not an
-    // address where soon nobody answers.
+    // A database which just ends still counts as running while an open session finishes and the port is already closed:
+    // HNMO waits until PostgreSQL is really gone (longer than the old 1s wait) and starts it again.
     [TestCase(false)]
     [TestCase(true)]
     public async Task ADatabaseWhichIsEndingIsStartedAgainAsync(bool afterRestartOfHnmo)
@@ -276,9 +276,9 @@ public class DatabaseConnectionLimitTests
             await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
             await ShowSettingAsync(bin, port, "port").ConfigureAwait(false);
 
-            // "smart" waits for the last session: until then it runs, but takes nobody else.
-            var session = RunPsqlAsync(bin, port, "SELECT pg_sleep(3)");
-            await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            // "smart" closes the port right away and waits for the last session (4s > old 1s end timeout).
+            var session = RunPsqlAsync(bin, port, "SELECT pg_sleep(4)");
+            await Task.Delay(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
             Run(bin, "pg_ctl", "stop", "-D", Path.Combine(folder, "save", "database"), "-m", "smart", "-W");
             for (var i = 0; i < 100 && (await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false)).ExitCode == 0; i++)
             {
@@ -290,13 +290,225 @@ public class DatabaseConnectionLimitTests
                 launcher = NewLauncher(folder, bin, out _, port);
             }
 
+            var sw = Stopwatch.StartNew();
             await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            sw.Stop();
+            Assert.That(sw.Elapsed, Is.GreaterThan(TimeSpan.FromMilliseconds(1500)), "must wait for smart-stop PostgreSQL to finish shutting down, not return after 1s");
             await session.ConfigureAwait(false);
             var (exitCode, _, error) = await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false);
             Assert.That(exitCode, Is.Zero, error);
         }
         finally
         {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    // A leftover postmaster.pid whose number now belongs to another program must be cleared immediately
+    // without blocking start for DatabaseAnswerTimeout even on a fresh check.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task StalePidOfAnotherProgramStartsWithoutWaitingAsync(bool beforeFirstStart)
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        var previousTimeout = GameLauncher.DatabaseAnswerTimeout;
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(15);
+        Process? unrelatedProcess = null;
+        try
+        {
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            Stop(bin, folder);
+
+            unrelatedProcess = Process.Start(new ProcessStartInfo(
+                OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                OperatingSystem.IsWindows() ? ["/c", "ping -n 30 127.0.0.1 >nul"] : ["30"])
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            })!;
+
+            var database = Path.Combine(folder, "save", "database");
+            await File.WriteAllTextAsync(Path.Combine(database, "postmaster.pid"), $"{unrelatedProcess.Id}\n{database}\n").ConfigureAwait(false);
+
+            var target = beforeFirstStart ? NewLauncher(folder, bin, out _, port) : launcher;
+            var sw = Stopwatch.StartNew();
+            await target.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            sw.Stop();
+
+            Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(8)));
+            var (exitCode, _, error) = await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false);
+            Assert.That(exitCode, Is.Zero, error);
+        }
+        finally
+        {
+            GameLauncher.DatabaseAnswerTimeout = previousTimeout;
+            if (unrelatedProcess is not null)
+            {
+                try
+                {
+                    if (!unrelatedProcess.HasExited)
+                    {
+                        unrelatedProcess.Kill(entireProcessTree: true);
+                    }
+                }
+                catch
+                {
+                }
+
+                unrelatedProcess.Dispose();
+            }
+
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    // If a shutting-down database has still not finished or answered by answerUntil, HNMO throws a plain
+    // bilingual error rather than falsely reporting it as running.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task StuckShuttingDownDatabaseThrowsPlainErrorAtAnswerTimeoutAsync(bool afterRestartOfHnmo)
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        var previousTimeout = GameLauncher.DatabaseAnswerTimeout;
+        Task<(int ExitCode, string Output, string Error)>? session = null;
+        try
+        {
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ShowSettingAsync(bin, port, "port").ConfigureAwait(false);
+
+            session = RunPsqlAsync(bin, port, "SELECT pg_sleep(6)");
+            await Task.Delay(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
+            Run(bin, "pg_ctl", "stop", "-D", Path.Combine(folder, "save", "database"), "-m", "smart", "-W");
+            for (var i = 0; i < 100 && (await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false)).ExitCode == 0; i++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20)).ConfigureAwait(false);
+            }
+
+            GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(2);
+            var target = afterRestartOfHnmo ? NewLauncher(folder, bin, out _, port) : launcher;
+            var ex = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await target.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false));
+            Assert.That(ex!.Message, Does.Contain("did not answer or finish shutting down"));
+            Assert.That(ex.Message, Does.Contain("không phản hồi hoặc chưa tắt xong"));
+        }
+        finally
+        {
+            GameLauncher.DatabaseAnswerTimeout = previousTimeout;
+            if (session is not null)
+            {
+                try
+                {
+                    await session.ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    // Any FATAL line outside the 4 start/stop/recovery messages is an answer; resets/EOFs without FATAL stay "wait".
+    [TestCase("psql: error: connection to server failed: FATAL:  sorry, too many clients already", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  remaining connection slots are reserved for roles with the SUPERUSER attribute", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  no pg_hba.conf entry for host \"127.0.0.1\", user \"postgres\"", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  permission denied for database \"postgres\"", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  password authentication failed for user \"postgres\"", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is shutting down", false)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is starting up", false)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is in recovery mode", false)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is not yet accepting connections", false)]
+    [TestCase("psql: error: server closed the connection unexpectedly", false)]
+    [TestCase("psql: error: connection to server at \"127.0.0.1\", port 5432 failed: Connection reset by peer", false)]
+    [TestCase("psql: error: connection to server at \"127.0.0.1\", port 5432 failed: Connection refused", false)]
+    public void IsDatabaseAnswerError_ClassifiesFatalAndResetLinesCorrectly(string errorText, bool expectedAnswer)
+    {
+        Assert.That(GameLauncher.IsDatabaseAnswerError(errorText), Is.EqualTo(expectedAnswer));
+    }
+
+    // A database that is already running with all connection slots occupied ("sorry, too many clients already")
+    // answers with FATAL: and is recognized at once without waiting for DatabaseAnswerTimeout.
+    [Test]
+    public async Task AFullDatabaseWithNoFreeConnectionIsTreatedAsRunningAtOnceAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        var database = Path.Combine(folder, "save", "database");
+        var previousTimeout = GameLauncher.DatabaseAnswerTimeout;
+        var blockers = new List<Task<(int ExitCode, string Output, string Error)>>();
+        try
+        {
+            var passwordFile = Path.Combine(folder, "pw.txt");
+            await File.WriteAllTextAsync(passwordFile, TestPassword).ConfigureAwait(false);
+            Run(bin, "initdb", "-D", database, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+            Run(bin, "pg_ctl", "start", "-D", database, "-l", Path.Combine(folder, "full.log"), "-o", $"-p {port} -c max_connections=4 -c superuser_reserved_connections=0 -c listen_addresses=127.0.0.1" + SocketSetting(database), "-w", "-t", "60");
+
+            for (var i = 0; i < 4; i++)
+            {
+                blockers.Add(RunPsqlAsync(bin, port, "SELECT pg_sleep(10)"));
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+
+            string probeError = string.Empty;
+            var saturated = false;
+            for (var i = 0; i < 100; i++)
+            {
+                for (var b = 0; b < blockers.Count; b++)
+                {
+                    if (blockers[b].IsCompleted)
+                    {
+                        blockers[b] = RunPsqlAsync(bin, port, "SELECT pg_sleep(10)");
+                    }
+                }
+
+                var (exitCode, _, error) = await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(error))
+                {
+                    probeError = error;
+                }
+
+                if (exitCode != 0 && error.Contains("too many clients", StringComparison.OrdinalIgnoreCase))
+                {
+                    saturated = true;
+                    break;
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false);
+            }
+
+            Assert.That(saturated, Is.True, $"Expected saturated connections, got: {probeError}");
+
+            GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(15);
+            var sw = Stopwatch.StartNew();
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            sw.Stop();
+
+            Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(3)));
+        }
+        finally
+        {
+            GameLauncher.DatabaseAnswerTimeout = previousTimeout;
+            foreach (var blocker in blockers)
+            {
+                try
+                {
+                    await blocker.ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
             Stop(bin, folder);
             Delete(folder);
         }

@@ -94,6 +94,7 @@ public sealed class LicencePageTests
     [TearDown]
     public async Task TearDownAsync()
     {
+        HostFeatureSource.Use(null);
         await this._context.DisposeAsync().ConfigureAwait(false);
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._oldHub);
         DeveloperHub.StateFile = this._oldState;
@@ -668,6 +669,98 @@ public sealed class LicencePageTests
             {
             }
         }
+    }
+
+    /// <summary>
+    /// Failing-first i471 test: a new server without a Google account shows 3 players, 1 season,
+    /// 10 bots, and closed functions on <c>/server-plan</c> (never "Up to 10 players" or "All features included").
+    /// </summary>
+    /// <param name="language">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void UnlinkedNewServerShowsThreePlayersOneSeasonTenBotsAndClosedFunctions(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var vi = language == "vi";
+        HostFeatureSource.Use(now => new HostFeatureRules(false, null, now));
+
+        var page = this._context.Render<Licence>();
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
+
+        var limits = page.Find("#server-plan-limits").TextContent;
+        Assert.That(limits, Does.Contain(vi ? "Tối đa 3 người chơi cùng lúc" : "Up to 3 players at once"));
+        Assert.That(limits, Does.Contain(vi ? "Season: mỗi lần 1 season" : "Seasons: 1 at a time"));
+        Assert.That(limits, Does.Contain(vi ? "Tối đa 10 bot mỗi season" : "Up to 10 bots per season"));
+        Assert.That(limits, Does.Contain(vi ? "Một số chức năng bị khoá" : "Some functions stay closed"));
+        Assert.That(limits, Does.Not.Contain(vi ? "Tối đa 10 người chơi" : "Up to 10 players"));
+        Assert.That(limits, Does.Not.Contain(vi ? "Bao gồm mọi tính năng" : "All features included"));
+
+        var licenseStatus = page.Find("#license-status").TextContent;
+        Assert.That(licenseStatus, Does.Contain(vi ? "3 người chơi" : "3 players"));
+        Assert.That(licenseStatus, Does.Not.Contain(vi ? "10 người chơi" : "10 players"));
+    }
+
+    /// <summary>
+    /// Failing-first i471 test: a server updated from 1.0.8 without a Google account keeps 10 players
+    /// and all features until its 14-day notice date ends, and the Server plan page says so in EN and VI.
+    /// </summary>
+    /// <param name="language">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void UpdatedServerInNoticeWindowKeepsTenPlayersUntilCutoffDate(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var vi = language == "vi";
+        var oldRecords = LicenceHighWaterStore.StoreDirectoryOverrideForTests;
+        LicenceHighWaterStore.StoreDirectoryOverrideForTests = Path.Combine(this._dir.FullName, "records");
+        try
+        {
+            DeveloperHub.NoteHostRulesStart(DateTimeOffset.UtcNow, wasInUse: true);
+            HostFeatureSource.Use(DeveloperHub.EvaluateHostRules);
+            var expectedDate = DeveloperHub.HostRulesNoticeEndsUtc()!.Value
+                .ToLocalTime()
+                .ToString(vi ? "dd/MM/yyyy" : "d MMM yyyy", CultureInfo.InvariantCulture);
+
+            var page = this._context.Render<Licence>();
+            var limits = page.Find("#server-plan-limits").TextContent;
+            Assert.That(limits, Does.Contain(vi ? "Tối đa 10 người chơi cùng lúc" : "Up to 10 players at once"));
+            Assert.That(limits, Does.Contain(expectedDate));
+            Assert.That(limits, Does.Contain("3"));
+            Assert.That(limits, Does.Contain(vi ? "Bao gồm mọi tính năng đến ngày" : "All features included until"));
+
+            var licenseStatus = page.Find("#license-status").TextContent;
+            Assert.That(licenseStatus, Does.Contain(vi ? "10 người chơi" : "10 players"));
+            Assert.That(licenseStatus, Does.Contain(expectedDate));
+        }
+        finally
+        {
+            LicenceHighWaterStore.StoreDirectoryOverrideForTests = oldRecords;
+            LicenceHighWaterStore.ClearReadCache();
+        }
+    }
+
+    /// <summary>
+    /// When a Google account is linked, the Community plan shows 10 players, all seasons, and all features included.
+    /// </summary>
+    /// <param name="language">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void GoogleLinkedCommunityPlanShowsTenPlayersAllSeasonsAndAllFeatures(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var vi = language == "vi";
+        this.LinkServer(true);
+        HostFeatureSource.Use(now => new HostFeatureRules(true, null, now));
+
+        var page = this._context.Render<Licence>();
+        var limits = page.Find("#server-plan-limits").TextContent;
+        Assert.That(limits, Does.Contain(vi ? "Tối đa 10 người chơi cùng lúc" : "Up to 10 players at once"));
+        Assert.That(limits, Does.Contain(vi ? "Season: tất cả" : "Seasons: all"));
+        Assert.That(limits, Does.Contain(vi ? "Bao gồm mọi tính năng" : "All features included"));
+        Assert.That(page.FindAll("#server-plan-bots"), Is.Empty);
     }
 
     /// <summary>Plugins page shows no policy banner normally and plain safety text when a kill-switch is active.</summary>

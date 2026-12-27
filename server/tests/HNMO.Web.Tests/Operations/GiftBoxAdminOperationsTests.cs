@@ -187,6 +187,59 @@ public class GiftBoxAdminOperationsTests
         Assert.That(this._rows.CountRows(), Is.Zero);
     }
 
+    /// <summary>
+    /// <see cref="GiftBoxAdminOperations.CanCurrentAdminGiftAsync"/> passes the admin user repository to
+    /// <see cref="AdminGiftAuthorityService.IsHostAsync"/> so pre-K3 host settings bind to the real host user id
+    /// and an impostor sharing the login name is rejected.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task CanCurrentAdminGiftAsync_UsesAdminUserRepositoryToBindAndRejectImpostorAsync()
+    {
+        var realHostId = Guid.NewGuid();
+        var impostorId = Guid.NewGuid();
+        var users = new HNMO.Web.Tests.AdminAuth.InMemoryAdminUserRepository();
+        await users.AddAsync(new HNMO.Persistence.AdminAuth.AdminUser
+        {
+            Id = realHostId,
+            LoginName = "owner",
+            NormalizedLoginName = "OWNER",
+            Roles = AdminRoles.Administrator,
+            SecurityStamp = "s1",
+            CreatedAt = DateTime.UtcNow.AddDays(-1),
+        }).ConfigureAwait(false);
+        K3TestHostSetup.UseHost("owner", id: string.Empty);
+
+        var caller = new Mock<IAdminOperationContext>();
+        var currentActor = new AdminActor(realHostId.ToString(), "owner", "panel", [AdminRoles.Administrator]);
+        caller.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>())).Returns(() => ValueTask.FromResult(currentActor));
+        var executor = new AdminOperationExecutor(
+            caller.Object,
+            this._audit,
+            new AdminWriteSettings { ReadOnly = false },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminOperationExecutor>.Instance,
+            new AdminAuditSettings(),
+            users);
+
+        var configurations = new Mock<IDataSource<GameConfiguration>>();
+        configurations.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._game);
+        var ops = new GiftBoxAdminOperations(
+            this._provider,
+            configurations.Object,
+            Mock.Of<ILoginServer>(),
+            executor,
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false },
+            TimeProvider.System,
+            this._rows);
+
+        Assert.That(await ops.CanCurrentAdminGiftAsync(CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(AdminGiftAuthorityService.LoadHostSettings().HostAdminUserId, Is.EqualTo(realHostId.ToString()));
+
+        currentActor = new AdminActor(impostorId.ToString(), "owner", "panel", [AdminRoles.Administrator]);
+        Assert.That(await ops.CanCurrentAdminGiftAsync(CancellationToken.None).ConfigureAwait(false), Is.False);
+    }
+
     private static GiftBoxSendDraft Draft() => new(Guid.NewGuid(), GiftBoxAudienceKind.Account, "a,b;c", null, "Gift", "Quà", "Thank you.", "Cảm ơn bạn.", new() { Coins = 10 }, null);
 
     private ValueTask<JsonObject> PreviewAsync(GiftBoxSendDraft draft) => this._operations.SendAsync(draft, "private reason", false, null, default);

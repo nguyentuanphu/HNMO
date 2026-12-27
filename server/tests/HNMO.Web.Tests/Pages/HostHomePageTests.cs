@@ -14,6 +14,7 @@ using Bunit;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -34,6 +35,7 @@ public sealed class HostHomePageTests
 {
     private string? _oldHub;
     private string? _oldHostToken;
+    private string? _oldState;
     private CultureInfo _oldCulture = null!;
     private DirectoryInfo _dir = null!;
     private BunitContext _context = null!;
@@ -49,9 +51,11 @@ public sealed class HostHomePageTests
     {
         this._oldHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
         this._oldHostToken = Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN");
+        this._oldState = DeveloperHub.StateFile;
         this._oldCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
         this._dir = Directory.CreateTempSubdirectory();
+        DeveloperHub.StateFile = Path.Combine(this._dir.FullName, "developer-hub.json");
         this._host = new HostSettings { PublicAddress = "play.example.com", WebPort = 18080, AdminPort = 18095, DatabasePort = 1, ConnectServerPort = 1 };
         this._licence = new LicenseStatusInfo(10, "No license", "m", "license.hnmo", false);
         this._calls = 0;
@@ -92,9 +96,12 @@ public sealed class HostHomePageTests
     [TearDown]
     public async Task TearDownAsync()
     {
+        HostFeatureSource.Use(null);
         await this._context.DisposeAsync().ConfigureAwait(false);
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._oldHub);
         Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", this._oldHostToken);
+        DeveloperHub.StateFile = this._oldState;
+        DeveloperHub.ResetMemoryState();
         CultureInfo.CurrentUICulture = this._oldCulture;
         this._dir.Delete(recursive: true);
     }
@@ -277,6 +284,88 @@ public sealed class HostHomePageTests
 
         Assert.That(seenToken, Is.EqualTo("system-card-secret-token"));
         Assert.That(card.Find("#system-build-available").TextContent, Does.Contain("1.0.7"));
+    }
+
+    /// <summary>
+    /// Failing-first i471 test: on the Dashboard start page, a new server without a Google account
+    /// shows 3 players, 1 season, 10 bots, and closed functions (never "10 players"), a 1.0.8-updated
+    /// server in its 14-day notice window states it keeps 10 players until the cutoff date, and a
+    /// linked server shows Community up to 10 players in EN and VI.
+    /// </summary>
+    /// <param name="language">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void CommunityPlanTextFollowsHostRulesInEnglishAndVietnamese(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var vi = language == "vi";
+
+        string RenderPanel()
+        {
+            var settings = new Mock<IHostSettingsService>();
+            settings.Setup(s => s.Load()).Returns(() => this._host);
+            settings.Setup(s => s.SettingsFilePath).Returns(Path.Combine(this._dir.FullName, "hnmo-settings.json"));
+            settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(() => this._licence);
+            var servers = new Mock<IServerProvider>();
+            servers.Setup(s => s.Servers).Returns(new List<IManageableServer>());
+            var http = new Mock<IHttpClientFactory>();
+            http.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new Fake(this)));
+
+            using var ctx = new BunitContext();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            ctx.Services.AddLogging();
+            ctx.Services.AddSingleton(settings.Object);
+            ctx.Services.AddSingleton(servers.Object);
+            ctx.Services.AddSingleton<IPersistenceContextProvider>(new InMemoryPersistenceContextProvider());
+            ctx.Services.AddSingleton(new HostOverviewService(settings.Object, http.Object));
+            ctx.AddAdministratorAuthorization();
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var panel = ctx.Render<HostOverviewPanel>();
+            panel.WaitForState(() => panel.FindAll("#host-licence").Count == 1, TimeSpan.FromSeconds(10));
+            return panel.Find("#host-licence").TextContent;
+        }
+
+        // 1. New server without a Google account -> 3 players, 1 season, 10 bots, some functions closed.
+        HostFeatureSource.Use(now => new HostFeatureRules(false, null, now));
+        var unlinkedText = RenderPanel();
+        Assert.That(unlinkedText, Does.Contain(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
+        Assert.That(unlinkedText, Does.Contain(vi ? "3 người chơi" : "3 players"));
+        Assert.That(unlinkedText, Does.Contain("1 season"));
+        Assert.That(unlinkedText, Does.Contain(vi ? "10 bot" : "10 bots"));
+        Assert.That(unlinkedText, Does.Contain(vi ? "bị khoá" : "closed"));
+        Assert.That(unlinkedText, Does.Not.Contain(vi ? "10 người chơi" : "10 players"));
+
+        // 2. Updated from 1.0.8 -> keeps 10 players until its 14-day notice ends.
+        var oldRecords = LicenceHighWaterStore.StoreDirectoryOverrideForTests;
+        LicenceHighWaterStore.StoreDirectoryOverrideForTests = Path.Combine(this._dir.FullName, "records");
+        try
+        {
+            var noticeStart = DateTimeOffset.UtcNow;
+            DeveloperHub.NoteHostRulesStart(noticeStart, wasInUse: true);
+            HostFeatureSource.Use(DeveloperHub.EvaluateHostRules);
+            var expectedDate = DeveloperHub.HostRulesNoticeEndsUtc()!.Value
+                .ToLocalTime()
+                .ToString(vi ? "dd/MM/yyyy" : "d MMM yyyy", CultureInfo.InvariantCulture);
+
+            var noticeText = RenderPanel();
+            Assert.That(noticeText, Does.Contain(vi ? "10 người chơi" : "10 players"));
+            Assert.That(noticeText, Does.Contain(expectedDate));
+            Assert.That(noticeText, Does.Contain("3"));
+        }
+        finally
+        {
+            LicenceHighWaterStore.StoreDirectoryOverrideForTests = oldRecords;
+            LicenceHighWaterStore.ClearReadCache();
+        }
+
+        // 3. Linked with Google -> Community up to 10 players at once.
+        HostFeatureSource.Use(now => new HostFeatureRules(true, null, now));
+        var linkedText = RenderPanel();
+        Assert.That(linkedText, Does.Contain(vi
+            ? "Gói hiện tại: Cộng đồng (tối đa 10 người chơi cùng lúc)."
+            : "Current plan: Community (up to 10 players at once)."));
     }
 
     private sealed class CallbackHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

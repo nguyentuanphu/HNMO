@@ -6,6 +6,110 @@ import type { CharacterStats } from '../game/stats.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import type { PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { findRmlPanel, visibleRmlPanelRects } from './rml.js';
+
+export interface AddStatsRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+function rectsOverlap(a: AddStatsRect, b: AddStatsRect): boolean {
+  return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+    && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+}
+
+/**
+ * Places the `+ Add Stats` dock button relative to Character (`#panel`) without covering
+ * Character's title bar / close button, adjacent docked panels (Inventory/Storage), or top HUD.
+ */
+export function computeAddStatsDockPosition(options: {
+  panelRect: AddStatsRect;
+  viewport: { width: number; height: number };
+  buttonSize: { width: number; height: number };
+  neighborRects?: readonly AddStatsRect[];
+  hudRects?: readonly AddStatsRect[];
+}): { left: number; top: number; insidePanel: boolean } {
+  const { panelRect, viewport, buttonSize, neighborRects = [], hudRects = [] } = options;
+  const margin = 8;
+  const gap = 4;
+  const bw = Math.max(40, Math.round(buttonSize.width));
+  const bh = Math.max(24, Math.round(buttonSize.height));
+
+  const candidateBox = (l: number, t: number): AddStatsRect => ({
+    left: l,
+    top: t,
+    right: l + bw,
+    bottom: t + bh,
+    width: bw,
+    height: bh,
+  });
+  const clearOfOthers = (l: number, t: number): boolean => {
+    const box = candidateBox(l, t);
+    return !neighborRects.some((r) => rectsOverlap(box, r)) && !hudRects.some((r) => rectsOverlap(box, r));
+  };
+  const clampLeft = (desired: number) =>
+    Math.max(margin, Math.min(viewport.width - bw - margin, Math.round(desired)));
+  const alignedInsidePanel = (): number => {
+    const rightAligned = panelRect.right - bw - margin;
+    if (panelRect.width >= bw + margin) {
+      return Math.max(Math.round(panelRect.left + 4), Math.min(Math.round(panelRect.right - bw - 4), clampLeft(rightAligned)));
+    }
+    return clampLeft(rightAligned);
+  };
+
+  // 1. Above Character when top space exists (e.g. 1920x1080, S9 framed top, centered portrait).
+  if (panelRect.top >= bh + gap) {
+    const left = alignedInsidePanel();
+    const top = Math.max(4, Math.round(panelRect.top - bh - gap));
+    if (clearOfOthers(left, top)) {
+      return { left, top, insidePanel: false };
+    }
+  }
+
+  // 2. Below Character when bottom space is clear of bottom HUD (or immediately below an overlapping bar such as VaultPages).
+  if (viewport.height - panelRect.bottom >= bh + gap + 64) {
+    const left = alignedInsidePanel();
+    const top = Math.round(panelRect.bottom + gap);
+    if (clearOfOthers(left, top)) {
+      return { left, top, insidePanel: false };
+    }
+    const candidateBoxAtTop = candidateBox(left, top);
+    const blockingBottom = neighborRects
+      .filter((r) => rectsOverlap(candidateBoxAtTop, r))
+      .reduce((maxB, r) => Math.max(maxB, r.bottom), top);
+    const shiftedTop = Math.round(blockingBottom + gap);
+    if (viewport.height - shiftedTop >= bh + 64 && clearOfOthers(left, shiftedTop)) {
+      return { left, top: shiftedTop, insidePanel: false };
+    }
+  }
+
+  // 3. Immediately left of Character's points summary band when Inventory/Storage are not beside it.
+  const leftSide = Math.round(panelRect.left - bw - margin);
+  if (leftSide >= margin) {
+    const sideTop = Math.max(58, Math.round(panelRect.top + Math.min(92, panelRect.height * 0.135)));
+    if (sideTop + bh <= viewport.height - margin && clearOfOthers(leftSide, sideTop)) {
+      return { left: leftSide, top: sideTop, insidePanel: false };
+    }
+  }
+
+  // 4. Tightly docked stack filling full height (e.g. 1280x720 or 844x390 with Storage + Inventory + Character):
+  // stay strictly inside Character's column below its header/Level lines so Inventory and Character's title remain clear.
+  const insideWidthLimit = Math.max(40, Math.floor(panelRect.width - 12));
+  const finalWidth = Math.min(bw, insideWidthLimit);
+  const insideLeft = panelRect.width >= finalWidth + 12
+    ? Math.max(Math.round(panelRect.left + 6), Math.round(panelRect.right - finalWidth - 6))
+    : Math.max(Math.round(panelRect.left + 4), Math.round(panelRect.right - finalWidth - 4));
+  const belowHeaderTop = Math.round(panelRect.top + Math.max(48, panelRect.height * 0.205));
+  return {
+    left: insideLeft,
+    top: Math.max(4, Math.min(viewport.height - bh - margin, belowHeaderTop)),
+    insidePanel: true,
+  };
+}
 
 type StatKey = 'str' | 'agi' | 'vit' | 'ene' | 'cmd';
 
@@ -35,6 +139,8 @@ export class AddStatsWindow {
   private readonly draft: Record<StatKey, number> = { str: 0, agi: 0, vit: 0, ene: 0, cmd: 0 };
   private characterWindowOpen = false;
   private unsubscribeStats: (() => void) | null = null;
+  private unsubscribeLang: (() => void) | null = null;
+  private readonly onResize = () => { this.place(); };
 
   constructor(
     private readonly stats: CharacterStats,
@@ -49,7 +155,8 @@ export class AddStatsWindow {
     this.dockBtn.className = 'hnmo-btn hnmo-dock';
     Object.assign(this.dockBtn.style, {
       position: 'fixed',
-      right: '295px',
+      left: '0px',
+      right: 'auto',
       top: '12px',
       zIndex: '62',
       display: 'none',
@@ -61,11 +168,12 @@ export class AddStatsWindow {
       this.updateDockButton();
       if (this.panel.isOpen()) this.render();
     });
-    onLanguageChange(() => {
+    this.unsubscribeLang = onLanguageChange(() => {
       this.panel.setTitle(tx('Add Stats (Shift+A)', 'Cộng Điểm Tiềm Năng (Shift+A)'));
       this.updateDockButton();
       if (this.panel.isOpen()) this.render();
     });
+    window.addEventListener?.('resize', this.onResize);
     this.updateDockButton();
   }
 
@@ -73,6 +181,12 @@ export class AddStatsWindow {
   setCharacterWindowOpen(open: boolean): void {
     this.characterWindowOpen = open;
     this.updateDockButton();
+  }
+
+  /** Repositions the quick-add dock button beside or over CharacterWindow when visible. */
+  place(): void {
+    if (!this.characterWindowOpen || this.stats.levelUpPoints <= 0) return;
+    this.repositionDockButton();
   }
 
   /** Opens the Add Stats modal. */
@@ -96,8 +210,104 @@ export class AddStatsWindow {
   dispose(): void {
     this.unsubscribeStats?.();
     this.unsubscribeStats = null;
+    this.unsubscribeLang?.();
+    this.unsubscribeLang = null;
+    window.removeEventListener?.('resize', this.onResize);
     this.dockBtn.remove();
     this.panel.close();
+  }
+
+  private visibleTouchHudRects(): AddStatsRect[] {
+    if (typeof document.getElementById !== 'function') return [];
+    const rects: AddStatsRect[] = [];
+    for (const id of ['touchBar', 'mobileMenuBtn']) {
+      const el = document.getElementById(id);
+      if (!el || el.hidden || el.style?.display === 'none') continue;
+      const r = el.getBoundingClientRect?.();
+      if (r && r.width >= 5 && r.height >= 5) rects.push(r);
+    }
+    return rects;
+  }
+
+  private visibleFloatingNeighbors(): AddStatsRect[] {
+    const rects = visibleRmlPanelRects('.rml-character_info');
+    if (typeof document.querySelectorAll !== 'function') return rects;
+    for (const el of document.querySelectorAll<HTMLElement>('.hnmo-vault-pages')) {
+      if (el.hidden || el.style?.display === 'none') continue;
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+      const r = el.getBoundingClientRect?.();
+      if (r && r.width >= 5 && r.height >= 5) rects.push(r);
+    }
+    return rects;
+  }
+
+  private repositionDockButton(): void {
+    const panel = findRmlPanel('.rml-character_info');
+    const rect = panel?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0) return;
+
+    Object.assign(this.dockBtn.style, {
+      maxWidth: '',
+      minHeight: '',
+      height: '',
+      lineHeight: '',
+      padding: '',
+      fontSize: '',
+      overflow: '',
+      textOverflow: '',
+      whiteSpace: '',
+    });
+    this.dockBtn.style.removeProperty?.('--hnmo-button-side');
+
+    const measureButton = () => {
+      const btnRect = this.dockBtn.getBoundingClientRect?.();
+      return {
+        width: btnRect && btnRect.width > 0 ? btnRect.width : (this.dockBtn.offsetWidth || 120),
+        height: btnRect && btnRect.height > 0 ? btnRect.height : (this.dockBtn.offsetHeight || 28),
+      };
+    };
+
+    const neighborRects = this.visibleFloatingNeighbors();
+    const hudRects = this.visibleTouchHudRects();
+    let pos = computeAddStatsDockPosition({
+      panelRect: rect,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      buttonSize: measureButton(),
+      neighborRects,
+      hudRects,
+    });
+    if (pos.insidePanel && rect.width > 16) {
+      const insideMaxW = Math.max(40, Math.floor(rect.width - 12));
+      const compact = rect.width < 230;
+      Object.assign(this.dockBtn.style, {
+        maxWidth: `${insideMaxW}px`,
+        boxSizing: 'border-box',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        ...(compact
+          ? {
+              minHeight: '22px',
+              height: '22px',
+              lineHeight: '20px',
+              padding: '0 6px',
+              fontSize: '10px',
+            }
+          : {}),
+      });
+      if (compact) this.dockBtn.style.setProperty?.('--hnmo-button-side', '6px');
+      pos = computeAddStatsDockPosition({
+        panelRect: rect,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        buttonSize: measureButton(),
+        neighborRects,
+        hudRects,
+      });
+    }
+    this.dockBtn.style.left = `${pos.left}px`;
+    this.dockBtn.style.right = 'auto';
+    this.dockBtn.style.top = `${pos.top}px`;
   }
 
   private updateDockButton(): void {
@@ -108,14 +318,8 @@ export class AddStatsWindow {
     this.dockBtn.title = tx('Open fast multi-point Add Stats window (Shift+A)', 'Mở cửa sổ cộng nhiều điểm nhanh (Shift+A)');
     this.dockBtn.style.display = this.characterWindowOpen && pts > 0 ? 'block' : 'none';
     if (this.characterWindowOpen && pts > 0) {
-      requestAnimationFrame(() => {
-        const panel = document.querySelector('.rml-character_info #panel') ?? document.querySelector('.rml-character_info');
-        const rect = panel?.getBoundingClientRect();
-        if (rect && rect.width > 0) {
-          this.dockBtn.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.right + 8))}px`;
-          this.dockBtn.style.top = `${rect.top >= 42 ? Math.round(rect.top - 34) : Math.round(rect.top + 8)}px`;
-        }
-      });
+      this.repositionDockButton();
+      requestAnimationFrame?.(() => this.repositionDockButton());
     }
   }
 

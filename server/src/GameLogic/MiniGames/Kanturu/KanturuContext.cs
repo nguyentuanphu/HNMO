@@ -913,7 +913,7 @@ public sealed class KanturuContext : MiniGameContext
                 await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
                 if (this._definition.RequiredItemDestroyedMessageKey is { Length: > 0 } messageKey)
                 {
-                    await player.ShowLocalizedBlueMessageAsync(messageKey, item.Definition?.Name).ConfigureAwait(false);
+                    await NotifyRequiredItemDestroyedAsync(player, messageKey, item).ConfigureAwait(false);
                 }
 
                 if (player.IsActive() && player.CurrentMap is not null)
@@ -1045,6 +1045,9 @@ public sealed class KanturuContext : MiniGameContext
             player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p =>
                 p.ShowTimeLimitAsync(timeLimit)).AsTask());
     }
+
+    internal static ValueTask NotifyRequiredItemDestroyedAsync(Player player, string messageKey, Item item)
+        => player.ShowLocalizedBlueMessageAsync(messageKey, item.Definition?.Name.GetTranslation(player.Culture) ?? string.Empty);
 
     /// <summary>
     /// The end of a time limit. It's replaced as a whole.

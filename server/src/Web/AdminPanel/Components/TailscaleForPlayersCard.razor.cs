@@ -37,6 +37,10 @@ public partial class TailscaleForPlayersCard : ComponentBase, IDisposable
     [Parameter]
     public Func<bool>? FindTailscale { get; set; }
 
+    /// <summary>Invoked when the host changes whether players see the Tailscale address.</summary>
+    [Parameter]
+    public EventCallback<bool> ShownChanged { get; set; }
+
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
@@ -100,20 +104,7 @@ public partial class TailscaleForPlayersCard : ComponentBase, IDisposable
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private static bool IsTailscaleRunning()
-    {
-        try
-        {
-            return NetworkInterface.GetAllNetworkInterfaces()
-                .Where(network => network.OperationalStatus == OperationalStatus.Up)
-                .SelectMany(network => network.GetIPProperties().UnicastAddresses)
-                .Any(address => HostSettingsValidator.IsTailscaleIpv4(address.Address));
-        }
-        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
-        {
-            return false;
-        }
-    }
+    private static bool IsTailscaleRunning() => PhonePlayNetwork.FindLocalTailscaleIpv4() is not null;
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
     {
@@ -155,6 +146,10 @@ public partial class TailscaleForPlayersCard : ComponentBase, IDisposable
             await this.SettingsService.SaveAsync(settings, null).ConfigureAwait(true);
             this._shown = wanted;
             this._failed = false;
+            if (this.ShownChanged.HasDelegate)
+            {
+                await this.ShownChanged.InvokeAsync(wanted).ConfigureAwait(true);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
         {

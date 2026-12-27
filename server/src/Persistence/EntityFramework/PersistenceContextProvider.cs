@@ -1,4 +1,4 @@
-﻿// <copyright file="PersistenceContextProvider.cs" company="HNMO">
+// <copyright file="PersistenceContextProvider.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -183,6 +183,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
                     await installationContext.Database.MigrateAsync().ConfigureAwait(false);
                     await using var adminContext = new AdminAuth.AdminPanelContext();
                     await adminContext.Database.MigrateAsync().ConfigureAwait(false);
+                    await AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext).ConfigureAwait(false);
                     await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, bootstrapLogger).ConfigureAwait(false);
                 },
                 bootstrapLogger,

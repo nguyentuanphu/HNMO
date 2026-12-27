@@ -1,4 +1,4 @@
-﻿// <copyright file="ConfigurationChangeListener.cs" company="HNMO">
+// <copyright file="ConfigurationChangeListener.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -85,7 +85,12 @@ public class ConfigurationChangeListener : IConfigurationChangeListener
     public async ValueTask ConfigurationRemovedAsync(Type type, Guid id, object? parent, INavigationBase? parentCollectionNavigation)
     {
         using var configContext = this._contextProvider.Value.CreateNewConfigurationContext();
-        var gameConfiguration = (await configContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var gameConfiguration = (await configContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+        if (gameConfiguration is null)
+        {
+            return;
+        }
+
         using var context = this._contextProvider.Value.CreateNewContext(gameConfiguration);
 
         if (parentCollectionNavigation?.GetCollectionAccessor() is { } collectionAccessor

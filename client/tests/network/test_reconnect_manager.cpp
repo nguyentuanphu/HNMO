@@ -10,6 +10,8 @@
 
 #include "Core/Globals/_enum.h"
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "Data/Translation/MultiLanguage.h"
 #include "Dotnet/Connection.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -19,6 +21,7 @@
 #include "Network/IncomingPacketQueue.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h"
+#include "Network/Server/CSMapServer.h"
 #include "Network/Server/WSclient.h"
 #include "Render/Models/ZzzBMD.h"
 #include "Render/Sprites/GpuUploadSkip.h"
@@ -31,7 +34,9 @@
 #include "UI/Windows/LoginSceneUpdates.h"
 #include "UI/Windows/MsgWin.h"
 
+#include <array>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -138,10 +143,85 @@ public:
     }
 
     // Whether the client sent something (over this connection that is only its login).
+    bool DrainIncoming()
+    {
+        bool any = false;
+        while (m_client != NoSocket && IsReadable(m_client))
+        {
+            char bytes[2048];
+            const int n = recv(m_client, bytes, sizeof(bytes), 0);
+            if (n <= 0)
+            {
+                break;
+            }
+            const auto* raw = reinterpret_cast<const BYTE*>(bytes);
+            m_received.insert(m_received.end(), raw, raw + n);
+            any = true;
+        }
+        return any;
+    }
+
     bool HasRequest()
     {
-        char bytes[2048];
-        return m_client != NoSocket && IsReadable(m_client) && recv(m_client, bytes, sizeof(bytes), 0) > 0;
+        return DrainIncoming();
+    }
+
+    size_t CountAccountLanguagePackets(std::string_view lang)
+    {
+        DrainIncoming();
+        static constexpr std::array<BYTE, 32> kXor32Key{
+            0xAB, 0x11, 0xCD, 0xFE, 0x18, 0x23, 0xC5, 0xA3,
+            0xCA, 0x33, 0xC1, 0xCC, 0x66, 0x67, 0x21, 0xF3,
+            0x32, 0x12, 0x15, 0x35, 0x29, 0xFF, 0xFE, 0x1D,
+            0x44, 0xEF, 0xCD, 0x41, 0x26, 0x3C, 0x4E, 0x4D,
+        };
+        std::array<BYTE, 12> expected{0xC1, 0x0C, 0xF5, 0x70};
+        for (size_t i = 0; i < lang.size() && i < 8; ++i)
+        {
+            expected[4 + i] = static_cast<BYTE>(lang[i]);
+        }
+        // ConnectionManager wraps encrypted GameServer links in PipelinedXor32Encryptor (headerSize=2).
+        for (size_t i = 3; i < expected.size(); ++i)
+        {
+            expected[i] = static_cast<BYTE>(expected[i] ^ expected[i - 1] ^ kXor32Key[i % 32]);
+        }
+        size_t count = 0;
+        size_t pos = 0;
+        while (pos + 2 <= m_received.size())
+        {
+            const BYTE prefix = m_received[pos];
+            size_t packetSize = 0;
+            if (prefix == 0xC1 || prefix == 0xC3)
+            {
+                packetSize = m_received[pos + 1];
+            }
+            else if ((prefix == 0xC2 || prefix == 0xC4) && pos + 3 <= m_received.size())
+            {
+                packetSize = (static_cast<size_t>(m_received[pos + 1]) << 8) | m_received[pos + 2];
+            }
+            if (packetSize < 2 || pos + packetSize > m_received.size())
+            {
+                break;
+            }
+            if (packetSize == expected.size() && std::memcmp(m_received.data() + pos, expected.data(), expected.size()) == 0)
+            {
+                ++count;
+            }
+            pos += packetSize;
+        }
+        return count;
+    }
+
+    void ClearReceived()
+    {
+        DrainIncoming();
+        m_received.clear();
+    }
+
+    void SendLogOutToCharSelect()
+    {
+        const BYTE packet[] = {0xC1, 0x05, 0xF1, 0x02, 0x01};
+        Send(packet, sizeof(packet));
     }
 
     // `newer`: how many versions the server is ahead of this client.
@@ -206,6 +286,7 @@ private:
 
     Socket m_listener = NoSocket;
     Socket m_client = NoSocket;
+    std::vector<BYTE> m_received;
 };
 
 // What the teardown to the login screen clears, allocated as the client does at its start.
@@ -247,6 +328,7 @@ void CreateGameWindows()
 {
     std::filesystem::current_path(MU_BIN_DIR);
     g_strSelectedML = L"Eng";
+    static CMultiLanguage s_multiLanguage(g_strSelectedML);
     Render::Sprites::SetGpuUploadsSkipped(true);
     Render::Textures::SetTextureErrorCollector([](const std::string&) {});
     static const bool isCreated = LoadBitmap(L"Interface\\message_back.tga", BITMAP_MESSAGE_WIN) &&
@@ -945,5 +1027,51 @@ TEST_SUITE("Reconnect manager [reconnect]")
             CHECK(english != *text);
         }
         I18N::SetLocale(previousLocale.c_str());
+    }
+
+    TEST_CASE("F5 70 language sync fires on reconnect join, return to character list, and map-server switch")
+    {
+        struct LocaleGuard
+        {
+            std::wstring prevLocale = GameConfig::GetInstance().GetUILocale();
+            LocaleGuard() { GameConfig::GetInstance().SetUILocale(L"vi"); }
+            ~LocaleGuard() { GameConfig::GetInstance().SetUILocale(prevLocale); }
+        } localeGuard;
+
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        client.ReachesCharacterScene();
+        REQUIRE(client.Settles([&] { return client.server.CountAccountLanguagePackets("vi") >= 1; }));
+
+        SUBCASE("reconnect world join resyncs F5 70")
+        {
+            client.server.ClearReceived();
+            client.ReachesWorld();
+            client.ServerAnswersJoin();
+            CHECK(client.Settles([&] { return client.server.CountAccountLanguagePackets("vi") >= 1; }));
+        }
+
+        SUBCASE("returning to character list resyncs F5 70")
+        {
+            client.ReachesWorld();
+            client.ServerAnswersJoin();
+            client.server.ClearReceived();
+            client.server.SendLogOutToCharSelect();
+            CHECK(client.Settles([&] { return SceneFlag == CHARACTER_SCENE && client.server.CountAccountLanguagePackets("vi") >= 1; }));
+        }
+
+        SUBCASE("map-server change authentication resyncs F5 70")
+        {
+            client.server.ClearReceived();
+            MServerInfo info{};
+            std::snprintf(info.m_szMapSvrIpAddress.data(), info.m_szMapSvrIpAddress.size(), "127.0.0.1");
+            info.m_wMapSvrPort = client.server.port;
+            g_csMapServer.SetHeroID(const_cast<wchar_t*>(L"Hero"));
+            g_csMapServer.SetServerInfo(info);
+            g_csMapServer.SendChangeMapServer();
+            CHECK(client.Settles([&] { return client.server.CountAccountLanguagePackets("vi") >= 1; }));
+            g_csMapServer.Init();
+        }
     }
 }
