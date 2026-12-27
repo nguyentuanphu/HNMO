@@ -1,0 +1,210 @@
+// <copyright file="WebSharedTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text.Json;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.Web.Shared;
+using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.Extensions.Options;
+
+/// <summary>Tests for <c>HNMO.Core.Web.Shared</c> helpers, PNG encoder, and services.</summary>
+[TestFixture]
+internal sealed class WebSharedTests
+{
+    /// <summary>SimplePngEncoder produces valid PNG signature, IHDR, IDAT, and IEND chunks.</summary>
+    [Test]
+    public void SimplePngEncoderProducesValidPng()
+    {
+        var rgb = new byte[] { 255, 0, 0, 0, 255, 0, 0, 0, 255, 128, 128, 128 };
+        var png = SimplePngEncoder.EncodeRgb(2, 2, rgb);
+
+        Assert.That(png[..8], Is.EqualTo(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }));
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(8, 4)), Is.EqualTo(13u));
+        Assert.That(System.Text.Encoding.ASCII.GetString(png, 12, 4), Is.EqualTo("IHDR"));
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(16, 4)), Is.EqualTo(2u));
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(20, 4)), Is.EqualTo(2u));
+        Assert.That(png[24], Is.EqualTo(8));
+        Assert.That(png[25], Is.EqualTo(2));
+        Assert.That(System.Text.Encoding.ASCII.GetString(png, png.Length - 8, 4), Is.EqualTo("IEND"));
+    }
+
+    /// <summary>GameMapTerrainExtensions renders 256x256 PNG and data URL.</summary>
+    [Test]
+    public void GameMapTerrainExtensionsRendersPng()
+    {
+        var mapDef = new GameMapDefinition { Number = 0, Name = "Lorencia" };
+        var terrain = new GameMapTerrain(mapDef.TerrainData);
+        terrain.SafezoneMap[1, 1] = true;
+        terrain.WalkMap[2, 2] = true;
+
+        var png = terrain.ToPng();
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(16, 4)), Is.EqualTo(256u));
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(20, 4)), Is.EqualTo(256u));
+        Assert.That(terrain.ToPngDataUrl(), Does.StartWith("data:image/png;base64,"));
+    }
+
+    /// <summary>CaptionHelper separates PascalCase words and normalizes Definition suffixes.</summary>
+    [Test]
+    public void CaptionHelperFormatsNames()
+    {
+        Assert.That(CaptionHelper.SeparateWords("GameMapDefinition"), Is.EqualTo("Game Maps"));
+        Assert.That(CaptionHelper.SeparateWords("MonsterDefinitions"), Is.EqualTo("Monsters"));
+        Assert.That(AdminRoutes.Guild(Guid.Empty), Is.EqualTo($"guild/{Guid.Empty}"));
+    }
+
+    /// <summary>RingBuffer overwrites oldest items when full and preserves insertion order.</summary>
+    [Test]
+    public void RingBufferOverwritesOldest()
+    {
+        var buffer = new RingBuffer<int>(3);
+        buffer.Add(1);
+        buffer.Add(2);
+        buffer.Add(3);
+        buffer.Add(4);
+        Assert.That(buffer.Count, Is.EqualTo(3));
+        Assert.That(buffer.ToArray(), Is.EqualTo(new[] { 2, 3, 4 }));
+    }
+
+    /// <summary>TimeSpanConverter round-trips invariant TimeSpan strings.</summary>
+    [Test]
+    public void TimeSpanConverterRoundTrips()
+    {
+        var options = new JsonSerializerOptions();
+        options.Converters.Add(new TimeSpanConverter());
+        var ts = new TimeSpan(1, 2, 3, 4);
+        var json = JsonSerializer.Serialize(ts, options);
+        var decoded = JsonSerializer.Deserialize<TimeSpan>(json, options);
+        Assert.That(decoded, Is.EqualTo(ts));
+    }
+
+    /// <summary>LoadingOverlayService tracks nested scopes and notifies on transitions.</summary>
+    [Test]
+    public void LoadingOverlayTracksDepth()
+    {
+        var service = new LoadingOverlayService();
+        var changes = 0;
+        service.StateChanged += () => changes++;
+
+        using (service.ShowLoadingIndicator())
+        {
+            Assert.That(service.IsLoading, Is.True);
+            using (service.ShowLoadingIndicator())
+            {
+                Assert.That(service.IsLoading, Is.True);
+            }
+
+            Assert.That(service.IsLoading, Is.True);
+        }
+
+        Assert.That(service.IsLoading, Is.False);
+        Assert.That(changes, Is.EqualTo(2));
+    }
+
+    /// <summary>CultureController and ThemeController set cookies and sanitize redirect URLs.</summary>
+    [Test]
+    public void CultureAndThemeControllersSetCookiesAndRedirectSafely()
+    {
+        var locOptions = Options.Create(new RequestLocalizationOptions
+        {
+            SupportedUICultures = [new CultureInfo("en"), new CultureInfo("vi")],
+        });
+        var cultureController = new CultureController(locOptions)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            Url = new StubUrlHelper(),
+        };
+        var cRes = cultureController.Set("vi", "https://evil.example/steal") as LocalRedirectResult;
+        Assert.That(cRes?.Url, Is.EqualTo("/"));
+        Assert.That(cultureController.Response.Headers.SetCookie.ToString(), Does.Contain(CookieRequestCultureProvider.DefaultCookieName));
+
+        var themeController = new ThemeController
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            Url = new StubUrlHelper(),
+        };
+        var tRes = themeController.Set("dark", "/accounts") as LocalRedirectResult;
+        Assert.That(tRes?.Url, Is.EqualTo("/accounts"));
+        Assert.That(themeController.Response.Headers.SetCookie.ToString(), Does.Contain("hnmo-theme=dark"));
+    }
+
+    /// <summary>ModalService stacks modals, resolves TaskCompletionSource on Close, and pops state.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ModalServiceStacksAndClosesAsync()
+    {
+        var modal = new ModalService();
+        var r1 = modal.Show<DummyComponent>("First");
+        var r2 = modal.Show<DummyComponent>("Second");
+        Assert.That(modal.States, Has.Count.EqualTo(2));
+        Assert.That(modal.Current?.Title, Is.EqualTo("Second"));
+
+        r2.Close("ok");
+        Assert.That(await r2.Result.ConfigureAwait(false), Is.EqualTo("ok"));
+        Assert.That(modal.States, Has.Count.EqualTo(1));
+
+        r1.Cancel();
+        Assert.That(await r1.Result.ConfigureAwait(false), Is.Null);
+        Assert.That(modal.States, Is.Empty);
+    }
+
+    /// <summary>ToastService tracks IsClosing on Close and clears cleanly.</summary>
+    [Test]
+    public void ToastServiceShowsClosesAndClears()
+    {
+        using var toasts = new ToastService();
+        toasts.ShowSuccess("Saved", "Done");
+        Assert.That(toasts.Toasts, Has.Count.EqualTo(1));
+        var instance = toasts.Toasts[0];
+        toasts.Close(instance);
+        Assert.That(instance.IsClosing, Is.True);
+        toasts.Clear();
+        Assert.That(toasts.Toasts, Is.Empty);
+    }
+
+    /// <summary>GuildLogoHelper decodes high/low nibbles to palette colors.</summary>
+    [Test]
+    public void GuildLogoHelperDecodesNibbles()
+    {
+        var logo = new byte[32];
+        logo[0] = 0x41; // (0,0) = 4 (#fe0000), (1,0) = 1 (#000000)
+        Assert.That(GuildLogoHelper.GetPixelColor(logo, 0, 0), Is.EqualTo("#fe0000"));
+        Assert.That(GuildLogoHelper.GetPixelColor(logo, 1, 0), Is.EqualTo("#000000"));
+        Assert.That(GuildLogoHelper.GetPixelColor(logo, 2, 0), Is.Null);
+        Assert.That(GuildLogoHelper.GetPixelColor(new byte[10], 0, 0), Is.Null);
+    }
+
+    private sealed class DummyComponent : Microsoft.AspNetCore.Components.IComponent
+    {
+        public void Attach(Microsoft.AspNetCore.Components.RenderHandle renderHandle)
+        {
+        }
+
+        public Task SetParametersAsync(Microsoft.AspNetCore.Components.ParameterView parameters) => Task.CompletedTask;
+    }
+
+    private sealed class StubUrlHelper : IUrlHelper
+    {
+        public ActionContext ActionContext => new();
+
+        public string? Action(UrlActionContext actionContext) => null;
+
+        public string? Content(string? contentPath) => contentPath;
+
+        public bool IsLocalUrl(string? url) => !string.IsNullOrEmpty(url) && url.StartsWith('/') && !url.StartsWith("//");
+
+        public string? Link(string? routeName, object? values) => null;
+
+        public string? RouteUrl(UrlRouteContext routeContext) => null;
+    }
+}
