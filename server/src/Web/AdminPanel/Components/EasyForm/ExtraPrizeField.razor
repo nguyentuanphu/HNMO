@@ -1,0 +1,251 @@
+@* Shared editor for an event's optional extra prize (items and/or Zen), off by default across every event and season. *@
+@using System.Globalization
+@using HNMO.DataModel.Configuration
+@using HNMO.DataModel.Configuration.Items
+@using HNMO.GameLogic.PlugIns.EventRewards
+
+<div class="extra-prize" id="@this.Id">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="form-check form-switch mb-0">
+            <input id="@($"{this.Id}-enabled")" class="form-check-input" type="checkbox" role="switch"
+                   checked="@this.Prize.Enabled" @onchange="this.ToggleEnabledAsync" />
+            <label class="form-check-label fw-semibold" for="@($"{this.Id}-enabled")">@EventText.L("Extra prize", "Quà tặng thêm")</label>
+        </div>
+        <span class="extra-prize__badge text-muted small">
+            @(this.Prize.Enabled ? EventText.L("On", "Đang bật") : EventText.L("Off", "Đang tắt"))
+        </span>
+    </div>
+    <p class="extra-prize__summary text-muted small mb-0" id="@($"{this.Id}-summary")">@this.Summary</p>
+
+    @if (this.Prize.Enabled)
+    {
+        <div class="extra-prize__body">
+            <div class="extra-prize__top">
+                @if (this.HasWinnerChoice)
+                {
+                    <div class="extra-prize__recipients">
+                        <label class="form-label" for="@($"{this.Id}-recipients")">@EventText.L("Who gets it", "Ai được nhận")</label>
+                        <select id="@($"{this.Id}-recipients")" class="form-select form-select-sm" value="@this.Prize.Recipients.ToString()" @onchange="this.RecipientsChangedAsync">
+                            <option value="@nameof(ExtraEventPrizeRecipients.Winners)">@EventText.L("Winners", "Người thắng")</option>
+                            <option value="@nameof(ExtraEventPrizeRecipients.AllFinishers)">@EventText.L("Everybody who finished", "Mọi người hoàn thành sự kiện")</option>
+                        </select>
+                    </div>
+                }
+                else
+                {
+                    <p class="extra-prize__fixed-recipient small text-muted mb-0" id="@($"{this.Id}-recipients-fixed")">
+                        @EventText.L("Who gets it: everybody who finished.", "Người nhận: mọi người hoàn thành sự kiện.")
+                    </p>
+                }
+
+                <AmountField Id="@($"{this.Id}-zen")" TValue="int" Label="Zen" Min="0" Max="2_000_000_000" Value="this.Prize.Zen" ValueChanged="this.ZenChangedAsync">
+                    <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="24" /></Picture>
+                </AmountField>
+            </div>
+
+            <div class="extra-prize__items">
+                @for (var i = 0; i < this.Prize.Items.Count; i++)
+                {
+                    var item = this.Prize.Items[i];
+                    var idx = i;
+                    var maxLevel = this.MaxLevelOf(item);
+                    var clampedLevel = Math.Min(item.Level, maxLevel);
+                    var definition = this.Find(item);
+                    <div class="extra-prize__item" @key="item">
+                        <LookupNumberField Id="@($"{this.Id}-item-{idx}")" Kind="GamePictureKind.Item"
+                                           Label="@EventText.L("Item", "Vật phẩm")" PictureSize="48"
+                                           Group="item.Group" Number="item.Number"
+                                           Chosen="choice => this.ChooseItemAsync(item, choice)" />
+                        <AmountField Id="@($"{this.Id}-count-{idx}")" TValue="int" Label="@EventText.L("How many", "Số lượng")"
+                                     Min="1" Max="20" Value="Math.Clamp(item.Count, 1, 20)"
+                                     ValueChanged="count => this.UpdateItemAsync(item, () => item.Count = Math.Clamp(count, 1, 20))" />
+                        <AmountField Id="@($"{this.Id}-level-{idx}")" TValue="byte" Label="@EventText.L("Level", "Cấp")"
+                                     Unit="+" Min="(byte)0" Max="@maxLevel" Value="@clampedLevel"
+                                     ValueChanged="level => this.UpdateItemAsync(item, () => item.Level = Math.Min(level, maxLevel))" />
+                        <AmountField Id="@($"{this.Id}-chance-{idx}")" TValue="double" Label="@EventText.L("Chance", "Tỉ lệ")"
+                                     Unit="%" Min="0d" Max="100d" Step="any" Value="item.ChancePercent"
+                                     ValueChanged="chance => this.UpdateItemAsync(item, () => item.ChancePercent = double.IsFinite(chance) ? Math.Clamp(chance, 0d, 100d) : 0d)" />
+                        <button type="button" id="@($"{this.Id}-remove-{idx}")" class="btn btn-sm btn-outline-danger extra-prize__remove"
+                                title="@EventText.L("Take this item off the list", "Bỏ vật phẩm này khỏi danh sách")"
+                                @onclick="() => this.RemoveItemAsync(item)">@EventText.L("Remove", "Bỏ")</button>
+                        @if (this.Game is not null && item.Group >= 0 && definition is not { IsActive: true })
+                        {
+                            <small class="text-warning-emphasis extra-prize__warning">
+                                @EventText.L("Not active in this season — won't be given.", "Không có hiệu lực trong mùa này — sẽ không được phát.")
+                            </small>
+                        }
+                    </div>
+                }
+
+                <div class="extra-prize__add">
+                    <LookupNumberField Id="@($"{this.Id}-add")" Kind="GamePictureKind.Item" Number="-1"
+                                       ButtonText="@("+ " + EventText.L("Add an item", "Thêm vật phẩm"))"
+                                       Hint="@EventText.L("Pick an item to add to the extra prize", "Chọn vật phẩm để thêm vào quà tặng thêm")"
+                                       Chosen="this.AddItemAsync" />
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private GameConfiguration? _wordsGame;
+    private GameWords? _words;
+
+    /// <summary>Gets or sets the root element id.</summary>
+    [Parameter]
+    public string Id { get; set; } = "extra-prize";
+
+    /// <summary>Gets or sets the extra prize configuration edited in place.</summary>
+    [Parameter, EditorRequired]
+    public ExtraEventPrize Prize { get; set; } = null!;
+
+    /// <summary>Gets or sets a value indicating whether the event can choose between winners and everybody who finished.</summary>
+    [Parameter]
+    public bool HasWinnerChoice { get; set; } = true;
+
+    /// <summary>Gets or sets the season's game configuration for item lookup and level clamping.</summary>
+    [Parameter]
+    public GameConfiguration? Game { get; set; }
+
+    /// <summary>Gets or sets a callback invoked whenever the extra prize changes.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    private string Summary
+    {
+        get
+        {
+            if (!this.Prize.Enabled)
+            {
+                return EventText.L(
+                    "Off — nothing changes from the event's normal prizes.",
+                    "Đang tắt — không thay đổi gì so với phần thưởng sẵn có.");
+            }
+
+            var words = this.Words();
+            var parts = new List<string>();
+            if (this.Prize.Zen > 0)
+            {
+                parts.Add($"{EventText.Amount(this.Prize.Zen)} Zen");
+            }
+
+            foreach (var item in this.Prize.Items)
+            {
+                if (item.Group < 0 || item.Number < 0 || item.Count <= 0 || !double.IsFinite(item.ChancePercent) || item.ChancePercent <= 0)
+                {
+                    continue;
+                }
+
+                var name = words.ItemWithLevel(item.Group, item.Number, Math.Min(item.Level, this.MaxLevelOf(item)));
+                var chanceText = item.ChancePercent.ToString("0.##", CultureInfo.CurrentCulture);
+                parts.Add($"{Math.Clamp(item.Count, 1, 20)} × {name} ({chanceText}%)");
+            }
+
+            if (parts.Count == 0)
+            {
+                return EventText.L(
+                    "On, but no Zen or item with chance above 0% is set yet.",
+                    "Đang bật, nhưng chưa đặt Zen hoặc vật phẩm có tỉ lệ trên 0%.");
+            }
+
+            var winnersOnly = this.HasWinnerChoice && this.Prize.Recipients == ExtraEventPrizeRecipients.Winners;
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                winnersOnly
+                    ? EventText.L("Winners get: {0}.", "Người thắng nhận: {0}.")
+                    : EventText.L("Everybody who finished gets: {0}.", "Mọi người hoàn thành nhận: {0}."),
+                EventText.And(parts));
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // Keep the backing model untouched until the host actually edits a field so simply opening the page never marks it dirty.
+    }
+
+    private GameWords Words()
+    {
+        if (this._words is null || !ReferenceEquals(this._wordsGame, this.Game))
+        {
+            this._wordsGame = this.Game;
+            this._words = new GameWords(this.Game);
+        }
+
+        return this._words;
+    }
+
+    private ItemDefinition? Find(ExtraEventPrizeItem item) =>
+        item.Group >= 0
+            ? this.Game?.Items.FirstOrDefault(definition => definition.Group == item.Group && definition.Number == item.Number)
+            : null;
+
+    private byte MaxLevelOf(ExtraEventPrizeItem item) =>
+        Math.Min((byte)15, this.Find(item)?.MaximumItemLevel ?? (byte)15);
+
+    private Task ToggleEnabledAsync(ChangeEventArgs args)
+    {
+        this.Prize.Enabled = args.Value is true;
+        return this.NotifyChangedAsync();
+    }
+
+    private Task RecipientsChangedAsync(ChangeEventArgs args)
+    {
+        if (Enum.TryParse<ExtraEventPrizeRecipients>(args.Value?.ToString(), out var mode))
+        {
+            this.Prize.Recipients = this.HasWinnerChoice ? mode : ExtraEventPrizeRecipients.AllFinishers;
+        }
+
+        return this.NotifyChangedAsync();
+    }
+
+    private Task ZenChangedAsync(int zen)
+    {
+        this.Prize.Zen = Math.Clamp(zen, 0, 2_000_000_000);
+        return this.NotifyChangedAsync();
+    }
+
+    private Task AddItemAsync(GameObjectChoice choice)
+    {
+        this.Prize.Items.Add(new ExtraEventPrizeItem
+        {
+            Group = choice.Group,
+            Number = choice.Number,
+            Count = 1,
+            Level = 0,
+            ChancePercent = 100,
+        });
+        return this.NotifyChangedAsync();
+    }
+
+    private Task ChooseItemAsync(ExtraEventPrizeItem item, GameObjectChoice choice)
+    {
+        (item.Group, item.Number) = (choice.Group, choice.Number);
+        item.Level = Math.Min(item.Level, this.MaxLevelOf(item));
+        return this.NotifyChangedAsync();
+    }
+
+    private Task UpdateItemAsync(ExtraEventPrizeItem item, Action apply)
+    {
+        apply();
+        item.Level = Math.Min(item.Level, this.MaxLevelOf(item));
+        return this.NotifyChangedAsync();
+    }
+
+    private Task RemoveItemAsync(ExtraEventPrizeItem item)
+    {
+        this.Prize.Items.Remove(item);
+        return this.NotifyChangedAsync();
+    }
+
+    private Task NotifyChangedAsync()
+    {
+        if (!this.HasWinnerChoice)
+        {
+            this.Prize.Recipients = ExtraEventPrizeRecipients.AllFinishers;
+        }
+
+        return this.Changed.InvokeAsync();
+    }
+}
