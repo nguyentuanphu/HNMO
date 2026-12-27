@@ -169,4 +169,5 @@ void CSMServer::SendChangeMapServer(void)
         SIZE_PROTOCOLVERSION,
         Serial,
         SIZE_PROTOCOLSERIAL);
+    SyncAccountLanguageToGameServer();
 }

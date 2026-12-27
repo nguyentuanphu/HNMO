@@ -3570,6 +3570,7 @@ extern bool SoccerObserver;
 BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind);
 BOOL ConnectMapServerSocket(const wchar_t* IpAddr, unsigned short Port);
 void SyncSkillCooldownAccount(const wchar_t* account);
+void SyncAccountLanguageToGameServer();
 // For a SocketClient that closed before it opened: says the server can't be reached, as CreateSocket did when it
 // waited for the answer, and deletes the connection. True when that was all to do (a server pick on the login
 // screen, which LoginSceneReconnect then reports); otherwise the loss is handled as a lost connection.

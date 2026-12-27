@@ -1395,4 +1395,7 @@ Extensões de inventário: {18}</value>
   <data name="QuestRequiredToEnterMap" xml:space="preserve">
     <value>Você precisa aceitar a missão necessária antes de entrar.</value>
   </data>
+  <data name="CharacterClassRequiresLevelFormat" xml:space="preserve">
+    <value>{0}: é necessário primeiro um personagem de nível {1}.</value>
+  </data>
 </root>

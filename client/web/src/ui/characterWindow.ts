@@ -159,6 +159,8 @@ export interface CharacterWindowOptions {
   onMasterLevel?: () => void;
   /** Called after the window opened or closed, so other docked windows can make room. */
   onToggle?: (open: boolean) => void;
+  /** Called after the window lays out or repositions itself. */
+  onPlaced?: () => void;
 }
 
 export class CharacterWindow {
@@ -360,6 +362,7 @@ export class CharacterWindow {
     this.model.text_px = panelTextPx(scale, this.doc.root);
     this.doc.update();
     this.fitTexts();
+    this.options.onPlaced?.();
   }
 
   /**

@@ -202,7 +202,7 @@ public static class GremoryCaseService
 
         if (result.Added)
         {
-            await NotifyAsync(player, GremoryCaseStorage.Character, item.Definition.Name.ValueInNeutralLanguage, source).ConfigureAwait(false);
+            await NotifyAsync(player, GremoryCaseStorage.Character, item.Definition.Name.GetTranslation(player.Culture) ?? item.Definition.Name.ValueInNeutralLanguage, source).ConfigureAwait(false);
             await NotifyEvictedAsync(player, result.Evicted).ConfigureAwait(false);
         }
 
@@ -220,7 +220,7 @@ public static class GremoryCaseService
             return;
         }
 
-        var names = evicted.Select(e => e.Reward.Item.FindDefinition(player.GameContext.Configuration)?.Name.ValueInNeutralLanguage ?? $"{e.Reward.Item.Group}:{e.Reward.Item.Number}").ToList();
+        var names = evicted.Select(e => e.Reward.Item.FindDefinition(player.GameContext.Configuration)?.Name.GetTranslation(player.Culture) ?? $"{e.Reward.Item.Group}:{e.Reward.Item.Number}").ToList();
         var list = string.Join(", ", names);
         var json = JsonSerializer.Serialize(new
         {
@@ -284,7 +284,7 @@ public static class GremoryCaseService
                 source = (int)r.Source,
                 sourceEn = en,
                 sourceVi = vi,
-                name = r.Item.FindDefinition(configuration)?.Name.ValueInNeutralLanguage ?? $"Item {r.Item.Group}-{r.Item.Number}",
+                name = r.Item.FindDefinition(configuration)?.Name.GetTranslation(player.Culture) ?? $"Item {r.Item.Group}-{r.Item.Number}",
                 group = r.Item.Group,
                 number = r.Item.Number,
                 level = r.Item.Level,

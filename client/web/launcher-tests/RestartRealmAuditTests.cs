@@ -27,6 +27,61 @@ namespace HNMO.Launcher.Tests;
 [NonParallelizable]
 public sealed class RestartRealmAuditTests
 {
+    private TimeSpan _savedGracefulShutdownTimeout;
+    private TimeSpan _savedProcessKillWaitTimeout;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
+    private string? _savedSealStoreDir;
+    private Func<string, HNMO.Interfaces.Pre108ProbeResult>? _savedTriStateProbe;
+    private string? _sealDir;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
+        this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        this._savedSealStoreDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        this._savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+
+        GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
+
+        this._sealDir = Path.Combine(Path.GetTempPath(), $"hnmo-seal-audit-{Guid.NewGuid():N}");
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._sealDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new HNMO.Interfaces.Pre108ProbeResult([], []);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
+        GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealStoreDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
+        if (this._sealDir is { Length: > 0 } && Directory.Exists(this._sealDir))
+        {
+            try { Directory.Delete(this._sealDir, recursive: true); } catch { }
+        }
+    }
+
     private static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -1614,25 +1669,44 @@ public sealed class RestartRealmAuditTests
             Path.Combine(serverDir, "stub-config.txt"),
             $"{eventsPath}\n{adminPort}\n{connectPort}\n{pgRunningFlag}\n{behaviorPath}\n");
 
+        var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
         CompileStubExe(
             pgBin,
             "pg_ctl.exe",
             $$"""
             using System;
             using System.IO;
+            using System.Net;
+            using System.Net.Sockets;
+            using System.Text;
             class Program {
+                static void Tell(int port, string command) {
+                    using (var client = new TcpClient()) {
+                        client.Connect(IPAddress.Loopback, port);
+                        var bytes = Encoding.ASCII.GetBytes(command + "\n");
+                        var stream = client.GetStream();
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush();
+                        var buf = new byte[8];
+                        stream.Read(buf, 0, buf.Length);
+                    }
+                }
                 static int Main(string[] args) {
                     string cmd = args.Length > 0 ? args[0] : "";
                     string flag = @"{{pgRunningFlag}}";
                     string log = @"{{pgLogPath}}";
                     string failStop = @"{{pgFailStopFlag}}";
+                    int ctrlPort = {{dbController.ControlPort}};
                     if (cmd == "start") {
                         File.WriteAllText(flag, "RUNNING");
+                        Tell(ctrlPort, "START");
                         File.AppendAllText(log, "PG_START\n");
                         return 0;
                     }
                     if (cmd == "status") {
-                        return File.Exists(flag) ? 0 : 1;
+                        if (File.Exists(flag)) return 0;
+                        try { Tell(ctrlPort, "STOP"); } catch { }
+                        return 1;
                     }
                     if (cmd == "stop") {
                         if (File.Exists(failStop)) {
@@ -1641,6 +1715,7 @@ public sealed class RestartRealmAuditTests
                             return 1;
                         }
                         if (File.Exists(flag)) File.Delete(flag);
+                        Tell(ctrlPort, "STOP");
                         File.AppendAllText(log, "PG_STOP\n");
                         return 0;
                     }
@@ -1841,7 +1916,7 @@ public sealed class RestartRealmAuditTests
             SeasonNineDataAvailable = s9DataAvailable,
         };
 
-        return new StubMultiRealmEnv(work, webDir, saveDir, eventsPath, pgLogPath, pgRunningFlag, pgFailStopFlag, behaviorPath, options, connectPort);
+        return new StubMultiRealmEnv(work, webDir, saveDir, eventsPath, pgLogPath, pgRunningFlag, pgFailStopFlag, behaviorPath, options, connectPort, dbController);
     }
 
     private static string CompileStubExe(string folder, string exeName, string csharpSource) =>
@@ -1857,7 +1932,8 @@ public sealed class RestartRealmAuditTests
         string pgFailStopFlagPath,
         string behaviorPath,
         LauncherOptions options,
-        int connectPort) : IDisposable
+        int connectPort,
+        MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController dbController) : IDisposable
     {
         public string WebDir { get; } = webDir;
         public string SaveDir { get; } = saveDir;
@@ -1887,11 +1963,14 @@ public sealed class RestartRealmAuditTests
         {
             try
             {
-                this._launcher?.StopGameAsync(CancellationToken.None).GetAwaiter().GetResult();
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                this._launcher?.StopGameAsync(stopCts.Token).GetAwaiter().GetResult();
             }
             catch
             {
             }
+
+            dbController.Dispose();
 
             // Ensure no stub child process remains alive if a test aborted mid-failure.
             foreach (var pidFile in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })

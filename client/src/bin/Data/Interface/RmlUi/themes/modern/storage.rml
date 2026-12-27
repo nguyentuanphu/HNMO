@@ -77,7 +77,7 @@
 		</div>
 		<!-- Which items stack, and unlocking the kinds which cost coins (UI/Inventory/ItemStackMenu.h). -->
 		<div id="btn_stacks" data-class-hidden="!stacks_visible" data-event-click="storage_stacks_click"
-		     data-attr-data-hint="stacks_tooltip"><span class="stor-stacks-label" data-style-font-size="text_px + 'px'">{{stacks_label}}</span></div>
+		     data-attr-data-hint="stacks_tooltip"><span class="stor-stacks-label sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{stacks_label}}</span></div>
 	</div>
 </body>
 </rml>

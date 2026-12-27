@@ -3,7 +3,7 @@
 import { SpeechBalloons } from './game/speechBalloons.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
-import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
+import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -2873,6 +2873,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const syncHudDocking = () => {
     buffStrip?.place();
     partyList?.place();
+    state.addStats?.place();
   };
   const prevPlaced = itemWindows.onPlaced;
   itemWindows.onPlaced = () => {
@@ -2896,6 +2897,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     dockTotalWidth: () => coordinator.totalRowWidth(),
     dockMetrics: () => (itemWindows.bag.isOpen ? { totalWidth: itemWindows.columnsWidth, height: itemWindows.dockedRowHeight } : null),
     onOpen: () => coordinator.willOpen('character', true),
+    onPlaced: () => state.addStats?.place(),
     onQuest: () => quests.toggleMyQuest(),
     onPet: () => { void petInfoWindow.toggle(); },
     onToggle: (open) => {
@@ -3318,6 +3320,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     message: (text) => chat.add(text, 'system'),
     anchor: () => (itemWindows.vault.isOpen && itemWindows.vault.panel ? itemWindows.vault.panel.getBoundingClientRect() : null),
     pageChanged: () => itemWindows.vaultPageChanged(),
+    onPlaced: () => state.addStats?.place(),
   });
   state.vaultPages = vaultPages;
   connection.onPacket((bytes) => { vaultPages.handle(bytes); });
@@ -4183,7 +4186,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   coordinator.register('gatekeeper', { slotOrder: 1, isOpen: () => state.fieldEvents?.gatekeeper.isOpen ?? false, dockedWidth: () => state.fieldEvents?.gatekeeper.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.gatekeeper.window.close(fromPlayer), place: () => state.fieldEvents?.gatekeeper.window.refresh() });
   coordinator.register('gate_switch', { slotOrder: 1, isOpen: () => state.fieldEvents?.gateSwitch.isOpen ?? false, dockedWidth: () => state.fieldEvents?.gateSwitch.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.gateSwitch.window.close(fromPlayer), place: () => state.fieldEvents?.gateSwitch.window.refresh() });
   coordinator.register('catapult', { slotOrder: 1, isOpen: () => state.fieldEvents?.catapult.isOpen ?? false, dockedWidth: () => state.fieldEvents?.catapult.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.catapult.window.close(fromPlayer), place: () => state.fieldEvents?.catapult.window.refresh() });
-  chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
+  chat.add(welcomeMapMessage(mapName(info.MapId)), 'system');
   heroClassIndex = character.classIndex;
   installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   state.mobileHud = new MobileHud({
