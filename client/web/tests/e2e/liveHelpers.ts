@@ -971,7 +971,7 @@ export async function ensureDemoWCoinBalance(browser: Browser, loginName: string
     await admin.selectOption('#coinType', 'WCoinC');
     await admin.fill('#amount', String(minimumWCoinC));
     await admin.fill('#reason', 'Live E2E CashShop QA grant');
-    await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i);
+    await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i, '#cash-shop-result');
   });
 }
 

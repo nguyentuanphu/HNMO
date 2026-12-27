@@ -369,7 +369,7 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
       await admin.selectOption('#coinType', 'WCoinC');
       await admin.fill('#amount', '125');
       await admin.fill('#reason', uniqueGrantTag);
-      await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i);
+      await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i, '#cash-shop-result');
     }
 
     await openAdmin(admin, '/gift-box', '#gb-audience');
