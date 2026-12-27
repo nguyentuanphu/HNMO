@@ -16,10 +16,10 @@
 .account-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .account-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); gap: 12px; margin: 0; }
 .account-balances > div { border: 1px solid var(--line); padding: 12px; border-radius: 8px; }
-.account-balances dd { margin: 0; font-size: 24px; font-variant-numeric: tabular-nums; }
+.account-balances dd { margin: 0; font-size: 24px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .account-scroll { overflow-x: auto; max-width: 100%; }
 .account-scroll table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.account-scroll th, .account-scroll td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.account-scroll th, .account-scroll td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 .account-panel .panel { padding: 0; border: 0; background: transparent; }
 #accountMessage { color: var(--muted); overflow-wrap: anywhere; }
 #accountMessage.error { color: var(--error); }
@@ -109,12 +109,54 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 }
 #accountMore::backdrop { background: rgb(0 0 0 / 65%); }
 .account-more-heading { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
+#accountMoreClose { cursor: pointer; }
 #accountMoreSections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
 #accountMoreSections button { min-width: 0; overflow-wrap: anywhere; }
+.account-scroll tr[hidden], .preview-scroll tr[hidden] { display: none !important; }
 @media (max-width: 600px) {
   body:has(#accountDashboard.authenticated:not([hidden])) .website-back-home {
     display: none;
   }
+}
+@media (max-width: 640px) {
+  .account-scroll, .preview-scroll { overflow-x: visible; }
+  .account-scroll table, .account-scroll tbody, .preview-scroll table, .preview-scroll tbody { display: block; width: 100%; }
+  .account-scroll thead, .account-scroll tr:has(th), .preview-scroll thead, .preview-scroll tr:has(th) { display: none; }
+  .account-scroll tbody tr, .preview-scroll tbody tr {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--theme-radius, 8px);
+    background: rgba(255, 255, 255, .025);
+  }
+  .account-scroll td, .preview-scroll td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 2px 0;
+    border-bottom: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .account-scroll td[data-label]::before, .preview-scroll td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    flex: 0 0 auto;
+  }
+  .account-scroll td:empty, .preview-scroll td:empty { display: none; }
+}
+@media (max-width: 850px), (pointer: coarse) {
+  #accountMoreClose { min-height: 44px; min-width: 44px; }
+  #accountMoreSections button, .account-history-tabs button { min-height: 44px; min-width: 44px; }
+  #account-community a:not([hidden]), #account-items li a:not([hidden]) { min-height: 44px; display: inline-flex; align-items: center; }
 }
 
 .account-history-tabs {
@@ -190,3 +232,5 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
   margin: 12px 0 6px;
   color: var(--gold);
 }
+.table-more { margin-top: 10px; }
+button.secondary.table-more { background: transparent; color: var(--gold); border: 1px solid var(--gold); }

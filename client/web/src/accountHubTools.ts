@@ -48,11 +48,41 @@ function select(label: string, values: readonly (readonly [string, string])[], c
   for (const [value, text] of values) { const option = document.createElement('option'); option.value = value; option.textContent = text; option.selected = value === chosen; n.append(option); }
   n.addEventListener('change', () => change(n.value)); wrap.append(n); return wrap;
 }
-function grid(headings: readonly string[], rows: readonly (readonly (string | HTMLElement)[])[]): HTMLElement {
+const expandedHubGrids = new Set<string>();
+function grid(gridKey: string, headings: readonly string[], rows: readonly (readonly (string | HTMLElement)[])[]): HTMLElement {
   const wrap = el('div', '', 'preview-scroll'); const table = document.createElement('table'); const thead = document.createElement('thead'); const hr = document.createElement('tr');
   for (const text of headings) hr.append(el('th', text)); thead.append(hr); const tbody = document.createElement('tbody');
-  for (const row of rows) { const tr = document.createElement('tr'); for (const value of row) { const td = document.createElement('td'); if (typeof value === 'string') td.textContent = value; else td.append(value); tr.append(td); } tbody.append(tr); }
-  table.append(thead, tbody); wrap.append(table); return wrap;
+  let expanded = expandedHubGrids.has(gridKey);
+  const extraRows: HTMLTableRowElement[] = [];
+  rows.forEach((row, rowIndex) => {
+    const tr = document.createElement('tr');
+    row.forEach((value, colIndex) => {
+      const td = document.createElement('td');
+      if (headings[colIndex]) td.dataset.label = headings[colIndex];
+      if (typeof value === 'string') td.textContent = value; else td.append(value);
+      tr.append(td);
+    });
+    if (rowIndex >= 5) { tr.hidden = !expanded; extraRows.push(tr); }
+    tbody.append(tr);
+  });
+  table.append(thead, tbody); wrap.append(table);
+  if (extraRows.length > 0) {
+    const vi = document.documentElement.lang === 'vi';
+    const label = () => expanded ? (vi ? 'Thu gọn' : 'Show less') : (vi ? 'Xem thêm' : 'See more');
+    const btn = action(label(), () => {
+      expanded = !expanded;
+      if (expanded) expandedHubGrids.add(gridKey);
+      else expandedHubGrids.delete(gridKey);
+      for (const r of extraRows) r.hidden = !expanded;
+      btn.textContent = label();
+      btn.title = label();
+      btn.setAttribute('aria-expanded', String(expanded));
+    });
+    btn.className = 'table-more';
+    btn.setAttribute('aria-expanded', String(expanded));
+    wrap.append(btn);
+  }
+  return wrap;
 }
 function download(name: string, body: string, type: string): void { const url = URL.createObjectURL(new Blob([body], { type })); const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000); }
 function csvCell(value: string): string { const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value; return `"${safe.replaceAll('"', '""')}"`; }
@@ -63,7 +93,7 @@ function eventPlace(event: HubEvent, language: HubLanguage): string {
   return `${event.location} · ${event.slot}`.replace(/Town|Dungeon|ground|bag|vault|equipped|craft|mail/g, key => names[key]);
 }
 function eventRows(events: readonly HubEvent[], language: HubLanguage, open: (id: string) => void): HTMLElement {
-  return grid(['date', 'event', 'character', 'location', 'trace'].map(key => tr(key as Word, language)), events.map(event => [hubTime(event.at, language), tr(event.kind, language), event.character, eventPlace(event, language), event.traceId ? action(event.traceId, () => open(event.traceId), tr('details', language)) : '—']));
+  return grid('events', ['date', 'event', 'character', 'location', 'trace'].map(key => tr(key as Word, language)), events.map(event => [hubTime(event.at, language), tr(event.kind, language), event.character, eventPlace(event, language), event.traceId ? action(event.traceId, () => open(event.traceId), tr('details', language)) : '—']));
 }
 export function itemPassport(language: HubLanguage, id = selected): HTMLElement {
   selected = id; const item = itemById(id); const root = card(tr('passport', language), el('h2', localized(item.name, language)), el('code', item.id), el('p', `${item.world} · ${localized(item.storage, language)}`), el('p', tr(item.locked ? 'locked' : 'unlocked', language)));
@@ -84,7 +114,7 @@ export function itemPassport(language: HubLanguage, id = selected): HTMLElement 
 export function itemExplorer(language: HubLanguage): HTMLElement {
   const root = el('div', '', 'preview-content'); const input = document.createElement('input'); input.type = 'search'; input.placeholder = tr('filter', language); input.setAttribute('aria-label', tr('filter', language)); input.title = tr('filter', language);
   const listing = el('div'); const details = el('div'); const open = (id: string): void => { details.replaceChildren(itemPassport(language, id)); };
-  const update = (): void => { const term = input.value.trim().toLocaleLowerCase(); const found = hubItems.filter(item => `${item.id} ${localized(item.name, language)} ${item.character} ${localized(item.storage, language)}`.toLocaleLowerCase().includes(term)); listing.replaceChildren(found.length ? grid([tr('item', language), tr('location', language), tr('trace', language)], found.map(item => [localized(item.name, language), localized(item.storage, language), action(item.id, () => open(item.id))])) : el('p', tr('noResults', language))); };
+  const update = (): void => { const term = input.value.trim().toLocaleLowerCase(); const found = hubItems.filter(item => `${item.id} ${localized(item.name, language)} ${item.character} ${localized(item.storage, language)}`.toLocaleLowerCase().includes(term)); listing.replaceChildren(found.length ? grid('items', [tr('item', language), tr('location', language), tr('trace', language)], found.map(item => [localized(item.name, language), localized(item.storage, language), action(item.id, () => open(item.id))])) : el('p', tr('noResults', language))); };
   input.addEventListener('input', update); update(); open(selected); root.append(el('h2', tr('passport', language)), input, listing, details); return root;
 }
 export function eventLog(language: HubLanguage): HTMLElement {
@@ -110,7 +140,7 @@ export function eventLog(language: HubLanguage): HTMLElement {
 export function equipmentComparison(language: HubLanguage): HTMLElement {
   const root = el('div', '', 'preview-content'); root.append(el('h2', tr('compare', language)), el('p', tr('sampleStats', language), 'muted'));
   let left = hubItems[0].id; let right = hubItems[3].id; const result = el('div'); const values = hubItems.filter(item => item.attack > 0).map(item => [item.id, localized(item.name, language)] as const);
-  function update(): void { const a = itemById(left); const b = itemById(right); result.replaceChildren(grid([tr('compare', language), localized(a.name, language), localized(b.name, language), tr('delta', language)], (['attack', 'defense', 'speed'] as const).map(key => [tr(key, language), String(a[key]), String(b[key]), `${b[key] - a[key] > 0 ? '+' : ''}${b[key] - a[key]}`]))); }
+  function update(): void { const a = itemById(left); const b = itemById(right); result.replaceChildren(grid('compare', [tr('compare', language), localized(a.name, language), localized(b.name, language), tr('delta', language)], (['attack', 'defense', 'speed'] as const).map(key => [tr(key, language), String(a[key]), String(b[key]), `${b[key] - a[key] > 0 ? '+' : ''}${b[key] - a[key]}`]))); }
   const controls = el('div', '', 'account-hub-controls'); controls.append(select(tr('left', language), values, left, value => { left = value; update(); }), select(tr('right', language), values, right, value => { right = value; update(); })); root.append(controls, result); update(); return root;
 }
 export function adventureJournal(language: HubLanguage): HTMLElement { return card(tr('journal', language), el('p', tr('journalNote', language), 'muted'), ...hubEvents.filter(event => event.kind === 'boss' || event.kind === 'reward' || event.kind === 'upgrade').slice().reverse().map(event => card(tr(event.kind, language), el('p', localized(event.description, language)), el('small', `${hubTime(event.at, language)} · ${event.character} · ${event.location}`)))); }

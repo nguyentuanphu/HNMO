@@ -28,7 +28,7 @@ export const portalCopy = {
   receipt: ['Receipt history', 'Lịch sử biên nhận'], exampleReceipt: ['Example: VIP membership · −100 W Coin (C)', 'Ví dụ: gói VIP · −100 W Coin (C)'], credit: ['Trade credit is separate from game coins.', 'Tín dụng giao dịch tách riêng với xu trong game.'],
   safetyNote: ['Only recorded account checks are shown. Session actions here are local examples.', 'Chỉ hiện mục bảo mật có dữ liệu. Thao tác phiên tại đây chỉ là ví dụ cục bộ.'],
   rewardsNote: ['Daily missions, login calendar, referrals, mail and milestone rewards.', 'Nhiệm vụ ngày, lịch điểm danh, giới thiệu bạn bè, thư quà và thưởng mốc.'],
-  selectCharacter: ['Choose a character', 'Chọn nhân vật'], gameSample: ['Game-entry layout preview; this is not a running game server.', 'Bản xem bố cục vào game; chưa kết nối máy chủ đang chạy.'],
+  selectCharacter: ['Choose a character', 'Chọn nhân vật'], gameSample: ['Game-entry layout preview; this is not a running game server.', 'Bản xem bố cục vào game; chưa kết nối server đang chạy.'],
   continueGame: ['Preview character selection', 'Xem chọn nhân vật'], backProfile: ['Back to account', 'Về tài khoản'],
   noPlayerTheme: ['The server host controls the theme. Player accounts do not contain a theme selector.', 'Theme do chủ server quản lý. Tài khoản người chơi không có bộ chọn theme.'],
 } as const;

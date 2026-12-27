@@ -16,13 +16,54 @@
     h3 { margin: 18px 0 6px; font-size: 15px; }
     p { margin: 6px 0; }
     a { color: var(--gold); }
-    button:not([hidden]), nav a:not([hidden]) { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+    button:not([hidden]), nav a:not([hidden]) { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
     .lead { color: var(--muted); margin-bottom: 18px; }
     nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
     nav a { color: var(--text); text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
     nav a:hover { border-color: var(--gold); }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    @media (max-width: 600px) { table { table-layout: fixed; width: 100%; } th, td { overflow-wrap: anywhere; } kbd { white-space: normal; } }
+    table tr[hidden] { display: none !important; }
+    @media (max-width: 640px) {
+      table, tbody { display: block; width: 100%; }
+      thead, tr:has(th) { display: none; }
+      tr:not(:has(th)) {
+        display: grid;
+        gap: 6px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--theme-radius, 8px);
+        background: var(--panel);
+      }
+      td {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 0;
+        border-bottom: 0;
+        width: 100% !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      td[data-label]::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+      }
+      .tag { white-space: nowrap; align-self: flex-start; margin-left: 0; }
+      td:empty, td[data-empty="1"] { display: none; }
+      code, kbd, i, a { overflow-wrap: anywhere; }
+      kbd { white-space: normal; align-self: flex-start; }
+    }
+    @media (max-width: 850px), (pointer: coarse) {
+      button:not([hidden]), nav a:not([hidden]) { min-height: 44px; min-width: 44px; }
+      main > p > a:not([hidden]) { min-height: 44px; display: inline-flex; align-items: center; }
+      #combat-guide select, .class-guide select, .class-guide button, .class-guide summary { min-height: 44px; }
+      .class-guide button { min-width: 44px; }
+    }
     th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
     kbd { font: 12px/1 ui-monospace, monospace; background: #1d2333; border: 1px solid #333c52; border-bottom-width: 2px; border-radius: 4px; padding: 3px 6px; white-space: nowrap; }
@@ -40,8 +81,9 @@
     .muted { color: var(--muted); }
     .class-guide-fields:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
     .class-guide-fields > div { display: grid; gap: 4px; min-width: 0; }
-    .class-guide select, .class-guide button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; max-width: 100%; }
-    .class-guide button, .class-guide summary { cursor: pointer; }
+    .class-guide select, .class-guide button, button[data-site-language] { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; max-width: 100%; box-sizing: border-box; }
+    .class-guide button, .class-guide summary, button[data-site-language] { cursor: pointer; }
+    button[data-site-language][aria-pressed="true"] { border-color: var(--gold); color: var(--gold); font-weight: 600; }
     .class-guide dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
     .class-guide dd { margin: 0; overflow-wrap: anywhere; }
     .class-guide details { padding: 10px; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }

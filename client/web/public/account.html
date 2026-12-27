@@ -64,6 +64,7 @@
     .safety-table td.fail { color: var(--error); }
     .safety-table button { padding: 3px 8px; font-size: 12px; }
     .safety-scroll { overflow-x: auto; }
+    .safety-table tr[hidden] { display: none !important; }
     .safety-facts { font-size: 13px; color: var(--muted); margin: 0; padding-left: 18px; }
     .play-realms { display: grid; gap: 8px; }
     .play-realm-label { font-size: 13px; color: var(--muted); }
@@ -75,6 +76,21 @@
     .play-realm-badge.badge-classic { border-color: #8c5a2b; background: #3b281c; color: #f0b878; }
     .play-realm-badge.badge-s9 { border-color: #3b6d85; background: #1f3340; color: #8fd3f0; }
     .play-realm-desc { font-size: 12px; color: var(--muted); line-height: 1.35; }
+    @media (max-width: 640px) {
+      .safety-scroll { overflow-x: visible; }
+      .safety-table, .safety-table tbody { display: block; width: 100%; }
+      .safety-table thead, .safety-table tr:has(th) { display: none; }
+      .safety-table tr:not(:has(th)) { display: grid; gap: 6px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid #2c3446; border-radius: 8px; background: rgba(255,255,255,.025); }
+      .safety-table td { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; padding: 2px 0; border-bottom: 0; overflow-wrap: anywhere; }
+      .safety-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; flex: 0 0 auto; }
+    }
+    a[data-enter-game]:not([hidden]) { display: inline-flex; align-items: center; min-height: 40px; }
+    @media (max-width: 850px), (pointer: coarse) {
+      input, select { min-height: 44px; box-sizing: border-box; }
+      button, .langs button, .safety-table button { min-height: 44px; min-width: 44px; box-sizing: border-box; }
+      .reset-card .switch { min-height: 44px; }
+      #downloadDesktopLink:not([hidden]), a[data-enter-game]:not([hidden]) { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+    }
   </style>
   <link rel="stylesheet" href="/website-themes.css">
   <script type="module" src="/js/websiteThemeEntry.js"></script>
@@ -86,7 +102,7 @@
   <main>
     <header>
       <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span></h1>
-      <a href="/account.html?play=1" data-enter-game style="display:inline-flex;align-items:center;min-height:40px">Play the game →</a>
+      <a href="/account.html?play=1" data-enter-game>Play the game →</a>
       <span role="group" aria-label="Page language" style="display:inline-flex;gap:6px"><button type="button" data-site-language="en" data-account-language="en">English</button><button type="button" data-site-language="vi" data-account-language="vi">Tiếng Việt</button></span>
     </header>
 
@@ -695,9 +711,30 @@
       const data = await response.json().catch(() => ({}));
       return { status: response.status, ok: response.ok, data };
     }
-    function cell(text, className) { const td = document.createElement('td'); td.textContent = text; if (className) td.className = className; return td; }
-    function head(...names) { const tr = document.createElement('tr'); for (const name of names) { const th = document.createElement('th'); th.textContent = t(name); tr.append(th); } return tr; }
+    function cell(text, className, labelKey) { const td = document.createElement('td'); td.textContent = text; if (className) td.className = className; if (labelKey) td.dataset.label = t(labelKey); return td; }
+    function head(...names) { const tr = document.createElement('tr'); for (const name of names) { const th = document.createElement('th'); th.textContent = name ? t(name) : ''; tr.append(th); } return tr; }
     function emptyRow(columns, key) { const tr = document.createElement('tr'); const td = cell(t(key)); td.colSpan = columns; tr.append(td); return tr; }
+    function limitSafetyRows(tableEl) {
+      const wrap = tableEl.parentElement;
+      if (!wrap) return;
+      wrap.querySelectorAll('.safety-more').forEach((b) => b.remove());
+      const rows = Array.from(tableEl.querySelectorAll('tr')).filter((tr) => tr.querySelector('td') && !tr.querySelector('td[colspan]'));
+      if (rows.length <= 5) return;
+      const extra = rows.slice(5);
+      for (const r of extra) r.hidden = true;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'safety-more';
+      btn.style.marginTop = '8px';
+      btn.textContent = lang === 'vi' ? 'Xem thêm' : 'See more';
+      let expanded = false;
+      btn.addEventListener('click', () => {
+        expanded = !expanded;
+        for (const r of extra) r.hidden = !expanded;
+        btn.textContent = expanded ? (lang === 'vi' ? 'Thu gọn' : 'Show less') : (lang === 'vi' ? 'Xem thêm' : 'See more');
+      });
+      wrap.append(btn);
+    }
     function render() {
       if (!state) return;
       $('safetyContent').hidden = false;
@@ -724,8 +761,8 @@
       for (const item of state.items) {
         const tr = document.createElement('tr');
         tr.className = 'safety-item'; tr.dataset.id = item.id; tr.dataset.locked = String(item.locked);
-        tr.append(cell(item.name), cell(item.place === 'vault' ? t('vault') : `${item.character} · ${t(item.place)}`),
-          cell(item.locked ? (item.unlockAt ? fill(t('unlocksAt'), { at: when(item.unlockAt) }) : t('lockedState')) : t('free')));
+        tr.append(cell(item.name, '', 'item'), cell(item.place === 'vault' ? t('vault') : `${item.character} · ${t(item.place)}`, '', 'where'),
+          cell(item.locked ? (item.unlockAt ? fill(t('unlocksAt'), { at: when(item.unlockAt) }) : t('lockedState')) : t('free'), '', 'state'));
         const td = document.createElement('td');
         if (o.itemLock || item.locked) {
           const b = document.createElement('button');
@@ -738,15 +775,17 @@
         tr.append(td);
         items.append(tr);
       }
+      limitSafetyRows(items);
       const logins = $('safetyLogins');
       logins.replaceChildren(head('time', 'address', 'source', 'result'));
       if (!state.logins.length) logins.append(emptyRow(4, 'none'));
       for (const entry of state.logins) {
         const tr = document.createElement('tr');
         tr.className = 'safety-login';
-        tr.append(cell(when(entry.at)), cell(entry.address), cell(t(entry.source)), cell(entry.success ? t('success') : t('failure'), entry.success ? '' : 'fail'));
+        tr.append(cell(when(entry.at), '', 'time'), cell(entry.address, '', 'address'), cell(t(entry.source), '', 'source'), cell(entry.success ? t('success') : t('failure'), entry.success ? '' : 'fail', 'result'));
         logins.append(tr);
       }
+      limitSafetyRows(logins);
       const trades = $('safetyTrades');
       trades.replaceChildren(head('time', 'what', 'with', 'gave', 'got'));
       if (!state.trades.length) trades.append(emptyRow(5, 'none'));
@@ -755,9 +794,10 @@
         tr.className = 'safety-trade';
         const gave = [...trade.gave, ...(trade.zenGave > 0 ? [`${n(trade.zenGave)} zen`] : [])].join(', ') || '-';
         const got = [...trade.got, ...(trade.zenGot > 0 ? [`${n(trade.zenGot)} zen`] : [])].join(', ') || '-';
-        tr.append(cell(when(trade.at)), cell(t(trade.kind)), cell(`${trade.character} → ${trade.partner}`), cell(gave), cell(got));
+        tr.append(cell(when(trade.at), '', 'time'), cell(t(trade.kind), '', 'what'), cell(`${trade.character} → ${trade.partner}`, '', 'with'), cell(gave, '', 'gave'), cell(got, '', 'got'));
         trades.append(tr);
       }
+      limitSafetyRows(trades);
     }
     function resultText(result, values) {
       return fill(t({ ok: 'ok', lockedOut: 'lockedOutShort', noPin: 'noPinClear' }[result] ?? result), values);
