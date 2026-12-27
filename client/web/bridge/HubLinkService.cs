@@ -528,8 +528,16 @@ internal sealed class HubLinkService
             };
 
             using var exchangeResp = await client.SendAsync(exchangeReq, ct).ConfigureAwait(false);
-            if (exchangeResp.StatusCode == HttpStatusCode.ServiceUnavailable)
+            if (exchangeResp.StatusCode is HttpStatusCode.ServiceUnavailable
+                or HttpStatusCode.RequestTimeout
+                or (HttpStatusCode)425
+                or HttpStatusCode.TooManyRequests)
             {
+                if (exchangeResp.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    session.NextAllowedPollUtc = this._timeProvider.GetUtcNow().AddSeconds(ResolveRetryAfterSeconds(exchangeResp));
+                }
+
                 return new HubLinkResponse(StatusCodes.Status503ServiceUnavailable, new { ok = false, status = "unavailable", isLinked = false, error = "Host link signing is currently unavailable on Hub." });
             }
 
@@ -539,6 +547,10 @@ internal sealed class HubLinkService
                 {
                     this._sessions.TryRemove(session.SessionId, out _);
                     this.RecordCallbackOutcome(session.State, HubLinkCallbackState.Refused);
+                    if (exchangeResp.StatusCode == HttpStatusCode.Forbidden)
+                    {
+                        return new HubLinkResponse(StatusCodes.Status403Forbidden, new { ok = false, status = "refused", isLinked = false, error = "Hub link request was refused." });
+                    }
                 }
 
                 return new HubLinkResponse(StatusCodes.Status502BadGateway, new { ok = false, status = "error", isLinked = false, error = "Hub auth code exchange failed." });

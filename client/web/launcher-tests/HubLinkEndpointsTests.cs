@@ -1246,6 +1246,153 @@ public sealed class HubLinkEndpointsTests
         }
     }
 
+    /// <summary>Verifies 408/425/429 on exchange keep the session alive (callback still says not confirmed yet and retry can link), while 400 ends the session.</summary>
+    [Test]
+    public async Task Exchange429KeepsSessionWhile400EndsItAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 27, 5, 0, 0, TimeSpan.Zero));
+        string? capturedState = null;
+        string? capturedNonce = null;
+        var nextExchangeStatus = HttpStatusCode.TooManyRequests;
+        var exchangeCalls = 0;
+
+        var handler = new StubHttpMessageHandler(async (req, ct) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (req.Method == HttpMethod.Post && path == "/api/auth/client/start")
+            {
+                var body = JsonNode.Parse(await req.Content!.ReadAsStringAsync(ct))!.AsObject();
+                capturedState = body["clientState"]?.GetValue<string>();
+                capturedNonce = body["nonce"]?.GetValue<string>();
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["pollId"] = $"poll-{capturedState}",
+                    ["pollSecret"] = "secret-poll-429",
+                    ["startUrl"] = $"/auth/client?pollId=poll-{Uri.EscapeDataString(capturedState!)}",
+                });
+            }
+
+            if (req.Method == HttpMethod.Get && path == "/api/auth/client/poll")
+            {
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["status"] = "ready",
+                    ["state"] = capturedState,
+                    ["authCode"] = "auth-code-429",
+                });
+            }
+
+            if (req.Method == HttpMethod.Post && path == "/api/auth/client/exchange")
+            {
+                exchangeCalls++;
+                if (nextExchangeStatus == HttpStatusCode.TooManyRequests)
+                {
+                    var resp429 = JsonResp(HttpStatusCode.TooManyRequests, new JsonObject { ["error"] = "rate_limited" });
+                    resp429.Headers.TryAddWithoutValidation("Retry-After", "6");
+                    return resp429;
+                }
+
+                if (nextExchangeStatus != HttpStatusCode.OK)
+                {
+                    return JsonResp(nextExchangeStatus, new JsonObject { ["error"] = "bad_request" });
+                }
+
+                var (payload, signature) = this.SignReceipt(new JsonObject
+                {
+                    ["v"] = 1,
+                    ["iss"] = "hnmo-hub",
+                    ["authMethod"] = "account",
+                    ["purpose"] = "account",
+                    ["accountId"] = "acc_429",
+                    ["maskedEmail"] = "r***@gmail.com",
+                    ["authMethods"] = new JsonArray("google"),
+                    ["machine"] = TestMachine,
+                    ["legacyMachine"] = TestLegacyMachine,
+                    ["folder"] = TestFolder,
+                    ["rev"] = 1,
+                    ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+                    ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+                    ["nonce"] = capturedNonce,
+                    ["unlimitedSeasons"] = true,
+                });
+
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["accountToken"] = "tok_retry_ok",
+                    ["hostLink"] = new JsonObject
+                    {
+                        ["payload"] = payload,
+                        ["signature"] = signature,
+                        ["keyId"] = "hub-key-1",
+                    },
+                });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        await using var host = await this.StartTestHostAsync(handler, clock);
+
+        // 1. Session A hits 429 (and 408 / 425) -> 503 unavailable, session stays active, callback says not confirmed yet.
+        var startA = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        var sessionA = startA["sessionId"]!.GetValue<string>();
+        var stateA = capturedState!;
+
+        foreach (var transientCode in new[] { HttpStatusCode.TooManyRequests, HttpStatusCode.RequestTimeout, (HttpStatusCode)425 })
+        {
+            nextExchangeStatus = transientCode;
+            clock.Advance(TimeSpan.FromSeconds(7));
+            using var transientReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(sessionA)}");
+            transientReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
+            using var transientResp = await host.Client.SendAsync(transientReq);
+            Assert.That(transientResp.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            var transientJson = JsonNode.Parse(await transientResp.Content.ReadAsStringAsync())!.AsObject();
+            Assert.That(transientJson["status"]?.GetValue<string>(), Is.EqualTo("unavailable"));
+
+            using var cbPendingResp = await host.Client.GetAsync($"/auth/callback?state={Uri.EscapeDataString(stateA)}");
+            Assert.That(cbPendingResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var cbPendingHtml = await cbPendingResp.Content.ReadAsStringAsync();
+            Assert.That(cbPendingHtml, Does.Contain("not confirmed").IgnoreCase);
+        }
+
+        // Retry after 429 completes the same kept session cleanly.
+        nextExchangeStatus = HttpStatusCode.OK;
+        clock.Advance(TimeSpan.FromSeconds(6));
+        var retryOk = await PostJsonAsync(host.Client, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(sessionA)}");
+        Assert.That(retryOk["status"]?.GetValue<string>(), Is.EqualTo("linked"));
+        var cbLinkedHtml = await host.Client.GetStringAsync($"/auth/callback?state={Uri.EscapeDataString(stateA)}");
+        Assert.That(cbLinkedHtml, Does.Contain("linked").IgnoreCase);
+
+        // 2. Session B hits 400 Bad Request -> ends session (no further Hub exchange attempts on re-poll), callback shows refused.
+        var startB = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        var sessionB = startB["sessionId"]!.GetValue<string>();
+        var stateB = capturedState!;
+        nextExchangeStatus = HttpStatusCode.BadRequest;
+        var callsBefore400 = exchangeCalls;
+
+        using (var badReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(sessionB)}"))
+        {
+            badReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
+            using var badResp = await host.Client.SendAsync(badReq);
+            Assert.That(badResp.StatusCode, Is.EqualTo(HttpStatusCode.BadGateway));
+        }
+
+        Assert.That(exchangeCalls, Is.EqualTo(callsBefore400 + 1));
+
+        // Session B is gone -> subsequent poll returns 404 NotFound without calling Hub again.
+        using (var repollReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(sessionB)}"))
+        {
+            repollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
+            using var repollResp = await host.Client.SendAsync(repollReq);
+            Assert.That(repollResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        }
+
+        Assert.That(exchangeCalls, Is.EqualTo(callsBefore400 + 1));
+
+        var cbRefusedHtml = await host.Client.GetStringAsync($"/auth/callback?state={Uri.EscapeDataString(stateB)}");
+        Assert.That(cbRefusedHtml, Does.Contain("refused").IgnoreCase);
+    }
+
     /// <summary>Verifies GET /auth/callback refuses forwarded or non-local requests (403) while allowing cross-site browser navigation from loopback.</summary>
     [Test]
     public async Task AuthCallback_RefusesRemoteOrForwardedRequestsAsync()

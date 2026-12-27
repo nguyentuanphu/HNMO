@@ -308,6 +308,52 @@ public sealed class FinishSetupWizardTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Verifies the setup wizard and <see cref="SetupWizardHubLinkAdapter"/> stop polling and display a plain
+    /// EN/VI sentence when Bridge returns <c>403 refused</c>.
+    /// </summary>
+    [TestCase("en", "refused")]
+    [TestCase("vi", "bị từ chối")]
+    [NonParallelizable]
+    public async Task Step1StopsPollingAndShowsPlainSentenceOnHubRefusedAsync(string culture, string expectedSnippet)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            var pollCalls = 0;
+            var hubMock = new Mock<IHostHubLinkService>();
+            hubMock.Setup(h => h.GetOfflineStatus()).Returns(new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+            hubMock.Setup(h => h.GetStatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+            hubMock.Setup(h => h.StartLinkAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new HostHubLinkStartResult(true, "sess-refused", $"{Uri.UriSchemeHttps}://hub.example.invalid/auth", 1, null));
+            hubMock.Setup(h => h.PollLinkAsync("sess-refused", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() =>
+                {
+                    pollCalls++;
+                    return new HostHubLinkPollResult("refused", 1, null, "Hub link request was refused.");
+                });
+
+            var host = this.CreateHarness(hubAdapter: new SetupWizardHubLinkAdapter(hubMock.Object));
+            using var context = this.CreateWizardContext(host);
+            var cut = context.Render<FinishSetup>();
+
+            cut.Find("#wizard-hub-link-start").Click();
+            cut.WaitForAssertion(() =>
+            {
+                Assert.That(cut.Find("#wizard-hub-message").TextContent, Does.Contain(expectedSnippet));
+            });
+
+            await Task.Delay(200).ConfigureAwait(false);
+            Assert.That(pollCalls, Is.EqualTo(1), "Polling must stop immediately once refused");
+            Assert.That(cut.FindAll("#wizard-hub-open-url"), Is.Empty);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     /// <summary>Each step shows its number once, beside its name.</summary>
     /// <param name="culture">The language of the panel.</param>
     [TestCase("en")]
