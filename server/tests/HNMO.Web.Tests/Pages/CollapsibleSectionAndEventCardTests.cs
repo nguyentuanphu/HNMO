@@ -237,7 +237,7 @@ public sealed class CollapsibleSectionAndEventCardTests
     [Test]
     public void FormsCss_SuppressesStrayCardHeaderIcons_And_HidesEmptyEditRowPicturesOnDesktopAndMobile()
     {
-        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        var dir = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory);
         while (dir is not null && !(Directory.Exists(Path.Combine(dir.FullName, "server")) && Directory.Exists(Path.Combine(dir.FullName, "client"))))
         {
             dir = dir.Parent;

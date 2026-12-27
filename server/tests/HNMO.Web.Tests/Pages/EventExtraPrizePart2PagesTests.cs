@@ -41,6 +41,7 @@ using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.Mcp;
+using HNMO.Web.Tests.NetworkAnalyzer;
 
 /// <summary>
 /// bUnit coverage for T11 PR 2 ExtraPrize controls across <see cref="CastleSiegeManagement"/>,

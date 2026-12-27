@@ -26,6 +26,7 @@ using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameServer;
 using HNMO.Interfaces;
+using HNMO.Pathfinding;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
