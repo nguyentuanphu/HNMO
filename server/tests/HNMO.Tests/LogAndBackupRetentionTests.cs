@@ -8,7 +8,10 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework;
@@ -190,8 +193,8 @@ public sealed class LogAndBackupRetentionTests
         Assert.That(File.ReadAllText(statePath), Does.Contain("\"missions\":\"ok\""));
 
         var disk = ControlOperations.GetDiskUsage(this._saveDir, lowDiskWarningMb: 1024);
-        Assert.That(disk.SaveBytes, Is.GreaterThan(0));
-        Assert.That(disk.BackupsBytes, Is.GreaterThan(0));
+        Assert.That(disk.SaveBytes, Is.Not.Null.And.GreaterThan(0));
+        Assert.That(disk.BackupsBytes, Is.Not.Null.And.GreaterThan(0));
     }
 
     /// <summary>
@@ -561,4 +564,88 @@ public sealed class LogAndBackupRetentionTests
     private void KeepOnlyNewestDay() => ControlOperations.ApplyBackupRetention(this._saveDir, keepDaily: 1, keepWeekly: 0, keepMonthly: 0);
 
     private string[] RemainingBackups() => Directory.GetFiles(Path.Combine(this._saveDir, "backups"));
+
+    /// <summary>
+    /// Verifies <see cref="ControlOperations.GetDiskUsage"/> marks folders with denied permissions as unknown
+    /// (<see langword="null"/>) instead of reporting <c>0</c> or throwing <see cref="UnauthorizedAccessException"/> on <c>/api/control/status</c>.
+    /// </summary>
+    [Test]
+    public void GetDiskUsageMarksInaccessibleFoldersUnknownWithoutThrowing()
+    {
+        var settingsPath = Path.Combine(this._saveDir, "hnmo-settings.json");
+        var backupsDir = Path.Combine(this._saveDir, "backups");
+        var backupFilePath = Path.Combine(backupsDir, "backup.zip");
+        var s6Dir = Path.Combine(this._saveDir, "s6");
+        var lockedStatePath = Path.Combine(s6Dir, "hnmo-state.json");
+        var lockedLogPath = Path.Combine(this._logDir, "server.log");
+        Directory.CreateDirectory(backupsDir);
+        Directory.CreateDirectory(s6Dir);
+        File.WriteAllBytes(settingsPath, new byte[256]);
+        File.WriteAllBytes(backupFilePath, new byte[128]);
+        File.WriteAllBytes(lockedStatePath, new byte[512]);
+        File.WriteAllBytes(lockedLogPath, new byte[64]);
+
+        if (OperatingSystem.IsWindows())
+        {
+            var identity = WindowsIdentity.GetCurrent().User!;
+            var s6Deny = DenyDirectoryAccessWindows(s6Dir, identity);
+            var logsDeny = DenyDirectoryAccessWindows(this._logDir, identity);
+            try
+            {
+                var disk = ControlOperations.GetDiskUsage(this._saveDir, lowDiskWarningMb: 1024);
+                Assert.That(disk.SaveBytes, Is.Null);
+                Assert.That(disk.LogsBytes, Is.Null);
+                Assert.That(disk.BackupsBytes, Is.EqualTo(128L));
+                Assert.That(disk.DatabaseBytes, Is.EqualTo(0L));
+            }
+            finally
+            {
+                RestoreDirectoryAccessWindows(this._logDir, logsDeny);
+                RestoreDirectoryAccessWindows(s6Dir, s6Deny);
+            }
+        }
+        else
+        {
+            File.SetUnixFileMode(s6Dir, UnixFileMode.None);
+            File.SetUnixFileMode(this._logDir, UnixFileMode.None);
+            try
+            {
+                var disk = ControlOperations.GetDiskUsage(this._saveDir, lowDiskWarningMb: 1024);
+                Assert.That(disk.SaveBytes, Is.Null);
+                Assert.That(disk.LogsBytes, Is.Null);
+                Assert.That(disk.BackupsBytes, Is.EqualTo(128L));
+                Assert.That(disk.DatabaseBytes, Is.EqualTo(0L));
+            }
+            finally
+            {
+                File.SetUnixFileMode(this._logDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                File.SetUnixFileMode(s6Dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static FileSystemAccessRule DenyDirectoryAccessWindows(string directoryPath, IdentityReference identity)
+    {
+        var rule = new FileSystemAccessRule(
+            identity,
+            FileSystemRights.ListDirectory | FileSystemRights.ReadData | FileSystemRights.WriteData | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Synchronize,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None,
+            AccessControlType.Deny);
+        var info = new DirectoryInfo(directoryPath);
+        var security = info.GetAccessControl();
+        security.AddAccessRule(rule);
+        info.SetAccessControl(security);
+        return rule;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void RestoreDirectoryAccessWindows(string directoryPath, FileSystemAccessRule rule)
+    {
+        var info = new DirectoryInfo(directoryPath);
+        var security = info.GetAccessControl();
+        security.RemoveAccessRule(rule);
+        info.SetAccessControl(security);
+    }
 }

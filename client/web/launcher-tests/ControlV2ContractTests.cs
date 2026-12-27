@@ -323,6 +323,13 @@ public sealed class ControlV2ContractTests
 
         Assert.That(ValidateSchema(statusSchema, statusFixture, "$"), Is.Empty);
 
+        var unknownSaveSizeJson = statusFixture.GetRawText()
+            .Replace("\"saveBytes\": 250000000,", "\"saveBytes\": null,", StringComparison.Ordinal);
+        using (var unknownDoc = JsonDocument.Parse(unknownSaveSizeJson))
+        {
+            Assert.That(ValidateSchema(statusSchema, unknownDoc.RootElement, "$"), Is.Empty);
+        }
+
         var badStatusJson = statusFixture.GetRawText()
             .Replace("\"uptimeSeconds\": 3600", "\"uptimeSeconds\": -5", StringComparison.Ordinal)
             .Replace("\"adminPort\": 8095", "\"adminPort\": 99999", StringComparison.Ordinal)

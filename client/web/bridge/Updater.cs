@@ -89,6 +89,15 @@ internal sealed class HnmoUpdater
     /// <summary>What the host reads when a downloaded file isn't the one of the signed update.</summary>
     private const string WrongFileMessage = "A downloaded file doesn't match its hash; nothing was changed. Try again later.";
 
+    /// <summary>Message key when an update finished and no Season 6.3 world-data move is pending.</summary>
+    internal const string UpdatedMessageKey = "updated";
+
+    /// <summary>Message key when an update finished while Season 6.3 world data is still being moved.</summary>
+    internal const string UpdatedMovingWorldDataMessageKey = "updatedMovingWorldData";
+
+    /// <summary>Message key when an update finished but the accompanying Season 6.3 world-data move failed.</summary>
+    internal const string UpdatedMoveFailedMessageKey = "updatedMoveFailed";
+
     /// <summary>The name of the HTTP client for update downloads: it follows no redirect (a token never goes elsewhere).</summary>
     public const string DownloadClientName = "hnmo-updates";
 
@@ -349,8 +358,18 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            var messageKey = this._messageKey ?? (this.LastCheck.Kind == "refused" ? "hubRefused" : null);
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey);
+            var message = this._message;
+            var messageKey = this._messageKey;
+            if (string.Equals(this._state, "done", StringComparison.Ordinal))
+            {
+                (message, messageKey) = ResolveDoneResultForStatus(this.CurrentVersion, message, messageKey, WorldDataMoveState.Read(this._saveDir));
+            }
+            else
+            {
+                messageKey ??= this.LastCheck.Kind == "refused" ? "hubRefused" : null;
+            }
+
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey);
         }
     }
 
@@ -1602,6 +1621,73 @@ internal sealed class HnmoUpdater
         }
     }
 
+    /// <summary>
+    /// Formats the result text and localization key for a completed update, reporting when Season 6.3 data is still being moved.
+    /// </summary>
+    /// <param name="version">The installed HNMO version.</param>
+    /// <param name="moveState">The Season 6.3 move state, if present.</param>
+    /// <returns>The English fallback message and its localization key.</returns>
+    internal static (string Message, string MessageKey) FormatDoneResult(string? version, WorldDataMoveState? moveState)
+    {
+        var label = string.IsNullOrWhiteSpace(version) ? "HNMO" : $"HNMO {version}";
+        if (moveState is { State: WorldDataMoveState.Pending })
+        {
+            return ($"Updated to {label}. The Season 6.3 data is still being moved into its own database.", UpdatedMovingWorldDataMessageKey);
+        }
+
+        if (moveState is { State: WorldDataMoveState.Failed, IsMovedBack: false }
+            && !string.IsNullOrWhiteSpace(version)
+            && string.Equals(moveState.Version, version, StringComparison.Ordinal))
+        {
+            return ($"Updated to {label}. The Season 6.3 data wasn't moved into its own database; see the Seasons page.", UpdatedMoveFailedMessageKey);
+        }
+
+        return ($"Updated to {label}.", UpdatedMessageKey);
+    }
+
+    internal static (string? Message, string? MessageKey) ResolveDoneResultForStatus(
+        string version,
+        string? lastMessage,
+        string? lastMessageKey,
+        WorldDataMoveState? moveState)
+    {
+        if (moveState is { State: WorldDataMoveState.Pending })
+        {
+            return FormatDoneResult(version, moveState);
+        }
+
+        if (moveState is null)
+        {
+            return (lastMessage, lastMessageKey);
+        }
+
+        if (string.Equals(lastMessageKey, UpdatedMovingWorldDataMessageKey, StringComparison.Ordinal)
+            || string.Equals(lastMessageKey, UpdatedMoveFailedMessageKey, StringComparison.Ordinal))
+        {
+            if (moveState is { State: WorldDataMoveState.Failed, IsMovedBack: false } && moveState.Version is null)
+            {
+                return FormatDoneResult(version, moveState with { Version = version });
+            }
+
+            return FormatDoneResult(version, moveState);
+        }
+
+        if (moveState is { State: WorldDataMoveState.Failed, IsMovedBack: false }
+            && string.Equals(moveState.Version, version, StringComparison.Ordinal))
+        {
+            return FormatDoneResult(version, moveState);
+        }
+
+        if (moveState is { State: WorldDataMoveState.Done }
+            && string.Equals(moveState.Version, version, StringComparison.Ordinal)
+            && lastMessageKey is null)
+        {
+            return FormatDoneResult(version, moveState);
+        }
+
+        return (lastMessage, lastMessageKey);
+    }
+
     private void ReadLastResult()
     {
         try
@@ -1722,7 +1808,7 @@ internal static class UpdateApplier
         {
             var (pruned, oldBackups) = Confirm(plan);
             Log($"HNMO {plan.ToVersion} runs.{(pruned > 0 ? $" {pruned} emptied folder(s) taken away." : string.Empty)}{(oldBackups > 0 ? $" {oldBackups} older backup(s) taken away." : string.Empty)}");
-            WriteResult(saveDir, "done", $"Updated to HNMO {plan.ToVersion}.");
+            WriteDoneResult(saveDir, plan.ToVersion);
             return 0;
         }
 
@@ -2232,9 +2318,10 @@ internal static class UpdateApplier
         var saveDir = Path.Combine(root, "save");
         try
         {
+            var version = HnmoUpdater.ReadVersion(root) ?? ReadPlan(updateFolder)?.ToVersion;
             ConfirmFolder(updateFolder);
             AppendUpdateLog(saveDir, why);
-            WriteResult(saveDir, "done", $"Updated to HNMO {HnmoUpdater.ReadVersion(root)}.");
+            WriteDoneResult(saveDir, version);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
@@ -4167,6 +4254,12 @@ internal static class UpdateApplier
         {
             return false;
         }
+    }
+
+    private static void WriteDoneResult(string saveDir, string? version)
+    {
+        var (message, messageKey) = HnmoUpdater.FormatDoneResult(version, WorldDataMoveState.Read(saveDir));
+        WriteResult(saveDir, "done", message, messageKey);
     }
 
     private static void WriteResult(string saveDir, string state, string message, string? messageKey = null)
