@@ -4910,6 +4910,30 @@ function renderSavedAccounts(): void {
   container.append(head, row);
 }
 
+function wireLoginCredentialWarnings(
+  userInput: HTMLInputElement | null,
+  passwordInput: HTMLInputElement | null,
+): { updateLanguage: () => void; reset: () => void } {
+  let showingCredentialWarning = false;
+  const showCredentialWarning = () => {
+    showingCredentialWarning = true;
+    ui.loginError.textContent = currentLanguage() === 'vi' ? CREDENTIAL_ASCII_MESSAGE.vi : CREDENTIAL_ASCII_MESSAGE.en;
+    ui.loginError.hidden = false;
+  };
+  const clearCredentialWarning = () => {
+    if (showingCredentialWarning && !hasRejectedCredentialInput(userInput?.value ?? '', passwordInput?.value ?? '')) {
+      showingCredentialWarning = false;
+      ui.loginError.hidden = true;
+    }
+  };
+  guardCredentialInput(userInput, 'account', showCredentialWarning, false, clearCredentialWarning);
+  guardCredentialInput(passwordInput, 'password', showCredentialWarning, false, clearCredentialWarning);
+  return {
+    updateLanguage: () => { if (showingCredentialWarning) showCredentialWarning(); },
+    reset: () => { showingCredentialWarning = false; },
+  };
+}
+
 function initLogin() {
   document.body.classList.toggle('dev-login', devLoginOn());
   showSessionEnded();
@@ -4921,29 +4945,14 @@ function initLogin() {
     const input = ui.loginForm.elements.namedItem(key) as HTMLInputElement | null;
     if (input) input.value = String(value);
   }
+  let updateCredentialWarningLanguage = () => {};
+  let resetCredentialWarning = () => {};
   const loginUserInput = ui.loginForm.elements.namedItem('username') as HTMLInputElement | null;
   const loginPasswordInput = ui.loginForm.elements.namedItem('password') as HTMLInputElement | null;
-  let showingCredentialWarning = false;
-  const showCredentialWarning = () => {
-    showingCredentialWarning = true;
-    ui.loginError.textContent = currentLanguage() === 'vi' ? CREDENTIAL_ASCII_MESSAGE.vi : CREDENTIAL_ASCII_MESSAGE.en;
-    ui.loginError.hidden = false;
-  };
-  const clearCredentialWarning = () => {
-    if (showingCredentialWarning && !hasRejectedCredentialInput(loginUserInput?.value ?? '', loginPasswordInput?.value ?? '')) {
-      showingCredentialWarning = false;
-      ui.loginError.hidden = true;
-    }
-  };
-  guardCredentialInput(loginUserInput, 'account', showCredentialWarning, false, clearCredentialWarning);
-  guardCredentialInput(loginPasswordInput, 'password', showCredentialWarning, false, clearCredentialWarning);
+  ({ updateLanguage: updateCredentialWarningLanguage, reset: resetCredentialWarning } = wireLoginCredentialWarnings(loginUserInput, loginPasswordInput));
   updateWebsiteLoginButtonLanguage();
   renderSavedAccounts();
-  onLanguageChange(() => {
-    updateWebsiteLoginButtonLanguage();
-    renderSavedAccounts();
-    if (showingCredentialWarning) showCredentialWarning();
-  });
+  onLanguageChange(() => { updateWebsiteLoginButtonLanguage(); renderSavedAccounts(); updateCredentialWarningLanguage(); });
   mountLoginNewsPanel(document.getElementById('loginNewsPanel'));
 
   const fetchWebsiteSettings = (timeoutMs: number) => fetch('/website/settings', { cache: 'no-cache', signal: AbortSignal.timeout(timeoutMs) })
@@ -5059,7 +5068,7 @@ function initLogin() {
 
   ui.loginForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    showingCredentialWarning = false;
+    resetCredentialWarning();
     ticketStarted = true;
     // The form's text inputs, by name.
     const data = new FormData(ui.loginForm);

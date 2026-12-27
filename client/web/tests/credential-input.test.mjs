@@ -111,8 +111,9 @@ test('desktop login box, web login form, website sign-up, and website sign-in sh
   assert.ok(accountPageTs.includes("guardCredentialInput(accountUser, 'account', warnCredentialRule, false, clearCredentialRule)"));
   assert.ok(accountPageTs.includes("guardCredentialInput(accountSecret, 'password', warnCredentialRule, false, clearCredentialRule)"));
   assert.ok(accountPageTs.includes("if (signInNotice === 'credentialRule' && !hasRejectedCredentialInput(accountUser.value, accountSecret.value))"));
-  assert.ok(mainTs.includes("guardCredentialInput(loginUserInput, 'account', showCredentialWarning, false, clearCredentialWarning)"));
-  assert.ok(mainTs.includes("guardCredentialInput(loginPasswordInput, 'password', showCredentialWarning, false, clearCredentialWarning)"));
+  assert.ok(mainTs.includes('function wireLoginCredentialWarnings('));
+  assert.ok(mainTs.includes("guardCredentialInput(userInput, 'account', showCredentialWarning, false, clearCredentialWarning)"));
+  assert.ok(mainTs.includes("guardCredentialInput(passwordInput, 'password', showCredentialWarning, false, clearCredentialWarning)"));
   assert.ok(mainTs.includes('CREDENTIAL_ASCII_MESSAGE.vi'));
   assert.ok(mainTs.includes('CREDENTIAL_ASCII_MESSAGE.en'));
   assert.ok(mainTs.includes('if (showingCredentialWarning) showCredentialWarning();'));
