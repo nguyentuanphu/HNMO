@@ -325,6 +325,11 @@ function magicAction(classIndex: number, ctx: SkillCastContext): number {
   return A.SKILL_HAND1 + (Math.floor(rand() * 2) % 2);
 }
 
+/** CasterAction::Vitality (MasterActiveSkillCast.cpp / HnmoSkillCast.cpp): SetPlayerMagic while riding (155 on Uniria/Dinorant, 97 on Fenrir, -> 86 on Dark Horse), else SKILL_VITALITY (67). */
+function vitalityAction(classIndex: number, ctx: SkillCastContext): number {
+  return gearOf(ctx).riding ? magicAction(classIndex, ctx) : A.SKILL_VITALITY;
+}
+
 /** SetPlayerAttack (Engine/Object/ZzzCharacter.cpp), through combatLook's port of it. */
 function attackAction(classIndex: number, ctx: SkillCastContext): number {
   const g = gearOf(ctx);
@@ -373,18 +378,12 @@ function highBowAttackAction(ctx: SkillCastContext): number | null {
   return null;
 }
 
-/** SetPlayerHighBow (Network/Server/WSclient.cpp): Deep Impact as the SkillAnimation shows it. */
+/**
+ * SetPlayerHighBow (Network/Server/WSclient.cpp): Deep Impact as the SkillAnimation shows it,
+ * aligned with SetPlayerHighBowAttack (Fenrir maps through riderAwareAction -> 97; safe zone falls back to on foot).
+ */
 function highBowAction(ctx: SkillCastContext): number | null {
-  const g = gearOf(ctx);
-  if (g.bow === 'bow') {
-    if (g.mount === 'fenrir' || isRideMount(g.mount)) return A.ATTACK_RIDE_BOW_UP;
-    return ctx.wings ? A.ATTACK_FLY_BOW_UP : A.ATTACK_BOW_UP;
-  }
-  if (g.bow === 'crossbow') {
-    if ((g.mount === 'fenrir' && !(ctx.safeZone ?? false)) || isRideMount(g.mount)) return A.ATTACK_RIDE_CROSSBOW_UP;
-    return ctx.wings ? A.ATTACK_FLY_CROSSBOW_UP : A.ATTACK_CROSSBOW_UP;
-  }
-  return null;
+  return highBowAttackAction(ctx);
 }
 
 /** SetAction_Fenrir_Skill (Engine/AI/ZzzAI.cpp): Plasma Storm. */
@@ -410,9 +409,10 @@ function strikeActionOutsideSafeZone(ctx: SkillCastContext): number {
   return A.ATTACK_STRIKE;
 }
 
-/** The same strike where the desktop does not check the safe zone (Fenrir first). */
+/** The same strike, checking safe zone (Fenrir first). */
 function strikeActionAnyZone(ctx: SkillCastContext): number {
   const g = gearOf(ctx);
+  if (!g.riding) return A.ATTACK_STRIKE;
   if (g.mount === 'fenrir') return A.FENRIR_ATTACK_DARKLORD_STRIKE;
   if (isUniriaToDarkHorse(g.mount)) return A.ATTACK_RIDE_STRIKE;
   return A.ATTACK_STRIKE;
@@ -433,11 +433,12 @@ function commonSkillAction(ctx: SkillCastContext, onFoot: number): number {
 
 /**
  * The summoner's actions come in fours: on foot, Uniria, Dinorant, Fenrir
- * (PLAYER_SKILL_SLEEP, _UNI, _DINO, _FENRIR and so on). The desktop picks by
- * Helper.Type without checking the safe zone.
+ * (PLAYER_SKILL_SLEEP, _UNI, _DINO, _FENRIR and so on), falling back to on foot in a safe zone.
  */
 function summonerAction(ctx: SkillCastContext, onFoot: number): number {
-  switch (gearOf(ctx).mount) {
+  const g = gearOf(ctx);
+  if (!g.riding) return onFoot;
+  switch (g.mount) {
     case 'uniria': return onFoot + 1;
     case 'dinorant': return onFoot + 2;
     case 'fenrir': return onFoot + 3;
@@ -624,6 +625,7 @@ function ownCastPlan(
     const look = NEW_SKILL_LOOKS[skill];
     if (!look) return null;
     const heroAction = look.action === 'magic' ? magicAction(classIndex, ctx)
+      : look.action === 'vitality' ? vitalityAction(classIndex, ctx)
       : look.action === 'attack' ? (bowAction(classIndex, ctx) ?? attackAction(classIndex, ctx)) : look.action;
     return plan({
       packet: look.packet, heroAction, needsTarget: look.needsTarget, friendly: look.friendly, targetSelf: look.friendly,
@@ -713,7 +715,7 @@ function rankEightPlan(
     case S.EARTH_PRISON:
       return plan({ packet: 'area', areaAt: 'target', heroAction: magicAction(classIndex, ctx), source });
     case S.IRON_DEFENSE:
-      return plan({ packet: 'targeted', targetSelf: true, friendly: true, keepAutoAttack: false, heroAction: commonSkillAction(ctx, A.SKILL_VITALITY), source });
+      return plan({ packet: 'targeted', targetSelf: true, friendly: true, keepAutoAttack: false, heroAction: vitalityAction(classIndex, ctx), source });
     case S.BLOOD_HOWLING:
       return plan({ packet: 'targeted', targetSelf: true, friendly: true, keepAutoAttack: false, ignoresRange: true, heroAction: A.SKILL_HP_UP_OURFORCES, source });
     case S.CURE:
@@ -1197,10 +1199,15 @@ export function skillAnimationPlan(
   const ctx = context;
   const own = ctx.own ?? false;
   const via = ctx.via ?? shownVia(skill);
-  // The rank 6-9 active skills: another caster plays the action the cast plays (the hero's came with its cast).
+  // The rank 6-9 active skills and HNMO's own skills: another caster plays the action the cast plays (the hero's came with its cast).
   const rankEight = RANK_EIGHT_ACTIVES.get(skill);
   if (rankEight) {
     if (own || !rankEight.classes.includes(classIndex)) return { action: null };
+    const plan = skillCastPlan(skill, classIndex, ctx);
+    return plan ? { action: plan.heroAction, ...(plan.footAction !== undefined ? { footAction: plan.footAction } : {}) } : { action: null };
+  }
+  if (isNewSkill(skill)) {
+    if (own) return { action: null };
     const plan = skillCastPlan(skill, classIndex, ctx);
     return plan ? { action: plan.heroAction, ...(plan.footAction !== undefined ? { footAction: plan.footAction } : {}) } : { action: null };
   }

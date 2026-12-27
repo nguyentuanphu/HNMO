@@ -556,12 +556,17 @@ export class Combat {
     if (!actor || actor === this.hero || actor.dead) return;
     const victim = this.characterById(packet.TargetId & ID_MASK);
     if (victim) actor.faceTo(victim.cell);
+    const isPlayer = actor.kind === 'player' && !actor.transformed;
+    const look = isPlayer || actor.playerShaped ? shapedLook(actor, this.online.world.flags) : null;
+    // On Dark Horse outside a safe zone, playerAnimationReaction ignores 0x18; keep ignoring basic attacks
+    // while still seating remote Rage Fighter buffs (164/165) / Blocking (18) via riderAwareAction (86) and allowing emotes.
+    const reactionLook = look && !look.safeZone && look.mount === 'darkHorse'
+      && packet.Animation !== ServerAnimation.ATTACK1 && packet.Animation !== ServerAnimation.ATTACK2
+      ? { ...look, mount: 'none' as const }
+      : look;
     let reaction;
-    if (actor.kind === 'player' && !actor.transformed) {
-      reaction = playerAnimationReaction(packet.Animation, { classIndex: 0, rightHand: null, leftHand: null, mount: 'none', safeZone: false }, this.swing);
-    } else if (actor.playerShaped) {
-      // A player-shaped monster plays a player attack chosen from its equipment; its "attacks" do nothing.
-      reaction = playerAnimationReaction(packet.Animation, shapedLook(actor, this.online.world.flags), this.nextShapedSwing(actor));
+    if (reactionLook) {
+      reaction = playerAnimationReaction(packet.Animation, reactionLook, isPlayer ? this.swing : this.nextShapedSwing(actor));
     } else {
       let state = this.monsterStates.get(actor.id);
       if (!state) { state = newMonsterAttackState(); this.monsterStates.set(actor.id, state); }
@@ -569,17 +574,17 @@ export class Combat {
     }
     if (victim === this.hero && actor.kind === 'monster') this.events.onHeroAttacked?.(actor);
     if (reaction.kind === 'attack' && reaction.action !== null && reaction.action >= 0) {
-      actor.playOnce(reaction.action);
-      this.events.onSwing?.(actor, victim, null);
-    }
-    else if (reaction.kind === 'play') {
       const onFoot = reaction.action;
-      const action = isPlayerModel(actor)
-        ? (riderAwareAction(onFoot, shapedLook(actor, this.online.world.flags)) ?? onFoot)
-        : onFoot;
+      const action = look ? (riderAwareAction(onFoot, look) ?? onFoot) : onFoot;
       actor.playOnce(action, undefined, false, onFoot);
+      this.events.onSwing?.(actor, victim, null);
+    } else if (reaction.kind === 'play') {
+      const onFoot = reaction.action;
+      const action = look ? (riderAwareAction(onFoot, look) ?? onFoot) : onFoot;
+      actor.playOnce(action, undefined, false, onFoot);
+    } else if (reaction.kind === 'stop') {
+      actor.clearOneShot();
     }
-    else if (reaction.kind === 'stop') actor.clearOneShot();
   }
 
   private nextShapedSwing(actor: Character): number {
