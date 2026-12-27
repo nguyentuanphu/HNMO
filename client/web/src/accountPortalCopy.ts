@@ -1,12 +1,12 @@
 export const portalCopy = {
   gallery: ['Theme collection', 'Bộ giao diện'], admin: ['Host theme settings', 'Quản trị giao diện'],
   galleryTitle: ['Five fantasy worlds. One account.', 'Năm sắc thái fantasy. Một tài khoản.'],
-  galleryNote: ['Each set includes the game portal and account profile. The host chooses one theme for the whole server.', 'Mỗi bộ gồm trang vào game và hồ sơ tài khoản. Chủ server chọn một giao diện cho toàn máy chủ.'],
+  galleryNote: ['Each set includes the game portal and account profile. The host chooses one theme for the whole server.', 'Mỗi bộ gồm trang vào game và hồ sơ tài khoản. Chủ server chọn một giao diện cho toàn server.'],
   portalPreview: ['Game portal', 'Trang vào game'], profilePreview: ['Account profile', 'Hồ sơ tài khoản'],
   chooseHost: ['Choose in host settings', 'Chọn trong quản trị'],
   selected: ['Current host selection', 'Host đang chọn'], saveTheme: ['Apply example host theme', 'Áp dụng theme trong bản mẫu'],
   saved: ['Example host setting saved. Player pages now use this theme.', 'Đã lưu lựa chọn mẫu của host. Trang người chơi dùng giao diện này.'],
-  adminNote: ['Preview of the host choice. The live admin panel already has a website theme setting. Changes here stay in this browser and do not change the live server.', 'Đây là bản xem lựa chọn của host. Admin thật đã có mục giao diện website. Lựa chọn ở đây chỉ lưu trong trình duyệt, không thay đổi máy chủ thật.'],
+  adminNote: ['Preview of the host choice. The live admin panel already has a website theme setting. Changes here stay in this browser and do not change the live server.', 'Đây là bản xem lựa chọn của host. Admin thật đã có mục giao diện website. Lựa chọn ở đây chỉ lưu trong trình duyệt, không thay đổi server thật.'],
   preview: ['Preview · fictional game data', 'Bản xem thử · dữ liệu game mẫu'],
   home: ['Overview', 'Tổng quan'], characters: ['Characters', 'Nhân vật'], items: ['Items & vaults', 'Tài sản & rương'],
   activity: ['Item event log', 'Nhật ký vật phẩm'], journal: ['Adventure journal', 'Nhật ký hành trình'], compare: ['Compare equipment', 'So sánh trang bị'], wallet: ['Wallet & VIP', 'Ví & VIP'], security: ['Security', 'Bảo mật'], rewards: ['Rewards & mail', 'Thưởng & thư'], support: ['Support', 'Hỗ trợ'],
@@ -28,7 +28,7 @@ export const portalCopy = {
   receipt: ['Receipt history', 'Lịch sử biên nhận'], exampleReceipt: ['Example: VIP membership · −100 W Coin (C)', 'Ví dụ: gói VIP · −100 W Coin (C)'], credit: ['Trade credit is separate from game coins.', 'Tín dụng giao dịch tách riêng với xu trong game.'],
   safetyNote: ['Only recorded account checks are shown. Session actions here are local examples.', 'Chỉ hiện mục bảo mật có dữ liệu. Thao tác phiên tại đây chỉ là ví dụ cục bộ.'],
   rewardsNote: ['Daily missions, login calendar, referrals, mail and milestone rewards.', 'Nhiệm vụ ngày, lịch điểm danh, giới thiệu bạn bè, thư quà và thưởng mốc.'],
-  selectCharacter: ['Choose a character', 'Chọn nhân vật'], gameSample: ['Game-entry layout preview; this is not a running game server.', 'Bản xem bố cục vào game; chưa kết nối máy chủ đang chạy.'],
+  selectCharacter: ['Choose a character', 'Chọn nhân vật'], gameSample: ['Game-entry layout preview; this is not a running game server.', 'Bản xem bố cục vào game; chưa kết nối server đang chạy.'],
   continueGame: ['Preview character selection', 'Xem chọn nhân vật'], backProfile: ['Back to account', 'Về tài khoản'],
   noPlayerTheme: ['The server host controls the theme. Player accounts do not contain a theme selector.', 'Theme do chủ server quản lý. Tài khoản người chơi không có bộ chọn theme.'],
 } as const;

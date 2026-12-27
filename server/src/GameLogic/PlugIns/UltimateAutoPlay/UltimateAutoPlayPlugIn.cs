@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.PlugIns;
 
@@ -26,7 +27,9 @@ public sealed class UltimateAutoPlayPlugIn :
     private static readonly TimeSpan VipCheckInterval = TimeSpan.FromSeconds(5);
     private readonly ConcurrentDictionary<Player, int> _lastSentVipLevel = new();
     private IGameContext? _gameContext;
-    private long _nextVipCheckTicks;
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
     private int _availabilitySubscribed;
 
     /// <inheritdoc />
@@ -87,13 +90,11 @@ public sealed class UltimateAutoPlayPlugIn :
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var now = DateTime.UtcNow;
-        if (now.Ticks < Interlocked.Read(ref this._nextVipCheckTicks))
+        if (!this._schedule.TryStartRun(gameContext, VipCheckInterval))
         {
             return;
         }
 
-        Interlocked.Exchange(ref this._nextVipCheckTicks, now.Add(VipCheckInterval).Ticks);
         var configuration = this.Configuration ??= new UltimateAutoPlayConfiguration();
         foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
@@ -115,7 +116,7 @@ public sealed class UltimateAutoPlayPlugIn :
     }
 
     /// <inheritdoc />
-    public void ForceStart() => Interlocked.Exchange(ref this._nextVipCheckTicks, 0);
+    public void ForceStart() => this._schedule.ForceStart();
 
     private static ValueTask SendPolicyAsync(Player player, UltimateAutoPlayPlugIn? plugin, UltimateAutoPlayConfiguration? configuration, int? knownVipLevel = null, IHubFeatureGate? featureGate = null)
     {

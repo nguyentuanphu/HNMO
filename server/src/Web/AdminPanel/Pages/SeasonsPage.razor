@@ -172,6 +172,7 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.SeasonSix)
                     @this.ClosedPortsNote(HnmoSeasonInstance.SeasonSix)
+                    @this.HiddenSeasonNotice(HnmoSeasonInstance.SeasonSix)
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Live) && !string.IsNullOrWhiteSpace(s6Live.LastError))
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-s6-error">@s6Live.LastError</div>
@@ -245,6 +246,7 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.SeasonNine)
                     @this.ClosedPortsNote(HnmoSeasonInstance.SeasonNine)
+                    @this.HiddenSeasonNotice(HnmoSeasonInstance.SeasonNine)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (s9Panel?.Url is { } s9Url)
                         {
@@ -299,6 +301,7 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.Arena)
                     @this.ClosedPortsNote(HnmoSeasonInstance.Arena)
+                    @this.HiddenSeasonNotice(HnmoSeasonInstance.Arena)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (arenaPanel?.Url is { } arenaUrl)
                         {
@@ -360,6 +363,7 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.Classic)
                     @this.ClosedPortsNote(HnmoSeasonInstance.Classic)
+                    @this.HiddenSeasonNotice(HnmoSeasonInstance.Classic)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (classicPanel?.Url is { } classicUrl)
                         {
@@ -432,6 +436,24 @@ else
                     <div class="progress-bar progress-bar-striped progress-bar-animated w-100"></div>
                 </div>
                 <div class="small">@progress</div>
+            </div>
+        }
+    </text>;
+
+    /// <summary>Notice and one-click show button when a season is hidden from players.</summary>
+    private RenderFragment HiddenSeasonNotice(string season) => @<text>
+        @if (this._settings is { } hostSettings && !hostSettings.IsSeasonVisible(season))
+        {
+            <div class="alert alert-warning py-1 px-2 small mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2" id="@($"season-{season}-hidden")">
+                <span>@L("Hidden from players", "Đang ẩn với người chơi")</span>
+                @if (this.IsHostComputer)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="@($"season-show-{season}")"
+                            disabled="@this._switching"
+                            @onclick="() => this.ShowSeasonAgainAsync(season)">
+                        @L("Show again", "Hiện lại")
+                    </button>
+                }
             </div>
         }
     </text>;

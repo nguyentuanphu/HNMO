@@ -4,11 +4,13 @@
 
 namespace HNMO.Web.Tests.Components;
 
+using System.Net;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using Moq;
 
 /// <summary>
@@ -73,6 +75,44 @@ public class CultureControllerTests
 
         Assert.That(response, Is.TypeOf<LocalRedirectResult>());
         Assert.That(Uri.UnescapeDataString(controller.Response.Headers.SetCookie.ToString()), Does.Contain("c=vi|uic=vi"));
+    }
+
+    /// <summary>
+    /// The cookie is remembered after the browser was closed, isn't readable by scripts, isn't sent along by other
+    /// websites, and is valid for the whole address. It's only marked as secure when the browser uses HTTPS: over plain
+    /// HTTP (a home network), the browser would refuse it.
+    /// </summary>
+    /// <param name="scheme">The scheme of the request.</param>
+    /// <param name="remote">The address of the peer.</param>
+    /// <param name="forwardedProto">The forwarded scheme, if any.</param>
+    /// <param name="secure">If set to <see langword="true"/>, the cookie is expected to be secure.</param>
+    [TestCase("http", "192.168.1.20", null, false)]
+    [TestCase("http", "192.168.1.20", "https", false)]
+    [TestCase("http", "127.0.0.1", "http", false)]
+    [TestCase("http", "127.0.0.1", "https", true)]
+    [TestCase("https", "203.0.113.7", null, true)]
+    public void CookieIsSafeAndRemembered(string scheme, string remote, string? forwardedProto, bool secure)
+    {
+        var controller = CreateController();
+        controller.Request.Scheme = scheme;
+        controller.Request.PathBase = "/hidden-admin/s9";
+        controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse(remote);
+        if (forwardedProto is not null)
+        {
+            controller.Request.Headers["X-Forwarded-Proto"] = forwardedProto;
+        }
+
+        controller.Set("vi", "/users");
+
+        var cookie = SetCookieHeaderValue.Parse(controller.Response.Headers.SetCookie.ToString());
+        Assert.Multiple(() =>
+        {
+            Assert.That(cookie.HttpOnly, Is.True);
+            Assert.That(cookie.SameSite, Is.EqualTo(Microsoft.Net.Http.Headers.SameSiteMode.Lax));
+            Assert.That(cookie.Path.Value, Is.EqualTo("/"));
+            Assert.That(cookie.Secure, Is.EqualTo(secure));
+            Assert.That(cookie.MaxAge, Is.GreaterThan(TimeSpan.FromDays(30)));
+        });
     }
 
     private static CultureController CreateController()

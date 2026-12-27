@@ -7,6 +7,7 @@ import {
   assertEnabledRealmsRunning,
   assertLoopbackHttpUrl,
   FOUR_REALMS,
+  loopbackHubOrOff,
   parseExpectedRealms,
   probeConnectServerHello,
   runHttpEdgeBurst,
@@ -115,6 +116,11 @@ test('i313 B10 realm summary, HNMO_REALMS parser & RAM growth helpers validate r
   assert.equal(assertLoopbackHttpUrl('http://[::1]:8081', 'BASE_URL'), 'http://[::1]:8081/');
   assert.throws(() => assertLoopbackHttpUrl('https://prod.example.com', 'BASE_URL'), /non-loopback/);
   assert.throws(() => assertLoopbackHttpUrl('ftp://127.0.0.1:21', 'BASE_URL'), /Unsupported/);
+
+  assert.equal(loopbackHubOrOff('http://127.0.0.1:9'), 'http://127.0.0.1:9/');
+  for (const inherited of [undefined, '', 'off', 'https://hub.example.invalid', 'https://127.0.0.1.example.invalid']) {
+    assert.equal(loopbackHubOrOff(inherited), 'off');
+  }
 });
 
 test('i313 B9 helpers reject out-of-range TCP ports above 65535', async () => {

@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -299,13 +300,20 @@ public sealed class AccountSafetyLifecycleTest
         Assert.That(this.History().Count(l => l.Success), Is.EqualTo(1));
         await player.DisconnectAsync().ConfigureAwait(false);
 
+        // The results are collected here: a mock which is used for the first time by both packets at once can miss a call.
         var twice = await this.NewPlayerAsync(AddressA).ConfigureAwait(false);
+        var results = new ConcurrentQueue<LoginResult>();
+        LoginResults(twice).Setup(p => p.ShowLoginResultAsync(It.IsAny<LoginResult>())).Returns((LoginResult result) =>
+        {
+            results.Enqueue(result);
+            return ValueTask.CompletedTask;
+        });
         await Task.WhenAll(
             Task.Run(async () => await this.Action().LoginAsync(twice, Login, Password).ConfigureAwait(false)),
             Task.Run(async () => await this.Action().LoginAsync(twice, Login, Password).ConfigureAwait(false))).WaitAsync(Timeout).ConfigureAwait(false);
         Assert.That(this.History().Count(l => l.Success), Is.EqualTo(2), "one more for the second connection");
         Assert.That(LoggedInHandlers(twice), Is.EqualTo(0));
-        LoginResults(twice).Verify(p => p.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+        Assert.That(results.Count(r => r == LoginResult.Ok), Is.EqualTo(1), "one answer that the login worked");
     }
 
     /// <summary>

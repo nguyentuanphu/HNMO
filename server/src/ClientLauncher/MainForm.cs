@@ -4547,6 +4547,11 @@ public partial class MainForm : Form
                     ServerCatalog.Save(this._servers, this._catalogPath);
                 }
 
+                var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+                    HostProfileLoader.LauncherDirectory,
+                    legacyExeDirectory: Path.GetDirectoryName(exePath) ?? Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
+                ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, this._language);
+
                 var launcher = new Launcher
                 {
                     HostAddress = s.Host,

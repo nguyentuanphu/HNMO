@@ -37,7 +37,8 @@ public sealed class CustomRanksPlugIn :
 
     private (CustomRankConfiguration Config, CustomRankEngine Engine)? _engine;
 
-    private DateTime _lastTickUtc = DateTime.MinValue;
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
 
     /// <inheritdoc />
     public CustomRankConfiguration? Configuration { get; set; }
@@ -91,7 +92,7 @@ public sealed class CustomRanksPlugIn :
     public object CreateDefaultConfig() => new CustomRankConfiguration();
 
     /// <inheritdoc />
-    public void ForceStart() => this._lastTickUtc = DateTime.MinValue;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <summary>Gets or creates the engine paired with the active configuration.</summary>
     /// <returns>The custom rank engine.</returns>
@@ -128,13 +129,11 @@ public sealed class CustomRanksPlugIn :
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var utcNow = DateTime.UtcNow;
-        if (utcNow - this._lastTickUtc < TimeSpan.FromSeconds(15))
+        if (!this._schedule.TryStartRun(gameContext, TimeSpan.FromSeconds(15)))
         {
             return;
         }
 
-        this._lastTickUtc = utcNow;
         var cfg = this.Configuration ?? new CustomRankConfiguration();
         if (!cfg.Enabled)
         {
