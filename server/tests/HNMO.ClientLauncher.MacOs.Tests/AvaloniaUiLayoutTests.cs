@@ -674,7 +674,9 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(LauncherLocalization.Get("NoNewsSummaryNotReady", LauncherLanguage.Vietnamese), Does.Not.Contain("Chơi ngay"));
             Assert.That(LauncherLocalization.Get("SupportCopyCommand", LauncherLanguage.Vietnamese), Is.EqualTo("Sao chép lệnh"));
             Assert.That(LauncherLocalization.Get("SupportCommandCopied", LauncherLanguage.English), Does.Contain(SupportWindow.GatekeeperCommand));
-            Assert.That(SupportWindow.GatekeeperCommand, Is.EqualTo("xattr -cr HNMO.app"));
+            Assert.That(SupportWindow.GatekeeperCommand, Is.EqualTo("xattr -cr /Applications/HNMO.app"));
+            Assert.That(LauncherLocalization.Get("SupportMacGatekeeperTip", LauncherLanguage.English), Does.Contain("Open Anyway"));
+            Assert.That(LauncherLocalization.Get("SupportMacGatekeeperTip", LauncherLanguage.Vietnamese), Does.Contain("Vẫn mở"));
             Assert.That(LauncherThemeColors.IsLight(new BrandRgb(0xF5, 0xF7, 0xFA)), Is.True);
             Assert.That(LauncherThemeColors.IsLight(new BrandRgb(0x11, 0x16, 0x13)), Is.False);
         });
