@@ -2652,6 +2652,39 @@
   <data name="StartRoyaleChatCommandPlugIn_Name" xml:space="preserve">
     <value>Mở Đấu Sinh Tử (/startroyale)</value>
   </data>
+  <data name="FindTheGmConfiguration_FileName_Name" xml:space="preserve">
+    <value>Tệp trạng thái</value>
+  </data>
+  <data name="FindTheGmConfiguration_MaxWinners_Name" xml:space="preserve">
+    <value>Số người thắng tối đa mỗi lượt</value>
+  </data>
+  <data name="FindTheGmConfiguration_RewardCoins_Name" xml:space="preserve">
+    <value>Thưởng coin</value>
+  </data>
+  <data name="FindTheGmConfiguration_RewardCoinType_Name" xml:space="preserve">
+    <value>Loại coin thưởng</value>
+  </data>
+  <data name="FindTheGmConfiguration_RewardZen_Name" xml:space="preserve">
+    <value>Thưởng Zen</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Description" xml:space="preserve">
+    <value>Tạo NPC GameMaster ẩn tại một trong ba thành theo lịch trình và thưởng cho người tìm thấy đầu tiên.</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Name" xml:space="preserve">
+    <value>Sự kiện Tìm GM</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Description" xml:space="preserve">
+    <value>Thỏ Ngọc xuất hiện tại một trong ba thành theo lịch trình.</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Name" xml:space="preserve">
+    <value>Thỏ Ngọc xâm lăng</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Description" xml:space="preserve">
+    <value>Người Tuyết, Yêu Tinh và Ông Già Noel nguyền rủa xuất hiện tại một trong ba thành theo lịch trình.</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Name" xml:space="preserve">
+    <value>Người Tuyết xâm lăng</value>
+  </data>
   <data name="TormentedSquareChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xem trạng thái hoặc vào Quảng Trường Đọa Đày khi đang mở (/tsquare).</value>
   </data>

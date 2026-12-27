@@ -2653,6 +2653,39 @@
   <data name="StartRoyaleChatCommandPlugIn_Name" xml:space="preserve">
     <value>Start Battle Royale (/startroyale)</value>
   </data>
+  <data name="FindTheGmConfiguration_FileName_Name" xml:space="preserve">
+    <value>State file</value>
+  </data>
+  <data name="FindTheGmConfiguration_MaxWinners_Name" xml:space="preserve">
+    <value>Maximum winners per event</value>
+  </data>
+  <data name="FindTheGmConfiguration_RewardCoins_Name" xml:space="preserve">
+    <value>Coin reward</value>
+  </data>
+  <data name="FindTheGmConfiguration_RewardCoinType_Name" xml:space="preserve">
+    <value>Reward coin type</value>
+  </data>
+  <data name="FindTheGmConfiguration_RewardZen_Name" xml:space="preserve">
+    <value>Zen reward</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Description" xml:space="preserve">
+    <value>Spawns a hidden GameMaster NPC in one of three towns by timetable and rewards the first finders.</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Name" xml:space="preserve">
+    <value>Find the GM Event</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Description" xml:space="preserve">
+    <value>Lunar rabbits appear in one of three towns by a timetable.</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Name" xml:space="preserve">
+    <value>Lunar Rabbit Invasion</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Description" xml:space="preserve">
+    <value>Snowmen, cursed goblins, and cursed santa appear in one of three towns by a timetable.</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Name" xml:space="preserve">
+    <value>Snowman Invasion</value>
+  </data>
   <data name="TormentedSquareChatCommandPlugIn_Description" xml:space="preserve">
     <value>Shows Tormented Square event status or enters when active (/tsquare).</value>
   </data>

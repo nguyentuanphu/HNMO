@@ -1286,6 +1286,27 @@
   <data name="WrongSecurityCode" xml:space="preserve">
     <value>The security code is wrong.</value>
   </data>
+  <data name="FindTheGmAlreadyFinished" xml:space="preserve">
+    <value>Find the GM has already reached its winner limit.</value>
+  </data>
+  <data name="FindTheGmAlreadyWon" xml:space="preserve">
+    <value>You have already claimed a reward in this Find the GM round.</value>
+  </data>
+  <data name="FindTheGmDefaultEndMessage" xml:space="preserve">
+    <value>The Find the GM event has ended.</value>
+  </data>
+  <data name="FindTheGmDefaultStartMessage" xml:space="preserve">
+    <value>[Find the GM] The hidden GameMaster has appeared somewhere in {mapName}!</value>
+  </data>
+  <data name="FindTheGmRewardReceived" xml:space="preserve">
+    <value>Congratulations! You found the GM and received {0} {1} and {2} Zen.</value>
+  </data>
+  <data name="FindTheGmWinnerBroadcast" xml:space="preserve">
+    <value>[Find the GM] {0} found the GameMaster in {1}!</value>
+  </data>
+  <data name="FindTheGmZenCapped" xml:space="preserve">
+    <value>Inventory Zen cap reached; {0} Zen could not fit.</value>
+  </data>
   <data name="YouAreChatBanned" xml:space="preserve">
     <value>You can't chat for {0} minutes.</value>
   </data>

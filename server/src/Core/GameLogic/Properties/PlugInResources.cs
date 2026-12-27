@@ -2644,6 +2644,39 @@ public class PlugInResources
     /// <summary>Gets the text <c>StartRoyaleChatCommandPlugIn_Description</c>.</summary>
     public static string StartRoyaleChatCommandPlugIn_Description => GetText(nameof(StartRoyaleChatCommandPlugIn_Description));
 
+    /// <summary>Gets the text <c>FindTheGmConfiguration_FileName_Name</c>.</summary>
+    public static string FindTheGmConfiguration_FileName_Name => GetText(nameof(FindTheGmConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_MaxWinners_Name</c>.</summary>
+    public static string FindTheGmConfiguration_MaxWinners_Name => GetText(nameof(FindTheGmConfiguration_MaxWinners_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_RewardCoins_Name</c>.</summary>
+    public static string FindTheGmConfiguration_RewardCoins_Name => GetText(nameof(FindTheGmConfiguration_RewardCoins_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_RewardCoinType_Name</c>.</summary>
+    public static string FindTheGmConfiguration_RewardCoinType_Name => GetText(nameof(FindTheGmConfiguration_RewardCoinType_Name));
+
+    /// <summary>Gets the text <c>FindTheGmConfiguration_RewardZen_Name</c>.</summary>
+    public static string FindTheGmConfiguration_RewardZen_Name => GetText(nameof(FindTheGmConfiguration_RewardZen_Name));
+
+    /// <summary>Gets the text <c>FindTheGmInvasionPlugIn_Description</c>.</summary>
+    public static string FindTheGmInvasionPlugIn_Description => GetText(nameof(FindTheGmInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>FindTheGmInvasionPlugIn_Name</c>.</summary>
+    public static string FindTheGmInvasionPlugIn_Name => GetText(nameof(FindTheGmInvasionPlugIn_Name));
+
+    /// <summary>Gets the text <c>RabbitInvasionPlugIn_Description</c>.</summary>
+    public static string RabbitInvasionPlugIn_Description => GetText(nameof(RabbitInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>RabbitInvasionPlugIn_Name</c>.</summary>
+    public static string RabbitInvasionPlugIn_Name => GetText(nameof(RabbitInvasionPlugIn_Name));
+
+    /// <summary>Gets the text <c>SnowmanInvasionPlugIn_Description</c>.</summary>
+    public static string SnowmanInvasionPlugIn_Description => GetText(nameof(SnowmanInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>SnowmanInvasionPlugIn_Name</c>.</summary>
+    public static string SnowmanInvasionPlugIn_Name => GetText(nameof(SnowmanInvasionPlugIn_Name));
+
     /// <summary>Gets the text <c>StartRoyaleChatCommandPlugIn_Name</c>.</summary>
     public static string StartRoyaleChatCommandPlugIn_Name => GetText(nameof(StartRoyaleChatCommandPlugIn_Name));
 

@@ -1132,6 +1132,27 @@ public class PlayerMessage
     /// <summary>Gets the text <c>VipExpiringNotice</c>.</summary>
     public static string VipExpiringNotice => GetText(nameof(VipExpiringNotice));
 
+    /// <summary>Gets the text <c>FindTheGmAlreadyFinished</c>.</summary>
+    public static string FindTheGmAlreadyFinished => GetText(nameof(FindTheGmAlreadyFinished));
+
+    /// <summary>Gets the text <c>FindTheGmAlreadyWon</c>.</summary>
+    public static string FindTheGmAlreadyWon => GetText(nameof(FindTheGmAlreadyWon));
+
+    /// <summary>Gets the text <c>FindTheGmDefaultEndMessage</c>.</summary>
+    public static string FindTheGmDefaultEndMessage => GetText(nameof(FindTheGmDefaultEndMessage));
+
+    /// <summary>Gets the text <c>FindTheGmDefaultStartMessage</c>.</summary>
+    public static string FindTheGmDefaultStartMessage => GetText(nameof(FindTheGmDefaultStartMessage));
+
+    /// <summary>Gets the text <c>FindTheGmRewardReceived</c>.</summary>
+    public static string FindTheGmRewardReceived => GetText(nameof(FindTheGmRewardReceived));
+
+    /// <summary>Gets the text <c>FindTheGmWinnerBroadcast</c>.</summary>
+    public static string FindTheGmWinnerBroadcast => GetText(nameof(FindTheGmWinnerBroadcast));
+
+    /// <summary>Gets the text <c>FindTheGmZenCapped</c>.</summary>
+    public static string FindTheGmZenCapped => GetText(nameof(FindTheGmZenCapped));
+
     /// <summary>Gets the text <c>WhisperReceiverNotInGame</c>.</summary>
     public static string WhisperReceiverNotInGame => GetText(nameof(WhisperReceiverNotInGame));
 
