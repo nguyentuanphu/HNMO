@@ -175,7 +175,7 @@ internal static class OpenCoinChanges
                     await FinishPreparedAsync(shared, item, hasReceipt, cancellationToken).ConfigureAwait(false);
                     settled++;
                 }
-                catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is NpgsqlException or InvalidOperationException or TimeoutException)
                 {
                     // Missing realm DB or busy operation: keep prepared rather than guessing.
                 }
@@ -308,14 +308,39 @@ internal static class OpenCoinChanges
     private static async Task<NpgsqlConnection> OpenAsync(NpgsqlConnectionStringBuilder connectionString, string database, CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString.ConnectionString) { Database = database }.ConnectionString);
+        Task? openTask = null;
         try
         {
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            openTask = connection.OpenAsync(cancellationToken);
+            await openTask.WaitAsync(cancellationToken).ConfigureAwait(false);
             return connection;
         }
         catch
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            if (openTask is { IsCompleted: false })
+            {
+                _ = openTask.ContinueWith(
+                    static (completed, state) =>
+                    {
+                        _ = completed.Exception;
+                        try
+                        {
+                            ((NpgsqlConnection)state!).Dispose();
+                        }
+                        catch
+                        {
+                        }
+                    },
+                    connection,
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+            else
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+            }
+
             throw;
         }
     }
