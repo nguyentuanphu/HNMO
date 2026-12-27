@@ -495,6 +495,8 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                     RunsOn = day => boss.Days is not { Count: > 0 } || boss.Days.Contains(day),
                     FixedReason = isFixed ? null : string.Format(EventText.L("It comes every {0} hours, so single times can't be moved.", "Boss xuất hiện mỗi {0} giờ nên không dời từng giờ được."), boss.EveryHours),
                     Page = "world-bosses-rankings",
+                    ExtraPrize = HideExtraPrizes ? null : boss.ExtraPrize,
+                    HasWinnerChoice = true,
                 },
                 this.Has(GamePictureKind.Monster, boss.MonsterNumber));
         }

@@ -137,6 +137,12 @@ else
                     <AmountField Id="@($"{p}-rankpct")" TValue="double" Label="@L("Ranks 1 to 10 need at least", "Hạng 1 đến 10 cần ít nhất")" Hint="@L("Who did the most damage always gets rank 1.", "Người gây nhiều sát thương nhất luôn được hạng 1.")" Unit="@L("% of all damage", "% tổng sát thương")" Step="0.1" Min="0d" Max="100d" @bind-Value="b.RankMinimumPercent" />
                     <AmountField Id="@($"{p}-mindmg")" TValue="long" Label="@L("Or at least this damage", "Hoặc ít nhất sát thương này")" Hint="@L("0: only the percentage counts.", "0: chỉ tính phần trăm.")" Unit="@(b.ParticipationMinimumDamage == 0 ? L("off", "tắt") : null)" Min="0L" @bind-Value="b.ParticipationMinimumDamage" />
                     <label class="event-fields__all form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"{p}-topalso")" @bind="b.TopAlsoGetParticipation" /><span class="form-check-label">@Resources.WorldBossesTopAlso</span></label>
+                    @if (!EventScheduleBook.HideExtraPrizes)
+                    {
+                        <div class="event-fields__all">
+                            <ExtraPrizeField Id="@($"{p}-extra-prize")" Prize="b.ExtraPrize" HasWinnerChoice="true" Game="this._gameConfiguration" Changed="this.StateHasChanged" />
+                        </div>
+                    }
 
                     <div class="event-fields__all">
                         <h3 class="h6 mb-0">@Resources.WorldBossesTexts</h3>
