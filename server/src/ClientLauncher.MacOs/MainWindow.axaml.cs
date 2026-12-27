@@ -538,6 +538,7 @@ public sealed partial class MainWindow : Window
             this._usePasswordToggleButton.Click += (_, _) =>
             {
                 this._passwordPanelOpen = !this._passwordPanelOpen;
+                this.AdjustHeightForPasswordPanel();
                 this.RenderPasswordSignInSection();
                 if (this._passwordPanelOpen && this._passwordUsernameBox is not null)
                 {
@@ -1346,6 +1347,26 @@ public sealed partial class MainWindow : Window
         }
 
         this.RenderPasswordSignInSection();
+    }
+
+    private void AdjustHeightForPasswordPanel()
+    {
+        if (this._passwordPanelOpen)
+        {
+            this.MinHeight = Math.Max(this.MinHeight, 730);
+            if (this.Height < 760)
+            {
+                this.Height = 760;
+            }
+        }
+        else
+        {
+            this.MinHeight = 570;
+            if (this.Height > 630)
+            {
+                this.Height = 630;
+            }
+        }
     }
 
     private void RenderPasswordSignInSection()
