@@ -164,6 +164,18 @@ internal sealed class CloudflaredTunnelService : IDisposable
         this._isHostFunctionAllowed = isHostFunctionAllowed ?? (key => SavedHostRules.IsAllowed(key, this._saveDir));
     }
 
+    /// <summary>Gets a value indicating whether HNMO's own <c>cloudflared</c> process is currently running.</summary>
+    public bool IsRunning
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._process is { HasExited: false };
+            }
+        }
+    }
+
     /// <summary>Gets or sets an optional expected SHA-256 override used by isolated tests when running stub binaries.</summary>
     internal string? ExpectedSha256Override { get; set; }
 
@@ -1190,7 +1202,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
     {
         const string key = "seasonsJson";
         const string titleEn = "Realm list (/data/seasons.json)";
-        const string titleVi = "Danh sách cụm (/data/seasons.json)";
+        const string titleVi = "Danh sách season (/data/seasons.json)";
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, "data/seasons.json"));
@@ -1359,8 +1371,8 @@ internal sealed class CloudflaredTunnelService : IDisposable
         return (
             $"Connection failed ({ex.Message}).",
             $"Kết nối thất bại ({ex.Message}).",
-            "Verify DNS points to the Cloudflare tunnel, Internet is online, and cloudflared is connected.",
-            "Kiểm tra DNS đã trỏ vào Cloudflare tunnel, có mạng Internet và cloudflared đang kết nối.");
+            "Verify DNS points to Cloudflare Tunnel, Internet is online, and cloudflared is connected.",
+            "Kiểm tra DNS đã trỏ vào Cloudflare Tunnel, có mạng Internet và cloudflared đang kết nối.");
     }
 
     private static bool ContainsAny(string? text, params string[] needles)

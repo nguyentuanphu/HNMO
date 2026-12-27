@@ -106,7 +106,6 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();
         services.TryAddSingleton<IDomainTunnelService, DomainTunnelService>();
-        services.TryAddSingleton<IUpnpRouterService, UpnpRouterService>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();

@@ -99,7 +99,6 @@ public class Startup
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();
         services.TryAddSingleton<IDomainTunnelService, DomainTunnelService>();
-        services.TryAddSingleton<IUpnpRouterService, UpnpRouterService>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();

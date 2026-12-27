@@ -777,7 +777,8 @@ app.UseRateLimiter();
 TunnelEndpoints.UseCloudflareAdminGate(
     app,
     LoadLiveSettings,
-    ct => AdminGateway.Current?.PathAsync(ct) ?? Task.FromResult("/adminpanel"));
+    ct => AdminGateway.Current?.PathAsync(ct) ?? Task.FromResult("/adminpanel"),
+    isOwnTunnelActive: () => domainTunnel.IsRunning);
 var visitorLimits = new VisitorLimits(app.Configuration.GetSection("Limits").Get<VisitorLimitOptions>() ?? new VisitorLimitOptions());
 
 string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector, bool fallbackEnabled, string fallbackUrl)

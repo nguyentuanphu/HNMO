@@ -164,7 +164,8 @@ internal static class TunnelEndpoints
     public static void UseCloudflareAdminGate(
         WebApplication app,
         Func<HostSettings?> loadLiveSettings,
-        Func<CancellationToken, Task<string>> resolveAdminPathAsync)
+        Func<CancellationToken, Task<string>> resolveAdminPathAsync,
+        Func<bool>? isOwnTunnelActive = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(loadLiveSettings);
@@ -172,6 +173,15 @@ internal static class TunnelEndpoints
 
         app.Use(async (context, next) =>
         {
+            var ownTunnelOn = isOwnTunnelActive is not null
+                ? isOwnTunnelActive()
+                : app.Services.GetService<CloudflaredTunnelService>()?.IsRunning == true;
+            if (!ownTunnelOn)
+            {
+                await next(context).ConfigureAwait(false);
+                return;
+            }
+
             var settings = loadLiveSettings();
             if (!IsTrafficViaCloudflareTunnel(context, settings) || (settings?.CloudflaredExposeAdminOptIn ?? false))
             {

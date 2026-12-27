@@ -1156,7 +1156,7 @@ internal static class ClientDownloadPage
       serverLabel: 'Máy chủ',
       webUrlLabel: 'URL Web',
       tcpAddressLabel: 'TCP Game (ServerIP)',
-      splitEndpointNote: 'Website & danh sách cụm dùng HTTPS ({webUrl}); client game PC kết nối TCP tới {host}:{port}.',
+      splitEndpointNote: 'Website & danh sách season dùng HTTPS ({webUrl}); game cài trên máy kết nối TCP tới {host}:{port}.',
       /*__BTN_DOWNLOAD_CLIENT_VI__*/
       btnDownloadMacosClient: 'Tải HNMO-client-macos.zip',
       btnDownloadProfile: 'Tải hnmo-server.json',

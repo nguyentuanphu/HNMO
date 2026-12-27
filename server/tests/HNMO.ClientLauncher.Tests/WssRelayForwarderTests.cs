@@ -4,14 +4,17 @@
 
 namespace HNMO.ClientLauncher.Tests;
 
+using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 
 /// <summary>
 /// Unit and loopback integration tests for <see cref="WssRelayForwarder"/> (B5)
@@ -204,6 +207,189 @@ public sealed class WssRelayForwarderTests
         Assert.That(info.Environment["HNMO_WEB_HOST"], Is.EqualTo("play.example.com"));
         Assert.That(info.Environment["HNMO_WEB_SCHEME"], Is.EqualTo("https"));
         Assert.That(info.Environment["HNMO_WEB_PORT"], Is.EqualTo("443"));
+    }
+
+    [Test]
+    public void ParsesSeasonsJson_DefaultsChannels1To6_WhenGamePortsOmitted()
+    {
+        const string seasonsJson = """
+        [
+          { "key": "s6", "connectPort": 44406 },
+          { "key": "s9", "connectPort": 44506 },
+          { "key": "arena", "connectPort": 44606 },
+          { "key": "classic", "connectPort": 44706 }
+        ]
+        """;
+
+        var plans = WssRelayForwarder.ParseSeasonsPorts(seasonsJson);
+
+        Assert.That(plans, Has.Some.EqualTo(new RelayPortPlan("s6", "game", 45903)));
+        Assert.That(plans, Has.Some.EqualTo(new RelayPortPlan("s6", "game", 45906)));
+        Assert.That(plans, Has.Some.EqualTo(new RelayPortPlan("s9", "game", 46003)));
+        Assert.That(plans, Has.Some.EqualTo(new RelayPortPlan("arena", "game", 46103)));
+        Assert.That(plans, Has.Some.EqualTo(new RelayPortPlan("classic", "game", 46203)));
+    }
+
+    [Test]
+    public async Task EndToEndTcpToWebSocket_ForwardsChannel3GamePortAsync()
+    {
+        Uri? connectedUri = null;
+        var ws = new EchoMuPacketWebSocket();
+        await using var forwarder = new WssRelayForwarder(
+            webSocketFactory: (_, uri, _) =>
+            {
+                connectedUri = uri;
+                return Task.FromResult<WebSocket>(ws);
+            });
+
+        const string seasonsJson = """[{ "key": "s6", "connectPort": 44406 }]""";
+        var plans = WssRelayForwarder.ParseSeasonsPorts(seasonsJson)
+            .Where(p => p.Port == 45903)
+            .ToArray();
+        Assert.That(plans, Has.Length.EqualTo(1));
+
+        forwarder.Start(plans, new Uri("https://play.example.com"), _ => 0);
+        Assert.That(forwarder.BoundPorts, Has.Count.EqualTo(1));
+
+        using var tcp = new System.Net.Sockets.TcpClient();
+        await tcp.ConnectAsync(System.Net.IPAddress.Loopback, forwarder.BoundPorts[0]);
+        using var stream = tcp.GetStream();
+        byte[] packet = [0xC1, 0x05, 0xF4, 0x03, 0x2A];
+        await stream.WriteAsync(packet);
+        await stream.FlushAsync();
+
+        var echoed = new byte[packet.Length];
+        var read = 0;
+        while (read < echoed.Length)
+        {
+            var n = await stream.ReadAsync(echoed.AsMemory(read));
+            Assert.That(n, Is.GreaterThan(0));
+            read += n;
+        }
+
+        Assert.That(echoed, Is.EqualTo(packet));
+        Assert.That(connectedUri?.ToString(), Is.EqualTo("wss://play.example.com/relay?port=45903"));
+    }
+
+    [Test]
+    public async Task LaunchGameForServerAsync_DisablesPlayButtonWhileConnecting_AndAbortsWithErrorOnRelayFailureAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-relay-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(tempDir, GameExeLocator.DefaultFileName), [0x4D, 0x5A]);
+            var pingGate = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var httpClient = new HttpClient(new StubStatusHttpMessageHandler(HttpStatusCode.BadGateway));
+            using var form = new MainForm(null, httpClient, clientDirOverride: tempDir);
+            form.SuppressMessageBoxesForTests = true;
+            var entry = new SavedServerEntry
+            {
+                ServerId = "relay-fail-test",
+                Name = "Relay Fail Realm",
+                Host = "127.0.0.1",
+                Port = 44406,
+                WebsiteUrl = "https://play.example.com",
+                Status = "online",
+            };
+            form.SetTestServers([entry]);
+            form.MeasurePingOverrideForTests = (_, _) => pingGate.Task;
+
+            Assert.That(form.IsPlayButtonEnabled, Is.True);
+            var launchTask = form.LaunchGameForServerAsync(entry, null, null);
+            Assert.That(form.IsPlayButtonEnabled, Is.False);
+
+            pingGate.SetResult(null);
+            await launchTask;
+
+            Assert.That(form.IsPlayButtonEnabled, Is.True);
+            Assert.That(form.LaunchBlockedCountForTests, Is.EqualTo(1));
+            Assert.That(form.LastDialogMessageForTests, Does.Contain("44406"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task PrepareLaunchEndpointAsync_WhenTcpUnreachableAndSeasonsHttpFails_ReturnsOkFalseWithoutDirectFallbackAsync()
+    {
+        using var httpClient = new HttpClient(new StubStatusHttpMessageHandler(HttpStatusCode.ServiceUnavailable));
+        using var form = new MainForm(null, httpClient);
+        form.SuppressMessageBoxesForTests = true;
+        form.MeasurePingOverrideForTests = (_, _) => Task.FromResult<int?>(null);
+
+        var entry = new SavedServerEntry
+        {
+            ServerId = "relay-error-test",
+            Name = "Tunnel Only Realm",
+            Host = "198.51.100.10",
+            Port = 44406,
+            WebsiteUrl = "https://play.example.com",
+            Status = "online",
+        };
+
+        var result = await form.PrepareLaunchEndpointAsync(entry);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(form.LaunchBlockedCountForTests, Is.EqualTo(1));
+        Assert.That(form.LastDialogMessageForTests, Does.Contain("44406"));
+    }
+
+    [Test]
+    public async Task HandleFormClosingWithRelayCheck_WhenRelayGameRunning_MinimizesInsteadOfClosingUnlessConfirmedAsync()
+    {
+        using var httpClient = new HttpClient(new StubSeasonsHttpMessageHandler("""[{ "key": "s6", "connectPort": 44406 }]"""));
+        using var form = new MainForm(null, httpClient);
+        form.SuppressMessageBoxesForTests = true;
+        form.MeasurePingOverrideForTests = (_, _) => Task.FromResult<int?>(null);
+        form.CreateRelayForwarderForTests = () => new WssRelayForwarder();
+
+        var entry = new SavedServerEntry
+        {
+            ServerId = "relay-close-test",
+            Name = "Tunnel Close Realm",
+            Host = "198.51.100.10",
+            Port = 44406,
+            WebsiteUrl = "https://play.example.com",
+            Status = "online",
+        };
+
+        var prep = await form.PrepareLaunchEndpointAsync(entry);
+        Assert.That(prep.Ok, Is.True);
+        Assert.That(prep.UsedRelay, Is.True);
+
+        form.TrackRelayGameProcess(Process.GetCurrentProcess());
+        Assert.That(form.HasRunningRelayGame(), Is.True);
+
+        form.ConfirmCloseWhileRelayGameRunningForTests = () => false;
+        var minimizeArgs = new FormClosingEventArgs(CloseReason.UserClosing, cancel: false);
+        form.HandleFormClosingWithRelayCheck(minimizeArgs);
+
+        Assert.That(minimizeArgs.Cancel, Is.True);
+        Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Minimized));
+
+        form.ConfirmCloseWhileRelayGameRunningForTests = () => true;
+        var closeArgs = new FormClosingEventArgs(CloseReason.UserClosing, cancel: false);
+        form.HandleFormClosingWithRelayCheck(closeArgs);
+
+        Assert.That(closeArgs.Cancel, Is.False);
+    }
+
+    private sealed class StubStatusHttpMessageHandler(HttpStatusCode statusCode) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(statusCode));
+    }
+
+    private sealed class StubSeasonsHttpMessageHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            });
     }
 
     private sealed class EchoMuPacketWebSocket : WebSocket

@@ -214,11 +214,15 @@ public class Launcher : ILauncher
         return startInfo;
     }
 
+    /// <summary>Gets the most recently launched game client process, if any.</summary>
+    public Process? LastLaunchedProcess { get; private set; }
+
     /// <summary>
     /// Launches Mu with the set configuration.
     /// </summary>
     public void LaunchClient()
     {
+        this.LastLaunchedProcess = null;
         if (string.IsNullOrWhiteSpace(this.HostAddress))
         {
             MessageBox.Show("Host address is not set.", "Error");
@@ -269,7 +273,7 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(
+            this.LastLaunchedProcess = Process.Start(CreateStartInfo(
                 this.MainExePath!,
                 clientHost,
                 this.HostPort,

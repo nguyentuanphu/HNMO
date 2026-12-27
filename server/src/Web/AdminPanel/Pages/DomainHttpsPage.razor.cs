@@ -31,8 +31,6 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
     private DomainTunnelCheckReportSnapshot? _checkReport;
     private InternetReachabilityReportSnapshot? _internetReport;
     private R2StatusSnapshot? _r2Status;
-    private UpnpRouterActionResult? _upnpResult;
-    private UpnpRouterStatusSnapshot? _upnpStatus;
     private string _tokenInput = string.Empty;
     private string _r2SecretInput = string.Empty;
     private string _confirmTcpGameAddress = string.Empty;
@@ -45,11 +43,6 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
     private bool _busy;
     private bool _checking;
     private bool _checkingInternet;
-    private bool _upnpBusy;
-    private bool _upnpEnabled;
-    private bool _upnpIncludeWebPort = true;
-    private bool _upnpIncludeGamePorts = true;
-    private bool _upnpAckIpExposure;
     private bool _copiedOrigin;
     private bool _disposed;
 
@@ -72,9 +65,6 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
 
     private IDomainTunnelService? DomainTunnelService =>
         this.ServiceProvider.GetService(typeof(IDomainTunnelService)) as IDomainTunnelService;
-
-    private IUpnpRouterService? UpnpRouterService =>
-        this.ServiceProvider.GetService(typeof(IUpnpRouterService)) as IUpnpRouterService;
 
     private bool IsHostComputer { get; set; }
 
@@ -125,7 +115,6 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         this._settings = this.SettingsService.Load();
         this._confirmTcpGameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
         await this.RefreshStatusAsync().ConfigureAwait(true);
-        await this.LoadUpnpStatusAsync().ConfigureAwait(true);
     }
 
     private static string L(string en, string vi) =>
@@ -638,117 +627,6 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         finally
         {
             this._checkingInternet = false;
-        }
-    }
-
-    private static string FormatUpnpState(string state) => state switch
-    {
-        "Active" => L("Active", "Đang hoạt động"),
-        "Partial" => L("Partial", "Mở một phần"),
-        "Discovering" => L("Discovering", "Đang dò tìm"),
-        "Unavailable" => L("Unavailable", "Không khả dụng"),
-        "Error" => L("Error", "Lỗi"),
-        _ => L("Disabled", "Đã tắt"),
-    };
-
-    private async Task LoadUpnpStatusAsync()
-    {
-        if (this.UpnpRouterService is not { } upnp)
-        {
-            return;
-        }
-
-        this._upnpBusy = true;
-        try
-        {
-            this._upnpResult = await upnp.GetStatusAsync(this._closing.Token).ConfigureAwait(true);
-            if (this._upnpResult.Status is { } st)
-            {
-                this._upnpStatus = st;
-                this._upnpEnabled = st.Enabled;
-            }
-        }
-        catch (OperationCanceledException) when (this._closing.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            this._upnpBusy = false;
-        }
-    }
-
-    private async Task RefreshUpnpAsync()
-    {
-        if (!this.IsHostComputer || this._upnpBusy || this.UpnpRouterService is not { } upnp)
-        {
-            return;
-        }
-
-        this._upnpBusy = true;
-        try
-        {
-            this._upnpResult = await upnp.RefreshAsync(this._closing.Token).ConfigureAwait(true);
-            if (this._upnpResult.Status is { } st)
-            {
-                this._upnpStatus = st;
-                this._upnpEnabled = st.Enabled;
-            }
-        }
-        catch (OperationCanceledException) when (this._closing.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            this._upnpBusy = false;
-        }
-    }
-
-    private async Task ApplyUpnpAsync()
-    {
-        if (!this.IsHostComputer || this._upnpBusy || this.UpnpRouterService is not { } upnp)
-        {
-            return;
-        }
-
-        this._upnpBusy = true;
-        try
-        {
-            var res = await upnp.ApplyAsync(
-                new UpnpRouterApplyOptions(this._upnpEnabled, this._upnpIncludeWebPort, this._upnpIncludeGamePorts, this._upnpAckIpExposure),
-                this._closing.Token).ConfigureAwait(true);
-            this._upnpResult = res;
-            if (res.Status is not null)
-            {
-                this._upnpStatus = res.Status;
-            }
-        }
-        finally
-        {
-            this._upnpBusy = false;
-        }
-    }
-
-    private async Task ClearUpnpAsync()
-    {
-        if (!this.IsHostComputer || this._upnpBusy || this.UpnpRouterService is not { } upnp)
-        {
-            return;
-        }
-
-        this._upnpBusy = true;
-        try
-        {
-            var res = await upnp.ClearAsync(this._closing.Token).ConfigureAwait(true);
-            this._upnpResult = res;
-            if (res.Status is not null)
-            {
-                this._upnpStatus = res.Status;
-                this._upnpEnabled = res.Status.Enabled;
-            }
-        }
-        finally
-        {
-            this._upnpBusy = false;
         }
     }
 }

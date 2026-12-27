@@ -131,6 +131,9 @@ public static class LauncherLocalization
         ["MandatoryUpdateRequired"] = ("This server requires updating to {0} before launching.", "Máy chủ yêu cầu cập nhật lên phiên bản {0} trước khi vào game."),
         ["UpdateCancelled"] = ("Client update was cancelled. Previous files remain unchanged.", "Đã hủy cập nhật client. Các tệp cũ vẫn được giữ nguyên."),
         ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho máy chủ này."),
+        ["RelayConnectFailed"] = ("Could not open a secure relay connection to game port {0}. Check your connection or ask the server host to check HTTPS and Cloudflare Tunnel.", "Không thể mở kết nối an toàn tới cổng game {0}. Hãy kiểm tra lại mạng hoặc nhờ chủ server kiểm tra HTTPS và Cloudflare Tunnel."),
+        ["RelayGameStillRunningTitle"] = ("Game is still running", "Game vẫn đang chạy"),
+        ["RelayGameStillRunningBody"] = ("The game is connected through this launcher's Cloudflare Tunnel relay. Closing the launcher now will disconnect you. Close anyway? (Choose No to minimize instead.)", "Game đang kết nối qua bộ chuyển tiếp của launcher. Đóng launcher lúc này sẽ làm mất kết nối game. Bạn vẫn muốn đóng? (Chọn Không để thu nhỏ thay vì đóng.)"),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

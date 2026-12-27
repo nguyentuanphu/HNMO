@@ -413,7 +413,8 @@ public sealed class DomainTunnelTests
         builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
         await using var app = builder.Build();
         app.UseRateLimiter();
-        TunnelEndpoints.UseCloudflareAdminGate(app, () => settings, _ => Task.FromResult("/admin-secret"));
+        var ownTunnelActive = false;
+        TunnelEndpoints.UseCloudflareAdminGate(app, () => settings, _ => Task.FromResult("/admin-secret"), isOwnTunnelActive: () => ownTunnelActive);
         app.MapGet("/", () => Results.Redirect("/home.html"));
         app.MapGet("/home.html", (HttpContext ctx) => Results.Text("home:" + ctx.Request.Query["season"], "text/html"));
         app.MapGet("/admin-secret/{**rest}", () => Results.Text("admin-reached", "text/plain"));
@@ -425,6 +426,17 @@ public sealed class DomainTunnelTests
         {
             var baseUrl = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
             using var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(baseUrl) };
+
+            // 0) Host's own Cloudflare + domain is NOT locked out while HNMO's own cloudflared tunnel is OFF
+            using (var externalCfReq = new HttpRequestMessage(HttpMethod.Get, "/admin-secret/dashboard"))
+            {
+                externalCfReq.Headers.Add("CF-Connecting-IP", "198.51.100.77");
+                externalCfReq.Headers.Host = "mu.example.com";
+                using var externalCfResp = await client.SendAsync(externalCfReq).ConfigureAwait(false);
+                Assert.That(externalCfResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+
+            ownTunnelActive = true;
 
             // 1) All 4 realm web paths work over tunnel traffic
             foreach (var (path, expectedLoc) in new[]

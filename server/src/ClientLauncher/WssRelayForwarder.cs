@@ -253,8 +253,10 @@ public sealed class WssRelayForwarder : IAsyncDisposable, IDisposable
             }
 
             AddSafe(key, "game", 55901 + offset);
-            AddSafe(key, "game", 45901 + offset);
-            AddSafe(key, "game", 45902 + offset);
+            for (var channel = 1; channel <= 6; channel++)
+            {
+                AddSafe(key, "game", 45900 + channel + offset);
+            }
 
             // ChatServer port: 45980 + realm offset (45980 S6, 46080 S9, 46180 Arena, 46280 Classic)
             var chatBase = root.TryGetProperty("chatPort", out var chEl) && chEl.ValueKind == JsonValueKind.Number && chEl.TryGetInt32(out var chVal)
