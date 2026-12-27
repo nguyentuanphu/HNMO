@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['server/**', 'client/web/bridge/**', 'client/web/launcher-tests/**', 'client/web/tray/**', 'client/web/hostwindow/**', 'client/web/hostwindow-tests/**', '.github/workflows/server-tests.yml']
+    paths: ['server/**', 'client/web/bridge/**', 'client/web/launcher-tests/**', 'client/web/tray/**', 'client/web/hostwindow/**', 'client/web/hostwindow-tests/**', '.github/workflows/server-tests.yml', 'client/web/tools/ci/server-tests-gate.sh']
   pull_request:
-    paths: ['server/**', 'client/web/bridge/**', 'client/web/launcher-tests/**', 'client/web/tray/**', 'client/web/hostwindow/**', 'client/web/hostwindow-tests/**', '.github/workflows/server-tests.yml']
+    paths: ['server/**', 'client/web/bridge/**', 'client/web/launcher-tests/**', 'client/web/tray/**', 'client/web/hostwindow/**', 'client/web/hostwindow-tests/**', '.github/workflows/server-tests.yml', 'client/web/tools/ci/server-tests-gate.sh']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -19,7 +19,38 @@ env:
   HNMO_DEVELOPER_HUB: "off"
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needs_test: ${{ steps.gate.outputs.needs_test }}
+      needs_postgres: ${{ steps.gate.outputs.needs_postgres }}
+      needs_launcher: ${{ steps.gate.outputs.needs_launcher }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Decide which server-tests job groups are needed
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "needs_test=true" >> "$GITHUB_OUTPUT"
+            echo "needs_postgres=true" >> "$GITHUB_OUTPUT"
+            echo "needs_launcher=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bash client/web/tools/ci/server-tests-gate.sh
+
   test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.needs_test == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +71,8 @@ jobs:
   # of ConnectionSettings.xml are accepted as they are). Each test class wants a server that holds nothing but its own
   # database, so every class runs on its own, after every non-system database of the previous class was dropped.
   postgres:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.needs_postgres == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
@@ -96,6 +129,8 @@ jobs:
           fi
 
   launcher-part:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.needs_launcher == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 40
     strategy:
@@ -142,8 +177,8 @@ jobs:
   # Keeps the top-level check name "launcher", runs even if a part fails so "launcher" is red (never skipped),
   # and proves sum(part 1..3) == full expected test list.
   launcher:
-    needs: launcher-part
-    if: ${{ always() }}
+    needs: [changes, launcher-part]
+    if: ${{ always() && needs.changes.outputs.needs_launcher == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -218,6 +253,8 @@ jobs:
   # Installs or locates PostgreSQL binaries under /usr/lib/postgresql/*/bin, exports HNMO_TEST_POSTGRES_BIN,
   # verifies non-root execution (initdb refuses uid 0), and fails loudly if any real-PG test is skipped.
   launcher-postgres:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.needs_launcher == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
