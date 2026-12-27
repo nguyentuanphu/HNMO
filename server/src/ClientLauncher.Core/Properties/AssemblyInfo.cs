@@ -4,4 +4,5 @@
 
 using System.Runtime.CompilerServices;
 
+[assembly: InternalsVisibleTo("HNMO.ClientLauncher.Tests")]
 [assembly: InternalsVisibleTo("HNMO.ClientLauncher.MacOs.Tests")]

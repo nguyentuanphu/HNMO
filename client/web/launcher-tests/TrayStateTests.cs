@@ -494,7 +494,7 @@ public class TrayStateTests
         var vi = TrayState.DescribeRequestFailure(statusCode, null, 10, "vi");
 
         Assert.That(en, Does.Contain($"host key was refused (HTTP {statusCode})").And.Contain("close this window and open HNMO again"));
-        Assert.That(vi, Does.Contain($"khóa máy chủ bị từ chối (HTTP {statusCode})").And.Contain("đóng cửa sổ này và mở lại HNMO"));
+        Assert.That(vi, Does.Contain($"khóa server bị từ chối (HTTP {statusCode})").And.Contain("đóng cửa sổ này và mở lại HNMO"));
     }
 
     [Test]

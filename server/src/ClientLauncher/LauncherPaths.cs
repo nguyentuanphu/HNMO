@@ -28,10 +28,22 @@ public static class LauncherPaths
     /// <summary>Gets the file with the launcher's own language (<c>%LocalAppData%\HNMO\launcher-settings.json</c>).</summary>
     public static string LauncherSettingsPath => Path.Combine(UserDataDirectory, "launcher-settings.json");
 
-    internal static string? TryGetUserDataDirectory() =>
-        TryResolveUserDataDirectory(
+    internal static string? TryGetUserDataDirectory()
+    {
+        if (!string.IsNullOrWhiteSpace(ServerCatalog.UserDataDirectoryOverrideForTests))
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(ServerCatalog.UserDataDirectoryOverrideForTests.Trim()));
+        }
+
+        if (UserFile.TryNormalizePath(Environment.GetEnvironmentVariable(ServerCatalog.TestUserDataDirectoryEnvVar)) is { } testEnvDir)
+        {
+            return testEnvDir;
+        }
+
+        return TryResolveUserDataDirectory(
             Environment.GetEnvironmentVariable("LOCALAPPDATA"),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+    }
 
     internal static string GetUserDataDirectoryOrFallback() =>
         TryGetUserDataDirectory()

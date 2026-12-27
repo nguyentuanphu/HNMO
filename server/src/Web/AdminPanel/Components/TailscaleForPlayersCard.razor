@@ -3,13 +3,13 @@
 <section class="card" id="profile-tailscale-players" aria-labelledby="profile-tailscale-players-title">
     <div class="card-body">
         <h2 class="h5" id="profile-tailscale-players-title">@L("Tailscale for players", "Tailscale cho người chơi")</h2>
-        <p class="text-muted small mb-3">
+        <p class="text-body-secondary small mb-3">
             @L("The players' launcher has the button \"Play on a phone\" with a QR code for the same Wi-Fi. Switched on here, it also shows a QR code with the Tailscale address of this computer, for phones which joined your Tailscale network.", "Launcher của người chơi có nút \"Chơi trên điện thoại\" với mã QR cho cùng Wi-Fi. Khi bật ở đây, launcher hiện thêm mã QR có địa chỉ Tailscale của máy này, dành cho điện thoại đã vào mạng Tailscale của bạn.")
         </p>
-        <div class="form-check form-switch">
-            <input class="form-check-input" type="checkbox" role="switch" id="tailscale-players" checked="@this._shown" disabled="@(this._busy || !this.CanChange)" aria-describedby="tailscale-players-state" @onchange="this.ChangeAsync" />
+        <div class="form-check form-switch hn-tailscale-switch">
+            <input @key="@($"tailscale-players-{this._revertVersion}")" class="form-check-input" type="checkbox" role="switch" id="tailscale-players" checked="@this._shown" disabled="@(this._busy || !this.CanChange)" aria-describedby="tailscale-players-state" @onchange="this.ChangeAsync" />
             <label class="form-check-label" for="tailscale-players">@L("Show Tailscale to players", "Hiện Tailscale cho người chơi")</label>
         </div>
-        <p class="small mb-0 mt-2" id="tailscale-players-state" role="status">@this.StateText</p>
+        <p class="small mb-0 mt-2 @this.StateClass" id="tailscale-players-state" role="@(this._failed ? "alert" : "status")">@this.StateText</p>
     </div>
 </section>

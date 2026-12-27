@@ -385,9 +385,13 @@ internal class LauncherPathsTests
     public void ServerCatalogDefaultPath_MatchesLauncherPathsUserDataDirectory()
     {
         var previous = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        var previousOverride = ServerCatalog.UserDataDirectoryOverrideForTests;
+        var previousTestEnv = Environment.GetEnvironmentVariable(ServerCatalog.TestUserDataDirectoryEnvVar);
         var customBase = Path.Combine(Path.GetTempPath(), $"hnmo_local_{Guid.NewGuid():N}");
         try
         {
+            ServerCatalog.UserDataDirectoryOverrideForTests = null;
+            Environment.SetEnvironmentVariable(ServerCatalog.TestUserDataDirectoryEnvVar, null);
             Environment.SetEnvironmentVariable("LOCALAPPDATA", customBase);
             Assert.That(ServerCatalog.DefaultPath, Is.EqualTo(Path.Combine(customBase, "HNMO", "servers.json")));
             Assert.That(LauncherPaths.ServersCatalogPath, Is.EqualTo(ServerCatalog.DefaultPath));
@@ -399,6 +403,8 @@ internal class LauncherPathsTests
         finally
         {
             Environment.SetEnvironmentVariable("LOCALAPPDATA", previous);
+            ServerCatalog.UserDataDirectoryOverrideForTests = previousOverride;
+            Environment.SetEnvironmentVariable(ServerCatalog.TestUserDataDirectoryEnvVar, previousTestEnv);
         }
     }
 

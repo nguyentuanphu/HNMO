@@ -34,6 +34,8 @@ else if (this._selectedMap is null)
 }
 else
 {
+    var mapLabels = BuildMapOptionLabels(this._maps);
+    var exitGateLabels = BuildExitGateOptionLabels(this._allExitGates, mapLabels);
     <div class="card mb-3">
         <div class="card-body py-2">
             <div class="row g-2 align-items-end">
@@ -42,7 +44,7 @@ else
                     <select id="we-map-select" class="form-select form-select-sm" value="@this._selectedMap.GetId()" @onchange="this.OnMapChangedAsync">
                         @foreach (var map in this._maps)
                         {
-                            <option value="@map.GetId()">@map.Name.ToString()</option>
+                            <option value="@map.GetId()">@(mapLabels.GetValueOrDefault(map, FormatMapDisplayName(map)))</option>
                         }
                     </select>
                 </div>
@@ -133,7 +135,12 @@ else
             <div class="card">
                 <div class="card-header py-2 d-flex justify-content-between align-items-center small">
                     <span>
-                        <strong>@this._selectedMap.Name.ToString()</strong> (@L("Folder", "Thư mục") <code>World@(WorldEditorDataService.GetWorldFolderNumber(this._selectedMap.Number))</code>)
+                        <strong>@FormatMapDisplayName(this._selectedMap)</strong>
+                        @if (!this._selectedMap.IsActive)
+                        {
+                            <span class="badge bg-secondary ms-1">@L("Disabled", "Đang tắt")</span>
+                        }
+                        (@L("Folder", "Thư mục") <code>World@(WorldEditorDataService.GetWorldFolderNumber(this._selectedMap.Number))</code>)
                         · <span class="badge bg-secondary" id="world-editor-render-mode">@this._renderModeLabel</span>
                     </span>
                     <span id="world-editor-cursor" class="font-monospace">
@@ -329,7 +336,7 @@ else
                                         <select class="form-select form-select-sm" value="@(gate.TargetGate?.GetId() ?? Guid.Empty)" @onchange="e => this.UpdateEnterGateTarget(gate, e)">
                                             @foreach (var target in this._allExitGates)
                                             {
-                                                <option value="@target.GetId()">@($"{target.Map?.Name.ToString()}: ({target.X1},{target.Y1})")</option>
+                                                <option value="@target.GetId()">@(exitGateLabels.GetValueOrDefault(target, $"{target.Map?.Name.ToString()}: ({target.X1},{target.Y1})"))</option>
                                             }
                                         </select>
                                     </div>
