@@ -47,7 +47,28 @@ public sealed class SharedCoinLeftoverRecovery(
         {
             if (ownRealm is null || string.Equals(season.Key, ownRealm, StringComparison.Ordinal))
             {
-                await this.ResolveSeasonAsync(season.Key, season.ToList(), report, cancellationToken).ConfigureAwait(false);
+                var settleable = new List<(string Gid, string Realm, Guid OperationId, string Owner)>();
+                foreach (var leftover in season)
+                {
+                    if (!leftover.CanSettle)
+                    {
+                        logger.LogDebug(
+                            "Shared coins ({Realm}): prepared change {Gid} belongs to login {Owner} and cannot be settled by current login; leaving it for its owner or bridge.",
+                            season.Key,
+                            leftover.Gid,
+                            leftover.Owner);
+                        report.Skipped.Add(leftover.Gid);
+                    }
+                    else
+                    {
+                        settleable.Add((leftover.Gid, leftover.Realm, leftover.OperationId, leftover.Owner));
+                    }
+                }
+
+                if (settleable.Count > 0)
+                {
+                    await this.ResolveSeasonAsync(season.Key, settleable, report, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
@@ -81,14 +102,17 @@ public sealed class SharedCoinLeftoverRecovery(
         }
     }
 
-    private async Task<List<(string Gid, string Realm, Guid OperationId)>> ListAsync(TimeSpan minimumAge, CancellationToken cancellationToken)
+    private async Task<List<(string Gid, string Realm, Guid OperationId, string Owner, bool CanSettle)>> ListAsync(TimeSpan minimumAge, CancellationToken cancellationToken)
     {
-        var result = new List<(string Gid, string Realm, Guid OperationId)>();
+        var result = new List<(string Gid, string Realm, Guid OperationId, string Owner, bool CanSettle)>();
         await using var connection = new NpgsqlConnection(this.Shared);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = new NpgsqlCommand(
             """
-            SELECT gid FROM pg_prepared_xacts
+            SELECT gid,
+                   owner::text,
+                   (owner = current_user OR EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = current_user AND r.rolsuper)) AS can_settle
+            FROM pg_prepared_xacts
             WHERE database = current_database() AND gid LIKE 'hnmo:%' AND prepared <= clock_timestamp() - @age
             ORDER BY prepared;
             """,
@@ -98,9 +122,11 @@ public sealed class SharedCoinLeftoverRecovery(
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var gid = reader.GetString(0);
+            var owner = reader.GetString(1);
+            var canSettle = reader.GetBoolean(2);
             if (SharedCoinGid.TryParse(gid, out var realm, out var operationId))
             {
-                result.Add((gid, realm, operationId));
+                result.Add((gid, realm, operationId, owner, canSettle));
             }
         }
 
@@ -109,7 +135,7 @@ public sealed class SharedCoinLeftoverRecovery(
 
     private async Task ResolveSeasonAsync(
         string realm,
-        IReadOnlyCollection<(string Gid, string Realm, Guid OperationId)> leftovers,
+        IReadOnlyCollection<(string Gid, string Realm, Guid OperationId, string Owner)> leftovers,
         (List<string> Committed, List<string> RolledBack, List<string> KeptPending, List<string> Skipped) report,
         CancellationToken cancellationToken)
     {
@@ -134,7 +160,7 @@ public sealed class SharedCoinLeftoverRecovery(
             return;
         }
 
-        foreach (var (gid, _, operationId) in leftovers)
+        foreach (var (gid, _, operationId, _) in leftovers)
         {
             if (limit.IsCancellationRequested)
             {

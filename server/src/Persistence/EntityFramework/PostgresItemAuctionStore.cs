@@ -92,8 +92,12 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
 
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var cmd = new NpgsqlCommand(SchemaSql, conn);
-        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await PostgresBootstrap.EnsureRuntimeTablesAsync(
+            conn,
+            ["hnmo.item_auctions", "hnmo.item_auction_bids", "hnmo.item_auction_deliveries", "hnmo.item_auction_payouts"],
+            ["hnmo"],
+            SchemaSql,
+            cancellationToken).ConfigureAwait(false);
         Volatile.Write(ref this._schemaEnsured, 1);
     }
 

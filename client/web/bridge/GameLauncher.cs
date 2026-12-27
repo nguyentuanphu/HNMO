@@ -7551,6 +7551,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             this._databaseStarted = true;
             this._databaseMaxConnections = await this.ReadMaxConnectionsAsync(cancellationToken).ConfigureAwait(false);
             await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+            await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -7603,6 +7604,31 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
         await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+        await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task SettleOpenCoinChangesBeforeLaunchAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var owner = new NpgsqlConnectionStringBuilder(this.BuildOwnerConnectionString());
+            var settled = await OpenCoinChanges.SettleStoppedOnLaunchAsync(
+                owner.Host ?? "127.0.0.1",
+                owner.Port,
+                owner.Username ?? "postgres",
+                owner.Password ?? string.Empty,
+                owner.Database ?? MainDatabaseName,
+                cancellationToken).ConfigureAwait(false);
+            if (settled > 0)
+            {
+                logger.LogInformation("Settled {Count} open coin change(s) from stopped seasons or prior logins before launch.", settled);
+            }
+        }
+        catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
+        {
+            // Mock/fake-script database tests or unreachable local endpoints skip pre-launch Npgsql settlement cleanly.
+            logger.LogDebug(ex, "Skipped pre-launch open coin check because PostgreSQL could not be reached.");
+        }
     }
 
     private static bool IsNonEmptyDirectory(string path) =>

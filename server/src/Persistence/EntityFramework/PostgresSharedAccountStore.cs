@@ -63,18 +63,42 @@ public sealed class PostgresSharedAccountStore(
     /// <returns>The task.</returns>
     public async Task EnsureSharedSchemaMigratedAsync(CancellationToken cancellationToken = default)
     {
+        var currentConnectionString = this.CurrentConnectionString;
+        try
+        {
+            await using var checkConn = new NpgsqlConnection(currentConnectionString);
+            await checkConn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var tablesPresent = await PostgresBootstrap.AreTablesPresentAsync(checkConn, cancellationToken, PostgresBootstrap.SharedRuntimeTableNames).ConfigureAwait(false);
+            await using var checkContext = new EntityDataContext { ConnectionStringOverride = currentConnectionString };
+            var hasPending = (await checkContext.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
+            if (!hasPending && tablesPresent)
+            {
+                return;
+            }
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        {
+            // Database does not exist yet; WithDatabaseBootstrapLockAsync creates it as owner.
+        }
+
         var bootstrapLogger = this._loggerFactory.CreateLogger(typeof(PostgresBootstrap));
         await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
-            this.CurrentConnectionString,
+            currentConnectionString,
             async conn =>
             {
-                await using var migrationContext = new EntityDataContext { ConnectionStringOverride = this.CurrentConnectionString };
+                await using var migrationContext = new EntityDataContext { ConnectionStringOverride = currentConnectionString };
                 if ((await migrationContext.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
                 {
+                    if (!await PostgresBootstrap.CanCreateSchemaObjectsAsync(conn, cancellationToken, "data", "config", "friend", "guild", "hnmo", "public").ConfigureAwait(false))
+                    {
+                        throw new InvalidOperationException(
+                            $"Pending Entity Framework migrations exist on shared database and login '{conn.UserName}' cannot apply them. Run owner database bootstrap first.");
+                    }
+
                     await migrationContext.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, this.CurrentConnectionString, bootstrapLogger, cancellationToken).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, currentConnectionString, bootstrapLogger, cancellationToken).ConfigureAwait(false);
             },
             bootstrapLogger,
             cancellationToken).ConfigureAwait(false);
@@ -593,7 +617,9 @@ public sealed class PostgresSharedAccountStore(
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT gid FROM pg_prepared_xacts
-            WHERE database = current_database() AND gid LIKE @pattern ESCAPE '!'
+            WHERE database = current_database()
+              AND gid LIKE @pattern ESCAPE '!'
+              AND (owner = current_user OR EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = current_user AND r.rolsuper))
             ORDER BY prepared;
             """;
         cmd.Parameters.AddWithValue("pattern", SharedCoinGid.LikePatternForRealm(realmId));

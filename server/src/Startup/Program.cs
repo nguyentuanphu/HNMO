@@ -2486,6 +2486,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
                 {
                     await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
+                    await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext).ConfigureAwait(false);
                 }
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
