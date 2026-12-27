@@ -1249,6 +1249,8 @@
 "Cost": "Chi phí",
 "Couldn't delete letter.": "Không xóa được thư.",
 "Couldn't delete.": "Không thể xóa được",
+"Couldn't create chat room.": "Không tạo được phòng chat.",
+"Couldn't invite friend to chat room.": "Không mời được bạn vào phòng chat.",
 "Create": "Tạo",
 "Create +10 item": "Tạo vật phẩm +10",
 "Create +11 item": "Tạo vật phẩm +11",
