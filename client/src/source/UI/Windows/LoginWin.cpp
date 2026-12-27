@@ -487,9 +487,24 @@ void CLoginWin::SyncRmlModel()
     if (!m_RmlView.Document()) return;
 
     auto& model = m_RmlView.GetModel();
-    const bool userInvalid = UI::Login::HasDisallowedAccountByte(model.username);
-    const bool passInvalid = UI::Login::HasDisallowedPasswordByte(model.password);
-    m_showCredentialWarning = userInvalid || passInvalid;
+    const UI::Login::CredentialWarningKind warningKind =
+        UI::Login::ClassifyCredentialWarning(model.username, model.password, MAX_USERNAME_SIZE, MAX_PASSWORD_SIZE);
+    m_showCredentialWarning = warningKind != UI::Login::CredentialWarningKind::None;
+    const wchar_t* warningText = L"";
+    switch (warningKind)
+    {
+    case UI::Login::CredentialWarningKind::AccountTooLong:
+        warningText = I18N::Game::LoginAccountTooLong;
+        break;
+    case UI::Login::CredentialWarningKind::PasswordTooLong:
+        warningText = I18N::Game::LoginPasswordTooLong;
+        break;
+    case UI::Login::CredentialWarningKind::AsciiOnly:
+        warningText = I18N::Game::LoginCredentialAsciiOnly;
+        break;
+    case UI::Login::CredentialWarningKind::None:
+        break;
+    }
 
     const bool rememberChecked = m_bRememberMeChecked;
     if (m_RmlView.GetModel().rememberMeChecked != rememberChecked)
@@ -529,7 +544,7 @@ void CLoginWin::SyncRmlModel()
     syncLabel(&LoginRmlModel::rememberMeLabel, "remember_me_label", I18N::Game::LoginRememberUsername);
     syncLabel(&LoginRmlModel::savePasswordLabel, "save_password_label", I18N::Game::LoginRememberPassword);
     syncLabel(&LoginRmlModel::trustWarning, "trust_warning", I18N::Game::LoginTrustWarning);
-    syncLabel(&LoginRmlModel::credentialWarning, "credential_warning", m_showCredentialWarning ? I18N::Game::LoginCredentialAsciiOnly : L"");
+    syncLabel(&LoginRmlModel::credentialWarning, "credential_warning", warningText);
     syncLabel(&LoginRmlModel::okLabel, "ok_label", I18N::Game::OK);
     syncLabel(&LoginRmlModel::cancelLabel, "cancel_label", I18N::Game::Cancel);
 
@@ -560,6 +575,35 @@ bool CLoginWin::UpdateMouseEvent()
     return true;
 }
 
+bool CLoginWin::RejectOversizedCredentials(std::string_view utf8User, std::string_view utf8Pass, bool syncModelFields)
+{
+    const bool userTooLong = UI::Login::ExceedsAccountByteLimit(utf8User, MAX_USERNAME_SIZE);
+    const bool passTooLong = UI::Login::ExceedsPasswordByteLimit(utf8Pass, MAX_PASSWORD_SIZE);
+    if (!userTooLong && !passTooLong)
+        return false;
+
+    if (syncModelFields)
+    {
+        auto& model = m_RmlView.GetModel();
+        if (model.username != utf8User)
+        {
+            model.username.assign(utf8User.data(), utf8User.size());
+            m_RmlView.MarkDirty("username");
+        }
+        if (model.password != utf8Pass)
+        {
+            model.password.assign(utf8Pass.data(), utf8Pass.size());
+            m_RmlView.MarkDirty("password");
+        }
+    }
+
+    if (!IsVisible())
+        Show(true);
+    FocusCredentialField(userTooLong ? "input_account" : "input_password", /*selectAll=*/false);
+    SyncRmlModel();
+    return true;
+}
+
 void CLoginWin::RequestLogin()
 {
     Core::Platform::ClearOneTimeLoginTicket();
@@ -567,12 +611,39 @@ void CLoginWin::RequestLogin()
     if (CurrentProtocolState == REQUEST_JOIN_SERVER)
         return;
 
+    const auto& model = m_RmlView.GetModel();
+    const std::wstring wideUser = StringUtils::NarrowToWide(model.username);
+    const std::wstring widePass = StringUtils::NarrowToWide(model.password);
+
+    if (wideUser.empty())
+    {
+        Show(false);
+        m_Username[0] = L'\0';
+        m_Password[0] = L'\0';
+        CSceneUICoordinator::Instance().PopUpMsgWin(MESSAGE_INPUT_ID);
+        return;
+    }
+
+    if (widePass.empty())
+    {
+        Show(false);
+        wcsncpy(m_Username, wideUser.c_str(), _countof(m_Username) - 1);
+        m_Username[_countof(m_Username) - 1] = L'\0';
+        m_Password[0] = L'\0';
+        CSceneUICoordinator::Instance().PopUpMsgWin(MESSAGE_INPUT_PASSWORD);
+        return;
+    }
+
+    // Refuse UTF-8 credentials exceeding wire field byte limits before hiding or staging so the
+    // player sees the reason at once instead of waiting for a dropped login packet timeout.
+    if (RejectOversizedCredentials(model.username, model.password, /*syncModelFields=*/false))
+        return;
+
     Show(false);
 
-    const auto& model = m_RmlView.GetModel();
-    wcsncpy(m_Username, StringUtils::NarrowToWide(model.username).c_str(), _countof(m_Username) - 1);
+    wcsncpy(m_Username, wideUser.c_str(), _countof(m_Username) - 1);
     m_Username[_countof(m_Username) - 1] = L'\0';
-    wcsncpy(m_Password, StringUtils::NarrowToWide(model.password).c_str(), _countof(m_Password) - 1);
+    wcsncpy(m_Password, widePass.c_str(), _countof(m_Password) - 1);
     m_Password[_countof(m_Password) - 1] = L'\0';
 
     // Handle credentials saving. The username is remembered when "remember me"
@@ -588,14 +659,7 @@ void CLoginWin::RequestLogin()
         GameConfig::GetInstance().ClearCredentials();
     }
 
-    if (wcslen(m_Username) <= 0)
-        CSceneUICoordinator::Instance().PopUpMsgWin(MESSAGE_INPUT_ID);
-    else if (wcslen(m_Password) <= 0)
-        CSceneUICoordinator::Instance().PopUpMsgWin(MESSAGE_INPUT_PASSWORD);
-    else
-    {
-        SubmitCredentials(m_Username, m_Password);
-    }
+    SubmitCredentials(m_Username, m_Password);
 }
 
 void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* pszPassword)
@@ -606,6 +670,11 @@ void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* psz
         return;
 
     if (pszUsername == nullptr || pszPassword == nullptr)
+        return;
+
+    if (RejectOversizedCredentials(StringUtils::WideToNarrow(pszUsername),
+                                     StringUtils::WideToNarrow(pszPassword),
+                                     /*syncModelFields=*/true))
         return;
 
     // Put the login screen away before the request goes out. The manual path

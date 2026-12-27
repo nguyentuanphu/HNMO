@@ -379,6 +379,12 @@
   <data name="LoginCredentialAsciiOnly" xml:space="preserve">
     <value>Tên tài khoản chỉ dùng chữ A-Z, số 0-9; mật khẩu chỉ dùng ký tự không dấu (hãy tắt bộ gõ tiếng Việt).</value>
   </data>
+  <data name="LoginAccountTooLong" xml:space="preserve">
+    <value>Tên tài khoản quá dài để gửi (tối đa 10 byte UTF-8; hãy tắt gõ chữ có dấu).</value>
+  </data>
+  <data name="LoginPasswordTooLong" xml:space="preserve">
+    <value>Mật khẩu quá dài để gửi (tối đa 20 byte UTF-8; hãy tắt gõ chữ có dấu).</value>
+  </data>
   <data name="Verifying your account" xml:space="preserve">
     <value>Đang kiểm tra tài khoản</value>
   </data>

@@ -168,20 +168,26 @@ body {
 	decorator: image(s9-login-cancel-active);
 }
 
-.trust-warning {
+.login-below {
 	position: absolute;
-	left: 30dp;
+	left: 12dp;
+	right: 12dp;
 	top: 252dp;
-	width: 280dp;
+}
+
+.trust-warning {
+	display: block;
 	color: token(accent-gold);
 }
 
 .credential-warning {
-	position: absolute;
-	left: 30dp;
-	top: 274dp;
-	width: 280dp;
+	display: block;
+	margin-top: 4dp;
 	color: #ff9b7a;
+}
+
+.credential-warning.hidden {
+	display: none;
 }
 
 /* Above the box: below it is the place of .trust-warning. */
