@@ -12,6 +12,7 @@
 #include <unistd.h>
 #endif
 
+#include "Core/Platform/MacAppBundle.h"
 #include "Core/Platform/WinCompat.h"
 #include "Core/Platform/SecureCrt.h"
 #include "Core/Platform/WinApiShims.h"
@@ -344,19 +345,24 @@ private:
 };
 } // namespace
 
-TEST_CASE("macOS prefers user log folder over .app bundle directories")
+TEST_CASE("macOS prefers user log and screenshot folders over .app bundle directories [macos][data]")
 {
     const auto base = TestDirectory("mu_logger_mac_bundle");
     const auto bundleResources = base / "HNMO.app" / "Contents" / "Resources";
     const auto explicitFallback = base / "user_logs";
     const auto fakeHome = base / "home";
+    const auto blockedPicturesHome = base / "home_blocked_pictures";
     const auto normalDir = base / "portable";
+    const auto nonAppDir = base / "my.app.bak" / "Contents";
     const auto blocker = base / "blocker";
     std::filesystem::remove_all(base);
     std::filesystem::create_directories(bundleResources);
     std::filesystem::create_directories(fakeHome);
+    std::filesystem::create_directories(blockedPicturesHome);
     std::filesystem::create_directories(normalDir);
+    std::filesystem::create_directories(nonAppDir);
     std::ofstream(blocker) << "not a directory";
+    std::ofstream(blockedPicturesHome / "Pictures") << "not a directory";
 
     // Explicit fallback wins over .app/Contents/Resources and leaves the bundle untouched.
     mu::log::Init(bundleResources, explicitFallback);
@@ -401,6 +407,30 @@ TEST_CASE("macOS prefers user log folder over .app bundle directories")
     mu::log::Get("core")->flush();
     mu::log::Shutdown();
     CHECK(ReadFile(normalDir / "HNMO-error.log").find("non-bundle uses primary dir") != std::string::npos);
+
+    // Screenshots inside a .app bundle go to $HOME/Pictures/HNMO with a user-readable ~/Pictures/HNMO/... message.
+    const auto shotInBundle =
+        mu::platform::ResolveMacScreenshotLocation("Screen(12_27-11_55)-0000.jpg", bundleResources, {}, fakeHome);
+    CHECK(shotInBundle.filePath == fakeHome / "Pictures" / "HNMO" / "Screen(12_27-11_55)-0000.jpg");
+    CHECK(shotInBundle.displayText == "~/Pictures/HNMO/Screen(12_27-11_55)-0000.jpg");
+    CHECK(std::filesystem::is_directory(fakeHome / "Pictures" / "HNMO"));
+
+    // If Pictures cannot be created, fall back to Application Support/HNMO/screenshots (still outside .app).
+    const auto shotFallback = mu::platform::ResolveMacScreenshotLocation(
+        "Screen(12_27-11_55)-0001.jpg", bundleResources, {}, blockedPicturesHome);
+    CHECK(shotFallback.filePath ==
+          blockedPicturesHome / "Library" / "Application Support" / "HNMO" / "screenshots" /
+              "Screen(12_27-11_55)-0001.jpg");
+    CHECK(shotFallback.displayText == "~/Library/Application Support/HNMO/screenshots/Screen(12_27-11_55)-0001.jpg");
+
+    // Non-bundle folders keep the relative screenshot filename unchanged.
+    const auto shotPortable =
+        mu::platform::ResolveMacScreenshotLocation("Screen(12_27-11_55)-0002.jpg", normalDir, {}, fakeHome);
+    CHECK(shotPortable.filePath == "Screen(12_27-11_55)-0002.jpg");
+    CHECK(shotPortable.displayText == "Screen(12_27-11_55)-0002.jpg");
+    const auto shotNotApp =
+        mu::platform::ResolveMacScreenshotLocation("Screen(12_27-11_55)-0003.jpg", nonAppDir, {}, fakeHome);
+    CHECK(shotNotApp.filePath == "Screen(12_27-11_55)-0003.jpg");
 
     std::filesystem::remove_all(base);
 }

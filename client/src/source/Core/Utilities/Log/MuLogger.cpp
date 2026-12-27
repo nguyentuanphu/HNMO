@@ -22,13 +22,11 @@
 #include <windows.h>
 #else
 #include <cerrno>
-#include <cctype>
-#include <cstdint>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
 #ifdef __APPLE__
-#include <mach-o/dyld.h>
+#include "Core/Platform/MacAppBundle.h"
 #endif
 #endif
 
@@ -220,65 +218,6 @@ unsigned long CurrentProcessId()
 #endif
 }
 
-#ifdef __APPLE__
-bool EqualsIgnoreCaseAscii(std::string_view a, std::string_view b)
-{
-    if (a.size() != b.size())
-        return false;
-    for (std::size_t i = 0; i < a.size(); ++i)
-    {
-        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
-            return false;
-    }
-    return true;
-}
-
-bool EndsWithAppExtensionAscii(std::string_view name)
-{
-    constexpr std::string_view suffix = ".app";
-    return name.size() > suffix.size() &&
-           EqualsIgnoreCaseAscii(name.substr(name.size() - suffix.size()), suffix);
-}
-
-bool HasMacAppBundleComponent(const std::filesystem::path& path)
-{
-    bool prevWasApp = false;
-    for (const auto& component : path.lexically_normal())
-    {
-        const std::string part = component.string();
-        if (part.empty() || part == ".")
-            continue;
-        if (prevWasApp && EqualsIgnoreCaseAscii(part, "Contents"))
-            return true;
-        prevWasApp = EndsWithAppExtensionAscii(part);
-    }
-    return prevWasApp;
-}
-
-bool IsPathInsideMacAppBundle(const std::filesystem::path& path)
-{
-    if (path.empty())
-        return false;
-    if (HasMacAppBundleComponent(path))
-        return true;
-    std::error_code ec;
-    const std::filesystem::path resolved = std::filesystem::weakly_canonical(path, ec);
-    return !ec && HasMacAppBundleComponent(resolved);
-}
-
-std::filesystem::path CurrentExecutablePathMac()
-{
-    std::uint32_t size = 0;
-    _NSGetExecutablePath(nullptr, &size);
-    if (size == 0)
-        return {};
-    std::string buffer(size, '\0');
-    if (_NSGetExecutablePath(buffer.data(), &size) != 0)
-        return {};
-    return std::filesystem::path(buffer.c_str());
-}
-#endif
-
 struct LoggerState
 {
     std::mutex mutex;
@@ -391,8 +330,8 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
         logDirectory.empty() ? std::filesystem::current_path(cwdError) : logDirectory;
 #ifdef __APPLE__
     const bool insideMacAppBundle =
-        IsPathInsideMacAppBundle(requestedDir) ||
-        (logDirectory.empty() && IsPathInsideMacAppBundle(CurrentExecutablePathMac()));
+        mu::platform::IsPathInsideMacAppBundle(requestedDir) ||
+        (logDirectory.empty() && mu::platform::IsPathInsideMacAppBundle(mu::platform::CurrentExecutablePathMac()));
 #else
     constexpr bool insideMacAppBundle = false;
 #endif
@@ -403,7 +342,7 @@ void Init(const std::filesystem::path& logDirectory, const std::filesystem::path
     if (insideMacAppBundle)
     {
         // Never write HNMO-error.log/.lock inside a macOS .app bundle: that invalidates its code signature.
-        directory = (!fallbackDirectory.empty() && !IsPathInsideMacAppBundle(fallbackDirectory))
+        directory = (!fallbackDirectory.empty() && !mu::platform::IsPathInsideMacAppBundle(fallbackDirectory))
                         ? fallbackDirectory
                         : DefaultFallbackLogDirectory();
         secondaryFallback.clear();
