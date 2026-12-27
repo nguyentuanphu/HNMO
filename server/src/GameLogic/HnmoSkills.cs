@@ -38,14 +38,14 @@ public static class HnmoSkills
     public static char GetLetter(int skillNumber) => (char)('A' + ((skillNumber - FirstSkillNumber) % 4));
 
     /// <summary>
-    /// Gets the HNMO skills which the character class can have, ordered by number.
+    /// Gets the HNMO skills which the character class can have in this realm (none on Classic 0.97d), ordered by number.
     /// </summary>
     /// <param name="configuration">The game configuration.</param>
     /// <param name="characterClass">The character class.</param>
     /// <returns>The skills.</returns>
     public static IReadOnlyList<Skill> GetSkillsOf(GameConfiguration configuration, CharacterClass characterClass)
         => configuration.Skills
-            .Where(s => IsHnmoSkill(s.Number) && s.QualifiedCharacters.Contains(characterClass))
+            .Where(s => IsHnmoSkill(s.Number) && PlugIns.ClassicRules.IsSkillAllowed(s.Number) && s.QualifiedCharacters.Contains(characterClass))
             .OrderBy(s => s.Number)
             .ToList();
 

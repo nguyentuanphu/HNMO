@@ -45,6 +45,7 @@ public static class PlayerQuestExtensions
     {
         var possibleQuestsOfGroup = player.OpenedNpc?.Definition.Quests
                 .Where(q => q.Group == group)
+                .Where(q => q.IsAvailableInRealm())
                 .Where(q => q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
                 .Where(q => !q.EvolvesIntoInactiveClass(player))
                 .Where(q => !q.LeadsToEvolutionOfLastClass(player))
@@ -87,11 +88,21 @@ public static class PlayerQuestExtensions
     public static IEnumerable<QuestDefinition> GetQuestsOfOpenedNpcForClass(this Player player)
     {
         return player.OpenedNpc?.Definition.Quests
+                   .Where(q => q.IsAvailableInRealm())
                    .Where(q => q.IsInLevelRangeOf(player) || q.IsInProgressFor(player))
                    .Where(q => !player.GetQuestState(q.Group).HasFinishedForGood(q))
                    .Where(q => player.IsQuestOfClass(q) || q.IsInProgressFor(player))
                ?? Enumerable.Empty<QuestDefinition>();
     }
+
+    /// <summary>
+    /// Determines whether the quest exists in this realm: Classic 0.97d has only the quests of its time.
+    /// Characters keep the stored state of other quests, but can't start, progress or complete them.
+    /// </summary>
+    /// <param name="quest">The quest.</param>
+    /// <returns><see langword="true"/>, if the quest is available.</returns>
+    public static bool IsAvailableInRealm(this QuestDefinition quest)
+        => PlugIns.ClassicRules.IsQuestAllowed(quest.Group, quest.Number);
 
     /// <summary>
     /// Determines whether the player is doing the quest already: it's the active quest of its group.
