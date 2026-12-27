@@ -701,21 +701,33 @@ static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)
             var dbPort = ParsePortFromOptions(cliArgs);
             if (dbPort > 0 && !CanConnectLoopback(dbPort) && Environment.ProcessPath is { Length: > 0 } selfPath)
             {
-                var psi = new System.Diagnostics.ProcessStartInfo(selfPath)
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
+                // On Windows, UseShellExecute = true prevents child processes from inheriting GameLauncher's
+                // redirected stdout/stderr pipes (which would otherwise keep RunAsync waiting until exit).
+                var psi = OperatingSystem.IsWindows()
+                    ? new System.Diagnostics.ProcessStartInfo(selfPath)
+                    {
+                        UseShellExecute = true,
+                        WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                    }
+                    : new System.Diagnostics.ProcessStartInfo(selfPath)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                    };
                 psi.ArgumentList.Add("--fake-pg-listen");
                 psi.ArgumentList.Add(dbPort.ToString());
                 psi.ArgumentList.Add(runningMarker);
                 using var child = System.Diagnostics.Process.Start(psi);
                 if (child is not null)
                 {
-                    try { child.StandardInput.Close(); } catch { }
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        try { child.StandardInput.Close(); } catch { }
+                    }
+
                     File.WriteAllText(listenerPidFile, child.Id.ToString());
                     var waitDeadline = DateTime.UtcNow.AddSeconds(3);
                     while (DateTime.UtcNow < waitDeadline && !CanConnectLoopback(dbPort))

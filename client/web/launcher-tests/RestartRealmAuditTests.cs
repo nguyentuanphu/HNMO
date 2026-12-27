@@ -27,6 +27,61 @@ namespace HNMO.Launcher.Tests;
 [NonParallelizable]
 public sealed class RestartRealmAuditTests
 {
+    private TimeSpan _savedGracefulShutdownTimeout;
+    private TimeSpan _savedProcessKillWaitTimeout;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
+    private string? _savedSealStoreDir;
+    private Func<string, HNMO.Interfaces.Pre108ProbeResult>? _savedTriStateProbe;
+    private string? _sealDir;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
+        this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        this._savedSealStoreDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        this._savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+
+        GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
+
+        this._sealDir = Path.Combine(Path.GetTempPath(), $"hnmo-seal-audit-{Guid.NewGuid():N}");
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._sealDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new HNMO.Interfaces.Pre108ProbeResult([], []);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
+        GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealStoreDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
+        if (this._sealDir is { Length: > 0 } && Directory.Exists(this._sealDir))
+        {
+            try { Directory.Delete(this._sealDir, recursive: true); } catch { }
+        }
+    }
+
     private static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -1908,7 +1963,8 @@ public sealed class RestartRealmAuditTests
         {
             try
             {
-                this._launcher?.StopGameAsync(CancellationToken.None).GetAwaiter().GetResult();
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                this._launcher?.StopGameAsync(stopCts.Token).GetAwaiter().GetResult();
             }
             catch
             {
