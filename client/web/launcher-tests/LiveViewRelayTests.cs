@@ -33,6 +33,7 @@ public sealed class LiveViewRelayTests
     private const string OldKey = "old-season-key";
 
     private readonly ConcurrentQueue<string> _requests = new();
+    private readonly ConcurrentQueue<string?> _sessionIds = new();
     private Func<string, bool>? _previousGate;
     private string _folder = string.Empty;
     private WebApplication _gameServer = null!;
@@ -51,6 +52,7 @@ public sealed class LiveViewRelayTests
     public async Task SetUpAsync()
     {
         this._requests.Clear();
+        this._sessionIds.Clear();
         this._updates = 0;
         this._spectate = _ => Task.CompletedTask;
         this._spectateAuthorize = null;
@@ -493,6 +495,7 @@ public sealed class LiveViewRelayTests
             using var reader = new StreamReader(await streamResp.Content.ReadAsStreamAsync());
             Assert.That(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)), Is.EqualTo("event: state"));
             Assert.That(this._requests.Last(), Does.StartWith($"{expectedHeader}|"));
+            Assert.That(this._sessionIds.Last(), Is.Not.Null.And.Not.Empty);
         }
 
         // Foreign character is refused on preflight POST, WebSocket, and stream.
@@ -602,6 +605,83 @@ public sealed class LiveViewRelayTests
         }
     }
 
+    /// <summary>
+    /// An account ban (401 on password auth re-check or 404 character_not_found from memory/shared store) ends a running SSE stream promptly.
+    /// </summary>
+    /// <param name="banStatusCode">Upstream refusal status returned after the ban takes effect.</param>
+    [TestCase(StatusCodes.Status401Unauthorized)]
+    [TestCase(StatusCodes.Status404NotFound)]
+    public async Task AccountBanDuringRunningStream_EndsStreamPromptlyAsync(int banStatusCode)
+    {
+        var banned = 0;
+        var upstreamBuilder = WebApplication.CreateBuilder();
+        upstreamBuilder.Logging.ClearProviders();
+        upstreamBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var upstream = upstreamBuilder.Build();
+        upstream.MapPost("/api/website/account/login", () => Results.Json(new { loginName = "ann" }));
+        upstream.MapPost("/api/website/account/live/update", async (HttpContext context) =>
+        {
+            if (Volatile.Read(ref banned) != 0)
+            {
+                context.Response.StatusCode = banStatusCode;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    error = banStatusCode == StatusCodes.Status401Unauthorized ? "login" : LiveErrorCodes.CharacterNotFound,
+                });
+                return;
+            }
+
+            await context.Response.WriteAsJsonAsync(new { state = new { character = new { level = 10 } } });
+        });
+        await upstream.StartAsync();
+
+        var folder = Directory.CreateTempSubdirectory("hnmo-live-ban-").FullName;
+        File.WriteAllText(Path.Combine(folder, "api-key.txt"), "test-api-key");
+        var webBuilder = WebApplication.CreateBuilder();
+        webBuilder.Logging.ClearProviders();
+        webBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        webBuilder.Services.AddRateLimiter(options =>
+            options.AddPolicy("per-visitor", _ => RateLimitPartition.GetNoLimiter("test")));
+        await using var web = webBuilder.Build();
+        using var httpClient = new HttpClient();
+        var portal = new Portal(new PortalOptions { ApiBaseUrl = upstream.Urls.First(), ApiKeyFile = "api-key.txt" }, folder, httpClient, NullLogger<Portal>.Instance);
+        web.UseRateLimiter();
+        Portal.Map(web, portal);
+        await web.StartAsync();
+
+        try
+        {
+            var baseUri = new Uri(web.Urls.First());
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var client = new HttpClient(cookies) { BaseAddress = baseUri };
+            client.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            client.DefaultRequestHeaders.Add("Origin", baseUri.GetLeftPart(UriPartial.Authority));
+
+            using var signIn = await client.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "pw" });
+            Assert.That(signIn.IsSuccessStatusCode, Is.True);
+            var cookieHeader = cookies.CookieContainer.GetCookieHeader(baseUri);
+
+            using var sseReq = new HttpRequestMessage(HttpMethod.Get, "/portal/account/live/stream?character=Hero");
+            sseReq.Headers.Add("Cookie", cookieHeader);
+            sseReq.Headers.Add("Sec-Fetch-Site", "same-origin");
+            using var sseHttp = new HttpClient { BaseAddress = baseUri };
+            using var sseResp = await sseHttp.SendAsync(sseReq, HttpCompletionOption.ResponseHeadersRead);
+            using var sseReader = new StreamReader(await sseResp.Content.ReadAsStreamAsync());
+            Assert.That(await sseReader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)), Is.EqualTo("event: state"));
+
+            Volatile.Write(ref banned, 1);
+            var rest = await sseReader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            var expectedError = banStatusCode == StatusCodes.Status401Unauthorized ? "\"session_expired\"" : $"\"{LiveErrorCodes.CharacterNotFound}\"";
+            Assert.That(rest, Does.Contain("event: error").And.Contain(expectedError));
+        }
+        finally
+        {
+            await web.StopAsync();
+            await upstream.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static WebApplication CreateApp()
     {
         var builder = WebApplication.CreateBuilder();
@@ -633,6 +713,7 @@ public sealed class LiveViewRelayTests
         context.Request.EnableBuffering();
         using var reader = new StreamReader(context.Request.Body, leaveOpen: true);
         this._requests.Enqueue($"{context.Request.Headers[WebsiteSessions.AuthMethodHeaderName]}|{await reader.ReadToEndAsync()}");
+        this._sessionIds.Enqueue(context.Request.Headers[WebsiteSessions.SessionIdHeaderName].FirstOrDefault());
         context.Request.Body.Position = 0;
     }
 

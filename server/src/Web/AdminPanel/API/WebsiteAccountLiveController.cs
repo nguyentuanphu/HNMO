@@ -11,6 +11,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipelines;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
@@ -114,11 +116,17 @@ public sealed class WebsiteAccountLiveController(
     /// <summary>Server-stamped header populated exclusively by the bridge's <c>WebsiteSessions</c> middleware.</summary>
     public const string AuthMethodHeaderName = "X-HNMO-Auth-Method";
 
+    /// <summary>Server-stamped opaque session identifier header populated exclusively by the bridge's <c>WebsiteSessions</c> middleware.</summary>
+    public const string SessionIdHeaderName = "X-HNMO-Session-Id";
+
     private const int MaxControlActionsPerMinute = 6;
     private const int MaxControlRateEntries = 10_000;
     private const int RatePruneThreshold = 512;
+    private const int MaxAuthCacheEntries = 4096;
+    private static readonly TimeSpan AuthCheckTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ControlCooldown = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+    private static readonly byte[] AuthCheckHmacKey = RandomNumberGenerator.GetBytes(32);
     private static readonly HashSet<string> AllowedLootFilters = new(StringComparer.OrdinalIgnoreCase)
     {
         "all",
@@ -136,9 +144,15 @@ public sealed class WebsiteAccountLiveController(
     };
 
     private static readonly ConcurrentDictionary<ControlRateKey, ControlRateState> ControlRates = new(ControlRateKeyComparer.Instance);
+    private static readonly object AuthCacheGate = new();
+    private static readonly Dictionary<AuthCheckKey, AuthCheckEntry> AuthChecks = new();
+    private static long _authCheckSequence;
 
     /// <summary>Gets or sets an optional season key override for deterministic multi-realm unit tests.</summary>
     internal static Func<string>? CurrentSeasonOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets an optional clock for deterministic auth-cache TTL unit tests.</summary>
+    internal static TimeProvider AuthClockForTests { get; set; } = TimeProvider.System;
 
     private static string CurrentSeason => CurrentSeasonOverrideForTests?.Invoke() ?? HnmoSeasonInstance.Current;
 
@@ -151,6 +165,28 @@ public sealed class WebsiteAccountLiveController(
     /// <summary>Clears in-memory control rate limits (for deterministic unit tests).</summary>
     internal static void ResetRateLimitsForTests() => ControlRates.Clear();
 
+    /// <summary>Clears the in-memory live auth check cache (for deterministic unit tests).</summary>
+    internal static void ResetAuthCacheForTests()
+    {
+        lock (AuthCacheGate)
+        {
+            AuthChecks.Clear();
+            _authCheckSequence = 0;
+        }
+    }
+
+    /// <summary>Gets the current number of cached auth checks (for bounded-capacity unit tests).</summary>
+    internal static int AuthCacheCountForTests
+    {
+        get
+        {
+            lock (AuthCacheGate)
+            {
+                return AuthChecks.Count;
+            }
+        }
+    }
+
     /// <summary>Returns live character state and 8x8 bag artwork snapshot.</summary>
     /// <param name="request">Query payload.</param>
     /// <returns>State + bag snapshot, or gated error.</returns>
@@ -158,7 +194,13 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> StateAsync([FromBody] WebsiteLiveQueryRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.StatsLoot, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(
+            request.LoginName,
+            request.Password,
+            request.CharacterName,
+            LiveViewParts.StatsLoot,
+            this.HttpContext.RequestAborted,
+            storeAuthCheck: true).ConfigureAwait(false);
         if (authErr is not null)
         {
             return authErr;
@@ -188,7 +230,14 @@ public sealed class WebsiteAccountLiveController(
     {
         this.Response.Headers.CacheControl = "no-store";
         var cancellationToken = this.HttpContext.RequestAborted;
-        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.StatsLoot, cancellationToken).ConfigureAwait(false);
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(
+            request.LoginName,
+            request.Password,
+            request.CharacterName,
+            LiveViewParts.StatsLoot,
+            cancellationToken,
+            allowCachedAuth: true,
+            storeAuthCheck: true).ConfigureAwait(false);
         if (authErr is not null)
         {
             return authErr;
@@ -797,7 +846,9 @@ public sealed class WebsiteAccountLiveController(
         string? characterName,
         string part,
         CancellationToken cancellationToken,
-        bool requireCharacterName = true)
+        bool requireCharacterName = true,
+        bool allowCachedAuth = false,
+        bool storeAuthCheck = false)
     {
         if (this.CheckPreconditions(loginName, password, characterName, part, out var cfg, out var isPasswordAuth, requireCharacterName) is { } failure)
         {
@@ -806,34 +857,50 @@ public sealed class WebsiteAccountLiveController(
 
         if (persistence is not null && configurations is not null)
         {
+            var trimmedLogin = loginName!.Trim();
+            var sessionId = NormalizeSessionId(this.Request?.Headers[SessionIdHeaderName].FirstOrDefault());
+            var authKey = new AuthCheckKey(CurrentSeason, isPasswordAuth ? "password" : "google", trimmedLogin.ToUpperInvariant(), sessionId);
+            var secretMac = ComputeAuthSecretMac(authKey, isPasswordAuth ? password : null);
+            var nowUtc = AuthClockForTests.GetUtcNow();
+
+            if (allowCachedAuth && TryUseCachedAuthCheck(authKey, secretMac, nowUtc))
+            {
+                return (cfg, null);
+            }
+
             var gameConfig = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
             var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
-            var trimmedLogin = loginName!.Trim();
             if (isPasswordAuth)
             {
                 if (gameConfig is null)
                 {
+                    InvalidateCachedAuthCheck(authKey);
                     return (cfg, this.Unauthorized(new { error = "login" }));
                 }
 
-                using var realmContext = persistence.CreateNewPlayerContext(gameConfig);
                 try
                 {
-                    var account = await WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(
+                    var account = await WebsiteSharedAccountAuth.AuthenticateAccountReadOnlyAsync(
                         persistence,
                         sharedPersistence,
-                        realmContext,
                         gameConfig,
                         trimmedLogin,
                         password,
                         cancellationToken).ConfigureAwait(false);
                     if (account is null)
                     {
+                        InvalidateCachedAuthCheck(authKey);
                         return (cfg, this.Unauthorized(new { error = "login" }));
+                    }
+
+                    if (storeAuthCheck)
+                    {
+                        StoreCachedAuthCheck(authKey, secretMac, nowUtc);
                     }
                 }
                 catch (AccountLoginCaseConflictException ex)
                 {
+                    InvalidateCachedAuthCheck(authKey);
                     return (cfg, this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi }));
                 }
             }
@@ -843,7 +910,13 @@ public sealed class WebsiteAccountLiveController(
                 var sharedAccount = await sharedContext.GetAccountByLoginNameAsync(trimmedLogin, cancellationToken).ConfigureAwait(false);
                 if (sharedAccount is null || !WebsiteSharedAccountAuth.IsUsableAccount(sharedAccount))
                 {
+                    InvalidateCachedAuthCheck(authKey);
                     return (cfg, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
+                }
+
+                if (storeAuthCheck)
+                {
+                    StoreCachedAuthCheck(authKey, secretMac, nowUtc);
                 }
             }
         }
@@ -971,6 +1044,77 @@ public sealed class WebsiteAccountLiveController(
                 StringComparer.OrdinalIgnoreCase.GetHashCode(obj.LoginName),
                 StringComparer.OrdinalIgnoreCase.GetHashCode(obj.CharacterName));
     }
+
+    private static string NormalizeSessionId(string? rawSessionId)
+    {
+        var trimmed = rawSessionId?.Trim() ?? string.Empty;
+        return trimmed.Length > 128 ? trimmed[..128] : trimmed;
+    }
+
+    private static byte[] ComputeAuthSecretMac(AuthCheckKey key, string? password)
+    {
+        var payload = $"{key.Realm}\0{key.AuthMethod}\0{key.NormalizedLogin}\0{key.SessionId}\0{password ?? string.Empty}";
+        return HMACSHA256.HashData(AuthCheckHmacKey, Encoding.UTF8.GetBytes(payload));
+    }
+
+    private static bool TryUseCachedAuthCheck(AuthCheckKey key, byte[] expectedMac, DateTimeOffset nowUtc)
+    {
+        lock (AuthCacheGate)
+        {
+            if (!AuthChecks.TryGetValue(key, out var entry))
+            {
+                return false;
+            }
+
+            if (entry.ExpiresAtUtc <= nowUtc)
+            {
+                AuthChecks.Remove(key);
+                return false;
+            }
+
+            if (!CryptographicOperations.FixedTimeEquals(entry.SecretMac, expectedMac))
+            {
+                AuthChecks.Remove(key);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    private static void StoreCachedAuthCheck(AuthCheckKey key, byte[] secretMac, DateTimeOffset nowUtc)
+    {
+        lock (AuthCacheGate)
+        {
+            if (AuthChecks.Count >= MaxAuthCacheEntries && !AuthChecks.ContainsKey(key))
+            {
+                foreach (var expired in AuthChecks.Where(pair => pair.Value.ExpiresAtUtc <= nowUtc).Select(pair => pair.Key).ToArray())
+                {
+                    AuthChecks.Remove(expired);
+                }
+
+                while (AuthChecks.Count >= MaxAuthCacheEntries)
+                {
+                    var oldest = AuthChecks.OrderBy(pair => pair.Value.Sequence).First().Key;
+                    AuthChecks.Remove(oldest);
+                }
+            }
+
+            AuthChecks[key] = new AuthCheckEntry(secretMac, nowUtc + AuthCheckTtl, ++_authCheckSequence);
+        }
+    }
+
+    private static void InvalidateCachedAuthCheck(AuthCheckKey key)
+    {
+        lock (AuthCacheGate)
+        {
+            AuthChecks.Remove(key);
+        }
+    }
+
+    private readonly record struct AuthCheckKey(string Realm, string AuthMethod, string NormalizedLogin, string SessionId);
+
+    private sealed record AuthCheckEntry(byte[] SecretMac, DateTimeOffset ExpiresAtUtc, long Sequence);
 
     private sealed class ControlRateState
     {

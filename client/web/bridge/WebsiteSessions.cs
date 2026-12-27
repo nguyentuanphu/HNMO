@@ -22,6 +22,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
 {
     internal const string CookieName = "hnmo.website.session";
     internal const string AuthMethodHeaderName = "X-HNMO-Auth-Method";
+    internal const string SessionIdHeaderName = "X-HNMO-Session-Id";
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _entries = new(StringComparer.Ordinal);
 
@@ -174,14 +175,16 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
     internal async Task InvokeAsync(HttpContext context, Func<Task> next)
     {
-        // Always strip client-supplied auth-method headers so downstream handlers trust only server-stamped values.
+        // Always strip client-supplied auth headers so downstream handlers trust only server-stamped values.
         context.Request.Headers.Remove(AuthMethodHeaderName);
+        context.Request.Headers.Remove(SessionIdHeaderName);
         if (!IsAccountPath(context.Request.Path) || context.Request.Headers["X-HNMO-Session"] != "1") { await next().ConfigureAwait(false); return; }
         context.Response.Headers.CacheControl = "no-store";
         if (!IsSameOrigin(context)) { context.Response.StatusCode = 403; return; }
         var token = context.Request.Cookies[CookieName];
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
         context.Request.Headers[AuthMethodHeaderName] = session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password";
+        context.Request.Headers[SessionIdHeaderName] = session.Id;
         if (session.AuthMethod == WebsiteAuthMethod.Google && !IsPasswordlessPath(context.Request.Path))
         {
             // The game server would refuse the empty password as a wrong one. The page has to ask for the password instead.
@@ -258,6 +261,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     {
         private readonly CancellationTokenSource _revoked = new();
 
+        internal string Id { get; } = Guid.NewGuid().ToString("N");
         internal string LoginName { get; } = loginName;
         internal string Password { get; set; } = password;
         internal DateTimeOffset Until { get; } = until;

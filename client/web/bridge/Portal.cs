@@ -1191,6 +1191,7 @@ internal sealed class Portal(
             request.Headers.TryAddWithoutValidation(
                 WebsiteSessions.AuthMethodHeaderName,
                 target.Session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+            request.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, target.Session.Id);
             return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         }
     }
@@ -3008,6 +3009,12 @@ internal sealed class Portal(
                     && authMethodVals.FirstOrDefault() is { Length: > 0 } authMethod)
                 {
                     outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, authMethod);
+                }
+
+                if (context.Request.Headers.TryGetValue(WebsiteSessions.SessionIdHeaderName, out var sessionIdVals)
+                    && sessionIdVals.FirstOrDefault() is { Length: > 0 } sessionId)
+                {
+                    outbound.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, sessionId);
                 }
 
                 return outbound;

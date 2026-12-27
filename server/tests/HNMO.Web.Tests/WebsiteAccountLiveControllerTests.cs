@@ -34,7 +34,12 @@ using NUnit.Framework;
 public sealed class WebsiteAccountLiveControllerTests
 {
     [SetUp]
-    public void SetUp() => WebsiteAccountLiveController.ResetRateLimitsForTests();
+    public void SetUp()
+    {
+        WebsiteAccountLiveController.ResetRateLimitsForTests();
+        WebsiteAccountLiveController.ResetAuthCacheForTests();
+        WebsiteAccountLiveController.AuthClockForTests = TimeProvider.System;
+    }
 
     /// <summary>Verifies missing/unknown auth headers return 401 and password sessions require a non-empty password.</summary>
     [Test]
@@ -602,14 +607,305 @@ public sealed class WebsiteAccountLiveControllerTests
         Assert.That(acctAllowed!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
     }
 
+    /// <summary>Verifies 40 updates inside 60s execute only 1 credential/shared check, re-checking after 60s TTL and isolating session IDs.</summary>
+    /// <param name="authMethod">Website auth method (<c>password</c> or <c>google</c>).</param>
+    [TestCase("password")]
+    [TestCase("google")]
+    public async Task Update_CachesAuthCheckForSixtySecondsAcrossFortyUpdatesAsync(string authMethod)
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero));
+        WebsiteAccountLiveController.AuthClockForTests = clock;
+        try
+        {
+            var server = new FakeLiveServer("s6", "alice", "Hero", mode: "offlevel", vipLevel: 2);
+            var aliceAcct = new HNMO.Persistence.BasicModel.Account
+            {
+                LoginName = "alice",
+                State = AccountState.Normal,
+                IsBot = false,
+                Characters = { new HNMO.Persistence.BasicModel.Character { Name = "Hero" } },
+            };
+
+            var sharedCtx = new Mock<IPlayerContext>();
+            sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>())).ReturnsAsync(aliceAcct);
+            sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(aliceAcct);
+            var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+            sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
+
+            var realmCtx = new Mock<IPlayerContext>();
+            var persistence = new Mock<IPersistenceContextProvider>();
+            persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(realmCtx.Object);
+            var configs = new Mock<IDataSource<GameConfiguration>>();
+            configs.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
+            var cfgStore = new LiveViewConfigStore();
+            cfgStore.Save(new LiveViewConfig { StatsLootVipTier = 1, MinimapVipTier = 1 });
+
+            var controller = CreateController(
+                new FakeServerProvider(server),
+                authMethod: authMethod,
+                cfgStore: cfgStore,
+                persistence: persistence.Object,
+                configurations: configs.Object,
+                sharedPersistence: sharedPersistence.Object,
+                sessionId: "sess-1");
+            var pw = authMethod == "password" ? "pw" : null;
+
+            for (var i = 0; i < 40; i++)
+            {
+                var ok = await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw)) as OkObjectResult;
+                Assert.That(ok, Is.Not.Null, $"update #{i + 1}");
+                Assert.That(ok!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+                clock.Advance(TimeSpan.FromSeconds(1.5));
+            }
+
+            if (authMethod == "password")
+            {
+                sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>()), Times.Once);
+                sharedCtx.Verify(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            }
+            else
+            {
+                sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>()), Times.Once);
+            }
+
+            // Different session ID must NOT share the cached mark.
+            var otherSession = CreateController(
+                new FakeServerProvider(server),
+                authMethod: authMethod,
+                cfgStore: cfgStore,
+                persistence: persistence.Object,
+                configurations: configs.Object,
+                sharedPersistence: sharedPersistence.Object,
+                sessionId: "sess-2");
+            var otherOk = await otherSession.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw)) as OkObjectResult;
+            Assert.That(otherOk!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+            // After 60s TTL expires on sess-1, the next update performs a fresh DB check.
+            clock.Advance(TimeSpan.FromSeconds(2));
+            var refreshedOk = await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw)) as OkObjectResult;
+            Assert.That(refreshedOk!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+            if (authMethod == "password")
+            {
+                sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>()), Times.Exactly(3));
+            }
+            else
+            {
+                sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>()), Times.Exactly(3));
+            }
+
+            realmCtx.Verify(c => c.CreateNew<HNMO.DataModel.Entities.Account>(), Times.Never);
+            realmCtx.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+            sharedCtx.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+        finally
+        {
+            WebsiteAccountLiveController.AuthClockForTests = TimeProvider.System;
+            WebsiteAccountLiveController.ResetAuthCacheForTests();
+        }
+    }
+
+    /// <summary>Verifies wrong passwords never receive a cache mark, including immediate right-then-wrong attempts on the same session.</summary>
+    [Test]
+    public async Task Update_WrongPasswordNeverGetsAuthCacheMarkAsync()
+    {
+        var server = new FakeLiveServer("s6", "alice", "Hero", mode: "offlevel", vipLevel: 2);
+        var aliceAcct = new HNMO.Persistence.BasicModel.Account
+        {
+            LoginName = "alice",
+            State = AccountState.Normal,
+            IsBot = false,
+        };
+        var sharedCtx = new Mock<IPlayerContext>();
+        sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "right-pw", It.IsAny<CancellationToken>())).ReturnsAsync(aliceAcct);
+        sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "wrong-pw", It.IsAny<CancellationToken>())).ReturnsAsync((HNMO.DataModel.Entities.Account?)null);
+        var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+        sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
+        var persistence = new Mock<IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(new Mock<IPlayerContext>().Object);
+        var configs = new Mock<IDataSource<GameConfiguration>>();
+        configs.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
+        var controller = CreateController(
+            new FakeServerProvider(server),
+            authMethod: "password",
+            persistence: persistence.Object,
+            configurations: configs.Object,
+            sharedPersistence: sharedPersistence.Object,
+            sessionId: "sess-wrong");
+
+        // 1. Wrong password twice: neither attempt gets a mark; both fail with 401 and query DB.
+        Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: "wrong-pw"))).StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+        Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: "wrong-pw"))).StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+        sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", "wrong-pw", It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        // 2. Right-then-wrong on the same login + session ID fails immediately with 401 and invalidates the prior mark.
+        Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: "right-pw"))).StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+        Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: "wrong-pw"))).StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+        Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: "right-pw"))).StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+        sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", "right-pw", It.IsAny<CancellationToken>()), Times.Exactly(2));
+        sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", "wrong-pw", It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
+    /// <summary>Verifies banning stops updates immediately from runtime state (0 DB loads) and within 60s when banned only in persistence.</summary>
+    /// <param name="authMethod">Website auth method (<c>password</c> or <c>google</c>).</param>
+    [TestCase("password")]
+    [TestCase("google")]
+    public async Task Update_EndsPromptlyAfterBanBothInMemoryAndOnCacheExpiryAsync(string authMethod)
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 27, 13, 0, 0, TimeSpan.Zero));
+        WebsiteAccountLiveController.AuthClockForTests = clock;
+        try
+        {
+            var server = new FakeLiveServer("s6", "alice", "Hero", mode: "offlevel", vipLevel: 2);
+            var aliceAcct = new HNMO.Persistence.BasicModel.Account
+            {
+                LoginName = "alice",
+                State = AccountState.Normal,
+                IsBot = false,
+            };
+            var sharedCtx = new Mock<IPlayerContext>();
+            sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>())).ReturnsAsync(() => aliceAcct);
+            sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(() => aliceAcct);
+            var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+            sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
+            var persistence = new Mock<IPersistenceContextProvider>();
+            persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(new Mock<IPlayerContext>().Object);
+            var configs = new Mock<IDataSource<GameConfiguration>>();
+            configs.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
+            var controller = CreateController(
+                new FakeServerProvider(server),
+                authMethod: authMethod,
+                persistence: persistence.Object,
+                configurations: configs.Object,
+                sharedPersistence: sharedPersistence.Object,
+                sessionId: "sess-ban");
+            var pw = authMethod == "password" ? "pw" : null;
+
+            // Warm cache at t=0.
+            Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw))).StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+            // 1. In-memory ban: next update (at t=1.5s) ends immediately from memory with 0 extra DB calls.
+            server.AccountState = AccountState.Banned;
+            clock.Advance(TimeSpan.FromSeconds(1.5));
+            var inMemBanned = await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw)) as ObjectResult;
+            Assert.That(inMemBanned!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>()), Times.Exactly(authMethod == "password" ? 1 : 0));
+            sharedCtx.Verify(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>()), Times.Exactly(authMethod == "google" ? 1 : 0));
+
+            // 2. Restore in-memory state and test DB-only ban: once 60s TTL passes, UpdateAsync rejects from DB check.
+            server.AccountState = AccountState.Normal;
+            aliceAcct.State = AccountState.Banned;
+            clock.Advance(TimeSpan.FromSeconds(60));
+            var dbBanned = await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw)) as ObjectResult;
+            Assert.That(dbBanned!.StatusCode, Is.EqualTo(authMethod == "password" ? StatusCodes.Status401Unauthorized : StatusCodes.Status404NotFound));
+        }
+        finally
+        {
+            WebsiteAccountLiveController.AuthClockForTests = TimeProvider.System;
+            WebsiteAccountLiveController.ResetAuthCacheForTests();
+        }
+    }
+
+    /// <summary>Verifies <c>live/update</c> never creates a shadow realm account or calls <c>SaveChangesAsync</c> in separate shared/realm DB mode.</summary>
+    /// <param name="authMethod">Website auth method (<c>password</c> or <c>google</c>).</param>
+    [TestCase("password")]
+    [TestCase("google")]
+    public async Task Update_NeverWritesRealmOrSharedAccountEvenWithoutShadowRowAsync(string authMethod)
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 27, 14, 0, 0, TimeSpan.Zero));
+        WebsiteAccountLiveController.AuthClockForTests = clock;
+        try
+        {
+            var server = new FakeLiveServer("s6", "alice", "Hero", mode: "offlevel", vipLevel: 2);
+            var sharedAcct = new HNMO.Persistence.BasicModel.Account
+            {
+                LoginName = "alice",
+                EMail = "new@example.com",
+                State = AccountState.Normal,
+                IsBot = false,
+            };
+
+            var sharedCtx = new Mock<IPlayerContext>();
+            sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>())).ReturnsAsync(sharedAcct);
+            sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(sharedAcct);
+            var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+            sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
+
+            // Realm context intentionally has NO shadow row for "alice": AuthenticateRealmAccountAsync would call CreateNew + SaveChangesAsync if misused.
+            var realmCtx = new Mock<IPlayerContext>();
+            realmCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync((HNMO.DataModel.Entities.Account?)null);
+            var persistence = new Mock<IPersistenceContextProvider>();
+            persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(realmCtx.Object);
+            var configs = new Mock<IDataSource<GameConfiguration>>();
+            configs.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
+            var controller = CreateController(
+                new FakeServerProvider(server),
+                authMethod: authMethod,
+                persistence: persistence.Object,
+                configurations: configs.Object,
+                sharedPersistence: sharedPersistence.Object,
+                sessionId: "sess-ro");
+            var pw = authMethod == "password" ? "pw" : null;
+
+            Assert.That(((ObjectResult)await controller.StateAsync(new WebsiteLiveQueryRequest("alice", pw, "Hero"))).StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw))).StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            clock.Advance(TimeSpan.FromSeconds(61));
+            Assert.That(((ObjectResult)await controller.UpdateAsync(new WebsiteLiveUpdateRequest("alice", "Hero", Password: pw))).StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+            realmCtx.Verify(c => c.CreateNew<HNMO.DataModel.Entities.Account>(), Times.Never);
+            realmCtx.Verify(c => c.CreateNew<HNMO.DataModel.Entities.ItemStorage>(), Times.Never);
+            realmCtx.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+            sharedCtx.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+        finally
+        {
+            WebsiteAccountLiveController.AuthClockForTests = TimeProvider.System;
+            WebsiteAccountLiveController.ResetAuthCacheForTests();
+        }
+    }
+
+    /// <summary>Verifies the auth check cache stays strictly bounded at its configured capacity.</summary>
+    [Test]
+    public async Task AuthCache_EnforcesBoundedCapacityAsync()
+    {
+        var sharedCtx = new Mock<IPlayerContext>();
+        sharedCtx.Setup(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string login, CancellationToken _) => new HNMO.Persistence.BasicModel.Account { LoginName = login, State = AccountState.Normal });
+        var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+        sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
+        var persistence = new Mock<IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(new Mock<IPlayerContext>().Object);
+        var configs = new Mock<IDataSource<GameConfiguration>>();
+        configs.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
+
+        for (var i = 0; i < 4105; i++)
+        {
+            var login = $"u{i:D5}";
+            var server = new FakeLiveServer("s6", login, "Hero", mode: "offlevel", vipLevel: 2);
+            var controller = CreateController(
+                new FakeServerProvider(server),
+                authMethod: "google",
+                persistence: persistence.Object,
+                configurations: configs.Object,
+                sharedPersistence: sharedPersistence.Object,
+                sessionId: $"s{i}");
+            var res = await controller.UpdateAsync(new WebsiteLiveUpdateRequest(login, "Hero")) as ObjectResult;
+            Assert.That(res!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+        }
+
+        Assert.That(WebsiteAccountLiveController.AuthCacheCountForTests, Is.LessThanOrEqualTo(4096));
+    }
+
     private static WebsiteAccountLiveController CreateController(
         FakeLiveServer server,
         string? authMethod = "google",
         LiveViewConfigStore? cfgStore = null,
         LiveAlertSubscriptionStore? alertStore = null,
         IPersistenceContextProvider? persistence = null,
-        IDataSource<GameConfiguration>? configurations = null)
-        => CreateController(new FakeServerProvider(server), authMethod, cfgStore, alertStore, persistence, configurations);
+        IDataSource<GameConfiguration>? configurations = null,
+        ISharedPersistenceContextProvider? sharedPersistence = null,
+        string? sessionId = null)
+        => CreateController(new FakeServerProvider(server), authMethod, cfgStore, alertStore, persistence, configurations, sharedPersistence, sessionId);
 
     private static WebsiteAccountLiveController CreateController(
         FakeServerProvider provider,
@@ -617,7 +913,9 @@ public sealed class WebsiteAccountLiveControllerTests
         LiveViewConfigStore? cfgStore = null,
         LiveAlertSubscriptionStore? alertStore = null,
         IPersistenceContextProvider? persistence = null,
-        IDataSource<GameConfiguration>? configurations = null)
+        IDataSource<GameConfiguration>? configurations = null,
+        ISharedPersistenceContextProvider? sharedPersistence = null,
+        string? sessionId = null)
     {
         var controller = new WebsiteAccountLiveController(
             provider,
@@ -626,7 +924,8 @@ public sealed class WebsiteAccountLiveControllerTests
             alertStore ?? new LiveAlertSubscriptionStore(),
             new LiveDailyHistoryStore(),
             persistence,
-            configurations);
+            configurations,
+            sharedPersistence);
 
         var http = new DefaultHttpContext();
         http.Connection.RemoteIpAddress = IPAddress.Loopback;
@@ -635,8 +934,22 @@ public sealed class WebsiteAccountLiveControllerTests
             http.Request.Headers[WebsiteAccountLiveController.AuthMethodHeaderName] = authMethod;
         }
 
+        if (sessionId is not null)
+        {
+            http.Request.Headers[WebsiteAccountLiveController.SessionIdHeaderName] = sessionId;
+        }
+
         controller.ControllerContext = new ControllerContext { HttpContext = http };
         return controller;
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _utc = initialUtc;
+
+        public override DateTimeOffset GetUtcNow() => this._utc;
+
+        public void Advance(TimeSpan delta) => this._utc += delta;
     }
 
     private static string? ReadJsonProperty(object value, string name)
@@ -677,6 +990,8 @@ public sealed class WebsiteAccountLiveControllerTests
 
         public bool IsViewEndless { get; init; }
 
+        public AccountState AccountState { get; set; } = AccountState.Normal;
+
         public string Description => $"Fake {realm}";
 
         public ServerType Type => ServerType.GameServer;
@@ -703,7 +1018,8 @@ public sealed class WebsiteAccountLiveControllerTests
 
         public ValueTask<LiveCharacterStateReply?> GetLiveCharacterStateAsync(string loginName, string targetCharacter, string realmKey, CancellationToken cancellationToken)
         {
-            if (!string.Equals(loginName, ownerLogin, StringComparison.OrdinalIgnoreCase)
+            if (this.AccountState is AccountState.Banned or AccountState.TemporarilyBanned
+                || !string.Equals(loginName, ownerLogin, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(targetCharacter, characterName, StringComparison.OrdinalIgnoreCase))
             {
                 return ValueTask.FromResult<LiveCharacterStateReply?>(null);
