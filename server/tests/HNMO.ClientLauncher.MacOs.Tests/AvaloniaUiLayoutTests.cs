@@ -11,6 +11,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using HNMO.ClientLauncher.Core;
 
 [TestFixture]
@@ -113,6 +114,7 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(capturedStartInfo.Environment["HNMO_LOGIN_USER"], Is.EqualTo("knight"));
             Assert.That(capturedStartInfo.Environment["HNMO_LOGIN_TICKET"], Is.EqualTo("tok42"));
             Assert.That(capturedStartInfo.Environment["HNMO_HOST_NAME"], Is.EqualTo("Alpha"));
+            Assert.That(capturedStartInfo.Environment["HNMO_REALM"], Is.EqualTo("classic"));
 
             win.Close();
         }
@@ -192,6 +194,46 @@ public sealed class AvaloniaUiLayoutTests
                 {
                 }
             }
+        }
+    }
+
+    [Test]
+    public void SettingsWindow_SavesToThePlayersStore_AndKeepsWhatWasNotChanged()
+    {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-mac-settings-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(root, "client");
+        var iniPath = Path.Combine(root, "user", "client.ini");
+        var settingsPath = Path.Combine(root, "user", "launcher-settings.json");
+        const string old = "[Window]\nWidth=3440\nHeight=1440\n[Render]\nEnhancedLighting=1\nDynamicLights=0\nPostProcessing=1\n";
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!);
+        File.WriteAllText(iniPath, old);
+        try
+        {
+            var window = new SettingsWindow(clientDir, LauncherLanguage.Vietnamese, new ClientSettings(), iniPath: iniPath, settingsPath: settingsPath);
+            Assert.That(window.FindControl<Border>("ReadOnlyWarningBanner")!.IsVisible, Is.False);
+            window.FindControl<ComboBox>("LanguageCombo")!.SelectedIndex = 1;
+            var save = window.FindControl<Button>("SaveButton")!;
+            Assert.That(save.IsEnabled, Is.True);
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            var saved = ConfigIniSettingsStore.Load(iniPath);
+            Assert.Multiple(() =>
+            {
+                Assert.That((saved.Width, saved.Height, saved.Locale), Is.EqualTo((3440, 1440, "vi")));
+                Assert.That((saved.EnhancedLighting, saved.DynamicLights, saved.PostProcessing), Is.EqualTo((true, false, true)));
+                Assert.That(File.Exists(settingsPath), Is.True);
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -623,6 +665,81 @@ public sealed class AvaloniaUiLayoutTests
         return false;
     }
 
+    /// <summary>Read-only files of the player don't end the launcher: it goes on and says so in the player's language.</summary>
+    [Test]
+    public void MainWindow_GoesOnWhenServersAndSettingsAreReadOnly()
+    {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-readonly-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(userDir);
+        var catalog = ServerCatalog.GetCatalogFilePath(userDir);
+        var settings = ClientSettings.GetDefaultFilePath(userDir);
+        ServerCatalog.Save([new SavedServerEntry { Name = "Old", Host = "127.0.0.1", Port = 44406 }], catalog);
+        ClientSettings.Save(new ClientSettings(), settings);
+        File.SetAttributes(catalog, FileAttributes.ReadOnly);
+        File.SetAttributes(settings, FileAttributes.ReadOnly);
+
+        // As in the program: what goes on in the background comes back to the window's thread, not to any other.
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: "hnmo://join?host=127.0.0.1&port=44706&season=classic",
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            try
+            {
+                var feedback = win.FindControl<TextBlock>("StatusFeedbackText");
+                Assert.That(feedback!.Text, Does.Contain(LauncherLocalization.Get("ErrorSaveFailed", win.CurrentLanguage)));
+                win.SelectSeason("arena");
+                win.SwitchLanguage(LauncherLanguage.Vietnamese);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(win.GetSelectedServer()!.SelectedSeason, Is.EqualTo("arena"));
+                    Assert.That(feedback.Text, Does.Contain(LauncherLocalization.Get("ErrorSaveFailed", LauncherLanguage.Vietnamese)));
+                });
+
+                // Once saving works again, the notice goes away.
+                File.SetAttributes(catalog, FileAttributes.Normal);
+                File.SetAttributes(settings, FileAttributes.Normal);
+                win.SelectSeason("s9");
+                Assert.That(feedback.Text, Does.Not.Contain(LauncherLocalization.Get("ErrorSaveFailed", LauncherLanguage.Vietnamese)));
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+            File.SetAttributes(catalog, FileAttributes.Normal);
+            File.SetAttributes(settings, FileAttributes.Normal);
+            for (var i = 0; ; i++)
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                    break;
+                }
+                catch (IOException) when (i < 20)
+                {
+                    Thread.Sleep(50); // a save in the background may still be finishing
+                }
+            }
+        }
+    }
+
     private static void EnsureAvaloniaInitialized()
     {
         lock (AvaloniaInitLock)
@@ -738,7 +855,9 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(LauncherLocalization.Get("NoNewsSummaryNotReady", LauncherLanguage.Vietnamese), Does.Not.Contain("Chơi ngay"));
             Assert.That(LauncherLocalization.Get("SupportCopyCommand", LauncherLanguage.Vietnamese), Is.EqualTo("Sao chép lệnh"));
             Assert.That(LauncherLocalization.Get("SupportCommandCopied", LauncherLanguage.English), Does.Contain(SupportWindow.GatekeeperCommand));
-            Assert.That(SupportWindow.GatekeeperCommand, Is.EqualTo("xattr -cr HNMO.app"));
+            Assert.That(SupportWindow.GatekeeperCommand, Is.EqualTo("xattr -cr /Applications/HNMO.app"));
+            Assert.That(LauncherLocalization.Get("SupportMacGatekeeperTip", LauncherLanguage.English), Does.Contain("Open Anyway"));
+            Assert.That(LauncherLocalization.Get("SupportMacGatekeeperTip", LauncherLanguage.Vietnamese), Does.Contain("Vẫn mở"));
             Assert.That(LauncherThemeColors.IsLight(new BrandRgb(0xF5, 0xF7, 0xFA)), Is.True);
             Assert.That(LauncherThemeColors.IsLight(new BrandRgb(0x11, 0x16, 0x13)), Is.False);
         });

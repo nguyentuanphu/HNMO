@@ -126,6 +126,12 @@
   <data name="GatekeeperNpcPlugin_Description" xml:space="preserve">
     <value>Xử lý yêu cầu với NPC người gác cổng</value>
   </data>
+  <data name="WerewolfQuarrelNpcPlugin_Name" xml:space="preserve">
+    <value>NPC Người Sói Quarrel</value>
+  </data>
+  <data name="WerewolfQuarrelNpcPlugin_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu với NPC Người Sói Quarrel</value>
+  </data>
   <data name="ResetCharacterNpcPlugin_Name" xml:space="preserve">
     <value>NPC reset nhân vật</value>
   </data>
@@ -2334,6 +2340,12 @@
   </data>
   <data name="HnmoTicketLoginHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý vé đăng nhập dùng một lần được cấp từ website.</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý mã thiết bị</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Description" xml:space="preserve">
+    <value>Ghi nhớ người chơi kết nối từ trình duyệt hay ứng dụng máy tính nào, để áp dụng giới hạn cửa sổ trên mỗi máy.</value>
   </data>
   <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
     <value>Đền Ảo Ảnh</value>

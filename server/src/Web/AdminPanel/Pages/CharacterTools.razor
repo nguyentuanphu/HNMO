@@ -79,7 +79,7 @@ else
             <span class="fw-semibold">@s.CharacterName (@s.AccountLogin)</span>
             @if (s.IsOnline)
             {
-                <span class="badge bg-success">@this.L($"Online (Server {s.OnlineServerId})", $"Đang trực tuyến (Máy chủ {s.OnlineServerId})")</span>
+                <span class="badge bg-success">@this.L($"Online (Server {s.OnlineServerId})", $"Đang trực tuyến (Server {s.OnlineServerId})")</span>
             }
             else
             {

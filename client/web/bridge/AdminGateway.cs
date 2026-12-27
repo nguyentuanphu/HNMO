@@ -27,7 +27,7 @@ internal sealed class AdminGateway(
 
     internal const string NeedsGoogleText =
         "To open the admin panel from another computer, sign in with Google on the host computer first (Host profile page).\n"
-        + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chạy HNMO trước (trang Hồ sơ máy chủ).";
+        + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chạy HNMO trước (trang Hồ sơ server).";
 
     private readonly HttpMessageInvoker _invoker = new(new SocketsHttpHandler
     {
@@ -96,7 +96,7 @@ internal sealed class AdminGateway(
                     context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                     context.Response.Headers.CacheControl = "no-store";
                     context.Response.ContentType = "text/plain; charset=utf-8";
-                    await context.Response.WriteAsync("This season realm is disabled on this host.", context.RequestAborted).ConfigureAwait(false);
+                    await context.Response.WriteAsync("This season is disabled on this host.", context.RequestAborted).ConfigureAwait(false);
                     return;
                 }
 
@@ -194,7 +194,7 @@ internal sealed class AdminGateway(
             }
             else if (path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
             {
-                startingRealm = ("Classic 0.97d", "Cổ điển 0.97d");
+                startingRealm = ("Classic 0.97d", "Classic 0.97d");
             }
 
             if (startingRealm is var (realmName, realmNameVi))

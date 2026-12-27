@@ -236,7 +236,7 @@ public class HostSettingsTests
                 }
                 else
                 {
-                    Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("máy chủ chính", StringComparison.Ordinal)), Is.True);
+                    Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("season chính", StringComparison.Ordinal)), Is.True);
                 }
             }
 

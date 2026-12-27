@@ -1,4 +1,4 @@
-﻿// <copyright file="VipAdminOperations.cs" company="HNMO">
+// <copyright file="VipAdminOperations.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -49,7 +49,11 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         if (offset is < 0 or > int.MaxValue - 50)
         {
-            throw new AdminOperationException("The VIP page offset is invalid.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The VIP page offset is invalid.",
+                    "Vị trí trang VIP không hợp lệ."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         var saved = await this.ReadSettingsAsync<VipConfiguration>(typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
@@ -152,13 +156,20 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
         var attribution = new VipAdministrativeGrant(actor.Id, reason.Trim());
         if (!attribution.IsValid || operationId == Guid.Empty || (!remove && (levelId <= 0 || days is <= 0 or > 3650)))
         {
-            throw new AdminOperationException("A configured VIP level, valid duration and bounded operational reason are required.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "A configured VIP level, valid duration and bounded operational reason are required.",
+                    "Cần chọn cấp VIP đã cấu hình, thời hạn hợp lệ và lý do thao tác phù hợp."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         // K3: VIP pays cash-shop coins every day, so granting it is a gift that only the host may give.
         if (!remove)
         {
-            await executor.Gifts.RequireHostAsync(actor, "grant VIP", cancellationToken).ConfigureAwait(false);
+            await executor.Gifts.RequireHostAsync(
+                actor,
+                AdminOperationException.L("grant VIP", "cấp VIP"),
+                cancellationToken).ConfigureAwait(false);
         }
 
         var arguments = new { loginName = normalized, operationId, levelId = remove ? 0 : levelId, days = remove ? 0 : days, remove, reason = attribution.Reason };
@@ -175,10 +186,16 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
             try
             {
                 var game = await configurations.GetOwnerUnlessSharedHostAsync(token).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("The VIP of an account is kept by each season. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "The VIP of an account is kept by each season. Open that season's admin panel.",
+                            "VIP của tài khoản được lưu riêng theo từng season. Hãy mở bảng điều khiển của season đó."),
+                        AdminOperationErrorKind.InvalidInput);
                 using var initial = persistence.CreateNewPlayerContext(game);
                 var subject = await initial.GetAccountByLoginNameAsync(normalized, token).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("Account not found.", "Không tìm thấy tài khoản."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (apply)
                 {
                     attemptedReservation = true;
@@ -194,10 +211,16 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
                 var configuration = saved.Settings ?? new();
                 using var context = persistence.CreateNewPlayerContext(game);
                 var account = await context.GetAccountByLoginNameAsync(subject.LoginName, token).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("Account not found.", "Không tìm thấy tài khoản."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (account.GetId() != subject.GetId())
                 {
-                    throw new AdminOperationException("The target account changed; request a new preview.", AdminOperationErrorKind.Conflict);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "The target account changed; request a new preview.",
+                            "Tài khoản mục tiêu đã thay đổi; hãy yêu cầu xem trước lại."),
+                        AdminOperationErrorKind.Conflict);
                 }
 
                 var wallet = new VipWallet(configuration, this.State, game, logger);
@@ -224,7 +247,11 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
                     {
                         if (verified.Id != actor.Id || verified.Frontend != actor.Frontend)
                         {
-                            throw new AdminOperationException("The authenticated host changed; request a new preview.", AdminOperationErrorKind.Forbidden);
+                            throw new AdminOperationException(
+                                AdminOperationException.L(
+                                    "The authenticated host changed; request a new preview.",
+                                    "Chủ máy đã xác thực bị thay đổi; hãy yêu cầu xem trước lại."),
+                                AdminOperationErrorKind.Forbidden);
                         }
 
                         // Persist an activity attempt before the account changes. The receipt separately keeps durable actor/reason proof.
@@ -239,7 +266,11 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
                             await this.RecordActivityAsync(account.LoginName, verified, operationId, remove, result.Status, attribution.Reason, token).ConfigureAwait(false);
                             if (result.Status == "Pending")
                             {
-                                throw new AdminOperationException("The VIP change needs reconciliation; retry the same operation.", AdminOperationErrorKind.Uncertain);
+                                throw new AdminOperationException(
+                                    AdminOperationException.L(
+                                        "The VIP change needs reconciliation; retry the same operation.",
+                                        "Thay đổi VIP cần đối soát; hãy thử lại đúng thao tác này."),
+                                    AdminOperationErrorKind.Uncertain);
                             }
 
                             return new JsonObject { ["status"] = result.Status, ["rule"] = result.Rule?.ToString() };
@@ -251,7 +282,12 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
                         catch (Exception exception)
                         {
                             // A failure after entering the wallet cannot prove rollback; keep the central audit Pending.
-                            throw new AdminOperationException("The VIP change or its activity outcome could not be confirmed; retry the same operation.", AdminOperationErrorKind.Uncertain, exception);
+                            throw new AdminOperationException(
+                                AdminOperationException.L(
+                                    "The VIP change or its activity outcome could not be confirmed; retry the same operation.",
+                                    "Không thể xác nhận thay đổi VIP hoặc kết quả nhật ký hoạt động; hãy thử lại đúng thao tác này."),
+                                AdminOperationErrorKind.Uncertain,
+                                exception);
                         }
                     },
                     token,
@@ -279,7 +315,11 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
         var login = value.Trim();
         if (login.Length is < 1 or > 10 || login.Any(char.IsControl))
         {
-            throw new AdminOperationException("Use an exact account login of at most ten characters.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Use an exact account login of at most ten characters.",
+                    "Hãy dùng đúng tên đăng nhập tài khoản tối đa 10 ký tự."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         return login;

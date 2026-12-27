@@ -204,8 +204,37 @@ internal static class ClientDownloadPage
         return new ClientDownloadSeasonSelection(null, string.Empty, validBase, false);
     }
 
+    public static (string? WebUrl, string GameHost) ResolveSplitEndpoint(
+        string? requestHost,
+        string? publicDomainUrl,
+        string? gameAddress,
+        string? advertisedGameIp = null)
+    {
+        var webUrl = HostSettings.NormalizePublicDomainUrl(publicDomainUrl);
+        var trimmedGame = gameAddress?.Trim() ?? string.Empty;
+        string gameHost;
+        if (trimmedGame.Length > 0
+            && !trimmedGame.Equals("public", StringComparison.OrdinalIgnoreCase)
+            && HostSettingsValidator.IsValidGameAddress(trimmedGame))
+        {
+            gameHost = SanitizeHost(trimmedGame);
+        }
+        else if (trimmedGame.Equals("public", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(advertisedGameIp)
+            && !string.Equals(advertisedGameIp.Trim(), "127.127.127.127", StringComparison.Ordinal))
+        {
+            gameHost = SanitizeHost(advertisedGameIp);
+        }
+        else
+        {
+            gameHost = SanitizeHost(requestHost);
+        }
+
+        return (webUrl.Length > 0 ? webUrl : null, gameHost);
+    }
+
     public static string BuildServerProfileJson(string? displayName, string? host, int port)
-        => BuildServerProfileJson(displayName, host, port, season: null, seasons: null);
+        => BuildServerProfileJson(displayName, host, port, season: null, seasons: null, webUrl: null);
 
     public static string BuildServerProfileJson(
         string? displayName,
@@ -213,6 +242,15 @@ internal static class ClientDownloadPage
         int port,
         string? season,
         IReadOnlyList<ClientDownloadSeason>? seasons = null)
+        => BuildServerProfileJson(displayName, host, port, season, seasons, webUrl: null);
+
+    public static string BuildServerProfileJson(
+        string? displayName,
+        string? host,
+        int port,
+        string? season,
+        IReadOnlyList<ClientDownloadSeason>? seasons,
+        string? webUrl)
     {
         var cleanBaseName = CleanDisplayText(displayName);
         if (cleanBaseName.Length == 0)
@@ -225,11 +263,27 @@ internal static class ClientDownloadPage
         }
 
         var cleanHost = SanitizeHost(host);
+        var cleanWebUrl = HostSettings.NormalizePublicDomainUrl(webUrl);
         var selection = ResolveSeason(season, port, seasons);
 
         if (selection.IsSeasonSelected && selection.SeasonId is not null)
         {
             var profileName = FormatSeasonDisplayName(cleanBaseName, selection.DisplayName);
+            if (cleanWebUrl.Length > 0)
+            {
+                return JsonSerializer.Serialize(
+                    new
+                    {
+                        schemaVersion = SchemaVersion,
+                        displayName = profileName,
+                        host = cleanHost,
+                        port = selection.Port,
+                        season = selection.SeasonId,
+                        webUrl = cleanWebUrl,
+                    },
+                    IndentedJson);
+            }
+
             return JsonSerializer.Serialize(
                 new
                 {
@@ -238,6 +292,20 @@ internal static class ClientDownloadPage
                     host = cleanHost,
                     port = selection.Port,
                     season = selection.SeasonId,
+                },
+                IndentedJson);
+        }
+
+        if (cleanWebUrl.Length > 0)
+        {
+            return JsonSerializer.Serialize(
+                new
+                {
+                    schemaVersion = SchemaVersion,
+                    displayName = cleanBaseName,
+                    host = cleanHost,
+                    port = selection.Port,
+                    webUrl = cleanWebUrl,
                 },
                 IndentedJson);
         }
@@ -715,6 +783,19 @@ internal static class ClientDownloadPage
         string? logoUrl = null,
         string? theme = null,
         HubDownloadStatus? downloadStatus = null)
+        => RenderHtml(gameName, host, port, clientUrl, season, seasons, logoUrl, theme, downloadStatus, webUrl: null);
+
+    public static string RenderHtml(
+        string gameName,
+        string host,
+        int port,
+        string clientUrl,
+        string? season,
+        IReadOnlyList<ClientDownloadSeason>? seasons,
+        string? logoUrl,
+        string? theme,
+        HubDownloadStatus? downloadStatus,
+        string? webUrl)
     {
         var rawGameName = CleanDisplayText(gameName);
         if (rawGameName.Length == 0)
@@ -740,6 +821,17 @@ internal static class ClientDownloadPage
         var safeSeasonAttr = WebUtility.HtmlEncode(selection.SeasonId ?? string.Empty);
         var safeSeasonLabel = WebUtility.HtmlEncode(selection.DisplayName);
         var safeLogo = SanitizeLogoUrl(logoUrl);
+        var cleanWebUrl = HostSettings.NormalizePublicDomainUrl(webUrl);
+        var safeWebUrl = WebUtility.HtmlEncode(cleanWebUrl);
+        var splitEndpointsHtml = cleanWebUrl.Length > 0
+            ? $"""
+    <div id="splitEndpoints" class="meta-row split-endpoints">
+      <span><span data-i18n="webUrlLabel">Web URL</span>: <code id="webEndpoint">{safeWebUrl}</code></span>
+      <span><span data-i18n="tcpAddressLabel">Game TCP (ServerIP)</span>: <code id="gameTcpEndpoint">{safeHost}:{selection.Port}</code></span>
+    </div>
+    <p id="splitEndpointNote" class="season-note" data-i18n="splitEndpointNote">Website &amp; realm list use HTTPS ({safeWebUrl}); desktop game client connects via TCP to {safeHost}:{selection.Port}.</p>
+"""
+            : string.Empty;
         var safeLogoHtml = safeLogo.Length > 0
             ? $"<img id=\"brandLogo\" class=\"brand-logo\" src=\"{WebUtility.HtmlEncode(safeLogo)}\" alt=\"{safeName}\" />"
             : $"<img id=\"brandLogo\" class=\"brand-logo\" src=\"\" alt=\"{safeName}\" hidden />";
@@ -864,6 +956,7 @@ internal static class ClientDownloadPage
         data-game-name="{{safeName}}"
         data-host="{{safeHost}}"
         data-port="{{selection.Port}}"
+        data-web-url="{{safeWebUrl}}"
         data-season="{{safeSeasonAttr}}"
         data-season-name="{{safeSeasonLabel}}">
     <div class="top-bar">
@@ -883,14 +976,14 @@ internal static class ClientDownloadPage
       <span><span data-i18n="serverLabel">Server</span>: <code id="serverEndpoint">{{safeHost}}:{{selection.Port}}</code></span>
       {{seasonBadgeHtml}}
     </div>
-    {{seasonSwitcherHtml}}{{macosNoteHtml}}
+    {{splitEndpointsHtml}}{{seasonSwitcherHtml}}{{macosNoteHtml}}
 {{actionsHtml}}
     <div class="box">
       <h2 data-i18n="guideTitle">How to play</h2>
       <ol>
         <li data-i18n="step1">Download and extract HNMO-client.zip to a writable folder (e.g. Documents\HNMO-client).</li>
-        <li data-i18n="step2">Download hnmo-server.json and place it next to HNMO.exe.</li>
-        <li data-i18n="step3">Open HNMO.exe and press Play.</li>
+        <li data-i18n="step2">Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)</li>
+        <li data-i18n="step3">Pick your season in the launcher and press Play.</li>
       </ol>
       <p id="seasonNote" class="season-note"{{seasonNoteHidden}}>{{seasonNoteInitial}}</p>
     </div>{{macosGuideHtml}}
@@ -1037,13 +1130,16 @@ internal static class ClientDownloadPage
       docTitleSuffix: 'Desktop client',
       pageSubtitle: 'Desktop client (Windows x64)',
       serverLabel: 'Server',
+      webUrlLabel: 'Web URL',
+      tcpAddressLabel: 'Game TCP (ServerIP)',
+      splitEndpointNote: 'Website & realm list use HTTPS ({webUrl}); desktop game client connects via TCP to {host}:{port}.',
       /*__BTN_DOWNLOAD_CLIENT_EN__*/
       btnDownloadMacosClient: 'Download HNMO-client-macos.zip',
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
       step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
-      step2: 'Download hnmo-server.json and place it next to HNMO.exe.',
-      step3: 'Open HNMO.exe and press Play.',
+      step2: 'Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)',
+      step3: 'Pick your season in the launcher and press Play.',
       macGuideTitle: 'On a Mac',
       macStep1: 'Download and extract the macOS client zip (HNMO-client-macos-x64.zip for Intel or HNMO-client-macos-arm64.zip for Apple silicon), then drag HNMO.app to the Applications folder.',
       macStep2: 'Download hnmo-server.json and place it next to HNMO.app.',
@@ -1058,13 +1154,16 @@ internal static class ClientDownloadPage
       docTitleSuffix: 'Bản tải PC',
       pageSubtitle: 'Phiên bản máy tính (Windows x64)',
       serverLabel: 'Server',
+      webUrlLabel: 'URL Web',
+      tcpAddressLabel: 'TCP Game (ServerIP)',
+      splitEndpointNote: 'Website & danh sách season dùng HTTPS ({webUrl}); game cài trên máy kết nối TCP tới {host}:{port}.',
       /*__BTN_DOWNLOAD_CLIENT_VI__*/
       btnDownloadMacosClient: 'Tải HNMO-client-macos.zip',
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
       step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
-      step2: 'Tải tệp hnmo-server.json và đặt cạnh tệp HNMO.exe.',
-      step3: 'Mở HNMO.exe và bấm Play.',
+      step2: 'Mở HNMO.exe và thêm server này: dùng liên kết tham gia trên trang web của server, hoặc nhập địa chỉ vào danh sách server. (Vẫn có thể đặt tệp hnmo-server.json cạnh launcher.)',
+      step3: 'Chọn season trong launcher và bấm Play.',
       macGuideTitle: 'Trên máy Mac',
       macStep1: 'Tải và giải nén tệp game cho máy Mac (HNMO-client-macos-x64.zip cho Intel hoặc HNMO-client-macos-arm64.zip cho Apple silicon), rồi kéo HNMO.app vào thư mục Ứng dụng (Applications).',
       macStep2: 'Tải tệp hnmo-server.json và đặt cạnh HNMO.app.',
@@ -1112,6 +1211,14 @@ internal static class ClientDownloadPage
       note.hidden = false;
       note.textContent = dict.seasonNote
         .replace('{season}', seasonName)
+        .replace('{host}', card.dataset.host || '127.0.0.1')
+        .replace('{port}', card.dataset.port || '44406');
+    }
+    const splitNote = document.getElementById('splitEndpointNote');
+    const webUrl = card.dataset.webUrl || '';
+    if (splitNote && webUrl) {
+      splitNote.textContent = dict.splitEndpointNote
+        .replace('{webUrl}', webUrl)
         .replace('{host}', card.dataset.host || '127.0.0.1')
         .replace('{port}', card.dataset.port || '44406');
     }

@@ -8,11 +8,11 @@
         @foreach (var (group, number) in this.Objects)
         {
             var name = this._configuration is null ? string.Empty : GameObjectChoice.Find(this._configuration, this.Kind, group, number)?.DisplayName;
-            var displayName = string.IsNullOrEmpty(name) ? EventText.L("Unknown in this season", "Không có trong mùa này") : name;
+            var displayName = string.IsNullOrEmpty(name) ? EventText.L("Unknown in this season", "Không có trong season này") : name;
             var hint = string.Format(EventText.L("Remove {0}", "Bỏ {0}"), displayName);
             <span class="objects-field__one" title="@displayName">
                 <GamePicture Kind="this.Kind" Group="group" Number="number" Size="40" />
-                <span class="@(name is null ? "text-warning-emphasis" : null)">@(name ?? EventText.L("Unknown in this season", "Không có trong mùa này"))</span>
+                <span class="@(name is null ? "text-warning-emphasis" : null)">@(name ?? EventText.L("Unknown in this season", "Không có trong season này"))</span>
                 <button type="button" class="btn btn-sm btn-link objects-field__remove" title="@hint" aria-label="@hint" @onclick="() => this.OnRemove.InvokeAsync((group, number))">&times;</button>
             </span>
         }

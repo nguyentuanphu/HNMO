@@ -106,7 +106,7 @@ public sealed class SeasonPanelsNextToSharedHostTests
     /// <param name="culture">The language.</param>
     /// <param name="sharedHost">The Shared Host's name in it.</param>
     [TestCase("en", "Shared Host")]
-    [TestCase("vi", "Máy chủ dùng chung")]
+    [TestCase("vi", "Server dùng chung")]
     public void SeasonsPageShowsTheSharedHostAndItsPorts(string culture, string sharedHost)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
@@ -153,18 +153,18 @@ public sealed class SeasonPanelsNextToSharedHostTests
     /// <param name="season">The panel.</param>
     /// <param name="expected">What the note names.</param>
     [TestCase("en", "shared", "Shared Host")]
-    [TestCase("vi", "shared", "Máy chủ dùng chung")]
+    [TestCase("vi", "shared", "Server dùng chung")]
     [TestCase("en", "s6", "Season 6.3")]
     [TestCase("en", "s9", "Season 9")]
     [TestCase("en", "arena", "Arena")]
     [TestCase("en", "classic", "Classic 0.97d")]
-    [TestCase("vi", "classic", "Cổ điển 0.97d")]
+    [TestCase("vi", "classic", "Classic 0.97d")]
     public void LoginNamesThePanel(string culture, string season, string expected)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         using var context = CreateLoginContext(season, Settings(true));
         var note = context.Render<Login>().Find("#shared-host-login-note").TextContent;
-        Assert.That(note, Does.Contain(expected).And.Contain(culture == "vi" ? "Máy chủ dùng chung" : "Shared Host"));
+        Assert.That(note, Does.Contain(expected).And.Contain(culture == "vi" ? "Server dùng chung" : "Shared Host"));
     }
 
     /// <summary>Without a Shared Host the login page has no such note.</summary>

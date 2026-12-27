@@ -40,6 +40,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
         "data.\"HnmoArenaGuildXp\"",
         "data.\"HnmoOnlinePlayer\"",
         "data.\"HnmoLicensedLogin\"",
+        "data.\"HnmoSeasonLogin\"",
         "data.\"HnmoCrossWhisper\"",
         "hnmo.chat_log",
         "hnmo.player_feature_state",
@@ -490,6 +491,9 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
 
             INSERT INTO data."HnmoLicensedLogin" ("Login", "Season", "UpdatedUtc")
             VALUES ('hero_{{marker}}', '{{marker}}', NOW());
+
+            INSERT INTO data."HnmoSeasonLogin" ("Login", "Season", "Holder", "ExpiresAtUtc")
+            VALUES ('hero_{{marker}}', '{{marker}}', 'holder_{{marker}}', NOW() + interval '10 minutes');
 
             INSERT INTO data."HnmoCrossWhisper" ("From", "FromSeason", "ToSeason", "ToCharacter", "Text", "CreatedUtc")
             VALUES ('Hero', 's6', '{{marker}}', 'Target', 'hello', NOW());

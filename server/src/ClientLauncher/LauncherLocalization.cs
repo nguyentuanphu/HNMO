@@ -37,6 +37,15 @@ public static class LauncherLocalization
         ["SignInOnWebsite"] = ("Sign in on the website", "Đăng nhập trên trang web"),
         ["UsePasswordInstead"] = ("Use a password instead ▸", "Dùng mật khẩu thay thế ▸"),
         ["HidePasswordLogin"] = ("Use a password instead ▾", "Dùng mật khẩu thay thế ▾"),
+        ["ShowPassword"] = ("Show", "Hiện"),
+        ["HidePassword"] = ("Hide", "Ẩn"),
+        ["SignInAndPlay"] = ("Sign in and play", "Đăng nhập và vào game"),
+        ["PasswordLoginNoWebsite"] = ("This server has no website configured for password sign-in. Start the game with Play and sign in there.", "Server này chưa cấu hình trang web để đăng nhập bằng mật khẩu. Hãy bấm Vào game và đăng nhập trong game."),
+        ["PasswordLoginMissingFields"] = ("Enter both your account name and password, or start the game with Play.", "Hãy nhập đầy đủ tài khoản và mật khẩu, hoặc bấm Vào game để đăng nhập trong game."),
+        ["PasswordLoginInvalidFields"] = ("Account name or password is missing or too long. Check and try again, or start the game with Play.", "Tài khoản hoặc mật khẩu bị thiếu hoặc quá dài. Hãy kiểm tra lại, hoặc bấm Vào game."),
+        ["PasswordLoginWrongCredentials"] = ("Incorrect account name or password. Try again, sign in on the website, or start the game with Play.", "Tài khoản hoặc mật khẩu không đúng. Hãy thử lại, đăng nhập trên trang web, hoặc bấm Vào game."),
+        ["PasswordLoginTooManyTries"] = ("Too many sign-in attempts. Wait a moment, or start the game with Play and sign in there.", "Bạn thử đăng nhập quá nhiều lần. Hãy đợi một lát, hoặc bấm Vào game để đăng nhập trong game."),
+        ["PasswordLoginWebsiteUnavailable"] = ("The server's website could not sign you in right now. Start the game with Play and sign in there.", "Trang web của server hiện không thể đăng nhập. Hãy bấm Vào game để đăng nhập trong game."),
         ["ServerOffline"] = ("Server offline", "Server ngoại tuyến"),
         ["ChooseServerBadge"] = ("Choose a server", "Chọn server"),
         ["WebsiteDoesNotAnswer"] = ("couldn't load server details", "không tải được thông tin server"),
@@ -131,6 +140,30 @@ public static class LauncherLocalization
         ["MandatoryUpdateRequired"] = ("This server requires updating to {0} before launching.", "Server yêu cầu cập nhật lên phiên bản {0} trước khi vào game."),
         ["UpdateCancelled"] = ("Client update was cancelled. Previous files remain unchanged.", "Đã hủy cập nhật client. Các tệp cũ vẫn được giữ nguyên."),
         ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho server này."),
+        ["SettingsSaveWarningTitle"] = ("Settings warning", "Cảnh báo cài đặt"),
+        ["SettingsSaveWarningBody"] = ("Your game settings could not be saved. Please try again.\n{0}", "Không thể lưu cài đặt trò chơi. Vui lòng thử lại.\n{0}"),
+        ["ServersSaveFailed"] = ("The server list could not be saved: {0}", "Không thể lưu danh sách server: {0}"),
+        ["LoginSaveFailed"] = ("Your login could not be saved. You can still play.\n{0}", "Không thể lưu thông tin đăng nhập. Bạn vẫn có thể vào game.\n{0}"),
+        ["LaunchErrorTitle"] = ("Can't start the game", "Không thể mở game"),
+        ["LaunchNoHost"] = ("The server has no address.", "Server chưa có địa chỉ."),
+        ["LaunchNoGame"] = ("The game file was not found. Run Repair files from Support.", "Không tìm thấy tệp game. Hãy chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["LaunchBadHost"] = ("The game can't use the address \"{0}\".", "Game không thể dùng địa chỉ \"{0}\"."),
+        ["LaunchUnknownHost"] = ("The address \"{0}\" was not found. Check the address and your connection.", "Không tìm thấy địa chỉ \"{0}\". Hãy kiểm tra địa chỉ và kết nối mạng."),
+        ["LaunchElevationRequired"] = (
+            "The game file requires administrator rights, so HNMO could not start it directly. Open the game file's Properties → Compatibility and turn off \"Run this program as an administrator\", or start HNMO as administrator.",
+            "Tệp game đang yêu cầu quyền quản trị (administrator) nên HNMO không thể mở trực tiếp. Hãy mở Thuộc tính (Properties) → Tương thích (Compatibility) của tệp game và tắt \"Chạy với quyền quản trị\", hoặc mở HNMO với quyền quản trị."),
+        ["LaunchBlockedOrDenied"] = (
+            "Windows or your antivirus blocked starting the game file ({0}). If Windows marked the file as downloaded from the internet, right-click the game file → Properties and tick Unblock if shown, check Windows Security, or run Repair files from Support.",
+            "Windows hoặc phần mềm diệt virus đã chặn mở tệp game ({0}). Nếu Windows đánh dấu tệp tải từ internet, hãy chuột phải vào tệp game → Thuộc tính (Properties) và tích Bỏ chặn (Unblock) nếu có, kiểm tra Bảo mật Windows, hoặc chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["LaunchFailed"] = (
+            "The game could not be started: {0}",
+            "Không thể mở game: {0}"),
+        ["LaunchFailedNull"] = (
+            "The game did not start. Check the game file or run Repair files from Support.",
+            "Game không khởi chạy được. Hãy kiểm tra tệp game hoặc chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["RelayConnectFailed"] = ("Could not open a secure relay connection to game port {0}. Check your connection or ask the server host to check HTTPS and Cloudflare Tunnel.", "Không thể mở kết nối an toàn tới cổng game {0}. Hãy kiểm tra lại mạng hoặc nhờ chủ server kiểm tra HTTPS và Cloudflare Tunnel."),
+        ["RelayGameStillRunningTitle"] = ("Game is still running", "Game vẫn đang chạy"),
+        ["RelayGameStillRunningBody"] = ("The game is connected through this launcher's Cloudflare Tunnel relay. Closing the launcher now will disconnect you. Close anyway? (Choose No to minimize instead.)", "Game đang kết nối qua bộ chuyển tiếp của launcher. Đóng launcher lúc này sẽ làm mất kết nối game. Bạn vẫn muốn đóng? (Chọn Không để thu nhỏ thay vì đóng.)"),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

@@ -174,7 +174,7 @@ public sealed partial class NoRawHttpErrorTextTests
     /// <param name="lastError">Raw error string from launcher state.</param>
     /// <param name="expectedSubstring">Expected plain localized text.</param>
     [TestCase("en", "HTTP 403 licence_withdrawn", "licence was withdrawn")]
-    [TestCase("vi", "HTTP 403 licence_withdrawn", "giấy phép máy chủ này đã bị thu hồi")]
+    [TestCase("vi", "HTTP 403 licence_withdrawn", "giấy phép server này đã bị thu hồi")]
     [TestCase("en", "HTTP 401 unauthorized", "update service could not complete this request")]
     [TestCase("vi", "HTTP 401 unauthorized", "dịch vụ cập nhật không hoàn tất được yêu cầu")]
     [TestCase("en", "HTTP 500 internal server error", "update service could not complete this request")]

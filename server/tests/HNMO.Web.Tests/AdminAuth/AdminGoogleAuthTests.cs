@@ -167,7 +167,7 @@ public sealed class AdminGoogleAuthTests
     public async Task NC1b_GoogleNotLinkedErrorMessageInEnAndViAsync()
     {
         const string expectedEn = "This Google account is not linked yet. Sign in with your username and password below first, then open Host profile to link Google; next time Google sign-in will work.";
-        const string expectedVi = "Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ máy chủ để liên kết Google; lần sau sẽ đăng nhập được bằng Google.";
+        const string expectedVi = "Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ server để liên kết Google; lần sau sẽ đăng nhập được bằng Google.";
 
         await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
         await harness.CreateUserAsync("hostuser", AdminRoles.Administrator).ConfigureAwait(false);

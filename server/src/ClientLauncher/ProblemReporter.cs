@@ -189,6 +189,16 @@ public static class ProblemReporter
         TimeProvider timeProvider,
         int maxReportsPerWindow,
         string? userConfigRoot)
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir, timeProvider, maxReportsPerWindow, userConfigRoot, serversCatalogPath: null);
+
+    internal static ProblemReportResult CreateReport(
+        string clientDir,
+        string? outputZipPath,
+        string? fallbackLogDir,
+        TimeProvider timeProvider,
+        int maxReportsPerWindow,
+        string? userConfigRoot,
+        string? serversCatalogPath)
     {
         ArgumentNullException.ThrowIfNull(clientDir);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -226,7 +236,7 @@ public static class ProblemReporter
                 }
 
                 var safeConfigJson = TruncateUtf8ToByteLimit(
-                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir, userConfigRoot)),
+                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir, userConfigRoot, serversCatalogPath)),
                     MaxSafeConfigBytes);
                 WriteUtf8Entry(archive, "safe-config.json", safeConfigJson);
                 entries.Add("safe-config.json");
@@ -646,10 +656,65 @@ public static class ProblemReporter
         return sb.ToString();
     }
 
-    private static string BuildSafeConfigJson(string clientDir, string? userConfigRoot)
+    internal static string? SanitizeSeasonKey(string? rawSeason)
+    {
+        if (string.IsNullOrWhiteSpace(rawSeason))
+        {
+            return null;
+        }
+
+        var normalized = rawSeason.Trim().ToLowerInvariant();
+        if (normalized.Length is 0 or > 32)
+        {
+            return null;
+        }
+
+        foreach (var ch in normalized)
+        {
+            if (ch is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-'))
+            {
+                return null;
+            }
+        }
+
+        return normalized;
+    }
+
+    internal static (string? Season, string? ServerName) ResolveSafeServerInfo(string clientDir, string? serversCatalogPath = null)
+    {
+        var catalogPath = serversCatalogPath ?? (LauncherPaths.TryGetUserDataDirectory() is { } dir ? Path.Combine(dir, "servers.json") : null);
+        if (!string.IsNullOrWhiteSpace(catalogPath) && File.Exists(catalogPath))
+        {
+            var entries = ServerCatalog.Load(catalogPath, onlyLook: true);
+            if (entries.Count > 0)
+            {
+                var active = entries
+                    .OrderByDescending(e => e.LastPlayedUtc ?? DateTimeOffset.MinValue)
+                    .ThenBy(e => e.Key, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(e => e.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                    .First();
+                var rawSeason = !string.IsNullOrWhiteSpace(active.SelectedSeason)
+                    ? active.SelectedSeason
+                    : active.LastPlayedSeason;
+                var season = SanitizeSeasonKey(rawSeason);
+                var rawName = active.Name?.Trim();
+                var serverName = !string.IsNullOrEmpty(rawName) && rawName.Length <= HostProfile.MaxDisplayNameLength && !rawName.Any(char.IsControl)
+                    ? rawName
+                    : null;
+                if (season is not null || serverName is not null)
+                {
+                    return (season, serverName);
+                }
+            }
+        }
+
+        return ReadSafeServerProfile(Path.Combine(clientDir, HostProfile.FileName));
+    }
+
+    internal static string BuildSafeConfigJson(string clientDir, string? userConfigRoot, string? serversCatalogPath = null)
     {
         var version = ReadSafeVersion(clientDir);
-        var (season, serverName) = ReadSafeServerProfile(Path.Combine(clientDir, HostProfile.FileName));
+        var (season, serverName) = ResolveSafeServerInfo(clientDir, serversCatalogPath);
         var iniPath = HNMO.ClientLauncher.Core.ConfigIniSettingsStore.ResolveConfigIniPathForRead(
             clientDir,
             userConfigRoot,

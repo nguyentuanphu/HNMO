@@ -61,10 +61,10 @@
     <value>Tạo Game Server</value>
   </data>
   <data name="ServerWithIdAlreadyExists" xml:space="preserve">
-    <value>Đã có máy chủ với Id {0}. Hãy dùng giá trị khác.</value>
+    <value>Đã có server với Id {0}. Hãy dùng giá trị khác.</value>
   </data>
   <data name="ServerWithPortAlreadyExists" xml:space="preserve">
-    <value>Đã có máy chủ dùng cổng TCP {0}. Hãy dùng cổng khác.</value>
+    <value>Đã có server dùng cổng TCP {0}. Hãy dùng cổng khác.</value>
   </data>
   <data name="CreatingConfigurationInfo" xml:space="preserve">
     <value>Đang tạo cấu hình ...</value>
@@ -187,7 +187,7 @@
     <value>Kích thước</value>
   </data>
   <data name="ServerID" xml:space="preserve">
-    <value>ID máy chủ</value>
+    <value>ID server</value>
   </data>
   <data name="Disconnect" xml:space="preserve">
     <value>Ngắt kết nối</value>
@@ -229,10 +229,10 @@
     <value>Bật</value>
   </data>
   <data name="Servers" xml:space="preserve">
-    <value>Máy chủ</value>
+    <value>Server</value>
   </data>
   <data name="ServerName" xml:space="preserve">
-    <value>Tên máy chủ</value>
+    <value>Tên server</value>
   </data>
   <data name="PlayerCount" xml:space="preserve">
     <value>Người chơi</value>
@@ -358,7 +358,7 @@
     <value>Bản cập nhật bắt buộc luôn được áp dụng và không thể bỏ chọn.</value>
   </data>
   <data name="TheUpdatesRequireARestartOfTheServerProcessToTakeEffect" xml:space="preserve">
-    <value>Cần khởi động lại máy chủ để các bản cập nhật có hiệu lực.</value>
+    <value>Cần khởi động lại server để các bản cập nhật có hiệu lực.</value>
   </data>
   <data name="Updating" xml:space="preserve">
     <value>Đang cập nhật...</value>
@@ -406,7 +406,7 @@
     <value>Xong! Chúc vui vẻ :)</value>
   </data>
   <data name="FirstCloseAllConnectionsToTheServer" xml:space="preserve">
-    <value>Trước tiên, đóng mọi kết nối đến máy chủ.</value>
+    <value>Trước tiên, đóng mọi kết nối đến server.</value>
   </data>
   <data name="OK" xml:space="preserve">
     <value>OK</value>
@@ -442,13 +442,13 @@
     <value>Dừng</value>
   </data>
   <data name="RemoveServer" xml:space="preserve">
-    <value>Gỡ máy chủ</value>
+    <value>Gỡ server</value>
   </data>
   <data name="ServerDeleteProceedQuestion" xml:space="preserve">
-    <value>Máy chủ sẽ bị xóa khỏi cơ sở dữ liệu. Bạn có chắc muốn tiếp tục?</value>
+    <value>Server sẽ bị xóa khỏi cơ sở dữ liệu. Bạn có chắc muốn tiếp tục?</value>
   </data>
   <data name="ServerControl" xml:space="preserve">
-    <value>Điều khiển máy chủ</value>
+    <value>Điều khiển server</value>
   </data>
   <data name="TotalPlayers" xml:space="preserve">
     <value>Tổng người chơi</value>
@@ -475,7 +475,7 @@
     <value>Đang nhập bản sao lưu, vui lòng chờ ...</value>
   </data>
   <data name="BackupImportSucceeded" xml:space="preserve">
-    <value>Nhập bản sao lưu thành công. Hãy khởi động lại máy chủ để áp dụng.</value>
+    <value>Nhập bản sao lưu thành công. Hãy khởi động lại server để áp dụng.</value>
   </data>
   <data name="BackupImportFailed" xml:space="preserve">
     <value>Nhập bản sao lưu thất bại.</value>
@@ -505,7 +505,7 @@
     <value>Ảnh chụp cơ sở dữ liệu</value>
   </data>
   <data name="DatabaseSnapshotDescription" xml:space="preserve">
-    <value>Ảnh chụp chứa toàn bộ dữ liệu và được tạo, khôi phục nhanh hơn nhiều. Có thể khôi phục bằng phiên bản máy chủ này hoặc mới hơn (máy chủ sẽ áp dụng các cập nhật cơ sở dữ liệu). Để chuyển dữ liệu sang phiên bản cũ hơn, hãy dùng bản sao lưu ở trên.</value>
+    <value>Ảnh chụp chứa toàn bộ dữ liệu và được tạo, khôi phục nhanh hơn nhiều. Có thể khôi phục bằng phiên bản server này hoặc mới hơn (server sẽ áp dụng các cập nhật cơ sở dữ liệu). Để chuyển dữ liệu sang phiên bản cũ hơn, hãy dùng bản sao lưu ở trên.</value>
   </data>
   <data name="ExportSnapshot" xml:space="preserve">
     <value>Xuất ảnh chụp</value>
@@ -748,7 +748,7 @@
     <value>Bắt buộc xác thực hai bước</value>
   </data>
   <data name="TwoFactorRequiredDescription" xml:space="preserve">
-    <value>Cấu hình máy chủ yêu cầu mọi người quản trị dùng bước xác thực thứ hai. Hãy thiết lập ứng dụng xác thực để tiếp tục.</value>
+    <value>Cấu hình server yêu cầu mọi người quản trị dùng bước xác thực thứ hai. Hãy thiết lập ứng dụng xác thực để tiếp tục.</value>
   </data>
   <data name="Roles" xml:space="preserve">
     <value>Vai trò</value>
@@ -880,7 +880,7 @@
     <value>Chọn một kết nối để xem lưu lượng mạng của nó.</value>
   </data>
   <data name="NetworkAnalyzerNotAvailable" xml:space="preserve">
-    <value>Phân tích mạng chỉ có khi mọi máy chủ chạy chung một tiến trình (triển khai all-in-one).</value>
+    <value>Phân tích mạng chỉ có khi mọi server chạy chung một tiến trình (triển khai all-in-one).</value>
   </data>
   <data name="CapturedPackets" xml:space="preserve">
     <value>Gói tin đã bắt</value>
@@ -910,7 +910,7 @@
     <value>Xóa</value>
   </data>
   <data name="ToServer" xml:space="preserve">
-    <value>Đến máy chủ</value>
+    <value>Đến server</value>
   </data>
   <data name="ToClient" xml:space="preserve">
     <value>Đến client</value>
@@ -1156,7 +1156,7 @@
     <value>Plugin công thành chưa được bật trên game server này.</value>
   </data>
   <data name="CastleSiegeErrorUnexpected" xml:space="preserve">
-    <value>Thao tác công thành thất bại ngoài dự kiến. Xem nhật ký máy chủ để biết chi tiết.</value>
+    <value>Thao tác công thành thất bại ngoài dự kiến. Xem nhật ký server để biết chi tiết.</value>
   </data>
   <data name="ArchivedSessions" xml:space="preserve">
     <value>Phiên đã lưu trữ</value>
@@ -1198,7 +1198,7 @@
     <value>Tổ đội</value>
   </data>
   <data name="CreateGameServer_ServerId" xml:space="preserve">
-    <value>ID máy chủ</value>
+    <value>ID server</value>
   </data>
   <data name="CreateGameServer_Description" xml:space="preserve">
     <value>Mô tả</value>
@@ -1210,7 +1210,7 @@
     <value>Bật PvP</value>
   </data>
   <data name="CreateGameServer_ServerConfiguration" xml:space="preserve">
-    <value>Cấu hình máy chủ</value>
+    <value>Cấu hình server</value>
   </data>
   <data name="CreateGameServer_Client" xml:space="preserve">
     <value>Client</value>
@@ -1219,7 +1219,7 @@
     <value>Cổng lắng nghe</value>
   </data>
   <data name="CreateConnectServer_ServerId" xml:space="preserve">
-    <value>ID máy chủ</value>
+    <value>ID server</value>
   </data>
   <data name="CreateConnectServer_Description" xml:space="preserve">
     <value>Mô tả</value>
@@ -1267,7 +1267,7 @@
     <value>Nhân bản '{0}'</value>
   </data>
   <data name="ReconnectJoining" xml:space="preserve">
-    <value>Đang kết nối lại máy chủ...</value>
+    <value>Đang kết nối lại server...</value>
   </data>
   <data name="ReconnectRetryBefore" xml:space="preserve">
     <value>Kết nối lại thất bại... thử lại sau </value>
@@ -1282,7 +1282,7 @@
     <value>Thử lại</value>
   </data>
   <data name="ReconnectPaused" xml:space="preserve">
-    <value>Máy chủ đã tạm dừng phiên.</value>
+    <value>Server đã tạm dừng phiên.</value>
   </data>
   <data name="ReconnectResume" xml:space="preserve">
     <value>Tiếp tục</value>
@@ -1858,7 +1858,7 @@
     <value>Cửa hàng</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>Client game hiển thị gói hàng, tên và thời hạn theo script cửa hàng của chính nó, còn giá và loại coin là theo bạn đặt ở đây. Ở đây bạn sửa phía máy chủ: gói nào được bán, vật phẩm nào được giao và giá nào bị trừ. Gói và sản phẩm được nhận diện bằng số trong script của client, nên hãy giữ giống script của phiên bản đã cấu hình.</value>
+    <value>Client game hiển thị gói hàng, tên và thời hạn theo script cửa hàng của chính nó, còn giá và loại coin là theo bạn đặt ở đây. Ở đây bạn sửa phía server: gói nào được bán, vật phẩm nào được giao và giá nào bị trừ. Gói và sản phẩm được nhận diện bằng số trong script của client, nên hãy giữ giống script của phiên bản đã cấu hình.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>Cửa hàng chưa được cấu hình. Hãy cài bản cập nhật cấu hình 'Add cash shop' để thêm danh mục của client game.</value>
@@ -1978,10 +1978,10 @@
     <value>Cấu hình nhật ký</value>
   </data>
   <data name="LoggingConfigurationDescription" xml:space="preserve">
-    <value>Nhật ký của máy chủ được cấu hình trong tệp {0}. Khi lưu, mức nhật ký đã đổi có hiệu lực ngay. Nguồn thêm/bớt và các cài đặt khác có hiệu lực sau khi khởi động lại máy chủ.</value>
+    <value>Nhật ký của server được cấu hình trong tệp {0}. Khi lưu, mức nhật ký đã đổi có hiệu lực ngay. Nguồn thêm/bớt và các cài đặt khác có hiệu lực sau khi khởi động lại server.</value>
   </data>
   <data name="LoggingConfigurationNotAvailable" xml:space="preserve">
-    <value>Chỉ sửa được cấu hình nhật ký khi trang quản trị chạy trong tiến trình máy chủ (all-in-one).</value>
+    <value>Chỉ sửa được cấu hình nhật ký khi trang quản trị chạy trong tiến trình server (all-in-one).</value>
   </data>
   <data name="LogLevels" xml:space="preserve">
     <value>Mức nhật ký</value>
@@ -2029,13 +2029,13 @@
     <value>trên {0} chỗ của các game server đang chạy</value>
   </data>
   <data name="DashboardServersRunning" xml:space="preserve">
-    <value>Máy chủ đang chạy</value>
+    <value>Server đang chạy</value>
   </data>
   <data name="DashboardServersNotRunning" xml:space="preserve">
     <value>{0} không chạy</value>
   </data>
   <data name="DashboardAllServersRunning" xml:space="preserve">
-    <value>Tất cả máy chủ đang chạy</value>
+    <value>Tất cả server đang chạy</value>
   </data>
   <data name="DashboardNewAccounts" xml:space="preserve">
     <value>+{0} đăng ký trong 7 ngày qua</value>
@@ -2080,7 +2080,7 @@
     <value>Thấp nhất</value>
   </data>
   <data name="DashboardManageServers" xml:space="preserve">
-    <value>Quản lý máy chủ</value>
+    <value>Quản lý server</value>
   </data>
   <data name="DashboardConnections" xml:space="preserve">
     <value>{0} kết nối</value>
@@ -2167,10 +2167,10 @@
     <value>Discord</value>
   </data>
   <data name="DiscordDescription" xml:space="preserve">
-    <value>Đưa game vào máy chủ Discord của bạn: thông báo sự kiện, bot với lệnh slash, liên kết tài khoản và cầu nối chat. Làm lần lượt các bước từ trên xuống. Cài đặt được lưu trong {0}, và tích hợp Discord khởi động lại với chúng ngay.</value>
+    <value>Đưa game vào server Discord của bạn: thông báo sự kiện, bot với lệnh slash, liên kết tài khoản và cầu nối chat. Làm lần lượt các bước từ trên xuống. Cài đặt được lưu trong {0}, và tích hợp Discord khởi động lại với chúng ngay.</value>
   </data>
   <data name="DiscordNotAvailable" xml:space="preserve">
-    <value>Trang này chỉ có khi trang quản trị chạy trong tiến trình của máy chủ. Ở bản triển khai phân tán, tích hợp Discord chạy trong container riêng, được cấu hình bằng biến môi trường, xem tài liệu.</value>
+    <value>Trang này chỉ có khi trang quản trị chạy trong tiến trình của server. Ở bản triển khai phân tán, tích hợp Discord chạy trong container riêng, được cấu hình bằng biến môi trường, xem tài liệu.</value>
   </data>
   <data name="DiscordLoadError" xml:space="preserve">
     <value>Không tải được cài đặt từ {0}: {1}</value>
@@ -2200,13 +2200,13 @@
     <value>Bot chưa được cấu hình. Hãy bắt đầu từ bước 1.</value>
   </data>
   <data name="DiscordStatusConnected" xml:space="preserve">
-    <value>Bot đã kết nối với tên {0} và đang ở {1} máy chủ Discord.</value>
+    <value>Bot đã kết nối với tên {0} và đang ở {1} server Discord.</value>
   </data>
   <data name="DiscordStatusConnecting" xml:space="preserve">
     <value>Bot đang kết nối tới Discord...</value>
   </data>
   <data name="DiscordStatusStopped" xml:space="preserve">
-    <value>Bot không chạy. Bạn có thể bật nó ở trang máy chủ.</value>
+    <value>Bot không chạy. Bạn có thể bật nó ở trang server.</value>
   </data>
   <data name="DiscordProblemTokenRejected" xml:space="preserve">
     <value>Discord từ chối token. Hãy sao chép lại từ developer portal (Bot → Reset Token).</value>
@@ -2233,7 +2233,7 @@
     <value>1. Tạo bot</value>
   </data>
   <data name="DiscordStep1Text" xml:space="preserve">
-    <value>Trong Discord developer portal, tạo New Application với tên máy chủ của bạn. Ở mục Bot, bấm Reset Token và dán token vào đây. Hãy giữ nó như mật khẩu: nó được lưu trong tệp cấu hình của máy chủ, không phải trong cơ sở dữ liệu.</value>
+    <value>Trong Discord developer portal, tạo New Application với tên server của bạn. Ở mục Bot, bấm Reset Token và dán token vào đây. Hãy giữ nó như mật khẩu: nó được lưu trong tệp cấu hình của server, không phải trong cơ sở dữ liệu.</value>
   </data>
   <data name="DiscordOpenDeveloperPortal" xml:space="preserve">
     <value>Mở Discord developer portal</value>
@@ -2248,7 +2248,7 @@
     <value>2. Mời bot</value>
   </data>
   <data name="DiscordStep2Text" xml:space="preserve">
-    <value>Mời bot vào máy chủ Discord của bạn. Đường link sẽ xin các quyền bot cần.</value>
+    <value>Mời bot vào server Discord của bạn. Đường link sẽ xin các quyền bot cần.</value>
   </data>
   <data name="DiscordInviteBot" xml:space="preserve">
     <value>Mời bot</value>
@@ -2257,22 +2257,22 @@
     <value>Hãy nhập token trước.</value>
   </data>
   <data name="DiscordStep3Title" xml:space="preserve">
-    <value>3. Thiết lập máy chủ Discord</value>
+    <value>3. Thiết lập server Discord</value>
   </data>
   <data name="DiscordStep3Text" xml:space="preserve">
-    <value>Chọn máy chủ Discord có các kênh nhận thông báo và trạng thái. Ở đó, lệnh của bot dùng được ngay.</value>
+    <value>Chọn server Discord có các kênh nhận thông báo và trạng thái. Ở đó, lệnh của bot dùng được ngay.</value>
   </data>
   <data name="DiscordServer" xml:space="preserve">
-    <value>Máy chủ Discord</value>
+    <value>Server Discord</value>
   </data>
   <data name="DiscordServerNone" xml:space="preserve">
-    <value>(máy chủ duy nhất bot đang ở)</value>
+    <value>(server duy nhất bot đang ở)</value>
   </data>
   <data name="DiscordServerId" xml:space="preserve">
-    <value>Mã định danh máy chủ Discord</value>
+    <value>Mã định danh server Discord</value>
   </data>
   <data name="DiscordServerIdHint" xml:space="preserve">
-    <value>Khi bot đã kết nối, bạn chọn máy chủ Discord ở đây. Nếu không, bật chế độ nhà phát triển trong cài đặt nâng cao của Discord, bấm chuột phải vào máy chủ và chọn Copy Server ID.</value>
+    <value>Khi bot đã kết nối, bạn chọn server Discord ở đây. Nếu không, bật chế độ nhà phát triển trong cài đặt nâng cao của Discord, bấm chuột phải vào server và chọn Copy Server ID.</value>
   </data>
   <data name="DiscordSetUpServer" xml:space="preserve">
     <value>Tạo kênh và vai trò</value>
@@ -2281,7 +2281,7 @@
     <value>Tạo các vai trò, danh mục và kênh mà bot dùng, giống /hnmo setup trong Discord. Những gì đã có được giữ lại, nên bạn có thể làm lại bất cứ lúc nào. Bot cần quyền Manage Channels và Manage Roles.</value>
   </data>
   <data name="DiscordSetUpServerNeedsBot" xml:space="preserve">
-    <value>Bot phải đang kết nối và ở trong máy chủ Discord.</value>
+    <value>Bot phải đang kết nối và ở trong server Discord.</value>
   </data>
   <data name="DiscordSetUpCreated" xml:space="preserve">
     <value>Đã tạo: {0}</value>
@@ -2296,7 +2296,7 @@
     <value>Ai cũng thấy, vì thiếu vai trò của chúng: {0}</value>
   </data>
   <data name="DiscordSetUpRoleHint" xml:space="preserve">
-    <value>Trong danh sách vai trò của máy chủ Discord, kéo vai trò của bot lên trên Linked Player để bot có thể gán vai trò này cho người chơi đã liên kết.</value>
+    <value>Trong danh sách vai trò của server Discord, kéo vai trò của bot lên trên Linked Player để bot có thể gán vai trò này cho người chơi đã liên kết.</value>
   </data>
   <data name="DiscordStep4Title" xml:space="preserve">
     <value>4. Thông báo</value>
@@ -2347,16 +2347,16 @@
     <value>Nơi guild có thể nối chat</value>
   </data>
   <data name="DiscordBindingMode_Both" xml:space="preserve">
-    <value>Trên máy chủ Discord của bạn và của các guild</value>
+    <value>Trên server Discord của bạn và của các guild</value>
   </data>
   <data name="DiscordBindingMode_HostedOnly" xml:space="preserve">
-    <value>Chỉ trên máy chủ Discord của bạn</value>
+    <value>Chỉ trên server Discord của bạn</value>
   </data>
   <data name="DiscordBindingMode_GuildOwnedOnly" xml:space="preserve">
-    <value>Chỉ trên máy chủ Discord của các guild</value>
+    <value>Chỉ trên server Discord của các guild</value>
   </data>
   <data name="DiscordAllowedServers" xml:space="preserve">
-    <value>Máy chủ Discord của guild được phép</value>
+    <value>Server Discord của guild được phép</value>
   </data>
   <data name="DiscordAllowedServersHint" xml:space="preserve">
     <value>Mã định danh cách nhau bằng dấu phẩy. Để trống: tất cả.</value>
@@ -2425,13 +2425,13 @@
     <value>Kiểm tra quyền và kênh</value>
   </data>
   <data name="DiscordCheckServerText" xml:space="preserve">
-    <value>Kiểm tra quyền của bot, vai trò người chơi đã liên kết và các kênh trên máy chủ Discord đã chọn, với cài đặt đã lưu.</value>
+    <value>Kiểm tra quyền của bot, vai trò người chơi đã liên kết và các kênh trên server Discord đã chọn, với cài đặt đã lưu.</value>
   </data>
   <data name="DiscordCheckServerNeedsServer" xml:space="preserve">
-    <value>Bot phải đang kết nối, và máy chủ Discord phải được chọn và lưu.</value>
+    <value>Bot phải đang kết nối, và server Discord phải được chọn và lưu.</value>
   </data>
   <data name="DiscordCheckServerName" xml:space="preserve">
-    <value>Máy chủ Discord {0}:</value>
+    <value>Server Discord {0}:</value>
   </data>
   <data name="DiscordCheckPermissionsOk" xml:space="preserve">
     <value>Bot có đủ mọi quyền cần thiết.</value>
@@ -2488,7 +2488,7 @@
     <value>Cần kiểm tra</value>
   </data>
   <data name="DiscordUnsavedChanges" xml:space="preserve">
-    <value>Có thay đổi chưa lưu. Hãy lưu trước: việc kiểm tra và thiết lập máy chủ Discord dùng cài đặt đã lưu.</value>
+    <value>Có thay đổi chưa lưu. Hãy lưu trước: việc kiểm tra và thiết lập server Discord dùng cài đặt đã lưu.</value>
   </data>
   <data name="DiscordTestAll" xml:space="preserve">
     <value>Gửi tin thử cho các danh mục đang bật</value>
@@ -2638,7 +2638,7 @@
     <value>Nhập các số cách nhau bằng dấu phẩy. Danh sách boss trống sẽ không thông báo hạ boss; danh sách mốc trống sẽ không thông báo mốc cấp.</value>
   </data>
   <data name="DiscordChatSetup" xml:space="preserve">
-    <value>Liên kết tài khoản trong game, nhập mã trên Discord, và chọn nhân vật chủ guild bằng /character nếu cần. Dùng /guildchat create trên máy chủ Discord chính hoặc /guildchat bind trong kênh bạn quản lý trên máy chủ của guild.</value>
+    <value>Liên kết tài khoản trong game, nhập mã trên Discord, và chọn nhân vật chủ guild bằng /character nếu cần. Dùng /guildchat create trên server Discord chính hoặc /guildchat bind trong kênh bạn quản lý trên server của guild.</value>
   </data>
   <data name="DiscordForwardNormalMessages" xml:space="preserve">
     <value>Chuyển tin nhắn thường của kênh vào game (nếu không thì dùng /say)</value>
@@ -2665,7 +2665,7 @@
     <value>Chưa cấu hình</value>
   </data>
   <data name="DiscordChooseServer" xml:space="preserve">
-    <value>Chọn máy chủ Discord</value>
+    <value>Chọn server Discord</value>
   </data>
   <data name="DiscordStaffPrivacy" xml:space="preserve">
     <value>Hãy chọn một kênh riêng cho nhân viên. Tin kiểm toán GM có thể chứa thông tin nhạy cảm.</value>
@@ -2767,7 +2767,7 @@
     <value>Tự tạo kênh guild</value>
   </data>
   <data name="DiscordAutoCreateHostedChannelsHint" xml:space="preserve">
-    <value>Ngay khi chủ guild liên kết, bot tạo kênh của guild trong danh mục GUILDS trên máy chủ Discord của bạn và nối chat guild vào đó. Chỉ thành viên guild đã liên kết thấy được, và chủ guild có thể kiểm duyệt tin nhắn. Guild đã nối chat giữ nguyên kênh. Guild mới và chủ guild mới được nhận trong khoảng mười phút.</value>
+    <value>Ngay khi chủ guild liên kết, bot tạo kênh của guild trong danh mục GUILDS trên server Discord của bạn và nối chat guild vào đó. Chỉ thành viên guild đã liên kết thấy được, và chủ guild có thể kiểm duyệt tin nhắn. Guild đã nối chat giữ nguyên kênh. Guild mới và chủ guild mới được nhận trong khoảng mười phút.</value>
   </data>
   <data name="ContentActivationConfirmFormat" xml:space="preserve">
     <value>Sẽ bật {0} mục và tắt {1} mục. Tiếp tục?</value>
@@ -2920,7 +2920,7 @@
     <value>Cấu hình game</value>
   </data>
   <data name="DashboardEverythingEditable" xml:space="preserve">
-    <value>Mọi cài đặt của game đều sửa được ở đây. Thay đổi cấu hình game có hiệu lực sau khi lưu; một số cần khởi động lại máy chủ.</value>
+    <value>Mọi cài đặt của game đều sửa được ở đây. Thay đổi cấu hình game có hiệu lực sau khi lưu; một số cần khởi động lại server.</value>
   </data>
   <data name="NavPlayerData" xml:space="preserve">
     <value>Dữ liệu người chơi khác</value>
@@ -2935,7 +2935,7 @@
     <value>Nhật ký chat</value>
   </data>
   <data name="ChatLogHint" xml:space="preserve">
-    <value>Các dòng chat gần nhất của máy chủ game (công khai, nhóm, bang hội, liên minh, thế giới, thì thầm), mới nhất trước. Thời gian theo giờ Sydney. Các dòng chỉ được giữ trong bộ nhớ: khởi động lại máy chủ sẽ xóa nhật ký.</value>
+    <value>Các dòng chat gần nhất của server game (công khai, nhóm, bang hội, liên minh, thế giới, thì thầm), mới nhất trước. Thời gian theo giờ Sydney. Các dòng chỉ được giữ trong bộ nhớ: khởi động lại server sẽ xóa nhật ký.</value>
   </data>
   <data name="ChatLogSearch" xml:space="preserve">
     <value>Người gửi hoặc nội dung ...</value>
@@ -2947,7 +2947,7 @@
     <value>Làm mới</value>
   </data>
   <data name="ChatLogShown" xml:space="preserve">
-    <value>Đang hiện {0} dòng (máy chủ giữ {1} dòng gần nhất)</value>
+    <value>Đang hiện {0} dòng (server giữ {1} dòng gần nhất)</value>
   </data>
   <data name="ChatLogTime" xml:space="preserve">
     <value>Thời gian (Sydney)</value>
@@ -3010,7 +3010,7 @@
     <value>Vai trò của bạn không được làm việc này.</value>
   </data>
   <data name="MapPageActionFailed" xml:space="preserve">
-    <value>Không thực hiện được với {0}. Xem lý do trong nhật ký máy chủ.</value>
+    <value>Không thực hiện được với {0}. Xem lý do trong nhật ký server.</value>
   </data>
   <data name="ChatLogKindNormal" xml:space="preserve">
     <value>Công khai</value>
@@ -3043,7 +3043,7 @@
     <value>Nhiệm vụ hằng ngày, hằng tuần, chuỗi ngày liên tục và mọi nguồn xu kiếm được. Người chơi xem chúng trong cửa sổ nhiệm vụ của trò chơi web (J) và trên trang web. Thay đổi có hiệu lực ngay trong trò chơi đang chạy.</value>
   </data>
   <data name="MissionsNotInstalled" xml:space="preserve">
-    <value>Plugin nhiệm vụ chưa được cài đặt: hãy khởi động máy chủ trò chơi một lần rồi mở lại trang này.</value>
+    <value>Plugin nhiệm vụ chưa được cài đặt: hãy khởi động server trò chơi một lần rồi mở lại trang này.</value>
   </data>
   <data name="MissionsGeneral" xml:space="preserve">
     <value>Chung</value>
@@ -3259,7 +3259,7 @@
     <value>Boss thế giới theo lịch (giờ Sydney), thông báo, phần thưởng theo sát thương, điểm săn boss và xu xếp hạng tuần. Lưu là áp dụng ngay cho trò chơi đang chạy.</value>
   </data>
   <data name="WorldBossesNotInstalled" xml:space="preserve">
-    <value>Plug-in boss thế giới chưa có trong cấu hình trò chơi này; hãy chạy máy chủ trò chơi một lần.</value>
+    <value>Plug-in boss thế giới chưa có trong cấu hình trò chơi này; hãy chạy server trò chơi một lần.</value>
   </data>
   <data name="WorldBossesGeneral" xml:space="preserve">
     <value>Chung</value>
@@ -3304,7 +3304,7 @@
     <value>Số bản đồ</value>
   </data>
   <data name="WorldBossesServer" xml:space="preserve">
-    <value>Máy chủ trò chơi (-1: máy đầu tiên)</value>
+    <value>Server trò chơi (-1: máy đầu tiên)</value>
   </data>
   <data name="WorldBossesSpots" xml:space="preserve">
     <value>Điểm xuất hiện "x,y; x,y" (trống: ngẫu nhiên trong vùng)</value>
@@ -3415,7 +3415,7 @@
     <value>{0} đã ở trên bản đồ rồi.</value>
   </data>
   <data name="WorldBossesSpawnNoServer" xml:space="preserve">
-    <value>Không có máy chủ trò chơi nào đang chạy giữ {0} (hoặc plug-in đang tắt, hoặc boss chưa được lưu).</value>
+    <value>Không có server trò chơi nào đang chạy giữ {0} (hoặc plug-in đang tắt, hoặc boss chưa được lưu).</value>
   </data>
   <data name="WorldBossesSpawnFailed" xml:space="preserve">
     <value>{0} không xuất hiện được: hãy kiểm tra số quái vật và số bản đồ (xem nhật ký).</value>
@@ -3517,10 +3517,10 @@
     <value>Hướng dẫn tân thủ và quà tân thủ</value>
   </data>
   <data name="OnboardingPageDescription" xml:space="preserve">
-    <value>Nửa giờ đầu có hướng dẫn cho nhân vật mới (các bước do máy chủ kiểm tra, mỗi bước có phần thưởng, và phần thưởng cuối) cùng quà tân thủ. Người chơi xem hướng dẫn trong bảng của trò chơi web và có thể bỏ qua; trang web hiển thị các bước và quà. Thay đổi đã lưu có hiệu lực ngay.</value>
+    <value>Nửa giờ đầu có hướng dẫn cho nhân vật mới (các bước do server kiểm tra, mỗi bước có phần thưởng, và phần thưởng cuối) cùng quà tân thủ. Người chơi xem hướng dẫn trong bảng của trò chơi web và có thể bỏ qua; trang web hiển thị các bước và quà. Thay đổi đã lưu có hiệu lực ngay.</value>
   </data>
   <data name="OnboardingNotInstalled" xml:space="preserve">
-    <value>Plug-in hướng dẫn tân thủ chưa được cài: khởi động máy chủ trò chơi một lần rồi tải lại trang này.</value>
+    <value>Plug-in hướng dẫn tân thủ chưa được cài: khởi động server trò chơi một lần rồi tải lại trang này.</value>
   </data>
   <data name="OnboardingGeneral" xml:space="preserve">
     <value>Chung</value>
@@ -3547,7 +3547,7 @@
     <value>Các bước</value>
   </data>
   <data name="OnboardingStepsHint" xml:space="preserve">
-    <value>Theo thứ tự; máy chủ kiểm tra từng bước. NPC 0 là bất kỳ NPC nào (mũi tên chỉ thương nhân gần nhất), bản đồ -1 là mọi bản đồ, nhóm/số vật phẩm -1 là bất kỳ, kỹ năng 0 là bất kỳ kỹ năng nào. Bước không bắt buộc có thể bỏ qua riêng (không có thưởng). Đừng đổi mã của bước người chơi đang làm.</value>
+    <value>Theo thứ tự; server kiểm tra từng bước. NPC 0 là bất kỳ NPC nào (mũi tên chỉ thương nhân gần nhất), bản đồ -1 là mọi bản đồ, nhóm/số vật phẩm -1 là bất kỳ, kỹ năng 0 là bất kỳ kỹ năng nào. Bước không bắt buộc có thể bỏ qua riêng (không có thưởng). Đừng đổi mã của bước người chơi đang làm.</value>
   </data>
   <data name="OnboardingOptional" xml:space="preserve">
     <value>Không bắt buộc</value>
@@ -3736,7 +3736,7 @@
     <value>Kinh nghiệm bang hội từ việc chơi của các thành viên, các cấp bang hội với hiệu ứng nhỏ cho thành viên đang chơi, và bảng xếp hạng bang hội hằng tuần (00:00 thứ Hai giờ Sydney) với phần thưởng cho thành viên các bang hội đứng đầu. Thay đổi có hiệu lực ngay trong trò chơi đang chạy.</value>
   </data>
   <data name="GuildsNotInstalled" xml:space="preserve">
-    <value>Plug-in cấp bang hội chưa có trong cơ sở dữ liệu. Hãy khởi động máy chủ trò chơi một lần rồi mở lại trang này.</value>
+    <value>Plug-in cấp bang hội chưa có trong cơ sở dữ liệu. Hãy khởi động server trò chơi một lần rồi mở lại trang này.</value>
   </data>
   <data name="GuildsGeneral" xml:space="preserve">
     <value>Chung</value>
@@ -3919,7 +3919,7 @@
     <value>Xu khi liên kết Discord và tham gia nhóm Zalo, sự kiện cộng đồng với mã hoặc danh sách người thắng, và bài đăng tự động lên Discord và mục nổi bật của trang web. Giờ theo giờ Sydney.</value>
   </data>
   <data name="CommunityNotInstalled" xml:space="preserve">
-    <value>Plug-in cộng đồng chưa có trong cơ sở dữ liệu: hãy khởi động máy chủ trò chơi một lần rồi mở lại trang này.</value>
+    <value>Plug-in cộng đồng chưa có trong cơ sở dữ liệu: hãy khởi động server trò chơi một lần rồi mở lại trang này.</value>
   </data>
   <data name="CommunityGeneral" xml:space="preserve">
     <value>Chung</value>
@@ -3934,7 +3934,7 @@
     <value>Xu một lần</value>
   </data>
   <data name="CommunityOneTimeHint" xml:space="preserve">
-    <value>Discord: người chơi nhận mã trong cửa sổ cộng đồng (K) và gõ /link MÃ trong máy chủ Discord của bạn; bot chỉ trả lời thành viên, nên liên kết chứng tỏ họ đã tham gia. Xu được nhận một lần mỗi tài khoản và mỗi người dùng Discord. Zalo không có API bot mở cho nhóm: người chơi nhận mã yêu cầu trong trò chơi, đăng mã vào nhóm Zalo (hoặc gửi cho bạn), và bạn duyệt yêu cầu bên dưới.</value>
+    <value>Discord: người chơi nhận mã trong cửa sổ cộng đồng (K) và gõ /link MÃ trong server Discord của bạn; bot chỉ trả lời thành viên, nên liên kết chứng tỏ họ đã tham gia. Xu được nhận một lần mỗi tài khoản và mỗi người dùng Discord. Zalo không có API bot mở cho nhóm: người chơi nhận mã yêu cầu trong trò chơi, đăng mã vào nhóm Zalo (hoặc gửi cho bạn), và bạn duyệt yêu cầu bên dưới.</value>
   </data>
   <data name="CommunityReward" xml:space="preserve">
     <value>Phần thưởng</value>
@@ -3952,7 +3952,7 @@
     <value>Yêu cầu Zalo đang chờ</value>
   </data>
   <data name="CommunityZaloClaimsHint" xml:space="preserve">
-    <value>Kiểm tra mã đã được một thành viên đăng trong nhóm Zalo rồi duyệt. Máy chủ trò chơi trả xu trong vòng một phút.</value>
+    <value>Kiểm tra mã đã được một thành viên đăng trong nhóm Zalo rồi duyệt. Server trò chơi trả xu trong vòng một phút.</value>
   </data>
   <data name="CommunityNoZaloClaims" xml:space="preserve">
     <value>Không có yêu cầu nào đang chờ.</value>
@@ -4153,7 +4153,7 @@
     <value>Các cuộc đua theo ngày, tuần, tháng hoặc giữa hai ngày (giờ Sydney) với phần thưởng cho các hạng cao nhất, trả một lần khi cuộc đua kết thúc. Xu vào tài khoản ngay; zen và vật phẩm chờ trong trò chơi đến khi túi còn chỗ. Lưu là áp dụng ngay.</value>
   </data>
   <data name="TopRacesNotInstalled" xml:space="preserve">
-    <value>Plug-in đua top chưa được cài: hãy chạy máy chủ trò chơi một lần rồi tải lại trang này.</value>
+    <value>Plug-in đua top chưa được cài: hãy chạy server trò chơi một lần rồi tải lại trang này.</value>
   </data>
   <data name="TopRacesGeneral" xml:space="preserve">
     <value>Chung</value>
@@ -4309,7 +4309,7 @@
     <value>Kết thúc</value>
   </data>
   <data name="TopRacesCustomHint" xml:space="preserve">
-    <value>Ngày theo dạng yyyy-MM-dd HH:mm theo giờ Sydney (đã tính giờ mùa hè); giờ rơi vào giờ bị bỏ qua sẽ bắt đầu lúc 03:00.</value>
+    <value>Ngày theo dạng yyyy-MM-dd HH:mm theo giờ Sydney (đã tính giờ season hè); giờ rơi vào giờ bị bỏ qua sẽ bắt đầu lúc 03:00.</value>
   </data>
   <data name="TopRacesGuildHint" xml:space="preserve">
     <value>Đua bang hội xếp hạng bang theo kinh nghiệm bang kiếm được trong cuộc đua; mọi thành viên đều nhận thưởng.</value>
@@ -4393,7 +4393,7 @@
     <value>Mã người chơi nhập trong game (/code MÃ hoặc cửa sổ Gift code) hoặc trên trang tài khoản của website. Coin vào tài khoản ngay; zen và vật phẩm vào túi đồ của nhân vật và chờ khi túi đầy. Thời gian theo giờ Sydney. Mã được lưu trong tệp gift code của thư mục save và có hiệu lực ngay.</value>
   </data>
   <data name="GiftCodesNotInstalled" xml:space="preserve">
-    <value>Plug-in gift code chưa được đăng ký: hãy khởi động máy chủ game một lần.</value>
+    <value>Plug-in gift code chưa được đăng ký: hãy khởi động server game một lần.</value>
   </data>
   <data name="GiftCodesSettings" xml:space="preserve">
     <value>Cài đặt</value>
@@ -4633,7 +4633,7 @@
     <value>Hướng dẫn sử dụng trang này</value>
   </data>
   <data name="ApiKeysHelpWhat" xml:space="preserve">
-    <value>Khóa API giống như mật khẩu dành riêng cho một chương trình, chẳng hạn trang tài khoản trên website, bot Discord hoặc dịch vụ nạp tiền/thanh toán. Nhờ khóa này, chương trình có thể kết nối với máy chủ mà bạn không phải đưa mật khẩu quản trị cho nó.</value>
+    <value>Khóa API giống như mật khẩu dành riêng cho một chương trình, chẳng hạn trang tài khoản trên website, bot Discord hoặc dịch vụ nạp tiền/thanh toán. Nhờ khóa này, chương trình có thể kết nối với server mà bạn không phải đưa mật khẩu quản trị cho nó.</value>
   </data>
   <data name="ApiKeysHelpWhen" xml:space="preserve">
     <value>Bạn chỉ cần khóa khi chương trình đó chạy trên máy khác hoặc phần cài đặt yêu cầu nhập khóa. Nếu mọi thành phần trong thư mục HNMO đều chạy trên cùng một máy, thường bạn không cần tạo khóa.</value>
@@ -4704,42 +4704,42 @@
   <data name="ShopEditorSummary" xml:space="preserve"><value>Thêm {0} · xóa {1} · chuyển {2} · sửa {3}</value></data>
   <data name="ShopEditorSaveConfirm" xml:space="preserve"><value>Lưu cửa hàng này? {0}</value></data>
   <data name="ShopEditorSaved" xml:space="preserve"><value>Đã lưu cửa hàng. {0}</value></data>
-  <data name="ShopEditorSaveFailed" xml:space="preserve"><value>Chưa xác nhận được việc lưu. Hãy tải lại cửa hàng trước khi thử lại và kiểm tra nhật ký máy chủ.</value></data>
+  <data name="ShopEditorSaveFailed" xml:space="preserve"><value>Chưa xác nhận được việc lưu. Hãy tải lại cửa hàng trước khi thử lại và kiểm tra nhật ký server.</value></data>
   <data name="ShopEditorConflict" xml:space="preserve"><value>Cửa hàng hoặc cấu hình đã được sửa ở nơi khác. Hãy tải lại trước khi lưu.</value></data>
   <data name="ShopEditorInvalid" xml:space="preserve"><value>Bản nháp có vật phẩm chồng nhau, nằm ngoài lưới hoặc thuộc tính không hợp lệ. Hãy sửa hoặc hoàn tác trước khi lưu.</value></data>
   <data name="ShopEditorCapacity" xml:space="preserve"><value>Đã dùng {0} / {1} ô</value></data>
   <data name="ShopEditorDetails" xml:space="preserve"><value>Vật phẩm đang chọn</value></data>
   <data name="ShopEditorSelectHint" xml:space="preserve"><value>Bấm vật phẩm trong lưới để sửa cấp độ, tùy chọn và độ bền.</value></data>
   <data name="ShopEditorPrice" xml:space="preserve"><value>Giá mua gốc: {0:N0} Zen</value></data>
-  <data name="ShopEditorPriceHint" xml:space="preserve"><value>Dùng bộ tính giá của máy chủ; chưa gồm thuế và tiện ích mua hàng phụ thuộc người chơi.</value></data>
+  <data name="ShopEditorPriceHint" xml:space="preserve"><value>Dùng bộ tính giá của server; chưa gồm thuế và tiện ích mua hàng phụ thuộc người chơi.</value></data>
   <data name="ShopEditorPriceUnavailable" xml:space="preserve"><value>Chưa tính được giá cho định nghĩa vật phẩm này.</value></data>
   <data name="ShopEditorDelete" xml:space="preserve"><value>Xóa vật phẩm đang chọn</value></data>
   <data name="ShopEditorDuplicate" xml:space="preserve"><value>Nhân bản vật phẩm đang chọn</value></data>
   <data name="ShopEditorDuplicateHint" xml:space="preserve"><value>Thêm một bản sao của vật phẩm đang chọn, giữ mọi dòng tùy chọn, vào chỗ trống kế tiếp.</value></data>
   <data name="ShopEditorUnsaved" xml:space="preserve"><value>Bỏ bản nháp cửa hàng chưa lưu này?</value></data>
-  <data name="ShopEditorLoadingFailed" xml:space="preserve"><value>Không tải được dữ liệu cửa hàng. Hãy kiểm tra nhật ký máy chủ rồi tải lại.</value></data>
+  <data name="ShopEditorLoadingFailed" xml:space="preserve"><value>Không tải được dữ liệu cửa hàng. Hãy kiểm tra nhật ký server rồi tải lại.</value></data>
   <data name="ShopEditorReload" xml:space="preserve"><value>Tải lại cửa hàng đã lưu</value></data>
   <data name="ShopEditorEmpty" xml:space="preserve"><value>Không có người bán phù hợp.</value></data>
   <data name="ShopEditorPending" xml:space="preserve"><value>Đang lưu cửa hàng. Hãy chờ trước khi rời trang.</value></data>
   <data name="PageHelpTextAccounts" xml:space="preserve"><value>Tìm tài khoản người chơi để xem nhân vật, số dư coin hoặc cách đăng nhập đã liên kết. Hãy tìm đúng tài khoản trước khi sửa. Không đổi mã định danh và cần xác minh người chơi trước khi thay đổi quyền truy cập hoặc tiền.</value></data>
-  <data name="PageHelpTextIndex" xml:space="preserve"><value>Bảng tổng quan hiển thị hoạt động máy chủ và các liên kết cần dùng. Mở thẻ tương ứng để xem cảnh báo hoặc tiếp tục thiết lập. Xem bảng này không làm thay đổi luật chơi; hãy vào đúng trang cài đặt khi cần chỉnh sửa.</value></data>
-  <data name="PageHelpTextServers" xml:space="preserve"><value>Xem máy chủ kết nối và máy chủ game, rồi mở trạng thái hoặc cấu hình của chúng. Kiểm tra tên máy chủ trước khi khởi động, dừng hoặc sửa. Tránh dừng khi còn người chơi, trừ khi đã thông báo bảo trì.</value></data>
-  <data name="PageHelpTextGameServer" xml:space="preserve"><value>Theo dõi người chơi, bản đồ và hoạt động của một máy chủ game. Chỉ thực hiện thao tác cho đúng máy chủ đang mở. Khi game đang hoạt động ổn định, không can thiệp dịch vụ; hãy thông báo bảo trì trước thao tác làm gián đoạn.</value></data>
-  <data name="PageHelpTextCreateGameServerConfig" xml:space="preserve"><value>Tạo cấu hình cho một máy chủ game bổ sung. Chọn số máy chủ, tên và cổng chưa sử dụng, rồi kiểm tra hệ số và kết nối. Giữ nguyên máy chủ đang chạy cho đến khi thử xong máy chủ mới.</value></data>
-  <data name="PageHelpTextCreateConnectServerConfig" xml:space="preserve"><value>Tạo máy chủ kết nối để người chơi thấy các máy chủ game có thể vào. Chọn cổng trống và địa chỉ công khai chính xác. Không thay địa chỉ hoặc cổng đang dùng nếu chưa cập nhật cấu hình kết nối của client.</value></data>
+  <data name="PageHelpTextIndex" xml:space="preserve"><value>Bảng tổng quan hiển thị hoạt động server và các liên kết cần dùng. Mở thẻ tương ứng để xem cảnh báo hoặc tiếp tục thiết lập. Xem bảng này không làm thay đổi luật chơi; hãy vào đúng trang cài đặt khi cần chỉnh sửa.</value></data>
+  <data name="PageHelpTextServers" xml:space="preserve"><value>Xem server kết nối và server game, rồi mở trạng thái hoặc cấu hình của chúng. Kiểm tra tên server trước khi khởi động, dừng hoặc sửa. Tránh dừng khi còn người chơi, trừ khi đã thông báo bảo trì.</value></data>
+  <data name="PageHelpTextGameServer" xml:space="preserve"><value>Theo dõi người chơi, bản đồ và hoạt động của một server game. Chỉ thực hiện thao tác cho đúng server đang mở. Khi game đang hoạt động ổn định, không can thiệp dịch vụ; hãy thông báo bảo trì trước thao tác làm gián đoạn.</value></data>
+  <data name="PageHelpTextCreateGameServerConfig" xml:space="preserve"><value>Tạo cấu hình cho một server game bổ sung. Chọn số server, tên và cổng chưa sử dụng, rồi kiểm tra hệ số và kết nối. Giữ nguyên server đang chạy cho đến khi thử xong server mới.</value></data>
+  <data name="PageHelpTextCreateConnectServerConfig" xml:space="preserve"><value>Tạo server kết nối để người chơi thấy các server game có thể vào. Chọn cổng trống và địa chỉ công khai chính xác. Không thay địa chỉ hoặc cổng đang dùng nếu chưa cập nhật cấu hình kết nối của client.</value></data>
   <data name="PageHelpTextLoggedIn" xml:space="preserve"><value>Xem tài khoản đang chơi, treo máy ngoại tuyến hoặc chạy bot nếu các tính năng đó được bật. Chọn đúng thẻ và kiểm tra tài khoản trước khi thao tác. Buộc ngoại tuyến sẽ ngắt phiên chơi, vì vậy chỉ dùng khi cần thiết.</value></data>
   <data name="PageHelpTextPlugins" xml:space="preserve"><value>Plug-in bật hoặc tắt các tính năng tùy chọn và lưu cài đặt của chúng. Mở cấu hình tính năng rồi chỉ sửa giá trị bạn hiểu rõ. Giữ nguyên plug-in lạ và mã nội bộ; tắt tính năng có thể ảnh hưởng ngay đến người chơi.</value></data>
   <data name="PageHelpTextAdminUsers" xml:space="preserve"><value>Quản lý những người được phép vào bảng quản trị. Mỗi người nên có tài khoản riêng và chỉ nhận quyền cần thiết. Không chia sẻ mật khẩu quản trị hoặc xóa tài khoản quản trị còn hoạt động cuối cùng.</value></data>
   <data name="PageHelpTextAccountSecurity" xml:space="preserve"><value>Bảo vệ tài khoản quản trị của bạn bằng ứng dụng xác thực và mã khôi phục. Thiết lập ứng dụng, xác nhận mã hiện tại và cất mã khôi phục ở nơi riêng tư. Không đăng mã QR, khóa bí mật hoặc mã khôi phục trong tin nhắn hay ảnh chụp.</value></data>
   <data name="PageHelpTextAccountLinks" xml:space="preserve"><value>Xem các cách đăng nhập bên ngoài đã liên kết với tài khoản người chơi. Xác nhận đúng tài khoản và nhà cung cấp trước khi hủy liên kết. Hủy liên kết có thể khiến người chơi không đăng nhập theo cách đó được nữa; chỉ thực hiện khi đã xác minh yêu cầu.</value></data>
-  <data name="PageHelpTextCashShopCoins" xml:space="preserve"><value>Kiểm tra số dư coin đã lưu và lịch sử cấp coin của tài khoản này. Khi điều chỉnh, chọn loại coin, số lượng và lý do rõ ràng, rồi kiểm tra tên tài khoản. Máy chủ game xử lý coin đang chờ; đừng cấp lại chỉ vì số dư chưa cập nhật.</value></data>
+  <data name="PageHelpTextCashShopCoins" xml:space="preserve"><value>Kiểm tra số dư coin đã lưu và lịch sử cấp coin của tài khoản này. Khi điều chỉnh, chọn loại coin, số lượng và lý do rõ ràng, rồi kiểm tra tên tài khoản. Server game xử lý coin đang chờ; đừng cấp lại chỉ vì số dư chưa cập nhật.</value></data>
   <data name="PageHelpTextCashShopCatalog" xml:space="preserve"><value>Chọn vật phẩm người chơi được mua trong cửa hàng và giá bằng coin. Kiểm tra vật phẩm, số lượng, thời hạn và loại coin trước khi lưu. Không đổi mã nội bộ và tránh áp dụng giá chưa kiểm tra cho ưu đãi đang bán.</value></data>
   <data name="PageHelpTextGiftCodes" xml:space="preserve"><value>Tạo mã tặng coin, zen hoặc vật phẩm đã cấu hình cho người chơi. Đặt phần thưởng, hạn dùng và giới hạn lượt nhận, rồi thử trước với phần thưởng nhỏ. Giữ kín mã riêng và không dùng lại mã đang hoạt động cho một phần thưởng khác.</value></data>
   <data name="PageHelpTextMissionsRewards" xml:space="preserve"><value>Thiết lập nhiệm vụ, quà hằng ngày và cách người chơi kiếm coin. Kiểm tra mục tiêu, phần thưởng và giới hạn mỗi ngày trước khi bật. Nên thử với phần thưởng nhỏ và giữ nguyên mã nhiệm vụ khi người chơi đã có tiến độ.</value></data>
   <data name="PageHelpTextOnboardingStarterKit" xml:space="preserve"><value>Chọn bộ quà khởi đầu và các bước hướng dẫn người mới. Kiểm tra giới hạn lớp nhân vật, số lượng và quà nhận một lần theo tài khoản hay nhân vật. Không đổi mã bước đã có người chơi thực hiện; hãy thử bộ quà bằng tài khoản mới.</value></data>
   <data name="PageHelpTextResetsRelife" xml:space="preserve"><value>Thiết lập cấp độ, chi phí và giới hạn reset, relife và đổi điểm chỉ số. Kiểm tra đồng thời điều kiện và phần thưởng trước khi bật quy tắc. Giữ nguyên công thức nâng cao nếu chưa thử tác động trên nhân vật mẫu.</value></data>
   <data name="PageHelpTextAccountSafety" xml:space="preserve"><value>Cấu hình mật khẩu cấp 2, khóa vật phẩm và bảo vệ lịch sử đăng nhập cho người chơi. Chọn thời gian chờ và biện pháp cần áp dụng. Không tắt bảo vệ toàn bộ chỉ để xử lý một người chơi; hãy xác minh tài khoản rồi dùng công cụ riêng cho tài khoản đó.</value></data>
-  <data name="PageHelpTextCommunity" xml:space="preserve"><value>Thiết lập quà cộng đồng, mã sự kiện và nội dung nổi bật hiển thị cho người chơi. Kiểm tra nội dung công khai, liên kết và số lượng quà trước khi bật sự kiện. Giữ kín mã nhận quà riêng và không hứa phần thưởng máy chủ chưa thể trao.</value></data>
+  <data name="PageHelpTextCommunity" xml:space="preserve"><value>Thiết lập quà cộng đồng, mã sự kiện và nội dung nổi bật hiển thị cho người chơi. Kiểm tra nội dung công khai, liên kết và số lượng quà trước khi bật sự kiện. Giữ kín mã nhận quà riêng và không hứa phần thưởng server chưa thể trao.</value></data>
   <data name="PageHelpTextDiscordSetup" xml:space="preserve"><value>Kết nối thông báo cộng đồng với đúng kênh Discord. Làm theo các bước thiết lập, kiểm tra quyền rồi gửi thông báo thử. Giữ kín token bot và địa chỉ webhook; không cấp quyền vượt quá nhu cầu của bot.</value></data>
   <data name="PageHelpTextTopRaces" xml:space="preserve"><value>Cấu hình đua xếp hạng, thời gian và giải thưởng. Kiểm tra loại tiến độ được tính, ngày giờ và danh sách quà trước khi bắt đầu. Tránh đổi cách tính điểm trong cuộc đua người chơi đã tham gia.</value></data>
   <data name="PageHelpTextWorldBossesRankings" xml:space="preserve"><value>Chọn boss thế giới, lịch xuất hiện và quà xếp hạng. Kiểm tra bản đồ, vị trí, thời gian và giải thưởng trước khi bật. Không đổi mã quái vật và hãy thử boss ở nơi không làm gián đoạn người chơi bình thường.</value></data>
@@ -4750,22 +4750,22 @@
   <data name="PageHelpTextCastleSiegeManagement" xml:space="preserve"><value>Quản lý đăng ký công thành, quyền sở hữu và trạng thái sự kiện. Kiểm tra thành, bang hội và giai đoạn trước khi thao tác. Không ép chuyển giai đoạn khi đang chơi bình thường nếu chưa thông báo và thử trước.</value></data>
   <data name="PageHelpTextLeaderboards" xml:space="preserve"><value>Xem xếp hạng người chơi theo các hạng mục có sẵn. Chọn loại xếp hạng và trang cần kiểm tra. Trang này không sửa điểm; không nên thay dữ liệu nhân vật chỉ để đổi vị trí hiển thị.</value></data>
   <data name="PageHelpTextHnmoSkills" xml:space="preserve"><value>Kiểm tra kỹ năng HNMO có thể dùng cho tài khoản này. Xác nhận tài khoản, lớp nhân vật và kỹ năng trước khi cấp hoặc thu hồi quyền dùng. Tránh sửa khi đang chơi, trừ khi công cụ cho biết có hỗ trợ phiên đang hoạt động.</value></data>
-  <data name="PageHelpTextContentActivation" xml:space="preserve"><value>Chọn nội dung đã chuẩn bị sẽ được bật cho máy chủ. Đọc mô tả và điều kiện của từng tùy chọn trước khi kích hoạt. Giữ nội dung chưa hiểu rõ ở trạng thái tắt cho đến khi thử với dữ liệu máy chủ và người chơi.</value></data>
-  <data name="PageHelpTextChatCommands" xml:space="preserve"><value>Xem các lệnh máy chủ chấp nhận và ai được dùng. Kiểm tra mô tả và quyền truy cập trước khi sửa lệnh. Không cấp lệnh quản trị cho người chơi bình thường.</value></data>
+  <data name="PageHelpTextContentActivation" xml:space="preserve"><value>Chọn nội dung đã chuẩn bị sẽ được bật cho server. Đọc mô tả và điều kiện của từng tùy chọn trước khi kích hoạt. Giữ nội dung chưa hiểu rõ ở trạng thái tắt cho đến khi thử với dữ liệu server và người chơi.</value></data>
+  <data name="PageHelpTextChatCommands" xml:space="preserve"><value>Xem các lệnh server chấp nhận và ai được dùng. Kiểm tra mô tả và quyền truy cập trước khi sửa lệnh. Không cấp lệnh quản trị cho người chơi bình thường.</value></data>
   <data name="PageHelpTextChatLog" xml:space="preserve"><value>Xem lịch sử trò chuyện để xử lý báo cáo. Lọc theo thời gian, kênh hoặc người chơi cần tìm trước khi đọc kết quả. Chat có thể chứa thông tin riêng tư; không công khai nhật ký hoặc coi tin nhắn người chơi là chỉ thị dành cho chủ server.</value></data>
   <data name="PageHelpTextAuditHistory" xml:space="preserve"><value>Xem ai đã thay dữ liệu quản trị và vào lúc nào. Lọc theo thao tác hoặc tài khoản cần kiểm tra rồi đối chiếu chi tiết. Đây là lịch sử, không phải công cụ hoàn tác; đừng khôi phục giá trị cũ khi chưa kiểm tra trạng thái hiện tại.</value></data>
-  <data name="PageHelpTextLoggingConfiguration" xml:space="preserve"><value>Chọn mức chi tiết chẩn đoán được ghi vào nhật ký máy chủ. Chỉ tăng tạm thời khi xử lý vấn đề cụ thể rồi đưa về mức bình thường. Tránh ghi quá chi tiết khi chơi bình thường vì có thể tốn nhiều dung lượng ổ đĩa.</value></data>
-  <data name="PageHelpTextLogFiles" xml:space="preserve"><value>Mở hoặc tải tệp nhật ký chẩn đoán của máy chủ. Chọn khoảng thời gian xảy ra lỗi và giữ tệp gốc để kiểm tra. Nhật ký có thể chứa thông tin tài khoản hoặc kết nối; chỉ chia sẻ phần cần thiết qua kênh riêng.</value></data>
+  <data name="PageHelpTextLoggingConfiguration" xml:space="preserve"><value>Chọn mức chi tiết chẩn đoán được ghi vào nhật ký server. Chỉ tăng tạm thời khi xử lý vấn đề cụ thể rồi đưa về mức bình thường. Tránh ghi quá chi tiết khi chơi bình thường vì có thể tốn nhiều dung lượng ổ đĩa.</value></data>
+  <data name="PageHelpTextLogFiles" xml:space="preserve"><value>Mở hoặc tải tệp nhật ký chẩn đoán của server. Chọn khoảng thời gian xảy ra lỗi và giữ tệp gốc để kiểm tra. Nhật ký có thể chứa thông tin tài khoản hoặc kết nối; chỉ chia sẻ phần cần thiết qua kênh riêng.</value></data>
   <data name="PageHelpTextNetworkAnalyzer" xml:space="preserve"><value>Xem gói tin đã ghi để chẩn đoán lỗi kết nối hoặc thao tác trong game. Chọn đúng người chơi hoặc phiên rồi chỉ ghi phần cần thiết. Bản ghi có thể chứa dữ liệu riêng tư và tốn bộ nhớ; không ghi diện rộng liên tục khi chơi bình thường.</value></data>
   <data name="PageHelpTextEditConfigGrid" xml:space="preserve"><value>Sửa các mục trong bảng cấu hình được ghi ở phía trên. Mở một mục, kiểm tra trường dữ liệu rồi chỉ lưu thay đổi cần thiết. Giữ nguyên mã định danh và liên kết với mục khác nếu chưa hiểu mục đích của chúng.</value></data>
   <data name="PageHelpTextCaptions" xml:space="preserve"><value>Quản lý tên và mô tả hiển thị cho dữ liệu cấu hình. Chọn đúng ngôn ngữ và dịch đúng ý nghĩa hiện có. Giữ nguyên chỗ chèn dữ liệu định dạng và mã định danh nội bộ.</value></data>
-  <data name="PageHelpTextUpdates" xml:space="preserve"><value>Kiểm tra và áp dụng bản cập nhật cấu hình có sẵn. Sao lưu cấu hình hiện tại và đọc mục đích từng bản trước khi áp dụng. Không áp dụng bản chưa hiểu rõ lên máy chủ đang chạy nếu chưa thử và chuẩn bị cách khôi phục.</value></data>
-  <data name="PageHelpTextEditItemDrops" xml:space="preserve"><value>Chọn vật phẩm có thể rơi cùng điều kiện và xác suất. Kiểm tra đồng thời vật phẩm, nguồn rơi, số lượng và tỉ lệ. Hãy thử thay đổi lớn trên máy chủ riêng trước để tránh làm mất cân bằng kinh tế đang hoạt động.</value></data>
-  <data name="PageHelpTextMapPage" xml:space="preserve"><value>Xem bản đồ của máy chủ này cùng vật thể và người chơi trên đó. Kiểm tra bản đồ và đối tượng đã chọn trước khi thao tác. Không di chuyển, xóa hoặc tạo đối tượng quanh người chơi bình thường nếu không có chủ đích.</value></data>
-  <data name="PageHelpTextSetup" xml:space="preserve"><value>Làm theo các bước ban đầu để chuẩn bị máy chủ. Đặt thông tin quản trị của bạn và kiểm tra từng lựa chọn trước khi tiếp tục. Giữ kín mật khẩu và khóa; không chạy lại thiết lập lên bản đang hoạt động nếu chưa sao lưu.</value></data>
+  <data name="PageHelpTextUpdates" xml:space="preserve"><value>Kiểm tra và áp dụng bản cập nhật cấu hình có sẵn. Sao lưu cấu hình hiện tại và đọc mục đích từng bản trước khi áp dụng. Không áp dụng bản chưa hiểu rõ lên server đang chạy nếu chưa thử và chuẩn bị cách khôi phục.</value></data>
+  <data name="PageHelpTextEditItemDrops" xml:space="preserve"><value>Chọn vật phẩm có thể rơi cùng điều kiện và xác suất. Kiểm tra đồng thời vật phẩm, nguồn rơi, số lượng và tỉ lệ. Hãy thử thay đổi lớn trên server riêng trước để tránh làm mất cân bằng kinh tế đang hoạt động.</value></data>
+  <data name="PageHelpTextMapPage" xml:space="preserve"><value>Xem bản đồ của server này cùng vật thể và người chơi trên đó. Kiểm tra bản đồ và đối tượng đã chọn trước khi thao tác. Không di chuyển, xóa hoặc tạo đối tượng quanh người chơi bình thường nếu không có chủ đích.</value></data>
+  <data name="PageHelpTextSetup" xml:space="preserve"><value>Làm theo các bước ban đầu để chuẩn bị server. Đặt thông tin quản trị của bạn và kiểm tra từng lựa chọn trước khi tiếp tục. Giữ kín mật khẩu và khóa; không chạy lại thiết lập lên bản đang hoạt động nếu chưa sao lưu.</value></data>
   <data name="PageHelpTextLogin" xml:space="preserve"><value>Đăng nhập bằng tài khoản bảng quản trị, không phải tài khoản game của người chơi. Nhập mật khẩu và mã xác thực hoặc mã khôi phục khi được yêu cầu. Giữ kín mã khôi phục và nhờ quản trị viên khác hỗ trợ nếu bạn mất quyền truy cập.</value></data>
-  <data name="PageHelpTextError" xml:space="preserve"><value>Trang được yêu cầu chưa thực hiện xong thao tác. Ghi lại việc đang làm, quay về trang an toàn rồi kiểm tra nhật ký máy chủ. Không bật chi tiết lỗi phát triển công khai hoặc lặp lại thao tác đổi tiền khi chưa biết lần trước đã hoàn tất hay chưa.</value></data>
-  <data name="PageHelpTextNotFound" xml:space="preserve"><value>Địa chỉ này không khớp với trang quản trị hiện có. Quay về trang chủ hoặc dùng liên kết trong menu hiện tại. Không đổi cài đặt máy chủ chỉ để sửa một dấu trang cũ; hãy kiểm tra địa chỉ trang trước.</value></data>
+  <data name="PageHelpTextError" xml:space="preserve"><value>Trang được yêu cầu chưa thực hiện xong thao tác. Ghi lại việc đang làm, quay về trang an toàn rồi kiểm tra nhật ký server. Không bật chi tiết lỗi phát triển công khai hoặc lặp lại thao tác đổi tiền khi chưa biết lần trước đã hoàn tất hay chưa.</value></data>
+  <data name="PageHelpTextNotFound" xml:space="preserve"><value>Địa chỉ này không khớp với trang quản trị hiện có. Quay về trang chủ hoặc dùng liên kết trong menu hiện tại. Không đổi cài đặt server chỉ để sửa một dấu trang cũ; hãy kiểm tra địa chỉ trang trước.</value></data>
   <data name="PageHelpTextAccessDenied" xml:space="preserve"><value>Quyền quản trị hiện tại không cho phép mở trang hoặc thực hiện thao tác này. Nhờ quản trị viên xem xét quyền cần cho công việc của bạn. Không dùng chung thông tin đăng nhập của người khác hoặc xin quyền vượt quá công việc đó.</value></data>
   <data name="PageHelpTitle" xml:space="preserve"><value>Trợ giúp</value></data>
   <data name="PageHelpToggleHint" xml:space="preserve"><value>Hiện hoặc ẩn trợ giúp của trang này.</value></data>
@@ -4774,7 +4774,7 @@
   <data name="PageHelpHintDelete" xml:space="preserve"><value>Xóa mục đã chọn sau khi kiểm tra đúng mục cần xóa.</value></data>
   <data name="PageHelpHintCancel" xml:space="preserve"><value>Hủy bước chỉnh sửa này và không áp dụng các thay đổi chưa lưu.</value></data>
   <data name="PageHelpHintEdit" xml:space="preserve"><value>Mở mục đã chọn để kiểm tra hoặc chỉnh cài đặt.</value></data>
-  <data name="PageHelpHintRefresh" xml:space="preserve"><value>Đọc lại dữ liệu mới nhất hiện có từ máy chủ.</value></data>
+  <data name="PageHelpHintRefresh" xml:space="preserve"><value>Đọc lại dữ liệu mới nhất hiện có từ server.</value></data>
   <data name="PageHelpHintCopy" xml:space="preserve"><value>Sao chép nội dung hoặc mục đã chọn để dùng lại.</value></data>
   <data name="PageHelpHintSelect" xml:space="preserve"><value>Chọn mục này cho thao tác đang thực hiện.</value></data>
   <data name="PageHelpHintSearch" xml:space="preserve"><value>Tìm các mục khớp với từ khóa hoặc bộ lọc hiện tại.</value></data>
@@ -4818,19 +4818,19 @@
   <data name="PageHelpHintZoomStatus" xml:space="preserve"><value>Giá trị này cho biết phần trăm thu phóng bản đồ hiện tại.</value></data>
   <data name="PageHelpTextEditConfig" xml:space="preserve"><value>Sửa mục cấu hình đã chọn. Chỉ chỉnh các trường cần thiết, kiểm tra mục liên quan rồi lưu khi giá trị đã đúng. Giữ nguyên mã nội bộ và tham chiếu nếu chưa hiểu chúng được sử dụng ra sao.</value></data>
   <data name="PageHelpTextEditAccount" xml:space="preserve"><value>Sửa dữ liệu tài khoản hoặc nhân vật đã lưu của người chơi này. Xác nhận đúng tài khoản và trường trước khi lưu; bảo đảm đã thoát game nếu công cụ yêu cầu. Không tùy tiện đổi mã định danh hoặc tiền; hãy dùng công cụ coin riêng khi cấp hoặc điều chỉnh.</value></data>
-  <data name="PageHelpTextEditConnectionServer" xml:space="preserve"><value>Sửa địa chỉ, cổng và cài đặt của máy chủ kết nối. Kiểm tra người chơi truy cập được địa chỉ và cổng chưa bị chiếm. Giữ nguyên giá trị đang hoạt động cho đến khi thử xong giá trị mới và cập nhật kết nối client.</value></data>
+  <data name="PageHelpTextEditConnectionServer" xml:space="preserve"><value>Sửa địa chỉ, cổng và cài đặt của server kết nối. Kiểm tra người chơi truy cập được địa chỉ và cổng chưa bị chiếm. Giữ nguyên giá trị đang hoạt động cho đến khi thử xong giá trị mới và cập nhật kết nối client.</value></data>
   <data name="PageHelpTextEditMap" xml:space="preserve"><value>Sửa vùng xuất hiện quái, vật thể và cổng trên bản đồ đã chọn. Chọn đúng bản đồ và công cụ, kiểm tra vị trí rồi lưu. Tránh đổi mã định danh hoặc cổng đang được bản đồ khác sử dụng; hãy thử di chuyển và quái xuất hiện trước khi áp dụng cho người chơi.</value></data>
   <data name="PageHelpTextEditTerrain" xml:space="preserve"><value>Sửa vùng đi được, vùng bị chặn và vùng an toàn của bản đồ đã chọn. Dùng đúng công cụ tô, kiểm tra các ô bị ảnh hưởng rồi lưu. Giữ bản sao lưu và thử lối vào, đường đi trước khi áp dụng thay đổi lớn lên bản đồ đang hoạt động.</value></data>
   <data name="PageHelpHintSignOut" xml:space="preserve"><value>Đăng xuất khỏi phiên quản trị này.</value></data>
-  <data name="PageHelpHintReconnect" xml:space="preserve"><value>Kết nối lại với máy chủ quản trị và tiếp tục trang khi máy chủ sẵn sàng.</value></data>
+  <data name="PageHelpHintReconnect" xml:space="preserve"><value>Kết nối lại với server quản trị và tiếp tục trang khi server sẵn sàng.</value></data>
   <data name="HostSettingsPage" xml:space="preserve">
-    <value>Cài đặt máy chủ</value>
+    <value>Cài đặt server</value>
   </data>
   <data name="HostSettingsHelpTitle" xml:space="preserve">
     <value>Cách sử dụng trang này</value>
   </data>
   <data name="HostSettingsHelpBody" xml:space="preserve">
-    <value>Mọi cài đặt máy chủ được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO. Máy nhà + Tailscale: chỉ dùng Share cho riêng máy game này (không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: bạn bè vào thẳng, không cần Tailscale.</value>
+    <value>Mọi cài đặt server được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO. Máy nhà + Tailscale: chỉ dùng Share cho riêng máy game này (không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: bạn bè vào thẳng, không cần Tailscale.</value>
   </data>
   <data name="HostSettingsRestartNote" xml:space="preserve">
     <value>Thay đổi về cổng, URL, đường dẫn hoặc kết nối cơ sở dữ liệu cần khởi động lại để có hiệu lực.</value>
@@ -4845,7 +4845,7 @@
     <value>Kết nối cơ sở dữ liệu</value>
   </data>
   <data name="HostSettingsLicenseSection" xml:space="preserve">
-    <value>Gói máy chủ</value>
+    <value>Gói server</value>
   </data>
   <data name="HostSettingsSaveButton" xml:space="preserve">
     <value>Lưu cài đặt</value>
@@ -4857,7 +4857,7 @@
     <value>Người chơi sẽ được ngắt kết nối an toàn và lưu dữ liệu trước khi khởi động lại. Tiếp tục?</value>
   </data>
   <data name="HostSettingsSaved" xml:space="preserve">
-    <value>Đã lưu cài đặt máy chủ.</value>
+    <value>Đã lưu cài đặt server.</value>
   </data>
   <data name="HostSettingsRestarting" xml:space="preserve">
     <value>HNMO đang lưu dữ liệu và khởi động lại...</value>
@@ -4872,7 +4872,7 @@
     <value>Gửi email</value>
   </data>
   <data name="WebsiteMailHelp" xml:space="preserve">
-    <value>Hãy để tắt nếu bạn chưa có dịch vụ gửi email. Nhập máy chủ SMTP, cổng gửi thư (thường là 587), địa chỉ gửi, tên đăng nhập và mật khẩu do dịch vụ cung cấp rồi lưu. Kết nối dùng STARTTLS; không hỗ trợ cổng 465 với TLS ngầm định. Người chơi lấy mã tại Tài khoản → Bảo mật, nhận mã ở địa chỉ email mới rồi xác nhận trong vòng 15 phút. Họ cần thoát game trước. Hãy sao lưu cả khóa bảo vệ dữ liệu của máy chủ để giữ được mật khẩu SMTP đã lưu.</value>
+    <value>Hãy để tắt nếu bạn chưa có dịch vụ gửi email. Nhập server SMTP, cổng gửi thư (thường là 587), địa chỉ gửi, tên đăng nhập và mật khẩu do dịch vụ cung cấp rồi lưu. Kết nối dùng STARTTLS; không hỗ trợ cổng 465 với TLS ngầm định. Người chơi lấy mã tại Tài khoản → Bảo mật, nhận mã ở địa chỉ email mới rồi xác nhận trong vòng 15 phút. Họ cần thoát game trước. Hãy sao lưu cả khóa bảo vệ dữ liệu của server để giữ được mật khẩu SMTP đã lưu.</value>
   </data>
   <data name="WebsiteMailEnabled" xml:space="preserve">
     <value>Cho phép gửi email xác nhận</value>
@@ -4881,10 +4881,10 @@
     <value>Cho phép người chơi xác nhận email mới qua dịch vụ gửi thư đã thiết lập.</value>
   </data>
   <data name="WebsiteMailHost" xml:space="preserve">
-    <value>Máy chủ SMTP</value>
+    <value>Server SMTP</value>
   </data>
   <data name="WebsiteMailHostHint" xml:space="preserve">
-    <value>Nhập địa chỉ máy chủ do dịch vụ email cung cấp, không kèm cổng hoặc phần đầu URL.</value>
+    <value>Nhập địa chỉ server do dịch vụ email cung cấp, không kèm cổng hoặc phần đầu URL.</value>
   </data>
   <data name="WebsiteMailPort" xml:space="preserve">
     <value>Cổng gửi thư</value>
@@ -4902,7 +4902,7 @@
     <value>Tên đăng nhập SMTP</value>
   </data>
   <data name="WebsiteMailUserHint" xml:space="preserve">
-    <value>Nhập tên đăng nhập dịch vụ gửi thư; chỉ để trống nếu máy chủ chuyển tiếp không yêu cầu xác thực.</value>
+    <value>Nhập tên đăng nhập dịch vụ gửi thư; chỉ để trống nếu server chuyển tiếp không yêu cầu xác thực.</value>
   </data>
   <data name="WebsiteMailPassword" xml:space="preserve">
     <value>Mật khẩu SMTP mới</value>
@@ -4923,10 +4923,10 @@
     <value>Đã lưu thiết lập email.</value>
   </data>
   <data name="WebsiteMailInvalid" xml:space="preserve">
-    <value>Hãy kiểm tra máy chủ SMTP, cổng và địa chỉ gửi.</value>
+    <value>Hãy kiểm tra server SMTP, cổng và địa chỉ gửi.</value>
   </data>
   <data name="WebsiteMailUnavailable" xml:space="preserve">
-    <value>Chưa đọc hoặc lưu được thiết lập. Hãy kiểm tra tệp trạng thái và khóa bảo vệ dữ liệu của máy chủ.</value>
+    <value>Chưa đọc hoặc lưu được thiết lập. Hãy kiểm tra tệp trạng thái và khóa bảo vệ dữ liệu của server.</value>
   </data>
   <data name="WebsiteMailConfirmationSubject" xml:space="preserve">
     <value>Xác nhận địa chỉ email mới</value>
@@ -5021,7 +5021,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipManagerEnabled" xml:space="preserve"><value>Cho phép mua VIP mới</value></data>
   <data name="VipManagerEnabledHint" xml:space="preserve"><value>Cho phép người chơi mua các gói đã đặt giá; tắt không thu hồi thời hạn đã mua.</value></data>
   <data name="VipManagerChatBadge" xml:space="preserve"><value>Hiện VIP trong chat</value></data>
-  <data name="VipManagerChatBadgeHint" xml:space="preserve"><value>Đánh dấu chat của nhân vật VIP còn hạn được xác định trên máy chủ game này.</value></data>
+  <data name="VipManagerChatBadgeHint" xml:space="preserve"><value>Đánh dấu chat của nhân vật VIP còn hạn được xác định trên server game này.</value></data>
   <data name="VipManagerNameEn" xml:space="preserve"><value>Tên tiếng Anh</value></data>
   <data name="VipManagerNameVi" xml:space="preserve"><value>Tên tiếng Việt</value></data>
   <data name="VipManagerNameHint" xml:space="preserve"><value>Dùng tên ngắn hiển thị cho người chơi, tối đa 60 ký tự.</value></data>
@@ -5082,7 +5082,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipManagerSaveFirst" xml:space="preserve"><value>Lưu cài đặt VIP để bật plug-in trước, rồi cấp thời hạn. Bạn vẫn có thể tắt mua mới.</value></data>
   <data name="GiftBoxCoinHistoryCollected" xml:space="preserve"><value>Đã nhận quà: {0}</value></data>
   <data name="GiftBoxPageTitle" xml:space="preserve"><value>Hộp thư quà tặng</value></data>
-  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Gửi thư quà song ngữ (EN/VI) kèm vật phẩm, Zen hoặc Xu Cash Shop cho một tài khoản, danh sách tên đăng nhập, toàn máy chủ hoặc người chơi hoạt động gần đây. Khi túi đồ đầy sẽ không mất quà: người chơi có thể nhận lại trên trang tài khoản hoặc trong game: phím Alt+G trên game web và game Windows, mục Hộp thư trong menu trên điện thoại.</value></data>
+  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Gửi thư quà song ngữ (EN/VI) kèm vật phẩm, Zen hoặc Xu Cash Shop cho một tài khoản, danh sách tên đăng nhập, toàn server hoặc người chơi hoạt động gần đây. Khi túi đồ đầy sẽ không mất quà: người chơi có thể nhận lại trên trang tài khoản hoặc trong game: phím Alt+G trên game web và game Windows, mục Hộp thư trong menu trên điện thoại.</value></data>
   <data name="NavBanManager" xml:space="preserve">
     <value>Khóa &amp; Cấm chat</value>
   </data>
@@ -5114,7 +5114,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Tra cứu giao dịch người chơi, rớt/nhặt vật phẩm giá trị, xoay Chaos, mua bán NPC, cửa hàng cá nhân và Chợ Đồ theo dòng PostgreSQL. Lọc theo tài khoản, nhân vật, vật phẩm hoặc giờ Sydney.</value>
   </data>
   <data name="PageHelpTextAntiCheat" xml:space="preserve">
-    <value>Cấu hình ngưỡng chống gian lận phía máy chủ (tốc độ chạy, tốc độ đánh, gói tin bất thường, số lần cảnh báo) và xem nhật ký vi phạm. Chỉ bật khóa tự động sau khi kiểm tra log thực tế.</value>
+    <value>Cấu hình ngưỡng chống gian lận phía server (tốc độ chạy, tốc độ đánh, gói tin bất thường, số lần cảnh báo) và xem nhật ký vi phạm. Chỉ bật khóa tự động sau khi kiểm tra log thực tế.</value>
   </data>
   <data name="PageHelpTextApiKeys" xml:space="preserve">
     <value>Tạo, sao chép hoặc thu hồi API key theo quyền cho web bridge, script tự động hoặc MCP. Khóa chỉ hiển thị một lần duy nhất khi tạo; hãy lưu bảo mật và không đưa lên trình duyệt.</value>
@@ -5126,10 +5126,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình NPC hỗ trợ (Buffer): cấp độ tối đa, chi phí Zen/Xu, thời gian duy trì và danh sách bùa hỗ trợ. Lưu lại để áp dụng ngay.</value>
   </data>
   <data name="PageHelpTextCatchupCap" xml:space="preserve">
-    <value>Thiết lập trần cấp/reset theo top máy chủ, hệ số EXP đuổi kịp theo bậc và lượt reset thưởng mỗi ngày để người chơi mới bắt kịp mà không vượt mặt người chơi cũ.</value>
+    <value>Thiết lập trần cấp/reset theo top server, hệ số EXP đuổi kịp theo bậc và lượt reset thưởng mỗi ngày để người chơi mới bắt kịp mà không vượt mặt người chơi cũ.</value>
   </data>
   <data name="PageHelpTextCrashWatch" xml:space="preserve">
-    <value>Theo dõi trạng thái hoạt động của máy chủ game và cấu hình tự khởi động lại khi gặp sự cố. Chỉnh ngưỡng khởi động lại cẩn thận trên máy chủ đang chạy.</value>
+    <value>Theo dõi trạng thái hoạt động của server game và cấu hình tự khởi động lại khi gặp sự cố. Chỉnh ngưỡng khởi động lại cẩn thận trên server đang chạy.</value>
   </data>
   <data name="PageHelpTextCustomRanks" xml:space="preserve">
     <value>Tùy chỉnh các bậc danh hiệu (tên EN/VI, màu huy hiệu, chỉ số cộng thêm và mốc mở khóa) hiển thị trên nhân vật và bảng danh hiệu trong game.</value>
@@ -5144,7 +5144,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Kiểm tra và xử lý hợp đồng ký gửi giữa người chơi, tạm giữ Trade Credit, trạng thái giao dịch VND, khiếu nại và giải ngân. Chế độ tiền thật mặc định TẮT cho tới khi quản trị bật.</value>
   </data>
   <data name="PageHelpTextLiveView" xml:space="preserve">
-    <value>Chọn cho từng mùa những phần xem nhân vật trực tiếp mà người chơi được dùng trên website, từ cấp VIP nào, và bao nhiêu người được xem cùng lúc.</value>
+    <value>Chọn cho từng season những phần xem nhân vật trực tiếp mà người chơi được dùng trên website, từ cấp VIP nào, và bao nhiêu người được xem cùng lúc.</value>
   </data>
   <data name="PageHelpTextEventAlerts" xml:space="preserve">
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
@@ -5156,10 +5156,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Quản lý luật riêng từng bản đồ (PK, rơi đồ, giới hạn cấp), lịch giờ vàng tăng EXP/tỉ lệ rơi theo giờ Sydney và giới hạn chiến đấu/AFK.</value>
   </data>
   <data name="PageHelpTextHostSettings" xml:space="preserve">
-    <value>Chỉnh sửa cấu hình máy chủ tập trung (cổng, địa chỉ công khai, cầu nối web, chuỗi kết nối PostgreSQL, giới hạn người chơi) trong save/hnmo-settings.json. Cần khởi động lại để áp dụng đổi cổng/CSDL.</value>
+    <value>Chỉnh sửa cấu hình server tập trung (cổng, địa chỉ công khai, cầu nối web, chuỗi kết nối PostgreSQL, giới hạn người chơi) trong save/hnmo-settings.json. Cần khởi động lại để áp dụng đổi cổng/CSDL.</value>
   </data>
   <data name="PageHelpTextImportServer" xml:space="preserve">
-    <value>Nhập dữ liệu tỉ lệ, rơi đồ, shop, sự kiện, tỷ lệ xoay Chaos, bãi quái hoặc tài khoản từ thư mục / MSSQL cục bộ trên máy chủ. Luôn xem trước bản chạy thử và giữ bản sao lưu trước khi áp dụng.</value>
+    <value>Nhập dữ liệu tỉ lệ, rơi đồ, shop, sự kiện, tỷ lệ xoay Chaos, bãi quái hoặc tài khoản từ thư mục / MSSQL cục bộ trên máy. Luôn xem trước bản chạy thử và giữ bản sao lưu trước khi áp dụng.</value>
   </data>
   <data name="PageHelpTextItemDefinitions" xml:space="preserve">
     <value>Chỉnh sửa tên vật phẩm EN/VI, kích thước ô, cấp rơi, yêu cầu trang bị, màu phát sáng và chú thích trực tiếp trong GameConfiguration, đồng bộ ngay tới web game (/website/items).</value>
@@ -5207,7 +5207,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chiến Trường Sinh Tử, Quái Xâm Lăng Loren Deep, đổi thưởng, Giáng Sinh, đào khoáng và trò chơi bài: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
-    <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng Shift+V.</value>
+    <value>Thiết lập lộ trình mở tính năng theo season (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng Shift+V.</value>
   </data>
   <data name="PageHelpTextStateRetention" xml:space="preserve">
     <value>Kiểm tra dung lượng các bảng trạng thái tính năng PostgreSQL, nén/lưu trữ dữ liệu hết hạn an toàn và theo dõi tình trạng lưu trữ tập trung.</value>
@@ -5228,10 +5228,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chọn tỷ lệ thành công của Máy Chaos, số rương (/vault) của người chơi và phần thưởng sự kiện.</value>
   </data>
   <data name="PageHelpTextWorldEditor" xml:space="preserve">
-    <value>Xem bản đồ bằng không gian 3D Three.js, tô vùng cấm đi/an toàn/nước/ánh sáng, đặt bãi quái, cổng và vật thể 3D, tạo lại minimap và lưu đồng bộ cho máy chủ lẫn web game.</value>
+    <value>Xem bản đồ bằng không gian 3D Three.js, tô vùng cấm đi/an toàn/nước/ánh sáng, đặt bãi quái, cổng và vật thể 3D, tạo lại minimap và lưu đồng bộ cho server lẫn web game.</value>
   </data>
   <data name="PageHelpTextWorlds" xml:space="preserve">
-    <value>Các thế giới của mùa này: tên, tỉ lệ, dòng chữ và máy chủ game.</value>
+    <value>Các thế giới của season này: tên, tỉ lệ, dòng chữ và server game.</value>
   </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Thêm một mục hoặc vật phẩm mới vào danh sách.</value>
@@ -5251,9 +5251,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonYouAreHere" xml:space="preserve"><value>Bạn đang ở đây</value></data>
   <data name="SeasonNineOff" xml:space="preserve"><value>Đang tắt. Bật trong trang Các Season.</value></data>
   <data name="SharedSettingsButton" xml:space="preserve"><value>Cài đặt chung</value></data>
-  <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Tất cả season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
+  <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Tất cả season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt server.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>Trang quản trị này cài đặt {0}</value></data>
-  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://127.0.0.1:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
+  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt server trên chính máy: mở trang quản trị ở đó (http://127.0.0.1:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói server.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
     <value>Mở khoá chồng đồ</value>
   </data>
@@ -5294,25 +5294,25 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Các tài khoản bị trùng cần đổi tên thủ công:</value>
   </data>
   <data name="ClassicButton" xml:space="preserve">
-    <value>Cổ điển 0.97d</value>
+    <value>Classic 0.97d</value>
   </data>
   <data name="ClassicButtonHint" xml:space="preserve">
-    <value>Máy chủ Cổ điển 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
+    <value>Máy chủ Classic 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
   </data>
   <data name="ClassicOff" xml:space="preserve">
     <value>Đang tắt. Bật trong trang Các Season.</value>
   </data>
   <data name="ClassicEnabledHint" xml:space="preserve">
-    <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
+    <value>Trình khởi động chạy thêm máy chủ Classic 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
-    <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói máy chủ của server.</value>
+    <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói server của server.</value>
   </data>
   <data name="ArenaSettingsPage" xml:space="preserve">
     <value>Nhân vật &amp; trận đấu Đấu trường</value>
   </data>
   <data name="ServerLogPage" xml:space="preserve">
-    <value>Nhật ký máy chủ</value>
+    <value>Nhật ký server</value>
   </data>
   <data name="HnmoUpdatePage" xml:space="preserve">
     <value>Cập nhật HNMO</value>
@@ -5354,7 +5354,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Bật hoặc tắt từng season tại đây rồi bấm Lưu. HNMO tự khởi động hoặc dừng season đó và hiện tiến trình ngay dưới nút bật. Season 6.3 có thể khởi động lại một lần khi bật thêm season. Đấu trường cần thêm một season khác đang bật.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
+    <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>Chính</value>
@@ -5366,7 +5366,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đang tắt</value>
   </data>
   <data name="SeasonsEnableLabel" xml:space="preserve">
-    <value>Bật máy chủ</value>
+    <value>Bật server</value>
   </data>
   <data name="SeasonsAlwaysEnabledNote" xml:space="preserve">
     <value>Luôn khởi chạy cùng HNMO; quản lý đăng nhập dùng chung, số dư Coin và cấu hình website.</value>
@@ -5387,7 +5387,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đã lưu cài đặt Season.</value>
   </data>
   <data name="SeasonSixRealmRule" xml:space="preserve">
-    <value>Máy chủ Season 6.3. Có thể tắt khi máy chủ khác đang bật (không thể tắt khi Đấu trường đang bật).</value>
+    <value>Server Season 6.3. Có thể tắt khi server khác đang bật (không thể tắt khi Đấu trường đang bật).</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>Trạng thái bật/tắt Season đã thay đổi. Hãy khởi động lại HNMO để launcher bật hoặc dừng các thế giới tương ứng.</value>
@@ -5588,10 +5588,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Bật trình khởi chạy</value>
   </data>
   <data name="HostSettingsLauncherEnabledHint" xml:space="preserve">
-    <value>Khởi động PostgreSQL và máy chủ game từ cầu nối web</value>
+    <value>Khởi động PostgreSQL và server game từ cầu nối web</value>
   </data>
   <data name="HostSettingsSeasonNineHint" xml:space="preserve">
-    <value>Trình khởi chạy cũng bật một máy chủ Season 9 (cơ sở dữ liệu riêng, cổng Connect Server +100, trang quản trị ở cổng kế tiếp; dùng chung tài khoản và coin). Bật hoặc tắt ngay khi bấm Lưu.</value>
+    <value>Trình khởi chạy cũng bật một server Season 9 (cơ sở dữ liệu riêng, cổng Connect Server +100, trang quản trị ở cổng kế tiếp; dùng chung tài khoản và coin). Bật hoặc tắt ngay khi bấm Lưu.</value>
   </data>
   <data name="HostSettingsPostgresPathHint" xml:space="preserve">
     <value>Thư mục bin của PostgreSQL</value>
@@ -5600,10 +5600,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Thư mục save chứa hnmo-settings.json và cơ sở dữ liệu</value>
   </data>
   <data name="HostSettingsServerPathHint" xml:space="preserve">
-    <value>Thư mục máy chủ game</value>
+    <value>Thư mục server game</value>
   </data>
   <data name="HostSettingsServerProgramHint" xml:space="preserve">
-    <value>Tên tệp chạy của máy chủ game</value>
+    <value>Tên tệp chạy của server game</value>
   </data>
   <data name="HostSettingsDatabaseHost" xml:space="preserve">
     <value>Máy cơ sở dữ liệu</value>
@@ -5678,7 +5678,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Xu</value>
   </data>
   <data name="ServersServerName" xml:space="preserve">
-    <value>Tên máy chủ</value>
+    <value>Tên server</value>
   </data>
   <data name="TalismansBonusDamage" xml:space="preserve">
     <value>+Sát thương</value>
@@ -5804,7 +5804,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>hoặc đăng nhập bằng tên và mật khẩu</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ máy chủ để liên kết Google; lần sau sẽ đăng nhập được bằng Google.</value>
+    <value>Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ server để liên kết Google; lần sau sẽ đăng nhập được bằng Google.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Đăng nhập Google hiện không khả dụng. Vui lòng đăng nhập bằng tên và mật khẩu.</value>
@@ -5813,7 +5813,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đăng nhập Google từ xa yêu cầu kết nối HTTPS. Hãy truy cập qua HTTPS hoặc đăng nhập bằng tên và mật khẩu.</value>
   </data>
   <data name="GoogleSignInErrorTwoFactorSetup" xml:space="preserve">
-    <value>Đăng nhập Google từ xa yêu cầu mã xác thực 6 số. Hãy bật xác thực 2 lớp trên máy chủ trước rồi đăng nhập lại.</value>
+    <value>Đăng nhập Google từ xa yêu cầu mã xác thực 6 số. Hãy bật xác thực 2 lớp trên máy trước rồi đăng nhập lại.</value>
   </data>
   <data name="GoogleSignInErrorAccountDisabled" xml:space="preserve">
     <value>Tài khoản quản trị này đang bị khóa.</value>
@@ -5849,7 +5849,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Google không trả về mã xác nhận đăng nhập. Vui lòng thử lại.</value>
   </data>
   <data name="GoogleSignInErrorExchangeFailed" xml:space="preserve">
-    <value>Xác minh đăng nhập Google thất bại. Vui lòng thử lại hoặc đăng nhập bằng tên và mật khẩu. (Chi tiết đã được ghi vào nhật ký máy chủ.)</value>
+    <value>Xác minh đăng nhập Google thất bại. Vui lòng thử lại hoặc đăng nhập bằng tên và mật khẩu. (Chi tiết đã được ghi vào nhật ký server.)</value>
   </data>
   <data name="GoogleSignInTryAgain" xml:space="preserve">
     <value>Thử lại</value>
@@ -6032,7 +6032,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Bảo mật tài khoản</value>
   </data>
   <data name="CashShopIssueInactiveItem" xml:space="preserve">
-    <value>Gói giá {0}: vật phẩm đang bị tắt ở máy chủ này.</value>
+    <value>Gói giá {0}: vật phẩm đang bị tắt ở server này.</value>
   </data>
   <data name="ContentActivationClassicTitle" xml:space="preserve">
     <value>Nội dung Classic</value>
@@ -6041,10 +6041,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Nội dung chưa rõ phiên bản hoặc sau 0.97d được ẩn mặc định ở Classic 0.97d. Bật lại từng mục bên dưới khi cần.</value>
   </data>
   <data name="GiftCodesErrorInactiveItem" xml:space="preserve">
-    <value>Vật phẩm {0}:{1} đang bị tắt ở máy chủ này.</value>
+    <value>Vật phẩm {0}:{1} đang bị tắt ở server này.</value>
   </data>
   <data name="OnboardingErrorInactiveItem" xml:space="preserve">
-    <value>{0}: vật phẩm này đang bị tắt trong mùa này nên không ai nhận được.</value>
+    <value>{0}: vật phẩm này đang bị tắt trong season này nên không ai nhận được.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>Khi tắt Season 6.3, cụm này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>
@@ -6059,7 +6059,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đã liên kết — mở khóa miễn phí cả 4 season.</value>
   </data>
   <data name="SeasonsHubLinkStatusUnlinked" xml:space="preserve">
-    <value>Chưa liên kết — máy chủ ngoại tuyến hoặc chưa liên kết chỉ chạy được 1 season mỗi lần. Đăng nhập Google qua HNMO Hub để mở khóa miễn phí cả 4 season.</value>
+    <value>Chưa liên kết — server ngoại tuyến hoặc chưa liên kết chỉ chạy được 1 season mỗi lần. Đăng nhập Google qua HNMO Hub để mở khóa miễn phí cả 4 season.</value>
   </data>
   <data name="SeasonsHubLinkManageCta" xml:space="preserve">
     <value>Quản lý liên kết Hub</value>
@@ -6095,13 +6095,13 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Hiện công cụ nâng cao</value>
   </data>
   <data name="SharedAccountTitle" xml:space="preserve">
-    <value>Dùng chung cho mọi mùa</value>
+    <value>Dùng chung cho mọi season</value>
   </data>
   <data name="SharedAccountText" xml:space="preserve">
     <value>Các giá trị này giống nhau ở Season 6.3, Season 9, Arena và Classic. Chúng được lưu vào tài khoản dùng chung, tách riêng với nhân vật và kho đồ của {0} bên dưới. Người chơi phải thoát game.</value>
   </data>
   <data name="SharedAccountLoginNameHint" xml:space="preserve">
-    <value>Giống nhau ở mọi mùa. Muốn đổi thì dùng nút ở đầu trang này.</value>
+    <value>Giống nhau ở mọi season. Muốn đổi thì dùng nút ở đầu trang này.</value>
   </data>
   <data name="SharedAccountChangeCoins" xml:space="preserve">
     <value>Đổi coin</value>
@@ -6146,13 +6146,13 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Không có tài khoản {0}.</value>
   </data>
   <data name="SeasonAccountIdNotHere" xml:space="preserve">
-    <value>Tài khoản này không có ở {0}. Có thể nó chưa từng vào mùa này, hoặc liên kết thuộc về mùa khác. Hãy mở tài khoản từ danh sách tài khoản của trang quản trị này.</value>
+    <value>Tài khoản này không có ở {0}. Có thể nó chưa từng vào season này, hoặc liên kết thuộc về season khác. Hãy mở tài khoản từ danh sách tài khoản của trang quản trị này.</value>
   </data>
   <data name="SeasonAccountBackToList" xml:space="preserve">
     <value>Về danh sách tài khoản</value>
   </data>
   <data name="PageHelpTextSeasonAccount" xml:space="preserve">
-    <value>Trang này mở nhân vật, kho đồ, vật phẩm và chỉ số mà tài khoản có ở mùa của trang quản trị này. Tên đăng nhập, mật khẩu, e-mail, trạng thái và coin dùng chung cho mọi mùa và được đổi trong khung riêng.</value>
+    <value>Trang này mở nhân vật, kho đồ, vật phẩm và chỉ số mà tài khoản có ở season của trang quản trị này. Tên đăng nhập, mật khẩu, e-mail, trạng thái và coin dùng chung cho mọi season và được đổi trong khung riêng.</value>
   </data>
   <data name="CastleSiegeRewards" xml:space="preserve">
     <value>Phần thưởng Công Thành Chiến</value>
@@ -6218,7 +6218,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Giá trị phần thưởng không được âm.</value>
   </data>
   <data name="CastleSiegeErrorRewardItemNotFound" xml:space="preserve">
-    <value>Không tìm thấy vật phẩm thưởng đã chọn trong mùa này.</value>
+    <value>Không tìm thấy vật phẩm thưởng đã chọn trong season này.</value>
   </data>
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>Cơ sở dữ liệu chưa lưu được thay đổi.</value>
@@ -6233,7 +6233,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chọn số lỗ khảm cho đồ khảm rơi từ nhóm này, có thể hơn ba lỗ của lần rơi thường, tối đa bằng số lỗ tối đa của vật phẩm. Để trống: dùng bảng của vật phẩm.</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
-    <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>
+    <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy ({0}).</value>
   </data>
   <data name="SharedAccountInvalidEMail" xml:space="preserve">
     <value>Hãy nhập địa chỉ e-mail hợp lệ hoặc để trống.</value>

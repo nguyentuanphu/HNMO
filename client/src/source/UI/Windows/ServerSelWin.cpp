@@ -58,9 +58,10 @@ GameLogic::SeasonNine::MetadataEndpoint CurrentMetadataEndpoint()
     const auto& config = GameConfig::GetInstance();
     GameLogic::SeasonNine::MetadataEndpointSettings settings;
     settings.host = StringUtils::WideToNarrow(szServerIpAddress);
-    settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+    settings.webHost = config.GetEffectiveWebHostUtf8();
+    settings.scheme = config.GetEffectiveWebSchemeUtf8();
     settings.localWebHttp = config.GetLocalWebHttp();
-    settings.port = config.GetWebPort();
+    settings.port = config.GetEffectiveWebPort();
     settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
     auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
     static GameLogic::SeasonNine::MetadataEndpointError lastLogged = GameLogic::SeasonNine::MetadataEndpointError::None;
@@ -131,7 +132,7 @@ const char* RealmSwitchingStatusText(GameLogic::SeasonNine::RealmKey realm)
     case RealmKey::Arena:
         return vi ? "Đang chuyển Arena..." : "Switching to Arena...";
     case RealmKey::Classic:
-        return vi ? "Đang chuyển Cổ điển 0.97d..." : "Switching to Classic 0.97d...";
+        return vi ? "Đang chuyển Classic 0.97d..." : "Switching to Classic 0.97d...";
     case RealmKey::SeasonSix:
     default:
         return vi ? "Đang chuyển Season 6.3..." : "Switching to Season 6.3...";
@@ -244,7 +245,8 @@ void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
             {
                 const auto initialActiveRealm = cache.ActiveRealm();
                 const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(job->endpoint);
-                const auto resp = fetch(job->endpoint.BaseUrl() + "/data/seasons.json", 500);
+                const long seasonsTimeoutMs = (job->endpoint.scheme == GameLogic::SeasonNine::WebScheme::Https) ? 2500 : 500;
+                const auto resp = fetch(job->endpoint.BaseUrl() + "/data/seasons.json", seasonsTimeoutMs);
                 if (resp.ok)
                 {
                     const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
@@ -717,7 +719,7 @@ void CServerSelWin::UpdateDisplay()
             {GameLogic::SeasonNine::RealmKey::SeasonSix, "s6", "Season 6.3"},
             {GameLogic::SeasonNine::RealmKey::SeasonNine, "s9", "Season 9"},
             {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
-            {GameLogic::SeasonNine::RealmKey::Classic, "classic", IsVietnameseLocale() ? "Cổ điển 0.97d" : "Classic 0.97d"},
+            {GameLogic::SeasonNine::RealmKey::Classic, "classic", IsVietnameseLocale() ? "Classic 0.97d" : "Classic 0.97d"},
         }};
         // Only the realms this client can enter (Arena and Classic appear only when active).
         const auto shownRealms = GameLogic::SeasonNine::RealmTabsToShow(cache.Discovery());

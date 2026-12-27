@@ -492,15 +492,17 @@ void CreateLogInScene()
             const auto& config = GameConfig::GetInstance();
             GameLogic::SeasonNine::MetadataEndpointSettings settings;
             settings.host = StringUtils::WideToNarrow(szServerIpAddress);
-            settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+            settings.webHost = config.GetEffectiveWebHostUtf8();
+            settings.scheme = config.GetEffectiveWebSchemeUtf8();
             settings.localWebHttp = config.GetLocalWebHttp();
-            settings.port = config.GetWebPort();
+            settings.port = config.GetEffectiveWebPort();
             settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
             const auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
             if (endpoint.ok)
             {
                 const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint);
-                const auto resp = fetch(endpoint.BaseUrl() + "/data/seasons.json", 500);
+                const long seasonsTimeoutMs = (endpoint.scheme == GameLogic::SeasonNine::WebScheme::Https) ? 2500 : 500;
+                const auto resp = fetch(endpoint.BaseUrl() + "/data/seasons.json", seasonsTimeoutMs);
                 if (resp.ok)
                 {
                     const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);

@@ -24,7 +24,9 @@ public sealed partial class SettingsWindow : Window
     private readonly ClientSettings _clientSettings;
     private readonly LauncherBrandPalette _palette;
     private readonly bool _isWritable;
-    private readonly List<(int Width, int Height)> _availableResolutions = new();
+    private readonly string? _settingsPath;
+    private readonly List<(int Width, int Height)> _resolutions = [.. ConfigIniSettingsStore.StandardResolutions];
+    private int _loadedPresetIndex = -1;
 
     private readonly ComboBox? _resolutionCombo;
     private readonly CheckBox? _windowedCheckBox;
@@ -51,7 +53,16 @@ public sealed partial class SettingsWindow : Window
     /// <param name="clientSettings">Launcher settings tracking mute restore volumes.</param>
     /// <param name="userDataDir">Optional writable user-data directory override.</param>
     /// <param name="palette">Optional active brand palette.</param>
-    public SettingsWindow(string clientRoot, LauncherLanguage uiLanguage, ClientSettings clientSettings, string? userDataDir = null, LauncherBrandPalette? palette = null)
+    /// <param name="iniPath">Optional <c>client.ini</c> to use as it is (used by tests).</param>
+    /// <param name="settingsPath">The launcher's own settings file; the per-user default when null.</param>
+    public SettingsWindow(
+        string clientRoot,
+        LauncherLanguage uiLanguage,
+        ClientSettings clientSettings,
+        string? userDataDir = null,
+        LauncherBrandPalette? palette = null,
+        string? iniPath = null,
+        string? settingsPath = null)
     {
         this.InitializeComponent();
         this._clientRoot = clientRoot;
@@ -60,7 +71,8 @@ public sealed partial class SettingsWindow : Window
         this._clientSettings = clientSettings;
         this._palette = palette ?? LauncherBrandPalette.Default;
 
-        this._iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+        this._settingsPath = settingsPath ?? ClientSettings.GetDefaultFilePath(this._userDataDir);
+        this._iniPath = iniPath ?? ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
             clientRoot,
             legacyExeDirectory: System.IO.Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS"));
         var defaultLocale = uiLanguage == LauncherLanguage.Vietnamese ? "vi" : "en";
@@ -119,12 +131,7 @@ public sealed partial class SettingsWindow : Window
             save.Content = LauncherLocalization.Get("SettingsSave", this._uiLanguage);
         }
 
-        if (this.FindControl<Border>("ReadOnlyWarningBanner") is { } banner &&
-            this.FindControl<TextBlock>("ReadOnlyWarningText") is { } warningText)
-        {
-            banner.IsVisible = !this._isWritable;
-            warningText.Text = LauncherLocalization.Get("SettingsReadOnlyWarning", this._uiLanguage);
-        }
+        this.ShowNotWritable(!this._isWritable);
 
         if (this.FindControl<TextBox>("ClientFolderBox") is { } folderBox)
         {
@@ -132,39 +139,29 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void ShowNotWritable(bool isVisible)
+    {
+        if (this.FindControl<Border>("ReadOnlyWarningBanner") is { } banner &&
+            this.FindControl<TextBlock>("ReadOnlyWarningText") is { } warningText)
+        {
+            banner.IsVisible = isVisible;
+            warningText.Text = LauncherLocalization.Get("SettingsReadOnlyWarning", this._uiLanguage);
+        }
+    }
+
     private void PopulateControls()
     {
         if (this._resolutionCombo is not null)
         {
-            this._availableResolutions.Clear();
-            this._availableResolutions.AddRange(ConfigIniSettingsStore.StandardResolutions);
-            var matched = false;
-            var selectedIdx = 2; // 1280x720 default
-            for (var i = 0; i < this._availableResolutions.Count; i++)
+            // The player's own size is offered too, so saving does not change it.
+            var current = (this._iniSettings.Width, this._iniSettings.Height);
+            if (!this._resolutions.Contains(current))
             {
-                var (w, h) = this._availableResolutions[i];
-                if (w == this._iniSettings.Width && h == this._iniSettings.Height)
-                {
-                    selectedIdx = i;
-                    matched = true;
-                    break;
-                }
+                this._resolutions.Add(current);
             }
 
-            if (!matched && this._iniSettings.Width >= 640 && this._iniSettings.Height >= 480)
-            {
-                this._availableResolutions.Add((this._iniSettings.Width, this._iniSettings.Height));
-                selectedIdx = this._availableResolutions.Count - 1;
-            }
-
-            var items = new List<string>(this._availableResolutions.Count);
-            foreach (var (w, h) in this._availableResolutions)
-            {
-                items.Add($"{w} x {h}");
-            }
-
-            this._resolutionCombo.ItemsSource = items;
-            this._resolutionCombo.SelectedIndex = selectedIdx;
+            this._resolutionCombo.ItemsSource = this._resolutions.ConvertAll(r => $"{r.Width} x {r.Height}");
+            this._resolutionCombo.SelectedIndex = this._resolutions.IndexOf(current);
         }
 
         if (this._windowedCheckBox is not null)
@@ -187,6 +184,7 @@ public sealed partial class SettingsWindow : Window
                 GraphicsQualityPreset.Medium => 1,
                 _ => 2,
             };
+            this._loadedPresetIndex = this._graphicsCombo.SelectedIndex;
         }
 
         if (this._languageCombo is not null)
@@ -236,9 +234,9 @@ public sealed partial class SettingsWindow : Window
     {
         if (this._resolutionCombo is not null &&
             this._resolutionCombo.SelectedIndex >= 0 &&
-            this._resolutionCombo.SelectedIndex < this._availableResolutions.Count)
+            this._resolutionCombo.SelectedIndex < this._resolutions.Count)
         {
-            var (w, h) = this._availableResolutions[this._resolutionCombo.SelectedIndex];
+            var (w, h) = this._resolutions[this._resolutionCombo.SelectedIndex];
             this._iniSettings.Width = w;
             this._iniSettings.Height = h;
         }
@@ -248,7 +246,8 @@ public sealed partial class SettingsWindow : Window
             this._iniSettings.Windowed = this._windowedCheckBox.IsChecked ?? true;
         }
 
-        if (this._graphicsCombo is not null)
+        // A preset stands for a set of switches: one the player did not choose must not replace their own mix.
+        if (this._graphicsCombo is not null && this._graphicsCombo.SelectedIndex != this._loadedPresetIndex)
         {
             this._iniSettings.ApplyQualityPreset(this._graphicsCombo.SelectedIndex switch
             {
@@ -274,17 +273,13 @@ public sealed partial class SettingsWindow : Window
         try
         {
             ConfigIniSettingsStore.Save(this._iniPath, this._iniSettings);
-            ClientSettings.Save(this._clientSettings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+            ClientSettings.Save(this._clientSettings, this._settingsPath);
             this.Close(true);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
         {
-            if (this.FindControl<Border>("ReadOnlyWarningBanner") is { } banner &&
-                this.FindControl<TextBlock>("ReadOnlyWarningText") is { } warningText)
-            {
-                banner.IsVisible = true;
-                warningText.Text = LauncherFailureMessages.FormatException(exception, this._uiLanguage);
-            }
+            // Stay open, so the player can try again.
+            this.ShowNotWritable(true);
         }
     }
 

@@ -58,7 +58,7 @@ else
                     var id = preset.EffectNumber;
                     <label class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" role="switch" id="buf-eff-@id" checked="@c.BuffEffectNumbers.Contains(id)" @onchange="args => Change(c.BuffEffectNumbers, id, args.Value is true)" />
-                        <span class="form-check-label">@L(preset.NameEn, preset.NameVi)@(this.IsKnown(id) ? null : " " + L("(not in this season)", "(không có trong mùa này)"))</span>
+                        <span class="form-check-label">@L(preset.NameEn, preset.NameVi)@(this.IsKnown(id) ? null : " " + L("(not in this season)", "(không có trong season này)"))</span>
                     </label>
                 }
                 @foreach (var id in c.BuffEffectNumbers.Where(IsExtra).ToList())

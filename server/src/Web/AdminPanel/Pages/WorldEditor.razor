@@ -20,7 +20,7 @@
     <ul class="mb-0 mt-1">
         <li>@L("Select Inspect to orbit, zoom, and pan freely with the mouse. Select any Brush or Placement tool and left-click/drag directly on the 3D terrain.", "Chọn Kiểm tra để xoay/thu phóng camera tự do bằng chuột. Chọn cọ địa hình hoặc công cụ đặt để nhấp/kéo trực tiếp trên nền đất 3D.")</li>
         <li>@L("Toggle Player View vs Orbit 3D to verify sightlines at the exact isometric chase angle used by players in-game.", "Chuyển đổi giữa Góc nhìn người chơi và Xoay 3D tự do để kiểm tra tầm nhìn giống hệt trong game.")</li>
-        <li>@L("Clicking Save All updates GameConfiguration in PostgreSQL AND writes encrypted EncTerrainN.att files into the web and server Data folders together.", "Nhấn Lưu tất cả sẽ cập nhật GameConfiguration trong PostgreSQL VÀ ghi đồng bộ tệp mã hóa EncTerrainN.att cho web và máy chủ.")</li>
+        <li>@L("Clicking Save All updates GameConfiguration in PostgreSQL AND writes encrypted EncTerrainN.att files into the web and server Data folders together.", "Nhấn Lưu tất cả sẽ cập nhật GameConfiguration trong PostgreSQL VÀ ghi đồng bộ tệp mã hóa EncTerrainN.att cho web và server.")</li>
     </ul>
 </PageHelp>
 
@@ -104,7 +104,7 @@ else
                             class="btn btn-sm btn-primary"
                             id="world-editor-save-btn"
                             disabled="@this._isSaving"
-                            title="@L("Save terrain, objects, lights, spawns, and gates to Server DB and Web Data together", "Lưu đồng bộ địa hình, vật thể 3D, ánh sáng, bãi quái và cổng vào máy chủ và web")"
+                            title="@L("Save terrain, objects, lights, spawns, and gates to Server DB and Web Data together", "Lưu đồng bộ địa hình, vật thể 3D, ánh sáng, bãi quái và cổng vào server và web")"
                             @onclick="this.SaveAllAsync">
                         @(this._isSaving ? L("Saving...", "Đang lưu...") : L("Save all", "Lưu tất cả"))
                     </button>

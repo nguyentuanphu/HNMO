@@ -110,7 +110,7 @@ public partial class Talismans : ComponentBase
         if (talisman.GrantedMagicEffectNumber is > 0 and var number)
         {
             var buff = this._effects.FirstOrDefault(effect => effect.Number == number).Name;
-            gives.Add(string.Format(L("the buff {0}", "hiệu ứng {0}"), buff ?? L("which this season doesn't have", "không có trong mùa này")));
+            gives.Add(string.Format(L("the buff {0}", "hiệu ứng {0}"), buff ?? L("which this season doesn't have", "không có trong season này")));
         }
 
         var name = L(talisman.NameEn, talisman.NameVi);

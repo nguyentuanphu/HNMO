@@ -314,7 +314,7 @@ public class FeatureGateWebLayer2Tests
             pausedNav.NavigateTo("http://localhost/vip");
             var pausedLayout = pausedCtx.Render<MainLayout>(p => p.Add(l => l.Body, body));
             var guard = pausedLayout.Find("#feature-gate-route-guard");
-            Assert.That(guard.TextContent, Does.Contain(vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings)."));
+            Assert.That(guard.TextContent, Does.Contain(vi ? "Bạn đã tạm dừng (Cài đặt server)." : "Paused by you (Server settings)."));
             Assert.That(guard.TextContent, Does.Not.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
             Assert.That(guard.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
         }

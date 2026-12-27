@@ -107,6 +107,7 @@ public partial class HostSettingsPage
         this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
+        HostSettingsService.AutoFillAddressesFromDomain(this._settings);
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
         this.LoadPausedFeatures();
@@ -343,7 +344,7 @@ public partial class HostSettingsPage
                 this._initialTimeZoneId = savedTimeZoneId;
                 this._timeZoneNotice = L(
                     "Timezone saved. Restart the game servers for schedule changes to take effect.",
-                    "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới.");
+                    "Đã lưu múi giờ. Hãy khởi động lại các server game để áp dụng lịch mới.");
             }
 
             if (!string.Equals(this._initialGameAddress, savedGameAddress, StringComparison.OrdinalIgnoreCase)
@@ -352,8 +353,8 @@ public partial class HostSettingsPage
                 this._initialGameAddress = savedGameAddress;
                 this._initialGameAddressRefreshSeconds = savedGameAddressRefreshSeconds;
                 this._gameAddressNotice = L(
-                    "Game address saved. Restart Season 6.3 and any enabled secondary realms (Season 9, Arena) for the new advertised IP or refresh interval to take effect.",
-                    "Đã lưu địa chỉ game. Hãy khởi động lại Season 6.3 và các cụm phụ đang bật (Season 9, Arena) để áp dụng IP quảng bá hoặc chu kỳ làm mới mới.");
+                    "Game address saved. Restart Season 6.3 and any enabled secondary seasons (Season 9, Arena) for the new advertised IP or refresh interval to take effect.",
+                    "Đã lưu địa chỉ game. Hãy khởi động lại Season 6.3 và các season phụ đang bật (Season 9, Arena) để áp dụng IP quảng bá hoặc chu kỳ làm mới mới.");
             }
         }
         catch (Exception ex)

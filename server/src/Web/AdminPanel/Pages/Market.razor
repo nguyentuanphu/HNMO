@@ -53,7 +53,7 @@ else
                 <AmountField Id="market-expiry" TValue="int" Label="@L("An item stays on sale for", "Thời gian rao bán")" Hint="@L("After that the seller gets the item back.", "Hết hạn, vật phẩm trả về người bán.")" Unit="@L("hours", "giờ")" Min="1" Max="720" @bind-Value="c.ExpiryHours" />
                 <AmountField Id="market-audit-max" TValue="int" Label="@L("Entries kept in the log", "Số dòng nhật ký được giữ")" Min="10" Max="5000" @bind-Value="c.MaxAuditEntries" />
                 <div>
-                    <label class="form-label" for="market-file" title="@L("The server keeps the market under this name. Leave it as it is.", "Máy chủ lưu dữ liệu chợ theo tên này. Hãy giữ nguyên.")">@L("File of the market", "Tệp dữ liệu chợ")</label>
+                    <label class="form-label" for="market-file" title="@L("The server keeps the market under this name. Leave it as it is.", "Server lưu dữ liệu chợ theo tên này. Hãy giữ nguyên.")">@L("File of the market", "Tệp dữ liệu chợ")</label>
                     <input class="form-control form-control-sm" id="market-file" @bind="c.FileName" />
                 </div>
                 <div class="event-fields__wide"><LookupNumberField Id="market-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the market", "NPC mở chợ")" Hint="@L("Choose an NPC without a window of its own. Market Julia keeps her own question, the trip to the Loren Market.", "Hãy chọn NPC không có cửa sổ riêng. Market Julia vẫn giữ câu hỏi riêng: đi tới Loren Market.")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the Shift+T key", "Không có NPC, chỉ dùng phím Shift+T")" Number="c.MarketNpcNumber" NumberChanged="number => c.MarketNpcNumber = (short)number" /></div>

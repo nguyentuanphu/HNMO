@@ -38,12 +38,15 @@ namespace CfgKeys
     // LocalWebHttp (default 1 when missing; set 0 to require https even on this computer): without WebScheme, http for a server on this computer and https for any other server.
     // WebPort: missing means 443 for https, 8080 for http. WebCaFile: an optional PEM CA bundle for a local or QA
     // certificate authority; it replaces the system trust store for metadata requests. Never a plain-HTTP fallback.
+    inline constexpr wchar_t CfgKeyWebHost[]    = L"WebHost";
     inline constexpr wchar_t CfgKeyWebPort[]    = L"WebPort";
     inline constexpr wchar_t CfgKeyWebScheme[]  = L"WebScheme";
     inline constexpr wchar_t CfgKeyWebCaFile[]  = L"WebCaFile";
     inline constexpr wchar_t CfgKeyLocalWebHttp[] = L"LocalWebHttp";
     // The Realm the player last entered ("s6", "s9", "arena"): the login screen shows its scene until the Realm is known.
     inline constexpr wchar_t CfgKeyLastRealm[]  = L"LastRealm";
+    // A random id of this computer's player, made at the first login. The server counts the game windows of one computer with it.
+    inline constexpr wchar_t CfgKeyDeviceId[]   = L"DeviceId";
     inline constexpr wchar_t CfgKeyServerRole[] = L"ServerRole"; // optional: connect | game (default: by port range)
 
     // UI
@@ -198,4 +201,6 @@ inline constexpr wchar_t CfgUserAppDirName[] = L"HNMO";
 // $XDG_CONFIG_HOME/HNMO/client.ini or ~/.config/HNMO/client.ini on Linux), so a scripted client runs
 // with settings of its own and leaves the player's alone.
 inline constexpr char CfgEnvConfigPath[] = "MU_CONFIG_PATH";
+// Player launcher: optional realm key ("s6", "s9", "arena", "classic") for the login scene until a Realm is entered.
+inline constexpr char CfgEnvHnmoRealm[] = "HNMO_REALM";
 } // namespace CfgFiles

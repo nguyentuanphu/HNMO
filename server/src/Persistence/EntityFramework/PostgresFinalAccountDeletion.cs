@@ -76,7 +76,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
                 AND @accountN <> '' AND starts_with(lower(p.scope_id), lower(@accountN) || ':'))
             OR (p.feature IN ('giftCodes.owed', 'missions.char', 'onboarding.char', 'onboarding.owed', 'resets.char', 's9.muun', 'talismans.character', 'topRaces.seen', 'topRaces.owed', 'worldBosses.owed')
                 AND lower(p.scope_id) = ANY(@charIdTexts))
-            OR (p.feature IN ('offlineWhispers.queue', 'customRanks.character', 'gm.permissions', 'community.owed')
+            OR (p.feature IN ('offlineWhispers.queue', 'customRanks.character', 'playerRanking.character', 'gm.permissions', 'community.owed')
                 AND lower(p.scope_id) = ANY(@charNamesLower))
             OR (p.feature = 'community.entry'
                 AND split_part(lower(p.scope_id), '|', 3) = ANY(@charNamesLower))
@@ -418,6 +418,13 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         if (allowLoginCleanup && await HasTableAsync(connection, "data.\"HnmoLicensedLogin\"", cancellationToken).ConfigureAwait(false))
         {
             await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoLicensedLogin\" WHERE lower(\"Login\") = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (allowLoginCleanup && await HasTableAsync(connection, "data.\"HnmoSeasonLogin\"", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoSeasonLogin\" WHERE lower(\"Login\") = lower(@login);", connection);
             cmd.Parameters.AddWithValue("login", loginName);
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }

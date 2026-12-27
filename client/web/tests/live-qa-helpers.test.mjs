@@ -546,3 +546,58 @@ test('items left in the bag are dropped on different tiles around the hero', () 
   const source = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
   assert.match(source, /cells\[\(attempt \+ index\) % cells\.length\]/);
 });
+
+test('events-instance avoids blocked c.x+1 drops, and moveAndSettle handles map-0 heroes below warp level 10', () => {
+  const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
+  const eventsInstanceSrc = fs.readFileSync(path.join(e2eDir, 'events-instance.spec.ts'), 'utf8');
+  assert.equal(eventsInstanceSrc.includes('~0x01'), true, 'events-instance cleanup must filter drop cells with walkability bitmask ~0x01');
+  assert.equal(eventsInstanceSrc.includes('dropToGround(s, { x: c.x + 1, y: c.y })'), false, 'events-instance cleanup must not hardcode { x: c.x + 1, y: c.y }');
+
+  const settleBlock = helpersSrc.slice(
+    helpersSrc.indexOf('export async function moveAndSettle'),
+    helpersSrc.indexOf('export async function configureEscrowForTest'),
+  );
+  assert.equal(settleBlock.includes('level ?? 0) < 10'), true, 'moveAndSettle must avoid /move lorencia on map 0 below Lv10 requirement');
+
+  const gameplaySrc = fs.readFileSync(path.join(e2eDir, 'live-gameplay-full.spec.ts'), 'utf8');
+  const partABlock = gameplaySrc.slice(
+    gameplaySrc.indexOf("test('progression & train"),
+    gameplaySrc.indexOf('// Part B:'),
+  );
+  assert.equal(partABlock.includes('stillOutside'), true, 'progression & train Part A finally must return Lv<10 heroes to Lorencia safezone');
+});
+
+test('CashShop precheck distinguishes closing-mode hidden state from open-and-buy and Classic', async () => {
+  const { cashShopPrecheckAction } = await import('./e2e/liveQaOutcome.mjs');
+  assert.equal(cashShopPrecheckAction({ seasonColumn: 'classic', cashShopAvailable: false, hasNoCashShopClass: true }), 'verify-disabled');
+  assert.equal(cashShopPrecheckAction({ seasonColumn: 's6', cashShopAvailable: false, hasNoCashShopClass: true }), 'skip-hidden');
+  assert.equal(cashShopPrecheckAction({ seasonColumn: 's9', cashShopAvailable: false, hasNoCashShopClass: true }), 'skip-hidden');
+  assert.equal(cashShopPrecheckAction({ seasonColumn: 's6', cashShopAvailable: true, hasNoCashShopClass: false }), 'open-and-buy');
+
+  const gameplaySource = fs.readFileSync(path.join(e2eDir, 'live-gameplay-full.spec.ts'), 'utf8');
+  assert.match(gameplaySource, /cashShopPrecheckAction\(/);
+  assert.match(gameplaySource, /closed case checked, buying not run/);
+});
+
+test('Chaos Castle test picks whichever contestant survived instead of assuming pageA won', async () => {
+  const { pickChaosCastleWinner } = await import('./e2e/liveQaOutcome.mjs');
+  assert.equal(pickChaosCastleWinner([
+    { id: 'A', completed: true, failed: false, inCc: true },
+    { id: 'B', completed: false, failed: true, inCc: false },
+  ]), 'A');
+  assert.equal(pickChaosCastleWinner([
+    { id: 'A', completed: false, failed: true, inCc: false },
+    { id: 'B', completed: true, failed: false, inCc: true },
+  ]), 'B');
+  assert.equal(pickChaosCastleWinner([
+    { id: 'A', completed: false, failed: true, inCc: false },
+    { id: 'B', completed: false, failed: false, inCc: true },
+  ]), 'B');
+  assert.equal(pickChaosCastleWinner([
+    { id: 'A', completed: false, failed: true, inCc: false },
+    { id: 'B', completed: false, failed: true, inCc: false },
+  ]), null);
+
+  const ccSource = fs.readFileSync(path.join(e2eDir, 'live-events-end-to-end.spec.ts'), 'utf8');
+  assert.match(ccSource, /pickChaosCastleWinner\(/);
+});

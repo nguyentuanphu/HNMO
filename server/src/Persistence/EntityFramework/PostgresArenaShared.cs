@@ -12,6 +12,17 @@ using Npgsql;
 /// </summary>
 public sealed class PostgresArenaShared : IArenaShared
 {
+    /// <summary>DDL for the shared per-season login tracking table.</summary>
+    internal const string SeasonLoginSchemaSql = """
+        CREATE SCHEMA IF NOT EXISTS data;
+        CREATE TABLE IF NOT EXISTS data."HnmoSeasonLogin" (
+            "Login" text NOT NULL,
+            "Season" text NOT NULL,
+            "Holder" text NOT NULL,
+            "ExpiresAtUtc" timestamp with time zone NOT NULL,
+            PRIMARY KEY ("Login", "Season"));
+        """;
+
     /// <summary>DDL for the shared Arena, online player, licensed login, and cross-whisper tables.</summary>
     internal const string SchemaSql = """
         CREATE SCHEMA IF NOT EXISTS data;
@@ -45,6 +56,12 @@ public sealed class PostgresArenaShared : IArenaShared
             "Login" text NOT NULL,
             "Season" text NOT NULL,
             "UpdatedUtc" timestamp with time zone NOT NULL,
+            PRIMARY KEY ("Login", "Season"));
+        CREATE TABLE IF NOT EXISTS data."HnmoSeasonLogin" (
+            "Login" text NOT NULL,
+            "Season" text NOT NULL,
+            "Holder" text NOT NULL,
+            "ExpiresAtUtc" timestamp with time zone NOT NULL,
             PRIMARY KEY ("Login", "Season"));
         CREATE TABLE IF NOT EXISTS data."HnmoCrossWhisper" (
             "Id" bigserial PRIMARY KEY,
@@ -435,6 +452,149 @@ public sealed class PostgresArenaShared : IArenaShared
         command.Parameters.AddWithValue("login", login.Trim());
         using var reader = command.ExecuteReader();
         return reader.Read() ? (reader.GetGuid(0), reader.GetString(1)) : null;
+    }
+
+    /// <inheritdoc />
+    public SeasonLoginClaimResult TryClaimSeasonLogin(string login, string season, string holder, TimeSpan ttl)
+    {
+        var key = Key(login);
+        var ttlSeconds = Math.Max(1.0, ttl.TotalSeconds);
+        using var connection = this.Open();
+        using var transaction = connection.BeginTransaction();
+        using (var lockCmd = new NpgsqlCommand("""SELECT pg_advisory_xact_lock(hashtext(@lockKey))""", connection, transaction))
+        {
+            lockCmd.Parameters.AddWithValue("lockKey", $"hnmo_season_login:{key}");
+            lockCmd.ExecuteNonQuery();
+        }
+
+        using (var check = new NpgsqlCommand(
+            """
+            SELECT 1 FROM data."HnmoSeasonLogin"
+            WHERE "Login" = @login AND "Season" <> @season AND "ExpiresAtUtc" > now()
+            LIMIT 1
+            """,
+            connection,
+            transaction))
+        {
+            check.Parameters.AddWithValue("login", key);
+            check.Parameters.AddWithValue("season", season);
+            if (check.ExecuteScalar() is not null)
+            {
+                return SeasonLoginClaimResult.HeldByOtherSeason;
+            }
+        }
+
+        using (var upsert = new NpgsqlCommand(
+            """
+            INSERT INTO data."HnmoSeasonLogin" ("Login", "Season", "Holder", "ExpiresAtUtc")
+            VALUES (@login, @season, @holder, now() + (@ttlSeconds * interval '1 second'))
+            ON CONFLICT ("Login", "Season") DO UPDATE
+            SET "Holder" = EXCLUDED."Holder",
+                "ExpiresAtUtc" = now() + (@ttlSeconds * interval '1 second')
+            """,
+            connection,
+            transaction))
+        {
+            upsert.Parameters.AddWithValue("login", key);
+            upsert.Parameters.AddWithValue("season", season);
+            upsert.Parameters.AddWithValue("holder", holder);
+            upsert.Parameters.AddWithValue("ttlSeconds", ttlSeconds);
+            upsert.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return SeasonLoginClaimResult.Claimed;
+    }
+
+    /// <inheritdoc />
+    public void RecordSeasonLogin(string login, string season, string holder, TimeSpan ttl)
+    {
+        var key = Key(login);
+        var ttlSeconds = Math.Max(1.0, ttl.TotalSeconds);
+        using var connection = this.Open();
+        using var upsert = new NpgsqlCommand(
+            """
+            INSERT INTO data."HnmoSeasonLogin" ("Login", "Season", "Holder", "ExpiresAtUtc")
+            VALUES (@login, @season, @holder, now() + (@ttlSeconds * interval '1 second'))
+            ON CONFLICT ("Login", "Season") DO UPDATE
+            SET "Holder" = EXCLUDED."Holder",
+                "ExpiresAtUtc" = now() + (@ttlSeconds * interval '1 second')
+            """,
+            connection);
+        upsert.CommandTimeout = 2;
+        upsert.Parameters.AddWithValue("login", key);
+        upsert.Parameters.AddWithValue("season", season);
+        upsert.Parameters.AddWithValue("holder", holder);
+        upsert.Parameters.AddWithValue("ttlSeconds", ttlSeconds);
+        upsert.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
+    public void ReleaseSeasonLogin(string login, string season, string holder)
+    {
+        using var connection = this.Open();
+        using var remove = new NpgsqlCommand(
+            """
+            DELETE FROM data."HnmoSeasonLogin"
+            WHERE "Login" = @login AND "Season" = @season AND "Holder" = @holder
+            """,
+            connection);
+        remove.Parameters.AddWithValue("login", Key(login));
+        remove.Parameters.AddWithValue("season", season);
+        remove.Parameters.AddWithValue("holder", holder);
+        remove.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
+    public void RenewSeasonLogins(string season, string holder, IReadOnlyCollection<string> logins, TimeSpan ttl)
+    {
+        var keys = logins.Select(Key).Distinct(StringComparer.Ordinal).ToArray();
+        var ttlSeconds = Math.Max(1.0, ttl.TotalSeconds);
+        using var connection = this.Open();
+        using var transaction = connection.BeginTransaction();
+        if (keys.Length == 0)
+        {
+            using var clear = new NpgsqlCommand(
+                """DELETE FROM data."HnmoSeasonLogin" WHERE "Season" = @season AND "Holder" = @holder""",
+                connection,
+                transaction);
+            clear.Parameters.AddWithValue("season", season);
+            clear.Parameters.AddWithValue("holder", holder);
+            clear.ExecuteNonQuery();
+        }
+        else
+        {
+            using var upsert = new NpgsqlCommand(
+                """
+                INSERT INTO data."HnmoSeasonLogin" ("Login", "Season", "Holder", "ExpiresAtUtc")
+                SELECT login_name, @season, @holder, now() + (@ttlSeconds * interval '1 second')
+                FROM unnest(@logins) AS login_name
+                ON CONFLICT ("Login", "Season") DO UPDATE
+                SET "Holder" = EXCLUDED."Holder",
+                    "ExpiresAtUtc" = now() + (@ttlSeconds * interval '1 second')
+                """,
+                connection,
+                transaction);
+            upsert.Parameters.AddWithValue("ttlSeconds", ttlSeconds);
+            upsert.Parameters.AddWithValue("season", season);
+            upsert.Parameters.AddWithValue("holder", holder);
+            upsert.Parameters.AddWithValue("logins", keys);
+            upsert.ExecuteNonQuery();
+
+            using var prune = new NpgsqlCommand(
+                """
+                DELETE FROM data."HnmoSeasonLogin"
+                WHERE "Season" = @season AND "Holder" = @holder AND NOT ("Login" = ANY(@logins))
+                """,
+                connection,
+                transaction);
+            prune.Parameters.AddWithValue("season", season);
+            prune.Parameters.AddWithValue("holder", holder);
+            prune.Parameters.AddWithValue("logins", keys);
+            prune.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     private static string Key(string login) => login.Trim().ToLowerInvariant();

@@ -77,7 +77,7 @@ public sealed class BridgeMessageKeyEndToEndTests
     /// <param name="expectedText">Expected page text.</param>
     /// <returns>Async test task.</returns>
     [TestCase("en", "Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.")]
-    [TestCase("vi", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ.")]
+    [TestCase("vi", "Auto-tunnel đang tạm ngưng trên server này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt server.")]
     public async Task TunnelPausedOnBridgeShowsLocalizedTextAsync(string culture, string expectedText)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
@@ -102,7 +102,7 @@ public sealed class BridgeMessageKeyEndToEndTests
     /// <param name="expectedText">Expected page text.</param>
     /// <returns>Async test task.</returns>
     [TestCase("en", "cloudflared is not installed on the host computer. Install Cloudflare Tunnel (cloudflared) or place it next to HNMO, then try again.")]
-    [TestCase("vi", "cloudflared chưa được cài đặt trên máy chủ. Hãy cài Cloudflare Tunnel (cloudflared) hoặc đặt nó cạnh HNMO, rồi thử lại.")]
+    [TestCase("vi", "cloudflared chưa được cài đặt trên máy. Hãy cài Cloudflare Tunnel (cloudflared) hoặc đặt nó cạnh HNMO, rồi thử lại.")]
     public async Task TunnelWithoutCloudflaredShowsLocalizedTextAsync(string culture, string expectedText)
     {
         if (CloudflaredTunnelService.FindBinaryPath(this._root) is not null)

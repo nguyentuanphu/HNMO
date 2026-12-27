@@ -171,17 +171,19 @@ test('castle Lord Mix closes castle_window, avoids bag overlap, and checks docke
   await page.keyboard.press('Escape');
 
   // 4. Right-docked windows sit >= zIndex 28 (above HUD 20 & touch controls 25) and close previous Group A panels.
-  // Party (P), Guild (G), Command (D), Quest (T).
-  for (const [key, expectedCls] of [
-    ['p', 'rml-party_info'],
-    ['g', 'rml-guild_info'],
-    ['d', 'rml-command_window'],
-    ['t', 'rml-my_quest_info'],
+  // Party (P), Guild (G + Guild Levels), Command (D), Quest (T).
+  for (const [key, expectedClasses] of [
+    ['p', ['rml-party_info']],
+    ['g', ['rml-guild_info', 'rml-hnmo_guild_levels']],
+    ['d', ['rml-command_window']],
+    ['t', ['rml-my_quest_info']],
   ] as const) {
     await page.keyboard.press(key);
-    await expect(page.locator(`.${expectedCls} #panel`)).toBeVisible({ timeout: 30_000 });
+    for (const cls of expectedClasses) {
+      await expect(page.locator(`.${cls} #panel`)).toBeVisible({ timeout: 30_000 });
+    }
     const boxes = await openDockedBoxes(page);
-    expect(boxes.map((b) => b.cls)).toEqual([expectedCls]);
+    expect(boxes.map((b) => b.cls).sort()).toEqual([...expectedClasses].sort());
     assertNoOverlapAndInViewport(boxes, { width: 844, height: 390 });
   }
   await page.keyboard.press('Escape');
