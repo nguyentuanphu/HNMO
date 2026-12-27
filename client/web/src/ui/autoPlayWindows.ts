@@ -22,7 +22,7 @@ import { onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
-import { placeSeasonNineDocked } from './seasonNineLayout.js';
+import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
 const HUD_FRAME_HEIGHT = 51;
@@ -290,6 +290,10 @@ export interface AutoPlaySettingsOptions {
   onMessage?: (text: string) => void;
   /** Reference px of panels docked at the right edge before the settings window. */
   dockRight?: () => number;
+  /** Combined reference width of adjacent docked windows for uniform narrow-viewport scaling. */
+  dockTotalWidth?: () => number;
+  /** Notified when MU Helper config opens, closes, or changes width (detail pane toggle). */
+  onToggle?: (open: boolean, widthPx: number) => void;
   /** HNMO Extras & Ultimate state shown inside the unified 1-page panel. */
   extras?: AutoPlayExtras;
   isActive?: () => boolean;
@@ -335,6 +339,9 @@ export class AutoPlaySettingsWindow {
   private detailDoc: RmlDocument | null = null;
   private pickerDoc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
+  private wanted = false;
+  private openEpoch = 0;
+  private reportedOpen = false;
   private readonly stops: (() => void)[] = [];
   private hnmoTabs: AutoPlayHnmoTabs | null = null;
   private lastStatsTick = 0;
@@ -449,6 +456,11 @@ export class AutoPlaySettingsWindow {
     return this.configDoc !== null;
   }
 
+  get dockedWidth(): number {
+    if (this.configDoc?.seasonNine) return dockedPanelWidth(this.configDoc, PANEL_WIDTH);
+    return PANEL_WIDTH * (1 + (!this.hnmoTabs && this.detailVisible ? 1 : 0));
+  }
+
   async toggle(): Promise<void> {
     if (!realmFeatures().muHelper) { this.close(); return; }
     if (this.isOpen) this.close();
@@ -478,6 +490,7 @@ export class AutoPlaySettingsWindow {
     if (tab !== undefined && Number.isInteger(tab) && tab >= 0 && tab <= 4) {
       this.activeTab = tab;
     }
+    this.wanted = true;
     if (this.configDoc) {
       this.hnmoTabs?.expandForTab(this.activeTab);
       this.refresh();
@@ -485,8 +498,11 @@ export class AutoPlaySettingsWindow {
     }
     this.hnmoTabs?.resetDraft();
     this.options.onRequestPolicy?.();
-    this.opening ??= this.openDocuments().finally(() => { this.opening = null; });
-    return this.opening;
+    let run: Promise<void>;
+    run = this.opening ??= this.openDocuments().finally(() => {
+      if (this.opening === run) this.opening = null;
+    });
+    return run;
   }
 
   refreshPolicy(): void {
@@ -512,7 +528,15 @@ export class AutoPlaySettingsWindow {
   }
 
   close(): void {
-    if (!this.configDoc) return;
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
+    if (!this.configDoc) {
+      if (wasReported) this.options.onToggle?.(false, 0);
+      return;
+    }
     this.blurField();
     for (const stop of this.stops.splice(0)) stop();
     this.hnmoTabs?.unmount();
@@ -522,12 +546,15 @@ export class AutoPlaySettingsWindow {
     this.configDoc = this.detailDoc = this.pickerDoc = null;
     this.detailVisible = false;
     this.pickerVisible = false;
+    if (wasReported) this.options.onToggle?.(false, 0);
   }
 
   private async openDocuments(): Promise<void> {
-    await loadSkillData();
-    const current = this.options.config();
+    const epoch = ++this.openEpoch;
     this.options.onBeforeOpen?.();
+    await loadSkillData();
+    if (!this.wanted || epoch !== this.openEpoch || !realmFeatures().muHelper) return;
+    const current = this.options.config();
     if (current !== this.loadedFrom) this.load(current);
     const scale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
     const parent = this.parent;
@@ -545,7 +572,10 @@ export class AutoPlaySettingsWindow {
       });
       throw error;
     }
-    if (this.configDoc || !realmFeatures().muHelper) { configDoc.close(); detailDoc.close(); pickerDoc.close(); return; }
+    if (!this.wanted || epoch !== this.openEpoch || this.configDoc || !realmFeatures().muHelper) {
+      configDoc.close(); detailDoc.close(); pickerDoc.close();
+      return;
+    }
     this.configDoc = configDoc;
     this.detailDoc = detailDoc;
     this.pickerDoc = pickerDoc;
@@ -584,6 +614,8 @@ export class AutoPlaySettingsWindow {
     this.stops.push(() => window.removeEventListener('keydown', keydown), () => window.removeEventListener('resize', resize), stopLang);
 
     this.place();
+    this.reportedOpen = true;
+    this.options.onToggle?.(true, this.dockedWidth);
   }
 
   // Pointer and key handling the themes leave to the game.
@@ -659,9 +691,10 @@ export class AutoPlaySettingsWindow {
   place(): void {
     if (!this.configDoc || !this.detailDoc || !this.pickerDoc) return;
     const right = this.options.dockRight?.() ?? 0;
+    const fitTotal = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
     const configPanel = this.configDoc.$('#panel');
     if (configPanel && this.configDoc.seasonNine) {
-      const s9Scale = placeSeasonNineDocked(this.configDoc, configPanel, right);
+      const s9Scale = placeSeasonNineDocked(this.configDoc, configPanel, right, fitTotal);
       if (s9Scale !== null) {
         const detailPanel = this.detailDoc.$('#panel');
         if (detailPanel) {
@@ -682,7 +715,7 @@ export class AutoPlaySettingsWindow {
         return;
       }
     }
-    const totalWidth = right + (1 + (!this.hnmoTabs && this.detailVisible ? 1 : 0)) * PANEL_WIDTH;
+    const totalWidth = fitTotal;
     const scale = fittedPanelScale(totalWidth, 429, uiScale());
     const top = fittedDockTop(429, scale);
     const dock = (doc: RmlDocument, column: number) => {
@@ -922,11 +955,18 @@ export class AutoPlaySettingsWindow {
       this.detailModel.buff_interval = String(c.buffCastInterval);
     }
     this.detailVisible = true;
+    this.place();
+    if (this.reportedOpen) this.options.onToggle?.(true, this.dockedWidth);
   }
 
   private hideDetail(): void {
+    const wasVisible = this.detailVisible;
     if (this.detailVisible) this.blurField(this.detailDoc);
     this.detailVisible = false;
+    if (wasVisible) {
+      this.place();
+      if (this.reportedOpen) this.options.onToggle?.(true, this.dockedWidth);
+    }
   }
 
   private detailSave(): void {

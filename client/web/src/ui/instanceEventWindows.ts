@@ -23,11 +23,11 @@ import type { Connection } from '../net/connection.js';
 import type { Item } from '../game/inventory.js';
 import type { Character } from '../game/characters.js';
 import { skillInfo, loadSkillData } from '../game/skills.js';
-import { placeSeasonNineDocked } from './seasonNineLayout.js';
+import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import { textWidth } from '../game/questData.js';
 import { PlayerActions } from '../game/combatLook.js';
 import type { MapAudioState } from '../audio/index.js';
-import { nativeLineHeightPx, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
 
 const PANEL_WIDTH = 190;
 const LINE_HEIGHT = 14;
@@ -72,20 +72,21 @@ export function placeCentred(doc: RmlDocument, width: number, top: number): numb
 }
 
 /** Docked at the right edge, like the other right-docked windows. */
-function placeDocked(doc: RmlDocument): number {
+function placeDocked(doc: RmlDocument, rightPx = 0, totalWidthPx = 0): number {
   const panel = doc.$('#panel');
+  const fitW = Math.max(rightPx + dockedPanelWidth(doc, PANEL_WIDTH), totalWidthPx);
   if (panel) {
-    const s9Scale = placeSeasonNineDocked(doc, panel);
+    const s9Scale = placeSeasonNineDocked(doc, panel, rightPx, fitW);
     if (s9Scale !== null) {
       panel.style.pointerEvents = 'auto';
       return s9Scale;
     }
   }
-  const scale = screenScale();
+  const scale = fittedPanelScale(fitW, 429, screenScale());
   doc.setScale(scale);
   if (panel) {
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'auto',
+      left: `${window.innerWidth - (rightPx + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'auto',
     });
   }
   return scale;
@@ -124,6 +125,7 @@ interface TempleEnterModel extends RmlModel {
 class TempleEntryWindow {
   private doc: RmlDocument | null = null;
   private opening = false;
+  private openEpoch = 0;
   private readonly model: TempleEnterModel;
 
   constructor(private readonly options: { hero: () => EventHero; members: () => number; enter: () => void; onClose: () => void; click: () => void }) {
@@ -144,7 +146,9 @@ class TempleEntryWindow {
   async open(): Promise<void> {
     if (this.isOpen) { this.sync(); return; }
     this.opening = true;
+    const epoch = ++this.openEpoch;
     const doc = await openDocument('cursed_temple_enter', this.model, { parent: document.body, scale: screenScale() }).finally(() => { this.opening = false; });
+    if (epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));
@@ -167,6 +171,7 @@ class TempleEntryWindow {
   }
 
   close(notify = true): void {
+    this.openEpoch++;
     if (!this.doc) return;
     this.doc.close();
     this.doc = null;
@@ -505,12 +510,19 @@ interface EntryText { text: string; width: number; bold?: boolean }
 /** EventItemEntryView: the docked frame, the entry item's 3D preview, the texts and the two buttons. */
 export class ItemEntryWindow {
   private doc: RmlDocument | null = null;
-  private opening = false;
+  private opening: Promise<void> | null = null;
+  private wanted = false;
+  private openEpoch = 0;
+  private reportedOpen = false;
   private readonly model: ItemEntryModel;
 
   constructor(private readonly options: {
     document: string; item: { group: number; number: number };
     texts: () => EntryText[]; enterLocked: () => boolean; enter: () => void; onClose: () => void; click: () => void;
+    closeOthers?: () => void;
+    dockRight?: () => number;
+    dockTotalWidth?: () => number;
+    onToggle?: (open: boolean, widthPx: number) => void;
   }) {
     this.model = {
       text_px: nativeTextPx(), bold_text_px: nativeTextPx(), input_value: '', texts: [], buttons: [],
@@ -522,16 +534,29 @@ export class ItemEntryWindow {
     window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && this.doc) { this.close(); this.options.click(); } });
   }
 
-  get isOpen(): boolean { return this.doc !== null || this.opening; }
+  get isOpen(): boolean { return this.doc !== null; }
+  get dockedWidth(): number { return dockedPanelWidth(this.doc, PANEL_WIDTH); }
 
   async open(): Promise<void> {
-    if (this.isOpen) { this.sync(); return; }
-    this.opening = true;
-    const doc = await openDocument(this.options.document, this.model, { parent: document.body, scale: screenScale() }).finally(() => { this.opening = false; });
+    this.wanted = true;
+    if (this.doc) { this.sync(); return; }
+    let run: Promise<void>;
+    run = this.opening ??= this.load(++this.openEpoch).finally(() => {
+      if (this.opening === run) this.opening = null;
+    });
+    await run;
+  }
+
+  private async load(epoch: number): Promise<void> {
+    this.options.closeOthers?.();
+    const doc = await openDocument(this.options.document, this.model, { parent: document.body, scale: screenScale() });
+    if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));
     this.place();
+    this.reportedOpen = true;
+    this.options.onToggle?.(true, this.dockedWidth);
   }
 
   private press(index: number): void {
@@ -561,16 +586,24 @@ export class ItemEntryWindow {
   }
 
   /** ClosingProcess. */
-  close(sendClose = true): void {
-    if (!this.doc) return;
-    this.doc.close();
-    this.doc = null;
-    if (sendClose) this.options.onClose();
+  close(notify = true): void {
+    this.wanted = false;
+    this.openEpoch++;
+    this.opening = null;
+    const hadDoc = Boolean(this.doc);
+    const wasReported = this.reportedOpen;
+    this.reportedOpen = false;
+    if (this.doc) {
+      this.doc.close();
+      this.doc = null;
+    }
+    if (wasReported) this.options.onToggle?.(false, 0);
+    if (hadDoc && notify) this.options.onClose();
   }
 
-  private place(): void {
+  place(): void {
     if (!this.doc) return;
-    const scale = placeDocked(this.doc);
+    const scale = placeDocked(this.doc, this.options.dockRight?.() ?? 0, this.options.dockTotalWidth?.() ?? 0);
     this.sync();
     // The entry item, drawn in its box.
     const box = this.doc.$('.entry-item-box');
@@ -716,7 +749,10 @@ export interface InstanceEventOptions {
   /** The music rule's event part (the temple's state, the Doppelganger running). */
   sounds: { eventMusicState: () => Partial<MapAudioState> };
   /** HideAll: the inventory, the character, party and NPC windows. */
-  closeOthers: () => void;
+  closeOthers: (opening?: 'illusionTemple' | 'doppelganger' | 'imperialGuardian') => void;
+  dockRight?: (which: 'doppelganger' | 'empireGuardian') => number;
+  dockTotalWidth?: (which: 'doppelganger' | 'empireGuardian') => number;
+  onEntryToggle?: (which: 'doppelganger' | 'empireGuardian', open: boolean, widthPx: number) => void;
   bag: { interceptRightClick?: (slot: number, item: Item) => boolean };
   inventory: { openWindow: number | null; items: Map<number, Item> };
   /** The NPC talk (OnlineWorld.interceptTalk) and its request. */
@@ -759,7 +795,7 @@ export function setUpInstanceEvents(options: InstanceEventOptions): InstanceEven
     ok: (lines) => { void options.events.dialogs.ask(lines, false); },
     message: (text, error = false) => options.message(text, error ? 'error' : 'system'),
     openEntry: (kind) => {
-      options.closeOthers();
+      options.closeOthers(kind);
       if (kind === 'illusionTemple') void windows?.templeEntry.open();
       else if (kind === 'doppelganger') void windows?.doppelgangerEntry.open();
       else void windows?.imperialEntry.open();
@@ -802,6 +838,9 @@ export function setUpInstanceEvents(options: InstanceEventOptions): InstanceEven
     enterLocked: () => events.doppelgangerEntry.locked,
     enter: () => events.enterDoppelganger(),
     onClose: closeNpc,
+    dockRight: options.dockRight ? () => options.dockRight!('doppelganger') : undefined,
+    dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('doppelganger') : undefined,
+    onToggle: (open, width) => options.onEntryToggle?.('doppelganger', open, width),
     click,
   });
   const imperialEntry = new ItemEntryWindow({
@@ -822,6 +861,9 @@ export function setUpInstanceEvents(options: InstanceEventOptions): InstanceEven
     enter: () => events.enterImperialGuardian(),
     // CEmpireGuardianNPC::ClosingProcess sends nothing; the server's NPC window is left open as the desktop leaves it.
     onClose: () => { if (options.inventory.openWindow === 0x24) options.inventory.openWindow = null; },
+    dockRight: options.dockRight ? () => options.dockRight!('empireGuardian') : undefined,
+    dockTotalWidth: options.dockTotalWidth ? () => options.dockTotalWidth!('empireGuardian') : undefined,
+    onToggle: (open, width) => options.onEntryToggle?.('empireGuardian', open, width),
     click,
   });
   const doppelgangerHud = new DoppelgangerHud(events, options.heroId);
