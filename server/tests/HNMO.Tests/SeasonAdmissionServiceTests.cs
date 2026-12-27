@@ -577,6 +577,81 @@ public sealed class SeasonAdmissionServiceTests
         }
     }
 
+    /// <summary>
+    /// Linux T7: <see cref="HostSetupReport.Build(IReadOnlyList{GameLogic.IGameServerContext}, HostSettings?, string)"/>
+    /// queries free disk space using the save folder or nearest existing ancestor rather than <c>Path.GetPathRoot</c> (<c>/</c>).
+    /// </summary>
+    [Test]
+    public void HostSetupReportQueriesTargetDirectoryOrNearestAncestorInsteadOfRoot()
+    {
+        var dir = CreateTempSaveDir();
+        var missingNestedSave = Path.Combine(dir, "missing-parent", "save");
+        try
+        {
+            var probed = new List<string>();
+            var settings = new HostSettings();
+            var existingReport = HostSetupReport.Build(
+                [],
+                settings,
+                dir,
+                queryDir =>
+                {
+                    probed.Add(queryDir);
+                    return 42L * 1073741824L;
+                });
+            var nestedReport = HostSetupReport.Build(
+                [],
+                settings,
+                missingNestedSave,
+                queryDir =>
+                {
+                    probed.Add(queryDir);
+                    return 17L * 1073741824L;
+                });
+            var liveNestedReport = HostSetupReport.Build([], settings, missingNestedSave);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(probed, Has.Count.EqualTo(2));
+                Assert.That(probed[0], Is.Not.EqualTo(Path.GetPathRoot(dir)));
+                Assert.That(Path.GetFileName(probed[0]), Is.EqualTo(Path.GetFileName(dir)));
+                Assert.That(probed[1], Is.Not.EqualTo(Path.GetPathRoot(missingNestedSave)));
+                Assert.That(Path.GetFileName(probed[1]), Is.EqualTo(Path.GetFileName(dir)));
+                Assert.That(existingReport["system"]?["freeDiskGb"]?.GetValue<double>(), Is.EqualTo(42.0));
+                Assert.That(nestedReport["system"]?["freeDiskGb"]?.GetValue<double>(), Is.EqualTo(17.0));
+                Assert.That(liveNestedReport["system"]?["freeDiskGb"]?.GetValue<double>(), Is.GreaterThan(0.0));
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(DiskSpaceHelper.ResolveDriveQueryDirectory(null), Is.Null);
+                Assert.That(DiskSpaceHelper.ResolveDriveQueryDirectory("   "), Is.Null);
+
+                var fileTarget = Path.Combine(dir, "sample.txt");
+                File.WriteAllText(fileTarget, "ok");
+                Assert.That(Path.GetFileName(DiskSpaceHelper.ResolveDriveQueryDirectory(fileTarget)), Is.EqualTo(Path.GetFileName(dir)));
+
+                var symlinkDir = Path.Combine(dir, "save-link");
+                var realTarget = Path.Combine(dir, "real-storage");
+                Directory.CreateDirectory(realTarget);
+                try
+                {
+                    Directory.CreateSymbolicLink(symlinkDir, realTarget);
+                    var resolved = DiskSpaceHelper.ResolveDriveQueryDirectory(Path.Combine(symlinkDir, "nested-new"));
+                    Assert.That(Path.GetFileName(resolved), Is.EqualTo("real-storage"));
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+                {
+                    // Unprivileged Windows hosts without Developer Mode cannot create directory symlinks.
+                }
+            });
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
     private static byte[] EphemeralPublicKeyPem()
     {
         using var kp = new TestEd25519KeyPair();

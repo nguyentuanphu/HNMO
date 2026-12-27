@@ -179,8 +179,9 @@
                 <a class="btn btn-sm btn-outline-secondary mt-1" id="host-seasons-link" href="seasons">@Resources.SeasonsManageLink</a>
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
-                <input type="text" class="form-control" @bind="this._settings.PostgresPath" />
+                <label class="form-label" for="host-settings-postgres-path" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
+                <input id="host-settings-postgres-path" type="text" class="form-control" @bind="this._settings.PostgresPath" />
+                <div class="form-text">@L("Relative path inside the HNMO folder (e.g. ../postgres/bin) or a standard system PostgreSQL bin folder (e.g. /usr/lib/postgresql/16/bin).", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ../postgres/bin) hoặc thư mục bin PostgreSQL hệ thống chuẩn (ví dụ /usr/lib/postgresql/16/bin).")</div>
             </div>
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsSavePathHint">@L("Save folder", "Thư mục lưu dữ liệu")</label>

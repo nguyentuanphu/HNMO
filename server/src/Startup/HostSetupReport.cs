@@ -28,7 +28,20 @@ internal static class HostSetupReport
     /// <param name="settings">The host settings, if read.</param>
     /// <param name="saveDir">The save folder (for the free disk).</param>
     /// <returns>The report.</returns>
-    public static JsonObject Build(IReadOnlyList<IGameServerContext> contexts, HostSettings? settings, string saveDir)
+    public static JsonObject Build(IReadOnlyList<IGameServerContext> contexts, HostSettings? settings, string saveDir) =>
+        Build(contexts, settings, saveDir, availableFreeSpaceProvider: null);
+
+    /// <summary>Builds the report with an optional free-space provider override for tests.</summary>
+    /// <param name="contexts">The game servers of this program.</param>
+    /// <param name="settings">The host settings, if read.</param>
+    /// <param name="saveDir">The save folder (for the free disk).</param>
+    /// <param name="availableFreeSpaceProvider">Optional free-byte probe receiving the resolved directory.</param>
+    /// <returns>The report.</returns>
+    internal static JsonObject Build(
+        IReadOnlyList<IGameServerContext> contexts,
+        HostSettings? settings,
+        string saveDir,
+        Func<string, long>? availableFreeSpaceProvider)
     {
         var first = contexts.FirstOrDefault();
         var servers = new JsonArray();
@@ -55,7 +68,7 @@ internal static class HostSetupReport
                 ["cpu"] = CpuName(),
                 ["cores"] = Environment.ProcessorCount,
                 ["ramGb"] = Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1073741824.0, 1),
-                ["freeDiskGb"] = FreeDiskGb(saveDir),
+                ["freeDiskGb"] = FreeDiskGb(saveDir, availableFreeSpaceProvider),
                 ["dotnet"] = RuntimeInformation.FrameworkDescription,
                 ["legacyMachine"] = PlayerLicense.LegacyMachineId,
             },
@@ -94,14 +107,23 @@ internal static class HostSetupReport
         }
     }
 
-    private static double? FreeDiskGb(string path)
+    private static double? FreeDiskGb(string path, Func<string, long>? availableFreeSpaceProvider = null)
     {
         try
         {
-            var root = Path.GetPathRoot(Path.GetFullPath(path));
-            return string.IsNullOrEmpty(root) ? null : Math.Round(new DriveInfo(root).AvailableFreeSpace / 1073741824.0, 1);
+            var queryDir = DiskSpaceHelper.ResolveDriveQueryDirectory(path);
+            if (string.IsNullOrEmpty(queryDir))
+            {
+                return null;
+            }
+
+            // Pass the resolved directory/nearest existing ancestor instead of Path.GetPathRoot so Linux mounts report accurately.
+            var freeBytes = availableFreeSpaceProvider is not null
+                ? availableFreeSpaceProvider(queryDir)
+                : new DriveInfo(queryDir).AvailableFreeSpace;
+            return Math.Round(freeBytes / 1073741824.0, 1);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
         }
