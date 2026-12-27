@@ -40,6 +40,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
         "data.\"HnmoArenaGuildXp\"",
         "data.\"HnmoOnlinePlayer\"",
         "data.\"HnmoLicensedLogin\"",
+        "data.\"HnmoSeasonLogin\"",
         "data.\"HnmoCrossWhisper\"",
         "hnmo.chat_log",
         "hnmo.player_feature_state",

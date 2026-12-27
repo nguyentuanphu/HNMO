@@ -124,6 +124,12 @@ public sealed class HostSettings
     public int RelayConnectTimeoutSeconds { get; set; } = 10;
 
     /// <summary>
+    /// Gets or sets a value indicating whether one account may be signed in to more than one season at the same time.
+    /// Defaults to <see langword="true"/> (allowed, matching 1.0.8 behaviour).
+    /// </summary>
+    public bool AllowSameAccountInMultipleSeasons { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the idle timeout in seconds before silent GameServer and ConnectServer sockets are closed.
     /// </summary>
     public int ConnectionIdleTimeoutSeconds { get; set; } = 120;

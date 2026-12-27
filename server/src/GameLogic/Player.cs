@@ -761,6 +761,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     internal string? LoginServerRegistration => Volatile.Read(ref this._loginServerRegistration);
 
+    private SeasonLoginClaim? _sharedSeasonClaim;
+
     /// <summary>
     /// Gets or sets a value indicating whether Season 9 outlaw point rules apply instead of Season 6.3 / Arena timers (defaults to <see cref="HnmoSeasonInstance.IsSeasonNine"/>; settable in tests).
     /// </summary>
@@ -826,6 +828,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public string? ReleaseLoginServerRegistration()
     {
         return Interlocked.Exchange(ref this._loginServerRegistration, null);
+    }
+
+    /// <summary>Stores the shared per-season login claim held by this player.</summary>
+    /// <param name="claim">The claim.</param>
+    public void SetSharedSeasonClaim(SeasonLoginClaim? claim)
+    {
+        Volatile.Write(ref this._sharedSeasonClaim, claim);
+    }
+
+    /// <summary>Atomically takes and clears the shared per-season login claim held by this player.</summary>
+    /// <returns>The claim, or <c>null</c> if none is held.</returns>
+    public SeasonLoginClaim? ReleaseSharedSeasonClaim()
+    {
+        return Interlocked.Exchange(ref this._sharedSeasonClaim, null);
     }
 
     /// <summary>
@@ -2073,6 +2089,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 this.Logger.LogError(ex, "Error while logging off [{Username}] during disposal of player {Player}.", loginName, this);
             }
         }
+
+        SeasonLoginTracker.Current.Release(this.ReleaseSharedSeasonClaim(), this.Logger);
 
         await this._muHelperLazy.DisposeIfCreatedAsync().ConfigureAwait(false);
 

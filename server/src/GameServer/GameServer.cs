@@ -889,6 +889,10 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         {
             this._logger.LogError($"Couldn't set offline state at login server. Player: {this}", ex);
         }
+        finally
+        {
+            SeasonLoginTracker.Current.Release(player.ReleaseSharedSeasonClaim(), this._logger);
+        }
     }
 
     private async ValueTask SaveSessionOfPlayerAsync(Player player)

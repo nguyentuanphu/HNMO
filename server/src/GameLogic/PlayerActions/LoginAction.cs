@@ -298,6 +298,8 @@ public class LoginAction
 
     private static async ValueTask ReleaseLoginServerRegistrationAsync(Player player)
     {
+        SeasonLoginTracker.Current.Release(player.ReleaseSharedSeasonClaim(), player.Logger);
+
         if (player.ReleaseLoginServerRegistration() is not { } loginName
             || player.GameContext is not IGameServerContext gameServerContext)
         {
@@ -312,6 +314,17 @@ public class LoginAction
         {
             player.Logger.LogError(ex, "Couldn't log off [{Username}] at the login server after the failed login.", loginName);
         }
+    }
+
+    private static bool TryAcquireSharedSeasonClaim(Player player, string username)
+    {
+        if (SeasonLoginTracker.Current.TryAcquire(username, player.Logger, out var claim))
+        {
+            player.SetSharedSeasonClaim(claim);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -763,6 +776,14 @@ public class LoginAction
                         await NotifyAlreadyLoggedInAsync(gameServerContext, username).ConfigureAwait(false);
                         return (false, null);
                     }
+
+                    if (offlinePlayer.Account is not { IsBot: true } && !TryAcquireSharedSeasonClaim(player, username))
+                    {
+                        await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
+                        await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.AccountAlreadyConnected)).ConfigureAwait(false);
+                        await NotifyAlreadyLoggedInAsync(gameServerContext, username).ConfigureAwait(false);
+                        return (false, null);
+                    }
                 }
 
                 // Checked before the offline session is stopped, so that it keeps running when the account is rejected.
@@ -782,6 +803,14 @@ public class LoginAction
                 if (heldByOfflineSession
                     && !await this.StopOfflineSessionAndReserveAsync(player, gameServerContext, username).ConfigureAwait(false))
                 {
+                    await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.AccountAlreadyConnected)).ConfigureAwait(false);
+                    await NotifyAlreadyLoggedInAsync(gameServerContext, username).ConfigureAwait(false);
+                    return (false, null);
+                }
+
+                if (heldByOfflineSession && offlinePlayer.Account is not { IsBot: true } && !TryAcquireSharedSeasonClaim(player, username))
+                {
+                    await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
                     await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.AccountAlreadyConnected)).ConfigureAwait(false);
                     await NotifyAlreadyLoggedInAsync(gameServerContext, username).ConfigureAwait(false);
                     return (false, null);
@@ -832,6 +861,8 @@ public class LoginAction
                 }
             }
 
+            var seasonClaimed = reserved && TryAcquireSharedSeasonClaim(player, username);
+
             Account? loadedAccount;
             try
             {
@@ -873,8 +904,15 @@ public class LoginAction
                 await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
             }
 
-            if (!reserved && !loadedAccount.IsTemplate)
+            if (loadedAccount.IsBot)
             {
+                SeasonLoginTracker.Current.Release(player.ReleaseSharedSeasonClaim(), player.Logger);
+            }
+
+            var allowedBySeason = seasonClaimed || loadedAccount.IsTemplate || loadedAccount.IsBot;
+            if ((!reserved && !loadedAccount.IsTemplate) || !allowedBySeason)
+            {
+                await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
                 await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.AccountAlreadyConnected)).ConfigureAwait(false);
                 await NotifyAlreadyLoggedInAsync(gameServerContext, username).ConfigureAwait(false);
                 return (false, null);
