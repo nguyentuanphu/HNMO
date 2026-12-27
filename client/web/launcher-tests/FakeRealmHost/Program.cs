@@ -43,6 +43,27 @@ int ReadIntDirective(string key, int defaultValue)
 
 bool HasDirective(string key) => File.Exists(DirectivePath(key));
 
+var startingRemaining = -1;
+var startingLock = new object();
+bool TryConsumeStartingPage()
+{
+    lock (startingLock)
+    {
+        if (startingRemaining < 0)
+        {
+            startingRemaining = ReadIntDirective("save-players-starting-count", 0);
+        }
+
+        if (startingRemaining > 0)
+        {
+            startingRemaining--;
+            return true;
+        }
+
+        return false;
+    }
+}
+
 var sequenceLock = new object();
 var loadedSequences = new Dictionary<string, Queue<(int StatusCode, int? RetryAfterSeconds)>>(StringComparer.OrdinalIgnoreCase);
 
@@ -284,7 +305,15 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                 {
                     if (IsAuthorizedShutdownCaller(headers))
                     {
-                        if (TryDequeueFailure("shutdown-fail-sequence") is { } injected)
+                        if (HasDirective("save-players-starting"))
+                        {
+                            AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SHUTDOWN_STARTING:{Environment.ProcessId}"]);
+                            statusLine = FormatStatusLine(503);
+                            retryAfterSeconds = 5;
+                            startingHeader = true;
+                            body = "starting";
+                        }
+                        else if (TryDequeueFailure("shutdown-fail-sequence") is { } injected)
                         {
                             AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"RETRY_FAIL:shutdown:{injected.StatusCode}"]);
                             statusLine = FormatStatusLine(injected.StatusCode);
@@ -343,7 +372,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                     if (IsAuthorizedShutdownCaller(headers))
                     {
                         var forcedStatus = ReadIntDirective("save-players-status", 0);
-                        if (HasDirective("save-players-starting"))
+                        if (HasDirective("save-players-starting") || TryConsumeStartingPage())
                         {
                             AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_PLAYERS_STARTING:{Environment.ProcessId}"]);
                             statusLine = FormatStatusLine(503);

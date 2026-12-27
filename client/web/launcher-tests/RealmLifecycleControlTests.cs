@@ -1181,56 +1181,93 @@ public sealed class RealmLifecycleControlTests
     }
 
     [Test]
-    public async Task StillStartingRealm_StopsImmediatelyWithoutWaiting_AndReportsNoPlayersAsync()
+    public async Task StillStartingRealm_WaitsFullBudget_SavesNormallyIfItOpens_AndFailsHonestlyIfCutOffAsync()
     {
-        var logger = new CapturingLogger<GameLauncher>();
-        GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(30);
-        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
-        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
-        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        // Part 1: Season returns HTTP 503 + X-HNMO-Starting: 1 briefly, then finishes starting during the wait -> saved normally (2/2).
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(20);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
 
-        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
-        var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
-        env.SetDirective("s9", "save-players-starting", "1");
+            var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+            env.SetDirective("s9", "save-players-starting-count", "2");
 
-        var sw = Stopwatch.StartNew();
-        using var resp = await env.Http.PostAsync("/api/control/shutdown", null).ConfigureAwait(false);
-        sw.Stop();
-        var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var resp = await env.Http.PostAsync("/api/control/shutdown", null).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
 
-        Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
-        Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)), "Still-starting realm must not wait 30s/60s for save-players.");
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("state").GetString(), Is.EqualTo("done"), body);
+            Assert.That(doc.RootElement.GetProperty("realmsSaved").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("realmsSavedCount").GetInt32(), Is.EqualTo(2), body);
+            Assert.That(doc.RootElement.GetProperty("realmsExitedCount").GetInt32(), Is.EqualTo(2), body);
+            Assert.That(doc.RootElement.GetProperty("unconfirmedRealms").GetArrayLength(), Is.EqualTo(0), body);
+            Assert.That(doc.RootElement.GetProperty("stillStartingRealms").GetArrayLength(), Is.EqualTo(0), body);
 
-        using var doc = JsonDocument.Parse(body);
-        Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True, body);
-        Assert.That(doc.RootElement.GetProperty("state").GetString(), Is.EqualTo("done"), body);
-        Assert.That(doc.RootElement.GetProperty("realmsSaved").GetBoolean(), Is.True, body);
-        Assert.That(doc.RootElement.GetProperty("allRealmsExited").GetBoolean(), Is.True, body);
-        Assert.That(doc.RootElement.GetProperty("databaseStopped").GetBoolean(), Is.True, body);
-        Assert.That(doc.RootElement.GetProperty("realmsSavedCount").GetInt32(), Is.EqualTo(1), body);
-        Assert.That(doc.RootElement.GetProperty("realmsExitedCount").GetInt32(), Is.EqualTo(2), body);
-        Assert.That(doc.RootElement.GetProperty("unconfirmedRealms").GetArrayLength(), Is.EqualTo(0), body);
-        var stillStarting = doc.RootElement.GetProperty("stillStartingRealms").EnumerateArray().Select(e => e.GetString()).ToArray();
-        Assert.That(stillStarting, Is.EqualTo(new[] { "Season 9" }), body);
-        Assert.That(doc.RootElement.GetProperty("summaryEn").GetString(), Does.Contain("Season 9").And.Contain("was still starting, no players"));
-        Assert.That(doc.RootElement.GetProperty("summaryVi").GetString(), Does.Contain("Season 9").And.Contain("đang khởi động, chưa có người chơi"));
+            var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            var s9Events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
+            Assert.That(s6Events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+            Assert.That(s9Events, Does.Contain($"SAVE_PLAYERS_STARTING:{s9Pid}").And.Contain($"SAVED:{s9Pid}").And.Contain($"EXITED:{s9Pid}:0"));
+        }
 
-        var lastShutdown = GameLauncher.TryReadLastShutdown(env.SaveDir);
-        Assert.That(lastShutdown, Is.Not.Null);
-        Assert.That(lastShutdown!.Ok, Is.True);
-        Assert.That(lastShutdown.RealmsSavedCount, Is.EqualTo(1));
-        Assert.That(lastShutdown.RealmsExitedCount, Is.EqualTo(2));
-        Assert.That(lastShutdown.UnconfirmedRealms, Is.Empty);
-        Assert.That(lastShutdown.StillStartingRealms, Is.EqualTo(new[] { "Season 9" }));
-        Assert.That(lastShutdown.SummaryEn, Does.Contain("Season 9").And.Contain("was still starting, no players"));
-        Assert.That(lastShutdown.SummaryVi, Does.Contain("Season 9").And.Contain("đang khởi động, chưa có người chơi"));
+        // Part 2: Season stays on HTTP 503 + X-HNMO-Starting: 1 past the wait budget -> must wait the full budget,
+        // NOT say "stopped cleanly", and state plainly in EN and VI that data preparation may have been cut off.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(900);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
 
-        var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
-        var s9Events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
-        Assert.That(s6Events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
-        Assert.That(s9Events, Does.Contain($"SAVE_PLAYERS_STARTING:{s9Pid}"));
-        Assert.That(s9Events, Does.Not.Contain($"SAVED:{s9Pid}"));
-        Assert.That(logger.Infos, Has.Some.Contains("Season 9 was still starting, no players"));
+            var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+            env.SetDirective("s9", "save-players-starting", "1");
+
+            var sw = Stopwatch.StartNew();
+            using var resp = await env.Http.PostAsync("/api/control/shutdown", null).ConfigureAwait(false);
+            sw.Stop();
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict), body);
+            Assert.That(sw.Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(800)), "Must wait the full budget so startup data preparation can finish.");
+
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False, body);
+            Assert.That(doc.RootElement.GetProperty("state").GetString(), Is.EqualTo("failed"), body);
+            Assert.That(doc.RootElement.GetProperty("realmsSaved").GetBoolean(), Is.False, body);
+            Assert.That(doc.RootElement.GetProperty("allRealmsExited").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("databaseStopped").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("realmsSavedCount").GetInt32(), Is.EqualTo(1), body);
+            Assert.That(doc.RootElement.GetProperty("realmsExitedCount").GetInt32(), Is.EqualTo(2), body);
+            var unconfirmed = doc.RootElement.GetProperty("unconfirmedRealms").EnumerateArray().Select(e => e.GetString()).ToArray();
+            var stillStarting = doc.RootElement.GetProperty("stillStartingRealms").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.That(unconfirmed, Is.EqualTo(new[] { "Season 9" }), body);
+            Assert.That(stillStarting, Is.EqualTo(new[] { "Season 9" }), body);
+            Assert.That(doc.RootElement.GetProperty("summaryEn").GetString(), Does.Contain("Season 9").And.Contain("was still starting, no players").And.Contain("database preparation").And.Not.Contain("stopped cleanly"));
+            Assert.That(doc.RootElement.GetProperty("summaryVi").GetString(), Does.Contain("Season 9").And.Contain("đang khởi động, chưa có người chơi").And.Contain("chuẩn bị dữ liệu").And.Not.Contain("tắt an toàn"));
+
+            var lastShutdown = GameLauncher.TryReadLastShutdown(env.SaveDir);
+            Assert.That(lastShutdown, Is.Not.Null);
+            Assert.That(lastShutdown!.Ok, Is.False);
+            Assert.That(lastShutdown.State, Is.EqualTo("failed"));
+            Assert.That(lastShutdown.RealmsSaved, Is.False);
+            Assert.That(lastShutdown.RealmsSavedCount, Is.EqualTo(1));
+            Assert.That(lastShutdown.RealmsExitedCount, Is.EqualTo(2));
+            Assert.That(lastShutdown.UnconfirmedRealms, Is.EqualTo(new[] { "Season 9" }));
+            Assert.That(lastShutdown.StillStartingRealms, Is.EqualTo(new[] { "Season 9" }));
+            Assert.That(lastShutdown.SummaryEn, Does.Contain("Season 9").And.Contain("was still starting, no players").And.Contain("database preparation").And.Not.Contain("stopped cleanly"));
+            Assert.That(lastShutdown.SummaryVi, Does.Contain("Season 9").And.Contain("đang khởi động, chưa có người chơi").And.Contain("chuẩn bị dữ liệu").And.Not.Contain("tắt an toàn"));
+
+            var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            var s9Events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
+            Assert.That(s6Events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+            Assert.That(s9Events, Does.Contain($"SAVE_PLAYERS_STARTING:{s9Pid}"));
+            Assert.That(s9Events, Does.Not.Contain($"SAVED:{s9Pid}"));
+        }
     }
 
     [Test]
@@ -1407,9 +1444,11 @@ public sealed class RealmLifecycleControlTests
             RealmsExitedCount: 2,
             UnconfirmedRealms: [],
             StillStartingRealms: ["Classic 0.97d"]));
-        Assert.That(startingOnly.Ok, Is.True);
-        Assert.That(startingOnly.SummaryEn, Does.Contain("Classic 0.97d was still starting, no players"));
-        Assert.That(startingOnly.SummaryVi, Does.Contain("Classic 0.97d đang khởi động, chưa có người chơi"));
+        Assert.That(startingOnly.Ok, Is.False);
+        Assert.That(startingOnly.State, Is.EqualTo("failed"));
+        Assert.That(startingOnly.RealmsSaved, Is.False);
+        Assert.That(startingOnly.SummaryEn, Does.Contain("Classic 0.97d was still starting, no players").And.Contain("database preparation").And.Not.Contain("stopped cleanly"));
+        Assert.That(startingOnly.SummaryVi, Does.Contain("Classic 0.97d đang khởi động, chưa có người chơi").And.Contain("chuẩn bị dữ liệu").And.Not.Contain("tắt an toàn"));
     }
 
     private static Task<StopOutcome> InvokeStopProcessGracefullyAsync(
