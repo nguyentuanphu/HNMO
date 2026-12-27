@@ -1189,22 +1189,32 @@ function shownVia(skill: number): 'targeted' | 'area' {
  * AreaSkillAnimation) plays for a skill; null when the desktop leaves the action
  * as it is.
  */
-export function skillAnimationAction(
+export function skillAnimationPlan(
   skill: number,
   classIndex: number,
   context: { rightHandKind?: string; leftHandKind?: string; mounted?: boolean; female?: boolean } & SkillAnimationContext,
-): number | null {
+): { action: number | null; footAction?: number } {
   const ctx = context;
   const own = ctx.own ?? false;
   const via = ctx.via ?? shownVia(skill);
   // The rank 6-9 active skills: another caster plays the action the cast plays (the hero's came with its cast).
   const rankEight = RANK_EIGHT_ACTIVES.get(skill);
   if (rankEight) {
-    if (own || !rankEight.classes.includes(classIndex)) return null;
-    return skillCastPlan(skill, classIndex, ctx)?.heroAction ?? null;
+    if (own || !rankEight.classes.includes(classIndex)) return { action: null };
+    const plan = skillCastPlan(skill, classIndex, ctx);
+    return plan ? { action: plan.heroAction, ...(plan.footAction !== undefined ? { footAction: plan.footAction } : {}) } : { action: null };
   }
-  const action = via === 'area' ? areaAnimationAction(skill, classIndex, ctx, own) : targetedAnimationAction(skill, classIndex, ctx, own);
-  return riderAwareAction(action, ctx);
+  const base = via === 'area' ? areaAnimationAction(skill, classIndex, ctx, own) : targetedAnimationAction(skill, classIndex, ctx, own);
+  const action = riderAwareAction(base, ctx);
+  return base !== null && action !== null && action !== base ? { action, footAction: base } : { action };
+}
+
+export function skillAnimationAction(
+  skill: number,
+  classIndex: number,
+  context: { rightHandKind?: string; leftHandKind?: string; mounted?: boolean; female?: boolean } & SkillAnimationContext,
+): number | null {
+  return skillAnimationPlan(skill, classIndex, context).action;
 }
 
 // ReceiveMagicContinue (AreaSkillAnimation, C3 1E): players other than the hero only.
