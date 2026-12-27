@@ -84,4 +84,5 @@ test('the wizardry option of the right hand counts once, whatever the left hand 
 test('a Magic Backpack and a Vault Expansion Certificate are used, not dropped', () => {
   const context = { level: 1, strength: 0, energy: 0, safeZone: true, classIndex: 0, message: () => {} };
   for (const number of [162, 163]) assert.equal(consumeDecision({ group: 14, number, level: 0, durability: 1 }, context), 'use');
+  for (const number of [15, 54, 55, 56, 57, 58, 66]) assert.equal(consumeDecision({ group: 13, number, level: 0, durability: 1 }, context), 'handled');
 });

@@ -115,6 +115,7 @@ import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { levelAndClass } from './ui/characterLabel.js';
 import { confirmInGame, messageInGame } from './ui/confirmDialog.js';
+import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
@@ -2761,6 +2762,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     heroCell: () => (online.hero.dead ? null : { ...online.hero.cell }),
     sell: (slot, item) => itemWindows.sell(slot, item),
     talisman: (slot, item) => !online.hero.dead && talismans.tryUse(slot, item),
+    confirm: (text) => confirmInGame(text),
+    choose: (title, options, cancelLabel) => chooseInGame(title, options, cancelLabel ?? 'Cancel'),
   });
   itemWindows.bag.onRightClick = onBagRightClick;
   itemWindows.extension.onRightClick = onBagRightClick;
