@@ -919,6 +919,8 @@ public class BotFairnessAndAntiLeakWebTests
             .Callback<ServerInfo, IPEndPoint>((info, _) => registeredConnections.Add(info.CurrentConnections));
         observer.Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>()))
             .Callback<ushort, int>((_, count) => pushedConnections.Add(count));
+        observer.Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Callback<ushort, int, int>((_, count, _) => pushedConnections.Add(count));
 
         var resolver = new Mock<IIpAddressResolver>();
         resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
@@ -1277,6 +1279,8 @@ public class BotFairnessAndAntiLeakWebTests
                 .Callback<ServerInfo, IPEndPoint>((info, _) => pushedConnections.Add(info.CurrentConnections));
             observer.Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>()))
                 .Callback<ushort, int>((_, count) => pushedConnections.Add(count));
+            observer.Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Callback<ushort, int, int>((_, count, _) => pushedConnections.Add(count));
             var resolver = new Mock<IIpAddressResolver>();
             resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
             var listener = new DefaultTcpGameServerListener(
