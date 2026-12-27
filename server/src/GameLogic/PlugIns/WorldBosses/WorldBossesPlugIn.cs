@@ -644,7 +644,8 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         var record = outcome.Record;
         gameContext ??= Contexts.Values.FirstOrDefault();
         gameContext?.LoggerFactory.CreateLogger<WorldBossesPlugIn>().LogInformation("World bosses: {Instance} was killed; {Count} players did damage.", instanceId, record.Lines.Count);
-        if (engine.Boss(record.BossId) is { } boss && gameContext is not null)
+        var boss = engine.Boss(record.BossId);
+        if (boss is not null && gameContext is not null)
         {
             await this.AnnounceAsync(gameContext, boss, "kill", record.EndedAtUtc, new Dictionary<string, string>
             {
@@ -701,6 +702,44 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             {
                 await this.GrantCoinsOnlyAsync(gameContext, characterId).ConfigureAwait(false);
             }
+        }
+
+        if (gameContext is not null && boss is not null && boss.ExtraPrize.Enabled && outcome.Participants is { Count: > 0 } participants)
+        {
+            var allFinishers = new List<HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.ExtraPrizeRecipient>(participants.Count);
+            var winners = new List<HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.ExtraPrizeRecipient>(1);
+            foreach (var participant in participants)
+            {
+                var onlinePlayer = await FindPlayerAsync(participant.CharacterId).ConfigureAwait(false);
+                var recipient = onlinePlayer is not null
+                    ? new HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.ExtraPrizeRecipient(
+                        onlinePlayer,
+                        Guid.Empty,
+                        onlinePlayer.Account?.LoginName ?? participant.Login,
+                        onlinePlayer.SelectedCharacter?.Name ?? participant.Name)
+                    : new HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.ExtraPrizeRecipient(
+                        null,
+                        Guid.Empty,
+                        participant.Login,
+                        participant.Name);
+                allFinishers.Add(recipient);
+                if (participant.Rank == 1)
+                {
+                    winners.Add(recipient);
+                }
+            }
+
+            var bossVi = string.IsNullOrWhiteSpace(boss.NameVi) ? boss.NameEn : boss.NameVi;
+            await HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.GrantForRecipientsAsync(
+                gameContext,
+                boss.ExtraPrize,
+                $"world-boss:{boss.Id}",
+                instanceId,
+                winners,
+                allFinishers,
+                hasSeparateWinner: true,
+                $"World Boss: {boss.NameEn}",
+                $"Boss Thế Giới: {bossVi}").ConfigureAwait(false);
         }
 
         this.Save();
