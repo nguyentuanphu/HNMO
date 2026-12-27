@@ -698,19 +698,26 @@ public sealed class LicenceShopTest
     /// <returns>The task.</returns>
     [TestCase("folder", HttpStatusCode.BadRequest, "folder", "thư mục")]
     [TestCase("setup-required", HttpStatusCode.BadRequest, "setup", "cài đặt")]
+    [TestCase("machine", HttpStatusCode.BadRequest, "computer's id", "Mã máy")]
+    [TestCase("unknown request", HttpStatusCode.NotFound, "verified", "xác thực")]
+    [TestCase("no trial", HttpStatusCode.NotFound, "not available", "chưa mở")]
     [TestCase("limit", HttpStatusCode.TooManyRequests, "trial requests", "dùng thử")]
     [TestCase("account-required", HttpStatusCode.Unauthorized, "Sign in", "đăng nhập")]
     [TestCase("other-folder", HttpStatusCode.Forbidden, "different folder", "thư mục khác")]
     [TestCase("other-machine", HttpStatusCode.Forbidden, "different computer", "máy khác")]
+    [TestCase("busy", HttpStatusCode.ServiceUnavailable, "busy", "đang bận")]
+    [TestCase("checkout", HttpStatusCode.BadGateway, "couldn't start", "chưa tạo được")]
+    [TestCase("", HttpStatusCode.BadRequest, "couldn't start", "chưa bắt đầu được")]
     public async Task TrialRefusalAnswersArePlainEnAndViAsync(
         string errorCode,
         HttpStatusCode statusCode,
         string expectedEnFragment,
         string expectedViFragment)
     {
+        var body = string.IsNullOrEmpty(errorCode) ? """{"message":"bad request"}""" : $$"""{"error":"{{errorCode}}"}""";
         using var hub = new StubHub
         {
-            TrialResponse = (statusCode, $$"""{"error":"{{errorCode}}"}"""),
+            TrialResponse = (statusCode, body),
         };
         using var client = new HttpClient(hub);
         var (licence, en, vi) = await DeveloperHub.StartTrialAsync("Minh", string.Empty, client).ConfigureAwait(false);
@@ -718,8 +725,43 @@ public sealed class LicenceShopTest
         Assert.That(en, Does.Contain(expectedEnFragment).IgnoreCase);
         Assert.That(vi, Does.Contain(expectedViFragment).IgnoreCase);
         Assert.That(en, Does.Not.Contain("answered 4"));
+        Assert.That(en, Does.Not.Contain("answered 5"));
         Assert.That(vi, Does.Not.Contain("trả lời 4"));
+        Assert.That(vi, Does.Not.Contain("trả lời 5"));
         Assert.That(DeveloperHub.ReadState().TrialUsed, Is.False);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="DeveloperHub.StartTrialAsync"/> forwards <c>HostAccountToken</c>
+    /// and never overwrites a higher-revision running licence.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TrialSendsAccountTokenAndKeepsRunningLicenceAsync()
+    {
+        using var hub = new StubHub();
+        using var client = new HttpClient(hub);
+        DeveloperHub.ChangeState(s => s.HostAccountToken = "hub-session-token");
+
+        var currentLicence = LicenceFileOf("L-host", 5);
+        var olderTrial = LicenceFileOf("L-host", 1);
+        var previousLicence = DeveloperHub.LicenceFile;
+        DeveloperHub.LicenceFile = currentLicence;
+        try
+        {
+            var issuedPayload = new JsonObject { ["status"] = "issued", ["licence"] = olderTrial }.ToJsonString();
+            hub.TrialResponse = (HttpStatusCode.OK, issuedPayload);
+            var (licence, en, vi) = await DeveloperHub.StartTrialAsync("Minh", string.Empty, client).ConfigureAwait(false);
+            Assert.That(licence, Is.Null);
+            Assert.That(en, Does.Contain("active plan"));
+            Assert.That(vi, Does.Contain("đang hoạt động"));
+            Assert.That(DeveloperHub.LicenceFile, Is.EqualTo(currentLicence));
+            Assert.That(hub.Authorization, Is.EqualTo("Bearer hub-session-token"));
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = previousLicence;
+        }
     }
 
     /// <summary>The VietQR string is the web client's, byte for byte (fixtures made with client/web/src/vietqr.ts).</summary>

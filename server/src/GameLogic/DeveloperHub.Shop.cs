@@ -763,10 +763,20 @@ public static partial class DeveloperHub
 
         var body = new JsonObject { ["request"] = request.Id, ["token"] = request.Token };
         AddFolder(body);
-        var (ok, answer, en, vi) = await PostAsync("api/licence-trial", body, client).ConfigureAwait(false);
+        var accountToken = ReadState().HostAccountToken;
+        var (ok, statusCode, answer, _, _, _) = await PostWithStatusAndDateAsync(
+            "api/licence-trial",
+            body,
+            client,
+            accountToken: string.IsNullOrWhiteSpace(accountToken) ? null : accountToken).ConfigureAwait(false);
         KeepAutoErrorKey(answer);
         if (ok && answer?["status"]?.GetValue<string>() == "issued" && answer["licence"] is JsonValue file && file.TryGetValue<string>(out var licence))
         {
+            if (!MayReplace(LicenceFile, licence))
+            {
+                return (null, "This server already has an active plan that covers this trial.", "Server này đã có gói đang hoạt động bao gồm gói dùng thử này.");
+            }
+
             ChangeState(s => s.TrialUsed = true);
             return (licence, "The free days of the paid plan have started.", "Đã bắt đầu những ngày miễn phí của gói trả phí.");
         }
@@ -779,10 +789,17 @@ public static partial class DeveloperHub
             case "used":
                 ChangeState(s => s.TrialUsed = true);
                 return (null, "This computer already had its free trial.", "Máy này đã dùng thử miễn phí rồi.");
+            case "no trial":
+            case "no-trial":
+                return (null, "The free trial is not available on the hub right now.", "Gói dùng thử miễn phí hiện chưa mở trên hub.");
             case "folder":
                 return (null, "This server folder wasn't sent or isn't valid yet. Restart HNMO and try again.", "Chưa gửi hoặc mã thư mục server chưa hợp lệ. Hãy khởi động lại HNMO rồi thử lại.");
             case "setup-required":
                 return (null, "This computer has not sent its setup folder yet; restart HNMO once, wait a minute, then press again.", "Máy này chưa gửi thư mục cài đặt; hãy khởi động lại HNMO một lần, đợi một phút rồi bấm lại.");
+            case "machine":
+                return (null, "This computer's id isn't valid yet. Restart HNMO and try again.", "Mã máy này chưa hợp lệ. Hãy khởi động lại HNMO rồi thử lại.");
+            case "unknown request":
+                return (null, "The trial request could not be verified. Restart HNMO and try again.", "Không xác thực được yêu cầu dùng thử. Hãy khởi động lại HNMO rồi thử lại.");
             case "limit":
                 return (null, "Too many trial requests from this network today; try again tomorrow.", "Mạng này đã thử nhận gói dùng thử quá nhiều lần hôm nay; hãy thử lại vào ngày mai.");
             case "account-required":
@@ -791,8 +808,20 @@ public static partial class DeveloperHub
                 return (null, "The signed-in Hub account belongs to a different folder on this computer. Sign in again from this folder's setup page and try again.", "Phiên tài khoản Hub đang dùng thuộc về một thư mục khác trên máy này. Hãy đăng nhập lại từ trang cài đặt của thư mục này rồi thử lại.");
             case "other-machine":
                 return (null, "The signed-in Hub account belongs to a different computer. Sign in again on this computer and try again.", "Phiên tài khoản Hub đang dùng thuộc về một máy khác. Hãy đăng nhập lại trên máy này rồi thử lại.");
+            case "busy":
+                return (null, "The HNMO developer's hub is busy right now; try again in a minute.", "Hub của nhà phát triển HNMO đang bận; thử lại sau một phút.");
+            case "checkout":
+                return (null, "The HNMO developer's hub couldn't start the free trial right now; try again in a minute.", "Hub của nhà phát triển HNMO tạm thời chưa tạo được gói dùng thử; thử lại sau một phút.");
             default:
-                return (null, en, vi);
+                return statusCode switch
+                {
+                    0 => (null, "The HNMO developer's hub can't be reached; try again in a minute.", "Không kết nối được hub của nhà phát triển HNMO; thử lại sau một phút."),
+                    401 => (null, "Sign in with an HNMO Hub account and link this server before starting the free trial.", "Hãy đăng nhập tài khoản HNMO Hub và liên kết server này trước khi bắt đầu dùng thử."),
+                    429 => (null, "Too many trial requests from this network today; try again tomorrow.", "Mạng này đã thử nhận gói dùng thử quá nhiều lần hôm nay; hãy thử lại vào ngày mai."),
+                    503 => (null, "The HNMO developer's hub is busy right now; try again in a minute.", "Hub của nhà phát triển HNMO đang bận; thử lại sau một phút."),
+                    502 => (null, "The HNMO developer's hub couldn't start the free trial right now; try again in a minute.", "Hub của nhà phát triển HNMO tạm thời chưa tạo được gói dùng thử; thử lại sau một phút."),
+                    _ => (null, "The HNMO developer's hub couldn't start the free trial right now. Restart HNMO and try again, or sign in to your Hub account first.", "Hub của nhà phát triển HNMO chưa bắt đầu được gói dùng thử lúc này. Hãy khởi động lại HNMO rồi thử lại, hoặc đăng nhập tài khoản Hub trước."),
+                };
         }
     }
 
