@@ -20,7 +20,7 @@ START
            khi bị buộc tắt; hãy dùng "Stop HNMO" ở khay hệ thống hoặc chế độ dịch vụ Windows để lưu xong người chơi.)
   macOS:   extract HNMO-macos.zip and double-click "Start HNMO.app". It runs in the
            background (no Dock icon or Terminal window opens). The first start
-           sets up the folder and database and can take 1-3 minutes; wait for the
+           sets up the folder and database and can take up to a few minutes; wait for the
            ready dialog ("Sign up as host" / "Open admin panel").
            Your save is under ~/Library/Application Support/HNMO/save.
            Logs: ~/Library/Application Support/HNMO/save/logs/console.log
@@ -32,15 +32,15 @@ START
            The portable HNMO.zip still supports Start HNMO.command and
            keeps saves inside its HNMO folder.
            (Tiếng Việt: Giải nén HNMO-macos.zip rồi bấm đúp "Start HNMO.app". Ứng dụng
-           chạy nền, không hiện biểu tượng trên Dock hay cửa sổ Terminal. Lần đầu mở mất
-           1-3 phút để cài đặt thư mục và cơ sở dữ liệu; hãy chờ hộp thoại sẵn sàng
+           chạy nền, không hiện biểu tượng trên Dock hay cửa sổ Terminal. Lần đầu mở có thể mất
+           vài phút để cài đặt thư mục và cơ sở dữ liệu; hãy chờ hộp thoại sẵn sàng
            ("Đăng ký làm chủ server" / "Mở trang quản trị").
            Dữ liệu lưu tại ~/Library/Application Support/HNMO/save.
            Nhật ký: ~/Library/Application Support/HNMO/save/logs/console.log
            (cùng launcher.log, server.log, database.log, update.log).
            Mẹo: ~/Library bị ẩn trong Finder — bấm Cmd+Shift+G rồi dán
            ~/Library/Application Support/HNMO.
-           Dừng server: chọn "Stop HNMO" trong trang quản trị http://127.0.0.1:8095/server-control
+           Dừng server: chọn "Tắt HNMO" trong trang quản trị http://127.0.0.1:8095/server-control
            hoặc chạy "~/Library/Application Support/HNMO/stop-hnmo.sh" trong Terminal.)
   Ubuntu/Debian: open "HNMO-linux-x64.deb" (or "HNMO-linux-arm64.deb") in the software installer, choose Install,
            then open HNMO from the applications menu. The first launch copies the
@@ -129,7 +129,7 @@ ACCOUNTS AND COINS
   - My coins: shows an account's coins.
   First, once, on the host computer:
     1. On first start, no browser opens automatically. On Windows, click "Sign up" (or the offline host link) in the HNMO host window;
-       on macOS with Start HNMO.app, click "Sign up as host" in the ready dialog (wait 1-3 minutes on first start; no Terminal opens);
+       on macOS with Start HNMO.app, click "Sign up as host" in the ready dialog (can take up to a few minutes on first start; no Terminal opens);
        on Linux or portable macOS HNMO.zip, open the sign-up link printed in your terminal (run ./start-hnmo.sh to print it) to create the host account:
        sign in with Google first, or use the offline link for a name and password of 12 or more characters. Nothing is made for you.
        Once created, it signs you in and opens the setup wizard (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
