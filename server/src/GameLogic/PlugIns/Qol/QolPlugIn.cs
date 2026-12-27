@@ -245,6 +245,13 @@ public sealed class QolPlugIn :
             return false;
         }
 
+        if (reward.Zen > 0 && !player.CanAddMoney(reward.Zen))
+        {
+            this._lastMineUtc[player] = nowUtc;
+            await SendLocalizedAsync(player, "Inventory Zen is full; clear space before mining.", "Túi Zen đã đầy, vui lòng gửi bớt trước khi đào.").ConfigureAwait(false);
+            return false;
+        }
+
         if (reward.ItemGroup >= 0)
         {
             var def = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == reward.ItemGroup && d.Number == reward.ItemNumber);
@@ -270,6 +277,7 @@ public sealed class QolPlugIn :
         {
             if (!player.TryAddMoney(reward.Zen))
             {
+                this._lastMineUtc[player] = nowUtc;
                 await SendLocalizedAsync(player, "Inventory Zen is full; clear space before mining.", "Túi Zen đã đầy, vui lòng gửi bớt trước khi đào.").ConfigureAwait(false);
                 return false;
             }
