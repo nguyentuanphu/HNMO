@@ -34,6 +34,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Core\Web.AdminPanel\HNMO.Core.Web.AdminPanel.csproj" />
     <ProjectReference Include="..\..\src\Core\Web.AdminPanel.Mcp\HNMO.Core.Web.AdminPanel.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Core\Web.AdminPanel.Operations\HNMO.Core.Web.AdminPanel.Operations.csproj" />
     <ProjectReference Include="..\..\src\Core\Web.ItemEditor\HNMO.Core.Web.ItemEditor.csproj" />

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>HNMO.Web.AdminPanel</RootNamespace>
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" />
+    <PackageReference Include="QRCoder" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GameLogic\HNMO.Core.GameLogic.csproj" />
+    <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
+    <ProjectReference Include="..\Persistence\HNMO.Core.Persistence.csproj" />
+    <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
+    <ProjectReference Include="..\Web.AdminPanel.Mcp\HNMO.Core.Web.AdminPanel.Mcp.csproj" />
+    <ProjectReference Include="..\Web.AdminPanel.Operations\HNMO.Core.Web.AdminPanel.Operations.csproj" />
+    <ProjectReference Include="..\Web.ItemEditor\HNMO.Core.Web.ItemEditor.csproj" />
+    <ProjectReference Include="..\Web.Map\HNMO.Core.Web.Map.csproj" />
+    <ProjectReference Include="..\Web.Shared\HNMO.Core.Web.Shared.csproj" />
+  </ItemGroup>
+
+</Project>
