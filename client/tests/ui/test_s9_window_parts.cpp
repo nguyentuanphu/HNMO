@@ -618,3 +618,43 @@ TEST_CASE("storage #btn_stacks label counter-scales and centers inside #btn_stac
     }
     verifyTheme("s9", true);
 }
+
+TEST_CASE("Gremory Case row switches to gremory_itembtn01 on hover in Season 9 [ui][styling][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+
+    const auto docs = Bridge::GetActiveThemeSection("S9Documents");
+    REQUIRE(std::any_of(docs.begin(), docs.end(), [](const auto& entry) { return entry.first == "gremory_case.rml"; }));
+
+    const auto bundle = Bridge::ActiveS9BundleDir();
+    REQUIRE(bundle);
+    const auto idleTex = GameLogic::SeasonNine::ResolveS9BundleTexture(*bundle, "gremory_itembtn00.png");
+    const auto hoverTex = GameLogic::SeasonNine::ResolveS9BundleTexture(*bundle, "gremory_itembtn01.png");
+    REQUIRE(idleTex);
+    REQUIRE(hoverTex);
+    CHECK(std::filesystem::exists(*idleTex));
+    CHECK(std::filesystem::exists(*hoverTex));
+
+    Rml::ElementDocument* document = LoadWindow(fixture, "gremory_case");
+    REQUIRE(document != nullptr);
+    Rml::Element* row = document->QuerySelector(".s9-list .s9-row");
+    REQUIRE(row != nullptr);
+
+    const std::string idle = PropertyText(*row, "decorator");
+    CHECK(idle.find("s9tex://gremory_itembtn00.png") != std::string::npos);
+    CHECK(idle.find("s9tex://gremory_itembtn01.png") == std::string::npos);
+
+    row->SetPseudoClass("hover", true);
+    fixture.Refresh();
+    const std::string hovered = PropertyText(*row, "decorator");
+    CHECK(hovered.find("s9tex://gremory_itembtn01.png") != std::string::npos);
+
+    row->SetPseudoClass("hover", false);
+    fixture.Refresh();
+    CHECK(PropertyText(*row, "decorator") == idle);
+
+    document->Close();
+    fixture.Refresh();
+}
