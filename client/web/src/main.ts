@@ -2907,7 +2907,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     place: () => petInfoWindow.place(),
   });
   itemWindows.dockedRightWidth = () => coordinator.rightOccupiedWidth();
->>>>>>> pr-1229-tmp
   window.addEventListener('keydown', (event) => {
     if (isTyping(event)) return;
     if (isPlainKey(event, 'C')) { event.preventDefault(); void characterWindow.toggle(); }
@@ -3966,7 +3965,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     close: () => state.duelAndGens?.gensWindow.close(),
     place: () => state.duelAndGens?.gensWindow.place(),
   });
->>>>>>> pr-1229-tmp
   const toggleGuide = () => {
     sounds.click();
     document.getElementById('guideButton')?.click();
