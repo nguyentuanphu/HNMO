@@ -5,12 +5,15 @@
 namespace HNMO.Web.Tests;
 
 using System.IO;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Mcp;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Operations.ItemExchange;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -180,6 +183,28 @@ internal sealed class WebOperationsTests
                 File.Delete(tempFile);
             }
         }
+    }
+
+    /// <summary>ItemExchangeExport filters group/number bounds, omits zero width/height, and terminates with LF without BOM.</summary>
+    [Test]
+    public void ItemExchangeExportFormatsV2AndFiltersLeftOuts()
+    {
+        var ok = new ItemDefinition { Group = 0, Number = 1, Name = "Kris", Width = 1, Height = 2 };
+        var zeroDims = new ItemDefinition { Group = 14, Number = 14, Name = "Jewel", Width = 0, Height = 0 };
+        var excluded = new ItemDefinition { Group = 16, Number = 0, Name = "Extra" };
+
+        var bytes = ItemExchangeExport.BuildJsonBytes([zeroDims, excluded, ok]);
+        Assert.That(bytes[0], Is.Not.EqualTo(0xEF));
+        Assert.That(bytes[^1], Is.EqualTo((byte)'\n'));
+
+        var text = Encoding.UTF8.GetString(bytes);
+        Assert.That(text, Does.Contain("\"version\": 2"));
+        Assert.That(text, Does.Contain("\"source\": \"HNMO\""));
+        Assert.That(text, Does.Not.Contain("Extra"));
+
+        var leftOut = ItemExchangeExport.GetLeftOutItems([ok, excluded]);
+        Assert.That(leftOut, Has.Count.EqualTo(1));
+        Assert.That(leftOut[0].Name.ToString(), Is.EqualTo("Extra"));
     }
 
     private sealed class StaticActorContext(AdminActor actor) : IAdminOperationContext

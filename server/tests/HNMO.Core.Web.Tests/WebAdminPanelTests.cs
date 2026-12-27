@@ -127,4 +127,26 @@ internal sealed class WebAdminPanelTests
         history.Add(now, 12);
         Assert.That(history.GetSnapshot().Select(s => s.Count), Is.EqualTo(new[] { 12 }));
     }
+
+    /// <summary>ApiKeyRegistry generates omu_ keys, hashes with SHA-256, and rejects short or disabled keys.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ApiKeyRegistryGeneratesAndResolvesKeysAsync()
+    {
+        var (plaintext, hash, prefix) = ApiKeyRegistry.GenerateKey();
+        Assert.That(plaintext, Does.StartWith("omu_"));
+        Assert.That(plaintext.Length, Is.GreaterThanOrEqualTo(ApiKeyAuthenticationDefaults.MinimumKeyLength));
+        Assert.That(prefix, Has.Length.EqualTo(ApiKeyRegistry.VisiblePrefixLength));
+
+        var registry = new ApiKeyRegistry();
+        var id = Guid.NewGuid();
+        registry.Register(id, "ci-bot", hash, ["Operator"], "players_*");
+
+        var resolved = await registry.FindAsync(plaintext).ConfigureAwait(false);
+        Assert.That(resolved?.Id, Is.EqualTo(id));
+        Assert.That(await registry.FindAsync("short").ConfigureAwait(false), Is.Null);
+
+        registry.Register(id, "ci-bot", hash, ["Operator"], "players_*", isDisabled: true);
+        Assert.That(await registry.FindAsync(plaintext).ConfigureAwait(false), Is.Null);
+    }
 }
