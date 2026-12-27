@@ -792,6 +792,43 @@ internal sealed class WebAdminPanelTests
             => Task.CompletedTask;
     }
 
+    /// <summary>CashShopController and CharacterController return expected status codes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CashShopAndCharacterControllersHandleRequestsAsync()
+    {
+        var cashCtrl = new CashShopController();
+        var req = new CashShopCoinGrantRequest { CoinType = CashShopCoinType.WCoinC, Amount = 100 };
+        Assert.That((await cashCtrl.GrantAsync("alice", req, CancellationToken.None).ConfigureAwait(false) as StatusCodeResult)?.StatusCode, Is.EqualTo(503));
+
+        var charCtrl = new CharacterController();
+        Assert.That(await charCtrl.GetAsync("Alice", CancellationToken.None).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
+    }
+
+    /// <summary>CollectionListAdapter and DropGroupAssignmentList support indexed IList operations.</summary>
+    [Test]
+    public void CollectionListAdapterAndDropGroupAssignmentListWork()
+    {
+        var set = new HashSet<string> { "a", "b" };
+        var adapter = new CollectionListAdapter<string>(set);
+        Assert.That(adapter.Count, Is.EqualTo(2));
+        adapter.Add("c");
+        Assert.That(adapter.Contains("c"), Is.True);
+        adapter.Remove("a");
+        Assert.That(adapter.Count, Is.EqualTo(2));
+
+        var group = new Model.DropItemGroup();
+        var map1 = new Model.GameMapDefinition { Name = "M1" };
+        var map2 = new Model.GameMapDefinition { Name = "M2" };
+        var assign = new DropGroupAssignmentList<Model.GameMapDefinition>(group, [map1, map2], m => m.DropItemGroups);
+        Assert.That(assign.IsReadOnly, Is.False);
+        assign.Add(map1);
+        Assert.That(assign.Count, Is.EqualTo(1));
+        Assert.That(assign[0], Is.SameAs(map1));
+        assign.Clear();
+        Assert.That(assign.Count, Is.Zero);
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
