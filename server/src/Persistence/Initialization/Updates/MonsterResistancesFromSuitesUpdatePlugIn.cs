@@ -70,8 +70,8 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(7, MonsterValue.PoisonResistance, float.NaN, 0),
         new(7, MonsterValue.LightningResistance, float.NaN, 0),
         new(7, MonsterValue.FireResistance, float.NaN, 0),
-        new(8, MonsterValue.IceResistance, float.NaN, 6), // Poison Bull
-        new(8, MonsterValue.PoisonResistance, 6, 2),
+        new(8, MonsterValue.IceResistance, float.NaN, 2), // Poison Bull
+        new(8, MonsterValue.PoisonResistance, 6, 6),
         new(8, MonsterValue.LightningResistance, float.NaN, 2),
         new(8, MonsterValue.FireResistance, float.NaN, 2),
         new(9, MonsterValue.IceResistance, float.NaN, 2), // Thunder Lich
@@ -84,12 +84,12 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(10, MonsterValue.WaterResistance, 3, float.NaN),
         new(11, MonsterValue.LightningResistance, float.NaN, 2), // Ghost
         new(11, MonsterValue.WaterResistance, 2, float.NaN),
-        new(12, MonsterValue.IceResistance, float.NaN, 2), // Larva
-        new(12, MonsterValue.PoisonResistance, float.NaN, 0),
+        new(12, MonsterValue.IceResistance, float.NaN, 0), // Larva
+        new(12, MonsterValue.PoisonResistance, float.NaN, 2),
         new(12, MonsterValue.LightningResistance, float.NaN, 0),
         new(12, MonsterValue.FireResistance, float.NaN, 0),
-        new(13, MonsterValue.IceResistance, float.NaN, 3), // Hell Spider
-        new(13, MonsterValue.PoisonResistance, 3, 1),
+        new(13, MonsterValue.IceResistance, float.NaN, 1), // Hell Spider
+        new(13, MonsterValue.PoisonResistance, 3, 3),
         new(13, MonsterValue.LightningResistance, float.NaN, 1),
         new(13, MonsterValue.FireResistance, float.NaN, 1),
         new(14, MonsterValue.IceResistance, float.NaN, 0), // Skeleton Warrior
@@ -104,38 +104,38 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(16, MonsterValue.PoisonResistance, float.NaN, 1),
         new(16, MonsterValue.LightningResistance, float.NaN, 1),
         new(16, MonsterValue.FireResistance, float.NaN, 1),
-        new(17, MonsterValue.IceResistance, float.NaN, 2), // Cyclops
-        new(17, MonsterValue.PoisonResistance, 2, 0),
+        new(17, MonsterValue.IceResistance, float.NaN, 0), // Cyclops
+        new(17, MonsterValue.PoisonResistance, 2, 2),
         new(17, MonsterValue.LightningResistance, float.NaN, 0),
         new(17, MonsterValue.FireResistance, float.NaN, 0),
         new(18, MonsterValue.LightningResistance, float.NaN, 6), // Gorgon
         new(18, MonsterValue.WaterResistance, 6, float.NaN),
-        new(19, MonsterValue.IceResistance, 3, 0), // Yeti
-        new(19, MonsterValue.PoisonResistance, float.NaN, 3),
+        new(19, MonsterValue.IceResistance, 3, 3), // Yeti
+        new(19, MonsterValue.PoisonResistance, float.NaN, 0),
         new(19, MonsterValue.LightningResistance, float.NaN, 0),
         new(19, MonsterValue.FireResistance, float.NaN, 0),
-        new(20, MonsterValue.IceResistance, 4, 1), // Elite Yeti
-        new(20, MonsterValue.PoisonResistance, 1, 4),
+        new(20, MonsterValue.IceResistance, 4, 4), // Elite Yeti
+        new(20, MonsterValue.PoisonResistance, 1, 1),
         new(20, MonsterValue.LightningResistance, float.NaN, 1),
         new(20, MonsterValue.WaterResistance, 1, float.NaN),
         new(21, MonsterValue.IceResistance, float.NaN, 0), // Assassin
         new(21, MonsterValue.PoisonResistance, float.NaN, 0),
         new(21, MonsterValue.LightningResistance, float.NaN, 0),
         new(21, MonsterValue.FireResistance, float.NaN, 0),
-        new(22, MonsterValue.IceResistance, 3, 0), // Ice Monster
-        new(22, MonsterValue.PoisonResistance, float.NaN, 3),
+        new(22, MonsterValue.IceResistance, 3, 3), // Ice Monster
+        new(22, MonsterValue.PoisonResistance, float.NaN, 0),
         new(22, MonsterValue.LightningResistance, float.NaN, 0),
         new(22, MonsterValue.FireResistance, float.NaN, 0),
-        new(23, MonsterValue.IceResistance, 3, 0), // Hommerd
-        new(23, MonsterValue.PoisonResistance, float.NaN, 3),
+        new(23, MonsterValue.IceResistance, 3, 3), // Hommerd
+        new(23, MonsterValue.PoisonResistance, float.NaN, 0),
         new(23, MonsterValue.LightningResistance, float.NaN, 0),
         new(23, MonsterValue.FireResistance, float.NaN, 0),
-        new(24, MonsterValue.IceResistance, 2, 0), // Worm
-        new(24, MonsterValue.PoisonResistance, float.NaN, 2),
+        new(24, MonsterValue.IceResistance, 2, 2), // Worm
+        new(24, MonsterValue.PoisonResistance, float.NaN, 0),
         new(24, MonsterValue.LightningResistance, float.NaN, 0),
         new(24, MonsterValue.FireResistance, float.NaN, 0),
-        new(25, MonsterValue.IceResistance, 5, 4), // Ice Queen
-        new(25, MonsterValue.PoisonResistance, 4, 5),
+        new(25, MonsterValue.IceResistance, 5, 5), // Ice Queen
+        new(25, MonsterValue.PoisonResistance, 4, 4),
         new(25, MonsterValue.LightningResistance, float.NaN, 4),
         new(25, MonsterValue.WaterResistance, 4, float.NaN),
         new(26, MonsterValue.LightningResistance, float.NaN, 0), // Goblin
@@ -178,8 +178,8 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(37, MonsterValue.WaterResistance, 5, float.NaN),
         new(38, MonsterValue.LightningResistance, float.NaN, 10), // Balrog
         new(38, MonsterValue.WaterResistance, 10, float.NaN),
-        new(39, MonsterValue.IceResistance, 4, 6), // Poison Shadow
-        new(39, MonsterValue.PoisonResistance, 6, 4),
+        new(39, MonsterValue.IceResistance, 4, 4), // Poison Shadow
+        new(39, MonsterValue.PoisonResistance, 6, 6),
         new(39, MonsterValue.LightningResistance, float.NaN, 4),
         new(39, MonsterValue.WaterResistance, 4, float.NaN),
         new(40, MonsterValue.LightningResistance, float.NaN, 6), // Death Knight
@@ -188,16 +188,16 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(41, MonsterValue.WaterResistance, 5, float.NaN),
         new(43, MonsterValue.LightningResistance, float.NaN, 2), // Golden Budge Dragon
         new(43, MonsterValue.WaterResistance, 2, float.NaN),
-        new(44, MonsterValue.IceResistance, 7, 9), // Red Dragon
-        new(44, MonsterValue.PoisonResistance, 9, 7),
+        new(44, MonsterValue.IceResistance, 7, 7), // Red Dragon
+        new(44, MonsterValue.PoisonResistance, 9, 9),
         new(44, MonsterValue.LightningResistance, float.NaN, 9),
         new(44, MonsterValue.WaterResistance, 9, float.NaN),
         new(45, MonsterValue.LightningResistance, float.NaN, 1), // Bahamut
         new(45, MonsterValue.WaterResistance, 1, float.NaN),
         new(46, MonsterValue.LightningResistance, float.NaN, 3), // Vepar
         new(46, MonsterValue.WaterResistance, 3, float.NaN),
-        new(47, MonsterValue.IceResistance, 2, 6), // Valkyrie
-        new(47, MonsterValue.PoisonResistance, 6, 2),
+        new(47, MonsterValue.IceResistance, 2, 2), // Valkyrie
+        new(47, MonsterValue.PoisonResistance, 6, 6),
         new(47, MonsterValue.LightningResistance, float.NaN, 2),
         new(47, MonsterValue.WaterResistance, 2, float.NaN),
         new(48, MonsterValue.LightningResistance, float.NaN, 7), // Lizard King
@@ -238,8 +238,8 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(67, MonsterValue.WaterResistance, 9, float.NaN),
         new(69, MonsterValue.LightningResistance, float.NaN, 11), // Alquamos
         new(69, MonsterValue.WaterResistance, 11, float.NaN),
-        new(70, MonsterValue.IceResistance, 11, 9), // Queen Rainer
-        new(70, MonsterValue.PoisonResistance, 9, 11),
+        new(70, MonsterValue.IceResistance, 11, 11), // Queen Rainer
+        new(70, MonsterValue.PoisonResistance, 9, 9),
         new(70, MonsterValue.LightningResistance, float.NaN, 12),
         new(70, MonsterValue.WaterResistance, 12, float.NaN),
         new(71, MonsterValue.LightningResistance, float.NaN, 12), // Mega Crust
@@ -258,12 +258,12 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(77, MonsterValue.WaterResistance, 35, float.NaN),
         new(78, MonsterValue.LightningResistance, float.NaN, 2), // Golden Goblin
         new(78, MonsterValue.WaterResistance, 2, float.NaN),
-        new(79, MonsterValue.IceResistance, 7, 9), // Golden Dragon
-        new(79, MonsterValue.PoisonResistance, 9, 7),
+        new(79, MonsterValue.IceResistance, 7, 7), // Golden Dragon
+        new(79, MonsterValue.PoisonResistance, 9, 9),
         new(79, MonsterValue.LightningResistance, float.NaN, 9),
         new(79, MonsterValue.WaterResistance, 9, float.NaN),
-        new(80, MonsterValue.IceResistance, 7, 9), // Golden Lizard King
-        new(80, MonsterValue.PoisonResistance, 9, 7),
+        new(80, MonsterValue.IceResistance, 7, 7), // Golden Lizard King
+        new(80, MonsterValue.PoisonResistance, 9, 9),
         new(80, MonsterValue.LightningResistance, float.NaN, 9),
         new(80, MonsterValue.WaterResistance, 9, float.NaN),
         new(81, MonsterValue.IceResistance, float.NaN, 0), // Golden Vepar
@@ -271,12 +271,12 @@ public class MonsterResistancesFromSuitesUpdatePlugIn : MonsterValuesUpdatePlugI
         new(81, MonsterValue.LightningResistance, float.NaN, 3),
         new(81, MonsterValue.FireResistance, float.NaN, 0),
         new(81, MonsterValue.WaterResistance, 3, float.NaN),
-        new(82, MonsterValue.IceResistance, 7, 9), // Golden Tantallos
-        new(82, MonsterValue.PoisonResistance, 9, 7),
+        new(82, MonsterValue.IceResistance, 7, 7), // Golden Tantallos
+        new(82, MonsterValue.PoisonResistance, 9, 9),
         new(82, MonsterValue.LightningResistance, float.NaN, 9),
         new(82, MonsterValue.WaterResistance, 9, float.NaN),
-        new(83, MonsterValue.IceResistance, 7, 9), // Golden Wheel
-        new(83, MonsterValue.PoisonResistance, 9, 7),
+        new(83, MonsterValue.IceResistance, 7, 7), // Golden Wheel
+        new(83, MonsterValue.PoisonResistance, 9, 9),
         new(83, MonsterValue.LightningResistance, float.NaN, 9),
         new(83, MonsterValue.WaterResistance, 9, float.NaN),
         new(84, MonsterValue.IceResistance, 2, 0), // Chief Skeleton Warrior 1

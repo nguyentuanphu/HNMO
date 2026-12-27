@@ -100,6 +100,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(SealItemDropRateUpdatePlugIn)] = "the seals are switched off in Classic",
         [typeof(SocketItemDropsUpdatePlugIn)] = "Classic has no socket items",
         [typeof(StarterKitWeaponsDefaultsUpdatePlugIn)] = "a Classic database of 1.0.8 has today's kit already",
+        [typeof(SwapMonsterIceAndPoisonResistancesUpdatePlugIn)] = "restores what MonsterResistancesFromSuitesUpdatePlugIn swapped, and that never ran on Classic",
         [typeof(TableCorrectionsUpdatePlugIn)] = "the Life Stone, the Cursed Santa and Jack O'Lantern Blessings are switched off in Classic",
     };
 

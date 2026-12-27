@@ -93,8 +93,8 @@ internal class InvasionMobsInitialization : Version095d.InvasionMobsInitializati
                 { Stats.DefenseBase, 230 },
                 { Stats.AttackRatePvm, 400 },
                 { Stats.DefenseRatePvm, 90 },
-                { Stats.PoisonResistance, 7f / 255 },
-                { Stats.IceResistance, 9f / 255 },
+                { Stats.PoisonResistance, 9f / 255 },
+                { Stats.IceResistance, 7f / 255 },
                 { Stats.LightningResistance, 9f / 255 },
                 { Stats.FireResistance, 9f / 255 },
             };
@@ -158,8 +158,8 @@ internal class InvasionMobsInitialization : Version095d.InvasionMobsInitializati
                 { Stats.DefenseBase, 240 },
                 { Stats.AttackRatePvm, 415 },
                 { Stats.DefenseRatePvm, 150 },
-                { Stats.PoisonResistance, 7f / 255 },
-                { Stats.IceResistance, 9f / 255 },
+                { Stats.PoisonResistance, 9f / 255 },
+                { Stats.IceResistance, 7f / 255 },
                 { Stats.LightningResistance, 9f / 255 },
                 { Stats.FireResistance, 9f / 255 },
             };
@@ -190,8 +190,8 @@ internal class InvasionMobsInitialization : Version095d.InvasionMobsInitializati
                 { Stats.DefenseBase, 230 },
                 { Stats.AttackRatePvm, 385 },
                 { Stats.DefenseRatePvm, 160 },
-                { Stats.PoisonResistance, 7f / 255 },
-                { Stats.IceResistance, 9f / 255 },
+                { Stats.PoisonResistance, 9f / 255 },
+                { Stats.IceResistance, 7f / 255 },
                 { Stats.LightningResistance, 9f / 255 },
                 { Stats.FireResistance, 9f / 255 },
             };
@@ -222,8 +222,8 @@ internal class InvasionMobsInitialization : Version095d.InvasionMobsInitializati
                 { Stats.DefenseBase, 300 },
                 { Stats.AttackRatePvm, 450 },
                 { Stats.DefenseRatePvm, 185 },
-                { Stats.PoisonResistance, 7f / 255 },
-                { Stats.IceResistance, 9f / 255 },
+                { Stats.PoisonResistance, 9f / 255 },
+                { Stats.IceResistance, 7f / 255 },
                 { Stats.LightningResistance, 9f / 255 },
                 { Stats.FireResistance, 9f / 255 },
             };
