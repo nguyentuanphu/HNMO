@@ -329,7 +329,7 @@ public class TrayStateTests
         // Prompt strings localize cleanly in EN and VI.
         Assert.That(TrayState.BuildLegacyUnverifiedRestorePrompt("old.zip", null, "en"), Does.Contain("older backup, not checksum-verified"));
         Assert.That(TrayState.BuildLegacyUnverifiedRestorePrompt("old.zip", null, "vi"), Does.Contain("bản sao lưu cũ"));
-        Assert.That(TrayState.BuildMissingRealmsRestorePrompt("old.zip", null, "vi"), Does.Contain("thiếu một cơ sở dữ liệu cụm"));
+        Assert.That(TrayState.BuildMissingRealmsRestorePrompt("old.zip", null, "vi"), Does.Contain("thiếu một cơ sở dữ liệu season"));
 
         // Chaining legacyBackupUnverified -> restoreMissingRealms -> 200 OK sends both flags and preserves installId.
         var sentBodies = new List<string>();

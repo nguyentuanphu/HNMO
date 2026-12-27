@@ -203,7 +203,7 @@ public sealed partial class DropTestCard : ComponentBase, IDisposable
         this.Forget();
         if (this.FindMonster() is not { } monster || this._mapIndex < 0 || this._mapIndex >= this._maps.Count)
         {
-            this._error = EventText.L("The running server doesn’t know this monster yet. Save it and restart the server, or choose another one.", "Máy chủ đang chạy chưa có con quái này. Hãy lưu rồi khởi động lại máy chủ, hoặc chọn con khác.");
+            this._error = EventText.L("The running server doesn’t know this monster yet. Save it and restart the server, or choose another one.", "Server đang chạy chưa có con quái này. Hãy lưu rồi khởi động lại server, hoặc chọn con khác.");
             return;
         }
 
@@ -232,7 +232,7 @@ public sealed partial class DropTestCard : ComponentBase, IDisposable
         catch (Exception ex)
         {
             this.ServiceProvider.GetService<ILogger<DropTestCard>>()?.LogError(ex, "The drop test failed for the monster {Monster}.", this._monsterNumber);
-            this._error = EventText.L("The test didn’t work. Nothing was changed. Try again, and look into the server’s log if it happens again.", "Lần thử không thành công. Không có gì bị thay đổi. Hãy thử lại; nếu vẫn lỗi, xem nhật ký của máy chủ.");
+            this._error = EventText.L("The test didn’t work. Nothing was changed. Try again, and look into the server’s log if it happens again.", "Lần thử không thành công. Không có gì bị thay đổi. Hãy thử lại; nếu vẫn lỗi, xem nhật ký của server.");
         }
         finally
         {

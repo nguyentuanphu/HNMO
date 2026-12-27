@@ -71,7 +71,7 @@
 
     private static string HostOnly => L("Only the host account can change the welcome coins.", "Chỉ tài khoản chủ server mới được đổi coin chào mừng.");
 
-    private static string Unreadable => L("The host settings can't be read or saved right now, so nothing was changed. Try again in a moment.", "Hiện không đọc hoặc lưu được cài đặt máy chủ nên chưa có gì thay đổi. Hãy thử lại sau giây lát.");
+    private static string Unreadable => L("The host settings can't be read or saved right now, so nothing was changed. Try again in a moment.", "Hiện không đọc hoặc lưu được cài đặt server nên chưa có gì thay đổi. Hãy thử lại sau giây lát.");
 
     private bool IsLocked => !this._isHost || !this._isReadable || this._isSaving;
 

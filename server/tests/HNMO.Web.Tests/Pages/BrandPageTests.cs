@@ -1057,7 +1057,7 @@ public sealed class BrandPageTests
         var pausedPage = this._context.Render<Brand>();
         pausedPage.WaitForState(() => pausedPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
         var pausedBanner = pausedPage.Find("#brand-feature-disabled");
-        Assert.That(pausedBanner.TextContent, Does.Contain(vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings)."));
+        Assert.That(pausedBanner.TextContent, Does.Contain(vi ? "Bạn đã tạm dừng (Cài đặt server)." : "Paused by you (Server settings)."));
         Assert.That(pausedBanner.TextContent, Does.Not.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
         Assert.That(pausedBanner.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
 

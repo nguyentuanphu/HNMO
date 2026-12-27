@@ -14,8 +14,8 @@
 <div class="mb-3" id="vip-scope-clarity">
     <p class="mb-1">@this.Name("Players buy VIP with coins: on the website in their account (/account.html#vip, while they are not in the game) or in the web game with Alt+U. Buying the same level again adds days. For another level, the old one has to end first, or you remove it.", "Người chơi mua VIP bằng coin: trên website trong trang tài khoản (/account.html#vip, khi không ở trong game) hoặc trong game bản web bằng Alt+U. Mua lại cùng hạng sẽ cộng thêm ngày. Muốn đổi hạng thì hạng cũ phải hết hạn, hoặc bạn gỡ nó.")</p>
     <p class="mb-0 small text-muted">@(HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()
-        ? this.Name("What you save here counts for every season.", "Những gì bạn lưu ở đây áp dụng cho mọi mùa.")
-        : this.Name("What you save here counts for this season only.", "Những gì bạn lưu ở đây chỉ áp dụng cho mùa này.")) @this.Name("Classic 0.97d: VIP is hidden in the web game until you switch it on here; players of the Desktop game buy it on the website; without the Cash Shop there are no daily free coins.", "Classic 0.97d: VIP bị ẩn trong game bản web cho đến khi bạn bật ở đây; người chơi bản Desktop mua trên website; khi tắt Cash Shop thì không có coin miễn phí hằng ngày.")</p>
+        ? this.Name("What you save here counts for every season.", "Những gì bạn lưu ở đây áp dụng cho mọi season.")
+        : this.Name("What you save here counts for this season only.", "Những gì bạn lưu ở đây chỉ áp dụng cho season này.")) @this.Name("Classic 0.97d: VIP is hidden in the web game until you switch it on here; players of the Desktop game buy it on the website; without the Cash Shop there are no daily free coins.", "Classic 0.97d: VIP bị ẩn trong game bản web cho đến khi bạn bật ở đây; người chơi bản Desktop mua trên website; khi tắt Cash Shop thì không có coin miễn phí hằng ngày.")</p>
 </div>
 @if (this._message is { } message) { <p id="vip-status-message" class="alert @(this._messageIsWarning ? "alert-warning" : "alert-info")" role="status">@message</p> }
 @if (this._loading && this._snapshot is null)
@@ -85,7 +85,7 @@ else if (this._snapshot is { } snapshot)
 
     @if (snapshot.IsPerSeason)
     {
-        <SeasonPanelChoice Id="vip-accounts-in-seasons" Route="vip" Text="@this.Name("The levels above are the same for every season. The VIP of an account is kept by each season: open that season's page to see, grant or remove it:", "Các hạng ở trên dùng chung cho mọi mùa. VIP của tài khoản do từng mùa lưu riêng: hãy mở trang của mùa đó để xem, cấp hoặc gỡ:")" />
+        <SeasonPanelChoice Id="vip-accounts-in-seasons" Route="vip" Text="@this.Name("The levels above are the same for every season. The VIP of an account is kept by each season: open that season's page to see, grant or remove it:", "Các hạng ở trên dùng chung cho mọi season. VIP của tài khoản do từng season lưu riêng: hãy mở trang của season đó để xem, cấp hoặc gỡ:")" />
     }
     else
     {

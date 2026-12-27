@@ -353,7 +353,7 @@ public sealed class ClientUpdatesTabTests
     /// <param name="messageKey">Bridge message key.</param>
     /// <param name="expectedText">Expected localized message.</param>
     [TestCase("en", "launcherDisabled", "Launcher control is disabled on this server.")]
-    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
+    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên server này.")]
     [TestCase("en", "invalidRequest", "Invalid client update request.")]
     [TestCase("vi", "invalidRequest", "Yêu cầu cập nhật client không hợp lệ.")]
     [TestCase("en", "versionRequired", "Version is required.")]

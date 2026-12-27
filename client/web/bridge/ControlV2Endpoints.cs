@@ -780,7 +780,7 @@ internal static class ControlV2Endpoints
                 realm.Realm,
                 $"{realm.DisplayName} stopped unexpectedly or failed to start.",
                 $"{realm.DisplayName} đã dừng đột ngột hoặc không khởi động được.",
-                $"Check the {realm.DisplayName} logs and restart the realm.",
+                $"Check the {realm.DisplayName} logs and restart the season.",
                 $"Hãy xem nhật ký của {realm.DisplayName} và khởi động lại."));
         }
 
@@ -940,7 +940,7 @@ internal static class ControlV2Endpoints
         StatusCodes.Status409Conflict,
         "needs_google",
         "The host has to link a Google account on the host profile page before other devices can manage this server.",
-        "Chủ server cần liên kết tài khoản Google ở trang Hồ sơ máy chủ thì thiết bị khác mới quản lý được server này.");
+        "Chủ server cần liên kết tài khoản Google ở trang Hồ sơ server thì thiết bị khác mới quản lý được server này.");
 
     internal static IResult SetRealmVisibility(
         string settingsPath,
@@ -1108,7 +1108,7 @@ internal static class ControlV2Endpoints
 
                 if (targets.Count == 0)
                 {
-                    errors.Add("no realm is turned on");
+                    errors.Add("no season is turned on");
                 }
 
                 if (succeeded.Count > 0)
@@ -1282,7 +1282,7 @@ internal static class ControlV2Endpoints
                     return BuildErrorResult(
                         StatusCodes.Status400BadRequest,
                         "invalid_log_file",
-                        "The requested log file does not belong to the selected realm.",
+                        "The requested log file does not belong to the selected server.",
                         "Tệp nhật ký không thuộc server đã chọn.");
                 }
 
@@ -1974,8 +1974,8 @@ internal static class ControlV2Endpoints
                 return BuildErrorResult(
                     StatusCodes.Status409Conflict,
                     "host_locked",
-                    "HNMO is locked (emergency lock). Let an Administrator start a realm to unlock it, then update.",
-                    "HNMO đang bị khóa khẩn cấp. Hãy để Administrator bật một cụm để mở khóa rồi cập nhật.");
+                    "HNMO is locked (emergency lock). Let an Administrator start a season to unlock it, then update.",
+                    "HNMO đang bị khóa khẩn cấp. Hãy để Administrator bật một season để mở khóa rồi cập nhật.");
             }
 
             var (ok, message) = updater.Start(() =>
@@ -2356,7 +2356,7 @@ internal static class ControlV2Endpoints
                             "update_in_progress" => ("Cannot restore a backup while an update is in progress.", "Không thể khôi phục bản sao lưu trong khi đang cập nhật."),
                             "restore_in_progress" => ("Another backup restore is already in progress.", "Đang có một tiến trình khôi phục bản sao lưu khác."),
                             "install_id_choice_required" => ("Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại."),
-                            "restore_missing_realms" => ("The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật."),
+                            "restore_missing_realms" => ("The backup is missing one or more enabled server databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật."),
                             "legacy_backup_unverified" => LegacyBackupTexts,
                             _ => ("Backup restore failed.", "Khôi phục bản sao lưu thất bại."),
                         };
@@ -2408,7 +2408,7 @@ internal static class ControlV2Endpoints
                 return BuildErrorResult(
                     StatusCodes.Status409Conflict,
                     "restore_missing_realms",
-                    "The backup is missing one or more enabled realm databases.",
+                    "The backup is missing one or more enabled server databases.",
                     "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật.",
                     new Dictionary<string, object?> { ["missingDatabases"] = missing.Databases });
             }
@@ -2432,8 +2432,8 @@ internal static class ControlV2Endpoints
         => BuildErrorResult(
             StatusCodes.Status400BadRequest,
             "invalid_realm",
-            "Unknown realm key. Expected s6, s9, arena, classic, or all.",
-            "Mã server không hợp lệ. Chỉ chấp nhận s6, s9, arena, classic hoặc all.");
+            "Unknown season key. Expected s6, s9, arena, classic, or all.",
+            "Mã season không hợp lệ. Chỉ chấp nhận s6, s9, arena, classic hoặc all.");
 
     private static IResult InvalidBackupFileNameResult()
         => BuildErrorResult(
@@ -2493,17 +2493,17 @@ internal static class ControlV2Endpoints
         return op.MessageKey switch
         {
             "launcherDisabled" => ("launcher_disabled", op.MessageEn ?? "Launcher is disabled.", op.MessageVi ?? "Trình khởi chạy đang bị tắt.", "launcher_disabled"),
-            "unknownRealm" => ("invalid_realm", op.MessageEn ?? "Unknown realm key.", op.MessageVi ?? "Mã server không hợp lệ.", "invalid_realm"),
+            "unknownRealm" => ("invalid_realm", op.MessageEn ?? "Unknown season key.", op.MessageVi ?? "Mã season không hợp lệ.", "invalid_realm"),
             "operationNotFound" => ("operation_not_found", op.MessageEn ?? "Operation not found.", op.MessageVi ?? "Không tìm thấy thao tác.", "operation_not_found"),
             "updateInProgress" or "restoreBlockedByUpdate" => ("update_in_progress", "Cannot complete operation while an update is in progress.", "Không thể hoàn tất thao tác trong khi đang cập nhật.", "update_in_progress"),
             "restoreInProgress" => ("restore_in_progress", "Another backup restore is already in progress.", "Đang có một tiến trình khôi phục bản sao lưu khác.", "restore_in_progress"),
             "backupInProgress" => ("backup_in_progress", "Another backup is already in progress.", "Đang có một tiến trình sao lưu khác.", "backup_in_progress"),
             "installIdChoiceRequired" => ("install_id_choice_required", "Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại.", "install_id_choice_required"),
-            "restoreMissingRealms" => ("restore_missing_realms", "The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật.", "restore_missing_realms"),
+            "restoreMissingRealms" => ("restore_missing_realms", "The backup is missing one or more enabled server databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật.", "restore_missing_realms"),
             GameLauncher.HostLockedMessageKey => ("host_locked", op.MessageEn, op.MessageVi, "host_locked"),
             "cancelled" => ("operation_failed", "Operation was cancelled.", "Thao tác đã bị hủy.", "cancelled"),
-            "gracefulStopFailed" => ("operation_failed", "The realm did not exit cleanly; keeping process handle and database running.", "Server chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.", "gracefulStopFailed"),
-            "processStillRunning" => ("operation_failed", "The realm process did not exit.", "Tiến trình server chưa thoát.", "processStillRunning"),
+            "gracefulStopFailed" => ("operation_failed", "The server did not exit cleanly; keeping process handle and database running.", "Server chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.", "gracefulStopFailed"),
+            "processStillRunning" => ("operation_failed", "The server process did not exit.", "Tiến trình server chưa thoát.", "processStillRunning"),
             "seasonDisabled" or "arenaRequiresBoth" or "operationInProgress" or "saveRestorePending"
                 => ("operation_failed", op.MessageEn ?? "The operation could not be completed.", op.MessageVi ?? "Không thể hoàn tất thao tác.", op.MessageKey),
             _ => ("operation_failed", "The operation could not be completed.", "Không thể hoàn tất thao tác.", "operationFailed"),

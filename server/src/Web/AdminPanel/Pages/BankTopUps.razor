@@ -182,7 +182,7 @@ else
                     <th>@L("To", "Vào")</th>
                     @if (this.ShowSeason)
                     {
-                        <th>@L("Season", "Mùa")</th>
+                        <th>@L("Season", "Season")</th>
                     }
                     <th>@L("Asked (Sydney)", "Lúc tạo (Sydney)")</th>
                     <th>@L("Status", "Trạng thái")</th>
@@ -204,8 +204,8 @@ else
                             <td class="small bank-season">
                                 @if (topUp.Season == BankTopUpOutbox.UnknownSeason)
                                 {
-                                    <select class="form-select form-select-sm bank-pick-season" title="@L("The season whose milestones count this payment", "Mùa tính khoản nạp này vào mốc nạp")" value="@this.GetSeason(topUp.Id)" @onchange="e => this.SetSeason(topUp.Id, e.Value?.ToString())">
-                                        <option value="">@L("Pick a season", "Chọn mùa")</option>
+                                    <select class="form-select form-select-sm bank-pick-season" title="@L("The season whose milestones count this payment", "Season tính khoản nạp này vào mốc nạp")" value="@this.GetSeason(topUp.Id)" @onchange="e => this.SetSeason(topUp.Id, e.Value?.ToString())">
+                                        <option value="">@L("Pick a season", "Chọn season")</option>
                                         @foreach (var season in new[] { HNMO.Interfaces.HnmoSeasonInstance.SeasonSix }.Concat(HNMO.Interfaces.HnmoSeasonInstance.SecondarySeasons.Select(s => s.Key)))
                                         {
                                             <option value="@season">@HNMO.Web.AdminPanel.Services.SeasonPanels.NameOf(season)</option>
@@ -283,7 +283,7 @@ else
                                             <input class="form-control form-control-sm bank-parked-login" maxlength="10" placeholder="@L("Login", "Tên TK")" value="@this.GetParkedLogin(p.Id)" @onchange="e => this.SetParkedLogin(p.Id, e.Value?.ToString())" />
                                             @if (SharedHost)
                                             {
-                                                <select class="form-select form-select-sm mt-1 bank-parked-season" title="@L("The season whose milestones count this payment", "Mùa tính khoản nạp này vào mốc nạp")" value="@this.GetSeason(p.Id)" @onchange="e => this.SetSeason(p.Id, e.Value?.ToString())">
+                                                <select class="form-select form-select-sm mt-1 bank-parked-season" title="@L("The season whose milestones count this payment", "Season tính khoản nạp này vào mốc nạp")" value="@this.GetSeason(p.Id)" @onchange="e => this.SetSeason(p.Id, e.Value?.ToString())">
                                                     <option value="">@(this.SeasonHint(p))</option>
                                                     @foreach (var season in new[] { HNMO.Interfaces.HnmoSeasonInstance.SeasonSix }.Concat(HNMO.Interfaces.HnmoSeasonInstance.SecondarySeasons.Select(s => s.Key)))
                                                     {

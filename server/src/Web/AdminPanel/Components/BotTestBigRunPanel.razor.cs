@@ -136,7 +136,7 @@ public partial class BotTestBigRunPanel : ComponentBase, IDisposable
     {
         if (this._service?.Plan is { IsOver: true, Failure: not null })
         {
-            this._message = L("The test run couldn't start. The server's log says why.", "Không bắt đầu được lượt thử. Nhật ký máy chủ ghi lý do.");
+            this._message = L("The test run couldn't start. The server's log says why.", "Không bắt đầu được lượt thử. Nhật ký server ghi lý do.");
         }
 
         // Once more after the end: the last look shows the finished report.

@@ -23,7 +23,7 @@
     </li>
     <li class="nav-item" role="presentation">
         <a class="nav-link @(this.IsData ? "active" : null)" id="updates-tab-data" href="updates?tab=data" role="tab"
-           aria-selected="@(this.IsData ? "true" : "false")" title="@L("Built-in updates of this season's game data", "Bản cập nhật có sẵn cho dữ liệu game của mùa này")">@L("Game data updates", "Cập nhật dữ liệu game")</a>
+           aria-selected="@(this.IsData ? "true" : "false")" title="@L("Built-in updates of this season's game data", "Bản cập nhật có sẵn cho dữ liệu game của season này")">@L("Game data updates", "Cập nhật dữ liệu game")</a>
     </li>
     <li class="nav-item" role="presentation">
         <a class="nav-link @(this.IsClient ? "active" : null)" id="updates-tab-client" href="updates?tab=client" role="tab"
@@ -35,10 +35,10 @@
     @if (this.IsData)
     {
         <p class="mb-3"><ScopeBadge Badge="@AdminNavScopeBadge.ThisSeason" Id="updates-data-scope" />
-            <span class="text-muted small ms-2">@L("Each season has its own game data: apply these on every season's admin panel.", "Mỗi mùa có dữ liệu game riêng: hãy áp dụng trên trang quản trị của từng mùa.")</span></p>
+            <span class="text-muted small ms-2">@L("Each season has its own game data: apply these on every season's admin panel.", "Mỗi season có dữ liệu game riêng: hãy áp dụng trên trang quản trị của từng season.")</span></p>
         @if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
         {
-            <SeasonPanelChoice Id="updates-data-in-seasons" Route="@("updates?tab=" + DataTab)" Text="@L("The Shared Host has no game data. Open this page for a season:", "Máy chủ dùng chung không có dữ liệu game. Hãy mở trang này của một mùa:")" />
+            <SeasonPanelChoice Id="updates-data-in-seasons" Route="@("updates?tab=" + DataTab)" Text="@L("The Shared Host has no game data. Open this page for a season:", "Server dùng chung không có dữ liệu game. Hãy mở trang này của một season:")" />
         }
         else
         {
@@ -87,7 +87,7 @@
         ? Resources.PageHelpTextUpdates
         : this.IsClient
             ? L("Inspect staged desktop client update files and publish a signed manifest via the local launcher.", "Xem các tệp cập nhật client máy tính đã chuẩn bị và phát hành manifest có chữ ký qua trình khởi chạy.")
-            : L("The version of this HNMO and the newest one offered. 'Update' downloads only the files that changed, backs up the save game (the database included), stops HNMO, puts the new files in place and starts it again: the players are disconnected for a minute or two. If the new version doesn't start, the old one and the save game from before come back by themselves. Your save game (accounts, characters, settings) is never replaced. The Game data updates tab applies the built-in updates of this season's game data.", "Phiên bản HNMO đang chạy và bản mới nhất được đưa ra. 'Cập nhật' chỉ tải những file đã đổi, sao lưu dữ liệu (cả database), tắt HNMO, đặt file mới vào rồi bật lại: người chơi bị ngắt một hai phút. Nếu bản mới không chạy được, bản cũ và dữ liệu trước khi cập nhật tự quay về. Dữ liệu của bạn (tài khoản, nhân vật, cài đặt) không bao giờ bị thay. Thẻ Cập nhật dữ liệu game áp dụng các bản cập nhật có sẵn cho dữ liệu game của mùa này.");
+            : L("The version of this HNMO and the newest one offered. 'Update' downloads only the files that changed, backs up the save game (the database included), stops HNMO, puts the new files in place and starts it again: the players are disconnected for a minute or two. If the new version doesn't start, the old one and the save game from before come back by themselves. Your save game (accounts, characters, settings) is never replaced. The Game data updates tab applies the built-in updates of this season's game data.", "Phiên bản HNMO đang chạy và bản mới nhất được đưa ra. 'Cập nhật' chỉ tải những file đã đổi, sao lưu dữ liệu (cả database), tắt HNMO, đặt file mới vào rồi bật lại: người chơi bị ngắt một hai phút. Nếu bản mới không chạy được, bản cũ và dữ liệu trước khi cập nhật tự quay về. Dữ liệu của bạn (tài khoản, nhân vật, cài đặt) không bao giờ bị thay. Thẻ Cập nhật dữ liệu game áp dụng các bản cập nhật có sẵn cho dữ liệu game của season này.");
 
     /// <summary>Gets the merged page's address for an old page address, or <c>null</c> when it is not an old one.</summary>
     /// <param name="path">The base-relative path.</param>

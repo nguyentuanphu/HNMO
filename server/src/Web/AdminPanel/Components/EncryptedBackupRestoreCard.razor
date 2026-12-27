@@ -37,13 +37,13 @@
                 <p class="mb-2">
                     @L(
                         $"Backup '{originFile}' came from another HNMO folder or computer. Take the backed-up server ID when replacing a lost computer, or keep this folder's ID to run side by side.",
-                        $"Bản sao lưu '{originFile}' đến từ thư mục hoặc máy chủ HNMO khác. Hãy dùng danh tính của bản sao lưu khi thay máy đã mất, hoặc giữ danh tính thư mục này nếu chạy song song.")
+                        $"Bản sao lưu '{originFile}' đến từ thư mục hoặc server HNMO khác. Hãy dùng danh tính của bản sao lưu khi thay máy đã mất, hoặc giữ danh tính thư mục này nếu chạy song song.")
                 </p>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-sm btn-primary"
                             id="btn-encrypted-restore-take-id"
-                            title='@L("Restore and adopt the server ID from the backup", "Khôi phục và dùng danh tính máy chủ từ bản sao lưu")'
+                            title='@L("Restore and adopt the server ID from the backup", "Khôi phục và dùng danh tính server từ bản sao lưu")'
                             disabled="@this._busy"
                             @onclick='() => this.ExecuteRestoreAsync(originFile, "takeBackup")'>
                         @L("Use backed-up server ID and restore", "Dùng danh tính bản sao lưu và khôi phục")
@@ -72,14 +72,14 @@
             <div class="alert alert-warning mb-0" id="encrypted-restore-missing-realms" role="alert">
                 <p class="mb-2">
                     @L(
-                        $"Backup '{missingFile}' does not include every realm database currently configured on this server. Restore it anyway?",
-                        $"Bản sao lưu '{missingFile}' không chứa đủ mọi cơ sở dữ liệu cụm máy chủ hiện có. Vẫn khôi phục chứ?")
+                        $"Backup '{missingFile}' does not include every season database currently configured on this server. Restore it anyway?",
+                        $"Bản sao lưu '{missingFile}' không chứa đủ mọi cơ sở dữ liệu season hiện có. Vẫn khôi phục chứ?")
                 </p>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-sm btn-danger"
                             id="btn-encrypted-restore-anyway"
-                            title='@L("Proceed with restoring this backup despite missing realms", "Tiếp tục khôi phục dù thiếu cơ sở dữ liệu cụm")'
+                            title='@L("Proceed with restoring this backup despite missing seasons", "Tiếp tục khôi phục dù thiếu cơ sở dữ liệu season")'
                             disabled="@this._busy"
                             @onclick="this.RestoreMissingRealmsAnywayAsync">
                         @L("Restore anyway", "Vẫn khôi phục")

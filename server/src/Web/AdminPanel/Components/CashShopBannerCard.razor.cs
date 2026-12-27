@@ -106,7 +106,7 @@ public partial class CashShopBannerCard : ComponentBase
         catch (OutOfMemoryException ex)
         {
             this.Logger.LogWarning(ex, "There was not enough memory to convert the cash shop banner.");
-            this._error = L("The server doesn't have enough free memory for this picture. Choose a smaller one.", "Máy chủ không đủ bộ nhớ trống cho hình này. Hãy chọn hình nhỏ hơn.");
+            this._error = L("The server doesn't have enough free memory for this picture. Choose a smaller one.", "Server không đủ bộ nhớ trống cho hình này. Hãy chọn hình nhỏ hơn.");
         }
         finally
         {
@@ -208,7 +208,7 @@ public partial class CashShopBannerCard : ComponentBase
             this.Logger.LogError(ex, "The cash shop banner could not be changed.");
             this._error = L(
                 "The banner could not be changed: the server can't write to its save folder. Check the free disk space and try again. Nothing was changed.",
-                "Không thay đổi được banner: máy chủ không ghi được vào thư mục save. Hãy kiểm tra dung lượng đĩa trống rồi thử lại. Chưa có gì thay đổi.");
+                "Không thay đổi được banner: server không ghi được vào thư mục save. Hãy kiểm tra dung lượng đĩa trống rồi thử lại. Chưa có gì thay đổi.");
             return false;
         }
         finally

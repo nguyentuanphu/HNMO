@@ -263,13 +263,13 @@
                 <div class="alert alert-warning" role="alert" id="dp-key-migration-banner">
                     @L(
                         $"Some legacy data protection keys could not be copied into save/keys/data-protection yet ({missingKeys}). Older saved secrets or sessions using those keys may be unreadable until file permissions are fixed and the server restarts.",
-                        $"Một số khóa bảo vệ dữ liệu cũ chưa thể sao chép vào save/keys/data-protection ({missingKeys}). Dữ liệu bí mật hoặc phiên cũ dùng các khóa này có thể chưa đọc được cho đến khi sửa quyền tệp và khởi động lại máy chủ.")
+                        $"Một số khóa bảo vệ dữ liệu cũ chưa thể sao chép vào save/keys/data-protection ({missingKeys}). Dữ liệu bí mật hoặc phiên cũ dùng các khóa này có thể chưa đọc được cho đến khi sửa quyền tệp và khởi động lại server.")
                 </div>
             }
             @if (this._isAdministrator && HNMO.Interfaces.ItemTraceRegistry.DroppedCount is > 0 and var droppedTraceCount)
             {
                 <div class="alert alert-danger" role="alert" id="item-trace-drop-banner">
-                    @L($"Item trace warning: {droppedTraceCount} trace record(s) were dropped since the server started. Check database health and logs.", $"Cảnh báo truy vết vật phẩm: Đã mất {droppedTraceCount} bản ghi truy vết từ lúc máy chủ khởi động. Hãy kiểm tra cơ sở dữ liệu và nhật ký.")
+                    @L($"Item trace warning: {droppedTraceCount} trace record(s) were dropped since the server started. Check database health and logs.", $"Cảnh báo truy vết vật phẩm: Đã mất {droppedTraceCount} bản ghi truy vết từ lúc server khởi động. Hãy kiểm tra cơ sở dữ liệu và nhật ký.")
                     <a class="btn btn-sm btn-light ms-2" href="item-trace">@L("Item trace", "Truy vết vật phẩm")</a>
                 </div>
             }
@@ -282,11 +282,11 @@
                 <div class="alert alert-danger" role="alert" id="folder-seat-banner">
                     @if (multipleHolders)
                     {
-                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Other HNMO folders ({holderNames}) are running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Các thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Other HNMO folders ({holderNames}) are running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói server chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Các thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói server); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
                     }
                     else
                     {
-                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Another HNMO folder ({holderNames}) is running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Một thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Another HNMO folder ({holderNames}) is running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói server chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Một thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói server); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
                     }
                     @if (showFolderPaths)
                     {
@@ -310,7 +310,7 @@
                     {
                         <a class="btn btn-sm btn-primary ms-2" id="licence-confirm-computer" href="@confirmUrl" target="_blank" rel="noopener">@L("Confirm on the Hub", "Xác nhận trên Hub")</a>
                     }
-                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói server")</a>
                 </div>
             }
             @if (this._isAdministrator && HostFeatureSource.Current() is { IsNoticeTime: true } && DeveloperHub.HostRulesNoticeEndsUtc() is { } noticeEnds)
@@ -318,8 +318,8 @@
                 <div class="alert alert-warning" role="status" id="host-rules-notice">
                     @L(
                         $"This server has no Google account yet. From {noticeEnds.ToLocalTime():d MMM yyyy} it keeps 3 players, 1 season and 10 bots, and some functions close. Sign in with Google to keep everything.",
-                        $"Máy chủ này chưa có tài khoản Google. Từ ngày {noticeEnds.ToLocalTime():dd/MM/yyyy} chỉ còn 3 người chơi, 1 season, 10 bot, và một số chức năng sẽ khoá. Đăng nhập Google để giữ tất cả.")
-                    <a class="btn btn-sm btn-primary ms-2" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                        $"Server này chưa có tài khoản Google. Từ ngày {noticeEnds.ToLocalTime():dd/MM/yyyy} chỉ còn 3 người chơi, 1 season, 10 bot, và một số chức năng sẽ khoá. Đăng nhập Google để giữ tất cả.")
+                    <a class="btn btn-sm btn-primary ms-2" href="host-profile">@L("Host profile", "Hồ sơ server")</a>
                 </div>
             }
             @if (this._isTwoFactorSetupPending)
@@ -335,14 +335,14 @@
                 <div class="alert alert-info" role="status" id="host-feature-route-guard">
                     @if (HostFeatureSource.Current()?.IsLinked == true)
                     {
-                        <h2 class="h5">@L("This function is off for your server", "Chức năng này đang tắt cho máy chủ của bạn")</h2>
+                        <h2 class="h5">@L("This function is off for your server", "Chức năng này đang tắt cho server của bạn")</h2>
                         <p class="mb-0">@L("HNMO has switched it off. What you set here before is kept.", "HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
                     }
                     else
                     {
                         <h2 class="h5">@L("Sign in with Google to use this page", "Đăng nhập Google để dùng trang này")</h2>
-                        <p class="mb-2">@L("This function is for servers with a Google account. What you set here before is kept.", "Chức năng này dành cho máy chủ có tài khoản Google. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
-                        <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                        <p class="mb-2">@L("This function is for servers with a Google account. What you set here before is kept.", "Chức năng này dành cho server có tài khoản Google. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
+                        <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ server")</a>
                     }
                 </div>
             }
@@ -353,24 +353,24 @@
                     <h2 class="h5">@L("Feature currently unavailable", "Tính năng hiện không khả dụng")</h2>
                     <p class="mb-2">
                         @(hostPaused
-                            ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+                            ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt server).")
                             : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn."))
                     </p>
                     @if (hostPaused)
                     {
-                        <a class="btn btn-primary btn-sm" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                        <a class="btn btn-primary btn-sm" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt server")</a>
                     }
                     else
                     {
-                        <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                        <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói server")</a>
                     }
                 </div>
             }
             else if (AdminNavAccess.NeedsSeasonPanel(this.CurrentAddress))
             {
                 <SeasonPanelChoice Id="season-page-choice" Route="@this.CurrentAddress"
-                                   Title="@L("This page belongs to a season", "Trang này thuộc về từng mùa")"
-                                   Text="@L("The Shared Host keeps the accounts and the settings of the whole server; items, events, characters and rates are in each season's own panel. Choose the season to open this page for:", "Máy chủ dùng chung giữ tài khoản và cài đặt của cả máy chủ; vật phẩm, sự kiện, nhân vật và tỉ lệ nằm trong trang quản trị của từng mùa. Hãy chọn mùa để mở trang này:")" />
+                                   Title="@L("This page belongs to a season", "Trang này thuộc về từng season")"
+                                   Text="@L("The Shared Host keeps the accounts and the settings of the whole server; items, events, characters and rates are in each season's own panel. Choose the season to open this page for:", "Server dùng chung giữ tài khoản và cài đặt của cả server; vật phẩm, sự kiện, nhân vật và tỉ lệ nằm trong trang quản trị của từng season. Hãy chọn season để mở trang này:")" />
             }
             else
             {
@@ -401,7 +401,7 @@
                 </aside>
             }
         </article>
-        <footer class="small text-body-secondary px-4 pb-3" id="admin-footer"><span id="hnmo-dev-credit" class="hnmo-dev-credit" style="display:inline-block;visibility:visible;opacity:1;font-size:0.78rem;line-height:1.4;color:var(--hn-text, #1b2130);background:var(--hn-surface-2, #f8f9fb);border:1px solid var(--hn-border-strong, rgba(212,166,74,0.35));border-radius:6px;padding:0.15rem 0.55rem;">@Resources.PoweredByHnmoDevelopedBy</span> · @L("HNMO Developments only develops the software; this server is run by its host.", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.")</footer>
+        <footer class="small text-body-secondary px-4 pb-3" id="admin-footer"><span id="hnmo-dev-credit" class="hnmo-dev-credit" style="display:inline-block;visibility:visible;opacity:1;font-size:0.78rem;line-height:1.4;color:var(--hn-text, #1b2130);background:var(--hn-surface-2, #f8f9fb);border:1px solid var(--hn-border-strong, rgba(212,166,74,0.35));border-radius:6px;padding:0.15rem 0.55rem;">@Resources.PoweredByHnmoDevelopedBy</span> · @L("HNMO Developments only develops the software; this server is run by its host.", "HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.")</footer>
     </main>
     <CreationPanel />
 </div>

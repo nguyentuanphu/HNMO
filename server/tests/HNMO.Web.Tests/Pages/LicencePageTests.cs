@@ -152,7 +152,7 @@ public sealed class LicencePageTests
         var page = this._context.Render<Licence>();
         page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-name"), Has.Count.EqualTo(1)));
         var vi = language == "vi";
-        Assert.That(page.Find("h1").TextContent, Is.EqualTo(vi ? "Gói máy chủ" : "Server plan"));
+        Assert.That(page.Find("h1").TextContent, Is.EqualTo(vi ? "Gói server" : "Server plan"));
         Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
         Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain(vi ? "Tối đa 10 người chơi cùng lúc" : "Up to 10 players at once"));
         Assert.That(page.FindAll("#server-plan-upgrade"), Is.Empty);
@@ -215,11 +215,11 @@ public sealed class LicencePageTests
     [TestCase("License")]
     [TestCase("giấy phép")]
     [TestCase("server plan")]
-    [TestCase("gói máy chủ")]
+    [TestCase("gói server")]
     public void MenuSaysServerPlanAndOldNameStillFindsIt(string query)
     {
         var entry = AdminNavCatalog.FindByRoute("server-plan")!;
-        Assert.That((entry.TitleEn, entry.TitleVi), Is.EqualTo(("Server plan", "Gói máy chủ")));
+        Assert.That((entry.TitleEn, entry.TitleVi), Is.EqualTo(("Server plan", "Gói server")));
         Assert.That(AdminNavHints.All["server-plan"], Is.EqualTo(("Your plan and its limits", "Gói đang dùng và giới hạn")));
         Assert.That(entry.TitleEn + entry.TitleVi + entry.DescriptionEn + entry.DescriptionVi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("giấy phép"));
         Assert.That(AdminNavCatalog.Search(query).Select(e => e.Route), Does.Contain("server-plan"));
@@ -706,7 +706,7 @@ public sealed class LicencePageTests
 
             var vi = language == "vi";
             var safetyText = vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety.";
-            var pausedText = vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings).";
+            var pausedText = vi ? "Bạn đã tạm dừng (Cài đặt server)." : "Paused by you (Server settings).";
 
             // Local pause only -> shows "Paused by you (Server settings)." and links to host-settings#settings-paused-features.
             HubFeaturePolicyAdapter.SaveHostPauses(stateFile, ["directory"]);

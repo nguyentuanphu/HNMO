@@ -124,8 +124,8 @@
                                         <span class="visually-hidden">(@scope.LocalizedText)</span>
                                         @if (AdminNavAccess.NeedsGoogleAccount(entry.Route, this.FeatureGate))
                                         {
-                                            <span class="oi oi-lock-locked ms-2" data-needs-google="true" title="@(HostFeatureSource.Current()?.IsLinked == true ? L("Off for this server", "Đang tắt cho máy chủ này") : L("Sign in with Google to open", "Đăng nhập Google để mở"))" aria-hidden="true"></span>
-                                            <span class="visually-hidden">@(HostFeatureSource.Current()?.IsLinked == true ? L("Off for this server", "Đang tắt cho máy chủ này") : L("Sign in with Google to open", "Đăng nhập Google để mở"))</span>
+                                            <span class="oi oi-lock-locked ms-2" data-needs-google="true" title="@(HostFeatureSource.Current()?.IsLinked == true ? L("Off for this server", "Đang tắt cho server này") : L("Sign in with Google to open", "Đăng nhập Google để mở"))" aria-hidden="true"></span>
+                                            <span class="visually-hidden">@(HostFeatureSource.Current()?.IsLinked == true ? L("Off for this server", "Đang tắt cho server này") : L("Sign in with Google to open", "Đăng nhập Google để mở"))</span>
                                         }
                                         @if (entry.Route == "updates" && this._availableConfigUpdates > 0)
                                         {
@@ -198,8 +198,8 @@
         @if (this.SharedHostPanel is { } sharedHost)
         {
             <div class="mx-3 my-2 small" id="nav-shared-host-hint" role="note">
-                @L("Host and shared settings are on the Shared Host's panel.", "Cài đặt máy chủ và cài đặt dùng chung nằm ở trang của Máy chủ dùng chung.")
-                <a class="d-block" id="nav-shared-host-link" href="@sharedHost.Url" target="_top" title="@L("Open the Shared Host's panel", "Mở trang quản trị của Máy chủ dùng chung")">@L("Open Shared Host", "Mở Máy chủ dùng chung")</a>
+                @L("Host and shared settings are on the Shared Host's panel.", "Cài đặt server và cài đặt dùng chung nằm ở trang của Server dùng chung.")
+                <a class="d-block" id="nav-shared-host-link" href="@sharedHost.Url" target="_top" title="@L("Open the Shared Host's panel", "Mở trang quản trị của Server dùng chung")">@L("Open Shared Host", "Mở Server dùng chung")</a>
             </div>
         }
         @if (!this.IsLimitedMenu && this.CanToggleAdvancedTools)

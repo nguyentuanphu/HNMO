@@ -91,7 +91,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private string PageHelpText => L(
         "Guided 5-step setup wizard. Every step is skippable: (1) choose active seasons and link your Google / HNMO Hub account, (2) set your server brand name and description, (3) verify your public address and optional outbound email, (4) optionally configure your own Google OAuth Client ID for players, and (5) review safety & backups and finish.",
-        "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các mùa giải và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả máy chủ, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.");
+        "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả server, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.");
 
     /// <inheritdoc />
     public void Dispose()
@@ -152,7 +152,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private string StepTitle(int step) => step switch
     {
-        1 => L("Seasons & Hub", "Mùa giải & Hub"),
+        1 => L("Seasons & Hub", "Season & Hub"),
         2 => L("Brand", "Thương hiệu"),
         3 => L("Address & Email", "Địa chỉ & Email"),
         4 => "Google",
@@ -235,7 +235,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = this._snapshot.IsHostComputer
-                ? L("Season selections saved.", "Đã lưu lựa chọn các mùa giải.")
+                ? L("Season selections saved.", "Đã lưu lựa chọn các season.")
                 : L("Hub link status refreshed.", "Đã cập nhật trạng thái liên kết Hub.");
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
@@ -693,7 +693,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
                     this._snapshot.Seasons.HubLinked = poll.LinkStatus.IsLinked;
                     this._hubSessionId = null;
                     this._hubStartUrl = null;
-                    this._hubMessage = L("Hub account linked! All 4 seasons are now unlocked.", "Đã liên kết tài khoản Hub! Cả 4 mùa giải đã được mở khóa.");
+                    this._hubMessage = L("Hub account linked! All 4 seasons are now unlocked.", "Đã liên kết tài khoản Hub! Cả 4 season đã được mở khóa.");
                     this.CancelHubPolling();
                 }
                 else if (poll.Status == "refused")

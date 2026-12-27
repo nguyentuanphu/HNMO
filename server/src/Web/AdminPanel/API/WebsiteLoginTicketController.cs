@@ -146,7 +146,7 @@ public sealed class WebsiteLoginTicketController(
             {
                 error = "invalid_request",
                 messageEn = "Account, server, and season are required.",
-                messageVi = "Cần có tài khoản, máy chủ và season.",
+                messageVi = "Cần có tài khoản, server và season.",
             });
         }
 
