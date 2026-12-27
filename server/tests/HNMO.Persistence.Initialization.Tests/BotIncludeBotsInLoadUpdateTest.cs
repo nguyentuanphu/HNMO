@@ -35,7 +35,7 @@ internal class BotIncludeBotsInLoadUpdateTest
         {
             IncludeBotsInLoadIndicators = true,
             Enabled = true,
-            BotCount = 42,
+            NumberOfAccounts = 42,
             MaxWearItemLevel = 13,
             AllowAncientGear = true,
         };
@@ -58,7 +58,7 @@ internal class BotIncludeBotsInLoadUpdateTest
         {
             Assert.That(updated.IncludeBotsInLoadIndicators, Is.False);
             Assert.That(updated.Enabled, Is.True);
-            Assert.That(updated.BotCount, Is.EqualTo(42));
+            Assert.That(updated.NumberOfAccounts, Is.EqualTo(42));
             Assert.That(updated.MaxWearItemLevel, Is.EqualTo(13));
             Assert.That(updated.AllowAncientGear, Is.True);
         });
