@@ -134,14 +134,15 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
             var events = await File.ReadAllLinesAsync(eventsPath).ConfigureAwait(false);
             Assert.That(events, Has.Some.StartsWith("PREPARE_DB:"), "Initial start must invoke owner --prepare-db.");
 
-            foreach (var (tag, expectedRole) in new[]
+            var expectedRoles = new[]
             {
-                ("shared:shared", SeasonDatabaseLogins.SharedHostRole),
-                ("s6:realm", SeasonDatabaseLogins.SeasonSixRole),
-                ("s9:realm", SeasonDatabaseLogins.SeasonNineRole),
-                ("arena:realm", SeasonDatabaseLogins.ArenaRole),
-                ("classic:realm", SeasonDatabaseLogins.ClassicRole),
-            })
+                ("shared:shared", SeasonDatabaseLogins.SharedHostRoleFor(saveDir)),
+                ("s6:realm", SeasonDatabaseLogins.SeasonSixRoleFor(saveDir)),
+                ("s9:realm", SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, isSharedHost: false, saveDir)),
+                ("arena:realm", SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Arena, isSharedHost: false, saveDir)),
+                ("classic:realm", SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Classic, isSharedHost: false, saveDir)),
+            };
+            foreach (var (tag, expectedRole) in expectedRoles)
             {
                 var diagNotice = SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir);
                 Assert.That(
@@ -153,12 +154,13 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
             Assert.That(File.Exists(SeasonDatabaseLoginStore.StorePathIn(saveDir)), Is.True);
             Assert.That(SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir), Is.Null);
 
-            // Verify every per-season role exists cleanly in PG16 without superuser or CREATEROLE.
+            // Verify every folder-scoped per-season role exists cleanly in PG16 without superuser or CREATEROLE.
+            var scopedRoleListSql = string.Join(",", SeasonDatabaseLogins.AllRolesFor(saveDir).Select(r => $"'{r}'"));
             var roleFlags = await QueryScalarAsync(
                 bin,
                 dbPort,
                 "postgres",
-                "SELECT count(*) FROM pg_roles WHERE rolname IN ('hnmo_s6','hnmo_s9','hnmo_arena','hnmo_classic','hnmo_shared') AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb;").ConfigureAwait(false);
+                $"SELECT count(*) FROM pg_roles WHERE rolname IN ({scopedRoleListSql}) AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb;").ConfigureAwait(false);
             Assert.That(roleFlags, Is.EqualTo("5"));
 
             // Seed pre-backup probe while PG is running, then stop cleanly.
@@ -218,8 +220,8 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
             Assert.That(restartedOk, Is.True, restartErr);
             var eventsAfterRestore = await File.ReadAllLinesAsync(eventsPath).ConfigureAwait(false);
             Assert.That(eventsAfterRestore, Has.Some.StartsWith("PREPARE_DB:"), "Next launch after 1.0.8 restore must re-run --prepare-db.");
-            Assert.That(eventsAfterRestore, Has.Some.StartsWith($"RUN:s9:realm:{SeasonDatabaseLogins.SeasonNineRole}:has_season_pw:<unset>:<unset>:<unset>"));
-            Assert.That(eventsAfterRestore, Has.Some.StartsWith($"RUN:classic:realm:{SeasonDatabaseLogins.ClassicRole}:has_season_pw:<unset>:<unset>:<unset>"));
+            Assert.That(eventsAfterRestore, Has.Some.StartsWith($"RUN:s9:realm:{SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, false, saveDir)}:has_season_pw:<unset>:<unset>:<unset>"));
+            Assert.That(eventsAfterRestore, Has.Some.StartsWith($"RUN:classic:realm:{SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Classic, false, saveDir)}:has_season_pw:<unset>:<unset>:<unset>"));
             Assert.That(SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir), Is.Null);
             await launcher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -242,6 +244,7 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
                 Assert.That(notice, Is.Not.Null);
                 Assert.That(notice!.MessageEn, Is.Not.Empty);
                 Assert.That(notice.MessageVi, Is.Not.Empty);
+                Assert.That(notice.MessageVi, Does.Not.Contain("mùa").And.Not.Contain("máy chủ").And.Not.Contain("Mùa").And.Not.Contain("Máy chủ"));
 
                 await launcher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
                 File.Delete(datPath);
@@ -296,7 +299,7 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
             var extNotice = SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir);
             Assert.That(extNotice, Is.Not.Null);
             Assert.That(extNotice!.MessageEn, Does.Contain("cannot create roles"));
-            Assert.That(extNotice.MessageVi, Does.Contain("không có quyền tạo vai trò"));
+            Assert.That(extNotice.MessageVi, Does.Contain("không có quyền tạo vai trò").And.Not.Contain("mùa").And.Not.Contain("máy chủ").And.Not.Contain("Mùa").And.Not.Contain("Máy chủ"));
             await extLauncher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally
@@ -310,6 +313,273 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
             StopPgBestEffort(bin, dbDir);
             DeleteTemp(folder);
         }
+    }
+
+    [Test]
+    public async Task RealPostgres_DumpWithGrants_RestoresIntoSecondEmptyClusterAndStartsWithScopedLoginsAsync()
+    {
+        var bin = PostgresBin();
+        var root = NewFolder("xcluster");
+        var folderA = Path.Combine(root, "a");
+        var saveDirA = Path.Combine(folderA, "save");
+        var dbDirA = Path.Combine(saveDirA, "database");
+        var serverDirA = Path.Combine(folderA, "server");
+        var webDirA = Path.Combine(folderA, "web");
+        var folderB = Path.Combine(root, "b");
+        var saveDirB = Path.Combine(folderB, "save");
+        var dbDirB = Path.Combine(saveDirB, "database");
+        var serverDirB = Path.Combine(folderB, "server");
+        var webDirB = Path.Combine(folderB, "web");
+        foreach (var d in new[] { saveDirA, serverDirA, webDirA, saveDirB, serverDirB, webDirB })
+        {
+            Directory.CreateDirectory(d);
+        }
+
+        SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = Path.Combine(root, "unix-keys");
+        SeasonDatabaseLoginStore.MachineEntropyOverrideForTests = "launcher-xcluster-machine";
+        SeasonDatabaseLoginStore.ForceUnixFormatForTests = true;
+        BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(root, "backup-key");
+        BackupCrypto.IgnoreEnvForTests = true;
+
+        var dbPortA = FreePort();
+        var connectPortA = ReserveBlockBase(45406, 400);
+        var adminPortA = ReserveBlockBase(9105, 10);
+        var webPortA = FreePort();
+        var settingsPathA = Path.Combine(saveDirA, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPathA, new HostSettings
+        {
+            LauncherEnabled = true,
+            StandaloneSharedHostMode = true,
+            ConnectServerPort = connectPortA,
+            AdminPort = adminPortA,
+            DatabasePort = dbPortA,
+            DatabasePassword = TestPassword,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        });
+        var eventsA = Path.Combine(folderA, "events.log");
+        CompileEnvProbeServer(serverDirA, eventsA, adminPortA, connectPortA);
+
+        var dbPortB = FreePort();
+        var connectPortB = ReserveBlockBase(46406, 400);
+        var adminPortB = ReserveBlockBase(9205, 10);
+        var webPortB = FreePort();
+        var settingsPathB = Path.Combine(saveDirB, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPathB, new HostSettings
+        {
+            LauncherEnabled = true,
+            StandaloneSharedHostMode = true,
+            ConnectServerPort = connectPortB,
+            AdminPort = adminPortB,
+            DatabasePort = dbPortB,
+            DatabasePassword = TestPassword,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        });
+        var eventsB = Path.Combine(folderB, "events.log");
+        CompileEnvProbeServer(serverDirB, eventsB, adminPortB, connectPortB);
+
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        GameLauncher? launcherA = null;
+        GameLauncher? launcherB = null;
+        try
+        {
+            var optionsA = new LauncherOptions
+            {
+                Enabled = true,
+                PostgresPath = bin,
+                ServerPath = serverDirA,
+                SavePath = saveDirA,
+                SettingsFilePath = settingsPathA,
+                DatabasePort = dbPortA,
+                DatabasePassword = TestPassword,
+                HostSetupToken = "token-a-" + Guid.NewGuid().ToString("N")[..8],
+                WebPort = webPortA,
+                AdminUrl = $"http://127.0.0.1:{adminPortA}",
+                ConnectServerPort = connectPortA,
+                StandaloneSharedHostMode = true,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+                SeasonNineDataAvailable = true,
+            };
+            launcherA = NewLauncher(optionsA, webDirA);
+            var (okA, errA) = await launcherA.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(okA, Is.True, errA);
+            await launcherA.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
+            await launcherA.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+
+            var sharedRoleA = SeasonDatabaseLogins.SharedHostRoleFor(saveDirA);
+            var s9RoleA = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, false, saveDirA);
+            await ExecSqlAsync(
+                bin,
+                dbPortA,
+                "hnmo",
+                $"CREATE TABLE IF NOT EXISTS dump_cluster_probe (v text NOT NULL); INSERT INTO dump_cluster_probe (v) VALUES ('cluster_a_shared'); GRANT SELECT ON TABLE dump_cluster_probe TO \"{sharedRoleA}\"; ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO \"{sharedRoleA}\";").ConfigureAwait(false);
+            await ExecSqlAsync(
+                bin,
+                dbPortA,
+                "hnmo_s9",
+                $"CREATE TABLE IF NOT EXISTS dump_cluster_probe (v text NOT NULL); INSERT INTO dump_cluster_probe (v) VALUES ('cluster_a_s9'); GRANT SELECT ON TABLE dump_cluster_probe TO \"{s9RoleA}\";").ConfigureAwait(false);
+
+            var pgDump = Path.Combine(bin, OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump");
+            // 1. Pre-fix dump WITHOUT --no-privileges (carries GRANT / ALTER DEFAULT PRIVILEGES referencing saveDirA's roles).
+            var grantDumpParts = new StringBuilder();
+            foreach (var db in new[] { "hnmo", "hnmo_s6", "hnmo_s9", "hnmo_arena", "hnmo_classic" })
+            {
+                var partFile = Path.Combine(root, $"with-grants-{db}.sql");
+                await RunPgDumpRawAsync(pgDump, dbPortA, db, partFile, noPrivileges: false).ConfigureAwait(false);
+                grantDumpParts.AppendLine($"-- HNMO_DB_BEGIN {db}");
+                grantDumpParts.AppendLine(await File.ReadAllTextAsync(partFile).ConfigureAwait(false));
+                grantDumpParts.AppendLine($"-- HNMO_DB_END {db}");
+                File.Delete(partFile);
+            }
+
+            var preFixDumpPath = Path.Combine(root, "pre-fix-with-grants.sql");
+            var preFixDumpText = grantDumpParts.ToString();
+            Assert.That(preFixDumpText, Does.Contain(sharedRoleA), "Pre-fix pg_dump without --no-privileges must carry GRANT/ALTER DEFAULT PRIVILEGES.");
+            await File.WriteAllTextAsync(preFixDumpPath, preFixDumpText).ConfigureAwait(false);
+            var preFixBackup = ControlOperations.CreateBackupZip(saveDirA, preFixDumpPath, utcNow: new DateTimeOffset(2026, 12, 27, 8, 0, 0, TimeSpan.Zero));
+            File.Delete(preFixDumpPath);
+
+            // 2. Post-fix app dump via ControlEndpoints.RunPgDumpAsync (uses --no-privileges).
+            var postFixDumpPath = Path.Combine(root, "post-fix-no-privs.sql");
+            var agreed = await ControlEndpoints.RunPgDumpAsync(pgDump, dbPortA, TestPassword, postFixDumpPath, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(agreed, Is.True);
+            var postFixDumpText = await File.ReadAllTextAsync(postFixDumpPath).ConfigureAwait(false);
+            Assert.That(postFixDumpText, Does.Not.Contain("ALTER DEFAULT PRIVILEGES"));
+            Assert.That(postFixDumpText, Does.Not.Contain(sharedRoleA));
+            Assert.That(postFixDumpText, Does.Not.Contain(s9RoleA));
+            var postFixBackup = ControlOperations.CreateBackupZip(saveDirA, postFixDumpPath, utcNow: new DateTimeOffset(2026, 12, 27, 8, 5, 0, TimeSpan.Zero));
+            File.Delete(postFixDumpPath);
+
+            // Copy both backup zips over to saveDirB's backups directory and stop Cluster A.
+            var backupsDirB = Path.Combine(saveDirB, "backups");
+            Directory.CreateDirectory(backupsDirB);
+            File.Copy(Path.Combine(saveDirA, "backups", preFixBackup.FileName), Path.Combine(backupsDirB, preFixBackup.FileName), overwrite: true);
+            File.Copy(Path.Combine(saveDirA, "backups", postFixBackup.FileName), Path.Combine(backupsDirB, postFixBackup.FileName), overwrite: true);
+            StopPgBestEffort(bin, dbDirA);
+
+            // 3. Bring up a brand-new empty Cluster B with NO hnmo_* roles created yet.
+            var optionsB = new LauncherOptions
+            {
+                Enabled = true,
+                PostgresPath = bin,
+                ServerPath = serverDirB,
+                SavePath = saveDirB,
+                SettingsFilePath = settingsPathB,
+                DatabasePort = dbPortB,
+                DatabasePassword = TestPassword,
+                HostSetupToken = "token-b-" + Guid.NewGuid().ToString("N")[..8],
+                WebPort = webPortB,
+                AdminUrl = $"http://127.0.0.1:{adminPortB}",
+                ConnectServerPort = connectPortB,
+                StandaloneSharedHostMode = true,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+                SeasonNineDataAvailable = true,
+            };
+            launcherB = NewLauncher(optionsB, webDirB);
+            await launcherB.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            var existingRolesInB = await QueryScalarAsync(bin, dbPortB, "postgres", "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'hnmo\\_%' ESCAPE '\\';").ConfigureAwait(false);
+            Assert.That(existingRolesInB, Is.EqualTo("0"), "Cluster B must start empty with zero pre-created hnmo_* roles.");
+
+            // 3a. Old backup containing GRANT/ALTER DEFAULT PRIVILEGES still restores cleanly because SqlCompatPipeFilter skips those statements.
+            await launcherB.ExecuteBackupRestoreAsync(saveDirB, preFixBackup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(await QueryScalarAsync(bin, dbPortB, "hnmo", "SELECT v FROM dump_cluster_probe;").ConfigureAwait(false), Is.EqualTo("cluster_a_shared"));
+            Assert.That(await QueryScalarAsync(bin, dbPortB, "hnmo_s9", "SELECT v FROM dump_cluster_probe;").ConfigureAwait(false), Is.EqualTo("cluster_a_s9"));
+
+            // 3b. New --no-privileges backup also restores cleanly into empty Cluster B.
+            await ExecSqlAsync(bin, dbPortB, "hnmo", "TRUNCATE dump_cluster_probe;").ConfigureAwait(false);
+            await ExecSqlAsync(bin, dbPortB, "hnmo_s9", "TRUNCATE dump_cluster_probe;").ConfigureAwait(false);
+            await launcherB.ExecuteBackupRestoreAsync(saveDirB, postFixBackup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(await QueryScalarAsync(bin, dbPortB, "hnmo", "SELECT v FROM dump_cluster_probe;").ConfigureAwait(false), Is.EqualTo("cluster_a_shared"));
+            Assert.That(await QueryScalarAsync(bin, dbPortB, "hnmo_s9", "SELECT v FROM dump_cluster_probe;").ConfigureAwait(false), Is.EqualTo("cluster_a_s9"));
+
+            // Re-apply Cluster B's local ports (restoring A's backup carried A's hnmo-settings.json ports).
+            HostSettingsStore.Save(settingsPathB, new HostSettings
+            {
+                LauncherEnabled = true,
+                StandaloneSharedHostMode = true,
+                ConnectServerPort = connectPortB,
+                AdminPort = adminPortB,
+                DatabasePort = dbPortB,
+                DatabasePassword = TestPassword,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            });
+
+            // 4. Start Cluster B and confirm its own folder-scoped logins are provisioned and active.
+            var (okB, errB) = await launcherB.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(okB, Is.True, errB);
+            var eventsBList = await File.ReadAllLinesAsync(eventsB).ConfigureAwait(false);
+            var sharedRoleB = SeasonDatabaseLogins.SharedHostRoleFor(saveDirB);
+            var s9RoleB = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, false, saveDirB);
+            Assert.That(sharedRoleB, Is.Not.EqualTo(sharedRoleA));
+            Assert.That(eventsBList, Has.Some.StartsWith($"RUN:shared:shared:{sharedRoleB}:has_season_pw:<unset>:<unset>:<unset>"));
+            Assert.That(eventsBList, Has.Some.StartsWith($"RUN:s9:realm:{s9RoleB}:has_season_pw:<unset>:<unset>:<unset>"));
+            Assert.That(SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDirB), Is.Null);
+            await launcherB.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (launcherA is not null)
+            {
+                try { await launcherA.StopGameAsync(CancellationToken.None).ConfigureAwait(false); } catch { }
+            }
+            if (launcherB is not null)
+            {
+                try { await launcherB.StopGameAsync(CancellationToken.None).ConfigureAwait(false); } catch { }
+            }
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+            StopPgBestEffort(bin, dbDirA);
+            StopPgBestEffort(bin, dbDirB);
+            DeleteTemp(root);
+        }
+    }
+
+    private static async Task RunPgDumpRawAsync(string pgDumpPath, int port, string database, string outFile, bool noPrivileges)
+    {
+        var start = new ProcessStartInfo(pgDumpPath)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        start.ArgumentList.Add("-h");
+        start.ArgumentList.Add("127.0.0.1");
+        start.ArgumentList.Add("-p");
+        start.ArgumentList.Add(port.ToString());
+        start.ArgumentList.Add("-U");
+        start.ArgumentList.Add("postgres");
+        start.ArgumentList.Add("--no-owner");
+        if (noPrivileges)
+        {
+            start.ArgumentList.Add("--no-privileges");
+        }
+        start.ArgumentList.Add("-d");
+        start.ArgumentList.Add(database);
+        start.ArgumentList.Add("-f");
+        start.ArgumentList.Add(outFile);
+        start.Environment["PGPASSWORD"] = TestPassword;
+        using var process = Process.Start(start)!;
+        var err = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        Assert.That(process.ExitCode, Is.Zero, $"pg_dump ({database}) failed: {err}");
     }
 
     private static GameLauncher NewLauncher(LauncherOptions options, string webDir, System.Collections.Concurrent.ConcurrentQueue<string>? warnings = null)

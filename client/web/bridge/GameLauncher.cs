@@ -978,12 +978,13 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
 
         var fallbackScope = isSharedHost ? "shared" : (string.IsNullOrWhiteSpace(seasonKey) ? "_global" : seasonKey.Trim().ToLowerInvariant());
+        var seasonLabel = SeasonDatabaseLogins.DisplaySeasonName(fallbackScope);
         try
         {
             if (!await PostgresSeasonLogins.CanCreateRolesAsync(ownerConnString, cancellationToken).ConfigureAwait(false))
             {
                 const string NoRoleEn = "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
-                const string NoRoleVi = "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên máy chủ này, nên các mùa đang khởi động bằng tài khoản máy chủ như trước đây.";
+                const string NoRoleVi = "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên server này, nên các season đang khởi động bằng tài khoản server như trước đây.";
                 SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, NoRoleEn, NoRoleVi);
                 start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
                 return;
@@ -991,8 +992,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
         catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
         {
-            var checkEn = $"Per-season database login check fell back to the host login ({ex.GetType().Name}); check the logs.";
-            var checkVi = $"Kiểm tra đăng nhập cơ sở dữ liệu riêng theo mùa tạm quay về tài khoản máy chủ ({ex.GetType().Name}); hãy xem nhật ký.";
+            var checkEn = $"{seasonLabel}: per-season database login check fell back to the host login ({ex.GetType().Name}); check the logs.";
+            var checkVi = $"{seasonLabel}: kiểm tra đăng nhập cơ sở dữ liệu riêng theo season tạm quay về tài khoản server ({ex.GetType().Name}); hãy xem nhật ký.";
             SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, checkEn, checkVi);
             start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
             return;
@@ -1016,9 +1017,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     cancellationToken).ConfigureAwait(false);
                 if (!prepared)
                 {
-                    const string En = "Owner database preparation did not finish cleanly; running with the host login for this start.";
-                    const string Vi = "Bước chuẩn bị cơ sở dữ liệu bằng tài khoản chủ chưa hoàn tất; tạm dùng tài khoản máy chủ ở lần khởi động này.";
-                    SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, En, Vi);
+                    var prepEn = $"{seasonLabel}: owner database preparation did not finish cleanly; running with the host login for this start.";
+                    var prepVi = $"{seasonLabel}: bước chuẩn bị cơ sở dữ liệu bằng tài khoản chủ chưa hoàn tất; tạm dùng tài khoản server ở lần khởi động này.";
+                    SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, prepEn, prepVi);
                     start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
                     start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
                     start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
@@ -1031,7 +1032,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
 
-        var targetRole = SeasonDatabaseLogins.RoleFor(seasonKey, isSharedHost);
+        var targetRole = SeasonDatabaseLogins.RoleFor(seasonKey, isSharedHost, this.SaveFullPath);
         var outcome = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
             ownerConnString,
             sharedDbName,
@@ -1057,14 +1058,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (outcome.SkippedNoCreateRole)
         {
             var noRoleEn = outcome.FallbackReasonEn ?? "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
-            var noRoleVi = outcome.FallbackReasonVi ?? "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên máy chủ này, nên các mùa đang khởi động bằng tài khoản máy chủ như trước đây.";
+            var noRoleVi = outcome.FallbackReasonVi ?? "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên server này, nên các season đang khởi động bằng tài khoản server như trước đây.";
             SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, noRoleEn, noRoleVi);
             start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
             return;
         }
 
-        var en = outcome.FallbackReasonEn ?? $"Per-season database login verification failed for '{targetRole}'; running with the host login for this start.";
-        var vi = outcome.FallbackReasonVi ?? $"Xác minh đăng nhập cơ sở dữ liệu riêng cho '{targetRole}' thất bại; tạm dùng tài khoản máy chủ ở lần khởi động này.";
+        var en = outcome.FallbackReasonEn ?? $"{seasonLabel}: per-season database login verification failed for '{targetRole}'; running with the host login for this start.";
+        var vi = outcome.FallbackReasonVi ?? $"{seasonLabel}: xác minh đăng nhập cơ sở dữ liệu riêng cho '{targetRole}' thất bại; tạm dùng tài khoản server ở lần khởi động này.";
         SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, en, vi);
         start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
         start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);

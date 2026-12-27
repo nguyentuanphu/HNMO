@@ -169,6 +169,7 @@ internal static class PostgresSeasonLogins
                 lockAcquired = true;
             }
 
+            var seasonLabel = SeasonDatabaseLogins.DisplaySeasonName(targetRole);
             try
             {
                 string? ownerRole;
@@ -185,7 +186,7 @@ internal static class PostgresSeasonLogins
                             null,
                             SkippedNoCreateRole: true,
                             FallbackReasonEn: "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.",
-                            FallbackReasonVi: "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên máy chủ này, nên các mùa đang khởi động bằng tài khoản máy chủ như trước đây.");
+                            FallbackReasonVi: "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên server này, nên các season đang khởi động bằng tài khoản server như trước đây.");
                     }
                 }
 
@@ -197,11 +198,11 @@ internal static class PostgresSeasonLogins
                         null,
                         null,
                         SkippedNoCreateRole: false,
-                        FallbackReasonEn: "Could not save or read the protected per-season database logins file; running with the host login for this start.",
-                        FallbackReasonVi: "Không lưu hoặc đọc được tệp đăng nhập cơ sở dữ liệu theo mùa; tạm dùng tài khoản máy chủ ở lần khởi động này.");
+                        FallbackReasonEn: $"{seasonLabel}: could not save or read the protected per-season database logins file; running with the host login for this start.",
+                        FallbackReasonVi: $"{seasonLabel}: không lưu hoặc đọc được tệp đăng nhập cơ sở dữ liệu theo season; tạm dùng tài khoản server ở lần khởi động này.");
                 }
 
-                await ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, splitSeasonSix, cancellationToken).ConfigureAwait(false);
+                await ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken).ConfigureAwait(false);
 
                 var verified = await VerifySeasonLoginAsync(
                     ownerConnectionString,
@@ -219,8 +220,8 @@ internal static class PostgresSeasonLogins
                         null,
                         null,
                         SkippedNoCreateRole: false,
-                        FallbackReasonEn: $"Per-season database login verification failed for '{targetRole}'; fell back to the host login so the server can still start.",
-                        FallbackReasonVi: $"Xác minh quyền đăng nhập cơ sở dữ liệu riêng cho '{targetRole}' thất bại; đã quay về tài khoản máy chủ để máy chủ vẫn khởi động được.");
+                        FallbackReasonEn: $"{seasonLabel}: per-season database login verification failed for '{targetRole}'; fell back to the host login so the server can still start.",
+                        FallbackReasonVi: $"{seasonLabel}: xác minh quyền đăng nhập cơ sở dữ liệu riêng cho '{targetRole}' thất bại; đã quay về tài khoản server để server vẫn khởi động được.");
                 }
 
                 return new PrepareOutcome(true, targetRole, targetPassword, SkippedNoCreateRole: false);
@@ -244,14 +245,15 @@ internal static class PostgresSeasonLogins
         }
         catch (Exception ex) when (ex is NpgsqlException or TimeoutException or InvalidOperationException)
         {
+            var seasonLabel = SeasonDatabaseLogins.DisplaySeasonName(targetRole);
             logger?.LogWarning(ex, "Preparing per-season database login '{Role}' fell back to the host login.", targetRole);
             return new PrepareOutcome(
                 false,
                 null,
                 null,
                 SkippedNoCreateRole: false,
-                FallbackReasonEn: $"Per-season database login setup fell back to the host login ({ex.GetType().Name}); check the logs.",
-                FallbackReasonVi: $"Thiết lập đăng nhập cơ sở dữ liệu riêng theo mùa tạm quay về tài khoản máy chủ ({ex.GetType().Name}); hãy xem nhật ký.");
+                FallbackReasonEn: $"{seasonLabel}: per-season database login setup fell back to the host login ({ex.GetType().Name}); check the logs.",
+                FallbackReasonVi: $"{seasonLabel}: thiết lập đăng nhập cơ sở dữ liệu riêng theo season tạm quay về tài khoản server ({ex.GetType().Name}); hãy xem nhật ký.");
         }
         finally
         {
@@ -275,11 +277,12 @@ internal static class PostgresSeasonLogins
             passwords.Clear();
         }
 
+        var folderRoles = SeasonDatabaseLogins.AllRolesFor(saveDirectory);
         var existingRoles = new HashSet<string>(StringComparer.Ordinal);
         await using (var queryCmd = ownerConn.CreateCommand())
         {
             queryCmd.CommandText = "SELECT rolname::text FROM pg_roles WHERE rolname = ANY(@roles);";
-            queryCmd.Parameters.AddWithValue("roles", SeasonDatabaseLogins.AllRoles.ToArray());
+            queryCmd.Parameters.AddWithValue("roles", folderRoles.ToArray());
             await using var reader = await queryCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -288,7 +291,7 @@ internal static class PostgresSeasonLogins
         }
 
         var needsSave = !storeHadValidData;
-        foreach (var role in SeasonDatabaseLogins.AllRoles)
+        foreach (var role in folderRoles)
         {
             var mustRotate = !storeHadValidData || !passwords.ContainsKey(role) || !existingRoles.Contains(role);
             if (!mustRotate)
@@ -337,10 +340,14 @@ internal static class PostgresSeasonLogins
         string ownerConnectionString,
         string ownerRole,
         string sharedDatabase,
+        string saveDirectory,
         bool splitSeasonSix,
         CancellationToken cancellationToken)
     {
-        var candidateDbs = BuildCandidateHostDatabases(sharedDatabase);
+        var sharedHostRole = SeasonDatabaseLogins.SharedHostRoleFor(saveDirectory);
+        var folderAllRoles = SeasonDatabaseLogins.AllRolesFor(saveDirectory);
+        var folderSeasonRoles = SeasonDatabaseLogins.SeasonRolesFor(saveDirectory);
+        var candidateDbs = BuildCandidateHostDatabases(sharedDatabase, SeasonDatabaseLogins.FolderRoleSuffix(saveDirectory));
         var existingDbs = new HashSet<string>(StringComparer.Ordinal);
         await using (var dbQuery = sharedConn.CreateCommand())
         {
@@ -353,7 +360,7 @@ internal static class PostgresSeasonLogins
             }
         }
 
-        var roleGroupAll = string.Join(", ", SeasonDatabaseLogins.AllRoles.Select(QuoteIdentifier));
+        var roleGroupAll = string.Join(", ", folderAllRoles.Select(QuoteIdentifier));
         foreach (var dbName in existingDbs)
         {
             var safeDb = QuoteIdentifier(dbName);
@@ -368,10 +375,10 @@ internal static class PostgresSeasonLogins
             var ownRole = candidateDbs[dbName];
             await ExecuteSqlAsync(
                 sharedConn,
-                $"GRANT CONNECT, TEMP ON DATABASE {safeDb} TO {QuoteIdentifier(ownRole)}, {QuoteIdentifier(SeasonDatabaseLogins.SharedHostRole)};",
+                $"GRANT CONNECT, TEMP ON DATABASE {safeDb} TO {QuoteIdentifier(ownRole)}, {QuoteIdentifier(sharedHostRole)};",
                 cancellationToken).ConfigureAwait(false);
 
-            foreach (var otherRole in SeasonDatabaseLogins.SeasonRoles)
+            foreach (var otherRole in folderSeasonRoles)
             {
                 if (!string.Equals(otherRole, ownRole, StringComparison.Ordinal))
                 {
@@ -383,7 +390,7 @@ internal static class PostgresSeasonLogins
         // Apply grants on sharedDb (hnmo).
         if (existingDbs.Contains(sharedDatabase))
         {
-            await GrantSharedDatabaseAsync(sharedConn, ownerRole, splitSeasonSix, cancellationToken).ConfigureAwait(false);
+            await GrantSharedDatabaseAsync(sharedConn, ownerRole, saveDirectory, splitSeasonSix, cancellationToken).ConfigureAwait(false);
         }
 
         // Apply full DML + sequence + default privilege grants on each existing separate season DB.
@@ -396,20 +403,25 @@ internal static class PostgresSeasonLogins
 
             await using var realmConn = new NpgsqlConnection(WithPoolingDisabled(ownerConnectionString, databaseOverride: dbName));
             await realmConn.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await GrantSeasonRealmDatabaseAsync(realmConn, ownerRole, ownRole, cancellationToken).ConfigureAwait(false);
+            await GrantSeasonRealmDatabaseAsync(realmConn, ownerRole, ownRole, sharedHostRole, cancellationToken).ConfigureAwait(false);
         }
     }
 
     private static async Task GrantSharedDatabaseAsync(
         NpgsqlConnection sharedConn,
         string ownerRole,
+        string saveDirectory,
         bool splitSeasonSix,
         CancellationToken cancellationToken)
     {
-        var allRoles = string.Join(", ", SeasonDatabaseLogins.AllRoles.Select(QuoteIdentifier));
+        var sharedHostRole = SeasonDatabaseLogins.SharedHostRoleFor(saveDirectory);
+        var seasonSixRole = SeasonDatabaseLogins.SeasonSixRoleFor(saveDirectory);
+        var folderAllRoles = SeasonDatabaseLogins.AllRolesFor(saveDirectory);
+        var folderSeasonRoles = SeasonDatabaseLogins.SeasonRolesFor(saveDirectory);
+        var allRoles = string.Join(", ", folderAllRoles.Select(QuoteIdentifier));
         var splitSeasonRoles = splitSeasonSix
-            ? SeasonDatabaseLogins.SeasonRoles
-            : SeasonDatabaseLogins.SeasonRoles.Where(r => !string.Equals(r, SeasonDatabaseLogins.SeasonSixRole, StringComparison.Ordinal)).ToArray();
+            ? folderSeasonRoles
+            : folderSeasonRoles.Where(r => !string.Equals(r, seasonSixRole, StringComparison.Ordinal)).ToArray();
         var existingSchemas = await ReadExistingSchemasAsync(sharedConn, cancellationToken).ConfigureAwait(false);
 
         await ExecuteSqlAsync(sharedConn, "REVOKE CREATE ON SCHEMA public FROM PUBLIC;", cancellationToken).ConfigureAwait(false);
@@ -420,10 +432,10 @@ internal static class PostgresSeasonLogins
             await ExecuteSqlAsync(sharedConn, $"GRANT USAGE ON SCHEMA {safeSchema} TO {allRoles};", cancellationToken).ConfigureAwait(false);
         }
 
-        var fullDmlOnShared = new List<string> { SeasonDatabaseLogins.SharedHostRole };
+        var fullDmlOnShared = new List<string> { sharedHostRole };
         if (!splitSeasonSix)
         {
-            fullDmlOnShared.Add(SeasonDatabaseLogins.SeasonSixRole);
+            fullDmlOnShared.Add(seasonSixRole);
         }
 
         var fullDmlRoleList = string.Join(", ", fullDmlOnShared.Select(QuoteIdentifier));
@@ -508,9 +520,10 @@ internal static class PostgresSeasonLogins
         NpgsqlConnection realmConn,
         string ownerRole,
         string ownRole,
+        string sharedHostRole,
         CancellationToken cancellationToken)
     {
-        var roleGroup = $"{QuoteIdentifier(ownRole)}, {QuoteIdentifier(SeasonDatabaseLogins.SharedHostRole)}";
+        var roleGroup = $"{QuoteIdentifier(ownRole)}, {QuoteIdentifier(sharedHostRole)}";
         var schemas = await ReadExistingSchemasAsync(realmConn, cancellationToken).ConfigureAwait(false);
         await ExecuteSqlAsync(realmConn, "REVOKE CREATE ON SCHEMA public FROM PUBLIC;", cancellationToken).ConfigureAwait(false);
 
@@ -555,8 +568,8 @@ internal static class PostgresSeasonLogins
                 return false;
             }
 
-            var isFullSharedRole = string.Equals(roleName, SeasonDatabaseLogins.SharedHostRole, StringComparison.Ordinal)
-                || (!splitSeasonSix && string.Equals(roleName, SeasonDatabaseLogins.SeasonSixRole, StringComparison.Ordinal));
+            var isFullSharedRole = SeasonDatabaseLogins.IsSharedHostRoleName(roleName)
+                || (!splitSeasonSix && SeasonDatabaseLogins.IsSeasonSixRoleName(roleName));
 
             if (isFullSharedRole)
             {
@@ -632,9 +645,9 @@ internal static class PostgresSeasonLogins
             }
 
             // Verify season logins cannot connect to any other season's database.
-            if (!string.Equals(roleName, SeasonDatabaseLogins.SharedHostRole, StringComparison.Ordinal))
+            if (!SeasonDatabaseLogins.IsSharedHostRoleName(roleName))
             {
-                var candidateDbs = BuildCandidateHostDatabases(sharedDatabase);
+                var candidateDbs = BuildCandidateHostDatabases(sharedDatabase, SeasonDatabaseLogins.ExtractFolderSuffix(roleName));
                 foreach (var (otherDb, dbOwnerRole) in candidateDbs)
                 {
                     if (string.Equals(otherDb, sharedDatabase, StringComparison.Ordinal)
@@ -830,18 +843,21 @@ internal static class PostgresSeasonLogins
         return true;
     }
 
-    private static Dictionary<string, string> BuildCandidateHostDatabases(string sharedDatabase)
+    private static Dictionary<string, string> BuildCandidateHostDatabases(string sharedDatabase, string? folderSuffix)
     {
+        static string WithSuffix(string baseRole, string? suffix)
+            => string.IsNullOrWhiteSpace(suffix) ? baseRole : $"{baseRole}_{suffix}";
+
         var map = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [sharedDatabase] = SeasonDatabaseLogins.SharedHostRole,
+            [sharedDatabase] = WithSuffix(SeasonDatabaseLogins.SharedHostRole, folderSuffix),
         };
         foreach (var season in HnmoSeasonInstance.AllSeasons)
         {
             var db = HnmoSeasonInstance.DatabaseNameFor(season.Key, sharedDatabase, splitSeasonSix: true);
             if (!map.ContainsKey(db))
             {
-                map[db] = SeasonDatabaseLogins.RoleFor(season.Key, isSharedHost: false);
+                map[db] = WithSuffix(SeasonDatabaseLogins.RoleFor(season.Key, isSharedHost: false), folderSuffix);
             }
         }
 

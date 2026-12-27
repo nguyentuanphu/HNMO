@@ -251,7 +251,7 @@ public static class SeasonDatabaseLoginStore
             result["_global"] = new DatabaseLoginFallbackNotice(
                 DateTimeOffset.UtcNow,
                 "Per-season database logins fell back to the host login on this start; check the logs for details.",
-                "Đăng nhập cơ sở dữ liệu riêng theo từng mùa đã quay về dùng tài khoản máy chủ ở lần khởi động này; hãy xem nhật ký để biết chi tiết.");
+                "Đăng nhập cơ sở dữ liệu riêng theo từng season đã quay về dùng tài khoản server ở lần khởi động này; hãy xem nhật ký để biết chi tiết.");
         }
 
         return result;
@@ -270,7 +270,8 @@ public static class SeasonDatabaseLoginStore
 
         if (bySeason.Count == 1)
         {
-            return bySeason.Values.First();
+            var single = bySeason.First();
+            return WithSeasonNameIfMissing(single.Key, single.Value);
         }
 
         var ordered = bySeason
@@ -281,11 +282,32 @@ public static class SeasonDatabaseLoginStore
         var occurredAt = ordered.Max(kv => kv.Value.OccurredAtUtc);
         var en = distinctEn.Length == 1
             ? distinctEn[0]
-            : string.Join(" ", ordered.Select(kv => kv.Key == "_global" ? kv.Value.MessageEn : $"[{kv.Key}] {kv.Value.MessageEn}"));
+            : string.Join(" ", ordered.Select(kv => kv.Key == "_global"
+                ? kv.Value.MessageEn
+                : WithSeasonNameIfMissing(kv.Key, kv.Value).MessageEn));
         var vi = distinctVi.Length == 1
             ? distinctVi[0]
-            : string.Join(" ", ordered.Select(kv => kv.Key == "_global" ? kv.Value.MessageVi : $"[{kv.Key}] {kv.Value.MessageVi}"));
+            : string.Join(" ", ordered.Select(kv => kv.Key == "_global"
+                ? kv.Value.MessageVi
+                : WithSeasonNameIfMissing(kv.Key, kv.Value).MessageVi));
         return new DatabaseLoginFallbackNotice(occurredAt, en, vi);
+    }
+
+    private static DatabaseLoginFallbackNotice WithSeasonNameIfMissing(string scopeKey, DatabaseLoginFallbackNotice notice)
+    {
+        if (string.IsNullOrWhiteSpace(scopeKey) || string.Equals(scopeKey, "_global", StringComparison.OrdinalIgnoreCase))
+        {
+            return notice;
+        }
+
+        var label = SeasonDatabaseLogins.DisplaySeasonName(scopeKey);
+        var en = notice.MessageEn.Contains(label, StringComparison.OrdinalIgnoreCase)
+            ? notice.MessageEn
+            : $"{label}: {notice.MessageEn}";
+        var vi = notice.MessageVi.Contains(label, StringComparison.OrdinalIgnoreCase)
+            ? notice.MessageVi
+            : $"{label}: {notice.MessageVi}";
+        return notice with { MessageEn = en, MessageVi = vi };
     }
 
     /// <summary>Records a host-visible AdminPanel fallback notice inside <paramref name="saveDirectory"/>.</summary>

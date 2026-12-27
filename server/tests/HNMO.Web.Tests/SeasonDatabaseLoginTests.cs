@@ -310,7 +310,7 @@ public sealed class SeasonDatabaseLoginTests
         SeasonDatabaseLoginStore.RecordFallbackNotice(
             saveDir,
             "Season database login fell back to the host login; verify database role permissions.",
-            "Đăng nhập cơ sở dữ liệu theo mùa đang quay về dùng tài khoản máy chủ; hãy kiểm tra quyền vai trò.");
+            "Đăng nhập cơ sở dữ liệu theo season đang quay về dùng tài khoản server; hãy kiểm tra quyền vai trò.");
 
         var readNotice = SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir);
         Assert.That(readNotice, Is.Not.Null);
@@ -334,7 +334,7 @@ public sealed class SeasonDatabaseLoginTests
         var problems = HostOverviewService.Problems(fallbackOverview, []);
         Assert.That(problems, Has.Count.EqualTo(1));
         Assert.That(problems[0].TextEn, Does.Contain("host login"));
-        Assert.That(problems[0].TextVi, Does.Contain("tài khoản máy chủ"));
+        Assert.That(problems[0].TextVi, Does.Contain("tài khoản server"));
 
         // Verify HostOverviewPanel renders the fallback banner cleanly in English and Vietnamese.
         var settings = new Mock<IHostSettingsService>();
@@ -375,7 +375,7 @@ public sealed class SeasonDatabaseLoginTests
 
             var panelVi = bunitVi.Render<HostOverviewPanel>();
             panelVi.WaitForState(() => panelVi.FindAll("#host-db-login-fallback").Count == 1, TimeSpan.FromSeconds(15));
-            Assert.That(panelVi.Find("#host-db-login-fallback").TextContent, Does.Contain("tài khoản máy chủ"));
+            Assert.That(panelVi.Find("#host-db-login-fallback").TextContent, Does.Contain("tài khoản server"));
         }
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
@@ -397,7 +397,8 @@ public sealed class SeasonDatabaseLoginTests
     }
 
     /// <summary>
-    /// Clearing a succeeding season's fallback notice leaves active notices for other seasons intact.
+    /// Clearing a succeeding season's fallback notice leaves active notices for other seasons intact, and
+    /// single-season notices always name the affected season.
     /// </summary>
     [Test]
     public void PerSeasonFallbackNotices_DoNotClearOtherSeasonsWhenOneSeasonSucceeds()
@@ -405,8 +406,8 @@ public sealed class SeasonDatabaseLoginTests
         var saveDir = Path.Combine(this._root, "per-season-fallback");
         Directory.CreateDirectory(saveDir);
 
-        SeasonDatabaseLoginStore.RecordFallbackNotice(saveDir, "s6", "Season 6 fallback.", "Mùa 6 quay về tài khoản máy chủ.");
-        SeasonDatabaseLoginStore.RecordFallbackNotice(saveDir, "s9", "Season 9 fallback.", "Mùa 9 quay về tài khoản máy chủ.");
+        SeasonDatabaseLoginStore.RecordFallbackNotice(saveDir, "s6", "Check database permissions.", "Kiểm tra quyền cơ sở dữ liệu.");
+        SeasonDatabaseLoginStore.RecordFallbackNotice(saveDir, "s9", "Role verification failed.", "Xác minh vai trò thất bại.");
 
         var beforeClear = SeasonDatabaseLoginStore.TryReadFallbackNoticesBySeason(saveDir);
         Assert.That(beforeClear.Keys, Is.EquivalentTo(new[] { "s6", "s9" }));
@@ -417,12 +418,41 @@ public sealed class SeasonDatabaseLoginTests
 
         var combinedAfterS9 = SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir);
         Assert.That(combinedAfterS9, Is.Not.Null);
-        Assert.That(combinedAfterS9!.MessageEn, Does.Contain("Season 6 fallback."));
-        Assert.That(combinedAfterS9.MessageEn, Does.Not.Contain("Season 9 fallback."));
+        Assert.That(combinedAfterS9!.MessageEn, Does.Contain("Season 6.3"));
+        Assert.That(combinedAfterS9.MessageEn, Does.Contain("Check database permissions."));
+        Assert.That(combinedAfterS9.MessageEn, Does.Not.Contain("Season 9"));
 
         SeasonDatabaseLoginStore.ClearFallbackNotice(saveDir, "s6");
         Assert.That(SeasonDatabaseLoginStore.TryReadFallbackNoticesBySeason(saveDir), Is.Empty);
         Assert.That(SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir), Is.Null);
+    }
+
+    /// <summary>
+    /// Two different save folders produce distinct cluster role names so they never overwrite each other's passwords.
+    /// </summary>
+    [Test]
+    public void FolderScopedRoles_AreDistinctAcrossSaveFolders()
+    {
+        var folderA = Path.Combine(this._root, "folder-a", "save");
+        var folderB = Path.Combine(this._root, "folder-b", "save");
+
+        var roleA = SeasonDatabaseLogins.RoleFor("s9", isSharedHost: false, folderA);
+        var roleB = SeasonDatabaseLogins.RoleFor("s9", isSharedHost: false, folderB);
+        var sharedA = SeasonDatabaseLogins.SharedHostRoleFor(folderA);
+        var sharedB = SeasonDatabaseLogins.SharedHostRoleFor(folderB);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(roleA, Does.StartWith("hnmo_s9_"));
+            Assert.That(roleB, Does.StartWith("hnmo_s9_"));
+            Assert.That(roleA, Is.Not.EqualTo(roleB));
+            Assert.That(sharedA, Does.StartWith("hnmo_shared_"));
+            Assert.That(sharedB, Does.StartWith("hnmo_shared_"));
+            Assert.That(sharedA, Is.Not.EqualTo(sharedB));
+            Assert.That(SeasonDatabaseLogins.ExtractFolderSuffix(roleA), Is.EqualTo(SeasonDatabaseLogins.FolderRoleSuffix(folderA)));
+            Assert.That(SeasonDatabaseLogins.DisplaySeasonName(roleA), Is.EqualTo("Season 9"));
+            Assert.That(SeasonDatabaseLogins.DisplaySeasonName(sharedA), Is.EqualTo("Shared Host"));
+        });
     }
 
     private sealed class NotFoundHttpHandler : HttpMessageHandler

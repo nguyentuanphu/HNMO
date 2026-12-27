@@ -169,25 +169,31 @@ internal sealed class SeasonLoginsPostgresTests
 
             var logger = new CapturingLogger();
 
+            var sharedRole = SeasonDatabaseLogins.SharedHostRoleFor(saveDir);
+            var s6Role = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonSix, isSharedHost: false, saveDir);
+            var s9Role = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, isSharedHost: false, saveDir);
+            var arenaRole = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Arena, isSharedHost: false, saveDir);
+            var classicRole = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Classic, isSharedHost: false, saveDir);
+
             // 1. Provision & verify shared host + all 4 seasons (split S6 = true).
             var sharedOutcome = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
                 ownerShared,
                 sharedDb,
                 saveDir,
-                SeasonDatabaseLogins.SharedHostRole,
+                sharedRole,
                 sharedDb,
                 splitSeasonSix: true,
                 logger).ConfigureAwait(false);
             Assert.That(sharedOutcome.UseScopedLogin, Is.True, $"Fallback: {sharedOutcome.FallbackReasonEn} | Logs: {logger}");
-            Assert.That(sharedOutcome.RoleName, Is.EqualTo(SeasonDatabaseLogins.SharedHostRole));
+            Assert.That(sharedOutcome.RoleName, Is.EqualTo(sharedRole));
             Assert.That(sharedOutcome.SkippedNoCreateRole, Is.False);
 
             foreach (var (role, db) in new[]
             {
-                (SeasonDatabaseLogins.SeasonSixRole, s6Db),
-                (SeasonDatabaseLogins.SeasonNineRole, s9Db),
-                (SeasonDatabaseLogins.ArenaRole, arenaDb),
-                (SeasonDatabaseLogins.ClassicRole, classicDb),
+                (s6Role, s6Db),
+                (s9Role, s9Db),
+                (arenaRole, arenaDb),
+                (classicRole, classicDb),
             })
             {
                 var outcome = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
@@ -216,7 +222,7 @@ internal sealed class SeasonLoginsPostgresTests
                     FROM pg_roles
                     WHERE rolname = ANY(@roles);
                     """;
-                roleCmd.Parameters.AddWithValue("roles", SeasonDatabaseLogins.AllRoles.ToArray());
+                roleCmd.Parameters.AddWithValue("roles", SeasonDatabaseLogins.AllRolesFor(saveDir).ToArray());
                 await using var reader = await roleCmd.ExecuteReaderAsync().ConfigureAwait(false);
                 var count = 0;
                 while (await reader.ReadAsync().ConfigureAwait(false))
@@ -245,21 +251,21 @@ internal sealed class SeasonLoginsPostgresTests
             }
 
             // 3. Wrong password is rejected under SCRAM-SHA-256.
-            await using (var badConn = new NpgsqlConnection(WithRole(ownerShared, SeasonDatabaseLogins.SeasonNineRole, "wrong-password")))
+            await using (var badConn = new NpgsqlConnection(WithRole(ownerShared, s9Role, "wrong-password")))
             {
                 var ex = Assert.ThrowsAsync<PostgresException>(async () => await badConn.OpenAsync().ConfigureAwait(false));
                 Assert.That(ex!.SqlState, Is.EqualTo("28P01"));
             }
 
-            // 4. Cross-season DB isolation: every one of the 4 season logins (hnmo_s6, hnmo_s9, hnmo_arena, hnmo_classic)
+            // 4. Cross-season DB isolation: every one of the 4 season logins
             // cannot connect to or read any other season's database (42501), nor read game character tables in sharedDb;
-            // meanwhile hnmo_shared can connect cleanly to all 5 databases.
+            // meanwhile shared role can connect cleanly to all 5 databases.
             var seasonPairs = new[]
             {
-                (Role: SeasonDatabaseLogins.SeasonSixRole, OwnDb: s6Db),
-                (Role: SeasonDatabaseLogins.SeasonNineRole, OwnDb: s9Db),
-                (Role: SeasonDatabaseLogins.ArenaRole, OwnDb: arenaDb),
-                (Role: SeasonDatabaseLogins.ClassicRole, OwnDb: classicDb),
+                (Role: s6Role, OwnDb: s6Db),
+                (Role: s9Role, OwnDb: s9Db),
+                (Role: arenaRole, OwnDb: arenaDb),
+                (Role: classicRole, OwnDb: classicDb),
             };
             foreach (var src in seasonPairs)
             {
@@ -285,11 +291,11 @@ internal sealed class SeasonLoginsPostgresTests
                 Assert.That(selEx!.SqlState, Is.EqualTo("42501"), $"{src.Role} must not read game Character table in sharedDb");
             }
 
-            var s9Pw = storedPasswords![SeasonDatabaseLogins.SeasonNineRole];
-            var sharedPw = storedPasswords[SeasonDatabaseLogins.SharedHostRole];
+            var s9Pw = storedPasswords![s9Role];
+            var sharedPw = storedPasswords[sharedRole];
             foreach (var targetDb in allDbs)
             {
-                await using var allowed = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, targetDb), SeasonDatabaseLogins.SharedHostRole, sharedPw));
+                await using var allowed = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, targetDb), sharedRole, sharedPw));
                 await allowed.OpenAsync().ConfigureAwait(false);
             }
 
@@ -304,7 +310,7 @@ internal sealed class SeasonLoginsPostgresTests
                 );
                 """).ConfigureAwait(false);
 
-            await using (var s9FutureConn = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, s9Db), SeasonDatabaseLogins.SeasonNineRole, s9Pw)))
+            await using (var s9FutureConn = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, s9Db), s9Role, s9Pw)))
             {
                 await s9FutureConn.OpenAsync().ConfigureAwait(false);
                 await using var insertCmd = new NpgsqlCommand("INSERT INTO hnmo.future_update_table (note) VALUES ('ok') RETURNING id;", s9FutureConn);
@@ -320,7 +326,7 @@ internal sealed class SeasonLoginsPostgresTests
                 ownerShared,
                 sharedDb,
                 saveDir,
-                SeasonDatabaseLogins.SeasonNineRole,
+                s9Role,
                 s9Db,
                 splitSeasonSix: true,
                 NullLogger.Instance).ConfigureAwait(false);
@@ -328,23 +334,23 @@ internal sealed class SeasonLoginsPostgresTests
             Assert.That(recoveredOutcome.Password, Is.Not.EqualTo(s9Pw));
 
             // Old password now fails; new password opens cleanly.
-            await using (var staleConn = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, s9Db), SeasonDatabaseLogins.SeasonNineRole, s9Pw)))
+            await using (var staleConn = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, s9Db), s9Role, s9Pw)))
             {
                 Assert.ThrowsAsync<PostgresException>(async () => await staleConn.OpenAsync().ConfigureAwait(false));
             }
 
-            await using (var rotatedConn = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, s9Db), SeasonDatabaseLogins.SeasonNineRole, recoveredOutcome.Password!)))
+            await using (var rotatedConn = new NpgsqlConnection(WithRole(WithDatabase(ownerShared, s9Db), s9Role, recoveredOutcome.Password!)))
             {
                 await rotatedConn.OpenAsync().ConfigureAwait(false);
             }
 
             // 7. Strict privilege verification: revoking column UPDATE privilege triggers VerifySeasonLoginAsync == false.
-            await ExecuteSqlAsync(ownerShared, $"REVOKE UPDATE ON data.\"Account\" FROM \"{SeasonDatabaseLogins.SeasonNineRole}\";").ConfigureAwait(false);
+            await ExecuteSqlAsync(ownerShared, $"REVOKE UPDATE ON data.\"Account\" FROM \"{s9Role}\";").ConfigureAwait(false);
             var verifyFail = await PostgresSeasonLogins.VerifySeasonLoginAsync(
                 ownerShared,
                 sharedDb,
                 s9Db,
-                SeasonDatabaseLogins.SeasonNineRole,
+                s9Role,
                 recoveredOutcome.Password!,
                 splitSeasonSix: true,
                 NullLogger.Instance,
@@ -356,13 +362,13 @@ internal sealed class SeasonLoginsPostgresTests
                 ownerShared,
                 sharedDb,
                 saveDir,
-                SeasonDatabaseLogins.SeasonNineRole,
+                s9Role,
                 s9Db,
                 splitSeasonSix: true,
                 NullLogger.Instance).ConfigureAwait(false);
             Assert.That(restoredVerify.UseScopedLogin, Is.True);
 
-            // 8. External PostgreSQL without CREATEROLE: keeps today's login with zero errors and no fallback notice.
+            // 8. External PostgreSQL without CREATEROLE: keeps today's login with plain EN/VI host notice.
             var noCreateRoleOwner = $"ext_owner_{Guid.NewGuid():N}"[..20];
             await ExecuteSqlAsync(
                 this._baseConnectionString!,
@@ -375,7 +381,7 @@ internal sealed class SeasonLoginsPostgresTests
                 noCreateOwnerShared,
                 sharedDb,
                 saveDir,
-                SeasonDatabaseLogins.SeasonNineRole,
+                s9Role,
                 s9Db,
                 splitSeasonSix: true,
                 NullLogger.Instance).ConfigureAwait(false);
@@ -386,6 +392,9 @@ internal sealed class SeasonLoginsPostgresTests
                 Assert.That(externalOutcome.SkippedNoCreateRole, Is.True);
                 Assert.That(externalOutcome.FallbackReasonEn, Does.Contain("cannot create roles"));
                 Assert.That(externalOutcome.FallbackReasonVi, Does.Contain("không có quyền tạo vai trò"));
+                Assert.That(externalOutcome.FallbackReasonVi, Does.Contain("server"));
+                Assert.That(externalOutcome.FallbackReasonVi, Does.Not.Contain("mùa"));
+                Assert.That(externalOutcome.FallbackReasonVi, Does.Not.Contain("máy chủ"));
             });
         }
         finally
@@ -493,12 +502,14 @@ internal sealed class SeasonLoginsPostgresTests
 
             var gameplayLogger = new CapturingLogger();
 
+            var sharedRole2 = SeasonDatabaseLogins.SharedHostRoleFor(saveDir);
+
             // Prepare scoped roles for shared host + all 4 seasons.
             var sharedOutcome = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
                 ownerShared,
                 sharedDb,
                 saveDir,
-                SeasonDatabaseLogins.SharedHostRole,
+                sharedRole2,
                 sharedDb,
                 splitSeasonSix: true,
                 gameplayLogger).ConfigureAwait(false);
@@ -506,10 +517,10 @@ internal sealed class SeasonLoginsPostgresTests
 
             var seasons = new[]
             {
-                (Season: HnmoSeasonInstance.SeasonSix, Role: SeasonDatabaseLogins.SeasonSixRole, Db: s6Db),
-                (Season: HnmoSeasonInstance.SeasonNine, Role: SeasonDatabaseLogins.SeasonNineRole, Db: s9Db),
-                (Season: HnmoSeasonInstance.Arena, Role: SeasonDatabaseLogins.ArenaRole, Db: arenaDb),
-                (Season: HnmoSeasonInstance.Classic, Role: SeasonDatabaseLogins.ClassicRole, Db: classicDb),
+                (Season: HnmoSeasonInstance.SeasonSix, Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonSix, false, saveDir), Db: s6Db),
+                (Season: HnmoSeasonInstance.SeasonNine, Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, false, saveDir), Db: s9Db),
+                (Season: HnmoSeasonInstance.Arena, Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Arena, false, saveDir), Db: arenaDb),
+                (Season: HnmoSeasonInstance.Classic, Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Classic, false, saveDir), Db: classicDb),
             };
 
             var outcomes = new Dictionary<string, PostgresSeasonLogins.PrepareOutcome>(StringComparer.Ordinal);
@@ -628,13 +639,13 @@ internal sealed class SeasonLoginsPostgresTests
                     ("s", s.Season)).ConfigureAwait(false);
             }
 
-            // 5. Ban + Final Account Deletion across sharedDb + all 4 season DBs running strictly as hnmo_shared.
+            // 5. Ban + Final Account Deletion across sharedDb + all 4 season DBs running strictly as folder shared role.
             var sharedRolePw = sharedOutcome.Password!;
-            var sharedHostSharedConn = WithRole(ownerShared, SeasonDatabaseLogins.SharedHostRole, sharedRolePw);
+            var sharedHostSharedConn = WithRole(ownerShared, sharedRole2, sharedRolePw);
             await ExecuteSqlAsync(sharedHostSharedConn, "UPDATE data.\"Account\" SET \"State\" = @banned WHERE \"LoginName\" = 'banme';", ("banned", (int)AccountState.Banned)).ConfigureAwait(false);
             foreach (var db in allDbs.Skip(1))
             {
-                var conn = WithRole(WithDatabase(ownerShared, db), SeasonDatabaseLogins.SharedHostRole, sharedRolePw);
+                var conn = WithRole(WithDatabase(ownerShared, db), sharedRole2, sharedRolePw);
                 await ExecuteSqlAsync(conn, "UPDATE data.\"Account\" SET \"State\" = @banned WHERE \"LoginName\" = 'banme';", ("banned", (int)AccountState.Banned)).ConfigureAwait(false);
             }
 
@@ -645,7 +656,7 @@ internal sealed class SeasonLoginsPostgresTests
             // Confirm banme is deleted everywhere and keephero survived everywhere (keephero WCoinC = 200 - 20 - 4*10 = 140).
             foreach (var db in allDbs)
             {
-                var conn = WithRole(WithDatabase(ownerShared, db), SeasonDatabaseLogins.SharedHostRole, sharedRolePw);
+                var conn = WithRole(WithDatabase(ownerShared, db), sharedRole2, sharedRolePw);
                 var banCount = Convert.ToInt64(await ScalarAsync(conn, "SELECT count(*) FROM data.\"Account\" WHERE \"LoginName\" = 'banme';").ConfigureAwait(false), CultureInfo.InvariantCulture);
                 Assert.That(banCount, Is.Zero, $"banme still present in {db}");
             }
@@ -680,6 +691,133 @@ internal sealed class SeasonLoginsPostgresTests
             if (Directory.Exists(saveDir))
             {
                 Directory.Delete(saveDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Two different HNMO folders sharing one external PostgreSQL cluster create distinct folder-scoped roles:
+    /// provisioning/rotating folder B without folder A's <c>db-logins.dat</c> leaves folder A's password valid and
+    /// allows both folders to open new connections concurrently. Also verifies that a failed role verification
+    /// records a notice naming the season (<c>Season 9</c>) and clears on the next good start.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TwoSaveFoldersOnOneExternalPostgresCluster_KeepDistinctRolePasswordsAndWorkAsync()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var dbA = $"hnmo_a_{suffix}";
+        var dbAS9 = $"{dbA}_s9";
+        var dbB = $"hnmo_b_{suffix}";
+        var dbBS9 = $"{dbB}_s9";
+        var folderA = Path.Combine(Path.GetTempPath(), $"hnmo-folder-a-{suffix}", "save");
+        var folderB = Path.Combine(Path.GetTempPath(), $"hnmo-folder-b-{suffix}", "save");
+        Directory.CreateDirectory(folderA);
+        Directory.CreateDirectory(folderB);
+
+        var prevKeyDir = SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests;
+        var prevForceUnix = SeasonDatabaseLoginStore.ForceUnixFormatForTests;
+        SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = Path.Combine(Path.GetTempPath(), $"hnmo-twofolder-key-{suffix}");
+        SeasonDatabaseLoginStore.ForceUnixFormatForTests = true;
+
+        try
+        {
+            foreach (var db in new[] { dbA, dbAS9, dbB, dbBS9 })
+            {
+                await ExecuteSqlAsync(this._baseConnectionString!, $"CREATE DATABASE \"{db}\";").ConfigureAwait(false);
+                await BootstrapFullSchemaAsync(WithDatabase(this._baseConnectionString!, db)).ConfigureAwait(false);
+            }
+
+            var ownerA = WithDatabase(this._baseConnectionString!, dbA);
+            var ownerB = WithDatabase(this._baseConnectionString!, dbB);
+            var roleA = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, isSharedHost: false, folderA);
+            var roleB = SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, isSharedHost: false, folderB);
+            Assert.That(roleA, Is.Not.EqualTo(roleB));
+
+            var outcomeA = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                ownerA,
+                dbA,
+                folderA,
+                roleA,
+                dbAS9,
+                splitSeasonSix: true,
+                NullLogger.Instance).ConfigureAwait(false);
+            Assert.That(outcomeA.UseScopedLogin, Is.True, outcomeA.FallbackReasonEn);
+
+            Assert.That(File.Exists(SeasonDatabaseLoginStore.StorePathIn(folderB)), Is.False);
+            var outcomeB = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                ownerB,
+                dbB,
+                folderB,
+                roleB,
+                dbBS9,
+                splitSeasonSix: true,
+                NullLogger.Instance).ConfigureAwait(false);
+            Assert.That(outcomeB.UseScopedLogin, Is.True, outcomeB.FallbackReasonEn);
+
+            Assert.That(SeasonDatabaseLoginStore.TryLoad(folderA, out var loadedA), Is.True);
+            Assert.That(loadedA![roleA], Is.EqualTo(outcomeA.Password));
+            await using (var connA = new NpgsqlConnection(WithRole(WithDatabase(this._baseConnectionString!, dbAS9), roleA, outcomeA.Password!)))
+            {
+                await connA.OpenAsync().ConfigureAwait(false);
+            }
+
+            await using (var connB = new NpgsqlConnection(WithRole(WithDatabase(this._baseConnectionString!, dbBS9), roleB, outcomeB.Password!)))
+            {
+                await connB.OpenAsync().ConfigureAwait(false);
+            }
+
+            // Simulate fallback on Season 9 (non-existent privilege/target failure recorded for s9):
+            // notice explicitly names "Season 9" and disappears on the next good start.
+            var failOutcome = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                ownerA,
+                dbA,
+                folderA,
+                roleA,
+                $"{dbA}_missing_realm_db",
+                splitSeasonSix: true,
+                NullLogger.Instance).ConfigureAwait(false);
+            Assert.That(failOutcome.UseScopedLogin, Is.False);
+            Assert.That(failOutcome.FallbackReasonEn, Does.Contain("Season 9"));
+            Assert.That(failOutcome.FallbackReasonVi, Does.Contain("Season 9"));
+            Assert.That(failOutcome.FallbackReasonVi, Does.Contain("server"));
+            Assert.That(failOutcome.FallbackReasonVi, Does.Not.Contain("mùa"));
+            Assert.That(failOutcome.FallbackReasonVi, Does.Not.Contain("máy chủ"));
+
+            SeasonDatabaseLoginStore.RecordFallbackNotice(folderA, "s9", failOutcome.FallbackReasonEn!, failOutcome.FallbackReasonVi!);
+            var recorded = SeasonDatabaseLoginStore.TryReadFallbackNotice(folderA);
+            Assert.That(recorded, Is.Not.Null);
+            Assert.That(recorded!.MessageEn, Does.Contain("Season 9"));
+
+            var recoverA = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                ownerA,
+                dbA,
+                folderA,
+                roleA,
+                dbAS9,
+                splitSeasonSix: true,
+                NullLogger.Instance).ConfigureAwait(false);
+            Assert.That(recoverA.UseScopedLogin, Is.True);
+            SeasonDatabaseLoginStore.ClearFallbackNotice(folderA, "s9");
+            Assert.That(SeasonDatabaseLoginStore.TryReadFallbackNotice(folderA), Is.Null);
+        }
+        finally
+        {
+            SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = prevKeyDir;
+            SeasonDatabaseLoginStore.ForceUnixFormatForTests = prevForceUnix;
+            NpgsqlConnection.ClearAllPools();
+            foreach (var db in new[] { dbA, dbAS9, dbB, dbBS9 })
+            {
+                await ExecuteSqlAsync(this._baseConnectionString!, $"DROP DATABASE IF EXISTS \"{db}\" WITH (FORCE);").ConfigureAwait(false);
+            }
+
+            foreach (var f in new[] { folderA, folderB })
+            {
+                var parent = Path.GetDirectoryName(f);
+                if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                {
+                    Directory.Delete(parent, recursive: true);
+                }
             }
         }
     }
