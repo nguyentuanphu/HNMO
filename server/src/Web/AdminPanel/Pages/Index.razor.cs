@@ -56,7 +56,7 @@ public partial class Index : IDisposable
             : "Couldn't save the timezone. Please try again."
         : this._timeZoneSaved
             ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-                ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
+                ? "Đã lưu múi giờ. Hãy khởi động lại các server game để áp dụng lịch mới."
                 : "Timezone saved. Restart the game servers for schedule changes to take effect."
             : null;
 

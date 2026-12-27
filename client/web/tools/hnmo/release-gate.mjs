@@ -63,6 +63,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'coins-currencies',
   'server-control',
   'seasons',
+  'domain-https',
   'host-settings',
   'updates',
   'server-logs',

@@ -122,7 +122,7 @@ public partial class VaultChaosRewards : ComponentBase
     {
         var name = this._game?.Monsters.SelectMany(m => m.ItemCraftings).FirstOrDefault(c => c.Number == num)?.Name.GetTranslation(CultureInfo.CurrentUICulture);
         return !string.IsNullOrWhiteSpace(name) ? name
-            : this._recipes.FirstOrDefault(r => r.Number == num).Name ?? string.Format(L("Combination {0} (unknown in this season)", "Công thức {0} (không có trong mùa này)"), num);
+            : this._recipes.FirstOrDefault(r => r.Number == num).Name ?? string.Format(L("Combination {0} (unknown in this season)", "Công thức {0} (không có trong season này)"), num);
     }
 
     private ItemDefinition? ItemOf(short recipe) =>

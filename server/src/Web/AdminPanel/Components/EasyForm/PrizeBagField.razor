@@ -123,7 +123,7 @@
 
     private string Names(PrizeGroup group)
     {
-        var names = group.Items.Take(ShownNames).Select(item => this.Find(item)?.Name.GetTranslation(CultureInfo.CurrentUICulture) ?? EventText.L("Unknown in this season", "Không có trong mùa này"));
+        var names = group.Items.Take(ShownNames).Select(item => this.Find(item)?.Name.GetTranslation(CultureInfo.CurrentUICulture) ?? EventText.L("Unknown in this season", "Không có trong season này"));
         return string.Join(", ", names) + (group.Items.Count > ShownNames ? ", ..." : null);
     }
 

@@ -13,8 +13,8 @@
     <p class="mb-2">@this.Text</p>
     @if (this._panels.Count == 0)
     {
-        <p class="mb-2">@L("No season is on.", "Chưa có mùa nào đang bật.")</p>
-        <a class="btn btn-primary btn-sm" href="seasons" title="@L("Switch a season on", "Bật một mùa")">@L("Seasons", "Các mùa")</a>
+        <p class="mb-2">@L("No season is on.", "Chưa có season nào đang bật.")</p>
+        <a class="btn btn-primary btn-sm" href="seasons" title="@L("Switch a season on", "Bật một season")">@L("Seasons", "Các season")</a>
     }
     else
     {
@@ -31,7 +31,7 @@
     {
         <p class="small mt-2 mb-0" id="@($"{this.Id}-off")">
             @L("Off now:", "Đang tắt:") @string.Join(", ", this._off.Select(SeasonPanels.NameOf)).
-            <a href="seasons" title="@L("Switch a season on to see its data", "Bật mùa để xem dữ liệu của mùa đó")">@L("Seasons", "Các mùa")</a>
+            <a href="seasons" title="@L("Switch a season on to see its data", "Bật season để xem dữ liệu của season đó")">@L("Seasons", "Các season")</a>
         </p>
     }
 </div>

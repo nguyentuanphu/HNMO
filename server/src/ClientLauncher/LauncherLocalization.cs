@@ -37,6 +37,15 @@ public static class LauncherLocalization
         ["SignInOnWebsite"] = ("Sign in on the website", "Đăng nhập trên trang web"),
         ["UsePasswordInstead"] = ("Use a password instead ▸", "Dùng mật khẩu thay thế ▸"),
         ["HidePasswordLogin"] = ("Use a password instead ▾", "Dùng mật khẩu thay thế ▾"),
+        ["ShowPassword"] = ("Show", "Hiện"),
+        ["HidePassword"] = ("Hide", "Ẩn"),
+        ["SignInAndPlay"] = ("Sign in and play", "Đăng nhập và vào game"),
+        ["PasswordLoginNoWebsite"] = ("This server has no website configured for password sign-in. Start the game with Play and sign in there.", "Server này chưa cấu hình trang web để đăng nhập bằng mật khẩu. Hãy bấm Vào game và đăng nhập trong game."),
+        ["PasswordLoginMissingFields"] = ("Enter both your account name and password, or start the game with Play.", "Hãy nhập đầy đủ tài khoản và mật khẩu, hoặc bấm Vào game để đăng nhập trong game."),
+        ["PasswordLoginInvalidFields"] = ("Account name or password is missing or too long. Check and try again, or start the game with Play.", "Tài khoản hoặc mật khẩu bị thiếu hoặc quá dài. Hãy kiểm tra lại, hoặc bấm Vào game."),
+        ["PasswordLoginWrongCredentials"] = ("Incorrect account name or password. Try again, sign in on the website, or start the game with Play.", "Tài khoản hoặc mật khẩu không đúng. Hãy thử lại, đăng nhập trên trang web, hoặc bấm Vào game."),
+        ["PasswordLoginTooManyTries"] = ("Too many sign-in attempts. Wait a moment, or start the game with Play and sign in there.", "Bạn thử đăng nhập quá nhiều lần. Hãy đợi một lát, hoặc bấm Vào game để đăng nhập trong game."),
+        ["PasswordLoginWebsiteUnavailable"] = ("The server's website could not sign you in right now. Start the game with Play and sign in there.", "Trang web của server hiện không thể đăng nhập. Hãy bấm Vào game để đăng nhập trong game."),
         ["ServerOffline"] = ("Server offline", "Server ngoại tuyến"),
         ["ChooseServerBadge"] = ("Choose a server", "Chọn server"),
         ["WebsiteDoesNotAnswer"] = ("couldn't load server details", "không tải được thông tin server"),
@@ -152,6 +161,9 @@ public static class LauncherLocalization
         ["LaunchFailedNull"] = (
             "The game did not start. Check the game file or run Repair files from Support.",
             "Game không khởi chạy được. Hãy kiểm tra tệp game hoặc chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["RelayConnectFailed"] = ("Could not open a secure relay connection to game port {0}. Check your connection or ask the server host to check HTTPS and Cloudflare Tunnel.", "Không thể mở kết nối an toàn tới cổng game {0}. Hãy kiểm tra lại mạng hoặc nhờ chủ server kiểm tra HTTPS và Cloudflare Tunnel."),
+        ["RelayGameStillRunningTitle"] = ("Game is still running", "Game vẫn đang chạy"),
+        ["RelayGameStillRunningBody"] = ("The game is connected through this launcher's Cloudflare Tunnel relay. Closing the launcher now will disconnect you. Close anyway? (Choose No to minimize instead.)", "Game đang kết nối qua bộ chuyển tiếp của launcher. Đóng launcher lúc này sẽ làm mất kết nối game. Bạn vẫn muốn đóng? (Chọn Không để thu nhỏ thay vì đóng.)"),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

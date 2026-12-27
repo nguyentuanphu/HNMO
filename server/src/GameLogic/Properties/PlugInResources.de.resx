@@ -222,6 +222,12 @@
   <data name="GatekeeperNpcPlugin_Description" xml:space="preserve">
     <value>Verarbeitet Anfragen an den Torwächter-NPC</value>
   </data>
+  <data name="WerewolfQuarrelNpcPlugin_Name" xml:space="preserve">
+    <value>Werwolf-Quarrel-NPC</value>
+  </data>
+  <data name="WerewolfQuarrelNpcPlugin_Description" xml:space="preserve">
+    <value>Verarbeitet Anfragen an den Werwolf-Quarrel-NPC</value>
+  </data>
   <data name="ResetCharacterNpcPlugin_Name" xml:space="preserve">
     <value>Reset-NPC</value>
   </data>

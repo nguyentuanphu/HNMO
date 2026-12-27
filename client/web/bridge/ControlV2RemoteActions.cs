@@ -107,7 +107,7 @@ internal static class ControlV2RemoteActions
             external ? "external" : "local",
             !external,
             external ? "Open the host profile page of the admin panel and press \"Check from the internet\"." : null,
-            external ? "Hãy mở trang Hồ sơ máy chủ trong trang quản trị rồi bấm \"Kiểm tra từ Internet\"." : null,
+            external ? "Hãy mở trang Hồ sơ server trong trang quản trị rồi bấm \"Kiểm tra từ Internet\"." : null,
             website,
             website with { Name = "Web game" },
             clients);

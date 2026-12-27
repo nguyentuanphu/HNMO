@@ -80,6 +80,22 @@ public class Launcher : ILauncher
     public string Language { get; set; } = "en";
 
     /// <summary>
+    /// Gets or sets the optional separate HTTPS/HTTP metadata host (<c>HNMO_WEB_HOST</c>),
+    /// used when <see cref="HostAddress"/> points to a loopback WSS relay forwarder (<c>127.0.0.1</c>).
+    /// </summary>
+    public string? WebHost { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional metadata URL scheme override (<c>https</c> or <c>http</c>).
+    /// </summary>
+    public string? WebScheme { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional metadata port override (<c>1..65535</c>).
+    /// </summary>
+    public int? WebPort { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
     /// The HNMO client takes the address from the command line (which wins over its config.ini), so the registry,
     /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
@@ -146,6 +162,9 @@ public class Launcher : ILauncher
     /// <param name="hostName">Optional configured host display name passed via environment.</param>
     /// <param name="realm">Optional realm/season key passed via <c>HNMO_REALM</c>.</param>
     /// <param name="forceShellExecute">When <see langword="true"/> and no login ticket is present, forces Windows shell launch (<see cref="ProcessStartInfo.UseShellExecute"/>) without environment overrides so elevation manifests can prompt.</param>
+    /// <param name="webHost">Optional distinct HTTPS/HTTP metadata host passed via <c>HNMO_WEB_HOST</c>.</param>
+    /// <param name="webScheme">Optional metadata scheme (<c>https</c> or <c>http</c>) passed via <c>HNMO_WEB_SCHEME</c>.</param>
+    /// <param name="webPort">Optional metadata port passed via <c>HNMO_WEB_PORT</c>.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
@@ -155,7 +174,10 @@ public class Launcher : ILauncher
         string? loginTicket = null,
         string? hostName = null,
         string? realm = null,
-        bool forceShellExecute = false)
+        bool forceShellExecute = false,
+        string? webHost = null,
+        string? webScheme = null,
+        int? webPort = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -167,12 +189,17 @@ public class Launcher : ILauncher
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
         var normalizedRealm = GameLauncher.NormalizeRealm(realm);
+        var sanitizedWebHost = ClientHost(webHost);
+        var hasWebHost = sanitizedWebHost is not null;
+        var sanitizedWebScheme = webScheme?.Trim().ToLowerInvariant() is "https" or "http" ? webScheme!.Trim().ToLowerInvariant() : null;
+        var hasWebPort = webPort is >= 1 and <= 65535;
 
         // Values which the launcher itself inherited must not reach the game: a changed environment needs a direct start.
         // If error 740 occurs without a login ticket (e.g. Run as administrator compatibility flag), a single retry
         // with forceShellExecute drops environment overrides (only the realm hint is lost) so UAC can elevate.
         var needsEnvironment = hasTicket || !string.IsNullOrWhiteSpace(loginTicket)
             || (!forceShellExecute && (hasHostName || normalizedRealm is not null
+                || hasWebHost || sanitizedWebScheme is not null || hasWebPort
                 || OwnVariables.Any(name => Environment.GetEnvironmentVariable(name) is not null)));
         var startInfo = new ProcessStartInfo(fullPath)
         {
@@ -208,6 +235,21 @@ public class Launcher : ILauncher
             startInfo.Environment[GameLauncher.RealmVariable] = normalizedRealm;
         }
 
+        if (hasWebHost)
+        {
+            startInfo.Environment["HNMO_WEB_HOST"] = sanitizedWebHost!;
+        }
+
+        if (sanitizedWebScheme is not null)
+        {
+            startInfo.Environment["HNMO_WEB_SCHEME"] = sanitizedWebScheme;
+        }
+
+        if (hasWebPort)
+        {
+            startInfo.Environment["HNMO_WEB_PORT"] = webPort!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         foreach (var argument in BuildArguments(host, port))
         {
             startInfo.ArgumentList.Add(argument);
@@ -221,11 +263,15 @@ public class Launcher : ILauncher
         return startInfo;
     }
 
+    /// <summary>Gets the most recently launched game client process, if any.</summary>
+    public Process? LastLaunchedProcess { get; private set; }
+
     /// <summary>
     /// Launches Mu with the set configuration.
     /// </summary>
     public void LaunchClient()
     {
+        this.LastLaunchedProcess = null;
         if (string.IsNullOrWhiteSpace(this.HostAddress))
         {
             this.ShowError("LaunchNoHost");
@@ -286,7 +332,11 @@ public class Launcher : ILauncher
                     this.LoginUsername,
                     this.LoginTicket,
                     this.HostName,
-                    this.Realm));
+                    this.Realm,
+                    forceShellExecute: false,
+                    this.WebHost,
+                    this.WebScheme,
+                    this.WebPort));
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 740 && string.IsNullOrWhiteSpace(this.LoginTicket))
             {
@@ -298,9 +348,13 @@ public class Launcher : ILauncher
                     loginTicket: null,
                     this.HostName,
                     this.Realm,
-                    forceShellExecute: true));
+                    forceShellExecute: true,
+                    this.WebHost,
+                    this.WebScheme,
+                    this.WebPort));
             }
 
+            this.LastLaunchedProcess = process;
             if (process is null)
             {
                 this.ShowError("LaunchFailedNull");

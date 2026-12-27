@@ -243,7 +243,7 @@ public sealed class FeaturePagesTests
     /// <param name="culture">The UI language.</param>
     /// <param name="expectedHostPlanWord">Expected host plan link text.</param>
     [TestCase("en", "Server plan")]
-    [TestCase("vi", "Gói máy chủ")]
+    [TestCase("vi", "Gói server")]
     public void PaymentsOverviewExplainsHostVsPlayerPlansWithoutDuplicateBetaCopy(string culture, string expectedHostPlanWord)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);

@@ -130,7 +130,7 @@ public partial class Market : ComponentBase
         "game" => L("Game", "Trong game"),
         "web" or "website" => "Website",
         "admin" => L("Admin", "Quản trị"),
-        "system" => L("Server", "Máy chủ"),
+        "system" => L("Server", "Server"),
         _ => source,
     };
 

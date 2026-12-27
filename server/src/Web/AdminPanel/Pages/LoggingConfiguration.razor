@@ -17,7 +17,7 @@
     return;
 }
 
-<p class="text-muted" id="logging-config-description">@string.Format(L("The server writes a diary of what happens: the log. Here you choose how much. More helps to find a fault, but fills the disk. The settings are in the file {0}.", "Máy chủ ghi lại những gì xảy ra vào nhật ký. Ở đây bạn chọn ghi nhiều hay ít. Ghi nhiều giúp tìm lỗi nhưng tốn ổ đĩa. Cài đặt nằm trong tệp {0}."), this.DisplayConfigurationFileName)</p>
+<p class="text-muted" id="logging-config-description">@string.Format(L("The server writes a diary of what happens: the log. Here you choose how much. More helps to find a fault, but fills the disk. The settings are in the file {0}.", "Server ghi lại những gì xảy ra vào nhật ký. Ở đây bạn chọn ghi nhiều hay ít. Ghi nhiều giúp tìm lỗi nhưng tốn ổ đĩa. Cài đặt nằm trong tệp {0}."), this.DisplayConfigurationFileName)</p>
 @if (this.IsHostComputer && this.HasFullConfigurationPath)
 {
     <details id="logging-config-path-details" class="mb-3 small text-muted">
@@ -107,12 +107,12 @@ else
 }
 
 <div class="d-flex flex-wrap align-items-center gap-2">
-    <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="logging-save" disabled="@this._isSaving" @onclick="this.SaveAsync">@Resources.Save</button>
-    <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@L("Discard changes", "Bỏ thay đổi")</button>
-    <button title="@HelpResources.PageHelpHintNavigate" type="button" class="btn btn-link" id="logging-as-text" disabled="@this._isSaving" @onclick="this.SwitchViewAsync">
+    <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="logging-save" disabled="@(this._isSaving || this._isLoading)" @onclick="this.SaveAsync">@Resources.Save</button>
+    <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-secondary" disabled="@(this._isSaving || this._isLoading)" @onclick="this.LoadAsync">@L("Discard changes", "Bỏ thay đổi")</button>
+    <button title="@HelpResources.PageHelpHintNavigate" type="button" class="btn btn-link" id="logging-as-text" disabled="@(this._isSaving || this._isLoading)" @onclick="this.SwitchViewAsync">
         @(this._showJson ? L("Back to the list", "Quay lại danh sách") : L("Show the settings as text", "Xem cài đặt ở dạng chữ"))
     </button>
-    <span class="text-muted">@L("Changed levels work at once. An added or removed part works after a restart of the server.", "Mức đã đổi có hiệu lực ngay. Phần mới thêm hoặc đã xoá có hiệu lực sau khi khởi động lại máy chủ.")</span>
+    <span class="text-muted">@L("Changed levels work at once. An added or removed part works after a restart of the server.", "Mức đã đổi có hiệu lực ngay. Phần mới thêm hoặc đã xoá có hiệu lực sau khi khởi động lại server.")</span>
 </div>
 @if (this.IsHostComputer && !string.IsNullOrEmpty(this._saveErrorDetail))
 {

@@ -31,7 +31,7 @@ else
     </div>
     @if (!this._hasDatabase)
     {
-        <div class="alert alert-secondary" role="status">@L("This server has no database (demo): there's nothing to scan.", "Máy chủ này không có cơ sở dữ liệu (bản demo): không có gì để quét.")</div>
+        <div class="alert alert-secondary" role="status">@L("This server has no database (demo): there's nothing to scan.", "Server này không có cơ sở dữ liệu (bản demo): không có gì để quét.")</div>
     }
 
     var open = this._data.Cases.Where(c => !c.Resolved).OrderByDescending(c => c.FoundAtUtc).ToList();

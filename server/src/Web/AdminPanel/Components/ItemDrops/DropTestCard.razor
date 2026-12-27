@@ -3,11 +3,11 @@
            About="@EventText.L("See what a monster would drop, with the real rules of the game. No item is created and nothing is saved.", "Xem quái sẽ rơi ra những gì, theo đúng luật của game. Không tạo vật phẩm thật và không lưu gì.")">
     @if (this.Server is null)
     {
-        <p class="mb-0" id="drop-test-no-server">@EventText.L("No game server is running here, so there is nothing to try yet. Start the server, then open this page again.", "Chưa có máy chủ game nào đang chạy nên chưa thử được. Hãy khởi động máy chủ rồi mở lại trang này.")</p>
+        <p class="mb-0" id="drop-test-no-server">@EventText.L("No game server is running here, so there is nothing to try yet. Start the server, then open this page again.", "Chưa có server game nào đang chạy nên chưa thử được. Hãy khởi động server rồi mở lại trang này.")</p>
     }
     else if (!this._hasMonsters)
     {
-        <p class="mb-0" id="drop-test-no-monster">@EventText.L("This season has no monsters on its maps, so there is nothing to try.", "Mùa này chưa có quái nào trên bản đồ nên không có gì để thử.")</p>
+        <p class="mb-0" id="drop-test-no-monster">@EventText.L("This season has no monsters on its maps, so there is nothing to try.", "Season này chưa có quái nào trên bản đồ nên không có gì để thử.")</p>
     }
     else
     {
@@ -15,8 +15,8 @@
             @if (this._servers.Count > 1)
             {
                 <div>
-                    <label class="form-label" for="drop-test-server">@EventText.L("Server", "Máy chủ")</label>
-                    <select id="drop-test-server" class="form-select form-select-sm" disabled="@this._isRunning" title="@EventText.L("The servers can have different rates.", "Mỗi máy chủ có thể có tỉ lệ khác nhau.")" @bind="this._serverIndex" @bind:after="this.UpdateMaps">
+                    <label class="form-label" for="drop-test-server">@EventText.L("Server", "Server")</label>
+                    <select id="drop-test-server" class="form-select form-select-sm" disabled="@this._isRunning" title="@EventText.L("The servers can have different rates.", "Mỗi server có thể có tỉ lệ khác nhau.")" @bind="this._serverIndex" @bind:after="this.UpdateMaps">
                         @for (var i = 0; i < this._servers.Count; i++)
                         {
                             <option value="@i">@this._servers[i].Name</option>
@@ -40,7 +40,7 @@
             <AmountField Id="drop-test-level" TValue="int" Label="@EventText.L("Level of the character", "Cấp nhân vật")" Hint="@EventText.L("It only changes the Zen.", "Chỉ ảnh hưởng đến Zen.")" Min="1" Max="this.MaximumLevel" Disabled="this._isRunning" Value="this._level" ValueChanged="this.ChooseLevel" />
         </div>
         <p class="small text-muted mt-2 mb-2">
-            @EventText.L("It uses what is saved on the server.", "Thử theo cài đặt đã lưu trên máy chủ.")
+            @EventText.L("It uses what is saved on the server.", "Thử theo cài đặt đã lưu trên server.")
             @EventText.L("It counts as one player without a party. Not included: a player’s own bonuses, quest items, and rewards of missions and events. Happy hours count only while they run.", "Tính như một người chơi đánh một mình, không tổ đội. Không gồm: thưởng riêng của người chơi, đồ nhiệm vụ, thưởng nhiệm vụ và sự kiện. Giờ vàng chỉ tính khi đang diễn ra.")
             @this.Note
         </p>

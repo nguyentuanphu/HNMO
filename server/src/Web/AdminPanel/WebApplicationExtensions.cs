@@ -1,4 +1,4 @@
-﻿// <copyright file="WebApplicationExtensions.cs" company="HNMO">
+// <copyright file="WebApplicationExtensions.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -105,6 +105,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IInternetCheckService, InternetCheckService>();
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();
+        services.TryAddSingleton<IDomainTunnelService, DomainTunnelService>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();

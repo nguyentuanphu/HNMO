@@ -184,7 +184,7 @@ public partial class OnboardingStarterKit : ComponentBase
         ? L("every class", "mọi lớp nhân vật")
         : gameConfiguration?.CharacterClasses.FirstOrDefault(c => c.Number == classNumber)?.Name.ToString() is { Length: > 0 } name
             ? name
-            : L("a class unknown in this season", "lớp không có trong mùa này");
+            : L("a class unknown in this season", "lớp không có trong season này");
 
     private static string KindCaption(OnboardingStepKind kind) => kind switch
     {
