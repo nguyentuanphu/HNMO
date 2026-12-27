@@ -7,7 +7,10 @@ namespace HNMO.Web.Tests;
 using System.Security.Claims;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -62,5 +65,40 @@ internal sealed class WebAdminPanelTests
         };
         filter.OnException(notFoundCtx);
         Assert.That(notFoundCtx.Result, Is.TypeOf<NotFoundObjectResult>());
+    }
+
+    /// <summary>BCryptPasswordHasher hashes and verifies passwords, and AdminUserSecretProtector round-trips secrets.</summary>
+    [Test]
+    public void PasswordHasherAndSecretProtectorRoundTrip()
+    {
+        var hash = BCryptPasswordHasher.HashPassword("s3cret!");
+        Assert.That(BCryptPasswordHasher.VerifyHashedPassword("s3cret!", hash), Is.True);
+        Assert.That(BCryptPasswordHasher.VerifyHashedPassword("wrong", hash), Is.False);
+
+        var protector = new AdminUserSecretProtector(new EphemeralDataProtectionProvider());
+        var encrypted = protector.Protect("JBSWY3DPEHPK3PXP");
+        Assert.That(encrypted, Is.Not.EqualTo("JBSWY3DPEHPK3PXP"));
+        Assert.That(protector.Unprotect(encrypted), Is.EqualTo("JBSWY3DPEHPK3PXP"));
+    }
+
+    /// <summary>AdminAccessRequirementHandler enforces open-demo vs authenticated roles and PartyColorHelper is deterministic.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccessRequirementHandlerAndPartyColorsAsync()
+    {
+        var requirement = new AdminAccessRequirement("Operator");
+        var handler = new AdminAccessRequirementHandler(new AdminAuditSettings { IsDemo = true }, () => Task.FromResult(false));
+
+        var anonCtx = new AuthorizationHandlerContext([requirement], new ClaimsPrincipal(new ClaimsIdentity()), null);
+        await handler.HandleAsync(anonCtx).ConfigureAwait(false);
+        Assert.That(anonCtx.HasSucceeded, Is.True);
+
+        var closedHandler = new AdminAccessRequirementHandler(new AdminAuditSettings { IsDemo = true }, () => Task.FromResult(true));
+        var deniedCtx = new AuthorizationHandlerContext([requirement], new ClaimsPrincipal(new ClaimsIdentity()), null);
+        await closedHandler.HandleAsync(deniedCtx).ConfigureAwait(false);
+        Assert.That(deniedCtx.HasSucceeded, Is.False);
+
+        Assert.That(PartyColorHelper.GetColor("PartyA"), Is.EqualTo(PartyColorHelper.GetColor("PartyA")));
+        Assert.That(PartyColorHelper.GetColor("PartyA"), Does.StartWith("#"));
     }
 }
