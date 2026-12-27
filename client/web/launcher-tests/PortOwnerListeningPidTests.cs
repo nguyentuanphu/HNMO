@@ -114,4 +114,103 @@ public sealed class PortOwnerListeningPidTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Test]
+    public void IsPidOwnedByFolder_ResolvesSymlinksOnBothSidesAndRejectsEscapingAndSamePrefixPaths()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var samplePath = Path.Combine(Path.GetTempPath(), "hnmo", "web", "app.exe");
+            Assert.That(PortOwner.NormalizePathForComparison(samplePath), Is.EqualTo(Path.GetFullPath(samplePath)));
+            return;
+        }
+
+        var baseDir = Path.Combine(Path.GetTempPath(), "hnmo-sym-" + Guid.NewGuid().ToString("N"));
+        var realRoot = Path.Combine(baseDir, "hnmo");
+        var samePrefixOutside = Path.Combine(baseDir, "hnmo-other");
+        var symlinkRoot = Path.Combine(baseDir, "hnmo-link");
+        var source = "/bin/sleep";
+
+        try
+        {
+            var webDir = Path.Combine(realRoot, "web");
+            var outsideWebDir = Path.Combine(samePrefixOutside, "web");
+            Directory.CreateDirectory(webDir);
+            Directory.CreateDirectory(outsideWebDir);
+            Directory.CreateSymbolicLink(symlinkRoot, realRoot);
+
+            var insideExe = Path.Combine(webDir, "sleep");
+            var outsideExe = Path.Combine(outsideWebDir, "sleep");
+            File.Copy(source, insideExe, overwrite: true);
+            File.Copy(source, outsideExe, overwrite: true);
+            File.SetUnixFileMode(insideExe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(outsideExe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            var escapeLink = Path.Combine(webDir, "escape-sleep");
+            File.CreateSymbolicLink(escapeLink, outsideExe);
+
+            using (var insideProc = Process.Start(new ProcessStartInfo(insideExe, "60") { UseShellExecute = false, RedirectStandardOutput = true })!)
+            {
+                try
+                {
+                    Assert.That(PortOwner.IsPidOwnedByFolder(insideProc.Id, symlinkRoot), Is.True);
+                    Assert.That(PortOwner.IsPidOwnedByFolder(insideProc.Id, samePrefixOutside), Is.False);
+                }
+                finally
+                {
+                    insideProc.Kill();
+                    insideProc.WaitForExit();
+                }
+            }
+
+            using (var outsideProc = Process.Start(new ProcessStartInfo(outsideExe, "60") { UseShellExecute = false, RedirectStandardOutput = true })!)
+            {
+                try
+                {
+                    Assert.That(PortOwner.IsPidOwnedByFolder(outsideProc.Id, realRoot), Is.False);
+                    Assert.That(PortOwner.IsPidOwnedByFolder(outsideProc.Id, symlinkRoot), Is.False);
+                }
+                finally
+                {
+                    outsideProc.Kill();
+                    outsideProc.WaitForExit();
+                }
+            }
+
+            using (var escapedProc = Process.Start(new ProcessStartInfo(escapeLink, "60") { UseShellExecute = false, RedirectStandardOutput = true })!)
+            {
+                try
+                {
+                    Assert.That(PortOwner.IsPidOwnedByFolder(escapedProc.Id, realRoot), Is.False);
+                    Assert.That(PortOwner.IsPidOwnedByFolder(escapedProc.Id, symlinkRoot), Is.False);
+                }
+                finally
+                {
+                    escapedProc.Kill();
+                    escapedProc.WaitForExit();
+                }
+            }
+
+            // Same-prefix directory comparison must not treat hnmo-other as inside hnmo.
+            Assert.That(
+                PortOwner.NormalizePathForComparison(outsideExe).StartsWith(
+                    PortOwner.NormalizePathForComparison(realRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal),
+                Is.False);
+
+            // Symlink loop must terminate safely without throwing or hanging.
+            var loopA = Path.Combine(baseDir, "loopA");
+            var loopB = Path.Combine(baseDir, "loopB");
+            File.CreateSymbolicLink(loopA, loopB);
+            File.CreateSymbolicLink(loopB, loopA);
+            Assert.DoesNotThrow(() => PortOwner.NormalizePathForComparison(loopA));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir))
+            {
+                Directory.Delete(baseDir, recursive: true);
+            }
+        }
+    }
 }

@@ -694,7 +694,7 @@ internal static class ControlV2Endpoints
                     StatusCodes.Status403Forbidden,
                     "forbidden_peer",
                     "Requests must originate from loopback, an allowlisted management peer, a verified Tailscale peer, or a trusted private proxy.",
-                    "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
+                    "Yêu cầu phải đến từ máy chạy HNMO cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
             };
             return (denied, access.Role);
         }
@@ -922,7 +922,7 @@ internal static class ControlV2Endpoints
                         StatusCodes.Status400BadRequest,
                         "invalid_log_file",
                         "The requested log file does not belong to the selected realm.",
-                        "Tệp nhật ký không thuộc máy chủ đã chọn.");
+                        "Tệp nhật ký không thuộc server đã chọn.");
                 }
 
                 targetFile = trimmedFile;
@@ -1039,7 +1039,7 @@ internal static class ControlV2Endpoints
             {
                 return ConfirmationRequiredResult(
                     "Confirm restart by setting confirm=true or typing the machine name or configured PublicAddress.",
-                    "Xác nhận khởi động lại bằng confirm=true hoặc nhập tên máy chủ hoặc PublicAddress đã cấu hình.",
+                    "Xác nhận khởi động lại bằng confirm=true hoặc nhập tên server hoặc PublicAddress đã cấu hình.",
                     new Dictionary<string, object?> { ["acceptsPublicAddress"] = true });
             }
 
@@ -1328,8 +1328,8 @@ internal static class ControlV2Endpoints
                 async (minLeft, token) =>
                 {
                     var text = minLeft == 0
-                        ? "Server restarting now! / Máy chủ đang khởi động lại ngay!"
-                        : $"Server restarting in {minLeft} min. / Máy chủ sẽ khởi động lại sau {minLeft} phút.";
+                        ? "Server restarting now! / Server đang khởi động lại ngay!"
+                        : $"Server restarting in {minLeft} min. / Server sẽ khởi động lại sau {minLeft} phút.";
                     var liveSettings = LoadHostSettings();
                     foreach (var (realm, baseUrl) in ResolveAdminTargetsByRealm(options, liveSettings, launcher, saveDir))
                     {
@@ -1408,7 +1408,7 @@ internal static class ControlV2Endpoints
             {
                 return ConfirmationRequiredResult(
                     "Type the machine name or configured PublicAddress to confirm emergency lock.",
-                    "Nhập tên máy chủ hoặc PublicAddress đã cấu hình để xác nhận khóa khẩn cấp.",
+                    "Nhập tên server hoặc PublicAddress đã cấu hình để xác nhận khóa khẩn cấp.",
                     new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name", ["acceptsPublicAddress"] = true });
             }
 
@@ -1810,7 +1810,7 @@ internal static class ControlV2Endpoints
             {
                 return ConfirmationRequiredResult(
                     "Type the machine name or configured PublicAddress to confirm restore.",
-                    "Nhập tên máy chủ hoặc PublicAddress đã cấu hình để xác nhận khôi phục.",
+                    "Nhập tên server hoặc PublicAddress đã cấu hình để xác nhận khôi phục.",
                     new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name", ["acceptsPublicAddress"] = true });
             }
 
@@ -1925,7 +1925,7 @@ internal static class ControlV2Endpoints
                             "update_in_progress" => ("Cannot restore a backup while an update is in progress.", "Không thể khôi phục bản sao lưu trong khi đang cập nhật."),
                             "restore_in_progress" => ("Another backup restore is already in progress.", "Đang có một tiến trình khôi phục bản sao lưu khác."),
                             "install_id_choice_required" => ("Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại."),
-                            "restore_missing_realms" => ("The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều máy chủ đang bật."),
+                            "restore_missing_realms" => ("The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật."),
                             "legacy_backup_unverified" => LegacyBackupTexts,
                             _ => ("Backup restore failed.", "Khôi phục bản sao lưu thất bại."),
                         };
@@ -1978,7 +1978,7 @@ internal static class ControlV2Endpoints
                     StatusCodes.Status409Conflict,
                     "restore_missing_realms",
                     "The backup is missing one or more enabled realm databases.",
-                    "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều máy chủ đang bật.",
+                    "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật.",
                     new Dictionary<string, object?> { ["missingDatabases"] = missing.Databases });
             }
             catch (Exception ex)
@@ -2002,7 +2002,7 @@ internal static class ControlV2Endpoints
             StatusCodes.Status400BadRequest,
             "invalid_realm",
             "Unknown realm key. Expected s6, s9, arena, classic, or all.",
-            "Mã máy chủ không hợp lệ. Chỉ chấp nhận s6, s9, arena, classic hoặc all.");
+            "Mã server không hợp lệ. Chỉ chấp nhận s6, s9, arena, classic hoặc all.");
 
     private static IResult InvalidBackupFileNameResult()
         => BuildErrorResult(
@@ -2062,17 +2062,17 @@ internal static class ControlV2Endpoints
         return op.MessageKey switch
         {
             "launcherDisabled" => ("launcher_disabled", op.MessageEn ?? "Launcher is disabled.", op.MessageVi ?? "Trình khởi chạy đang bị tắt.", "launcher_disabled"),
-            "unknownRealm" => ("invalid_realm", op.MessageEn ?? "Unknown realm key.", op.MessageVi ?? "Mã máy chủ không hợp lệ.", "invalid_realm"),
+            "unknownRealm" => ("invalid_realm", op.MessageEn ?? "Unknown realm key.", op.MessageVi ?? "Mã server không hợp lệ.", "invalid_realm"),
             "operationNotFound" => ("operation_not_found", op.MessageEn ?? "Operation not found.", op.MessageVi ?? "Không tìm thấy thao tác.", "operation_not_found"),
             "updateInProgress" or "restoreBlockedByUpdate" => ("update_in_progress", "Cannot complete operation while an update is in progress.", "Không thể hoàn tất thao tác trong khi đang cập nhật.", "update_in_progress"),
             "restoreInProgress" => ("restore_in_progress", "Another backup restore is already in progress.", "Đang có một tiến trình khôi phục bản sao lưu khác.", "restore_in_progress"),
             "backupInProgress" => ("backup_in_progress", "Another backup is already in progress.", "Đang có một tiến trình sao lưu khác.", "backup_in_progress"),
             "installIdChoiceRequired" => ("install_id_choice_required", "Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại.", "install_id_choice_required"),
-            "restoreMissingRealms" => ("restore_missing_realms", "The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều máy chủ đang bật.", "restore_missing_realms"),
+            "restoreMissingRealms" => ("restore_missing_realms", "The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật.", "restore_missing_realms"),
             GameLauncher.HostLockedMessageKey => ("host_locked", op.MessageEn, op.MessageVi, "host_locked"),
             "cancelled" => ("operation_failed", "Operation was cancelled.", "Thao tác đã bị hủy.", "cancelled"),
-            "gracefulStopFailed" => ("operation_failed", "The realm did not exit cleanly; keeping process handle and database running.", "Máy chủ chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.", "gracefulStopFailed"),
-            "processStillRunning" => ("operation_failed", "The realm process did not exit.", "Tiến trình máy chủ chưa thoát.", "processStillRunning"),
+            "gracefulStopFailed" => ("operation_failed", "The realm did not exit cleanly; keeping process handle and database running.", "Server chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.", "gracefulStopFailed"),
+            "processStillRunning" => ("operation_failed", "The realm process did not exit.", "Tiến trình server chưa thoát.", "processStillRunning"),
             "seasonDisabled" or "arenaRequiresBoth" or "operationInProgress" or "saveRestorePending"
                 => ("operation_failed", op.MessageEn ?? "The operation could not be completed.", op.MessageVi ?? "Không thể hoàn tất thao tác.", op.MessageKey),
             _ => ("operation_failed", "The operation could not be completed.", "Không thể hoàn tất thao tác.", "operationFailed"),

@@ -27,7 +27,7 @@ internal sealed class AdminGateway(
 
     internal const string NeedsGoogleText =
         "To open the admin panel from another computer, sign in with Google on the host computer first (Host profile page).\n"
-        + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chủ trước (trang Hồ sơ máy chủ).";
+        + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chạy HNMO trước (trang Hồ sơ máy chủ).";
 
     private readonly HttpMessageInvoker _invoker = new(new SocketsHttpHandler
     {

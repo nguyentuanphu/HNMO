@@ -64,6 +64,12 @@ internal sealed class HostSession : IDisposable
     /// <summary>Gets or sets what happens when HNMO came back after an update.</summary>
     internal Action? CameBack { get; set; }
 
+    /// <summary>Gets or sets how this folder's running HNMO process is looked up.</summary>
+    internal Func<string, (int Id, DateTimeOffset Started)?> RunningCheck { get; set; } = HostSystem.Running;
+
+    /// <summary>Gets or sets how an active update installer for this folder is looked up.</summary>
+    internal Func<string, bool> InstallingCheck { get; set; } = HostSystem.Installing;
+
     public string AdminUrl(string page = "") => TrayState.AdminUrl(TrayState.ReadPorts(this.Root).AdminPort) + page;
 
     public string SignUpUrl(bool offline) =>
@@ -215,7 +221,7 @@ internal sealed class HostSession : IDisposable
             }
             else if (!this.StoppedByHost && !this._busy)
             {
-                this.FollowMissing();
+                await this.FollowMissingAsync().ConfigureAwait(true);
             }
         }
         finally
@@ -277,10 +283,15 @@ internal sealed class HostSession : IDisposable
         }
     }
 
-    private void FollowMissing()
+    private async Task FollowMissingAsync()
     {
-        if (HostSystem.Running(this.Root) is { } running)
+        if (await Task.Run(() => this.RunningCheck(this.Root)).ConfigureAwait(true) is { } running)
         {
+            if (this._busy || this.Leaving || this.StoppedByHost)
+            {
+                return;
+            }
+
             this._since = running.Started;
             if (this.Status == TrayStatus.Ready)
             {
@@ -290,7 +301,18 @@ internal sealed class HostSession : IDisposable
             return;
         }
 
-        this.Updating |= HostSystem.Installing(this.Root);
+        if (this._busy || this.Leaving || this.StoppedByHost)
+        {
+            return;
+        }
+
+        var installing = await Task.Run(() => this.InstallingCheck(this.Root)).ConfigureAwait(true);
+        if (this._busy || this.Leaving || this.StoppedByHost)
+        {
+            return;
+        }
+
+        this.Updating |= installing;
         this._missingSince ??= DateTimeOffset.UtcNow;
         if (DateTimeOffset.UtcNow - this._missingSince < (this.Updating ? TimeSpan.FromMinutes(15) : MissingLimit))
         {
@@ -340,7 +362,7 @@ internal sealed class HostSession : IDisposable
         this._missingSince = null;
         this._since = DateTimeOffset.UtcNow;
         this._alerted.Clear();
-        if (HostSystem.Running(this.Root) is null && !await this.Client.IsHealthyAsync().ConfigureAwait(true))
+        if (await Task.Run(() => this.RunningCheck(this.Root)).ConfigureAwait(true) is null && !await this.Client.IsHealthyAsync().ConfigureAwait(true))
         {
             var script = HostSystem.RunStartScript(this.Root);
             if (script is null)
@@ -424,7 +446,7 @@ internal sealed class HostSession : IDisposable
     {
         for (var end = DateTime.UtcNow + EndLimit; DateTime.UtcNow < end; await Task.Delay(300).ConfigureAwait(true))
         {
-            if (HostSystem.Running(this.Root) is null && !await this.Client.IsHealthyAsync().ConfigureAwait(true))
+            if (await Task.Run(() => this.RunningCheck(this.Root)).ConfigureAwait(true) is null && !await this.Client.IsHealthyAsync().ConfigureAwait(true))
             {
                 return true;
             }
