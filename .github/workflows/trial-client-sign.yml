@@ -51,7 +51,7 @@ jobs:
       - name: Build Main.exe (player build, official public key)
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
           cd client
           cmake --preset windows-x64 -DMU_OFFICIAL_RELEASE=ON
           cmake --build --preset windows-x64-release
@@ -133,6 +133,7 @@ jobs:
             echo "- Artifact: \`${folder_name}\` (note: ${{ inputs.note }})"
             echo "- Zip: \`${zip_name}\`"
             echo "- SHA-256: \`$(cut -d' ' -f1 "${zip_name}.sha256")\`"
+            echo "- **Retention:** 1 day only. Because this repository is public, any signed-in GitHub user can download workflow artifacts — **delete the artifact immediately after downloading it.**"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -143,5 +144,5 @@ jobs:
             ${{ needs.build-trial-client.outputs.folder_name }}.manifest.json
             ${{ needs.build-trial-client.outputs.folder_name }}.manifest.json.sig
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
           compression-level: 0
