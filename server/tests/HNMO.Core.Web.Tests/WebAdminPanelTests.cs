@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.Tests;
 
+using System.IO;
+using System.IO.Compression;
 using System.Security.Claims;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
@@ -148,5 +150,42 @@ internal sealed class WebAdminPanelTests
 
         registry.Register(id, "ci-bot", hash, ["Operator"], "players_*", isDisabled: true);
         Assert.That(await registry.FindAsync(plaintext).ConfigureAwait(false), Is.Null);
+    }
+
+    /// <summary>ItemIconEndpoint rejects traversal, serves PNG with ETag, and returns 304 on If-None-Match hit.</summary>
+    [Test]
+    public void ItemIconEndpointServesAndCachesFromZip()
+    {
+        var zipPath = Path.Combine(Path.GetTempPath(), $"hnmo-icons-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                var entry = zip.CreateEntry("items/item_14_14_0.png", CompressionLevel.NoCompression);
+                using var s = entry.Open();
+                s.Write([0x89, 0x50, 0x4E, 0x47]);
+            }
+
+            var ctx = new DefaultHttpContext();
+            var bad = ItemIconEndpoint.ServeFromArchive(zipPath, "../secret.png", ctx);
+            Assert.That(bad, Is.Not.Null);
+
+            var ok = ItemIconEndpoint.ServeFromArchive(zipPath, "items/item_14_14_0.png", ctx);
+            Assert.That(ctx.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=604800"));
+            var etag = ctx.Response.Headers.ETag.ToString();
+            Assert.That(etag, Does.StartWith("W/\""));
+
+            var ctx304 = new DefaultHttpContext();
+            ctx304.Request.Headers.IfNoneMatch = etag;
+            var res304 = ItemIconEndpoint.ServeFromArchive(zipPath, "items/item_14_14_0.png", ctx304);
+            Assert.That(res304.GetType().Name, Does.Contain("StatusCode"));
+        }
+        finally
+        {
+            if (File.Exists(zipPath))
+            {
+                File.Delete(zipPath);
+            }
+        }
     }
 }

@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Mcp;
@@ -205,6 +206,25 @@ internal sealed class WebOperationsTests
         var leftOut = ItemExchangeExport.GetLeftOutItems([ok, excluded]);
         Assert.That(leftOut, Has.Count.EqualTo(1));
         Assert.That(leftOut[0].Name.ToString(), Is.EqualTo("Extra"));
+    }
+
+    /// <summary>ConfigurationPatch enforces JSON size/depth limits and domain validation bounds.</summary>
+    [Test]
+    public void ConfigurationPatchParsesAndValidatesBounds()
+    {
+        Assert.That(() => ConfigurationPatch.Parse(new string(' ', 6001)), Throws.TypeOf<AdminOperationException>());
+        var parsed = ConfigurationPatch.Parse("{\"experienceRate\":1.5}");
+        Assert.That(parsed["experienceRate"]?.GetValue<double>(), Is.EqualTo(1.5));
+
+        Assert.That(
+            () => ConfigurationPatch.Validate(new DropItemGroup { Chance = 1.5 }),
+            Throws.TypeOf<AdminOperationException>());
+        Assert.That(
+            () => ConfigurationPatch.Validate(new GameConfiguration { ExperienceRate = -1 }),
+            Throws.TypeOf<AdminOperationException>());
+        Assert.That(
+            () => ConfigurationPatch.Validate(new DropItemGroup { Chance = 0.25 }),
+            Throws.Nothing);
     }
 
     private sealed class StaticActorContext(AdminActor actor) : IAdminOperationContext
