@@ -104,6 +104,12 @@ public interface IGameContext
     /// <summary>Gets the resets of HNMO itself.</summary>
     IResetRules ResetRules => GameLogic.ResetRules.Instance;
 
+    /// <summary>Gets the rules for clearing master skills.</summary>
+    IClearMasterRules ClearMasterRules => GameLogic.ClearMasterRules.Instance;
+
+    /// <summary>Gets the rules for Season 9 / Arena event commands and Battle Trophy exchanges.</summary>
+    IHnmoEventRules EventRules => HnmoEventRules.Instance;
+
     /// <summary>Gets the characters which go on without their players.</summary>
     OfflinePlayerManager OfflinePlayerManager { get; }
 

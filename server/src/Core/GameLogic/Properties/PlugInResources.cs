@@ -2365,11 +2365,83 @@ public class PlugInResources
     /// <summary>Gets the text <c>ChatSpamGuardPlugIn_Name</c>.</summary>
     public static string ChatSpamGuardPlugIn_Name => GetText(nameof(ChatSpamGuardPlugIn_Name));
 
+    /// <summary>Gets the text <c>AcheronChatCommandPlugIn_Description</c>.</summary>
+    public static string AcheronChatCommandPlugIn_Description => GetText(nameof(AcheronChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>AcheronChatCommandPlugIn_Name</c>.</summary>
+    public static string AcheronChatCommandPlugIn_Name => GetText(nameof(AcheronChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>AdnielTalkPlugIn_Description</c>.</summary>
+    public static string AdnielTalkPlugIn_Description => GetText(nameof(AdnielTalkPlugIn_Description));
+
+    /// <summary>Gets the text <c>AdnielTalkPlugIn_Name</c>.</summary>
+    public static string AdnielTalkPlugIn_Name => GetText(nameof(AdnielTalkPlugIn_Name));
+
+    /// <summary>Gets the text <c>ArcaBattleChatCommandPlugIn_Description</c>.</summary>
+    public static string ArcaBattleChatCommandPlugIn_Description => GetText(nameof(ArcaBattleChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ArcaBattleChatCommandPlugIn_Name</c>.</summary>
+    public static string ArcaBattleChatCommandPlugIn_Name => GetText(nameof(ArcaBattleChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>ArenaHeraldTalkPlugIn_Description</c>.</summary>
+    public static string ArenaHeraldTalkPlugIn_Description => GetText(nameof(ArenaHeraldTalkPlugIn_Description));
+
+    /// <summary>Gets the text <c>ArenaHeraldTalkPlugIn_Name</c>.</summary>
+    public static string ArenaHeraldTalkPlugIn_Name => GetText(nameof(ArenaHeraldTalkPlugIn_Name));
+
+    /// <summary>Gets the text <c>BufferNpcPlugIn_Description</c>.</summary>
+    public static string BufferNpcPlugIn_Description => GetText(nameof(BufferNpcPlugIn_Description));
+
+    /// <summary>Gets the text <c>BufferNpcPlugIn_Name</c>.</summary>
+    public static string BufferNpcPlugIn_Name => GetText(nameof(BufferNpcPlugIn_Name));
+
+    /// <summary>Gets the text <c>CaptainSloughTalkPlugIn_Description</c>.</summary>
+    public static string CaptainSloughTalkPlugIn_Description => GetText(nameof(CaptainSloughTalkPlugIn_Description));
+
+    /// <summary>Gets the text <c>CaptainSloughTalkPlugIn_Name</c>.</summary>
+    public static string CaptainSloughTalkPlugIn_Name => GetText(nameof(CaptainSloughTalkPlugIn_Name));
+
+    /// <summary>Gets the text <c>ChaosCastleSurvivalChatCommandPlugIn_Description</c>.</summary>
+    public static string ChaosCastleSurvivalChatCommandPlugIn_Description => GetText(nameof(ChaosCastleSurvivalChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ChaosCastleSurvivalChatCommandPlugIn_Name</c>.</summary>
+    public static string ChaosCastleSurvivalChatCommandPlugIn_Name => GetText(nameof(ChaosCastleSurvivalChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>ClearMasterChatCommandPlugIn_Description</c>.</summary>
+    public static string ClearMasterChatCommandPlugIn_Description => GetText(nameof(ClearMasterChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ClearMasterChatCommandPlugIn_Name</c>.</summary>
+    public static string ClearMasterChatCommandPlugIn_Name => GetText(nameof(ClearMasterChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>CombatDamageLimitsPlugIn_Description</c>.</summary>
     public static string CombatDamageLimitsPlugIn_Description => GetText(nameof(CombatDamageLimitsPlugIn_Description));
 
     /// <summary>Gets the text <c>CombatDamageLimitsPlugIn_Name</c>.</summary>
     public static string CombatDamageLimitsPlugIn_Name => GetText(nameof(CombatDamageLimitsPlugIn_Name));
+
+    /// <summary>Gets the text <c>CustomRankChatCommandPlugIn_Description</c>.</summary>
+    public static string CustomRankChatCommandPlugIn_Description => GetText(nameof(CustomRankChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>CustomRankChatCommandPlugIn_Name</c>.</summary>
+    public static string CustomRankChatCommandPlugIn_Name => GetText(nameof(CustomRankChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>CustomRanksPlugIn_Description</c>.</summary>
+    public static string CustomRanksPlugIn_Description => GetText(nameof(CustomRanksPlugIn_Description));
+
+    /// <summary>Gets the text <c>CustomRanksPlugIn_Name</c>.</summary>
+    public static string CustomRanksPlugIn_Name => GetText(nameof(CustomRanksPlugIn_Name));
+
+    /// <summary>Gets the text <c>DelegatedResetChatCommandPlugIn_Description</c>.</summary>
+    public static string DelegatedResetChatCommandPlugIn_Description => GetText(nameof(DelegatedResetChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>DelegatedResetChatCommandPlugIn_Name</c>.</summary>
+    public static string DelegatedResetChatCommandPlugIn_Name => GetText(nameof(DelegatedResetChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>DelegatedResetViChatCommandPlugIn_Description</c>.</summary>
+    public static string DelegatedResetViChatCommandPlugIn_Description => GetText(nameof(DelegatedResetViChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>DelegatedResetViChatCommandPlugIn_Name</c>.</summary>
+    public static string DelegatedResetViChatCommandPlugIn_Name => GetText(nameof(DelegatedResetViChatCommandPlugIn_Name));
 
     /// <summary>Gets the text <c>FixedItemOptionsPlugIn_Description</c>.</summary>
     public static string FixedItemOptionsPlugIn_Description => GetText(nameof(FixedItemOptionsPlugIn_Description));
@@ -2377,11 +2449,47 @@ public class PlugInResources
     /// <summary>Gets the text <c>FixedItemOptionsPlugIn_Name</c>.</summary>
     public static string FixedItemOptionsPlugIn_Name => GetText(nameof(FixedItemOptionsPlugIn_Name));
 
+    /// <summary>Gets the text <c>GiftBoxActivityPlugIn_Description</c>.</summary>
+    public static string GiftBoxActivityPlugIn_Description => GetText(nameof(GiftBoxActivityPlugIn_Description));
+
+    /// <summary>Gets the text <c>GiftBoxActivityPlugIn_Name</c>.</summary>
+    public static string GiftBoxActivityPlugIn_Name => GetText(nameof(GiftBoxActivityPlugIn_Name));
+
+    /// <summary>Gets the text <c>GiftBoxNoticePlugIn_Description</c>.</summary>
+    public static string GiftBoxNoticePlugIn_Description => GetText(nameof(GiftBoxNoticePlugIn_Description));
+
+    /// <summary>Gets the text <c>GiftBoxNoticePlugIn_Name</c>.</summary>
+    public static string GiftBoxNoticePlugIn_Name => GetText(nameof(GiftBoxNoticePlugIn_Name));
+
+    /// <summary>Gets the text <c>GiftCodeChatCommandPlugIn_Description</c>.</summary>
+    public static string GiftCodeChatCommandPlugIn_Description => GetText(nameof(GiftCodeChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>GiftCodeChatCommandPlugIn_Name</c>.</summary>
+    public static string GiftCodeChatCommandPlugIn_Name => GetText(nameof(GiftCodeChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>GiftCodesPlugIn_Description</c>.</summary>
+    public static string GiftCodesPlugIn_Description => GetText(nameof(GiftCodesPlugIn_Description));
+
+    /// <summary>Gets the text <c>GiftCodesPlugIn_Name</c>.</summary>
+    public static string GiftCodesPlugIn_Name => GetText(nameof(GiftCodesPlugIn_Name));
+
+    /// <summary>Gets the text <c>GuildsPlugIn_Description</c>.</summary>
+    public static string GuildsPlugIn_Description => GetText(nameof(GuildsPlugIn_Description));
+
+    /// <summary>Gets the text <c>GuildsPlugIn_Name</c>.</summary>
+    public static string GuildsPlugIn_Name => GetText(nameof(GuildsPlugIn_Name));
+
     /// <summary>Gets the text <c>HnmoBannedWordsFilterPlugIn_Description</c>.</summary>
     public static string HnmoBannedWordsFilterPlugIn_Description => GetText(nameof(HnmoBannedWordsFilterPlugIn_Description));
 
     /// <summary>Gets the text <c>HnmoBannedWordsFilterPlugIn_Name</c>.</summary>
     public static string HnmoBannedWordsFilterPlugIn_Name => GetText(nameof(HnmoBannedWordsFilterPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoSkillsAdminOperationPlugIn_Description</c>.</summary>
+    public static string HnmoSkillsAdminOperationPlugIn_Description => GetText(nameof(HnmoSkillsAdminOperationPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoSkillsAdminOperationPlugIn_Name</c>.</summary>
+    public static string HnmoSkillsAdminOperationPlugIn_Name => GetText(nameof(HnmoSkillsAdminOperationPlugIn_Name));
 
     /// <summary>Gets the text <c>ItemStacksPlugIn_Description</c>.</summary>
     public static string ItemStacksPlugIn_Description => GetText(nameof(ItemStacksPlugIn_Description));
@@ -2389,11 +2497,47 @@ public class PlugInResources
     /// <summary>Gets the text <c>ItemStacksPlugIn_Name</c>.</summary>
     public static string ItemStacksPlugIn_Name => GetText(nameof(ItemStacksPlugIn_Name));
 
+    /// <summary>Gets the text <c>MarriageChatCommandPlugIn_Description</c>.</summary>
+    public static string MarriageChatCommandPlugIn_Description => GetText(nameof(MarriageChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>MarriageChatCommandPlugIn_Name</c>.</summary>
+    public static string MarriageChatCommandPlugIn_Name => GetText(nameof(MarriageChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>MarriagePlugIn_Description</c>.</summary>
+    public static string MarriagePlugIn_Description => GetText(nameof(MarriagePlugIn_Description));
+
+    /// <summary>Gets the text <c>MarriagePlugIn_Name</c>.</summary>
+    public static string MarriagePlugIn_Name => GetText(nameof(MarriagePlugIn_Name));
+
+    /// <summary>Gets the text <c>MineChatCommandPlugIn_Description</c>.</summary>
+    public static string MineChatCommandPlugIn_Description => GetText(nameof(MineChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>MineChatCommandPlugIn_Name</c>.</summary>
+    public static string MineChatCommandPlugIn_Name => GetText(nameof(MineChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>MissionsPlugIn_Description</c>.</summary>
+    public static string MissionsPlugIn_Description => GetText(nameof(MissionsPlugIn_Description));
+
+    /// <summary>Gets the text <c>MissionsPlugIn_Name</c>.</summary>
+    public static string MissionsPlugIn_Name => GetText(nameof(MissionsPlugIn_Name));
+
+    /// <summary>Gets the text <c>MonicaTalkPlugIn_Description</c>.</summary>
+    public static string MonicaTalkPlugIn_Description => GetText(nameof(MonicaTalkPlugIn_Description));
+
+    /// <summary>Gets the text <c>MonicaTalkPlugIn_Name</c>.</summary>
+    public static string MonicaTalkPlugIn_Name => GetText(nameof(MonicaTalkPlugIn_Name));
+
     /// <summary>Gets the text <c>MonsterAiRulesPlugIn_Description</c>.</summary>
     public static string MonsterAiRulesPlugIn_Description => GetText(nameof(MonsterAiRulesPlugIn_Description));
 
     /// <summary>Gets the text <c>MonsterAiRulesPlugIn_Name</c>.</summary>
     public static string MonsterAiRulesPlugIn_Name => GetText(nameof(MonsterAiRulesPlugIn_Name));
+
+    /// <summary>Gets the text <c>MuunChatCommandPlugIn_Description</c>.</summary>
+    public static string MuunChatCommandPlugIn_Description => GetText(nameof(MuunChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>MuunChatCommandPlugIn_Name</c>.</summary>
+    public static string MuunChatCommandPlugIn_Name => GetText(nameof(MuunChatCommandPlugIn_Name));
 
     /// <summary>Gets the text <c>OfflineWhispersPlugIn_Description</c>.</summary>
     public static string OfflineWhispersPlugIn_Description => GetText(nameof(OfflineWhispersPlugIn_Description));
@@ -2401,17 +2545,125 @@ public class PlugInResources
     /// <summary>Gets the text <c>OfflineWhispersPlugIn_Name</c>.</summary>
     public static string OfflineWhispersPlugIn_Name => GetText(nameof(OfflineWhispersPlugIn_Name));
 
+    /// <summary>Gets the text <c>OnboardingPlugIn_Description</c>.</summary>
+    public static string OnboardingPlugIn_Description => GetText(nameof(OnboardingPlugIn_Description));
+
+    /// <summary>Gets the text <c>OnboardingPlugIn_Name</c>.</summary>
+    public static string OnboardingPlugIn_Name => GetText(nameof(OnboardingPlugIn_Name));
+
+    /// <summary>Gets the text <c>PartyOptionsPlugIn_Description</c>.</summary>
+    public static string PartyOptionsPlugIn_Description => GetText(nameof(PartyOptionsPlugIn_Description));
+
+    /// <summary>Gets the text <c>PartyOptionsPlugIn_Name</c>.</summary>
+    public static string PartyOptionsPlugIn_Name => GetText(nameof(PartyOptionsPlugIn_Name));
+
+    /// <summary>Gets the text <c>PartyPassChatCommandPlugIn_Description</c>.</summary>
+    public static string PartyPassChatCommandPlugIn_Description => GetText(nameof(PartyPassChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>PartyPassChatCommandPlugIn_Name</c>.</summary>
+    public static string PartyPassChatCommandPlugIn_Name => GetText(nameof(PartyPassChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>PentagramChatCommandPlugIn_Description</c>.</summary>
+    public static string PentagramChatCommandPlugIn_Description => GetText(nameof(PentagramChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>PentagramChatCommandPlugIn_Name</c>.</summary>
+    public static string PentagramChatCommandPlugIn_Name => GetText(nameof(PentagramChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>PlayerRankingPlugIn_Description</c>.</summary>
+    public static string PlayerRankingPlugIn_Description => GetText(nameof(PlayerRankingPlugIn_Description));
+
+    /// <summary>Gets the text <c>PlayerRankingPlugIn_Name</c>.</summary>
+    public static string PlayerRankingPlugIn_Name => GetText(nameof(PlayerRankingPlugIn_Name));
+
+    /// <summary>Gets the text <c>QolMineChatCommandPlugIn_Description</c>.</summary>
+    public static string QolMineChatCommandPlugIn_Description => GetText(nameof(QolMineChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>QolMineChatCommandPlugIn_Name</c>.</summary>
+    public static string QolMineChatCommandPlugIn_Name => GetText(nameof(QolMineChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>QolPlugIn_Description</c>.</summary>
+    public static string QolPlugIn_Description => GetText(nameof(QolPlugIn_Description));
+
+    /// <summary>Gets the text <c>QolPlugIn_Name</c>.</summary>
+    public static string QolPlugIn_Name => GetText(nameof(QolPlugIn_Name));
+
+    /// <summary>Gets the text <c>RankingChatCommandPlugIn_Description</c>.</summary>
+    public static string RankingChatCommandPlugIn_Description => GetText(nameof(RankingChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>RankingChatCommandPlugIn_Name</c>.</summary>
+    public static string RankingChatCommandPlugIn_Name => GetText(nameof(RankingChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>RateBalanceTuningPlugIn_Description</c>.</summary>
     public static string RateBalanceTuningPlugIn_Description => GetText(nameof(RateBalanceTuningPlugIn_Description));
 
     /// <summary>Gets the text <c>RateBalanceTuningPlugIn_Name</c>.</summary>
     public static string RateBalanceTuningPlugIn_Name => GetText(nameof(RateBalanceTuningPlugIn_Name));
 
+    /// <summary>Gets the text <c>RelifeChatCommandPlugIn_Description</c>.</summary>
+    public static string RelifeChatCommandPlugIn_Description => GetText(nameof(RelifeChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>RelifeChatCommandPlugIn_Name</c>.</summary>
+    public static string RelifeChatCommandPlugIn_Name => GetText(nameof(RelifeChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>RequestsChatCommandPlugIn_Description</c>.</summary>
+    public static string RequestsChatCommandPlugIn_Description => GetText(nameof(RequestsChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>RequestsChatCommandPlugIn_Name</c>.</summary>
+    public static string RequestsChatCommandPlugIn_Name => GetText(nameof(RequestsChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetOptionsPlugIn_Description</c>.</summary>
+    public static string ResetOptionsPlugIn_Description => GetText(nameof(ResetOptionsPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetOptionsPlugIn_Name</c>.</summary>
+    public static string ResetOptionsPlugIn_Name => GetText(nameof(ResetOptionsPlugIn_Name));
+
+    /// <summary>Gets the text <c>SeasonNineSystemsPlugIn_Description</c>.</summary>
+    public static string SeasonNineSystemsPlugIn_Description => GetText(nameof(SeasonNineSystemsPlugIn_Description));
+
+    /// <summary>Gets the text <c>SeasonNineSystemsPlugIn_Name</c>.</summary>
+    public static string SeasonNineSystemsPlugIn_Name => GetText(nameof(SeasonNineSystemsPlugIn_Name));
+
+    /// <summary>Gets the text <c>ServerInfoChatCommandPlugIn_Description</c>.</summary>
+    public static string ServerInfoChatCommandPlugIn_Description => GetText(nameof(ServerInfoChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ServerInfoChatCommandPlugIn_Name</c>.</summary>
+    public static string ServerInfoChatCommandPlugIn_Name => GetText(nameof(ServerInfoChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>SirLesnarTalkPlugIn_Description</c>.</summary>
+    public static string SirLesnarTalkPlugIn_Description => GetText(nameof(SirLesnarTalkPlugIn_Description));
+
+    /// <summary>Gets the text <c>SirLesnarTalkPlugIn_Name</c>.</summary>
+    public static string SirLesnarTalkPlugIn_Name => GetText(nameof(SirLesnarTalkPlugIn_Name));
+
+    /// <summary>Gets the text <c>StartGuildWarChatCommandPlugIn_Description</c>.</summary>
+    public static string StartGuildWarChatCommandPlugIn_Description => GetText(nameof(StartGuildWarChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>StartGuildWarChatCommandPlugIn_Name</c>.</summary>
+    public static string StartGuildWarChatCommandPlugIn_Name => GetText(nameof(StartGuildWarChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>StartRoyaleChatCommandPlugIn_Description</c>.</summary>
+    public static string StartRoyaleChatCommandPlugIn_Description => GetText(nameof(StartRoyaleChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>StartRoyaleChatCommandPlugIn_Name</c>.</summary>
+    public static string StartRoyaleChatCommandPlugIn_Name => GetText(nameof(StartRoyaleChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>TalismansAndStatConsumablesPlugIn_Description</c>.</summary>
     public static string TalismansAndStatConsumablesPlugIn_Description => GetText(nameof(TalismansAndStatConsumablesPlugIn_Description));
 
     /// <summary>Gets the text <c>TalismansAndStatConsumablesPlugIn_Name</c>.</summary>
     public static string TalismansAndStatConsumablesPlugIn_Name => GetText(nameof(TalismansAndStatConsumablesPlugIn_Name));
+
+    /// <summary>Gets the text <c>TeleportNpcPlugIn_Description</c>.</summary>
+    public static string TeleportNpcPlugIn_Description => GetText(nameof(TeleportNpcPlugIn_Description));
+
+    /// <summary>Gets the text <c>TeleportNpcPlugIn_Name</c>.</summary>
+    public static string TeleportNpcPlugIn_Name => GetText(nameof(TeleportNpcPlugIn_Name));
+
+    /// <summary>Gets the text <c>TormentedSquareChatCommandPlugIn_Description</c>.</summary>
+    public static string TormentedSquareChatCommandPlugIn_Description => GetText(nameof(TormentedSquareChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>TormentedSquareChatCommandPlugIn_Name</c>.</summary>
+    public static string TormentedSquareChatCommandPlugIn_Name => GetText(nameof(TormentedSquareChatCommandPlugIn_Name));
 
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Description</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Description => GetText(nameof(WorldChatChatCommandPlugIn_Description));

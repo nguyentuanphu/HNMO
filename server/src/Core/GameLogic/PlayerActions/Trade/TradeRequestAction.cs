@@ -32,6 +32,14 @@ public class TradeRequestAction : BaseTradeAction
             return false;
         }
 
+        if (PlugIns.QolPlugIn.Find(requester.GameContext)?.IsBlockingRequests(receiver) is true)
+        {
+            requester.ShowMessage(() => requester.GetText(
+                $"{receiver.Name} is not accepting requests right now.",
+                $"{receiver.Name} hiện đang tắt nhận lời mời."));
+            return false;
+        }
+
         if (restrictions.IsTestAccount(requester.Account) != restrictions.IsTestAccount(receiver.Account))
         {
             requester.ShowMessage(() => requester.GetText("Test accounts cannot trade with real players.", "Tài khoản thử nghiệm không thể giao dịch với người chơi thật."));

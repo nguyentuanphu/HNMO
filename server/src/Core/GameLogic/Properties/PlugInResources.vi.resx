@@ -2406,4 +2406,256 @@
   <data name="WorldChatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat thế giới</value>
   </data>
+  <data name="BufferNpcPlugIn_Description" xml:space="preserve">
+    <value>Trao hiệu ứng hỗ trợ tân thủ theo giới hạn cấp, reset và Zen khi nói chuyện với NPC 257.</value>
+  </data>
+  <data name="BufferNpcPlugIn_Name" xml:space="preserve">
+    <value>NPC hỗ trợ (Buffer)</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem các danh hiệu đã mở khóa hoặc chọn danh hiệu hiển thị (/title &lt;id|auto&gt;).</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh danh hiệu (/title)</value>
+  </data>
+  <data name="CustomRanksPlugIn_Description" xml:space="preserve">
+    <value>Đánh giá danh hiệu tùy chỉnh mở khóa theo cấp, reset, VIP, nhiệm vụ và Đấu trường.</value>
+  </data>
+  <data name="CustomRanksPlugIn_Name" xml:space="preserve">
+    <value>HNMO Danh hiệu tùy chỉnh</value>
+  </data>
+  <data name="DelegatedResetChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Bật hoặc tắt tự động reset khi treo máy offline (/autoreset on|off).</value>
+  </data>
+  <data name="DelegatedResetChatCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO: lệnh chat /autoreset</value>
+  </data>
+  <data name="DelegatedResetViChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Bật hoặc tắt ủy thác reset tự động khi treo máy offline (/uythac on|off).</value>
+  </data>
+  <data name="DelegatedResetViChatCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO: lệnh chat /uythac</value>
+  </data>
+  <data name="GiftCodeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Nhập mã quà tặng: /code MÃ.</value>
+  </data>
+  <data name="GiftCodeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat: /code (gift code)</value>
+  </data>
+  <data name="GiftCodesPlugIn_Description" xml:space="preserve">
+    <value>Quản lý mã quà tặng khuyến mãi, giới hạn nhập sai, lịch hiệu lực và nhật ký nhận.</value>
+  </data>
+  <data name="GiftCodesPlugIn_Name" xml:space="preserve">
+    <value>HNMO Gift Code</value>
+  </data>
+  <data name="GuildsPlugIn_Description" xml:space="preserve">
+    <value>Theo dõi kinh nghiệm bang hội, cấp độ, phúc lành thành viên, giới hạn ngày và bảng đua top.</value>
+  </data>
+  <data name="GuildsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Cấp &amp; Top Bang hội</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cầu hôn, đồng ý, ly hôn, đặt danh hiệu phu thê hoặc dịch chuyển tới bạn đời bằng /marry.</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh kết hôn (/marry)</value>
+  </data>
+  <data name="MarriagePlugIn_Description" xml:space="preserve">
+    <value>Quản lý cầu hôn, lễ cưới tại Devias, ly hôn, phúc lợi phu thê và dịch chuyển tới bạn đời.</value>
+  </data>
+  <data name="MarriagePlugIn_Name" xml:space="preserve">
+    <value>HNMO Kết hôn</value>
+  </data>
+  <data name="MineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đào quặng và ngọc tại các bản đồ được cấu hình (/mine).</value>
+  </data>
+  <data name="MineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đào khoáng (/mine)</value>
+  </data>
+  <data name="MissionsPlugIn_Description" xml:space="preserve">
+    <value>Theo dõi nhiệm vụ ngày/tuần, chuỗi ngày, điểm danh, xu theo giờ chơi, mốc cấp và mời bạn.</value>
+  </data>
+  <data name="MissionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Nhiệm vụ &amp; Phần thưởng</value>
+  </data>
+  <data name="MuunChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Hiển thị thông số Muun Season 9 và làm mới bảng Muun (/muun).</value>
+  </data>
+  <data name="MuunChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh hệ thống Muun (/muun)</value>
+  </data>
+  <data name="OnboardingPlugIn_Description" xml:space="preserve">
+    <value>Trao gói tân thủ theo lớp nhân vật và theo dõi các bước hướng dẫn nhận thưởng.</value>
+  </data>
+  <data name="OnboardingPlugIn_Name" xml:space="preserve">
+    <value>HNMO Hướng dẫn tân thủ</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Description" xml:space="preserve">
+    <value>Hỗ trợ mật khẩu tổ đội và danh sách tìm tổ đội theo bãi luyện cấp.</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Tùy chọn tổ đội</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt mật khẩu tổ đội hoặc tham gia tổ đội có mật khẩu bằng /partypass.</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh mật khẩu tổ đội (/partypass)</value>
+  </data>
+  <data name="PentagramChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Hiển thị thông số Pentagram và Errtel Season 9 (/pentagram).</value>
+  </data>
+  <data name="PentagramChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh Pentagram (/pentagram)</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp bảng xếp hạng nhân vật có bộ nhớ đệm và cộng điểm nhanh.</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Name" xml:space="preserve">
+    <value>HNMO Bảng xếp hạng</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lệnh thay thế để đào quặng và ngọc tại các bản đồ cấu hình (/qolmine).</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đào khoáng (/qolmine)</value>
+  </data>
+  <data name="QolPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp các tiện ích chặn lời mời, xem thông tin máy chủ và đào khoáng.</value>
+  </data>
+  <data name="QolPlugIn_Name" xml:space="preserve">
+    <value>HNMO Tiện ích &amp; Đào khoáng</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Hiển thị bảng xếp hạng nhân vật trong khung chat và làm mới bảng xếp hạng (/rank).</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xếp hạng (/rank)</value>
+  </data>
+  <data name="RelifeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Thực hiện relife (đại reset) hoặc xem điều kiện: /relife [info].</value>
+  </data>
+  <data name="RelifeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO: lệnh chat /relife</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Bật hoặc tắt chặn lời mời tổ đội và thách đấu (/requests on|off).</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh tắt mở lời mời (/requests)</value>
+  </data>
+  <data name="ResetOptionsPlugIn_Description" xml:space="preserve">
+    <value>Cấu hình mốc reset, vật phẩm yêu cầu, ưu đãi VIP, relife và tự động reset ủy thác.</value>
+  </data>
+  <data name="ResetOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Hệ thống Reset nâng cao</value>
+  </data>
+  <data name="SeasonNineSystemsPlugIn_Description" xml:space="preserve">
+    <value>Quản lý Muun, Pentagram, Errtel và giới hạn cấp Master cho Season 9.</value>
+  </data>
+  <data name="SeasonNineSystemsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Hệ thống Season 9</value>
+  </data>
+  <data name="ServerInfoChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Hiển thị tỉ lệ EXP, số người trực tuyến và thông tin nhân vật (/srvinfo).</value>
+  </data>
+  <data name="ServerInfoChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh thông tin máy chủ (/srvinfo)</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Description" xml:space="preserve">
+    <value>Quản lý NPC dịch chuyển theo cấu hình điểm đến, điều kiện cấp/reset và chi phí Zen hoặc xu.</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO NPC Dịch chuyển</value>
+  </data>
+  <data name="AcheronChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem trạng thái hoặc vào sự kiện Acheron Guardian khi đang mở (/acheron).</value>
+  </data>
+  <data name="AcheronChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Sự kiện Acheron (/acheron)</value>
+  </data>
+  <data name="AdnielTalkPlugIn_Description" xml:space="preserve">
+    <value>Xử lý đối thoại NPC Adniel (#582) đổi Huy Hiệu Chiến Thắng và mở Pentagram Season 9.</value>
+  </data>
+  <data name="AdnielTalkPlugIn_Name" xml:space="preserve">
+    <value>NPC Adniel (#582)</value>
+  </data>
+  <data name="ArcaBattleChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem trạng thái hoặc tham gia Arca Battle khi đang mở (/arcabattle).</value>
+  </data>
+  <data name="ArcaBattleChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Chiến trường Arca (/arcabattle)</value>
+  </data>
+  <data name="ArenaHeraldTalkPlugIn_Description" xml:space="preserve">
+    <value>Xử lý đối thoại Arena Herald (NPC 900) để mở giao diện di chuyển Đấu trường.</value>
+  </data>
+  <data name="ArenaHeraldTalkPlugIn_Name" xml:space="preserve">
+    <value>NPC Arena Herald (#900)</value>
+  </data>
+  <data name="CaptainSloughTalkPlugIn_Description" xml:space="preserve">
+    <value>Xử lý đối thoại Captain Slough (NPC 580) dịch chuyển tới vùng an toàn Acheron (bản đồ 91).</value>
+  </data>
+  <data name="CaptainSloughTalkPlugIn_Name" xml:space="preserve">
+    <value>NPC Captain Slough (#580)</value>
+  </data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem trạng thái hoặc vào Hỗn Nguyên Lâu Sinh Tồn khi đang mở (/ccs).</value>
+  </data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Sinh tồn Hỗn Nguyên (/ccs)</value>
+  </data>
+  <data name="ClearMasterChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xóa kỹ năng Master đã học và hoàn trả toàn bộ điểm Master (/clearmaster).</value>
+  </data>
+  <data name="ClearMasterChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Xóa bảng Master (/clearmaster)</value>
+  </data>
+  <data name="GiftBoxActivityPlugIn_Description" xml:space="preserve">
+    <value>Ghi nhận thời điểm đăng nhập và thoát của tài khoản cho hệ thống Hộp Quà.</value>
+  </data>
+  <data name="GiftBoxActivityPlugIn_Name" xml:space="preserve">
+    <value>HNMO Theo dõi Hộp Quà</value>
+  </data>
+  <data name="GiftBoxNoticePlugIn_Description" xml:space="preserve">
+    <value>Thông báo sau khi vào game và định kỳ khi có thư quà mới trong Hộp Quà.</value>
+  </data>
+  <data name="GiftBoxNoticePlugIn_Name" xml:space="preserve">
+    <value>HNMO Thông báo Hộp Quà</value>
+  </data>
+  <data name="HnmoSkillsAdminOperationPlugIn_Description" xml:space="preserve">
+    <value>Thao tác quản trị (hnmo_skills_set) để thêm hoặc xóa kỹ năng 700-727 trên nhân vật.</value>
+  </data>
+  <data name="HnmoSkillsAdminOperationPlugIn_Name" xml:space="preserve">
+    <value>HNMO Quản trị kỹ năng</value>
+  </data>
+  <data name="MonicaTalkPlugIn_Description" xml:space="preserve">
+    <value>Xử lý đối thoại Monica (NPC 682) để đổi Đá Tiến Hóa Muun ở Season 9.</value>
+  </data>
+  <data name="MonicaTalkPlugIn_Name" xml:space="preserve">
+    <value>NPC Monica (#682)</value>
+  </data>
+  <data name="SirLesnarTalkPlugIn_Description" xml:space="preserve">
+    <value>Xử lý đối thoại Sir Lesnar (NPC 584) để xem trạng thái và vào Arca Battle.</value>
+  </data>
+  <data name="SirLesnarTalkPlugIn_Name" xml:space="preserve">
+    <value>NPC Sir Lesnar (#584)</value>
+  </data>
+  <data name="StartGuildWarChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mở đăng ký Bang Hội Đại Chiến 10-3600 giây tại Đấu trường (/startguildwar).</value>
+  </data>
+  <data name="StartGuildWarChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mở Bang Hội Chiến (/startguildwar)</value>
+  </data>
+  <data name="StartRoyaleChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mở đăng ký Đấu Trường Sinh Tử 10-3600 giây tại Đấu trường (/startroyale).</value>
+  </data>
+  <data name="StartRoyaleChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mở Đấu Sinh Tử (/startroyale)</value>
+  </data>
+  <data name="TormentedSquareChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem trạng thái hoặc vào Quảng Trường Đọa Đày khi đang mở (/tsquare).</value>
+  </data>
+  <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Quảng trường Đọa Đày (/tsquare)</value>
+  </data>
 </root>

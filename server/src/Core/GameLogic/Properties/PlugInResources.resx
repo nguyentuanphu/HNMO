@@ -2407,4 +2407,256 @@
   <data name="WorldChatChatCommandPlugIn_Name" xml:space="preserve">
     <value>World chat command</value>
   </data>
+  <data name="BufferNpcPlugIn_Description" xml:space="preserve">
+    <value>Grants Shadow Phantom soldier buffs up to configurable level, reset, and Zen limits when talking to NPC 257.</value>
+  </data>
+  <data name="BufferNpcPlugIn_Name" xml:space="preserve">
+    <value>Buffer NPC</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lets players view unlocked custom titles or select their active title (/title &lt;id|auto&gt;).</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Custom Title Command (/title)</value>
+  </data>
+  <data name="CustomRanksPlugIn_Description" xml:space="preserve">
+    <value>Evaluates custom title tiers unlocked by level, resets, VIP, missions, and Arena rating.</value>
+  </data>
+  <data name="CustomRanksPlugIn_Name" xml:space="preserve">
+    <value>HNMO Custom Ranks &amp; Titles</value>
+  </data>
+  <data name="DelegatedResetChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Switches delegated offline reset on or off (/autoreset on|off).</value>
+  </data>
+  <data name="DelegatedResetChatCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO: /autoreset chat command</value>
+  </data>
+  <data name="DelegatedResetViChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Vietnamese alias for switching delegated offline reset on or off (/uythac on|off).</value>
+  </data>
+  <data name="DelegatedResetViChatCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO: /uythac chat command</value>
+  </data>
+  <data name="GiftCodeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Enters a gift code: /code CODE.</value>
+  </data>
+  <data name="GiftCodeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Chat command: /code (gift codes)</value>
+  </data>
+  <data name="GiftCodesPlugIn_Description" xml:space="preserve">
+    <value>Manages promotional gift codes, redemption rate limits, schedules, and claim audit logs.</value>
+  </data>
+  <data name="GiftCodesPlugIn_Name" xml:space="preserve">
+    <value>HNMO Gift Codes</value>
+  </data>
+  <data name="GuildsPlugIn_Description" xml:space="preserve">
+    <value>Tracks guild XP, levels, passive member blessings, daily contribution caps, and ladder rankings.</value>
+  </data>
+  <data name="GuildsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Guild Levels &amp; Ladder</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Propose, accept, divorce, set couple titles, or warp to your spouse with /marry.</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Marriage command (/marry)</value>
+  </data>
+  <data name="MarriagePlugIn_Description" xml:space="preserve">
+    <value>Manages character marriage proposals, chapel ceremonies, divorces, couple bonuses, and spouse teleports.</value>
+  </data>
+  <data name="MarriagePlugIn_Name" xml:space="preserve">
+    <value>HNMO Marriage</value>
+  </data>
+  <data name="MineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mines ores and jewels in configured town and field maps (/mine).</value>
+  </data>
+  <data name="MineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mining command (/mine)</value>
+  </data>
+  <data name="MissionsPlugIn_Description" xml:space="preserve">
+    <value>Tracks daily and weekly missions, streaks, login calendar, play-time coins, milestones, and referrals.</value>
+  </data>
+  <data name="MissionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Missions &amp; Rewards</value>
+  </data>
+  <data name="MuunChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Displays Season 9 Muun companion settings and refreshes the Muun panel (/muun).</value>
+  </data>
+  <data name="MuunChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Muun system command (/muun)</value>
+  </data>
+  <data name="OnboardingPlugIn_Description" xml:space="preserve">
+    <value>Delivers class starter kits and tracks interactive onboarding guide steps and rewards.</value>
+  </data>
+  <data name="OnboardingPlugIn_Name" xml:space="preserve">
+    <value>HNMO New-Player Guide</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Description" xml:space="preserve">
+    <value>Supports password-protected parties and hunting-spot party listings.</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Party Options</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Sets a party password or joins a password-protected party with /partypass.</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Party password command (/partypass)</value>
+  </data>
+  <data name="PentagramChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Displays Season 9 Pentagram and Errtel settings and refreshes the client panel (/pentagram).</value>
+  </data>
+  <data name="PentagramChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Pentagram command (/pentagram)</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
+    <value>Maintains cached character leaderboards and bulk stat allocation.</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Name" xml:space="preserve">
+    <value>HNMO Player Ranking</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Alias for mining ores and jewels in configured maps (/qolmine).</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>QoL Mining command (/qolmine)</value>
+  </data>
+  <data name="QolPlugIn_Description" xml:space="preserve">
+    <value>Provides quality-of-life commands including request blocking, server info, and mining.</value>
+  </data>
+  <data name="QolPlugIn_Name" xml:space="preserve">
+    <value>HNMO QoL &amp; Mining</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Displays top characters in chat and refreshes the Ranking panel (/rank).</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Ranking Command (/rank)</value>
+  </data>
+  <data name="RelifeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Performs a relife (grand reset) or shows requirements: /relife [info].</value>
+  </data>
+  <data name="RelifeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO: /relife chat command</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Toggles blocking incoming party and duel invitations (/requests on|off).</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Requests toggle command (/requests)</value>
+  </data>
+  <data name="ResetOptionsPlugIn_Description" xml:space="preserve">
+    <value>Configures tiered reset costs, item requirements, VIP discounts, relife, and delegated offline resets.</value>
+  </data>
+  <data name="ResetOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Reset Options</value>
+  </data>
+  <data name="SeasonNineSystemsPlugIn_Description" xml:space="preserve">
+    <value>Controls Season 9 Muun companions, Pentagram and Errtel mechanics, and Season 9 caps.</value>
+  </data>
+  <data name="SeasonNineSystemsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season 9 Systems</value>
+  </data>
+  <data name="ServerInfoChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Displays realm experience rates, online count, and character summary (/srvinfo).</value>
+  </data>
+  <data name="ServerInfoChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Server info command (/srvinfo)</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Description" xml:space="preserve">
+    <value>Handles configured teleport NPC destinations, level/reset gates, and Zen or coin tolls.</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO Teleport NPC</value>
+  </data>
+  <data name="AcheronChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Acheron Guardian event status or enters when active (/acheron).</value>
+  </data>
+  <data name="AcheronChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Acheron Guardian (/acheron)</value>
+  </data>
+  <data name="AdnielTalkPlugIn_Description" xml:space="preserve">
+    <value>Handles NPC 582 (Adniel) Trophy of Battle exchange and Season 9 Pentagram access.</value>
+  </data>
+  <data name="AdnielTalkPlugIn_Name" xml:space="preserve">
+    <value>NPC Adniel (#582)</value>
+  </data>
+  <data name="ArcaBattleChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Arca Battle status or enters when active (/arcabattle).</value>
+  </data>
+  <data name="ArcaBattleChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Arca Battle (/arcabattle)</value>
+  </data>
+  <data name="ArenaHeraldTalkPlugIn_Description" xml:space="preserve">
+    <value>Handles Arena Herald (NPC 900) dialog to open Arena travel options.</value>
+  </data>
+  <data name="ArenaHeraldTalkPlugIn_Name" xml:space="preserve">
+    <value>Arena Herald NPC (#900)</value>
+  </data>
+  <data name="CaptainSloughTalkPlugIn_Description" xml:space="preserve">
+    <value>Handles Captain Slough (NPC 580) warp into Acheron safe zone (map 91).</value>
+  </data>
+  <data name="CaptainSloughTalkPlugIn_Name" xml:space="preserve">
+    <value>Captain Slough NPC (#580)</value>
+  </data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Chaos Castle Survival event status or enters when active (/ccs).</value>
+  </data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Chaos Castle Survival (/ccs)</value>
+  </data>
+  <data name="ClearMasterChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Clears learned master skills and refunds spent Master points atomically (/clearmaster).</value>
+  </data>
+  <data name="ClearMasterChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Clear master skills (/clearmaster)</value>
+  </data>
+  <data name="GiftBoxActivityPlugIn_Description" xml:space="preserve">
+    <value>Records account login and logout activity timestamps for Gift Box targeting.</value>
+  </data>
+  <data name="GiftBoxActivityPlugIn_Name" xml:space="preserve">
+    <value>HNMO Gift Box Activity</value>
+  </data>
+  <data name="GiftBoxNoticePlugIn_Description" xml:space="preserve">
+    <value>Notifies players shortly after login and periodically when uncollected Gift Box letters wait.</value>
+  </data>
+  <data name="GiftBoxNoticePlugIn_Name" xml:space="preserve">
+    <value>HNMO Gift Box Notices</value>
+  </data>
+  <data name="HnmoSkillsAdminOperationPlugIn_Description" xml:space="preserve">
+    <value>Admin operation (hnmo_skills_set) to learn or remove skills 700-727 on online characters.</value>
+  </data>
+  <data name="HnmoSkillsAdminOperationPlugIn_Name" xml:space="preserve">
+    <value>HNMO Skills Admin Operation</value>
+  </data>
+  <data name="MonicaTalkPlugIn_Description" xml:space="preserve">
+    <value>Handles Monica (NPC 682) dialog for Season 9 Muun stone exchange.</value>
+  </data>
+  <data name="MonicaTalkPlugIn_Name" xml:space="preserve">
+    <value>NPC Monica (#682)</value>
+  </data>
+  <data name="SirLesnarTalkPlugIn_Description" xml:space="preserve">
+    <value>Handles Sir Lesnar (NPC 584) dialog for Arca Battle status and entry.</value>
+  </data>
+  <data name="SirLesnarTalkPlugIn_Name" xml:space="preserve">
+    <value>Sir Lesnar NPC (#584)</value>
+  </data>
+  <data name="StartGuildWarChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Opens Arena Guild War sign-ups for 10 to 3600 seconds on Arena realms (/startguildwar).</value>
+  </data>
+  <data name="StartGuildWarChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Start Arena Guild War (/startguildwar)</value>
+  </data>
+  <data name="StartRoyaleChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Opens Battle Royale sign-ups for 10 to 3600 seconds on Arena realms (/startroyale).</value>
+  </data>
+  <data name="StartRoyaleChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Start Battle Royale (/startroyale)</value>
+  </data>
+  <data name="TormentedSquareChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows Tormented Square event status or enters when active (/tsquare).</value>
+  </data>
+  <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Tormented Square (/tsquare)</value>
+  </data>
 </root>

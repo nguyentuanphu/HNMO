@@ -144,6 +144,71 @@ public sealed class SkillList : ISkillList, IDisposable
         }
     }
 
+    /// <summary>Removes all learned master skills from the character and disposes their passive effects.</summary>
+    /// <returns>The removed master skill entries with their levels.</returns>
+    internal IReadOnlyList<(Skill Skill, int Level)> RemoveLearnedMasterSkills()
+    {
+        var removed = new List<(Skill Skill, int Level)>();
+        lock (this._lock)
+        {
+            var masters = this._learned.Where(e => e.Skill?.MasterDefinition is not null).ToList();
+            foreach (var entry in masters)
+            {
+                this._learned.Remove(entry);
+                this._character.LearnedSkills.Remove(entry);
+                if (this._passiveSkills.Remove(entry, out var passive))
+                {
+                    passive.Dispose();
+                }
+
+                if (entry.Skill is { } def)
+                {
+                    removed.Add((def, entry.Level));
+                }
+            }
+
+            if (removed.Count > 0)
+            {
+                this.Update();
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>Removes a single learned skill by its number when present.</summary>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <returns><c>true</c> if removed.</returns>
+    internal bool ForgetLearnedSkill(short skillNumber)
+    {
+        Skill? removedDef = null;
+        lock (this._lock)
+        {
+            var entry = this._learned.FirstOrDefault(e => e.Skill?.Number == skillNumber);
+            if (entry is null)
+            {
+                return false;
+            }
+
+            removedDef = entry.Skill;
+            this._learned.Remove(entry);
+            this._character.LearnedSkills.Remove(entry);
+            if (this._passiveSkills.Remove(entry, out var passive))
+            {
+                passive.Dispose();
+            }
+
+            this.Update();
+        }
+
+        if (removedDef is not null && removedDef.MasterDefinition is null)
+        {
+            this._player.Show<ISkillListViewPlugIn>(x => x.RemoveSkillAsync(removedDef));
+        }
+
+        return true;
+    }
+
     private void OnEquippedItemsChanged(object? sender, EquippedItemsChangedEventArgs e) => this.UpdateSkillsOfItems(true);
 
     private void UpdateSkillsOfItems(bool isShown)

@@ -89,6 +89,10 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.ChatRules = new CurrentChatRules(this);
         this.CharacterRules = new CurrentCharacterRules(this);
         this.GuildRules = new CurrentGuildRules(this);
+        this.ResetRules = new CurrentResetRules(this);
+        this.DuelRules = new CurrentDuelRules(this);
+        this.ClearMasterRules = GameLogic.ClearMasterRules.Instance;
+        this.EventRules = HnmoEventRules.Instance;
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
@@ -279,6 +283,12 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <inheritdoc />
     public IDuelRules DuelRules { get; init; } = GameLogic.DuelRules.Instance;
+
+    /// <summary>Gets the rules for clearing master skills.</summary>
+    public IClearMasterRules ClearMasterRules { get; init; } = GameLogic.ClearMasterRules.Instance;
+
+    /// <summary>Gets the hook for HNMO Season 9 and Arena events.</summary>
+    public IHnmoEventRules EventRules { get; init; } = HnmoEventRules.Instance;
 
     /// <summary>Gets or sets the time zone of all timetables.</summary>
     public TimeZoneInfo ServerTimeZone { get; set; } = TimeZoneInfo.Local;
@@ -799,5 +809,33 @@ public class GameContext : IGameContext, IAsyncDisposable
 
         public ValueTask<bool> OwnsCastleAsync(uint guildId)
             => GameLogic.GuildRules.Instance.OwnsCastleAsync(guildId);
+    }
+
+    private sealed class CurrentResetRules(GameContext context) : IResetRules
+    {
+        public ValueTask<bool> TryResetAsync(Player player, NPC.NonPlayerCharacter? npc)
+            => context.FeaturePlugIns.GetPlugIn<PlugIns.ResetOptionsPlugIn>() is { } options
+                ? options.TryResetAsync(player, npc)
+                : GameLogic.ResetRules.Instance.TryResetAsync(player, npc);
+    }
+
+    private sealed class CurrentDuelRules(GameContext context) : IDuelRules
+    {
+        public bool IsUnattended(Player player) => GameLogic.DuelRules.Instance.IsUnattended(player);
+
+        public bool IsInMiniGame(Player player) => GameLogic.DuelRules.Instance.IsInMiniGame(player);
+
+        public string? GetRequestRefusal(Player player, Player target)
+        {
+            if (context.FeaturePlugIns.GetPlugIn<PlugIns.QolPlugIn>() is { } qol && qol.IsBlockingRequests(target))
+            {
+                return target.Name + " is not accepting requests right now.";
+            }
+
+            return GameLogic.DuelRules.Instance.GetRequestRefusal(player, target);
+        }
+
+        public string? GetBattleRefusal(Player player, Player target)
+            => GameLogic.DuelRules.Instance.GetBattleRefusal(player, target);
     }
 }
