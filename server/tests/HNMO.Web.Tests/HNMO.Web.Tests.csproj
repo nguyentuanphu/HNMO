@@ -33,6 +33,11 @@
     <!-- The real Bridge IPC endpoints, so admin tests run end to end: Bridge response -> ControlBridgeClient -> page text. -->
     <Compile Include="..\..\..\client\web\bridge\ControlIpcEndpoints.cs" Link="Bridge\ControlIpcEndpoints.cs" />
     <Compile Include="..\..\..\client\web\bridge\CloudflaredTunnelService.cs" Link="Bridge\CloudflaredTunnelService.cs" />
+    <Compile Include="..\..\..\client\web\bridge\PortReservation.cs" Link="Bridge\PortReservation.cs" />
+    <Compile Include="..\..\..\client\web\bridge\RelayRouting.cs" Link="Bridge\RelayRouting.cs" />
+    <Compile Include="..\..\..\client\web\bridge\RealmEndpointCatalog.cs" Link="Bridge\RealmEndpointCatalog.cs" />
+    <Compile Include="..\..\..\client\web\bridge\UpnpPortAllowlist.cs" Link="Bridge\UpnpPortAllowlist.cs" />
+    <Compile Include="..\..\..\client\web\bridge\UpnpGatewayProtocol.cs" Link="Bridge\UpnpGatewayProtocol.cs" />
   </ItemGroup>
 
   <ItemGroup>
