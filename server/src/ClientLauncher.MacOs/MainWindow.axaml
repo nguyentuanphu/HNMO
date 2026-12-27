@@ -148,15 +148,44 @@
           <Button Grid.Row="4" x:Name="PrimaryCtaButton" Classes="goldCta" Height="44" FontSize="14.5"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
 
-          <!-- Secondary Row -->
-          <Grid Grid.Row="5" ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto">
-            <Button Grid.Column="0" x:Name="WebSignInButton" Classes="secondary" Height="34" FontSize="12"
+          <!-- Secondary Row + Collapsible Password Sign-In -->
+          <StackPanel Grid.Row="5" Spacing="8">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <Button Grid.Column="0" x:Name="WebSignInButton" Classes="secondary" Height="34" FontSize="12"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+              <Button Grid.Column="1" x:Name="PlayOnWebButton" Classes="secondary" Height="34" FontSize="12"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            </Grid>
+            <Button x:Name="PlayOnPhoneButton" Classes="secondary" Height="34" FontSize="12"
+                    IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <Button x:Name="UsePasswordToggleButton" Classes="secondary" Height="34" FontSize="12"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button Grid.Column="1" x:Name="PlayOnWebButton" Classes="secondary" Height="34" FontSize="12"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button Grid.Row="1" Grid.ColumnSpan="2" x:Name="PlayOnPhoneButton" Classes="secondary" Height="34" FontSize="12"
-                    Margin="0,8,0,0" IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-          </Grid>
+            <Border x:Name="PasswordLoginPanel" IsVisible="False"
+                    Background="#1D251F" BorderBrush="#303B32" BorderThickness="1" CornerRadius="9" Padding="10">
+              <StackPanel Spacing="7">
+                <Grid ColumnDefinitions="98,*" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="6">
+                  <TextBlock x:Name="PasswordUsernameLabel" Grid.Row="0" Grid.Column="0"
+                             FontSize="12" Foreground="#98A29A" VerticalAlignment="Center" />
+                  <TextBox x:Name="PasswordUsernameBox" Grid.Row="0" Grid.Column="1"
+                           Height="34" HorizontalAlignment="Stretch" VerticalContentAlignment="Center"
+                           Background="#111613" BorderBrush="#303B32" Foreground="#ECEFEA" FontSize="12.5" />
+                  <TextBlock x:Name="PasswordSecretLabel" Grid.Row="1" Grid.Column="0"
+                             FontSize="12" Foreground="#98A29A" VerticalAlignment="Center" />
+                  <TextBox x:Name="PasswordSecretBox" Grid.Row="1" Grid.Column="1"
+                           Height="34" PasswordChar="•" HorizontalAlignment="Stretch" VerticalContentAlignment="Center"
+                           Background="#111613" BorderBrush="#303B32" Foreground="#ECEFEA" FontSize="12.5" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <CheckBox x:Name="PasswordRememberCheckBox" Grid.Column="0" FontSize="11.5" Foreground="#C8D0C9" VerticalAlignment="Center" />
+                  <Button x:Name="ShowPasswordButton" Grid.Column="1" Classes="secondary"
+                          MinWidth="54" Height="26" Padding="8,2" FontSize="11.5"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                </Grid>
+                <Button x:Name="PasswordSignInPlayButton" Classes="goldCta" Height="36" FontSize="13"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </Grid>
       </Border>
     </Grid>
