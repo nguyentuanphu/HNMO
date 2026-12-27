@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Annotations\HNMO.Core.Annotations.csproj" />
     <ProjectReference Include="..\DataModel\HNMO.Core.DataModel.csproj" />
     <ProjectReference Include="..\GameLogic\HNMO.Core.GameLogic.csproj" />
     <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />

@@ -229,4 +229,27 @@ internal sealed class WebAdminPanelTests
         Assert.That(actor.Frontend, Is.EqualTo("mcp"));
         Assert.That(actor.Name, Is.EqualTo("agent"));
     }
+
+    /// <summary>DiscordConfigurationService round-trips Discord options in appsettings.json.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DiscordConfigurationServiceRoundTripsAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-discord-{Guid.NewGuid():N}.json");
+        try
+        {
+            var svc = new DiscordConfigurationService(path);
+            await svc.SaveAsync(new DiscordPublisherOptions { Enabled = true, GuildId = 12345UL }).ConfigureAwait(false);
+            var loaded = await svc.ReadAsync().ConfigureAwait(false);
+            Assert.That(loaded.Enabled, Is.True);
+            Assert.That(loaded.GuildId, Is.EqualTo(12345UL));
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
 }

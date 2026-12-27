@@ -5,11 +5,16 @@
 namespace HNMO.Web.Tests;
 
 using System.Buffers.Binary;
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.Web.Shared;
+using HNMO.Web.Shared.Components;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -81,7 +86,7 @@ internal sealed class WebSharedTests
     public void TimeSpanConverterRoundTrips()
     {
         var options = new JsonSerializerOptions();
-        options.Converters.Add(new TimeSpanConverter());
+        options.Converters.Add(new HNMO.Web.Shared.TimeSpanConverter());
         var ts = new TimeSpan(1, 2, 3, 4);
         var json = JsonSerializer.Serialize(ts, options);
         var decoded = JsonSerializer.Deserialize<TimeSpan>(json, options);
@@ -182,6 +187,58 @@ internal sealed class WebSharedTests
         Assert.That(GuildLogoHelper.GetPixelColor(logo, 1, 0), Is.EqualTo("#000000"));
         Assert.That(GuildLogoHelper.GetPixelColor(logo, 2, 0), Is.Null);
         Assert.That(GuildLogoHelper.GetPixelColor(new byte[10], 0, 0), Is.Null);
+    }
+
+    /// <summary>AutoFieldsMetadata filters Transient/Browsable/Raw/Joined/HiddenAtCreation and orders deterministically.</summary>
+    [Test]
+    public void AutoFieldsMetadataFiltersAndOrders()
+    {
+        var props = AutoFieldsMetadata.GetProperties(typeof(SampleFormModel), hideCollections: true, creationMode: true);
+        var names = props.Select(p => p.Name).ToArray();
+        Assert.That(names, Is.EqualTo(new[] { nameof(SampleFormModel.Title), nameof(SampleFormModel.Count) }));
+    }
+
+    /// <summary>AccountJsonObjectSerializer strips credentials in JSON without mutating the entity.</summary>
+    [Test]
+    public void AccountJsonObjectSerializerStripsAndRestores()
+    {
+        var account = new Account
+        {
+            LoginName = "alice",
+            PasswordHash = "hash123",
+            SecurityCode = "sec456",
+            VaultPassword = "vp789",
+        };
+
+        var json = AccountJsonObjectSerializer.Serialize(account);
+        Assert.That(json, Does.Not.Contain("hash123"));
+        Assert.That(json, Does.Not.Contain("sec456"));
+        Assert.That(json, Does.Not.Contain("vp789"));
+        Assert.That(account.PasswordHash, Is.EqualTo("hash123"));
+        Assert.That(account.SecurityCode, Is.EqualTo("sec456"));
+        Assert.That(account.VaultPassword, Is.EqualTo("vp789"));
+    }
+
+    private sealed class SampleFormModel
+    {
+        [Display(Order = 2)]
+        public int Count { get; set; }
+
+        [Display(Order = 1)]
+        public string Title { get; set; } = string.Empty;
+
+        [HiddenAtCreation]
+        public string SecretOnCreate { get; set; } = string.Empty;
+
+        [Transient]
+        public string IgnoredTransient { get; set; } = string.Empty;
+
+        [Browsable(false)]
+        public string IgnoredBrowsable { get; set; } = string.Empty;
+
+        public string RawSomething { get; set; } = string.Empty;
+
+        public List<string> Items { get; } = [];
     }
 
     private sealed class DummyComponent : Microsoft.AspNetCore.Components.IComponent
