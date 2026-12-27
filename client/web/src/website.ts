@@ -269,6 +269,9 @@ const copy = {
     luckyWinning: "Winning #",
     luckyWinners: "Winners",
     luckyNone: "No draws recorded yet.",
+    luckyExact: "exact",
+    luckyFee: "Fee",
+    luckyFree: "Free",
     marriageNav: "Marriage",
     marriageTitle: "Married couples in the realm.",
     marriageOffline: "Marriage is currently turned off or unavailable.",
@@ -752,6 +755,9 @@ const copy = {
     luckyWinning: "Số trúng",
     luckyWinners: "Người trúng",
     luckyNone: "Chưa có kỳ quay nào.",
+    luckyExact: "trùng đúng",
+    luckyFee: "Phí",
+    luckyFree: "Miễn phí",
     marriageNav: "Kết hôn",
     marriageTitle: "Các cặp đôi trong lục địa.",
     marriageOffline: "Tính năng Kết hôn hiện đang tắt hoặc server chưa trả lời.",
@@ -2749,6 +2755,7 @@ interface PublicLuckyNumber {
   timeZone: string;
   minNumber: number;
   maxNumber: number;
+  entryCostZen?: number;
   odds: { exactPercent: number; lastDigitPercent: number };
   prizes: {
     exact: { coins: number; coinType: string; jewelCount: number; jewelName: string };
@@ -2775,8 +2782,17 @@ function renderLuckyNumber(): void {
   // A season without a cash shop gives no coins: its prize is only the item.
   const { coins, coinType, jewelCount, jewelName } = luckyData.prizes.exact;
   const exactPrize = [coins > 0 && `${coins} ${coinName(coinType)}`, jewelCount > 0 && `${jewelCount}x ${jewelName}`].filter(Boolean).join(" + ");
+  const locale = language === "vi" ? "vi-VN" : "en-US";
+  const feeText = typeof luckyData.entryCostZen === "number"
+    ? (luckyData.entryCostZen > 0 ? `${t("luckyFee")}: ${luckyData.entryCostZen.toLocaleString(locale)} Zen` : t("luckyFree"))
+    : "";
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
-  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% ${language === "vi" ? "đúng số" : "exact"}${exactPrize && ` · ${exactPrize}`}`;
+  summary.textContent = [
+    `${luckyData.minNumber}–${luckyData.maxNumber}`,
+    `${luckyData.odds.exactPercent}% ${t("luckyExact")}`,
+    feeText,
+    exactPrize,
+  ].filter(Boolean).join(" · ");
   table(
     "lucky-draws",
     [[t("luckyDate"), false], [t("luckyWinning"), true], [t("luckyWinners"), false]],
