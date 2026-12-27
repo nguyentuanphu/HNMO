@@ -28,8 +28,10 @@ import { glowMaterialCount, loadGlowColors, prewarmItemGlow } from './game/itemG
 import { drawItem } from './ui/itemIcons.js';
 import { BAG, Inventory } from './game/inventory.js';
 import { ItemWindows } from './ui/itemWindows.js';
+import { ItemTooltipView } from './ui/itemTooltipView.js';
 import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
+import { hudScale } from './ui/nativeText.js';
 import { setUpGuide } from './ui/guide.js';
 import { loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
@@ -98,7 +100,7 @@ import { buffName, buffStripOrder, BuffTracker, loadBuffData } from './game/buff
 import { BuffStrip } from './ui/buffStrip.js';
 import { MoveWindow } from './ui/moveWindow.js';
 import { loadWarps } from './game/warps.js';
-import { deferBackgroundPrepare, prepareDocument, openDocument, waitForUrgentUi, type RmlDocument, type RmlModel } from './ui/rml.js';
+import { deferBackgroundPrepare, prepareDocument, openDocument, setTheme, waitForUrgentUi, type RmlDocument, type RmlModel } from './ui/rml.js';
 import { MapNameBanner } from './ui/mapNameBanner.js';
 import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
@@ -408,6 +410,16 @@ export interface GameDebug {
   createMonsterCharacter: typeof createMonsterCharacter;
   drawItem: typeof drawItem;
   glowMaterialCount: typeof glowMaterialCount;
+  Hud: typeof Hud;
+  Chat: typeof Chat;
+  SkillList: typeof SkillList;
+  ItemTooltipView: typeof ItemTooltipView;
+  setTheme: typeof setTheme;
+  setSeason: typeof setSeason;
+  setLanguage: typeof setLanguage;
+  loadSkillData: typeof loadSkillData;
+  skillTooltipLines: typeof skillTooltipLines;
+  hudScale: typeof hudScale;
   /**
    * Runs `count` frames of the game's work back to back (each `dt` seconds of play, drawn unless `draw` is
    * false) and returns the average milliseconds of each part of the frame (the frame loop's parts).
@@ -545,6 +557,7 @@ const movementRecorder = new MovementRecorder();
 const testSpeed = new TestModeSpeedController();
 state.debug = {
   renderer, scene, camera, createPlayerCharacter, createMonsterCharacter, drawItem, glowMaterialCount,
+  Hud, Chat, SkillList, ItemTooltipView, setTheme, setSeason, setLanguage, loadSkillData, skillTooltipLines, hudScale,
   movementRecorder,
   testSpeed,
   lastPick: null,

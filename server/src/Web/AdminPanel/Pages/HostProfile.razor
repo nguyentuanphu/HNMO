@@ -100,22 +100,22 @@ else
 
                 <div class="row g-3 align-items-start">
                     <div class="col-12 col-md-auto">
-                        @if (!string.IsNullOrEmpty(this._phoneQrSvg))
+                        @if (this.PrimaryPhoneCard is { } primaryCard)
                         {
                             <div class="border rounded p-2 bg-white d-inline-block" id="profile-phone-qr" aria-label="@L("Phone play QR code", "Mã QR chơi trên điện thoại")">
-                                @((MarkupString)this._phoneQrSvg)
+                                @((MarkupString)primaryCard.QrSvg)
                             </div>
                         }
                         else
                         {
-                            <div class="border rounded p-3 text-muted small" id="profile-phone-qr-empty">
-                                @L("Set a Public address or Tunnel URL to generate a QR code.", "Nhập Địa chỉ công khai hoặc Tunnel URL để tạo mã QR.")
+                            <div class="border rounded p-3 text-body-secondary small" id="profile-phone-qr-empty" style="max-width: 22rem;">
+                                @this.PhonePlayEmptyMessage
                             </div>
                         }
                     </div>
                     <div class="col-12 col-md">
                         <div class="mb-2">
-                            <label class="form-label" for="profile-phone-url">@L("Phone / browser play URL", "Đường dẫn chơi trên điện thoại / trình duyệt")</label>
+                            <label class="form-label" for="profile-phone-url">@(this.PrimaryPhoneCard is { } card ? this.PhoneCardLabel(card.Kind) : L("Phone / browser play URL", "Đường dẫn chơi trên điện thoại / trình duyệt"))</label>
                             <div class="input-group input-group-sm">
                                 <input id="profile-phone-url" class="form-control font-monospace" readonly value="@this.EffectivePhonePlayUrl" />
                                 @if (!string.IsNullOrEmpty(this.EffectivePhonePlayUrl))
@@ -123,12 +123,38 @@ else
                                     <a class="btn btn-outline-primary" id="profile-phone-open" href="@this.EffectivePhonePlayUrl" target="_blank" rel="noopener noreferrer">@L("Open", "Mở")</a>
                                 }
                             </div>
+                            @if (this._phoneResolution.UsedLoopbackFallback && this.PrimaryPhoneCard is not null)
+                            {
+                                <div class="form-text" id="profile-phone-fallback-note">
+                                    @L("Public address is set to this computer (localhost). Showing the reachable address for phones instead.", "Địa chỉ công khai đang đặt về chính máy này (localhost). Đang hiển thị địa chỉ để điện thoại truy cập.")
+                                </div>
+                            }
                         </div>
+
+                        @if (this.SecondaryPhoneCard is { } secondaryCard)
+                        {
+                            <div class="border rounded p-2 mb-3 bg-body-tertiary" id="profile-phone-tailscale-card">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-auto">
+                                        <div class="border rounded p-2 bg-white d-inline-block" id="profile-phone-qr-tailscale" aria-label="@L("Tailscale phone play QR code", "Mã QR chơi trên điện thoại qua Tailscale")">
+                                            @((MarkupString)secondaryCard.QrSvg)
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <label class="form-label mb-1" for="profile-phone-url-tailscale">@this.PhoneCardLabel(secondaryCard.Kind)</label>
+                                        <div class="input-group input-group-sm">
+                                            <input id="profile-phone-url-tailscale" class="form-control font-monospace" readonly value="@secondaryCard.Url" />
+                                            <a class="btn btn-outline-primary" id="profile-phone-open-tailscale" href="@secondaryCard.Url" target="_blank" rel="noopener noreferrer">@L("Open", "Mở")</a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
 
                         <div class="row g-2 mb-2">
                             <div class="col-md-7">
                                 <label class="form-label" for="profile-tunnel-url">@L("Tunnel / custom public URL (optional, HTTP/HTTPS)", "URL Tunnel / công khai tùy chỉnh (tùy chọn, HTTP/HTTPS)")</label>
-                                <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" disabled="@(!this.IsAutoTunnelAllowed)" @bind="this._tunnelUrl" @bind:event="oninput" />
+                                <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" disabled="@(!this.IsAutoTunnelAllowed)" @bind="this._tunnelUrl" @bind:event="oninput" @bind:after="this.RefreshPhoneReach" />
                                 @if (!this.IsAutoTunnelAllowed)
                                 {
                                     var tunnelHostPaused = this.IsAutoTunnelHostPaused;
@@ -178,7 +204,7 @@ else
         <AuthorizeView Policy="@AdminPolicies.Administrator">
             <Authorized>
                 <div class="col-12">
-                    <TailscaleForPlayersCard />
+                    <TailscaleForPlayersCard ShownChanged="this.OnTailscaleShownChangedAsync" />
                 </div>
                 <div class="col-12">
                     <InternetCheckCard HubLinked="this._hubLinkStatus.IsLinked" />
