@@ -212,6 +212,27 @@ public sealed class SpectatorSessionManager
     }
 
     /// <summary>
+    /// Checks whether a spectator stream can open for <paramref name="characterName"/> on <paramref name="realmKey"/> without consuming a slot.
+    /// </summary>
+    /// <param name="realmKey">Realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+    /// <param name="loginName">Authenticated viewer account login name.</param>
+    /// <param name="characterName">Observed character name.</param>
+    /// <param name="nowUtc">Optional clock override for deterministic tests.</param>
+    /// <returns><see langword="null"/> when capacity is available; otherwise the rejection error code.</returns>
+    public string? CanJoin(
+        string realmKey,
+        string loginName,
+        string characterName,
+        DateTimeOffset? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        lock (this._gate)
+        {
+            return this.CheckJoinUnsafe(realmKey, loginName, characterName, now, out _, out _, out _, out _);
+        }
+    }
+
+    /// <summary>
     /// Attempts to register a read-only spectator session for <paramref name="characterName"/> on <paramref name="realmKey"/>.
     /// </summary>
     /// <param name="realmKey">Realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
@@ -225,59 +246,20 @@ public sealed class SpectatorSessionManager
         string characterName,
         DateTimeOffset? nowUtc = null)
     {
-        if (!this._isFeatureAllowed())
-        {
-            return new SpectatorJoinResult(false, null, LiveErrorCodes.FeatureNotLicensed);
-        }
-
-        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var normalizedRealm))
-        {
-            return new SpectatorJoinResult(false, null, LiveErrorCodes.InvalidRequest);
-        }
-
-        var normalizedLogin = loginName?.Trim() ?? string.Empty;
-        var normalizedCharacter = characterName?.Trim() ?? string.Empty;
-        if (normalizedLogin.Length is 0 or > LiveCharacterViewLimits.MaxLoginNameLength
-            || normalizedCharacter.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
-        {
-            return new SpectatorJoinResult(false, null, LiveErrorCodes.InvalidRequest);
-        }
-
-        var cfg = this._configProvider?.Invoke()?.Normalized();
-        if (cfg is { Enabled: false })
-        {
-            return new SpectatorJoinResult(false, null, LiveErrorCodes.LiveViewDisabled);
-        }
-
-        var maxPerRealm = cfg?.MaxSpectatorsPerRealm ?? this._maxPerRealm;
-        var maxPerChar = cfg?.MaxSpectatorsPerCharacter ?? this._maxPerCharacter;
-        var maxDuration = cfg is not null ? TimeSpan.FromSeconds(cfg.SpectatorMaxDurationSeconds) : this._maxDuration;
-
         var now = nowUtc ?? DateTimeOffset.UtcNow;
         lock (this._gate)
         {
-            this.PruneExpiredUnsafe(now);
-
-            var realmCount = this._sessions.Values.Count(s => string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase));
-            if (realmCount >= maxPerRealm)
+            if (this.CheckJoinUnsafe(
+                    realmKey,
+                    loginName,
+                    characterName,
+                    now,
+                    out var normalizedRealm,
+                    out var normalizedLogin,
+                    out var normalizedCharacter,
+                    out var maxDuration) is { } errorCode)
             {
-                return new SpectatorJoinResult(false, null, LiveErrorCodes.SpectatorLimitReached);
-            }
-
-            var accountCount = this._sessions.Values.Count(s =>
-                string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(s.LoginName, normalizedLogin, StringComparison.OrdinalIgnoreCase));
-            if (accountCount >= this._maxPerAccount)
-            {
-                return new SpectatorJoinResult(false, null, LiveErrorCodes.SpectatorLimitReached);
-            }
-
-            var charCount = this._sessions.Values.Count(s =>
-                string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(s.CharacterName, normalizedCharacter, StringComparison.OrdinalIgnoreCase));
-            if (charCount >= maxPerChar)
-            {
-                return new SpectatorJoinResult(false, null, LiveErrorCodes.SpectatorLimitReached);
+                return new SpectatorJoinResult(false, null, errorCode);
             }
 
             var id = Guid.NewGuid().ToString("N");
@@ -285,6 +267,82 @@ public sealed class SpectatorSessionManager
             this._sessions[id] = session;
             return new SpectatorJoinResult(true, session, null);
         }
+    }
+
+    private string? CheckJoinUnsafe(
+        string realmKey,
+        string loginName,
+        string characterName,
+        DateTimeOffset now,
+        out string normalizedRealm,
+        out string normalizedLogin,
+        out string normalizedCharacter,
+        out TimeSpan maxDuration)
+    {
+        normalizedLogin = loginName?.Trim() ?? string.Empty;
+        normalizedCharacter = characterName?.Trim() ?? string.Empty;
+        maxDuration = this._maxDuration;
+
+        if (!this._isFeatureAllowed())
+        {
+            normalizedRealm = string.Empty;
+            return LiveErrorCodes.FeatureNotLicensed;
+        }
+
+        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out normalizedRealm))
+        {
+            return LiveErrorCodes.InvalidRequest;
+        }
+
+        if (normalizedLogin.Length is 0 or > LiveCharacterViewLimits.MaxLoginNameLength
+            || normalizedCharacter.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
+        {
+            return LiveErrorCodes.InvalidRequest;
+        }
+
+        var cfg = this._configProvider?.Invoke()?.Normalized();
+        if (cfg is { Enabled: false })
+        {
+            return LiveErrorCodes.LiveViewDisabled;
+        }
+
+        var maxPerRealm = cfg?.MaxSpectatorsPerRealm ?? this._maxPerRealm;
+        var maxPerChar = cfg?.MaxSpectatorsPerCharacter ?? this._maxPerCharacter;
+        if (cfg is not null)
+        {
+            maxDuration = TimeSpan.FromSeconds(cfg.SpectatorMaxDurationSeconds);
+        }
+
+        this.PruneExpiredUnsafe(now);
+
+        int realmCount = 0;
+        int accountCount = 0;
+        int charCount = 0;
+        foreach (var session in this._sessions.Values)
+        {
+            if (!string.Equals(session.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            realmCount++;
+            if (string.Equals(session.LoginName, normalizedLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                accountCount++;
+            }
+
+            if (string.Equals(session.CharacterName, normalizedCharacter, StringComparison.OrdinalIgnoreCase))
+            {
+                charCount++;
+            }
+        }
+
+        if (realmCount >= maxPerRealm || accountCount >= this._maxPerAccount || charCount >= maxPerChar)
+        {
+            return LiveErrorCodes.SpectatorLimitReached;
+        }
+
+        return null;
     }
 
     /// <summary>Removes expired spectator sessions and returns the number pruned.</summary>

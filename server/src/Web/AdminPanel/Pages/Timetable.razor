@@ -70,7 +70,7 @@ else
                             }
                             @if (!EventScheduleBook.HideExtraPrizes && item.ExtraPrize is { } extra)
                             {
-                                <div class="event-fields__all"><ExtraPrizeField Id="@($"{item.Id}-extra-prize")" Prize="extra" HasWinnerChoice="item.HasWinnerChoice" Game="this._book.Game" Changed="this.StateHasChanged" /></div>
+                                <div class="event-fields__all"><ExtraPrizeField Id="@($"{item.Id}-extra-prize")" Prize="extra" HasWinnerChoice="item.HasWinnerChoice" FixedRecipient="item.FixedRecipient" Game="this._book.Game" Changed="this.StateHasChanged" /></div>
                             }
                             @if (item.Page is { } link)
                             {
@@ -99,7 +99,7 @@ else
                                 <div class="event-fields">
                                     @if (!EventScheduleBook.HideExtraPrizes && item.ExtraPrize is { } extra)
                                     {
-                                        <div class="event-fields__all"><ExtraPrizeField Id="@($"{item.Id}-extra-prize")" Prize="extra" HasWinnerChoice="item.HasWinnerChoice" Game="this._book.Game" Changed="this.StateHasChanged" /></div>
+                                        <div class="event-fields__all"><ExtraPrizeField Id="@($"{item.Id}-extra-prize")" Prize="extra" HasWinnerChoice="item.HasWinnerChoice" FixedRecipient="item.FixedRecipient" Game="this._book.Game" Changed="this.StateHasChanged" /></div>
                                     }
                                     @if (item.Page is { } link)
                                     {
@@ -113,7 +113,7 @@ else
             </div>
         }
         <p class="text-muted mt-2 mb-0">
-            @L("Raklion has no daily time; the plug-in opens it on its own schedule. ", "Raklion không có giờ cố định; plug-in tự mở theo lịch riêng. ")
+            @L("Events such as Raklion open on their own cycle; full event rules are on Plug-ins. ", "Sự kiện như Raklion tự mở theo chu kỳ riêng; cài đặt đầy đủ nằm ở trang Plug-in. ")
             <a href="plugins">@L("Open the plug-ins", "Mở trang plug-in")</a>
         </p>
     </section>

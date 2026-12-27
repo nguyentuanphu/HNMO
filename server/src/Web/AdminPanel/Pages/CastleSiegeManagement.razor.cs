@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
@@ -44,6 +45,10 @@ public partial class CastleSiegeManagement : ComponentBase
     private int _lordsMixLimit;
     private LordsMixLimitPeriod _lordsMixLimitPeriod;
     private bool _isWorking;
+    private GameConfiguration? _game;
+    private CastleSiegeServerConfiguration? _serverConfig;
+    private PlugInSettingsEdit? _serverConfigEdit;
+    private bool _castleSiegePlugInActive = true;
     private GameWords _words = new(null);
 
     /// <summary>
@@ -86,12 +91,33 @@ public partial class CastleSiegeManagement : ComponentBase
     {
         if (this.ServiceProvider.GetService(typeof(IDataSource<GameConfiguration>)) is IDataSource<GameConfiguration> source)
         {
-            this._words = new GameWords(await source.GetOwnerAsync().ConfigureAwait(true));
+            this._game = await source.GetOwnerAsync().ConfigureAwait(true);
+            this._words = new GameWords(this._game);
         }
 
+        await this.LoadExtraPrizeAsync().ConfigureAwait(true);
         this._servers = this.ManagementService.AvailableGameServers;
         this._selectedGameServerId = this._servers.FirstOrDefault()?.Id;
         await this.RefreshAsync().ConfigureAwait(true);
+    }
+
+    private async Task LoadExtraPrizeAsync()
+    {
+        if (this.ServiceProvider.GetService(typeof(IPersistenceContextProvider)) is not IPersistenceContextProvider provider
+            || this.ServiceProvider.GetService(typeof(PluginWriteOperations)) is not PluginWriteOperations)
+        {
+            this._serverConfig = null;
+            this._serverConfigEdit = null;
+            return;
+        }
+
+        var (exists, isActive, saved) = await PlugInSettings
+            .ReadStoredAsync<CastleSiegeServerConfiguration>(provider, typeof(CastleSiegePlugIn), default)
+            .ConfigureAwait(true);
+        this._castleSiegePlugInActive = !exists || isActive;
+        var shown = saved ?? new CastleSiegeServerConfiguration();
+        this._serverConfig = shown;
+        this._serverConfigEdit = PlugInSettingsEdit.Of(typeof(CastleSiegePlugIn), saved, this._castleSiegePlugInActive, shown);
     }
 
     private string GetNpcName(short monsterNumber) =>
@@ -247,28 +273,91 @@ public partial class CastleSiegeManagement : ComponentBase
         this._hasRewardItem = false;
     }
 
-    private Task SaveRewardsAsync()
+    private async Task SaveRewardsAsync()
     {
+        if (this._isWorking)
+        {
+            return;
+        }
+
         byte? itemGroup = this._hasRewardItem ? this._rewardItemGroup : null;
         short? itemNumber = this._hasRewardItem ? this._rewardItemNumber : null;
-        return this.RunOperationAsync(
-            () => this.ManagementService.SetRewardsAsync(
-                this._selectedGameServerId!.Value,
-                itemGroup,
-                itemNumber,
-                this._guildScoreWinner,
-                this._guildScoreMembers,
-                this._participantRewardMinSeconds),
-            Resources.CastleSiegeRewardsUpdated,
-            new
+        var extraChanged = this._serverConfig is not null
+            && this._serverConfigEdit is not null
+            && this._serverConfigEdit.IsChanged(this._serverConfig, this._castleSiegePlugInActive);
+        this._isWorking = true;
+        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        try
+        {
+            var result = await this.Executor.ExecuteAsync(
+                AdminRoles.Operator,
+                "castle_siege_set_rewards",
+                new
+                {
+                    serverId = this._selectedGameServerId,
+                    rewardItemGroup = itemGroup,
+                    rewardItemNumber = itemNumber,
+                    guildScoreCastleSiege = this._guildScoreWinner,
+                    guildScoreCastleSiegeMembers = this._guildScoreMembers,
+                    participantRewardMinSeconds = this._participantRewardMinSeconds,
+                },
+                _ => this.ManagementService.SetRewardsAsync(
+                    this._selectedGameServerId!.Value,
+                    itemGroup,
+                    itemNumber,
+                    this._guildScoreWinner,
+                    this._guildScoreMembers,
+                    this._participantRewardMinSeconds),
+                default,
+                r => r.IsSuccess).ConfigureAwait(true);
+            if (!result.IsSuccess)
             {
-                serverId = this._selectedGameServerId,
-                rewardItemGroup = itemGroup,
-                rewardItemNumber = itemNumber,
-                guildScoreCastleSiege = this._guildScoreWinner,
-                guildScoreCastleSiegeMembers = this._guildScoreMembers,
-                participantRewardMinSeconds = this._participantRewardMinSeconds,
-            });
+                this.ToastService.ShowError(GetErrorMessage(result.Error) ?? Resources.CastleSiegeErrorUnexpected);
+                return;
+            }
+
+            if (extraChanged)
+            {
+                if (this.ServiceProvider.GetService(typeof(IPersistenceContextProvider)) is not IPersistenceContextProvider provider
+                    || this.ServiceProvider.GetService(typeof(PluginWriteOperations)) is not PluginWriteOperations pluginOps)
+                {
+                    this.ToastService.ShowError(Resources.CastleSiegeErrorSaveFailed);
+                    return;
+                }
+
+                var saveResult = await this._serverConfigEdit!.TrySaveAsync(
+                    provider,
+                    pluginOps,
+                    this._serverConfig!,
+                    this._castleSiegePlugInActive).ConfigureAwait(true);
+                if (saveResult == PlugInSettingsSaveResult.Refused)
+                {
+                    this.ToastService.ShowError(EventText.L(
+                        "The extra prize was changed elsewhere after you opened this page. Refresh to see the new values.",
+                        "Quà tặng thêm đã được sửa ở nơi khác sau khi bạn mở trang. Hãy làm mới để xem giá trị mới."));
+                    return;
+                }
+
+                await this.LoadExtraPrizeAsync().ConfigureAwait(true);
+            }
+
+            this.ToastService.ShowSuccess(Resources.CastleSiegeRewardsUpdated);
+        }
+        catch (AdminOperationException exception)
+        {
+            this.ToastService.ShowError(exception.Message);
+        }
+        catch (Exception exception)
+        {
+            this.Logger.LogError(exception, "A Castle Siege administration operation failed.");
+            this.ToastService.ShowError(Resources.CastleSiegeErrorUnexpected);
+        }
+        finally
+        {
+            await this.RefreshCoreAsync().ConfigureAwait(true);
+            this._isWorking = false;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
     }
 
     private Task SaveLordsMixAsync()

@@ -390,6 +390,90 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
         }
     }
 
+    /// <summary>
+    /// Pre-launch owner settlement settles prepared coin changes of stopped seasons (including non-superuser logins)
+    /// and leaves any realm currently holding its running advisory lock alone until it stops.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LauncherStart_SettlesStoppedSeasonAndOldLoginCoinLeftoversBeforeLaunchAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder("launchsettle");
+        try
+        {
+            var launcher = NewLauncher(folder, bin, out var port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await CreateCoinDatabasesAsync(bin, port).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "postgres", "CREATE DATABASE \"hnmo_arena\";").ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo_s9", "CREATE TABLE data.\"AssetOperation\" (\"Id\" UUID PRIMARY KEY);").ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo_arena", "CREATE SCHEMA data; CREATE TABLE data.\"AssetOperation\" (\"Id\" UUID PRIMARY KEY);").ConfigureAwait(false);
+            await ExecSqlAsync(
+                bin,
+                port,
+                "hnmo",
+                $"""
+                INSERT INTO data."Account" VALUES (2, 100000), (3, 100000);
+                CREATE ROLE s9_rt WITH LOGIN PASSWORD '{TestPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+                GRANT CONNECT ON DATABASE hnmo TO s9_rt;
+                GRANT USAGE ON SCHEMA data TO s9_rt;
+                GRANT SELECT, INSERT, UPDATE ON TABLE data."Account" TO s9_rt;
+                """).ConfigureAwait(false);
+
+            var opCommit = Guid.NewGuid();
+            var opRollback = Guid.NewGuid();
+            await ExecAsUserAsync(
+                port,
+                "hnmo",
+                "s9_rt",
+                "BEGIN",
+                "UPDATE data.\"Account\" SET \"WCoinC\" = \"WCoinC\" - 1 WHERE \"Id\" = 1",
+                $"PREPARE TRANSACTION 'hnmo:s9:{opCommit:N}'").ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo_s9", $"INSERT INTO data.\"AssetOperation\" VALUES ('{opCommit}');").ConfigureAwait(false);
+            await ExecAsUserAsync(
+                port,
+                "hnmo",
+                "s9_rt",
+                "BEGIN",
+                "UPDATE data.\"Account\" SET \"WCoinC\" = \"WCoinC\" - 1 WHERE \"Id\" = 2",
+                $"PREPARE TRANSACTION 'hnmo:s9:{opRollback:N}'").ConfigureAwait(false);
+
+            var opArena = Guid.NewGuid();
+            await ExecAsync(
+                port,
+                "hnmo",
+                "BEGIN",
+                "UPDATE data.\"Account\" SET \"WCoinC\" = \"WCoinC\" - 1 WHERE \"Id\" = 3",
+                $"PREPARE TRANSACTION 'hnmo:arena:{opArena:N}'").ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo_arena", $"INSERT INTO data.\"AssetOperation\" VALUES ('{opArena}');").ConfigureAwait(false);
+
+            await using (var runningArena = new NpgsqlConnection($"Host=127.0.0.1;Port={port};Username=postgres;Password={TestPassword};Database=hnmo;Pooling=false"))
+            {
+                await runningArena.OpenAsync().ConfigureAwait(false);
+                await using var hold = new NpgsqlCommand("SELECT pg_advisory_lock_shared(@key);", runningArena);
+                hold.Parameters.AddWithValue("key", HNMO.Interfaces.SharedCoinLockKeys.Running("arena"));
+                await hold.ExecuteNonQueryAsync().ConfigureAwait(false);
+
+                // Stopped s9 leftovers (owned by s9_rt) settle, while running Arena stays open.
+                Assert.That(await HNMO.Web.OpenCoinChanges.SettleStoppedOnLaunchAsync("127.0.0.1", port, "postgres", TestPassword, "hnmo", CancellationToken.None).ConfigureAwait(false), Is.EqualTo(2));
+                Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT count(*) FROM pg_prepared_xacts;").ConfigureAwait(false), Is.EqualTo("1"));
+                Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"Id\" = 1;").ConfigureAwait(false), Is.EqualTo("99999"));
+                Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"Id\" = 2;").ConfigureAwait(false), Is.EqualTo("100000"));
+            }
+
+            // Once Arena stops, starting a launcher database pass settles the remaining old-login leftover cleanly.
+            var restarted = NewLauncherWithPort(folder, bin, port);
+            await restarted.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT count(*) FROM pg_prepared_xacts;").ConfigureAwait(false), Is.EqualTo("0"));
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"Id\" = 3;").ConfigureAwait(false), Is.EqualTo("99999"));
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
     /// <summary>i273: a backup made before HNMO recorded its realms lists none (unknown), not an empty list.</summary>
     [Test]
     public void BackupWithoutContentsEntry_ListsItsRealmsAsUnknown()
@@ -427,9 +511,12 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
     private static Task PrepareSpendAsync(int port, string gid) =>
         ExecAsync(port, "hnmo", "BEGIN", "UPDATE data.\"Account\" SET \"WCoinC\" = \"WCoinC\" - 1 WHERE \"Id\" = 1", $"PREPARE TRANSACTION '{gid}'");
 
-    private static async Task ExecAsync(int port, string database, params string[] statements)
+    private static Task ExecAsync(int port, string database, params string[] statements) =>
+        ExecAsUserAsync(port, database, "postgres", statements);
+
+    private static async Task ExecAsUserAsync(int port, string database, string username, params string[] statements)
     {
-        await using var connection = new NpgsqlConnection($"Host=127.0.0.1;Port={port};Username=postgres;Password={TestPassword};Database={database};Pooling=false");
+        await using var connection = new NpgsqlConnection($"Host=127.0.0.1;Port={port};Username={username};Password={TestPassword};Database={database};Pooling=false");
         await connection.OpenAsync().ConfigureAwait(false);
         foreach (var statement in statements)
         {
@@ -473,6 +560,11 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
     private static GameLauncher NewLauncher(string folder, string bin, out int port)
     {
         port = FreePort();
+        return NewLauncherWithPort(folder, bin, port);
+    }
+
+    private static GameLauncher NewLauncherWithPort(string folder, string bin, int port)
+    {
         var options = new LauncherOptions
         {
             Enabled = true,

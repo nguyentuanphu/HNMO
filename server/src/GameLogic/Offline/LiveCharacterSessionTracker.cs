@@ -646,7 +646,8 @@ public static class LiveItemSnapshotBuilder
             NameVi: nameVi,
             Options: options,
             Serial: serial,
-            DataPack: dataPack);
+            DataPack: dataPack,
+            IsStackable: def is not null && item.IsStackable());
     }
 
     /// <summary>

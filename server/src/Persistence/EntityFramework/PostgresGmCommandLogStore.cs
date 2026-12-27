@@ -120,18 +120,7 @@ public sealed class PostgresGmCommandLogStore(string connectionString) : IGmComm
 
             using var conn = new NpgsqlConnection(connectionString);
             conn.Open();
-            using var tx = conn.BeginTransaction();
-            using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(724819203);", conn, tx))
-            {
-                lockCmd.ExecuteNonQuery();
-            }
-
-            using (var cmd = new NpgsqlCommand(EnsureTableSql, conn, tx))
-            {
-                cmd.ExecuteNonQuery();
-            }
-
-            tx.Commit();
+            PostgresBootstrap.EnsureRuntimeTables(conn, ["data.\"GmCommandLog\""], ["data"], EnsureTableSql);
             this._tableEnsured = true;
         }
     }

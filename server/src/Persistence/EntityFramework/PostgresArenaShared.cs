@@ -609,8 +609,18 @@ public sealed class PostgresArenaShared : IArenaShared
             {
                 if (!this._schemaReady)
                 {
-                    using var command = new NpgsqlCommand(SchemaSql, connection);
-                    command.ExecuteNonQuery();
+                    PostgresBootstrap.EnsureRuntimeTables(
+                        connection,
+                        [
+                            "data.\"HnmoArenaAccount\"",
+                            "data.\"HnmoArenaSchedule\"",
+                            "data.\"HnmoArenaGuildXp\"",
+                            "data.\"HnmoOnlinePlayer\"",
+                            "data.\"HnmoLicensedLogin\"",
+                            "data.\"HnmoCrossWhisper\"",
+                        ],
+                        ["data"],
+                        SchemaSql);
                     this._schemaReady = true;
                 }
             }

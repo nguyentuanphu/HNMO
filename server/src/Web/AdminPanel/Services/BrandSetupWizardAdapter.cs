@@ -50,6 +50,12 @@ public sealed class BrandSetupWizardAdapter : ISetupWizardBrandAdapter
     {
         ArgumentNullException.ThrowIfNull(draft);
 
+        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return [HostBrandResolver.DescribeWhiteLabelLock(featureGate, isVi).Message];
+        }
+
         var candidate = new HostBrandSettings
         {
             Name = (draft.Name ?? string.Empty).Trim(),
@@ -66,7 +72,6 @@ public sealed class BrandSetupWizardAdapter : ISetupWizardBrandAdapter
         var persistence = this._services.GetService<IPersistenceContextProvider>();
         var pluginOps = this._services.GetService<PluginWriteOperations>();
         var brandState = this._services.GetService<HostBrandState>();
-        var featureGate = this._services.GetService<IHubFeatureGate>();
 
         var current = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, featureGate, cancellationToken).ConfigureAwait(false);
         var updatedBrand = current.Brand.Clone();

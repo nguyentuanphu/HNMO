@@ -5,7 +5,9 @@
 namespace HNMO.GameLogic.PlugIns.S6Events;
 
 using System.Collections.Generic;
+using System.ComponentModel;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.EventRewards;
 
 /// <summary>
 /// Configuration for <see cref="S6EventsPlugIn"/> (disabled by default): Last Man Standing arena event,
@@ -87,6 +89,10 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets optional LMS bonus item count.</summary>
     public int LmsRewardItemCount { get; set; } = 1;
 
+    /// <summary>Gets or sets an optional extra prize awarded at the end of Last Man Standing.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize LmsExtraPrize { get; set; } = new();
+
     /// <summary>Gets or sets a value indicating whether Cherry Blossom exchanges are enabled.</summary>
     public bool CherryBlossomEnabled { get; set; } = true;
 
@@ -137,6 +143,10 @@ public sealed class S6EventsConfiguration
 
     /// <summary>Gets or sets Type 2 Special Raid appearance weight (default 50).</summary>
     public int LorenDeepSpecialRaidWeight { get; set; } = 50;
+
+    /// <summary>Gets or sets an optional extra prize awarded to whoever kills Erohim in Loren Deep.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize LorenDeepExtraPrize { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether the Mining System (Pandora Pick + Twinkle nodes) is enabled.</summary>
     public bool MiningEnabled { get; set; } = true;

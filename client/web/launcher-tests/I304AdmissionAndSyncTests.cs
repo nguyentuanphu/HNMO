@@ -20,18 +20,44 @@ using NUnit.Framework;
 public class I304AdmissionAndSyncTests
 {
     private TimeSpan _savedSyncWait;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
+    private string? _savedSealDir;
+    private Func<string, Pre108ProbeResult>? _savedTriStateProbe;
+    private readonly List<IDisposable> _dbControllers = [];
 
     /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
     [SetUp]
     public void WaitLongerForAStart()
     {
         this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
     }
 
     /// <summary>Sets the usual wait again.</summary>
     [TearDown]
-    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+    public void WaitAsUsual()
+    {
+        GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
+    }
 
     private string _saveDir = string.Empty;
 
@@ -40,11 +66,23 @@ public class I304AdmissionAndSyncTests
     {
         this._saveDir = Path.Combine(Path.GetTempPath(), "hnmo-i304-adm-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._saveDir);
+        this._savedSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        this._savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(this._saveDir, "grandfather-seal");
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new Pre108ProbeResult([], []);
     }
 
     [TearDown]
     public void TearDown()
     {
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
+        foreach (var controller in this._dbControllers)
+        {
+            try { controller.Dispose(); } catch { }
+        }
+
+        this._dbControllers.Clear();
         try
         {
             if (Directory.Exists(this._saveDir))
@@ -669,6 +707,9 @@ public class I304AdmissionAndSyncTests
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
         var (connectBase, adminBase, dbPort) = TestPorts.FindForAllSeasons();
+        var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+        this._dbControllers.Add(dbController);
+        File.WriteAllText(Path.Combine(fakePgDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
         HostSettingsStore.Save(settingsPath, new HostSettings
         {
@@ -719,6 +760,9 @@ public class I304AdmissionAndSyncTests
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
         var (connectBase, adminBase, dbPort) = TestPorts.FindForAllSeasons();
+        var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+        this._dbControllers.Add(dbController);
+        File.WriteAllText(Path.Combine(fakePgDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
         // Disk settings keep Classic disabled, matching the mid-sync failure state where live settings
         // must not block rolling back the realm that was already stopped.
@@ -1220,6 +1264,15 @@ public class I304AdmissionAndSyncTests
 
     internal static string LocateFakeRealmHostBuildDir()
     {
+        var tfm = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Name;
+        var config = new DirectoryInfo(Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))!).Name;
+        var projectDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+        var preferred = Path.Combine(projectDir, "FakeRealmHost", "bin", config, tfm);
+        if (File.Exists(Path.Combine(preferred, "FakeRealmHost.runtimeconfig.json")))
+        {
+            return preferred;
+        }
+
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {

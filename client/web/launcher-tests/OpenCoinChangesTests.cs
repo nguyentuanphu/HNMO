@@ -39,4 +39,32 @@ public class OpenCoinChangesTests
             Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(30)));
         });
     }
+
+    /// <summary>Stopping while checking open coin changes cancels immediately instead of waiting for connection or command timeouts.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SettleStoppedOnLaunchCancelsImmediatelyWhenStoppedDuringWaitAsync()
+    {
+        using var silent = new TcpListener(IPAddress.Loopback, 0);
+        silent.Start();
+        var port = ((IPEndPoint)silent.LocalEndpoint).Port;
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
+        var watch = Stopwatch.StartNew();
+
+        var canceled = false;
+        try
+        {
+            await OpenCoinChanges.SettleStoppedOnLaunchAsync("127.0.0.1", port, "postgres", "test", "hnmo", cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            canceled = true;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(canceled, Is.True);
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(2)));
+        });
+    }
 }

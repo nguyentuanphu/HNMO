@@ -11,13 +11,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipelines;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.LiveView;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -47,12 +51,14 @@ public sealed record WebsiteLiveQueryRequest(
 /// <param name="SessionId">The session of the last update, or <see langword="null"/> at the start.</param>
 /// <param name="LootAfter">The number of the last known loot entry.</param>
 /// <param name="AlertsAfter">The number of the last known alert.</param>
+/// <param name="Password">Optional server-injected password when authenticated with password login.</param>
 public sealed record WebsiteLiveUpdateRequest(
     string? LoginName,
     string? CharacterName,
     string? SessionId = null,
     long LootAfter = 0,
-    long AlertsAfter = 0);
+    long AlertsAfter = 0,
+    string? Password = null);
 
 /// <summary>Request payload for safe offline character controls.</summary>
 /// <param name="LoginName">Server-injected account login name.</param>
@@ -90,7 +96,7 @@ public sealed record WebsiteLiveAlertRequest(
 
 /// <summary>
 /// Live character view API (stats, bag artwork, mini-map, loot, 30-day history, safe controls, and push alerts).
-/// Requires Hub feature <c>ultimate-autoplay:live-view</c>, server-stamped Google auth (<c>X-HNMO-Auth-Method: google</c>),
+/// Requires Hub feature <c>ultimate-autoplay:live-view</c>, server-stamped website auth (<c>X-HNMO-Auth-Method: google</c> or <c>password</c>),
 /// and host-configurable per-part VIP gating (default tier <c>1</c>; <c>0</c> = free).
 /// </summary>
 [ApiController]
@@ -110,11 +116,17 @@ public sealed class WebsiteAccountLiveController(
     /// <summary>Server-stamped header populated exclusively by the bridge's <c>WebsiteSessions</c> middleware.</summary>
     public const string AuthMethodHeaderName = "X-HNMO-Auth-Method";
 
+    /// <summary>Server-stamped opaque session identifier header populated exclusively by the bridge's <c>WebsiteSessions</c> middleware.</summary>
+    public const string SessionIdHeaderName = "X-HNMO-Session-Id";
+
     private const int MaxControlActionsPerMinute = 6;
     private const int MaxControlRateEntries = 10_000;
     private const int RatePruneThreshold = 512;
+    private const int MaxAuthCacheEntries = 4096;
+    private static readonly TimeSpan AuthCheckTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ControlCooldown = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+    private static readonly byte[] AuthCheckHmacKey = RandomNumberGenerator.GetBytes(32);
     private static readonly HashSet<string> AllowedLootFilters = new(StringComparer.OrdinalIgnoreCase)
     {
         "all",
@@ -132,9 +144,15 @@ public sealed class WebsiteAccountLiveController(
     };
 
     private static readonly ConcurrentDictionary<ControlRateKey, ControlRateState> ControlRates = new(ControlRateKeyComparer.Instance);
+    private static readonly object AuthCacheGate = new();
+    private static readonly Dictionary<AuthCheckKey, AuthCheckEntry> AuthChecks = new();
+    private static long _authCheckSequence;
 
     /// <summary>Gets or sets an optional season key override for deterministic multi-realm unit tests.</summary>
     internal static Func<string>? CurrentSeasonOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets an optional clock for deterministic auth-cache TTL unit tests.</summary>
+    internal static TimeProvider AuthClockForTests { get; set; } = TimeProvider.System;
 
     private static string CurrentSeason => CurrentSeasonOverrideForTests?.Invoke() ?? HnmoSeasonInstance.Current;
 
@@ -147,6 +165,28 @@ public sealed class WebsiteAccountLiveController(
     /// <summary>Clears in-memory control rate limits (for deterministic unit tests).</summary>
     internal static void ResetRateLimitsForTests() => ControlRates.Clear();
 
+    /// <summary>Clears the in-memory live auth check cache (for deterministic unit tests).</summary>
+    internal static void ResetAuthCacheForTests()
+    {
+        lock (AuthCacheGate)
+        {
+            AuthChecks.Clear();
+            _authCheckSequence = 0;
+        }
+    }
+
+    /// <summary>Gets the current number of cached auth checks (for bounded-capacity unit tests).</summary>
+    internal static int AuthCacheCountForTests
+    {
+        get
+        {
+            lock (AuthCacheGate)
+            {
+                return AuthChecks.Count;
+            }
+        }
+    }
+
     /// <summary>Returns live character state and 8x8 bag artwork snapshot.</summary>
     /// <param name="request">Query payload.</param>
     /// <returns>State + bag snapshot, or gated error.</returns>
@@ -154,9 +194,16 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> StateAsync([FromBody] WebsiteLiveQueryRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.StatsLoot, out var cfg) is { } failure)
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(
+            request.LoginName,
+            request.Password,
+            request.CharacterName,
+            LiveViewParts.StatsLoot,
+            this.HttpContext.RequestAborted,
+            storeAuthCheck: true).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
@@ -182,12 +229,20 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> UpdateAsync([FromBody] WebsiteLiveUpdateRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.StatsLoot, out var cfg) is { } failure)
+        var cancellationToken = this.HttpContext.RequestAborted;
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(
+            request.LoginName,
+            request.Password,
+            request.CharacterName,
+            LiveViewParts.StatsLoot,
+            cancellationToken,
+            allowCachedAuth: true,
+            storeAuthCheck: true).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
-        var cancellationToken = this.HttpContext.RequestAborted;
         var loginName = request.LoginName!.Trim();
         var characterName = request.CharacterName!.Trim();
         var (reply, server, serverErr) = await this.FindStateAsync(loginName, characterName, cancellationToken).ConfigureAwait(false);
@@ -218,9 +273,10 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> MinimapAsync([FromBody] WebsiteLiveQueryRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Minimap, out var cfg) is { } failure)
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.Minimap, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
@@ -249,9 +305,10 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> LootAsync([FromBody] WebsiteLiveQueryRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.StatsLoot, out var cfg) is { } failure)
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.StatsLoot, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var filter = string.IsNullOrWhiteSpace(request.Filter) ? "all" : request.Filter.Trim().ToLowerInvariant();
@@ -287,9 +344,10 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> HistoryAsync([FromBody] WebsiteLiveQueryRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.StatsLoot, out var cfg) is { } failure)
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.StatsLoot, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
@@ -310,21 +368,22 @@ public sealed class WebsiteAccountLiveController(
         return this.Ok(new { realm = CurrentSeason, characterName, days });
     }
 
-    /// <summary>Authorizes a read-only 3D watch-live spectator session against ownership, ban, enabled, and VIP tier rules.</summary>
+    /// <summary>Authorizes a read-only 3D watch-live spectator session against ownership, ban, enabled, VIP tier, and capacity rules without consuming a slot.</summary>
     /// <param name="request">Query payload.</param>
     /// <returns>Authorization confirmation or gated error.</returns>
     [HttpPost("spectate/authorize")]
     public async ValueTask<IActionResult> SpectateAuthorizeAsync([FromBody] WebsiteLiveQueryRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.WatchLive, out var cfg) is { } failure)
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.WatchLive, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
         var characterName = request.CharacterName!.Trim();
-        var (reply, _, serverErr) = await this.FindStateAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var (reply, server, serverErr) = await this.FindStateAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (serverErr is not null)
         {
             return serverErr;
@@ -333,6 +392,11 @@ public sealed class WebsiteAccountLiveController(
         if (this.CheckVipGate(reply!.VipLevel, cfg.RequiredVipTierFor(LiveViewParts.WatchLive)) is { } vipFail)
         {
             return vipFail;
+        }
+
+        if (server!.CheckLiveSpectatorCapacity(loginName, characterName, CurrentSeason) is { } capacityError)
+        {
+            return MapSpectatorError(capacityError);
         }
 
         return this.Ok(new
@@ -373,16 +437,7 @@ public sealed class WebsiteAccountLiveController(
         var opened = await server!.OpenLiveSpectatorAsync(loginName, characterName, CurrentSeason, cancellationToken).ConfigureAwait(false);
         if (opened.Stream is not { } stream)
         {
-            var error = opened.ErrorCode ?? LiveErrorCodes.SpectatorStreamUnavailable;
-            return this.StatusCode(
-                error switch
-                {
-                    LiveErrorCodes.SpectatorLimitReached => StatusCodes.Status429TooManyRequests,
-                    LiveErrorCodes.CharacterNotFound => StatusCodes.Status404NotFound,
-                    LiveErrorCodes.SpectatorStreamUnavailable => StatusCodes.Status503ServiceUnavailable,
-                    _ => StatusCodes.Status403Forbidden,
-                },
-                new { error });
+            return MapSpectatorError(opened.ErrorCode ?? LiveErrorCodes.SpectatorStreamUnavailable);
         }
 
         await using (stream.ConfigureAwait(false))
@@ -413,9 +468,10 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> ControlAsync([FromBody] WebsiteLiveControlRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Controls, out var cfg) is { } failure)
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.Controls, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
@@ -482,16 +538,40 @@ public sealed class WebsiteAccountLiveController(
     /// <param name="request">Alert request payload.</param>
     /// <returns>Account-bound subscriptions.</returns>
     [HttpPost("alerts/state")]
-    public IActionResult AlertsState([FromBody] WebsiteLiveAlertRequest request)
+    public async ValueTask<IActionResult> AlertsStateAsync([FromBody] WebsiteLiveAlertRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Push, out _, requireCharacterName: false) is { } failure)
+        var cancellationToken = this.HttpContext.RequestAborted;
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.Push, cancellationToken, requireCharacterName: false).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
         var characterName = string.IsNullOrWhiteSpace(request.CharacterName) ? null : request.CharacterName.Trim();
+        var requiredTier = cfg.RequiredVipTierFor(LiveViewParts.Push);
+        int vipLevel;
+        if (characterName is not null)
+        {
+            var (resolvedVip, ownerErr) = await this.ResolveOwnershipAndVipAsync(loginName, characterName, requiredTier, allowPersisted: true, cancellationToken).ConfigureAwait(false);
+            if (ownerErr is not null)
+            {
+                return ownerErr;
+            }
+
+            vipLevel = resolvedVip;
+        }
+        else
+        {
+            vipLevel = await this.ResolveAccountVipLevelAsync(loginName, requiredTier, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (this.CheckVipGate(vipLevel, requiredTier) is { } vipFail)
+        {
+            return vipFail;
+        }
+
         var items = this.Alerts.ListForAccount(loginName, characterName);
         var publicKey = this.LiveServers().Select(server => server.GetLivePushPublicKey()).FirstOrDefault(key => !string.IsNullOrEmpty(key));
         return this.Ok(new { subscriptions = items, vapidPublicKey = publicKey });
@@ -504,9 +584,10 @@ public sealed class WebsiteAccountLiveController(
     public async ValueTask<IActionResult> AlertsSubscribeAsync([FromBody] WebsiteLiveAlertRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Push, out var cfg) is { } failure)
+        var (cfg, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.Push, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
@@ -550,16 +631,27 @@ public sealed class WebsiteAccountLiveController(
     /// <param name="request">Unsubscribe payload.</param>
     /// <returns>Removed count.</returns>
     [HttpPost("alerts/unsubscribe")]
-    public IActionResult AlertsUnsubscribe([FromBody] WebsiteLiveAlertRequest request)
+    public async ValueTask<IActionResult> AlertsUnsubscribeAsync([FromBody] WebsiteLiveAlertRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Push, out _, requireCharacterName: false) is { } failure)
+        var cancellationToken = this.HttpContext.RequestAborted;
+        var (_, authErr) = await this.AuthorizeLiveAsync(request.LoginName, request.Password, request.CharacterName, LiveViewParts.Push, cancellationToken, requireCharacterName: false).ConfigureAwait(false);
+        if (authErr is not null)
         {
-            return failure;
+            return authErr;
         }
 
         var loginName = request.LoginName!.Trim();
         var characterName = string.IsNullOrWhiteSpace(request.CharacterName) ? null : request.CharacterName.Trim();
+        if (characterName is not null)
+        {
+            var (_, ownerErr) = await this.ResolveOwnershipAndVipAsync(loginName, characterName, 0, allowPersisted: true, cancellationToken).ConfigureAwait(false);
+            if (ownerErr is not null)
+            {
+                return ownerErr;
+            }
+        }
+
         var removed = this.Alerts.Unsubscribe(loginName, request.Endpoint ?? string.Empty, characterName);
         return this.Ok(new { ok = true, removed });
     }
@@ -693,18 +785,31 @@ public sealed class WebsiteAccountLiveController(
         }
     }
 
-    private IActionResult? CheckPreconditions(string? loginName, string? characterName, string part, out LiveViewConfig config, bool requireCharacterName = true)
+    private ObjectResult MapSpectatorError(string error) => this.StatusCode(
+        error switch
+        {
+            LiveErrorCodes.SpectatorLimitReached => StatusCodes.Status429TooManyRequests,
+            LiveErrorCodes.CharacterNotFound => StatusCodes.Status404NotFound,
+            LiveErrorCodes.SpectatorStreamUnavailable => StatusCodes.Status503ServiceUnavailable,
+            _ => StatusCodes.Status403Forbidden,
+        },
+        new { error });
+
+    private IActionResult? CheckPreconditions(string? loginName, string? password, string? characterName, string part, out LiveViewConfig config, out bool isPasswordAuth, bool requireCharacterName = true)
     {
         config = this.Configs.Get();
+        isPasswordAuth = false;
         if (!config.Enabled)
         {
             return this.StatusCode(StatusCodes.Status403Forbidden, new { error = LiveErrorCodes.LiveViewDisabled });
         }
 
         var authMethod = this.Request.Headers[AuthMethodHeaderName].FirstOrDefault();
-        if (!string.Equals(authMethod, "google", StringComparison.OrdinalIgnoreCase))
+        var isGoogle = string.Equals(authMethod, "google", StringComparison.OrdinalIgnoreCase);
+        isPasswordAuth = string.Equals(authMethod, "password", StringComparison.OrdinalIgnoreCase);
+        if (!isGoogle && !isPasswordAuth)
         {
-            return this.StatusCode(StatusCodes.Status403Forbidden, new { error = LiveErrorCodes.GoogleAuthRequired });
+            return this.Unauthorized(new { error = "login" });
         }
 
         var trimmedLogin = loginName?.Trim() ?? string.Empty;
@@ -726,8 +831,97 @@ public sealed class WebsiteAccountLiveController(
             return this.BadRequest(new { error = LiveErrorCodes.InvalidRequest });
         }
 
+        if (isPasswordAuth && (string.IsNullOrEmpty(password) || password.Length > 20 || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(password, DeveloperHub.StateFile, out _)))
+        {
+            return this.Unauthorized(new { error = "login" });
+        }
+
         _ = part;
         return null;
+    }
+
+    private async ValueTask<(LiveViewConfig Config, IActionResult? Failure)> AuthorizeLiveAsync(
+        string? loginName,
+        string? password,
+        string? characterName,
+        string part,
+        CancellationToken cancellationToken,
+        bool requireCharacterName = true,
+        bool allowCachedAuth = false,
+        bool storeAuthCheck = false)
+    {
+        if (this.CheckPreconditions(loginName, password, characterName, part, out var cfg, out var isPasswordAuth, requireCharacterName) is { } failure)
+        {
+            return (cfg, failure);
+        }
+
+        if (persistence is not null && configurations is not null)
+        {
+            var trimmedLogin = loginName!.Trim();
+            var sessionId = NormalizeSessionId(this.Request?.Headers[SessionIdHeaderName].FirstOrDefault());
+            var authKey = new AuthCheckKey(CurrentSeason, isPasswordAuth ? "password" : "google", trimmedLogin.ToUpperInvariant(), sessionId);
+            var secretMac = ComputeAuthSecretMac(authKey, isPasswordAuth ? password : null);
+            var nowUtc = AuthClockForTests.GetUtcNow();
+
+            if (allowCachedAuth && TryUseCachedAuthCheck(authKey, secretMac, nowUtc))
+            {
+                return (cfg, null);
+            }
+
+            var gameConfig = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
+            var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+            if (isPasswordAuth)
+            {
+                if (gameConfig is null)
+                {
+                    InvalidateCachedAuthCheck(authKey);
+                    return (cfg, this.Unauthorized(new { error = "login" }));
+                }
+
+                try
+                {
+                    var account = await WebsiteSharedAccountAuth.AuthenticateAccountReadOnlyAsync(
+                        persistence,
+                        sharedPersistence,
+                        gameConfig,
+                        trimmedLogin,
+                        password,
+                        cancellationToken).ConfigureAwait(false);
+                    if (account is null)
+                    {
+                        InvalidateCachedAuthCheck(authKey);
+                        return (cfg, this.Unauthorized(new { error = "login" }));
+                    }
+
+                    if (storeAuthCheck)
+                    {
+                        StoreCachedAuthCheck(authKey, secretMac, nowUtc);
+                    }
+                }
+                catch (AccountLoginCaseConflictException ex)
+                {
+                    InvalidateCachedAuthCheck(authKey);
+                    return (cfg, this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi }));
+                }
+            }
+            else if (gameConfig is not null)
+            {
+                using var sharedContext = shared.CreateNewPlayerContext(gameConfig);
+                var sharedAccount = await sharedContext.GetAccountByLoginNameAsync(trimmedLogin, cancellationToken).ConfigureAwait(false);
+                if (sharedAccount is null || !WebsiteSharedAccountAuth.IsUsableAccount(sharedAccount))
+                {
+                    InvalidateCachedAuthCheck(authKey);
+                    return (cfg, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
+                }
+
+                if (storeAuthCheck)
+                {
+                    StoreCachedAuthCheck(authKey, secretMac, nowUtc);
+                }
+            }
+        }
+
+        return (cfg, null);
     }
 
     private IActionResult? CheckVipGate(int currentVipLevel, int requiredVipLevel)
@@ -806,6 +1000,33 @@ public sealed class WebsiteAccountLiveController(
         return (LiveSessionFacts.GetVipLevel(vipSettings, realmAccount, account.LoginName, DateTime.UtcNow), null);
     }
 
+    private async ValueTask<int> ResolveAccountVipLevelAsync(string loginName, int requiredVipTier, CancellationToken cancellationToken)
+    {
+        if (requiredVipTier <= 0 || persistence is null || configurations is null)
+        {
+            return 0;
+        }
+
+        var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+        var config = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
+        if (config is null)
+        {
+            return 0;
+        }
+
+        using var sharedCtx = shared.CreateNewPlayerContext(config);
+        var account = await sharedCtx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return 0;
+        }
+
+        using var realmCtx = SharedPersistenceResolver.IsSeparateProvider(persistence, shared) ? persistence.CreateNewPlayerContext(config) : null;
+        var realmAccount = realmCtx is null ? account : await realmCtx.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        var vipSettings = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
+        return LiveSessionFacts.GetVipLevel(vipSettings, realmAccount, account.LoginName, DateTime.UtcNow);
+    }
+
     private readonly record struct ControlRateKey(string Ip, string LoginName, string CharacterName);
 
     private sealed class ControlRateKeyComparer : IEqualityComparer<ControlRateKey>
@@ -823,6 +1044,77 @@ public sealed class WebsiteAccountLiveController(
                 StringComparer.OrdinalIgnoreCase.GetHashCode(obj.LoginName),
                 StringComparer.OrdinalIgnoreCase.GetHashCode(obj.CharacterName));
     }
+
+    private static string NormalizeSessionId(string? rawSessionId)
+    {
+        var trimmed = rawSessionId?.Trim() ?? string.Empty;
+        return trimmed.Length > 128 ? trimmed[..128] : trimmed;
+    }
+
+    private static byte[] ComputeAuthSecretMac(AuthCheckKey key, string? password)
+    {
+        var payload = $"{key.Realm}\0{key.AuthMethod}\0{key.NormalizedLogin}\0{key.SessionId}\0{password ?? string.Empty}";
+        return HMACSHA256.HashData(AuthCheckHmacKey, Encoding.UTF8.GetBytes(payload));
+    }
+
+    private static bool TryUseCachedAuthCheck(AuthCheckKey key, byte[] expectedMac, DateTimeOffset nowUtc)
+    {
+        lock (AuthCacheGate)
+        {
+            if (!AuthChecks.TryGetValue(key, out var entry))
+            {
+                return false;
+            }
+
+            if (entry.ExpiresAtUtc <= nowUtc)
+            {
+                AuthChecks.Remove(key);
+                return false;
+            }
+
+            if (!CryptographicOperations.FixedTimeEquals(entry.SecretMac, expectedMac))
+            {
+                AuthChecks.Remove(key);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    private static void StoreCachedAuthCheck(AuthCheckKey key, byte[] secretMac, DateTimeOffset nowUtc)
+    {
+        lock (AuthCacheGate)
+        {
+            if (AuthChecks.Count >= MaxAuthCacheEntries && !AuthChecks.ContainsKey(key))
+            {
+                foreach (var expired in AuthChecks.Where(pair => pair.Value.ExpiresAtUtc <= nowUtc).Select(pair => pair.Key).ToArray())
+                {
+                    AuthChecks.Remove(expired);
+                }
+
+                while (AuthChecks.Count >= MaxAuthCacheEntries)
+                {
+                    var oldest = AuthChecks.OrderBy(pair => pair.Value.Sequence).First().Key;
+                    AuthChecks.Remove(oldest);
+                }
+            }
+
+            AuthChecks[key] = new AuthCheckEntry(secretMac, nowUtc + AuthCheckTtl, ++_authCheckSequence);
+        }
+    }
+
+    private static void InvalidateCachedAuthCheck(AuthCheckKey key)
+    {
+        lock (AuthCacheGate)
+        {
+            AuthChecks.Remove(key);
+        }
+    }
+
+    private readonly record struct AuthCheckKey(string Realm, string AuthMethod, string NormalizedLogin, string SessionId);
+
+    private sealed record AuthCheckEntry(byte[] SecretMac, DateTimeOffset ExpiresAtUtc, long Sequence);
 
     private sealed class ControlRateState
     {

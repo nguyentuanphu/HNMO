@@ -276,6 +276,10 @@ public partial class HostSettingsPage
         this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        this._settings.PostgresPath = this._settings.PostgresPath?.Trim() ?? string.Empty;
+        this._settings.SavePath = this._settings.SavePath?.Trim() ?? string.Empty;
+        this._settings.ServerPath = this._settings.ServerPath?.Trim() ?? string.Empty;
+        this._settings.ServerProgram = this._settings.ServerProgram?.Trim() ?? string.Empty;
         this._settings.GameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
         this._settings.AdminGoogleSignInMode = this._settings.AdminGoogleSignInMode?.Trim() ?? string.Empty;
         this._settings.AdminGoogleClientId = this._settings.AdminGoogleClientId?.Trim() ?? string.Empty;

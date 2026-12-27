@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.Timetable;
 using HNMO.GameLogic.Views;
@@ -87,6 +88,17 @@ public sealed class FindTheGmInvasionPlugIn : BaseInvasionPlugIn<FindTheGmConfig
         {
             player.TryAddMoney(config.RewardZen);
         }
+
+        await EventExtraPrizeService.GrantForEventAsync(
+            player.GameContext,
+            config.ExtraPrize,
+            "invasion-find-gm",
+            run.RunId,
+            [player],
+            [player],
+            hasSeparateWinner: false,
+            "Find the GM",
+            "Truy tìm GM").ConfigureAwait(false);
 
         TimetableStore.Open(config.FileName).RecordFindGmWinner(
             characterName,
