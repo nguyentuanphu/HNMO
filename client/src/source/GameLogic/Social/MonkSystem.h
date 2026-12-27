@@ -208,6 +208,7 @@ public:
     bool GetRepeatedlyDouble(int _index);
     int GetRepeatedlyCnt();
     bool SetRageSkillAni(int _nSkill, OBJECT* _pObj);
+    bool SetRageSkillAni(int _nSkill, CHARACTER* _pCha);
     bool IsRageHalfwaySkillAni(int _nSkill);
     bool SendAttackPacket(CHARACTER* _pCha, int _nMoveTarget, int _nSkill);
     bool RageFighterEffect(const OBJECT* _pObj, int _Type);

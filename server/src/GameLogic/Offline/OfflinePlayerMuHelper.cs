@@ -54,7 +54,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     public OfflinePlayerMuHelper(OfflinePlayer player)
     {
         this._player = player;
-        var config = player.MuHelperSettings;
+        var config = MuHelper.MuHelperFeaturePolicy.WrapForPlayer(player.MuHelperSettings, player);
 
         this._buffHandler = new BuffHandler(player, config);
         this._healingHandler = new HealingHandler(player, config);

@@ -773,7 +773,7 @@ public class TrayStateTests
         Assert.That(wrongEn, Does.Contain("hash"));
         Assert.That(wrongVi, Does.Contain("không khớp").And.Contain("hash"));
 
-        foreach (var key in new[] { "prefetching", "prefetched", "downloadFailed", "checkingFiles", "backingUp", "installing", "installerStillFinishing", "restoreInProgress", "backupFailed", "backupNotCreated", "backupMissingDb", "updateFailed", "rolledBack", "hubRefused" })
+        foreach (var key in new[] { "prefetching", "prefetched", "downloadFailed", "checkingFiles", "backingUp", "installing", "installerStillFinishing", "restoreInProgress", "backupFailed", "backupNotCreated", "backupMissingDb", "updateFailed", "rolledBack", "hubRefused", "updated", "updatedMovingWorldData", "updatedMoveFailed" })
         {
             var en = TrayState.UpdateStatusMessage(key, "fallback", "en");
             var vi = TrayState.UpdateStatusMessage(key, "fallback", "vi");
@@ -781,6 +781,18 @@ public class TrayStateTests
             Assert.That(vi, Is.Not.EqualTo("fallback"), key);
             Assert.That(vi, Is.Not.EqualTo(en), key);
         }
+
+        var movingStatus = TrayState.ParseUpdateStatus(JsonDocument.Parse("""{"current":"1.0.9","state":"done","message":"Updated to HNMO 1.0.9. The Season 6.3 data is still being moved into its own database.","messageKey":"updatedMovingWorldData"}""").RootElement)!;
+        Assert.That(TrayState.UpdateStatusMessage(movingStatus, "en"), Is.EqualTo("Updated to HNMO 1.0.9. The Season 6.3 data is still being moved into its own database."));
+        Assert.That(TrayState.UpdateStatusMessage(movingStatus, "vi"), Is.EqualTo("Đã cập nhật lên HNMO 1.0.9. Dữ liệu Season 6.3 vẫn đang được chuyển sang cơ sở dữ liệu riêng."));
+
+        var doneStatus = TrayState.ParseUpdateStatus(JsonDocument.Parse("""{"current":"1.0.9","state":"done","message":"Updated to HNMO 1.0.9.","messageKey":"updated"}""").RootElement)!;
+        Assert.That(TrayState.UpdateStatusMessage(doneStatus, "en"), Is.EqualTo("Updated to HNMO 1.0.9."));
+        Assert.That(TrayState.UpdateStatusMessage(doneStatus, "vi"), Is.EqualTo("Đã cập nhật lên HNMO 1.0.9."));
+
+        var failedMoveStatus = TrayState.ParseUpdateStatus(JsonDocument.Parse("""{"current":"1.0.9","state":"done","message":"Updated to HNMO 1.0.9. The Season 6.3 data wasn't moved into its own database; see the Seasons page.","messageKey":"updatedMoveFailed"}""").RootElement)!;
+        Assert.That(TrayState.UpdateStatusMessage(failedMoveStatus, "en"), Does.Contain("1.0.9").And.Contain("wasn't moved"));
+        Assert.That(TrayState.UpdateStatusMessage(failedMoveStatus, "vi"), Does.Contain("1.0.9").And.Contain("chưa chuyển được"));
 
         Assert.That(TrayState.UpdateStatusMessage("unknownKey", "raw fallback", "vi"), Is.EqualTo("raw fallback"));
     }

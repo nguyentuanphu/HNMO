@@ -52,6 +52,7 @@
 
 #include "Audio/DSPlaySound.h"
 
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Events/MatchEvent.h"
 #include "GameLogic/Monsters/MonsterAttackPlay.h"
 #include "GameLogic/Monsters/MonsterFacing.h"
@@ -2568,7 +2569,7 @@ BOOL ReceiveTeleport(const BYTE* ReceiveBuffer, BOOL bEncrypted)
     o->Angle[2] = ((float)(Data->Angle) - 1.f) * 45.f;
     if (Data->Flag == 0)
     {
-        CreateTeleportEnd(o);
+        CreateTeleportEnd(o, Hero);
     }
     else
     {
@@ -2998,7 +2999,7 @@ void ReceiveCreatePlayerViewportExtended(std::span<const BYTE> ReceiveBuffer)
     switch (Data->Flags & 0x07)
     {
     case 1:
-        CreateTeleportEnd(o);
+        CreateTeleportEnd(o, c);
         // AddDebugText(ReceiveBuffer, Size);
         break;
     case 2:
@@ -3845,7 +3846,8 @@ void ReceiveAction(const BYTE* ReceiveBuffer, int Size)
     // HNMO sends 0 for an animation without a target; local characters can use key 0 too.
     iTargetIndex = iTargetKey != NoActionTargetKey ? FindCharacterIndex(iTargetKey) : MAX_CHARACTERS_CLIENT;
 
-    if (!c->SafeZone && c->Helper.Type == MODEL_DARK_HORSE_ITEM)
+    if (!c->SafeZone && c->Helper.Type == MODEL_DARK_HORSE_ITEM
+        && Data->Action != AT_RAGEBUFF_1 && Data->Action != AT_RAGEBUFF_2)
     {
         // on a Dark Horse, don't show
 
@@ -3875,7 +3877,7 @@ void ReceiveAction(const BYTE* ReceiveBuffer, int Size)
         AttackPlayer = Index;
         break;
     case AT_SKILL_BLOCKING:
-        SetAction(o, PLAYER_DEFENSE1);
+        GameLogic::Combat::SetRiderAwareAction(c, PLAYER_DEFENSE1);
         PlayBuffer(SOUND_SKILL_DEFENSE);
         break;
     case AT_SIT1:
@@ -4051,13 +4053,13 @@ void ReceiveAction(const BYTE* ReceiveBuffer, int Size)
     break;
     case AT_RAGEBUFF_1:
     {
-        SetAction(o, PLAYER_SKILL_ATT_UP_OURFORCES);
+        GameLogic::Combat::SetRiderAwareAction(c, PLAYER_SKILL_ATT_UP_OURFORCES);
         PlayBuffer(SOUND_RAGESKILL_BUFF_1);
     }
     break;
     case AT_RAGEBUFF_2:
     {
-        SetAction(o, PLAYER_SKILL_HP_UP_OURFORCES);
+        GameLogic::Combat::SetRiderAwareAction(c, PLAYER_SKILL_HP_UP_OURFORCES);
         PlayBuffer(SOUND_RAGESKILL_BUFF_2);
     }
     break;
@@ -4272,42 +4274,16 @@ void SetPlayerBow(CHARACTER* c)
     {
     case BOWTYPE_BOW:
     {
-        if (c->Helper.Type == MODEL_HORN_OF_FENRIR)
-        {
-            SetAction(&c->Object, PLAYER_FENRIR_ATTACK_BOW);
-        }
-        else if ((c->Helper.Type == MODEL_HORN_OF_UNIRIA) || (c->Helper.Type == MODEL_HORN_OF_DINORANT))
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_RIDE_BOW);
-        }
-        else if (c->Wing.Type != -1)
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_FLY_BOW);
-        }
-        else
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_BOW);
-        }
+        const int onFoot = c->Wing.Type != -1 ? PLAYER_ATTACK_FLY_BOW : PLAYER_ATTACK_BOW;
+        GameLogic::Combat::SetRiderAwareAction(c, onFoot, PLAYER_FENRIR_ATTACK_BOW, PLAYER_ATTACK_RIDE_BOW,
+                                               PLAYER_ATTACK_RIDE_BOW);
     }
     break;
     case BOWTYPE_CROSSBOW:
     {
-        if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-        {
-            SetAction(&c->Object, PLAYER_FENRIR_ATTACK_CROSSBOW);
-        }
-        else if ((c->Helper.Type == MODEL_HORN_OF_UNIRIA) || (c->Helper.Type == MODEL_HORN_OF_DINORANT))
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_RIDE_CROSSBOW);
-        }
-        else if (c->Wing.Type != -1)
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_FLY_CROSSBOW);
-        }
-        else
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_CROSSBOW);
-        }
+        const int onFoot = c->Wing.Type != -1 ? PLAYER_ATTACK_FLY_CROSSBOW : PLAYER_ATTACK_CROSSBOW;
+        GameLogic::Combat::SetRiderAwareAction(c, onFoot, PLAYER_FENRIR_ATTACK_CROSSBOW,
+                                               PLAYER_ATTACK_RIDE_CROSSBOW, PLAYER_ATTACK_RIDE_CROSSBOW);
     }
     break;
     }
@@ -4319,42 +4295,16 @@ void SetPlayerHighBow(CHARACTER* c)
     {
     case BOWTYPE_BOW:
     {
-        if (c->Helper.Type == MODEL_HORN_OF_FENRIR)
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_RIDE_BOW_UP);
-        }
-        else if ((c->Helper.Type == MODEL_HORN_OF_UNIRIA) || (c->Helper.Type == MODEL_HORN_OF_DINORANT))
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_RIDE_BOW_UP);
-        }
-        else if (c->Wing.Type != -1)
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_FLY_BOW_UP);
-        }
-        else
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_BOW_UP);
-        }
+        const int onFoot = c->Wing.Type != -1 ? PLAYER_ATTACK_FLY_BOW_UP : PLAYER_ATTACK_BOW_UP;
+        GameLogic::Combat::SetRiderAwareAction(c, onFoot, PLAYER_FENRIR_ATTACK_MAGIC, PLAYER_ATTACK_RIDE_BOW_UP,
+                                               PLAYER_ATTACK_RIDE_BOW_UP);
     }
     break;
     case BOWTYPE_CROSSBOW:
     {
-        if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_RIDE_CROSSBOW_UP);
-        }
-        else if ((c->Helper.Type == MODEL_HORN_OF_UNIRIA) || (c->Helper.Type == MODEL_HORN_OF_DINORANT))
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_RIDE_CROSSBOW_UP);
-        }
-        else if (c->Wing.Type != -1)
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_FLY_CROSSBOW_UP);
-        }
-        else
-        {
-            SetAction(&c->Object, PLAYER_ATTACK_CROSSBOW_UP);
-        }
+        const int onFoot = c->Wing.Type != -1 ? PLAYER_ATTACK_FLY_CROSSBOW_UP : PLAYER_ATTACK_CROSSBOW_UP;
+        GameLogic::Combat::SetRiderAwareAction(c, onFoot, PLAYER_FENRIR_ATTACK_MAGIC, PLAYER_ATTACK_RIDE_CROSSBOW_UP,
+                                               PLAYER_ATTACK_RIDE_CROSSBOW_UP);
     }
     break;
     }
@@ -4491,7 +4441,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             VectorAdd(dp, o->Position, Position);
             Vector(0.7f, 0.6f, 0.f, Light);
             CreateEffect(BITMAP_IMPACT, Position, o->Angle, Light, 0, o);
-            SetAction(o, PLAYER_RECOVER_SKILL);
+            GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_RECOVER_SKILL);
             sc->AttackTime = 1;
         }
 
@@ -4603,8 +4553,8 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
 
     case AT_SKILL_TELEPORT_ALLY:
-        CreateTeleportBegin(to);
-        CreateTeleportEnd(so);
+        CreateTeleportBegin(to, tc);
+        CreateTeleportEnd(so, sc);
 
         PlayBuffer(SOUND_TELEKINESIS, so);
         break;
@@ -4620,62 +4570,47 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             PlayBuffer(SOUND_KANTURU_3RD_NIGHTMARE_TELE);
         }
         else
-            CreateTeleportBegin(so);
+            CreateTeleportBegin(so, sc);
         break;
 
     case AT_SKILL_FORCE:
     case AT_SKILL_FORCE_WAVE:
     case AT_SKILL_FORCE_WAVE_STR:
-        if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA && sc->Helper.Type <= MODEL_DARK_HORSE_ITEM) && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_STRIKE);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-        }
-        else
-        {
-            SetAction(so, PLAYER_ATTACK_STRIKE);
-        }
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+            PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD1);
         break;
     case AT_SKILL_FIREBURST:
     case AT_SKILL_FIREBURST_STR:
     case AT_SKILL_FIREBURST_MASTERY:
-        if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA && sc->Helper.Type <= MODEL_DARK_HORSE_ITEM) && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_STRIKE);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-        }
-        else
-        {
-            SetAction(so, PLAYER_ATTACK_STRIKE);
-        }
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+            PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_ATTACK_FIRE_BUST);
         break;
 
     case AT_SKILL_FALLING_SLASH:
     case AT_SKILL_FALLING_SLASH_STR:
-        SetAction(so, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_FALLING_SLASH - AT_SKILL_FALLING_SLASH);
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_FALLING_SLASH - AT_SKILL_FALLING_SLASH);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD1);
         break;
 
     case AT_SKILL_LUNGE:
     case AT_SKILL_LUNGE_STR:
-        SetAction(so, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_LUNGE - AT_SKILL_FALLING_SLASH);
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_LUNGE - AT_SKILL_FALLING_SLASH);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD2);
         break;
 
     case AT_SKILL_UPPERCUT:
-        SetAction(so, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_UPPERCUT - AT_SKILL_FALLING_SLASH);
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_UPPERCUT - AT_SKILL_FALLING_SLASH);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD3);
         break;
@@ -4683,7 +4618,8 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     case AT_SKILL_CYCLONE:
     case AT_SKILL_CYCLONE_STR:
     case AT_SKILL_CYCLONE_STR_MG:
-        SetAction(so, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_CYCLONE - AT_SKILL_FALLING_SLASH);
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_CYCLONE - AT_SKILL_FALLING_SLASH);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD4);
         break;
@@ -4692,12 +4628,12 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     case AT_SKILL_SLASH_STR:
         if (sc->SwordCount % 2 == 0)
         {
-            SetAction(so, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_SLASH - AT_SKILL_FALLING_SLASH);
+            GameLogic::Combat::SetRiderAwareAction(
+                sc, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + AT_SKILL_SLASH - AT_SKILL_FALLING_SLASH);
         }
         else
         {
-            SetAction(so, PLAYER_ATTACK_TWO_HAND_SWORD1 + 2);
-            // SetAction(so,PLAYER_ATTACK_TWO_HAND_SWORD1+sc->SwordCount%3);
+            GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_TWO_HAND_SWORD1 + 2);
         }
         sc->SwordCount++;
         sc->AttackTime = 1;
@@ -4705,21 +4641,18 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
     case AT_SKILL_POWER_SLASH:
     case AT_SKILL_POWER_SLASH_STR:
-        SetAction(so, PLAYER_ATTACK_TWO_HAND_SWORD_TWO);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_TWO_HAND_SWORD_TWO);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD4);
         break;
 
     case AT_SKILL_IMPALE: // 창찌르기
-        if (sc->Helper.Type == MODEL_HORN_OF_FENRIR)
-            SetAction(so, PLAYER_FENRIR_ATTACK_SPEAR);
-        else
-            SetAction(so, PLAYER_ATTACK_SKILL_SPEAR);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_SKILL_SPEAR, PLAYER_FENRIR_ATTACK_SPEAR);
         sc->AttackTime = 1;
         break;
     case AT_SKILL_DEATHSTAB:
     case AT_SKILL_DEATHSTAB_STR:
-        SetAction(so, PLAYER_ATTACK_DEATHSTAB);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_DEATHSTAB);
         if (sc != Hero && so->Type == MODEL_PLAYER)
         {
             so->AnimationFrame = 0;
@@ -4793,7 +4726,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
 
     case AT_SKILL_RUSH:
-        SetAction(so, PLAYER_ATTACK_RUSH);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_RUSH);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD2);
         break;
@@ -4812,7 +4745,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
 
     case AT_SKILL_DEATH_CANNON:
-        SetAction(so, PLAYER_ATTACK_DEATH_CANNON);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_DEATH_CANNON);
         so->AnimationFrame = 0;
         sc->AttackTime = 1;
         break;
@@ -4823,18 +4756,9 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
 
     case AT_SKILL_SPACE_SPLIT:
-        if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA && sc->Helper.Type <= MODEL_DARK_HORSE_ITEM) && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_STRIKE);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-        }
-        else
-        {
-            SetAction(so, PLAYER_ATTACK_STRIKE);
-        }
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+            PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_ATTACK_FIRE_BUST);
         break;
@@ -4843,72 +4767,23 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
 
         g_CharacterRegisterBuff(to, eBuff_AddSkill);
 
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-        {
-            SetAction(so, PLAYER_SKILL_HAND1);
-        }
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_HAND1);
         sc->AttackTime = 1;
         break;
 
     case AT_SKILL_SPIRAL_SLASH:
-        SetAction(so, PLAYER_ATTACK_ONE_FLASH);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_ONE_FLASH);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD2);
         break;
 
     case AT_SKILL_STUN:
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_UNIRIA && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_DINORANT && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER_FLY);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-        {
-            SetAction(so, PLAYER_SKILL_VITALITY);
-        }
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_VITALITY);
         sc->AttackTime = 1;
         break;
 
     case AT_SKILL_REMOVAL_STUN:
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_UNIRIA && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_DINORANT && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER_FLY);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-        {
-            SetAction(so, PLAYER_ATTACK_REMOVAL);
-        }
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_REMOVAL);
 
         if (sc->SkillSuccess)
         {
@@ -4918,24 +4793,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
 
     case AT_SKILL_INVISIBLE:
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_UNIRIA && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_DINORANT && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER_FLY);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-            SetAction(so, PLAYER_SKILL_VITALITY);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_VITALITY);
         if (sc->SkillSuccess)
         {
             if (!g_isCharacterBuff(to, eBuff_Cloaking))
@@ -4950,24 +4808,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
 
     case AT_SKILL_REMOVAL_INVISIBLE:
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_UNIRIA && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_DINORANT && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER_FLY);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-            SetAction(so, PLAYER_ATTACK_REMOVAL);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_REMOVAL);
         if (sc->SkillSuccess)
         {
             UnRegisterBuff(eBuff_Cloaking, to);
@@ -4976,24 +4817,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         break;
 
     case AT_SKILL_MANA:
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_UNIRIA && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_DINORANT && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER_FLY);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-            SetAction(so, PLAYER_SKILL_VITALITY);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_VITALITY);
         if (sc->SkillSuccess)
         {
             g_CharacterRegisterBuff(so, eBuff_AddMana);
@@ -5013,24 +4837,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             UnRegisterBuff(eBuff_AddCriticalDamage, to);
             UnRegisterBuff(eBuff_AddMana, to);
         }
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_UNIRIA && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_DINORANT && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_SKILL_RIDER_FLY);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-            SetAction(so, PLAYER_SKILL_VITALITY);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_VITALITY);
         sc->AttackTime = 1;
         break;
     case AT_SKILL_IMPROVE_AG:
@@ -5056,37 +4863,20 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
 
         g_CharacterRegisterBuff(to, eBuff_AddCriticalDamage);
 
-        if (sc->Helper.Type == MODEL_DARK_HORSE_ITEM && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_MAGIC);
-        }
-        else
-        {
-            SetAction(so, PLAYER_SKILL_HAND1);
-        }
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_HAND1);
         sc->AttackTime = 1;
         break;
     case AT_SKILL_PARTY_TELEPORT:
-        if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA && sc->Helper.Type <= MODEL_DARK_HORSE_ITEM) && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_TELEPORT);
-        }
-        else if (sc->Helper.Type == MODEL_HORN_OF_FENRIR && !sc->SafeZone)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_DARKLORD_TELEPORT);
-        }
-        else
-        {
-            SetAction(so, PLAYER_ATTACK_TELEPORT);
-        }
         if (so->Type != MODEL_PLAYER)
         {
             SetPlayerAttack(sc);
             so->AnimationFrame = 0;
+        }
+        else
+        {
+            GameLogic::Combat::SetRiderAwareAction(
+                sc, PLAYER_ATTACK_TELEPORT, PLAYER_FENRIR_ATTACK_DARKLORD_TELEPORT, PLAYER_ATTACK_RIDE_TELEPORT,
+                PLAYER_ATTACK_RIDE_TELEPORT, PLAYER_ATTACK_RIDE_TELEPORT);
         }
         sc->AttackTime = 1;
         break;
@@ -5102,7 +4892,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
 
         g_CharacterRegisterBuff(to, eBuff_Life);
 
-        SetAction(so, PLAYER_SKILL_VITALITY);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_VITALITY);
         sc->AttackTime = 1;
         break;
 
@@ -5124,12 +4914,12 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         PlayBuffer(SOUND_COMBO);
         break;
     case AT_SKILL_NOVA_BEGIN:
-        SetAction(so, PLAYER_SKILL_HELL_BEGIN);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_HELL_BEGIN);
         PlayBuffer(SOUND_NUKE1);
         so->m_bySkillCount = 0;
         break;
     case AT_SKILL_NOVA:
-        SetAction(so, PLAYER_SKILL_HELL_START);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_HELL_START);
         if (sc == Hero)
         {
             MouseRButtonPop = false;
@@ -5143,18 +4933,9 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     case AT_SKILL_FIRE_SCREAM:
     case AT_SKILL_FIRE_SCREAM_STR:
     {
-        if (sc->Helper.Type == MODEL_HORN_OF_FENRIR)
-        {
-            SetAction(so, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-        }
-        else if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA) && (sc->Helper.Type <= MODEL_DARK_HORSE_ITEM))
-        {
-            SetAction(so, PLAYER_ATTACK_RIDE_STRIKE);
-        }
-        else
-        {
-            SetAction(so, PLAYER_ATTACK_STRIKE);
-        }
+        GameLogic::Combat::SetRiderAwareAction(
+            sc, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+            PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
         PlayBuffer(SOUND_FIRE_SCREAM);
     }
     break;
@@ -5192,21 +4973,8 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     {
         sc->AttackTime = 1;
 
-        switch (sc->Helper.Type)
-        {
-        case MODEL_HORN_OF_UNIRIA:
-            SetAction(so, PLAYER_SKILL_SLEEP_UNI);
-            break;
-        case MODEL_HORN_OF_DINORANT:
-            SetAction(so, PLAYER_SKILL_SLEEP_DINO);
-            break;
-        case MODEL_HORN_OF_FENRIR:
-            SetAction(so, PLAYER_SKILL_SLEEP_FENRIR);
-            break;
-        default:
-            SetAction(so, PLAYER_SKILL_SLEEP);
-            break;
-        }
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR,
+                                               PLAYER_SKILL_SLEEP_UNI, PLAYER_SKILL_SLEEP_DINO);
 
         PlayBuffer(SOUND_SUMMON_SKILL_SLEEP);
     }
@@ -5215,7 +4983,8 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         sc->AttackTime = 1; // todo: what is this?
 
         SetAttackSpeed();
-        SetAction(so, PLAYER_SKILL_SLEEP); // todo: check if same action for this skill
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR,
+                                               PLAYER_SKILL_SLEEP_UNI, PLAYER_SKILL_SLEEP_DINO);
 
         PlayBuffer(SOUND_SUMMON_SKILL_BLIND);
         break;
@@ -5223,7 +4992,8 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         sc->AttackTime = 1; // todo: what is this?
 
         SetAttackSpeed();
-        SetAction(so, PLAYER_SKILL_SLEEP); // todo: check if same action for this skill
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR,
+                                               PLAYER_SKILL_SLEEP_UNI, PLAYER_SKILL_SLEEP_DINO);
 
         g_CharacterRegisterBuff(to, eBuff_Thorns);
 
@@ -5234,7 +5004,8 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         sc->AttackTime = 1; // todo: what is this?
 
         SetAttackSpeed();
-        SetAction(so, PLAYER_SKILL_SLEEP); // todo: check if same action for this skill
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR,
+                                               PLAYER_SKILL_SLEEP_UNI, PLAYER_SKILL_SLEEP_DINO);
 
         g_CharacterRegisterBuff(to, eBuff_Berserker);
 
@@ -5245,7 +5016,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     case AT_SKILL_EXPANSION_OF_WIZARDRY_MASTERY:
     {
         SetAttackSpeed();
-        SetAction(so, PLAYER_SKILL_SWELL_OF_MP);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_SWELL_OF_MP);
 
         g_CharacterRegisterBuff(to, eBuff_SwellOfMagicPower);
 
@@ -5265,18 +5036,9 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     {
         if (so->Type == MODEL_PLAYER)
         {
-            if (sc->Helper.Type == MODEL_HORN_OF_FENRIR)
-            {
-                SetAction(&sc->Object, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-            }
-            else if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA) && (sc->Helper.Type <= MODEL_DARK_HORSE_ITEM))
-            {
-                SetAction(&sc->Object, PLAYER_ATTACK_RIDE_STRIKE);
-            }
-            else
-            {
-                SetAction(&sc->Object, PLAYER_ATTACK_STRIKE);
-            }
+            GameLogic::Combat::SetRiderAwareAction(
+                sc, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+                PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
         }
         else
         {
@@ -5322,7 +5084,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     case AT_SKILL_KILLING_BLOW_STR:
     case AT_SKILL_KILLING_BLOW_MASTERY:
     {
-        g_CMonkSystem.SetRageSkillAni(MagicNumber, so);
+        g_CMonkSystem.SetRageSkillAni(MagicNumber, sc);
         so->m_sTargetIndex = TargetIndex;
         sc->AttackTime = 1;
 
@@ -5341,14 +5103,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     {
         if (sc == Hero)
         {
-            if (so->CurrentAction == PLAYER_SKILL_ATT_UP_OURFORCES)
-            {
-                SendRequestAction(sc->Object, AT_RAGEBUFF_1);
-            }
-            else
-            {
-                SendRequestAction(sc->Object, AT_RAGEBUFF_2);
-            }
+            SendRequestAction(sc->Object, GameLogic::Combat::RageBuffAnimationAction(sc));
         }
         OBJECT* _pObj = to;
         if (sc != Hero)
@@ -5415,7 +5170,7 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     break;
     case AT_SKILL_OCCUPY:
     {
-        SetAction(so, PLAYER_ATTACK_RUSH);
+        GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_RUSH);
         sc->AttackTime = 1;
         PlayBuffer(SOUND_SKILL_SWORD2);
     }
@@ -5506,18 +5261,18 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                 break;
 
             case AT_SKILL_FLASH:
-                SetAction(so, PLAYER_SKILL_FLASH);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_FLASH);
                 break;
 
             case AT_SKILL_HELL_FIRE:
             case AT_SKILL_HELL_FIRE_STR:
-                SetAction(so, PLAYER_SKILL_HELL);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_HELL);
                 break;
 
             case AT_SKILL_INFERNO:
             case AT_SKILL_INFERNO_STR:
             case AT_SKILL_INFERNO_STR_MG:
-                SetAction(so, PLAYER_SKILL_INFERNO);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_INFERNO);
                 break;
             case AT_SKILL_TWISTING_SLASH:
             case AT_SKILL_TWISTING_SLASH_STR:
@@ -5540,34 +5295,24 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                     break;
                 }
 #else  // YDG_ADD_SKILL_RIDING_ANIMATIONS
-                SetAction(so, PLAYER_ATTACK_SKILL_WHEEL);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_SKILL_WHEEL);
 #endif // YDG_ADD_SKILL_RIDING_ANIMATIONS
                 break;
 
             case AT_SKILL_FIRE_SCREAM:
             case AT_SKILL_FIRE_SCREAM_STR:
             {
-                if (sc->Helper.Type == MODEL_HORN_OF_FENRIR)
-                {
-                    SetAction(so, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-                }
-                else if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA) && (sc->Helper.Type <= MODEL_DARK_HORSE_ITEM))
-                {
-                    SetAction(so, PLAYER_ATTACK_RIDE_STRIKE);
-                }
-                else
-                {
-                    SetAction(so, PLAYER_ATTACK_STRIKE);
-                }
+                GameLogic::Combat::SetRiderAwareAction(
+                    sc, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+                    PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
                 PlayBuffer(SOUND_FIRE_SCREAM);
             }
             break;
 
             case AT_SKILL_THUNDER_STRIKE:
-                if (sc->Helper.Type == MODEL_HORN_OF_FENRIR)
-                    SetAction(so, PLAYER_FENRIR_ATTACK_DARKLORD_FLASH);
-                else
-                    SetAction(so, PLAYER_SKILL_FLASH);
+                GameLogic::Combat::SetRiderAwareAction(
+                    sc, PLAYER_SKILL_FLASH, PLAYER_FENRIR_ATTACK_DARKLORD_FLASH, PLAYER_SKILL_RIDER,
+                    PLAYER_SKILL_RIDER_FLY, PLAYER_ATTACK_RIDE_ATTACK_FLASH);
                 break;
             case AT_SKILL_EARTHSHAKE:
             case AT_SKILL_EARTHSHAKE_STR:
@@ -5579,17 +5324,14 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             case AT_SKILL_RAGEFUL_BLOW_STR:
             case AT_SKILL_RAGEFUL_BLOW_MASTERY:
 
-                SetAction(so, PLAYER_ATTACK_SKILL_FURY_STRIKE);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_SKILL_FURY_STRIKE);
                 break;
             case AT_SKILL_STRIKE_OF_DESTRUCTION:
             case AT_SKILL_STRIKE_OF_DESTRUCTION_STR:
-                SetAction(so, PLAYER_SKILL_BLOW_OF_DESTRUCTION);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_BLOW_OF_DESTRUCTION);
                 break;
             case AT_SKILL_IMPALE:
-                if (sc->Helper.Type == MODEL_HORN_OF_FENRIR)
-                    SetAction(so, PLAYER_FENRIR_ATTACK_SPEAR);
-                else
-                    SetAction(so, PLAYER_ATTACK_SKILL_SPEAR);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_SKILL_SPEAR, PLAYER_FENRIR_ATTACK_SPEAR);
                 break;
             case AT_SKILL_FIRE_SLASH:
             case AT_SKILL_FIRE_SLASH_STR:
@@ -5610,24 +5352,24 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                     break;
                 }
 #else  // YDG_ADD_SKILL_RIDING_ANIMATIONS
-                SetAction(so, PLAYER_ATTACK_SKILL_WHEEL);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_SKILL_WHEEL);
 #endif // YDG_ADD_SKILL_RIDING_ANIMATIONS
                 break;
             case AT_SKILL_POWER_SLASH:
             case AT_SKILL_POWER_SLASH_STR:
-                SetAction(so, PLAYER_ATTACK_TWO_HAND_SWORD_TWO);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_TWO_HAND_SWORD_TWO);
                 break;
             case AT_SKILL_DEATHSTAB:
             case AT_SKILL_DEATHSTAB_STR:
-                SetAction(so, PLAYER_ATTACK_DEATHSTAB);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_ATTACK_DEATHSTAB);
                 break;
 
             case AT_SKILL_STUN:
-                SetAction(so, PLAYER_SKILL_VITALITY);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_VITALITY);
                 break;
 
             case AT_SKILL_INVISIBLE:
-                SetAction(so, PLAYER_SKILL_VITALITY);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_VITALITY);
                 break;
 
             case AT_SKILL_PLASMA_STORM_FENRIR:
@@ -5635,18 +5377,9 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                 break;
             case AT_SKILL_CHAOTIC_DISEIER:
             {
-                if (sc->Helper.Type == MODEL_HORN_OF_FENRIR)
-                {
-                    SetAction(&sc->Object, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-                }
-                else if ((sc->Helper.Type >= MODEL_HORN_OF_UNIRIA) && (sc->Helper.Type <= MODEL_DARK_HORSE_ITEM))
-                {
-                    SetAction(&sc->Object, PLAYER_ATTACK_RIDE_STRIKE);
-                }
-                else
-                {
-                    SetAction(&sc->Object, PLAYER_ATTACK_STRIKE);
-                }
+                GameLogic::Combat::SetRiderAwareAction(
+                    sc, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+                    PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
 
                 OBJECT* o = so;
                 vec3_t Light, Position, P, dp;
@@ -5772,60 +5505,23 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             break;
             case AT_SKILL_ALICE_LIGHTNINGORB:
             {
-                switch (sc->Helper.Type)
-                {
-                case MODEL_HORN_OF_UNIRIA:
-                    SetAction(so, PLAYER_SKILL_LIGHTNING_ORB_UNI);
-                    break;
-                case MODEL_HORN_OF_DINORANT:
-                    SetAction(so, PLAYER_SKILL_LIGHTNING_ORB_DINO);
-                    break;
-                case MODEL_HORN_OF_FENRIR:
-                    SetAction(so, PLAYER_SKILL_LIGHTNING_ORB_FENRIR);
-                    break;
-                default:
-                    SetAction(so, PLAYER_SKILL_LIGHTNING_ORB);
-                    break;
-                }
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_LIGHTNING_ORB,
+                                                       PLAYER_SKILL_LIGHTNING_ORB_FENRIR,
+                                                       PLAYER_SKILL_LIGHTNING_ORB_UNI,
+                                                       PLAYER_SKILL_LIGHTNING_ORB_DINO);
             }
             break;
             case AT_SKILL_ALICE_DRAINLIFE:
             case AT_SKILL_ALICE_DRAINLIFE_STR:
             {
-                switch (sc->Helper.Type)
-                {
-                case MODEL_HORN_OF_UNIRIA:
-                    SetAction(so, PLAYER_SKILL_DRAIN_LIFE_UNI);
-                    break;
-                case MODEL_HORN_OF_DINORANT:
-                    SetAction(so, PLAYER_SKILL_DRAIN_LIFE_DINO);
-                    break;
-                case MODEL_HORN_OF_FENRIR:
-                    SetAction(so, PLAYER_SKILL_DRAIN_LIFE_FENRIR);
-                    break;
-                default:
-                    SetAction(so, PLAYER_SKILL_DRAIN_LIFE);
-                    break;
-                }
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_DRAIN_LIFE, PLAYER_SKILL_DRAIN_LIFE_FENRIR,
+                                                       PLAYER_SKILL_DRAIN_LIFE_UNI, PLAYER_SKILL_DRAIN_LIFE_DINO);
             }
             break;
             case AT_SKILL_ALICE_WEAKNESS:
             case AT_SKILL_ALICE_ENERVATION:
-                switch (sc->Helper.Type)
-                {
-                case MODEL_HORN_OF_UNIRIA:
-                    SetAction(so, PLAYER_SKILL_SLEEP_UNI);
-                    break;
-                case MODEL_HORN_OF_DINORANT:
-                    SetAction(so, PLAYER_SKILL_SLEEP_DINO);
-                    break;
-                case MODEL_HORN_OF_FENRIR:
-                    SetAction(so, PLAYER_SKILL_SLEEP_FENRIR);
-                    break;
-                default:
-                    SetAction(so, PLAYER_SKILL_SLEEP);
-                    break;
-                }
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR,
+                                                       PLAYER_SKILL_SLEEP_UNI, PLAYER_SKILL_SLEEP_DINO);
                 break;
 
             case AT_SKILL_SUMMON_EXPLOSION:
@@ -5836,15 +5532,15 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             }
             break;
             case AT_SKILL_FLAME_STRIKE:
-                SetAction(so, PLAYER_SKILL_FLAMESTRIKE);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_FLAMESTRIKE);
                 break;
             case AT_SKILL_GIGANTIC_STORM:
-                SetAction(so, PLAYER_SKILL_GIGANTICSTORM);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_GIGANTICSTORM);
                 break;
 
             case AT_SKILL_LIGHTNING_SHOCK:
             case AT_SKILL_LIGHTNING_SHOCK_STR:
-                SetAction(so, PLAYER_SKILL_LIGHTNING_SHOCK);
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_LIGHTNING_SHOCK);
                 break;
             case AT_SKILL_DRAGON_ROAR:
             case AT_SKILL_DRAGON_ROAR_STR:
@@ -5852,7 +5548,7 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                 if (sc != Hero)
                     g_CMonkSystem.RageCreateEffect(so, MagicNumber);
 
-                g_CMonkSystem.SetRageSkillAni(MagicNumber, so);
+                g_CMonkSystem.SetRageSkillAni(MagicNumber, sc);
             }
             break;
             default:
@@ -5889,21 +5585,9 @@ void ReceiveChainMagic(const BYTE* ReceiveBuffer)
 
     // SetAction(pSourceObject, PLAYER_SKILL_CHAIN_LIGHTNING);
 
-    switch (pSourceChar->Helper.Type)
-    {
-    case MODEL_HORN_OF_UNIRIA:
-        SetAction(pSourceObject, PLAYER_SKILL_CHAIN_LIGHTNING_UNI);
-        break;
-    case MODEL_HORN_OF_DINORANT:
-        SetAction(pSourceObject, PLAYER_SKILL_CHAIN_LIGHTNING_DINO);
-        break;
-    case MODEL_HORN_OF_FENRIR:
-        SetAction(pSourceObject, PLAYER_SKILL_CHAIN_LIGHTNING_FENRIR);
-        break;
-    default:
-        SetAction(pSourceObject, PLAYER_SKILL_CHAIN_LIGHTNING);
-        break;
-    }
+    GameLogic::Combat::SetRiderAwareAction(pSourceChar, PLAYER_SKILL_CHAIN_LIGHTNING,
+                                           PLAYER_SKILL_CHAIN_LIGHTNING_FENRIR, PLAYER_SKILL_CHAIN_LIGHTNING_UNI,
+                                           PLAYER_SKILL_CHAIN_LIGHTNING_DINO);
 
     pSourceChar->Skill = ((WORD)(pPacketData->MagicH) << 8) + pPacketData->MagicL;
 
@@ -5948,7 +5632,7 @@ void ReceiveMagicPosition(const BYTE* ReceiveBuffer, int Size)
     Audio::PlaceCharacter(casterPlace, *c);
     CreateMagicShiny(c);
     PlayBuffer(SOUND_MAGIC);
-    SetAction(o, PLAYER_SKILL_HELL);
+    GameLogic::Combat::SetRiderAwareAction(c, PLAYER_SKILL_HELL);
     c->Skill = MagicNumber;
     c->AttackTime = 1;
 
@@ -13513,12 +13197,12 @@ BOOL ReceiveStraightAttack(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                                AttackNumber == AT_SKILL_BEAST_UPPERCUT_MASTERY;
         if (sc != Hero && isBeastUppercut)
         {
-            g_CMonkSystem.SetRageSkillAni(AttackNumber, so);
+            g_CMonkSystem.SetRageSkillAni(AttackNumber, sc);
             g_CMonkSystem.RageCreateEffect(so, AttackNumber);
         }
         else if (!isBeastUppercut)
         {
-            g_CMonkSystem.SetRageSkillAni(AttackNumber, so);
+            g_CMonkSystem.SetRageSkillAni(AttackNumber, sc);
         }
         sc->AttackTime = 1;
     }
@@ -13531,7 +13215,7 @@ BOOL ReceiveStraightAttack(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         if (sc != Hero)
             g_CMonkSystem.RageCreateEffect(so, AttackNumber);
 
-        g_CMonkSystem.SetRageSkillAni(AttackNumber, so);
+        g_CMonkSystem.SetRageSkillAni(AttackNumber, sc);
         sc->AttackTime = 1;
     }
     break;

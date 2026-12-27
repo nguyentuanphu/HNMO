@@ -285,3 +285,124 @@ test('A4 runtime: AccountVip switches realm query, isolates pending storage keys
       globalThis.sessionStorage = prevStorage;
     }
   });
+
+test('i505: muHelperPolicy (F5 59) gates Classic MU Helper features, Ultimate stopTimer/alerts/hudBar/autoPickSkills, and applies unsaved defaults', async () => {
+  const s9Mod = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/seasonNineClient.js')).href);
+  const extrasMod = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/autoPlayExtras.js')).href);
+  const onePageSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/autoPlayHnmoTabs.ts'), 'utf8');
+  const winSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/autoPlayWindows.ts'), 'utf8');
+
+  const encodeF559 = (payload) => {
+    const utf8 = new TextEncoder().encode(JSON.stringify(payload));
+    const pkt = new Uint8Array(5 + utf8.length);
+    pkt[0] = 0xc2;
+    pkt[1] = (pkt.length >> 8) & 0xff;
+    pkt[2] = pkt.length & 0xff;
+    pkt[3] = 0xf5;
+    pkt[4] = 0x59;
+    pkt.set(utf8, 5);
+    return pkt;
+  };
+
+  try {
+    const handled = s9Mod.handleSeasonNineClientState(encodeF559({
+      v: 2,
+      season: 's6',
+      isClassic: false,
+      minimap: true,
+      muHelper: true,
+      muHelperPolicy: {
+        v: 1,
+        enabled: true,
+        vipLevel: 1,
+        features: {
+          huntingRange: { mode: 0, allowed: false, vipRequired: false, requiredVipLevel: 0 },
+          combo: { mode: 2, allowed: true, vipRequired: false, requiredVipLevel: 1 },
+          autoRepair: { mode: 3, allowed: false, vipRequired: true, requiredVipLevel: 2 },
+        },
+      },
+    }));
+    assert.equal(handled, true);
+    assert.equal(s9Mod.isMuHelperFeatureAllowed('huntingRange'), false);
+    assert.equal(s9Mod.isMuHelperFeatureVipLocked('huntingRange'), false);
+    assert.equal(s9Mod.isMuHelperFeatureAllowed('combo'), true);
+    assert.equal(s9Mod.isMuHelperFeatureAllowed('autoRepair'), false);
+    assert.equal(s9Mod.isMuHelperFeatureVipLocked('autoRepair'), true);
+    assert.equal(s9Mod.muHelperFeatureRequiredVipLevel('autoRepair'), 2);
+
+    // Master switch off disables every classic MU Helper feature.
+    s9Mod.handleSeasonNineClientState(encodeF559({
+      v: 2,
+      season: 's6',
+      isClassic: false,
+      muHelper: true,
+      muHelperPolicy: { v: 1, enabled: false, vipLevel: 2, features: { combo: { mode: 1, allowed: true, vipRequired: false } } },
+    }));
+    assert.equal(s9Mod.isMuHelperFeatureAllowed('combo'), false);
+
+    // UI wiring checks for classic muhBadge + newly gated Ultimate keys + live refreshPolicy
+    assert.match(onePageSrc, /private muhBadge\(key: MuHelperFeatureKey\)/);
+    assert.match(onePageSrc, /this\.badge\('autoPickSkills'\)/);
+    assert.match(onePageSrc, /this\.badge\('alerts'\)/);
+    assert.match(onePageSrc, /this\.badge\('stopTimer'\)/);
+    assert.match(onePageSrc, /this\.badge\('hudBar'\)/);
+    assert.match(winSrc, /onRealmFeaturesChange\([\s\S]*refreshPolicy\(\)/);
+
+    // Extras defaults hydration preserves saved characters and applies defaults only when unsaved.
+    const prevStorage = globalThis.localStorage;
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v),
+      removeItem: (k) => store.delete(k),
+    };
+    try {
+      const dummyWorld = {
+        active: () => false, start: () => {}, stop: () => {}, hero: () => undefined,
+        mapNumber: () => 0, mapWarpName: () => 'lorencia', say: () => {}, walkTo: () => false,
+        npcs: () => [], talkTo: () => {}, shopOpen: () => false, shopItems: () => new Map(),
+        buy: () => {}, sell: () => false, selling: () => false, closeShop: () => {},
+        bagItems: () => [], bagFull: () => false, healingPotions: () => 0,
+        isHealingPotion: () => false, isKeeper: () => false, message: () => {},
+      };
+      const policyJson = JSON.stringify({
+        v: 2,
+        enabled: true,
+        isVip: false,
+        vipLevel: 0,
+        features: {
+          stopTimer: { mode: 0, allowed: false, vipRequired: false, requiredVipLevel: 0 },
+          alerts: { mode: 2, allowed: false, vipRequired: true, requiredVipLevel: 1 },
+          hudBar: { mode: 1, allowed: true, vipRequired: false, requiredVipLevel: 0 },
+          autoPickSkills: { mode: 3, allowed: false, vipRequired: true, requiredVipLevel: 2 },
+        },
+        defaults: {
+          stopAfterMinutes: 45,
+          alertOnDeath: true,
+          potionsToBuy: 20,
+        },
+      });
+
+      const unsaved = new extrasMod.AutoPlayExtras('BrandNewHero', dummyWorld, 's6');
+      unsaved.setPolicy(policyJson);
+      assert.equal(unsaved.settings.stopAfterMinutes, 45);
+      assert.equal(unsaved.settings.alertOnDeath, true);
+      assert.equal(unsaved.settings.potionsToBuy, 20);
+      assert.equal(unsaved.isFeatureAllowed('stopTimer'), false);
+      assert.equal(unsaved.isFeatureAllowed('alerts'), false);
+      assert.equal(unsaved.isFeatureAllowed('hudBar'), true);
+      assert.equal(unsaved.isFeatureAllowed('autoPickSkills'), false);
+
+      const saved = new extrasMod.AutoPlayExtras('ExistingHero', dummyWorld, 's6');
+      saved.save({ ...extrasMod.defaultExtrasSettings(), stopAfterMinutes: 12, alertOnDeath: false, potionsToBuy: 5 });
+      saved.setPolicy(policyJson);
+      assert.equal(saved.settings.stopAfterMinutes, 12);
+      assert.equal(saved.settings.alertOnDeath, false);
+      assert.equal(saved.settings.potionsToBuy, 5);
+    } finally {
+      globalThis.localStorage = prevStorage;
+    }
+  } finally {
+    s9Mod.resetRealmFeatures('s6');
+  }
+});

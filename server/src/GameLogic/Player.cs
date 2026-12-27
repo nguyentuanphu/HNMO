@@ -2817,9 +2817,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.InvokeViewPlugInAsync<IUpdateRotationPlugIn>(p => p.UpdateRotationAsync()).ConfigureAwait(false);
         await this.ResetPetBehaviorAsync().ConfigureAwait(false);
 
-        if (selectedCharacter.MuHelperConfiguration is { } muHelperConfiguration)
+        var muHelperBlob = selectedCharacter.MuHelperConfiguration is { } existingMuHelperConfiguration
+            ? existingMuHelperConfiguration
+            : this.GameContext.FeaturePlugIns.GetPlugIn<global::HNMO.GameLogic.MuHelper.MuHelperFeaturePlugIn>() is not null
+                ? global::HNMO.GameLogic.MuHelper.MuHelperFeaturePolicy.BuildNewCharacterBlob(this)
+                : null;
+        if (muHelperBlob is not null)
         {
-            await this.InvokeViewPlugInAsync<IMuHelperConfigurationUpdatePlugIn>(p => p.UpdateMuHelperConfigurationAsync(muHelperConfiguration)).ConfigureAwait(false);
+            await this.InvokeViewPlugInAsync<IMuHelperConfigurationUpdatePlugIn>(p => p.UpdateMuHelperConfigurationAsync(muHelperBlob)).ConfigureAwait(false);
         }
 
         // Add GM mark (mu logo above character's head).

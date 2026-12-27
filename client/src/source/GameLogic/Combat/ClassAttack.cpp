@@ -2,6 +2,7 @@
 #include "Core/Utilities/Random.h"
 #include "GameLogic/Combat/ClassAttack.h"
 #include "GameLogic/Combat/CombatTarget.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Combat/SkillCast.h"
 #include "Character/CharacterManager.h" // gCharacterManager
 #include "GameLogic/Buffs/w_Buff.h"     // UnRegisterBuff
@@ -277,7 +278,7 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
         if (g_isCharacterBuff((&Hero->Object), eBuff_InfinityArrow) == false)
         {
             SendRequestMagic(Skill, HeroKey);
-            if (GameLogic::Items::IsRideableMountModel(c->Helper.Type))
+            if (GameLogic::Items::IsRideableMountModel(c->Helper.Type) && !c->SafeZone)
                 SetPlayerMagic(c);
             else
                 SetAction(o, PLAYER_RUSH1);
@@ -308,7 +309,7 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
         VectorAdd(dp, o->Position, Position);
         Vector(0.7f, 0.6f, 0.f, Light);
         CreateEffect(BITMAP_IMPACT, Position, o->Angle, Light, 0, o);
-        SetAction(o, PLAYER_RECOVER_SKILL);
+        SetRiderAwareAction(c, PLAYER_RECOVER_SKILL);
 
         if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT && CharactersClient[SelectedCharacter].Object.Kind == KIND_PLAYER)
         {
@@ -651,7 +652,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     SendRequestMagicContinue(Skill, (c->PositionX),
                         (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), 0, 0, TKey, 0);
                     SetAttackSpeed();
-                    SetAction(o, PLAYER_ATTACK_SKILL_WHEEL);
+                    SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL);
 
                     CompleteKnightCast(c);
                 }
@@ -681,7 +682,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                             (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), byValue, 0, TKey, 0);
                         SetAttackSpeed();
 
-                        SetAction(o, PLAYER_ATTACK_SKILL_WHEEL);
+                        SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL);
                         CompleteKnightCast(c);
                     }
                 }
@@ -712,14 +713,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                         SendRequestMagicContinue(Skill, (c->PositionX),
                             (c->PositionY), ((o->Angle[2] / 360.f) * 255), byValue, angle, TKey, 0);
                         SetAttackSpeed();
-                        if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-                        {
-                            SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-                        }
-                        else
-                        {
-                            SetAction(o, PLAYER_ATTACK_TWO_HAND_SWORD_TWO);
-                        }
+                        SetRiderAwareAction(c, PLAYER_ATTACK_TWO_HAND_SWORD_TWO);
                         CompleteKnightCast(c);
                     }
                 }
@@ -758,18 +752,9 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
 
                     //									SetPlayerMagic(c);
 
-                    if (c->Helper.Type == MODEL_HORN_OF_FENRIR)
-                    {
-                        SetAction(o, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-                    }
-                    else if ((c->Helper.Type >= MODEL_HORN_OF_UNIRIA) && (c->Helper.Type <= MODEL_DARK_HORSE_ITEM))
-                    {
-                        SetAction(o, PLAYER_ATTACK_RIDE_STRIKE);
-                    }
-                    else
-                    {
-                        SetAction(o, PLAYER_ATTACK_STRIKE);
-                    }
+                    SetRiderAwareAction(c, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE,
+                                        PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+                                        PLAYER_ATTACK_RIDE_STRIKE);
 
                     vec3_t Light, Position, P, dp;
 
@@ -836,7 +821,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     SendRequestMagicContinue(Skill, (c->PositionX),
                         (c->PositionY), ((o->Angle[2] / 360.f) * 255), byValue, angle, TKey, 0);
                     SetAttackSpeed();
-                    SetAction(o, PLAYER_SKILL_FLAMESTRIKE);
+                    SetRiderAwareAction(c, PLAYER_SKILL_FLAMESTRIKE);
                     CompleteKnightCast(c);
                     //c->AttackTime = 15;
                 }
@@ -866,7 +851,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     SendRequestMagicContinue(Skill, (c->PositionX),
                         (c->PositionY), ((o->Angle[2] / 360.f) * 255), byValue, angle, TKey, 0);
                     SetAttackSpeed();
-                    SetAction(o, PLAYER_SKILL_GIGANTICSTORM);
+                    SetRiderAwareAction(c, PLAYER_SKILL_GIGANTICSTORM);
                     CompleteKnightCast(c);
                 }
             }
@@ -912,20 +897,9 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                         (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), byValue, pos, TKey, 0);
 
                     SetAttackSpeed();
-                    {
-                        if ((c->Helper.Type >= MODEL_HORN_OF_UNIRIA && c->Helper.Type <= MODEL_DARK_HORSE_ITEM) && !c->SafeZone)
-                        {
-                            SetAction(o, PLAYER_ATTACK_RIDE_STRIKE);
-                        }
-                        else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-                        {
-                            SetAction(o, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-                        }
-                        else
-                        {
-                            SetAction(o, PLAYER_ATTACK_STRIKE);
-                        }
-                    }
+                    SetRiderAwareAction(c, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE,
+                                        PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+                                        PLAYER_ATTACK_RIDE_STRIKE);
                     CompleteKnightCast(c);
                 }
                 else
@@ -961,18 +935,9 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
 
                     if (Skill == AT_SKILL_THUNDER_STRIKE)
                     {
-                        if (c->Helper.Type == MODEL_DARK_HORSE_ITEM && !c->SafeZone)
-                        {
-                            SetAction(o, PLAYER_ATTACK_RIDE_ATTACK_FLASH);
-                        }
-                        else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-                        {
-                            SetAction(o, PLAYER_FENRIR_ATTACK_DARKLORD_FLASH);
-                        }
-                        else
-                        {
-                            SetAction(o, PLAYER_SKILL_FLASH);
-                        }
+                        SetRiderAwareAction(c, PLAYER_SKILL_FLASH, PLAYER_FENRIR_ATTACK_DARKLORD_FLASH,
+                                            PLAYER_SKILL_RIDER, PLAYER_SKILL_RIDER_FLY,
+                                            PLAYER_ATTACK_RIDE_ATTACK_FLASH);
                     }
                     else if (Skill == AT_SKILL_EARTHSHAKE || Skill == AT_SKILL_EARTHSHAKE_STR || Skill == AT_SKILL_EARTHSHAKE_MASTERY)
                     {
@@ -990,7 +955,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
             case AT_SKILL_SWELL_LIFE_STR:
             case AT_SKILL_SWELL_LIFE_PROFICIENCY:
                 SendRequestMagic(Skill, HeroKey);
-                SetAction(o, PLAYER_SKILL_VITALITY);
+                SetRiderAwareAction(c, PLAYER_SKILL_VITALITY);
                 CompleteKnightCast(c);
                 break;
             case AT_SKILL_RAGEFUL_BLOW:
@@ -1012,7 +977,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     }
                     SendRequestMagicContinue(Skill, (c->PositionX),
                         (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), 0, pos, TKey, 0);
-                    SetAction(o, PLAYER_ATTACK_SKILL_FURY_STRIKE);
+                    SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_FURY_STRIKE);
                     CompleteKnightCast(c);
                 }
                 else
@@ -1037,7 +1002,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                         TKey = getTargetCharacterKey(c, g_MovementSkill.m_iTarget);
                     }
                     SendRequestMagicContinue(Skill, TargetX, TargetY, (BYTE)(o->Angle[2] / 360.f * 256.f), 0, pos, TKey, 0);
-                    SetAction(o, PLAYER_SKILL_BLOW_OF_DESTRUCTION);
+                    SetRiderAwareAction(c, PLAYER_SKILL_BLOW_OF_DESTRUCTION);
                     CompleteKnightCast(c);
                 }
                 else
@@ -1162,7 +1127,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
         SendRequestMagic(Skill, HeroKey);
 
         SetAttackSpeed();
-        SetAction(o, PLAYER_SKILL_HELL_BEGIN);
+        SetRiderAwareAction(c, PLAYER_SKILL_HELL_BEGIN);
         c->Movement = 0;
     }
     return;
@@ -1175,7 +1140,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
         SendRequestMagic(Skill, iTargetKey);
 
         SetAttackSpeed();
-        SetAction(o, PLAYER_SKILL_HELL_START);
+        SetRiderAwareAction(c, PLAYER_SKILL_HELL_START);
         c->Movement = 0;
     }
     return;
@@ -1235,7 +1200,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
             (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), 0, 0, 0xffff, 0);
         c->SkillSuccess = true;
         SetAttackSpeed();
-        SetAction(o, PLAYER_SKILL_HELL);
+        SetRiderAwareAction(c, PLAYER_SKILL_HELL);
         c->Movement = 0;
     }
     return;
@@ -1247,7 +1212,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
             (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), 0, 0, 0xffff, 0);
         c->SkillSuccess = true;
         SetAttackSpeed();
-        SetAction(o, PLAYER_SKILL_INFERNO);
+        SetRiderAwareAction(c, PLAYER_SKILL_INFERNO);
         c->Movement = 0;
     }
     return;
@@ -1401,10 +1366,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
                 c->SkillSuccess = true;
                 SetAttackSpeed();
 
-                if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-                    SetAction(o, PLAYER_SKILL_FLASH);
-                else
-                    SetAction(o, PLAYER_SKILL_FLASH);
+                SetRiderAwareAction(c, PLAYER_SKILL_FLASH);
 
                 c->Movement = 0;
                 StandTime = 0;
@@ -1529,7 +1491,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
                 g_pSkillList->SetHeroPriorSkill(AT_SKILL_TELEPORT);
                 SendRequestMagic(byHeroPriorSkill, HeroKey);
                 SetAttackSpeed();
-                SetAction(&Hero->Object, PLAYER_SKILL_HELL_BEGIN);
+                SetRiderAwareAction(Hero, PLAYER_SKILL_HELL_BEGIN);
                 Hero->Movement = 0;
                 return;
             }
@@ -1612,21 +1574,8 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
             {
                 LetHeroStop();
 
-                switch (c->Helper.Type)
-                {
-                case MODEL_HORN_OF_UNIRIA:
-                    SetAction(o, PLAYER_SKILL_SLEEP_UNI);
-                    break;
-                case MODEL_HORN_OF_DINORANT:
-                    SetAction(o, PLAYER_SKILL_SLEEP_DINO);
-                    break;
-                case MODEL_HORN_OF_FENRIR:
-                    SetAction(o, PLAYER_SKILL_SLEEP_FENRIR);
-                    break;
-                default:
-                    SetAction(o, PLAYER_SKILL_SLEEP);
-                    break;
-                }
+                SetRiderAwareAction(c, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR, PLAYER_SKILL_SLEEP_UNI,
+                                    PLAYER_SKILL_SLEEP_DINO);
                 SendRequestMagic(Skill, HeroKey);
             }
 
@@ -1683,7 +1632,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
                 SendRequestMagicContinue(Skill, (c->PositionX),
                     (c->PositionY), ((o->Angle[2] / 360.f) * 255), byValue, angle, TKey, 0);
                 SetAttackSpeed();
-                SetAction(o, PLAYER_SKILL_LIGHTNING_SHOCK);
+                SetRiderAwareAction(c, PLAYER_SKILL_LIGHTNING_SHOCK);
                 c->Movement = 0;
             }
         }
@@ -1834,26 +1783,7 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
                 SendRequestMagicContinue(Skill, (c->PositionX), (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), byValue, pos, TKey, 0);
                 SetAttackSpeed();
 
-                if (c->Helper.Type == MODEL_DARK_HORSE_ITEM && !c->SafeZone)
-                {
-                    SetAction(o, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-                }
-                else if (c->Helper.Type == MODEL_HORN_OF_UNIRIA && !c->SafeZone)
-                {
-                    SetAction(o, PLAYER_SKILL_RIDER);
-                }
-                else if (c->Helper.Type == MODEL_HORN_OF_DINORANT && !c->SafeZone)
-                {
-                    SetAction(o, PLAYER_SKILL_RIDER_FLY);
-                }
-                else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-                {
-                    SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-                }
-                else
-                {
-                    SetAction(o, PLAYER_SKILL_VITALITY);
-                }
+                SetRiderAwareAction(c, PLAYER_SKILL_VITALITY);
                 c->Movement = 0;
             }
         }
@@ -1870,28 +1800,7 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
                 SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
             }
 
-            if (c->Helper.Type == MODEL_DARK_HORSE_ITEM && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-            }
-            else
-                if (c->Helper.Type == MODEL_HORN_OF_UNIRIA && !c->SafeZone)
-                {
-                    SetAction(o, PLAYER_SKILL_RIDER);
-                }
-                else
-                    if (c->Helper.Type == MODEL_HORN_OF_DINORANT && !c->SafeZone)
-                    {
-                        SetAction(o, PLAYER_SKILL_RIDER_FLY);
-                    }
-                    else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-                    {
-                        SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-                    }
-                    else
-                    {
-                        SetAction(o, PLAYER_ATTACK_REMOVAL);
-                    }
+            SetRiderAwareAction(c, PLAYER_ATTACK_REMOVAL);
             c->Movement = 0;
         }
         break;
@@ -1906,24 +1815,7 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
                 SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
             }
 
-            if (c->Helper.Type == MODEL_DARK_HORSE_ITEM && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_UNIRIA && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_DINORANT && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER_FLY);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-            }
-            else
-                SetAction(o, PLAYER_SKILL_VITALITY);
+            SetRiderAwareAction(c, PLAYER_SKILL_VITALITY);
             c->Movement = 0;
             break;
 
@@ -1939,24 +1831,7 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
                     SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
             }
 
-            if (c->Helper.Type == MODEL_DARK_HORSE_ITEM && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_UNIRIA && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_DINORANT && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER_FLY);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-            }
-            else
-                SetAction(o, PLAYER_SKILL_VITALITY);
+            SetRiderAwareAction(c, PLAYER_SKILL_VITALITY);
             c->Movement = 0;
             break;
 
@@ -1970,24 +1845,7 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
                 SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
             }
 
-            if (c->Helper.Type == MODEL_DARK_HORSE_ITEM && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_UNIRIA && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_DINORANT && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER_FLY);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-            }
-            else
-                SetAction(o, PLAYER_ATTACK_REMOVAL);
+            SetRiderAwareAction(c, PLAYER_ATTACK_REMOVAL);
             c->Movement = 0;
             break;
 
@@ -2002,24 +1860,7 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
                 SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
             }
 
-            if (c->Helper.Type == MODEL_DARK_HORSE_ITEM && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_UNIRIA && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_DINORANT && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_SKILL_RIDER_FLY);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-            }
-            else
-                SetAction(o, PLAYER_SKILL_VITALITY);
+            SetRiderAwareAction(c, PLAYER_SKILL_VITALITY);
             c->Movement = 0;
             break;
         }
