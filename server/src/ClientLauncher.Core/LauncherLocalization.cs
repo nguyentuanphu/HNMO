@@ -99,7 +99,6 @@ public static class LauncherLocalization
             ["UpdateModalTitle"] = ("Update game", "Cập nhật game"),
             ["UpdateModalMessage"] = ("Version {0} is available ({1}). Install now before joining the realm?", "Phiên bản {0} đã sẵn sàng ({1}). Cập nhật ngay trước khi vào game?"),
             ["UpdateModalProceed"] = ("Update and play", "Cập nhật rồi chơi"),
-<<<<<<< HEAD
             ["ErrorGameMissing"] = ("Game binary (HNMO-game.app / Main) was not found in the client folder. Run Repair files or reinstall the client.", "Không tìm thấy tệp chạy game (HNMO-game.app / Main) trong thư mục client. Hãy chạy Sửa lỗi tệp game hoặc cài lại client."),
             ["ErrorSaveFailed"] = (
                 "Your servers or settings could not be saved. The file may be read-only or open in another program.",
