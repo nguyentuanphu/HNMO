@@ -170,6 +170,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         // instead of failing the whole save - which would otherwise leave the session unpersisted and
         // roll the player back on relog.
         const int maxAttempts = 3;
+        var inConfigurationEdit = this._configurationEditTransaction is not null;
         var attempt = 0;
         while (true)
         {
@@ -178,7 +179,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             {
                 return await this.SaveChangesCoreAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (attempt < maxAttempts && this._configurationEditTransaction is null && IsTransientConcurrencyConflict(ex is PersistenceConflictException conflict ? conflict.InnerException! : ex))
+            catch (Exception ex) when (attempt < maxAttempts && !inConfigurationEdit && !this._hasFailedConfigurationEdit && IsTransientConcurrencyConflict(ex is PersistenceConflictException conflict ? conflict.InnerException! : ex))
             {
                 this._logger.LogWarning(ex, "Transient concurrency conflict while saving (attempt {Attempt}/{MaxAttempts}); retrying.", attempt, maxAttempts);
                 await Task.Delay(attempt * 10, cancellationToken).ConfigureAwait(false);
