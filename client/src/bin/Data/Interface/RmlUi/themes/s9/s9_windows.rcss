@@ -74,8 +74,11 @@
 .s9w-my_quest_info .quest-btn-open,
 .s9w-my_quest_info .quest-btn-giveup,
 .s9w-quest_progress #btn_complete,
+.s9w-quest_progress_etc #btn_complete,
+.s9w-npc_quest .nq-btn-complete,
 .s9w-guild_info #btn_guild_out,
 .s9w-empire_guardian_enter .entry-btn,
+.s9w-doppelganger_enter .entry-btn,
 .s9w-gateman #btn_enter,
 .s9w-matching_window .s9-list .s9-btn {
 	width: 95px;
@@ -95,31 +98,46 @@
 .s9w-my_quest_info .quest-btn-open:hover,
 .s9w-my_quest_info .quest-btn-giveup:hover,
 .s9w-quest_progress #btn_complete:hover,
+.s9w-quest_progress_etc #btn_complete:hover,
+.s9w-npc_quest .nq-btn-complete:hover,
 .s9w-guild_info #btn_guild_out:hover,
 .s9w-empire_guardian_enter .entry-btn:hover,
+.s9w-doppelganger_enter .entry-btn:hover,
 .s9w-gateman #btn_enter:hover,
 .s9w-matching_window .s9-list .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_l02.png fill); }
 .s9w-my_quest_info .quest-btn-open:active,
 .s9w-my_quest_info .quest-btn-giveup:active,
 .s9w-quest_progress #btn_complete:active,
+.s9w-quest_progress_etc #btn_complete:active,
+.s9w-npc_quest .nq-btn-complete:active,
 .s9w-guild_info #btn_guild_out:active,
 .s9w-empire_guardian_enter .entry-btn:active,
+.s9w-doppelganger_enter .entry-btn:active,
 .s9w-gateman #btn_enter:active,
 .s9w-matching_window .s9-list .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_l03.png fill); }
 .s9w-my_quest_info .quest-btn-open..locked,
 .s9w-my_quest_info .quest-btn-giveup..locked,
 .s9w-quest_progress #btn_complete..disabled,
+.s9w-quest_progress_etc #btn_complete..disabled,
+.s9w-npc_quest .nq-btn-complete.disabled,
 .s9w-empire_guardian_enter .entry-btn..locked,
+.s9w-doppelganger_enter .entry-btn.locked,
 .s9w-gateman #btn_enter..locked,
 .s9w-my_quest_info .quest-btn-open..locked:hover,
 .s9w-my_quest_info .quest-btn-giveup..locked:hover,
 .s9w-quest_progress #btn_complete..disabled:hover,
+.s9w-quest_progress_etc #btn_complete..disabled:hover,
+.s9w-npc_quest .nq-btn-complete.disabled:hover,
 .s9w-empire_guardian_enter .entry-btn..locked:hover,
+.s9w-doppelganger_enter .entry-btn.locked:hover,
 .s9w-gateman #btn_enter..locked:hover,
 .s9w-my_quest_info .quest-btn-open..locked:active,
 .s9w-my_quest_info .quest-btn-giveup..locked:active,
 .s9w-quest_progress #btn_complete..disabled:active,
+.s9w-quest_progress_etc #btn_complete..disabled:active,
+.s9w-npc_quest .nq-btn-complete.disabled:active,
 .s9w-empire_guardian_enter .entry-btn..locked:active,
+.s9w-doppelganger_enter .entry-btn.locked:active,
 .s9w-gateman #btn_enter..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_l04.png fill); }
 /* 125 x 35 */
 .s9w-guild_make #btn_make,
@@ -234,7 +252,8 @@
 .s9w-my_quest_info .tab-row #tab_castletemple.active:hover { color: #ffe0a0; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
 /* the pager's arrows */
 .s9w-npc_dialogue .nd-btn-l,
-.s9w-quest_progress .qp-btn-l {
+.s9w-quest_progress .qp-btn-l,
+.s9w-quest_progress_etc .qp-btn-l {
 	width: 19px;
 	height: 21px;
 	padding: 0px;
@@ -250,17 +269,23 @@
 	decorator: image(s9tex://btn_arrow001.png fill);
 }
 .s9w-npc_dialogue .nd-btn-l:hover,
-.s9w-quest_progress .qp-btn-l:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_arrow002.png fill); }
+.s9w-quest_progress .qp-btn-l:hover,
+.s9w-quest_progress_etc .qp-btn-l:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_arrow002.png fill); }
 .s9w-npc_dialogue .nd-btn-l:active,
-.s9w-quest_progress .qp-btn-l:active { background-color: transparent; decorator: image(s9tex://btn_arrow003.png fill); }
+.s9w-quest_progress .qp-btn-l:active,
+.s9w-quest_progress_etc .qp-btn-l:active { background-color: transparent; decorator: image(s9tex://btn_arrow003.png fill); }
 .s9w-npc_dialogue .nd-btn-l..locked,
 .s9w-quest_progress .qp-btn-l..locked,
+.s9w-quest_progress_etc .qp-btn-l..locked,
 .s9w-npc_dialogue .nd-btn-l..locked:hover,
 .s9w-quest_progress .qp-btn-l..locked:hover,
+.s9w-quest_progress_etc .qp-btn-l..locked:hover,
 .s9w-npc_dialogue .nd-btn-l..locked:active,
-.s9w-quest_progress .qp-btn-l..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow004.png fill); }
+.s9w-quest_progress .qp-btn-l..locked:active,
+.s9w-quest_progress_etc .qp-btn-l..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow004.png fill); }
 .s9w-npc_dialogue .nd-btn-r,
-.s9w-quest_progress .qp-btn-r {
+.s9w-quest_progress .qp-btn-r,
+.s9w-quest_progress_etc .qp-btn-r {
 	width: 19px;
 	height: 21px;
 	padding: 0px;
@@ -276,15 +301,20 @@
 	decorator: image(s9tex://btn_arrow01.png fill);
 }
 .s9w-npc_dialogue .nd-btn-r:hover,
-.s9w-quest_progress .qp-btn-r:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_arrow02.png fill); }
+.s9w-quest_progress .qp-btn-r:hover,
+.s9w-quest_progress_etc .qp-btn-r:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_arrow02.png fill); }
 .s9w-npc_dialogue .nd-btn-r:active,
-.s9w-quest_progress .qp-btn-r:active { background-color: transparent; decorator: image(s9tex://btn_arrow03.png fill); }
+.s9w-quest_progress .qp-btn-r:active,
+.s9w-quest_progress_etc .qp-btn-r:active { background-color: transparent; decorator: image(s9tex://btn_arrow03.png fill); }
 .s9w-npc_dialogue .nd-btn-r..locked,
 .s9w-quest_progress .qp-btn-r..locked,
+.s9w-quest_progress_etc .qp-btn-r..locked,
 .s9w-npc_dialogue .nd-btn-r..locked:hover,
 .s9w-quest_progress .qp-btn-r..locked:hover,
+.s9w-quest_progress_etc .qp-btn-r..locked:hover,
 .s9w-npc_dialogue .nd-btn-r..locked:active,
-.s9w-quest_progress .qp-btn-r..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow04.png fill); }
+.s9w-quest_progress .qp-btn-r..locked:active,
+.s9w-quest_progress_etc .qp-btn-r..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow04.png fill); }
 
 /* ---- commands (D): S9 has eleven buttons, HNMO twelve; the armed one stays lit ---- */
 .s9w-command_window #buttons { left: 101px; top: 94px; width: 125px; }
@@ -1078,7 +1108,7 @@
 .s9w-mu_helper_config .hnmo-btn.disabled, .s9w-mu_helper_config .hnmo-btn.disabled:hover, .s9w-mu_helper_config .hnmo-btn.disabled:active { opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
 .s9w-mu_helper_config #mhc_main .disabled .mh-text { color: #706858; }
 .s9w-mu_helper_config .hnmo-row.disabled { opacity: 1; }
-.s9w-mu_helper_config #mhc_body { margin: 0px 0px 12px 0px; }
+.s9w-mu_helper_config #mhc_body { margin: 0px 0px 12px 0px; background-color: transparent; border-width: 0px; box-shadow: none; decorator: none; }
 .s9w-mu_helper_config .mhc-sec, .s9w-mu_helper_config .mh-box .b-fill { background-color: transparent; border-width: 0px; box-shadow: none; decorator: none; }
 .s9w-mu_helper_config .mhc-sec-head { height: 26px; padding: 5px 8px 0px 24px; box-sizing: border-box; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox_l01.png fill); }
 .s9w-mu_helper_config .mhc-sec-head:hover { decorator: image(s9tex://btn_ssbox_l02.png fill); }
@@ -1106,7 +1136,7 @@
 .s9w-mu_helper_config #box_o_list { min-height: 90px; padding: 4px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
 		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
 		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
-.s9w-mu_helper_config #extra_list { height: 76px; }
+.s9w-mu_helper_config #extra_list { height: 76px; background-color: transparent; border-width: 0px; decorator: none; }
 .s9w-mu_helper_config .mh-extra-row { font-size: 12px; line-height: 16px; color: #d8d0c0; background-color: transparent; }
 .s9w-mu_helper_config .mh-extra-row:hover, .s9w-mu_helper_config .mh-extra-row.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
 .s9w-mu_helper_config .hnmo-stat-row { background-color: transparent; }
@@ -1245,32 +1275,215 @@
 .s9w-friend_shell scrollbarvertical sliderarrowinc:hover { decorator: image(s9tex://scroll_btn06.png fill); }
 
 /* ---- Group 1 desktop S9 windows ---- */
-.s9w-storage_ext .bg-panel, .s9w-storage_ext .modern-joint-px { display: none; }
-.s9w-storage_ext .storext-btn-exit { line-height: 30px; text-align: center; color: #d8c8a0; decorator: image(s9tex://btn_m01.png fill); }
+.s9w-storage_ext .bg-panel,
+.s9w-storage_ext .inv-shell-edge,
+.s9w-storage_ext .inv-groove,
+.s9w-storage_ext .rail-fill,
+.s9w-storage_ext .modern-joint-px { display: none; }
+.s9w-storage_ext .storext-btn-exit { line-height: 30px; text-align: center; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_m01.png fill); }
 .s9w-storage_ext .storext-btn-exit:hover { color: #ffffff; decorator: image(s9tex://btn_m02.png fill); }
 .s9w-storage_ext .storext-btn-exit:active { decorator: image(s9tex://btn_m03.png fill); }
 
+.s9w-buff_strip .buff-icon-art { background-color: transparent; border-width: 0px; border-radius: 0px; }
+
 .s9w-mu_helper_bar #seg_a, .s9w-mu_helper_bar #seg_b, .s9w-mu_helper_bar #seg_c, .s9w-mu_helper_bar .mu-btn .dot { display: none; }
 .s9w-mu_helper_bar #text { color: #ffe0a0; line-height: 17px; text-align: center; }
+.s9w-mu_helper_bar .mu-btn,
+.s9w-mu_helper_bar .mu-btn:hover { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; }
 
 .s9w-mu_helper_detail .mh-title { color: #ffe0a0; line-height: 18px; text-align: center; }
 .s9w-mu_helper_detail .mh-pane { left: 22px; width: 262px; }
+.s9w-mu_helper_detail .mh-pane .p-tab { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_ssbox_l01.png fill); }
+.s9w-mu_helper_detail .mh-pane .p-body { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-mu_helper_detail .mh-check .checkbox-box,
+.s9w-mu_helper_detail .mh-check.mh-radio .checkbox-box { width: 16px; height: 16px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://checkbox_0_01.png fill); }
+.s9w-mu_helper_detail .mh-check .checkbox-box.checked,
+.s9w-mu_helper_detail .mh-check.mh-radio .checkbox-box.checked { background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_1_01.png fill); }
+.s9w-mu_helper_detail .mh-gauge { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://textbg05.png fill); }
+.s9w-mu_helper_detail .mh-gauge-fill { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-mu_helper_detail .mh-number-plate { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_detail .mh-btn-igs { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: none; }
 .s9w-mu_helper_detail #btn_save_label, .s9w-mu_helper_detail #btn_init_label { display: none; }
 
-.s9w-tooltip { padding: 8px 10px; background-color: rgba(12, 10, 8, 0.92); border-width: 1px; border-color: #6b5432; }
+#tooltip_panel.s9w-tooltip,
+.s9w-tooltip {
+	padding: 8px 10px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
+		s9tex://tooltip_bg04.png, s9tex://tooltip_bg05.png, s9tex://tooltip_bg06.png,
+		s9tex://tooltip_bg07.png, s9tex://tooltip_bg08.png, s9tex://tooltip_bg09.png);
+}
 
-.s9w-party_list .card { width: 147px; height: 40px; margin-bottom: 4px; background-color: rgba(18, 14, 10, 0.88); border-width: 1px; border-color: #5b4628; }
-.s9w-party_list .card-name { color: #ffe0a0; font-size: 11px; }
+.s9w-party_list .card { width: 147px; height: 40px; margin-bottom: 4px; background-color: transparent; border-width: 0px; border-radius: 0px; }
+.s9w-party_list .card-fill, .s9w-party_list .card-tint, .s9w-party_list .card-select { display: none; }
+.s9w-party_list .card-back { display: block; position: absolute; left: 0px; top: 0px; width: 147px; height: 40px; decorator: image(s9tex://party_bg.png fill); }
+.s9w-party_list .card-flag { display: none; position: absolute; left: 5px; top: 24px; width: 17px; height: 11px; decorator: image(s9tex://party_crown.png fill); }
+.s9w-party_list .card.leader .card-flag { display: block; }
+.s9w-party_list .card-name { left: 27px; top: 4px; width: 96px; font-size: 11px; color: #e8e0d0; }
+.s9w-party_list .card.leader .card-name { color: #ffe0a0; }
+.s9w-party_list .card.absent .card-name { color: #808080; }
+.s9w-party_list .card-health { left: 25px; top: 23px; height: 6px; max-width: 118px; background-color: transparent; decorator: image(s9tex://party_hpbar.png fill); }
+.s9w-party_list .card-leave { left: 126px; top: 3px; width: 18px; height: 18px; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://party_xbtn01_1.png fill); }
+.s9w-party_list .card-leave:hover { border-width: 0px; decorator: image(s9tex://party_xbtn02_1.png fill); }
+.s9w-party_list .card-leave:active { decorator: image(s9tex://party_xbtn03_1.png fill); }
 
-.s9w-message_box_view #frame, .s9w-message_box_view #back { display: none; }
-.s9w-message_box_view #buttons .box-btn { width: 75px; height: 35px; line-height: 35px; color: #d8c8a0; decorator: image(s9tex://btn_m01.png fill); }
-.s9w-message_box_view #buttons .box-btn:hover { color: #ffffff; decorator: image(s9tex://btn_m02.png fill); }
-.s9w-message_box_view #buttons .box-btn:active { decorator: image(s9tex://btn_m03.png fill); }
+.s9w-message_box_view #frame, .s9w-message_box_view #back, .s9w-message_box_view .box-separator { display: none; }
+.s9w-message_box_view #progress_back { background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://textbg05.png fill); }
+.s9w-message_box_view #progress_bar { background-color: transparent; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-message_box_view #list_box {
+	background-color: transparent;
+	border-width: 0px;
+	decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png);
+}
+.s9w-message_box_view .list-row.selected .list-row-back { background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-message_box_view .box-btn,
+.s9w-message_box_view #buttons .box-btn { width: 75px; height: 35px; line-height: 35px; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_m01.png fill); }
+.s9w-message_box_view .box-btn:hover,
+.s9w-message_box_view #buttons .box-btn:hover { color: #ffffff; border-width: 0px; decorator: image(s9tex://btn_m02.png fill); }
+.s9w-message_box_view .box-btn:active,
+.s9w-message_box_view #buttons .box-btn:active { background-color: transparent; decorator: image(s9tex://btn_m03.png fill); }
+.s9w-message_box_view .box-btn.disabled,
+.s9w-message_box_view #buttons .box-btn.disabled { background-color: transparent; decorator: image(s9tex://btn_s04.png fill); }
 
-.s9w-generic_menu_dialog .gmd-btn { width: 125px; height: 35px; line-height: 35px; color: #d8c8a0; decorator: image(s9tex://btn_l01.png fill); }
-.s9w-generic_menu_dialog .gmd-btn:hover { color: #ffffff; decorator: image(s9tex://btn_l02.png fill); }
-.s9w-generic_menu_dialog .gmd-btn:active { decorator: image(s9tex://btn_l03.png fill); }
+.s9w-generic_menu_dialog .window-shell-content,
+.s9w-generic_menu_dialog .window-shell-content.has-title,
+.s9w-generic_menu_dialog .window-shell-header-rail { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: none; }
+.s9w-generic_menu_dialog .modern-joint,
+.s9w-generic_menu_dialog .modern-header-accent,
+.s9w-generic_menu_dialog .gmd-sys-header,
+.s9w-generic_menu_dialog .gmd-sys-footer,
+.s9w-generic_menu_dialog .gmd-btn-fill { display: none; }
+.s9w-generic_menu_dialog .gmd-btn { width: 125px; height: 35px; line-height: 35px; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_l01.png fill); }
+.s9w-generic_menu_dialog .gmd-btn:hover { color: #ffffff; border-width: 0px; decorator: image(s9tex://btn_l02.png fill); }
+.s9w-generic_menu_dialog .gmd-btn:active { background-color: transparent; decorator: image(s9tex://btn_l03.png fill); }
 
-.s9w-window_menu #back, .s9w-window_menu #frame_up, .s9w-window_menu .frame-middles, .s9w-window_menu #frame_down, .s9w-window_menu .lines { display: none; }
-.s9w-window_menu .menu-row { color: #d8d0c0; }
-.s9w-window_menu .menu-row:hover { color: #ffe0a0; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-window_menu #back, .s9w-window_menu #frame_up, .s9w-window_menu .frame-middles, .s9w-window_menu #frame_down, .s9w-window_menu .lines,
+#screen .s9-lines, #screen .hnmo-rows .line { display: none; }
+#screen #s9_panel,
+#screen .hnmo-box {
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
+		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
+		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png);
+}
+.s9w-window_menu .menu-row,
+#screen .menu-row { color: #d8d0c0; background-color: transparent; }
+.s9w-window_menu .menu-row:hover,
+#screen .menu-row:hover { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+
+/* ---- Group 2 event/quest desktop S9 windows ---- */
+.s9w-cursed_temple_enter #line,
+.s9w-cursed_temple_result .line,
+.s9w-devil_square_enter .frame-piece,
+.s9w-doppelganger_enter .frame-piece,
+.s9w-devil_square_enter .entry-exit-glyph,
+.s9w-doppelganger_enter .entry-exit-glyph,
+.s9w-doppelganger_frame #back,
+.s9w-blood_castle_time #back,
+.s9w-chaos_castle_time #back,
+.s9w-empire_guardian_timer #back,
+.s9w-duel_watch_frame #back1,
+.s9w-duel_watch_frame #back2,
+.s9w-duel_watch_frame #back3,
+.s9w-doppelganger_enter .entry-line,
+.s9w-gold_bowman_lena .frame-piece,
+.s9w-gold_bowman_lena .lines,
+.s9w-npc_quest .nq-divider,
+.s9w-quest_progress_etc .qp-divider { display: none; }
+
+.s9w-cursed_temple_enter .band-hero,
+.s9w-cursed_temple_result .hero-row { background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-cursed_temple_enter .temple-btn,
+.s9w-cursed_temple_result .result-btn { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_m01.png fill); }
+.s9w-cursed_temple_enter .temple-btn:hover,
+.s9w-cursed_temple_result .result-btn:hover { decorator: image(s9tex://btn_m02.png fill); }
+.s9w-cursed_temple_enter .temple-btn:active,
+.s9w-cursed_temple_result .result-btn:active { decorator: image(s9tex://btn_m03.png fill); }
+.s9w-cursed_temple_enter .temple-label,
+.s9w-cursed_temple_result .result-label { color: #d8c8a0; }
+.s9w-cursed_temple_enter .temple-btn:hover .temple-label,
+.s9w-cursed_temple_result .result-btn:hover .result-label { color: #ffffff; }
+
+.s9w-devil_square_enter .entry-lines { left: 26px; top: 96px; width: 274px; height: 120px; }
+.s9w-devil_square_enter .entry-buttons { left: 26px; top: 230px; width: 274px; height: 320px; }
+.s9w-devil_square_enter .entry-line { color: #d8d0c0; }
+.s9w-devil_square_enter .entry-btn-art,
+.s9w-devil_square_enter .entry-btn.enabled .entry-btn-art { background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://btn_ssbox04.png fill); }
+.s9w-devil_square_enter .entry-btn.enabled:hover .entry-btn-art { border-width: 0px; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-devil_square_enter .entry-btn.enabled:active .entry-btn-art { background-color: transparent; decorator: image(s9tex://btn_ssbox02.png fill); }
+.s9w-devil_square_enter .entry-label { color: #7a756c; }
+.s9w-devil_square_enter .entry-btn.enabled .entry-label { color: #e8e0d0; }
+.s9w-devil_square_enter #btn_exit { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; }
+.s9w-doppelganger_enter .entry-btn:nth-child(1) { left: 116px; top: 578px; width: 95px; height: 35px; }
+.s9w-doppelganger_enter .entry-btn:nth-child(2) { display: none; }
+.s9w-doppelganger_enter .entry-label { color: #d8c8a0; }
+.s9w-doppelganger_enter .entry-btn:hover .entry-label { color: #ffffff; }
+.s9w-doppelganger_enter .entry-btn.locked .entry-label { color: #706858; }
+
+.s9w-duel_watch_frame #exit { left: 272px; top: 42px; width: 19px; height: 19px; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://party_xbtn01_1.png fill); }
+.s9w-duel_watch_frame #exit:hover { decorator: image(s9tex://party_xbtn02_1.png fill); }
+.s9w-duel_watch_frame #exit:active { decorator: image(s9tex://party_xbtn03_1.png fill); }
+
+.s9w-duel_watch_spectators .slot { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: none; }
+.s9w-duel_watch_spectators .box { background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+
+.s9w-gold_bowman_lena .entry-btn { width: 155px; height: 35px; padding: 0px; line-height: 35px; white-space: nowrap; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; filter: none; decorator: image(s9tex://btn_l01.png fill); }
+.s9w-gold_bowman_lena .entry-btn:hover { border-width: 0px; decorator: image(s9tex://btn_l02.png fill); }
+.s9w-gold_bowman_lena .entry-btn:active { background-color: transparent; decorator: image(s9tex://btn_l03.png fill); }
+.s9w-gold_bowman_lena .entry-btn.locked,
+.s9w-gold_bowman_lena .entry-btn.locked:hover,
+.s9w-gold_bowman_lena .entry-btn.locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_l04.png fill); }
+.s9w-gold_bowman_lena .entry-btn:nth-child(1) { left: 86px; top: 578px; width: 155px; height: 35px; }
+.s9w-gold_bowman_lena .entry-btn:nth-child(2) { display: none; }
+.s9w-gold_bowman_lena .entry-label { color: #d8c8a0; }
+.s9w-gold_bowman_lena .entry-btn:hover .entry-label { color: #ffffff; }
+.s9w-gold_bowman_lena .entry-btn.locked .entry-label { color: #706858; }
+
+.s9w-npc_quest > #panel { display: none; }
+.s9w-npc_quest .nq-item { width: 327px; height: 639px; }
+.s9w-npc_quest #title { color: #ffe0a0; font-size: 12px; font-weight: bold; }
+.s9w-npc_quest .nq-quest-title { left: 26px; top: 92px; width: 275px; color: #ffe0a0; font-size: 12px; font-weight: bold; }
+.s9w-npc_quest .nq-conditions { left: 72px; top: 325px; width: 224px; }
+.s9w-npc_quest .nq-btn-complete { left: 116px; top: 578px; min-width: 0px; font-size: 12px; }
+.s9w-npc_quest .nq-zen-box,
+.s9w-npc_quest .nq-cost { left: 26px; top: 520px; width: 275px; height: 26px; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-npc_quest .nq-cost-label { left: 14px; top: 6px; color: #ffe0a0; font-size: 12px; }
+.s9w-npc_quest .nq-cost-amount { left: 14px; top: 6px; width: 247px; font-size: 12px; }
+.s9w-npc_quest #nq_dialogue { left: 28px; top: 120px; width: 271px; height: 185px; line-height: 16px; }
+.s9w-npc_quest #nq_dialogue.answers-anchored { line-height: 16px; }
+.s9w-npc_quest .answers-anchored .nq-answers { left: 0px; top: 205px; width: 271px; }
+.s9w-npc_quest .nq-message-line { color: #d8d0c0; font-size: 12px; line-height: 16px; }
+.s9w-npc_quest .nq-answer-row { padding: 1px 5px; color: #d8d0c0; font-size: 12px; line-height: 16px; }
+.s9w-npc_quest .nq-answer-row:hover { background-color: transparent; color: #ffe0a0; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-npc_quest #btn_exit { left: 272px; top: 42px; width: 19px; height: 19px; min-width: 0px; padding: 0px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; }
+
+.s9w-quest_progress_etc .qp-subject { left: 56px; top: 92px; width: 215px; font-size: 12px; font-weight: bold; color: #ffe0a0; white-space: nowrap; }
+.s9w-quest_progress_etc .qp-npc-lines { left: 32px; top: 143px; width: 264px; }
+.s9w-quest_progress_etc .qp-line { font-size: 12px; line-height: 16px; color: #d8d0c0; }
+.s9w-quest_progress_etc .qp-btn-l { left: 36px; top: 266px; }
+.s9w-quest_progress_etc .qp-btn-r { left: 271px; top: 266px; }
+.s9w-quest_progress_etc .qp-answers { left: 32px; top: 335px; width: 264px; }
+.s9w-quest_progress_etc .qp-answer-row { width: 254px; margin: 0px 0px 2px 0px; padding: 1px 5px; font-size: 12px; line-height: 16px; color: #d8d0c0; }
+.s9w-quest_progress_etc .qp-answer-row:hover { background-color: transparent; color: #ffe0a0; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-quest_progress_etc .qp-reward { left: 0px; top: 0px; width: 0px; height: 0px; }
+.s9w-quest_progress_etc .qp-reward-list { left: 22px; top: 318px; width: 283px; height: 240px; padding: 8px 0px; background-color: transparent; border-radius: 0px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-quest_progress_etc .qp-reward-row { width: 240px; padding: 1px 6px; line-height: 16px; }
+.s9w-quest_progress_etc #btn_complete { left: 116px; top: 578px; min-width: 0px; }
+
+#pets #arrows,
+.text-row .durability-tip { background-color: transparent; border-width: 0px; border-radius: 0px; }
+#pets .pet-fill { background-color: transparent; decorator: image(s9tex://textbg05.png fill); }

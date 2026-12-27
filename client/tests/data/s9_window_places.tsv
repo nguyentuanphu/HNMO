@@ -1,3 +1,4 @@
+# document	frame	root	element	part	x	y	width	height	font	align
 character_info	CharacterFrame	g_mcCharacter			639	40	327	639	-	-
 character_info	CharacterFrame	g_mcCharacter	.docked-header-rail-fill	mcCharacter/btnDrag	649	65	306	50	12	0
 character_info	CharacterFrame	g_mcCharacter	name	mcCharacter/tfTitle	725.45	84.2	156	16.6	12	2
@@ -364,8 +365,7 @@ devil_square_enter	OrdealSquareEnterMenu	g_OrdealSquareEnterMenu/mcMatchMenu			0
 devil_square_enter	OrdealSquareEnterMenu	g_OrdealSquareEnterMenu/mcMatchMenu	title	tfTitle	63	43	200	17.8	12	2
 devil_square_enter	OrdealSquareEnterMenu	g_OrdealSquareEnterMenu/mcMatchMenu	btn_exit	btnClose	272	42	19	19	-	-
 doppelganger_enter	OrdealSquareEnterMenu	g_OrdealSquareEnterMenu/mcMatchMenu			0	0	327	639	-	-
-doppelganger_enter	OrdealSquareEnterMenu	g_OrdealSquareEnterMenu/mcMatchMenu	title	tfTitle	63	43	200	17.8	12	2
-doppelganger_enter	OrdealSquareEnterMenu	g_OrdealSquareEnterMenu/mcMatchMenu	btn_exit	btnClose	272	42	19	19	-	-
+doppelganger_enter	OrdealSquareEnterMenu	g_OrdealSquareEnterMenu/mcMatchMenu	frame_corner_close	btnClose	272	42	19	19	-	-
 doppelganger_frame	EventMapProgressInfo	g_mcEventNotice/mcEventMapInfo			0	130	600	160	-	-
 blood_castle_time	EventMapProgressInfo	g_mcEventNotice/mcEventMapInfo			0	130	600	160	-	-
 chaos_castle_time	EventMapProgressInfo	g_mcEventNotice/mcEventMapInfo			0	130	600	160	-	-
@@ -373,8 +373,7 @@ empire_guardian_timer	EventMapProgressInfo	g_mcEventNotice/mcEventMapInfo			0	13
 duel_watch_frame	DuelWatch	g_mcDuelWatch/mcDuelWatch			0	0	327	639	-	-
 duel_watch_spectators	DuelWatch	g_mcDuelWatch/mcDuelWatch			0	0	327	639	-	-
 gold_bowman_lena	GoldArcher	g_mcGoldArcher/mcGoldArcher			0	0	327	639	-	-
-gold_bowman_lena	GoldArcher	g_mcGoldArcher/mcGoldArcher	title	tfTitle	103	43	120	17.8	12	2
-gold_bowman_lena	GoldArcher	g_mcGoldArcher/mcGoldArcher	btn_exit	btnClose	272	42.5	19	19	-	-
+gold_bowman_lena	GoldArcher	g_mcGoldArcher/mcGoldArcher	frame_corner_close	btnClose	272	42.5	19	19	-	-
 npc_quest	NpcJobChangeQuest	g_mcNpcJobChangeQuest/mcJobChangeQuest			400	60	327	639	-	-
 npc_quest	NpcJobChangeQuest	g_mcNpcJobChangeQuest/mcJobChangeQuest	title	tfTitle	503	103	120	17.8	12	2
 npc_quest	NpcJobChangeQuest	g_mcNpcJobChangeQuest/mcJobChangeQuest	btn_exit	btnClose	672	102	19	19	-	-

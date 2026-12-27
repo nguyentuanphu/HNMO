@@ -228,6 +228,7 @@ body {
 
 /* Test-server warning: two lines in red, left of the list (x=150 of 640). */
 #pvp_notice {
+	display: block;
 	position: absolute;
 	left: 50%;
 	top: calc(174 * var(--px));
@@ -237,6 +238,9 @@ body {
 #pvp_notice.hidden {
 	display: none;
 }
+.pvp-line {
+	display: block;
+}
 
 /* The 0.97 list has no description panel. */
 #desc_panel {
@@ -244,6 +248,7 @@ body {
 }
 
 #developer_credit {
+	display: block;
 	position: absolute;
 	left: 0;
 	right: 0;

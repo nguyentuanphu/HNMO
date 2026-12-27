@@ -65,6 +65,29 @@ const std::vector<S9Window>& Windows()
                               ".mhc-mini-chip", ".hnmo-num", ".hnmo-btn", ".mh-btn-plus", ".mh-btn-minus", "#btn_save", "#btn_init"}},
         {"friend_shell", {"#btn_close", "#btn_minimize", "#tabs .btn", "#reject .check", ".headers", ".row .check",
                           ".row .read_state", ".actions .btn"}},
+        {"storage_ext", {"#btn_exit", "#frame_corner_close"}},
+        {"message_box_view", {"#buttons .box-btn"}},
+        {"generic_menu_dialog", {".gmd-btn"}},
+        {"window_menu", {}},
+        {"mu_helper_bar", {"#btn_config", "#btn_start", "#btn_stop"}},
+        {"mu_helper_detail", {"#btn_init", "#btn_save", "#btn_exit"}},
+        {"cursed_temple_enter", {"#btn_enter", "#btn_close"}},
+        {"cursed_temple_result", {"#btn_close"}},
+        {"devil_square_enter", {"#btn_exit", ".entry-btn-art"}},
+        {"doppelganger_enter", {"#frame_corner_close", ".entry-btn"}},
+        {"doppelganger_frame", {}},
+        {"blood_castle_time", {}},
+        {"chaos_castle_time", {}},
+        {"empire_guardian_timer", {}},
+        {"duel_watch_frame", {"#exit"}},
+        {"duel_watch_spectators", {}},
+        {"gold_bowman_lena", {"#frame_corner_close", ".entry-btn"}},
+        {"npc_quest", {"#btn_exit", "#btn_complete"}},
+        {"quest_progress_etc", {"#btn_exit", "#btn_prev", "#btn_next"}},
+        {"item_endurance", {}},
+        {"tooltip", {"#tooltip_panel"}},
+        {"party_list", {".card-back", ".card-health", ".card-leave"}},
+        {"buff_strip", {}},
     };
     return windows;
 }
@@ -452,4 +475,124 @@ TEST_CASE("an S9 window's texts leave the native size where theme.ini says so [u
           R"(<div id="a" ><span />data-style-x="text"</div>)");
     CHECK(Bridge::StripAttributeEverywhere(R"(<p my-data-style-x="n"/>)", "data-style-x") ==
           R"(<p my-data-style-x="n"/>)");
+}
+
+TEST_CASE("Season 9 devil_square_enter, doppelganger_enter, gold_bowman_lena, and npc_quest keep S9 art and layout [ui][styling][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+
+    // 1. devil_square_enter description lines stay visible.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "devil_square_enter");
+        Rml::Element* line = doc->QuerySelector("#entry_description .entry-line");
+        REQUIRE(line != nullptr);
+        line->SetInnerRML("Enter Devil Square");
+        fixture.Refresh();
+        CHECK(PropertyText(*line, "display") != "none");
+        CHECK(line->IsVisible(true));
+        CHECK(line->GetBox().GetSize().y > 0.f);
+        doc->Close();
+        fixture.Refresh();
+    }
+
+    // 2. doppelganger_enter hides the legacy second Close button (corner btnClose handles close) and styles locked state.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "doppelganger_enter");
+        Rml::Element* first = doc->QuerySelector(".entry-btn");
+        REQUIRE(first != nullptr);
+        CHECK(first->IsVisible(true));
+        CHECK(PropertyText(*first, "decorator").find("btn_l01.png") != std::string::npos);
+
+        first->SetClass("locked", true);
+        fixture.Refresh();
+        CHECK(PropertyText(*first, "decorator").find("btn_l04.png") != std::string::npos);
+
+        Rml::ElementPtr second = doc->CreateElement("div");
+        second->SetClass("entry-btn", true);
+        first->GetParentNode()->AppendChild(std::move(second));
+        fixture.Refresh();
+
+        Rml::ElementList buttons;
+        doc->QuerySelectorAll(buttons, ".entry-btn");
+        REQUIRE(buttons.size() == 2);
+        CHECK(buttons[0]->IsVisible(true));
+        CHECK_FALSE(buttons[1]->IsVisible(true));
+        CHECK(PropertyText(*buttons[1], "display") == "none");
+        doc->Close();
+        fixture.Refresh();
+    }
+
+    // 3. gold_bowman_lena aligns normal and locked sprites cleanly without 125px vs 155px conflict.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "gold_bowman_lena");
+        Rml::Element* first = doc->QuerySelector(".entry-btn");
+        REQUIRE(first != nullptr);
+        CHECK(PropertyText(*first, "decorator").find("btn_l01.png") != std::string::npos);
+        CHECK(first->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(155.f));
+        first->SetClass("locked", true);
+        fixture.Refresh();
+        CHECK(PropertyText(*first, "decorator").find("btn_l04.png") != std::string::npos);
+        CHECK(first->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(155.f));
+        doc->Close();
+        fixture.Refresh();
+    }
+
+    // 4. npc_quest roots S9 frame on #content_root, hides modern #panel, shows S9 #btn_exit, and lays out 327x639 controls.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "npc_quest");
+        Rml::Element* frame = doc->QuerySelector("#content_root.s9-frame.s9w-npc_quest");
+        REQUIRE(frame != nullptr);
+        const Rml::Vector2f frameCorner = frame->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const Rml::Vector2f frameSize = frame->GetBox().GetSize(Rml::BoxArea::Border);
+        CHECK(frameSize.x == doctest::Approx(327.f));
+        CHECK(frameSize.y == doctest::Approx(639.f));
+
+        Rml::Element* modernPanel = doc->QuerySelector("#panel");
+        REQUIRE(modernPanel != nullptr);
+        CHECK_FALSE(modernPanel->IsVisible(true));
+
+        Rml::Element* exitBtn = doc->QuerySelector("#btn_exit");
+        REQUIRE(exitBtn != nullptr);
+        CHECK(exitBtn->IsVisible(true));
+        CHECK(exitBtn->IsClassSet("s9-button"));
+        CHECK(HasPicture(*exitBtn));
+        CHECK(PropertyText(*exitBtn, "decorator").find("gradient") == std::string::npos);
+
+        Rml::Element* completeBtn = doc->QuerySelector("#btn_complete");
+        REQUIRE(completeBtn != nullptr);
+        completeBtn->SetClass("hidden", false);
+        fixture.Refresh();
+        CHECK(completeBtn->IsVisible(true));
+        CHECK(PropertyText(*completeBtn, "decorator").find("btn_l01.png") != std::string::npos);
+        const Rml::Vector2f completeAt = completeBtn->GetAbsoluteOffset(Rml::BoxArea::Border) - frameCorner;
+        CHECK(completeAt.x == doctest::Approx(116.f));
+        CHECK(completeAt.y == doctest::Approx(578.f));
+        completeBtn->SetClass("disabled", true);
+        fixture.Refresh();
+        CHECK(PropertyText(*completeBtn, "decorator").find("btn_l04.png") != std::string::npos);
+
+        Rml::Element* cost = doc->QuerySelector(".nq-cost");
+        REQUIRE(cost != nullptr);
+        cost->SetClass("hidden", false);
+        fixture.Refresh();
+        CHECK(PropertyText(*cost, "decorator").find("textfield01.png") != std::string::npos);
+        CHECK((cost->GetAbsoluteOffset(Rml::BoxArea::Border) - frameCorner).y >= 500.f);
+
+        Rml::Element* dialogue = doc->QuerySelector("#nq_dialogue");
+        REQUIRE(dialogue != nullptr);
+        CHECK(dialogue->GetBox().GetSize(Rml::BoxArea::Border).x >= 260.f);
+
+        Rml::Element* conditions = doc->QuerySelector("#conditions_anchor");
+        REQUIRE(conditions != nullptr);
+        conditions->SetClass("hidden", false);
+        fixture.Refresh();
+        const Rml::Vector2f condAt = conditions->GetAbsoluteOffset(Rml::BoxArea::Border) - frameCorner;
+        CHECK(condAt.x == doctest::Approx(72.f));
+        CHECK(condAt.y == doctest::Approx(325.f));
+
+        doc->Close();
+        fixture.Refresh();
+    }
 }

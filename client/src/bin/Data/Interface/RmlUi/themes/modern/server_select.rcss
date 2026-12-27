@@ -206,14 +206,22 @@
 
 /* Normal block flow below #columns, not position:absolute with a hand-picked top offset. */
 #pvp_notice {
+	display: block;
 	margin-top: 16px;
 	width: 100%;
 	color: token(semantic-warning);
 	font-size: 11px;
 	font-family: "token(font-body)";
 }
+#pvp_notice.hidden {
+	display: none;
+}
+.pvp-line {
+	display: block;
+}
 
 #desc_panel {
+	display: block;
 	margin-top: 10px;
 	width: 100%;
 	color: token(text-primary);
@@ -222,6 +230,7 @@
 }
 
 #developer_credit {
+	display: block;
 	margin-top: 8px;
 	width: 100%;
 	text-align: center;

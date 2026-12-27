@@ -75,24 +75,23 @@
 .mh-gauge-fill { height: 16px; }
 
 /* --- Checkbox / radio --------------------------------------------------------------------------
-   CCheckBox: a 15x15 box from a two-frame 15x30 sheet -- frame 0 (top) is CHECKED, frame 1 the
-   empty box (SetNowFrame(State ? 0 : 1)), the reverse of base.rcss's own checkbox sheet -- with its
-   label 16 across and 4 down in the normal font. Only the box takes the click, as natively. The
-   radio-behaving ones (the conditions, the Dark Raven modes) use the MacroUI option-button art. */
-@spritesheet mh-check-sheet { src: "../../../newui_option_check.tga";          mh-check-on: 0px 0px 15px 15px; mh-check-off: 0px 15px 15px 15px; }
+   Legacy OptionWin check box (op2_ch.tga, 16x32: frame 0 unchecked, frame 1 gold checkmark) so an
+   unchecked box keeps its dark interior rather than newui_option_check's solid white half. The
+   radio-behaving ones (the conditions, the Dark Raven modes) keep the MacroUI option-button art. */
+@spritesheet mh-check-sheet { src: "../../../op2_ch.tga";                      mh-check-off: 0px 0px 16px 16px; mh-check-on: 0px 16px 16px 16px; }
 @spritesheet mh-radio-sheet { src: "../../../MacroUI/MacroUI_OptionButton.tga"; mh-radio-on: 0px 0px 15px 15px; mh-radio-off: 0px 15px 15px 15px; }
 
 .mh-check .checkbox-box {
 	position: absolute;
-	width: 15px;
-	height: 15px;
+	width: 16px;
+	height: 16px;
 	cursor: pointer;
 	pointer-events: auto;
 	decorator: image(mh-check-off);
 }
 .mh-check .checkbox-box.checked { decorator: image(mh-check-on); }
-.mh-check .checkbox-label { left: 16px; top: 4px; }
-.mh-check.mh-radio .checkbox-box { decorator: image(mh-radio-off); }
+.mh-check .checkbox-label { left: 17px; top: 4px; }
+.mh-check.mh-radio .checkbox-box { width: 15px; height: 15px; decorator: image(mh-radio-off); }
 .mh-check.mh-radio .checkbox-box.checked { decorator: image(mh-radio-on); }
 
 /* --- Footer buttons ----------------------------------------------------------------------------

@@ -78,9 +78,9 @@
 }
 @spritesheet hnmo-check-sheet
 {
-	src: "../../../newui_option_check.tga";
-	hnmo-check-on:  0px  0px 15px 15px;
-	hnmo-check-off: 0px 15px 15px 15px;
+	src: "../../../op2_ch.tga";
+	hnmo-check-off: 0px  0px 16px 16px;
+	hnmo-check-on:  0px 16px 16px 16px;
 }
 /* A gauge and its filling (the pet's life bar, with the yellow filling of the double bars). */
 @spritesheet hnmo-bar-sheet
@@ -247,7 +247,7 @@ div { display: block; }
 .hnmo-offer { cursor: pointer; pointer-events: auto; }
 .hnmo-offer-top { display: flex; justify-content: space-between; }
 .hnmo-price { flex: 0 0 auto; margin-left: 6dp; color: token(accent-gold); }
-.hnmo-check { flex: 0 0 auto; width: 15dp; height: 15dp; margin-right: 6dp; decorator: image(hnmo-check-off); }
+.hnmo-check { flex: 0 0 auto; width: 16dp; height: 16dp; margin-right: 6dp; decorator: image(hnmo-check-off); }
 .hnmo-offer.selected .hnmo-check { decorator: image(hnmo-check-on); }
 /* A letter of the gift box: its own line breaks stay. */
 .hnmo-letter { margin: 4dp 0; white-space: pre-wrap; }

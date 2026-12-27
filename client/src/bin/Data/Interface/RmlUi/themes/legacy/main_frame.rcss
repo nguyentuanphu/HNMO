@@ -270,17 +270,23 @@
 #btn_window   { left: 121dp; decorator: image(mainframe-btn-window-normal); }
 #btn_window.open   { decorator: image(mainframe-btn-window-open); }
 
-/* Char-info quest-alert / friend mail-chat-alert blink dot. */
+/* Char-info quest-alert uses #btn_chainfo.blink above (mainframe-btn-chainfo-hover); friend
+   mail/chat alert shows win_letter.jpg (matching Season 1/Classic, no programmatic CSS circle). */
+@spritesheet mainframe-alert-letter-sheet { src: "../../../win_letter.jpg"; mainframe-alert-letter: 0px 0px 15px 9px; }
 .alert-dot {
-	position: absolute;
-	top: -2dp;
-	right: -2dp;
-	width: 8dp;
-	height: 8dp;
-	border-radius: 4dp;
-	background-color: #ffd700;
+	display: none;
 	pointer-events: none;
 }
+#btn_friend .alert-dot {
+	display: block;
+	position: absolute;
+	top: 4dp;
+	right: 2dp;
+	width: 15dp;
+	height: 9dp;
+	decorator: image(mainframe-alert-letter);
+}
+#btn_friend .alert-dot.hidden { display: none; }
 
 /* EXP across the whole strip; pointer-events:auto so its hint can show. */
 #exp { pointer-events: auto; }

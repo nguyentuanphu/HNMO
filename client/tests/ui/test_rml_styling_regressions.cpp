@@ -4,10 +4,14 @@
 #include "RmlLayoutFixture.h"
 #include "Data/GameData/ServerListData/LoadBar.h"
 #include "UI/RmlBridge/RmlElementBox.h"
+#include "UI/RmlBridge/RmlNativeTextFit.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
+#include "UI/RmlBridge/RmlTheme.h"
+#include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
 #include "UI/Windows/LoginMainWin.h"
 #include "../../src/ThirdParty/RmlUi/Source/Core/DecoratorTiled.h"
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/Mesh.h>
 #include <RmlUi/Core/StyleSheetTypes.h>
@@ -1272,4 +1276,61 @@ TEST_CASE("AL-10 original sprites cover legacy, s9, classic, and modern pre-game
     CHECK((panelBox.bottom - panelBox.top) == doctest::Approx(245.f * dp).epsilon(0.5f));
     loginDoc->Close();
     fixture.Refresh();
+}
+
+TEST_CASE("gift dialog recipient label fits left of the recipient field in every theme and language [ui][styling]")
+{
+    const std::filesystem::path root = MU_RMLUI_DIR;
+    // Season 9 intentionally keeps igs_send_gift.rml on legacy artwork.
+    CHECK(UI::RmlBridge::ThemeForDocument(UI::RmlBridge::ThemeInheritance(root / "themes" / "s9"),
+                                        "igs_send_gift.rml", "s9") == "legacy");
+
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const std::string theme : {"legacy", "classic", "modern"})
+    {
+        CAPTURE(theme);
+        for (const Rml::Vector2i viewport : {Rml::Vector2i{800, 600}, Rml::Vector2i{1024, 768},
+                                            Rml::Vector2i{1280, 720}, Rml::Vector2i{1920, 1080}})
+        {
+            CAPTURE(viewport.x);
+            fixture.Configure(viewport, 100);
+            Rml::ElementDocument* doc = fixture.LoadMarkup(UI::Tests::AssetMarkup(theme, "igs_send_gift", false));
+            REQUIRE(doc != nullptr);
+
+            const int textPx = UI::Scaling::NativeTextPixelSize(UI::Scaling::FontRole::Normal, viewport.x, viewport.y);
+            Rml::Element& label = Required(*doc, "#igs_recipient_label");
+            label.SetProperty("font-size", std::to_string(textPx) + "px");
+            Rml::Element* fit = label.QuerySelector(".text-fit");
+            REQUIRE(fit != nullptr);
+
+            for (const char* text : {
+                     "Recipient's Character Name:",
+                     "T\xC3\xAAn nh\xC3\xA2n v\xE1\xBA\xADt nh\xE1\xBA\xADn qu\xC3\xA0:",
+                     "T\xC3\xAAn nh\xC3\xA2n v\xE1\xBA\xADt nh\xE1\xBA\xADn",
+                 })
+            {
+                CAPTURE(text);
+                fit->SetInnerRML(text);
+                fixture.Refresh();
+                UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+                fixture.Refresh();
+
+                const auto& values = fit->GetComputedValues();
+                REQUIRE(values.font_face_handle() != 0);
+                const Rml::TextShapingContext shaping{values.language(), values.direction(),
+                                                      values.font_kerning(), values.letter_spacing()};
+                const float textWidth = static_cast<float>(
+                    Rml::GetFontEngineInterface()->GetStringWidth(values.font_face_handle(), text, shaping));
+                const float glyphRight = Drawn(*fit).left + textWidth * UI::RmlBridge::DrawnScale(*fit);
+                const float targetLeft = theme == "modern" ? Drawn(Required(*doc, "#igs_gift_id")).left
+                                                           : Drawn(Required(*doc, ".igs-gift-namebox")).left;
+                CHECK(glyphRight <= targetLeft - 1.f);
+                CHECK(Drawn(label).bottom <= Drawn(Required(*doc, "#igs_message_label")).top);
+                CHECK(values.font_size() >= 6.f);
+            }
+
+            doc->Close();
+            fixture.Refresh();
+        }
+    }
 }

@@ -1,0 +1,10 @@
+/* Season 9 theme for TitleSceneUI's splash-screen loading bar -- game lo_lo.jpg gauge art
+   instead of modern's programmatic CSS gradient. */
+
+@spritesheet title-gauge-fill-sheet { src: "../../../lo_lo.jpg"; title-gauge-fill: 0px 0px 4px 15px; }
+
+.gauge-fill {
+	position: absolute;
+	/* left/top/width/height pushed from C++. */
+	fill-image: title-gauge-fill;
+}
