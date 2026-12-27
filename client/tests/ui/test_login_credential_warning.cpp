@@ -501,12 +501,12 @@ TEST_CASE("CLoginWin refuses oversized UTF-8 credentials before REQUEST_LOG_IN a
         "Account name is too long to send (max 10 UTF-8 bytes; turn off accented typing).";
     const std::string accountTooLongVi =
         "T\xC3\xAAn t\xC3\xA0i kho\xE1\xBA\xA3n qu\xC3\xA1 d\xC3\xA0i \xC4\x91\xE1\xBB\x83 g\xE1\xBB\xADi "
-        "(t\xE1\xBB\x91i \xC4\x91a 10 byte UTF-8; h\xC3\xA3y t\xE1\xBA\xAFt g\xC3\xB5 ch\xE1\xBB\xAF c\xC3\xB3 d\xE1\xBA\xA5u).";
+        "(t\xE1\xBB\x91i \xC4\x91" "a 10 byte UTF-8; h\xC3\xA3y t\xE1\xBA\xAFt g\xC3\xB5 ch\xE1\xBB\xAF c\xC3\xB3 d\xE1\xBA\xA5u).";
     const std::string passwordTooLongEn =
         "Password is too long to send (max 20 UTF-8 bytes; turn off accented typing).";
     const std::string passwordTooLongVi =
         "M\xE1\xBA\xADt kh\xE1\xBA\xA9u qu\xC3\xA1 d\xC3\xA0i \xC4\x91\xE1\xBB\x83 g\xE1\xBB\xADi "
-        "(t\xE1\xBB\x91i \xC4\x91a 20 byte UTF-8; h\xC3\xA3y t\xE1\xBA\xAFt g\xC3\xB5 ch\xE1\xBB\xAF c\xC3\xB3 d\xE1\xBA\xA5u).";
+        "(t\xE1\xBB\x91i \xC4\x91" "a 20 byte UTF-8; h\xC3\xA3y t\xE1\xBA\xAFt g\xC3\xB5 ch\xE1\xBB\xAF c\xC3\xB3 d\xE1\xBA\xA5u).";
     const std::string asciiOnlyEn =
         "Account name uses only A-Z and 0-9; password uses only unaccented characters (turn off Vietnamese typing).";
 
