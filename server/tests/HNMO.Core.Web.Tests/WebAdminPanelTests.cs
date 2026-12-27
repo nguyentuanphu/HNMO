@@ -15,6 +15,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
@@ -30,6 +31,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -851,6 +853,36 @@ internal sealed class WebAdminPanelTests
                 File.Delete(path);
             }
         }
+    }
+
+    /// <summary>WebApplicationExtensions.AddAdminPanel registers required services and Razor page constants match spec.</summary>
+    [Test]
+    public void AddAdminPanelRegistersServicesAndPageConstantsMatchSpec()
+    {
+        var cfg = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Write:ReadOnly"] = "false",
+                ["AdminPanel:Mcp:Enabled"] = "false",
+            })
+            .Build();
+        var sp = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IAdminOperationContext, UnconfiguredAdminOperationContext>()
+            .AddSingleton<IAdminAuditRepository, UnconfiguredAdminAuditRepository>()
+            .AddAdminPanel(cfg)
+            .BuildServiceProvider();
+
+        Assert.That(sp.GetService<SignInTicketService>(), Is.Not.Null);
+        Assert.That(sp.GetService<ApiKeyRegistry>(), Is.Not.Null);
+        Assert.That(sp.GetService<OnlinePlayerHistory>(), Is.Not.Null);
+        Assert.That(sp.GetService<ConfigurationSearchIndexCache>(), Is.Not.Null);
+
+        Assert.That(HNMO.Web.AdminPanel.Pages.CashShopCatalog.PageSize, Is.EqualTo(18));
+        Assert.That(HNMO.Web.AdminPanel.Pages.NetworkAnalyzer.ConnectionsRefreshMs, Is.EqualTo(5_000));
+        Assert.That(HNMO.Web.AdminPanel.Pages.NetworkAnalyzer.LivePacketsRefreshMs, Is.EqualTo(250));
+        Assert.That(HNMO.Web.AdminPanel.Pages.NetworkAnalyzer.MaxArchivedPackets, Is.EqualTo(5_000));
+        Assert.That(HNMO.Web.AdminPanel.Pages.Setup.MaxBackupUploadBytes, Is.EqualTo(128L * 1024 * 1024));
     }
 
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
