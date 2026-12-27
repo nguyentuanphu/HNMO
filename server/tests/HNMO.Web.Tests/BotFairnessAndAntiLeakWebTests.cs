@@ -1384,61 +1384,7 @@ public class BotFairnessAndAntiLeakWebTests
 
                 using var bunit = new BunitContext();
 
-                // 1. Switch ON (true, default): bots count in in-game load AND admin totals, while Website/Hub/Plan/Capacity NEVER count bots.
-                activeBotConfig.IncludeBotsInLoadIndicators = true;
-                var overviewOn = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
-                var serverRowOn = overviewOn["servers"]!.AsArray().Single()!.AsObject();
-                var totalCounterOn = bunit.Render<TotalOnlineCounter>(p => p.Add(c => c.Servers, [gameServer]));
-
-                Assert.Multiple(() =>
-                {
-                    Assert.That(gameServer.CurrentConnections, Is.EqualTo(3));
-                    Assert.That(gameServer.CreateServerInfo().CurrentConnections, Is.EqualTo(3));
-                    Assert.That(pushedConnections.Last(), Is.EqualTo(3));
-
-                    Assert.That(serverRowOn["currentConnections"]!.GetValue<int>(), Is.EqualTo(3));
-                    Assert.That(serverRowOn["loggedInConnections"]!.GetValue<int>(), Is.EqualTo(3));
-                    Assert.That(serverRowOn["humanConnections"]!.GetValue<int>(), Is.EqualTo(1));
-                    Assert.That(serverRowOn["botConnections"]!.GetValue<int>(), Is.EqualTo(2));
-                    Assert.That(ServerStatistics.GetOnlinePlayerCount([gameServer]), Is.EqualTo(3));
-                    Assert.That(totalCounterOn.Markup, Does.Contain(": 3"));
-
-                    Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
-                    Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(1));
-                    Assert.That(DeveloperHub.TakePeak(0), Is.EqualTo(1));
-                });
-
-                foreach (var res in new[] { await websiteController.GetAsync().ConfigureAwait(false), await websiteController.GetWorldsAsync().ConfigureAwait(false), await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) })
-                {
-                    var ok = (OkObjectResult)res;
-                    using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value!, JsonSerializerOptions.Web));
-                    if (doc.RootElement.TryGetProperty("playersOnline", out var onlineEl))
-                    {
-                        Assert.That(onlineEl.GetInt32(), Is.EqualTo(1));
-                    }
-
-                    if (doc.RootElement.TryGetProperty("worlds", out var worldsEl))
-                    {
-                        Assert.That(worldsEl[0].GetProperty("totalPlayers").GetInt32(), Is.EqualTo(1));
-                    }
-
-                    if (doc.RootElement.TryGetProperty("servers", out var serversEl))
-                    {
-                        Assert.That(serversEl[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
-                    }
-                }
-
-                // 2. Switch OFF (false): bots are NOT counted anywhere (0 in in-game load and 0 in admin totals).
-                activeBotConfig.IncludeBotsInLoadIndicators = false;
-                var helperTrigger = new TestWebPlayer(gameServer.Context)
-                {
-                    Account = new Persistence.BasicModel.Account { LoginName = "trigger_g3", IsBot = false },
-                };
-                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
-                await gameServer.Context.AddPlayerAsync(helperTrigger).ConfigureAwait(false);
-                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
-                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).ConfigureAwait(false);
-
+                // 1. Switch OFF (false, default): bots are NOT counted anywhere (0 in in-game load and 0 in admin totals).
                 var overviewOff = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
                 var serverRowOff = overviewOff["servers"]!.AsArray().Single()!.AsObject();
                 var totalCounterOff = bunit.Render<TotalOnlineCounter>(p => p.Add(c => c.Servers, [gameServer]));
@@ -1461,6 +1407,39 @@ public class BotFairnessAndAntiLeakWebTests
                     Assert.That(serverRowOff["botConnections"]!.GetValue<int>(), Is.EqualTo(0));
                     Assert.That(ServerStatistics.GetOnlinePlayerCount([gameServer]), Is.EqualTo(1));
                     Assert.That(totalCounterOff.Markup, Does.Contain(": 1"));
+
+                    Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
+                    Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(1));
+                    Assert.That(DeveloperHub.TakePeak(LicensedPlayerLimit.TotalCount), Is.EqualTo(1));
+                });
+
+                // 2. Switch ON (true): bots count in in-game load AND admin totals, while Website/Hub/Plan/Capacity NEVER count bots.
+                activeBotConfig.IncludeBotsInLoadIndicators = true;
+                var helperTrigger = new TestWebPlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "trigger_g3", IsBot = false },
+                };
+                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await gameServer.Context.AddPlayerAsync(helperTrigger).ConfigureAwait(false);
+                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).ConfigureAwait(false);
+
+                var overviewOn = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
+                var serverRowOn = overviewOn["servers"]!.AsArray().Single()!.AsObject();
+                var totalCounterOn = bunit.Render<TotalOnlineCounter>(p => p.Add(c => c.Servers, [gameServer]));
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(gameServer.CurrentConnections, Is.EqualTo(3));
+                    Assert.That(gameServer.CreateServerInfo().CurrentConnections, Is.EqualTo(3));
+                    Assert.That(pushedConnections.Last(), Is.EqualTo(3));
+
+                    Assert.That(serverRowOn["currentConnections"]!.GetValue<int>(), Is.EqualTo(3));
+                    Assert.That(serverRowOn["loggedInConnections"]!.GetValue<int>(), Is.EqualTo(3));
+                    Assert.That(serverRowOn["humanConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOn["botConnections"]!.GetValue<int>(), Is.EqualTo(2));
+                    Assert.That(ServerStatistics.GetOnlinePlayerCount([gameServer]), Is.EqualTo(3));
+                    Assert.That(totalCounterOn.Markup, Does.Contain(": 3"));
 
                     Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
                     Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(1));

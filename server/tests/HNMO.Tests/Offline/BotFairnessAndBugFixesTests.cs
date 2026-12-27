@@ -1058,6 +1058,7 @@ public class BotFairnessAndBugFixesTests
                 new ConfigurationChangeMediator());
             var activeBotConfig = BotFeaturePlugIn.GetConfiguration(gameServer.Context)!;
             Assert.That(activeBotConfig.IncludeBotsInLoadIndicators, Is.False);
+            activeBotConfig.IncludeBotsInLoadIndicators = true;
 
             var csSettings = new Mock<IConnectServerSettings>();
             csSettings.SetupGet(s => s.ServerId).Returns(1);
