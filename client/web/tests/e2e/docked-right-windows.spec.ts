@@ -727,9 +727,18 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
   for (const season of ['arena', 'classic'] as const) {
     await mountHarness(page, 1280, 720, season);
     await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openCase('blood_castle_enter'));
+    let st = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+    expect(st.dockedRight, `${season} blood_castle_enter dockedRight`).toBe(1);
     await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openBag());
-    const st = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
-    expect(st.dockedRight, `${season} dockedRight`).toBe(1);
+    st = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+    expect(st.dockedRight, `${season} opening bag closes blood_castle_enter`).toBe(0);
+    expect(st.bagOpen, `${season} bag open`).toBe(true);
+    await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.closeBag());
+
+    await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openCase('guard_window'));
+    await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openBag());
+    st = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
+    expect(st.dockedRight, `${season} guard_window dockedRight`).toBe(1);
     expect(st.bagRect!.right, `${season} non-overlap`).toBeLessThanOrEqual(st.rightPanels[0]!.left + 2);
   }
 
