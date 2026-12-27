@@ -45,11 +45,6 @@ public sealed class AdminLoginWorkflow(
         Succeeded,
     }
 
-    /// <summary>Result of evaluating a password sign-in attempt.</summary>
-    /// <param name="State">The resulting state.</param>
-    /// <param name="Ticket">The single-use sign-in ticket when <see cref="LoginState.Succeeded"/>.</param>
-    public sealed record LoginResult(LoginState State, string? Ticket = null);
-
     /// <summary>Evaluates password sign-in for <paramref name="user"/> (§4.1).</summary>
     /// <param name="user">The resolved user, or <c>null</c> if not found.</param>
     /// <param name="password">The presented plaintext password.</param>
@@ -113,4 +108,9 @@ public sealed class AdminLoginWorkflow(
         var claims = AdminLoginService.CreateClaims(user, "pwd");
         return new LoginResult(LoginState.Succeeded, loginService.IssueSessionTicket(claims, isPersistent));
     }
+
+    /// <summary>Result of evaluating a password sign-in attempt.</summary>
+    /// <param name="State">The resulting state.</param>
+    /// <param name="Ticket">The single-use sign-in ticket when <see cref="LoginState.Succeeded"/>.</param>
+    public sealed record LoginResult(LoginState State, string? Ticket = null);
 }

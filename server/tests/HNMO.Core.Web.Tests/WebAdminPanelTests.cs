@@ -757,6 +757,41 @@ internal sealed class WebAdminPanelTests
         Assert.That(redeemed!.Claims.Any(c => c.Type == AdminLoginService.AmrClaimType && c.Value == "mfa"), Is.True);
     }
 
+    /// <summary>AccountController performs case-insensitive email lookup and updates account state/password.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountControllerLooksUpByEmailAndUpdatesAccountAsync()
+    {
+        var acc = new Model.Account { LoginName = "alice", EMail = "Alice@Example.com", State = HNMO.DataModel.Entities.AccountState.Normal };
+        var store = new InMemoryAccountStore([acc]);
+        var ctrl = new AccountController(store);
+
+        Assert.That(await ctrl.GetByEmailAsync(string.Empty, CancellationToken.None).ConfigureAwait(false), Is.TypeOf<BadRequestResult>());
+        Assert.That(await ctrl.GetByEmailAsync("alice@example.com", CancellationToken.None).ConfigureAwait(false), Is.TypeOf<OkObjectResult>());
+        Assert.That(await ctrl.GetByEmailAsync("nobody@example.com", CancellationToken.None).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
+
+        var stateRes = await ctrl.SetStateAsync("alice", new AccountStateChange { State = HNMO.DataModel.Entities.AccountState.Banned }, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(stateRes, Is.TypeOf<NoContentResult>());
+        Assert.That(acc.State, Is.EqualTo(HNMO.DataModel.Entities.AccountState.Banned));
+
+        var pwRes = await ctrl.SetPasswordAsync("alice", new AccountPasswordChange { NewPassword = "newpass123" }, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(pwRes, Is.TypeOf<NoContentResult>());
+        Assert.That(BCryptPasswordHasher.VerifyHashedPassword("newpass123", acc.PasswordHash), Is.True);
+    }
+
+    private sealed class InMemoryAccountStore(IReadOnlyList<HNMO.DataModel.Entities.Account> accounts) : AccountController.IAccountStore
+    {
+        public Task<IReadOnlyList<HNMO.DataModel.Entities.Account>> SearchByEmailAsync(string emailSubstring, int maxCount, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<HNMO.DataModel.Entities.Account>>(
+                accounts.Where(a => a.EMail.Contains(emailSubstring, StringComparison.OrdinalIgnoreCase)).Take(maxCount).ToList());
+
+        public Task<HNMO.DataModel.Entities.Account?> FindByLoginNameAsync(string loginName, CancellationToken cancellationToken)
+            => Task.FromResult(accounts.FirstOrDefault(a => string.Equals(a.LoginName, loginName, StringComparison.Ordinal)));
+
+        public Task SaveAsync(HNMO.DataModel.Entities.Account account, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
