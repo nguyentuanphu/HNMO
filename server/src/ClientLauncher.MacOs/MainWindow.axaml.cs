@@ -901,7 +901,7 @@ public sealed partial class MainWindow : Window
             if (this._noticePreviewSummaryText is not null)
             {
                 this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
-                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? "NoNewsSummaryNotReady" : "NoNewsSummary",
                     this._language);
             }
 
@@ -990,7 +990,7 @@ public sealed partial class MainWindow : Window
             if (this._noticePreviewSummaryText is not null)
             {
                 this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
-                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? "NoNewsSummaryNotReady" : "NoNewsSummary",
                     this._language);
             }
         }
@@ -1106,7 +1106,12 @@ public sealed partial class MainWindow : Window
             ? (server.Seasons is { Count: > 0 } ? server.Seasons : ServerCatalog.BuildOfflineFallbackSeasons(server.Port, server.SelectedSeason, server.Status))
             : ServerCatalog.BuildOfflineFallbackSeasons(44406, "s6", "unknown");
 
-        this._seasonChipsGrid.Columns = seasons.Count <= 1 ? 1 : 2;
+        this._seasonChipsGrid.Columns = seasons.Count switch
+        {
+            <= 1 => 1,
+            3 => 3,
+            _ => 2,
+        };
         var activeKey = server is not null ? UriSchemeRegistrar.NormalizeSeason(server.SelectedSeason) : "s6";
 
         foreach (var season in seasons)
