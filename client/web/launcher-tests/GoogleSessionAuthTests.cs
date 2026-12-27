@@ -35,13 +35,17 @@ public sealed class GoogleSessionAuthTests
         var unauthCtx = new DefaultHttpContext();
         unauthCtx.Request.Path = "/website/settings";
         unauthCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName] = "google";
+        unauthCtx.Request.Headers[WebsiteSessions.SessionIdHeaderName] = "spoofed-session-id";
         string? seenHeader = "sentinel";
+        string? seenSessionId = "sentinel";
         await sessions.InvokeAsync(unauthCtx, () =>
         {
             seenHeader = unauthCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName].FirstOrDefault();
+            seenSessionId = unauthCtx.Request.Headers[WebsiteSessions.SessionIdHeaderName].FirstOrDefault();
             return Task.CompletedTask;
         });
         Assert.That(seenHeader, Is.Null);
+        Assert.That(seenSessionId, Is.Null);
 
         // Spoofed "google" header on password session must become "password".
         var pwCtx = new DefaultHttpContext();
@@ -61,6 +65,28 @@ public sealed class GoogleSessionAuthTests
         });
         Assert.That(seenHeader, Is.EqualTo("password"));
 
+        // Password session must stamp "password" and inject password for /portal/account/live/state as well.
+        var pwLiveCtx = new DefaultHttpContext();
+        pwLiveCtx.Request.Method = "POST";
+        pwLiveCtx.Request.Scheme = "http";
+        pwLiveCtx.Request.Host = new HostString("localhost:8080");
+        pwLiveCtx.Request.Path = "/portal/account/live/state";
+        pwLiveCtx.Request.Headers["X-HNMO-Session"] = "1";
+        pwLiveCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName] = "google";
+        pwLiveCtx.Request.Headers[WebsiteSessions.SessionIdHeaderName] = "spoofed-pw-session-id";
+        pwLiveCtx.Request.Headers.Cookie = $"{WebsiteSessions.CookieName}={pwToken}";
+        pwLiveCtx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{}"));
+        pwLiveCtx.Request.ContentLength = 2;
+        string? pwLiveSessionId = null;
+        await sessions.InvokeAsync(pwLiveCtx, () =>
+        {
+            seenHeader = pwLiveCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName].FirstOrDefault();
+            pwLiveSessionId = pwLiveCtx.Request.Headers[WebsiteSessions.SessionIdHeaderName].FirstOrDefault();
+            return Task.CompletedTask;
+        });
+        Assert.That(seenHeader, Is.EqualTo("password"));
+        Assert.That(pwLiveSessionId, Is.Not.Null.And.Not.Empty.And.Not.EqualTo("spoofed-pw-session-id"));
+
         // Google session must stamp "google".
         var gCtx = new DefaultHttpContext();
         gCtx.Request.Method = "POST";
@@ -69,15 +95,19 @@ public sealed class GoogleSessionAuthTests
         gCtx.Request.Path = "/portal/account/live/state";
         gCtx.Request.Headers["X-HNMO-Session"] = "1";
         gCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName] = "password";
+        gCtx.Request.Headers[WebsiteSessions.SessionIdHeaderName] = "spoofed-google-session-id";
         gCtx.Request.Headers.Cookie = $"{WebsiteSessions.CookieName}={googleToken}";
         gCtx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{}"));
         gCtx.Request.ContentLength = 2;
+        string? googleSessionId = null;
         await sessions.InvokeAsync(gCtx, () =>
         {
             seenHeader = gCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName].FirstOrDefault();
+            googleSessionId = gCtx.Request.Headers[WebsiteSessions.SessionIdHeaderName].FirstOrDefault();
             return Task.CompletedTask;
         });
         Assert.That(seenHeader, Is.EqualTo("google"));
+        Assert.That(googleSessionId, Is.Not.Null.And.Not.Empty.And.Not.EqualTo("spoofed-google-session-id").And.Not.EqualTo(pwLiveSessionId));
     }
 
     /// <summary>
@@ -200,6 +230,48 @@ public sealed class GoogleSessionAuthTests
         {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
+    }
+
+    [Test]
+    public void WebsiteSessions_OnPasswordChanged_PreservesCallerCookieWithRotatedIdAndRevokesStreamsAndOtherSessions()
+    {
+        var sessions = new WebsiteSessions(TimeProvider.System);
+        var callerToken = sessions.Create("alice", "old-pw", WebsiteAuthMethod.Password, null)!;
+        var otherToken = sessions.Create("alice", "old-pw", WebsiteAuthMethod.Password, null)!;
+        var bobToken = sessions.Create("bob", "bob-pw", WebsiteAuthMethod.Password, null)!;
+        var googleCallerToken = sessions.Create("guser", string.Empty, WebsiteAuthMethod.Google, DateTimeOffset.UtcNow)!;
+
+        Assert.That(sessions.TryGet(callerToken, out var callerSession), Is.True);
+        Assert.That(sessions.TryGet(otherToken, out var otherSession), Is.True);
+        Assert.That(sessions.TryGet(bobToken, out var bobSession), Is.True);
+        Assert.That(sessions.TryGet(googleCallerToken, out var googleSession), Is.True);
+
+        var oldCallerId = callerSession!.Id;
+        var oldCallerStreamToken = callerSession.StreamRevokedToken;
+        var otherRevokedToken = otherSession!.RevokedToken;
+        var bobRevokedToken = bobSession!.RevokedToken;
+        var oldGoogleId = googleSession!.Id;
+        var oldGoogleStreamToken = googleSession.StreamRevokedToken;
+
+        sessions.OnPasswordChanged("alice", callerToken, "new-pw");
+
+        Assert.That(sessions.TryGet(callerToken, out var updatedCaller), Is.True);
+        Assert.That(updatedCaller!.Password, Is.EqualTo("new-pw"));
+        Assert.That(updatedCaller.Id, Is.Not.EqualTo(oldCallerId));
+        Assert.That(oldCallerStreamToken.IsCancellationRequested, Is.True);
+        Assert.That(updatedCaller.StreamRevokedToken.IsCancellationRequested, Is.False);
+        Assert.That(updatedCaller.RevokedToken.IsCancellationRequested, Is.False);
+        Assert.That(sessions.TryGet(otherToken, out _), Is.False);
+        Assert.That(otherRevokedToken.IsCancellationRequested, Is.True);
+        Assert.That(sessions.TryGet(bobToken, out _), Is.True);
+        Assert.That(bobRevokedToken.IsCancellationRequested, Is.False);
+
+        sessions.OnPasswordChanged("guser", googleCallerToken, "new-pw");
+        Assert.That(sessions.TryGet(googleCallerToken, out var updatedGoogle), Is.True);
+        Assert.That(updatedGoogle!.Password, Is.EqualTo(string.Empty));
+        Assert.That(updatedGoogle.Id, Is.Not.EqualTo(oldGoogleId));
+        Assert.That(oldGoogleStreamToken.IsCancellationRequested, Is.True);
+        Assert.That(updatedGoogle.StreamRevokedToken.IsCancellationRequested, Is.False);
     }
 
     private sealed class GoogleStubHandler : HttpMessageHandler

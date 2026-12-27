@@ -304,6 +304,8 @@ public static class LiveVipGateRules
 /// <param name="RareDrops">Rare items picked up in this session.</param>
 /// <param name="IsAutoPlayActive">Whether the auto play fights for the character.</param>
 /// <param name="HealingPotions">Healing potions left.</param>
+/// <param name="ExperiencePercent">How much of the current level (or master level) is done, 0 to 100; <see langword="null"/> at the highest level.</param>
+/// <param name="HuntingArea">Where the auto play of an offline character looks for monsters; <see langword="null"/>, if it doesn't.</param>
 public sealed record LiveCharacterState(
     string CharacterName,
     string Realm,
@@ -336,7 +338,17 @@ public sealed record LiveCharacterState(
     int ActiveSeconds = 0,
     int RareDrops = 0,
     bool IsAutoPlayActive = false,
-    int HealingPotions = 0);
+    int HealingPotions = 0,
+    double? ExperiencePercent = null,
+    LiveHuntingArea? HuntingArea = null);
+
+/// <summary>
+/// The square in which the auto play looks for monsters.
+/// </summary>
+/// <param name="X">X coordinate of the centre.</param>
+/// <param name="Y">Y coordinate of the centre.</param>
+/// <param name="Range">Cells from the centre to each side.</param>
+public sealed record LiveHuntingArea(byte X, byte Y, int Range);
 
 /// <summary>
 /// Full rendering metadata for one item inside the live bag grid or loot feed.
@@ -367,6 +379,7 @@ public sealed record LiveCharacterState(
 /// <param name="Options">Human-readable option labels.</param>
 /// <param name="Serial">Unique item serial string, if assigned.</param>
 /// <param name="DataPack">Owning realm data pack key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+/// <param name="IsStackable">Whether several pieces are in one item; its durability is their number.</param>
 public sealed record LiveItemSnapshot(
     int Slot,
     int GridX,
@@ -393,7 +406,8 @@ public sealed record LiveItemSnapshot(
     string NameVi,
     IReadOnlyList<string> Options,
     string? Serial,
-    string DataPack);
+    string DataPack,
+    bool IsStackable = false);
 
 /// <summary>
 /// Live snapshot of a character's 8x8 inventory bag grid with real artwork rendering metadata.

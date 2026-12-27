@@ -102,6 +102,24 @@ public sealed class LiveSpectateRegistryTests
             await portal.LiveSpectateAsync(wsNoOrigin);
             Assert.That(wsNoOrigin.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
 
+            // Password-authenticated sessions are also allowed for spectate preflight and stream without consuming a lease slot during POST.
+            var pwToken = portal.Sessions.Create("alice", "pw-secret", WebsiteAuthMethod.Password)!;
+            for (var i = 0; i < 4; i++)
+            {
+                var preflight = CreateHttpContext(pwToken, "Hero", fetchSite: "same-origin", origin: "http://localhost:8080");
+                preflight.Request.Method = HttpMethods.Post;
+                await portal.LiveSpectateAsync(preflight);
+                Assert.That(preflight.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(stub.AuthorizeCalls, Is.EqualTo(4), "POST preflight must hit spectate/authorize cleanly.");
+                Assert.That(stub.StreamCalls, Is.Zero, "POST preflight must never open a real upstream spectate stream.");
+                Assert.That(stub.LastAuthHeader, Is.EqualTo("password"));
+                Assert.That(stub.LastBody, Does.Contain("\"password\":\"pw-secret\""));
+            });
+
             // Invalid season propagates 400 (not flattened to 404).
             var wsBadSeason = CreateWsContext(token, "Hero", origin: "http://localhost:8080", season: "badrealm");
             await portal.LiveSpectateAsync(wsBadSeason);
@@ -180,26 +198,46 @@ public sealed class LiveSpectateRegistryTests
 
         public HttpStatusCode StateStatus { get; set; } = HttpStatusCode.OK;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public int AuthorizeCalls { get; private set; }
+
+        public int StreamCalls { get; private set; }
+
+        public string? LastAuthHeader { get; private set; }
+
+        public string? LastBody { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri?.AbsolutePath ?? string.Empty;
-            if (path.EndsWith("/live/spectate", StringComparison.OrdinalIgnoreCase))
+            this.LastAuthHeader = request.Headers.TryGetValues(WebsiteSessions.AuthMethodHeaderName, out var vals) ? vals.FirstOrDefault() : null;
+            this.LastBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (path.EndsWith("/live/spectate/authorize", StringComparison.OrdinalIgnoreCase))
             {
-                return Task.FromResult(new HttpResponseMessage(this.AuthorizeStatus)
+                this.AuthorizeCalls++;
+                return new HttpResponseMessage(this.AuthorizeStatus)
                 {
                     Content = new StringContent("""{"ok":true}""", Encoding.UTF8, "application/json"),
-                });
+                };
+            }
+
+            if (path.EndsWith("/live/spectate", StringComparison.OrdinalIgnoreCase))
+            {
+                this.StreamCalls++;
+                return new HttpResponseMessage(this.AuthorizeStatus)
+                {
+                    Content = new StringContent("""{"ok":true}""", Encoding.UTF8, "application/json"),
+                };
             }
 
             if (path.EndsWith("/live/update", StringComparison.OrdinalIgnoreCase))
             {
-                return Task.FromResult(new HttpResponseMessage(this.StateStatus)
+                return new HttpResponseMessage(this.StateStatus)
                 {
                     Content = new StringContent("""{"error":"character_not_found"}""", Encoding.UTF8, "application/json"),
-                });
+                };
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
     }
 }
