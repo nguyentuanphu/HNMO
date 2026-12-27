@@ -7,7 +7,7 @@
 .s9-art { position: absolute; pointer-events: none; }
 
 /* The windows: no modern panel fill, frame, header rail or button chrome. */
-#panel.s9-frame {
+#panel.s9-frame, #content_root.s9-frame {
 	background-color: transparent;
 	decorator: none;
 	border-width: 0px;
@@ -17,7 +17,7 @@
 .s9-frame .modern-shell-edge, .s9-frame .modern-groove, .s9-frame .bg-panel, .s9-frame .summary-fill,
 .s9-frame .attr-textbox, .s9-frame .modern-joint-px, .s9-frame .docked-rail-accent, .s9-frame .rail-accent,
 .s9-frame .modern-wallet-px, .s9-frame .item-grid-frame, .s9-frame #frame_corner_close,
-.s9-frame .modern-icon-btn-glyph-px {
+.s9-frame .modern-icon-btn-glyph-px, .s9-frame .btn-exit-label, .s9-canvas-text .btn-exit-label {
 	display: none;
 }
 /* The close button of a window whose only one is the corner's (the chaos machine). */
@@ -233,12 +233,11 @@ body { --item-cell: 26px; }
 	border-radius: 0px;
 }
 .s9-frame #your_confirm { pointer-events: none; }
-.s9-frame #your_confirm.checked { background-color: rgba(96, 200, 96, 48); }
+.s9-frame #your_confirm.checked { background-color: transparent; decorator: image(s9tex://slot_green.png fill); }
 .s9-frame #your_confirm .confirm-glyph { display: none; }
 .s9-frame #my_confirm { line-height: 35px; text-align: center; }
-.s9-frame #my_confirm .confirm-glyph { font-size: 16px; color: #b8a8c8; }
-.s9-frame #my_confirm:hover .confirm-glyph { color: #ffffff; }
-.s9-frame #my_confirm.checked .confirm-glyph { color: #60d060; }
+.s9-frame #my_confirm .confirm-glyph { display: none; }
+.s9-frame #my_confirm.checked { decorator: image(s9tex://btn_select_1.png fill); }
 /* The personal shops: the S9 frame holds the shop's name and cells only, so modern's notice pane (it would
    hang below the frame) and the owner's nameplate strip go; the owner's name sits on its S9 field. */
 .s9-frame #shop_notice, .s9-frame .shop-still-opening { display: none; }
@@ -397,3 +396,23 @@ body { --item-cell: 26px; }
 .s9-frame #gcd_btn_secondary { transform: translateX(25dp); }
 .s9-frame #gcd_btn_secondary.triple { transform: none; }
 .s9-frame #gcd_btn_cancel.triple { transform: translateX(25dp); }
+.s9-frame .gcd-input-field {
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	color: #ffffff;
+	decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png);
+}
+.s9-frame .gcd-progress-track {
+	height: 10dp;
+	padding: 2dp;
+	box-sizing: border-box;
+	background-color: transparent;
+	border-width: 0px;
+	decorator: image(s9tex://textbg05.png fill);
+}
+.s9-frame .gcd-progress-fill {
+	height: 100%;
+	background-color: transparent;
+	decorator: image(s9tex://btn_select_1.png fill);
+}

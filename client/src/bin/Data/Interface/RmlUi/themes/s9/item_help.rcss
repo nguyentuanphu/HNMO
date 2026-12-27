@@ -1,0 +1,61 @@
+/* Season 9 theme for the item help boxes (item_explanation.rml / set_item_explanation.rml),
+   using S9 tooltip frame artwork (tooltip_bg01..09.png). */
+
+#panel { font-family: "token(font-body)"; pointer-events: none; }
+
+#tip_box {
+	position: absolute;
+	left: 0px;
+	top: 0px;
+	padding: calc(4px * var(--root-scale)) calc(6px * var(--root-scale));
+	border-width: 0px;
+	background-color: transparent;
+	text-align: center;
+	decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
+		s9tex://tooltip_bg04.png, s9tex://tooltip_bg05.png, s9tex://tooltip_bg06.png,
+		s9tex://tooltip_bg07.png, s9tex://tooltip_bg08.png, s9tex://tooltip_bg09.png);
+}
+
+.tip-line {
+	display: block;
+	white-space: nowrap;
+	height: calc(var(--line-height, 0px) * var(--root-scale));
+	line-height: calc(var(--line-height, 0px) * var(--root-scale));
+	margin-bottom: calc(var(--line-height, 0px) * 0.1 * var(--root-scale));
+}
+.tip-line.bold {
+	height: calc(var(--bold-line-height, 0px) * var(--root-scale));
+	line-height: calc(var(--bold-line-height, 0px) * var(--root-scale));
+	margin-bottom: calc(var(--bold-line-height, 0px) * 0.1 * var(--root-scale));
+	font-weight: bold;
+}
+.tip-line--full { height: calc(var(--line-height, 0px) * 1.1 * var(--root-scale)); margin-bottom: 0px; }
+.tip-line--half { height: calc(var(--line-height, 0px) * 0.55 * var(--root-scale)); margin-bottom: 0px; }
+
+.tip-line--white { color: #ffffff; }
+.tip-line--blue { color: #80b3ff; }
+.tip-line--gray { color: #666666; }
+.tip-line--red { color: #ff331a; }
+.tip-line--yellow { color: #ffcc1a; }
+.tip-line--green { color: #1aff80; }
+.tip-line--purple { color: #ff1aff; }
+.tip-line--redpurple { color: #cc80cc; }
+.tip-line--violet { color: #b366ff; }
+.tip-line--orange { color: #e66b0a; }
+.tip-line--hl-darkred span { color: #ffffff; background-color: rgb(160, 0, 0); }
+.tip-line--hl-darkblue span { color: #ffffff; background-color: rgb(0, 0, 160); }
+.tip-line--hl-darkyellow span { color: #ffffff; background-color: rgb(160, 102, 0); }
+.tip-line--hl-greenblue span { color: #00ff00; background-color: rgb(60, 60, 200); }
+
+.tip-table { display: block; white-space: nowrap; text-align: center; }
+.tip-column { display: inline-block; vertical-align: top; padding: 0px calc(4px * var(--root-scale)); }
+.tip-cell {
+	display: block;
+	height: calc(var(--line-height, 0px) * 1.1 * var(--root-scale));
+	line-height: calc(var(--line-height, 0px) * var(--root-scale));
+	white-space: nowrap;
+	text-align: center;
+	color: #ffffff;
+}
+.tip-cell--head { color: #80b3ff; }
+.tip-cell.cannot-equip { color: #ff331a; }

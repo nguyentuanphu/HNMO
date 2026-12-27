@@ -179,6 +179,22 @@
 /* Original gauge footprint: 4px tall, inset 16px from the left and 17px from the right (160px
    wide in the original frame), now ten segments of 10 % each, 5px below the text's lowest
    descents and 5px above the frame's bottom edge; its geometry follows the frame's scene scale. */
+/* Original gauge footprint: 4px tall, inset 16px from the left and 17px from the right (160px
+   wide in the original frame), now ten segments of 10 % each drawn from the game's 160x4
+   server_b2_loding.jpg load gradient (dimmed for unlit track, full-brightness for lit load). */
+@spritesheet legacy-server-gauge-sheet {
+	src: "../../../server_b2_loding.jpg";
+	legacy-gauge-0:   0px 0px 16px 4px;
+	legacy-gauge-1:  16px 0px 16px 4px;
+	legacy-gauge-2:  32px 0px 16px 4px;
+	legacy-gauge-3:  48px 0px 16px 4px;
+	legacy-gauge-4:  64px 0px 16px 4px;
+	legacy-gauge-5:  80px 0px 16px 4px;
+	legacy-gauge-6:  96px 0px 16px 4px;
+	legacy-gauge-7: 112px 0px 16px 4px;
+	legacy-gauge-8: 128px 0px 16px 4px;
+	legacy-gauge-9: 144px 0px 16px 4px;
+}
 .server-gauge-slot {
 	position: absolute;
 	left: 16rem;
@@ -192,22 +208,55 @@
 .server-gauge-segment {
 	flex: 1;
 	height: 100%;
-	background-color: token(server-load-empty);
+	overflow: hidden;
+	background-color: transparent;
+	image-color: #2b2b2b;
 }
+.server-gauge-segment:nth-child(1)  { decorator: image(legacy-gauge-0 fill); }
+.server-gauge-segment:nth-child(2)  { decorator: image(legacy-gauge-1 fill); }
+.server-gauge-segment:nth-child(3)  { decorator: image(legacy-gauge-2 fill); }
+.server-gauge-segment:nth-child(4)  { decorator: image(legacy-gauge-3 fill); }
+.server-gauge-segment:nth-child(5)  { decorator: image(legacy-gauge-4 fill); }
+.server-gauge-segment:nth-child(6)  { decorator: image(legacy-gauge-5 fill); }
+.server-gauge-segment:nth-child(7)  { decorator: image(legacy-gauge-6 fill); }
+.server-gauge-segment:nth-child(8)  { decorator: image(legacy-gauge-7 fill); }
+.server-gauge-segment:nth-child(9)  { decorator: image(legacy-gauge-8 fill); }
+.server-gauge-segment:nth-child(10) { decorator: image(legacy-gauge-9 fill); }
 .server-gauge-fill {
 	display: block;
 	height: 100%;
+	image-color: #ffffff;
 }
+.server-gauge-segment:nth-child(1)  .server-gauge-fill { decorator: image(legacy-gauge-0 fill); }
+.server-gauge-segment:nth-child(2)  .server-gauge-fill { decorator: image(legacy-gauge-1 fill); }
+.server-gauge-segment:nth-child(3)  .server-gauge-fill { decorator: image(legacy-gauge-2 fill); }
+.server-gauge-segment:nth-child(4)  .server-gauge-fill { decorator: image(legacy-gauge-3 fill); }
+.server-gauge-segment:nth-child(5)  .server-gauge-fill { decorator: image(legacy-gauge-4 fill); }
+.server-gauge-segment:nth-child(6)  .server-gauge-fill { decorator: image(legacy-gauge-5 fill); }
+.server-gauge-segment:nth-child(7)  .server-gauge-fill { decorator: image(legacy-gauge-6 fill); }
+.server-gauge-segment:nth-child(8)  .server-gauge-fill { decorator: image(legacy-gauge-7 fill); }
+.server-gauge-segment:nth-child(9)  .server-gauge-fill { decorator: image(legacy-gauge-8 fill); }
+.server-gauge-segment:nth-child(10) .server-gauge-fill { decorator: image(legacy-gauge-9 fill); }
 
-/* Normal block flow below #columns now, not position:absolute with a hand-picked top offset. */
+/* Normal block flow below #columns now (display:block explicit because <div> defaults to inline
+   in this RmlUi build -- without it all three PvP lines, #desc_panel, and #developer_credit
+   concatenated on one line). */
 #pvp_notice {
+	display: block;
 	margin-top: 16rem;
 	width: 100%;
 	color: #ffcc66;
 	font-size: 11rem;
 }
+#pvp_notice.hidden {
+	display: none;
+}
+.pvp-line {
+	display: block;
+}
 
 #desc_panel {
+	display: block;
 	margin-top: 10rem;
 	width: 100%;
 	color: token(text-secondary);
@@ -215,6 +264,7 @@
 }
 
 #developer_credit {
+	display: block;
 	margin-top: 8rem;
 	width: 100%;
 	text-align: center;
