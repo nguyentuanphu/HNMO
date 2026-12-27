@@ -143,6 +143,54 @@ public sealed class EntityFrameworkAndStoreConcurrencyPostgresTests
     }
 
     /// <summary>
+    /// When a <c>40001</c> serialization conflict aborts a serializable <see cref="IConfigurationEditContext.BeginConfigurationEditAsync"/>
+    /// transaction inside <see cref="IContext.SaveChangesAsync"/>, <c>SaveChangesAsync</c> must not retry into
+    /// <see cref="InvalidOperationException"/> and must throw <see cref="PersistenceConflictException"/> directly across all four seasons.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(HnmoSeasonInstance.SeasonSix)]
+    [TestCase(HnmoSeasonInstance.SeasonNine)]
+    [TestCase(HnmoSeasonInstance.Arena)]
+    [TestCase(HnmoSeasonInstance.Classic)]
+    public async Task SaveChangesAsync_SerializationConflictInConfigEditTransaction_ThrowsPersistenceConflictWithoutRetryingAsync(string season)
+    {
+        var dbName = $"hnmo_ef_40001_{season}_{Guid.NewGuid():N}"[..32];
+        var dbConn = await this.CreateDatabaseAsync(dbName).ConfigureAwait(false);
+        using var scope = ConnectionConfigurator.UseTemporarily(new SingleDbProvider(dbConn));
+        var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+        await provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+
+        Guid configId;
+        using (var setup = provider.CreateNewContext())
+        {
+            var config = setup.CreateNew<GameConfiguration>();
+            config.ExperienceRate = 3;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+            configId = config.GetId();
+        }
+
+        using var first = provider.CreateNewContext();
+        using var second = provider.CreateNewContext();
+        await ((IConfigurationEditContext)first).BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+        await ((IConfigurationEditContext)second).BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+
+        var firstConfig = (await first.GetByIdAsync<GameConfiguration>(configId).ConfigureAwait(false))!;
+        var secondConfig = (await second.GetByIdAsync<GameConfiguration>(configId).ConfigureAwait(false))!;
+        firstConfig.ExperienceRate = 12;
+        secondConfig.ExperienceRate = 14;
+
+        await first.SaveChangesAsync().ConfigureAwait(false);
+
+        Assert.ThrowsAsync<PersistenceConflictException>(async () =>
+            await second.SaveChangesAsync().ConfigureAwait(false));
+
+        var retryWithoutBeginEx = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await second.SaveChangesAsync().ConfigureAwait(false));
+        Assert.That(retryWithoutBeginEx!.Message, Does.Contain("Begin a new configuration edit"));
+    }
+
+    /// <summary>
     /// Concurrent callers hitting <see cref="PostgresGiftItemStore"/> and <see cref="PostgresGmCommandLogStore"/>
     /// on a fresh PostgreSQL database without a pre-created <c>data</c> schema must serialize first-time
     /// <c>EnsureTable</c> DDL and never fail with PostgreSQL <c>23505</c>.

@@ -78,7 +78,7 @@ public class LoggingConfigurationService
     /// <returns>The loaded settings.</returns>
     /// <exception cref="IOException">When the file couldn't be read.</exception>
     /// <exception cref="JsonException">When the file doesn't contain a valid JSON object.</exception>
-    public async ValueTask<LoggingSettings> LoadAsync(CancellationToken cancellationToken = default)
+    public virtual async ValueTask<LoggingSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
         using var l = await this._lock.LockAsync(cancellationToken).ConfigureAwait(false);
         var root = await this.ReadRootAsync(cancellationToken).ConfigureAwait(false);

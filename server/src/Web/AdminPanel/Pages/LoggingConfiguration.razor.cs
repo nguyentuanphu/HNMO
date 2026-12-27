@@ -48,6 +48,7 @@ public partial class LoggingConfiguration
     private string? _loadError;
     private string? _saveErrorDetail;
     private bool _showJson;
+    private bool _isLoading;
     private bool _isSaving;
 
     [Inject]
@@ -132,8 +133,17 @@ public partial class LoggingConfiguration
     // What wasn't saved in one view would be lost or overwritten by the other one: each starts from the file.
     private async Task SwitchViewAsync()
     {
-        this._showJson = !this._showJson;
+        if (this._isLoading || this._isSaving)
+        {
+            return;
+        }
+
+        var nextShowJson = !this._showJson;
         await this.LoadAsync().ConfigureAwait(true);
+        if (this._loadError is null && this._settings is not null)
+        {
+            this._showJson = nextShowJson;
+        }
     }
 
     private string ScrubErrorMessage(string message) =>
@@ -151,6 +161,7 @@ public partial class LoggingConfiguration
 
     private async Task LoadAsync()
     {
+        this._isLoading = true;
         try
         {
             this._settings = await this.LoggingConfigurationService.LoadAsync().ConfigureAwait(true);
@@ -164,11 +175,15 @@ public partial class LoggingConfiguration
             this._settings = null;
             this._loadError = this.ScrubErrorMessage(ex.Message);
         }
+        finally
+        {
+            this._isLoading = false;
+        }
     }
 
     private async Task SaveAsync()
     {
-        if (this._settings is not { } settings)
+        if (this._isSaving || this._isLoading || this._settings is not { } settings)
         {
             return;
         }
