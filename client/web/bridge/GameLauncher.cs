@@ -8429,6 +8429,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     }
 
                     await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
+                    await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"REVOKE ALL ON DATABASE {database} FROM PUBLIC;"], cancellationToken).ConfigureAwait(false);
                     logger.LogInformation("The {Database} database is created (empty; the game server builds its tables).", database);
                     return true;
                 }

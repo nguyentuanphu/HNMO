@@ -202,7 +202,7 @@ internal static class PostgresSeasonLogins
                         FallbackReasonVi: $"{seasonLabel}: không lưu hoặc đọc được tệp đăng nhập cơ sở dữ liệu theo season; tạm dùng tài khoản server ở lần khởi động này.");
                 }
 
-                await ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken).ConfigureAwait(false);
+                var appliedDbs = await ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken).ConfigureAwait(false);
 
                 var verified = await VerifySeasonLoginAsync(
                     ownerConnectionString,
@@ -213,6 +213,28 @@ internal static class PostgresSeasonLogins
                     splitSeasonSix,
                     logger,
                     cancellationToken).ConfigureAwait(false);
+                if (!verified)
+                {
+                    var currentDbs = await QueryExistingCandidateDatabasesAsync(
+                        ownerConn,
+                        sharedDatabase,
+                        SeasonDatabaseLogins.FolderRoleSuffix(saveDirectory),
+                        cancellationToken).ConfigureAwait(false);
+                    if (!currentDbs.IsSubsetOf(appliedDbs))
+                    {
+                        await ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken).ConfigureAwait(false);
+                        verified = await VerifySeasonLoginAsync(
+                            ownerConnectionString,
+                            sharedDatabase,
+                            targetDatabase,
+                            targetRole,
+                            targetPassword,
+                            splitSeasonSix,
+                            logger,
+                            cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
                 if (!verified)
                 {
                     return new PrepareOutcome(
@@ -335,7 +357,27 @@ internal static class PostgresSeasonLogins
         return passwords;
     }
 
-    private static async Task ApplyHostGrantsAsync(
+    private static async Task<HashSet<string>> QueryExistingCandidateDatabasesAsync(
+        NpgsqlConnection sharedConn,
+        string sharedDatabase,
+        string folderSuffix,
+        CancellationToken cancellationToken)
+    {
+        var candidateDbs = BuildCandidateHostDatabases(sharedDatabase, folderSuffix);
+        var existingDbs = new HashSet<string>(StringComparer.Ordinal);
+        await using var dbQuery = sharedConn.CreateCommand();
+        dbQuery.CommandText = "SELECT datname::text FROM pg_database WHERE NOT datistemplate AND datname = ANY(@names);";
+        dbQuery.Parameters.AddWithValue("names", candidateDbs.Keys.ToArray());
+        await using var reader = await dbQuery.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            existingDbs.Add(reader.GetString(0));
+        }
+
+        return existingDbs;
+    }
+
+    private static async Task<HashSet<string>> ApplyHostGrantsAsync(
         NpgsqlConnection sharedConn,
         string ownerConnectionString,
         string ownerRole,
@@ -348,17 +390,11 @@ internal static class PostgresSeasonLogins
         var folderAllRoles = SeasonDatabaseLogins.AllRolesFor(saveDirectory);
         var folderSeasonRoles = SeasonDatabaseLogins.SeasonRolesFor(saveDirectory);
         var candidateDbs = BuildCandidateHostDatabases(sharedDatabase, SeasonDatabaseLogins.FolderRoleSuffix(saveDirectory));
-        var existingDbs = new HashSet<string>(StringComparer.Ordinal);
-        await using (var dbQuery = sharedConn.CreateCommand())
-        {
-            dbQuery.CommandText = "SELECT datname::text FROM pg_database WHERE NOT datistemplate AND datname = ANY(@names);";
-            dbQuery.Parameters.AddWithValue("names", candidateDbs.Keys.ToArray());
-            await using var reader = await dbQuery.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                existingDbs.Add(reader.GetString(0));
-            }
-        }
+        var existingDbs = await QueryExistingCandidateDatabasesAsync(
+            sharedConn,
+            sharedDatabase,
+            SeasonDatabaseLogins.FolderRoleSuffix(saveDirectory),
+            cancellationToken).ConfigureAwait(false);
 
         var roleGroupAll = string.Join(", ", folderAllRoles.Select(QuoteIdentifier));
         foreach (var dbName in existingDbs)
@@ -405,6 +441,8 @@ internal static class PostgresSeasonLogins
             await realmConn.OpenAsync(cancellationToken).ConfigureAwait(false);
             await GrantSeasonRealmDatabaseAsync(realmConn, ownerRole, ownRole, sharedHostRole, cancellationToken).ConfigureAwait(false);
         }
+
+        return existingDbs;
     }
 
     private static async Task GrantSharedDatabaseAsync(
