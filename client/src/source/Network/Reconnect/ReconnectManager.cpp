@@ -585,6 +585,7 @@ void ReconnectManager::UpdateJoining()
 
         // The dialog can be up for a fraction of a second; this line stays in the chat to say what happened.
         UI::Chat::PostSystem(I18N::Game::ReconnectedAfterConnectionLost, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        SyncAccountLanguageToGameServer();
         m_active = false;
         m_phase = Phase::Idle;
         m_joinedAt = WorldTime;

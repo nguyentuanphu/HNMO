@@ -76,6 +76,39 @@ export function visibleOverlays(): HTMLElement[] {
   return [...documents, ...(document.querySelectorAll?.<HTMLElement>(DOM_OVERLAYS) ?? [])].filter((el) => el.dataset?.folded === undefined);
 }
 
+/** Resolves the inner `#panel` (inside Shadow DOM if mounted via openDocument) for an RML window host. */
+export function findRmlPanel(documentSelector: string): HTMLElement | null {
+  if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
+  const host = document.querySelector<HTMLElement>(documentSelector);
+  if (!host) return null;
+  return host.shadowRoot?.querySelector<HTMLElement>('#panel')
+    ?? host.querySelector<HTMLElement>('#panel')
+    ?? host;
+}
+
+/** Bounding boxes of currently visible non-passive RML overlay panels, excluding `excludeSelector`. */
+export function visibleRmlPanelRects(excludeSelector?: string): DOMRect[] {
+  if (typeof document === 'undefined') return [];
+  const excluded = excludeSelector && typeof document.querySelector === 'function'
+    ? document.querySelector(excludeSelector)
+    : null;
+  const hosts = activeOverlayDocs.size > 0
+    ? [...activeOverlayDocs]
+    : [...(document.querySelectorAll?.<HTMLElement>('.rml-document') ?? [])];
+  const rects: DOMRect[] = [];
+  for (const el of hosts) {
+    if (el === excluded || !el.isConnected || el.hidden || el.style?.display === 'none' || el.dataset?.passive === 'true' || el.dataset?.folded !== undefined) continue;
+    const target = el.shadowRoot?.querySelector<HTMLElement>('#panel')
+      ?? el.querySelector?.<HTMLElement>('#panel')
+      ?? el;
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(target) : null;
+    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+    const r = target.getBoundingClientRect?.();
+    if (r && r.width >= 5 && r.height >= 5) rects.push(r);
+  }
+  return rects;
+}
+
 export function syncDockedRightClearance(): void {
   if (typeof document === 'undefined' || typeof window === 'undefined' || typeof document.documentElement?.style?.setProperty !== 'function') return;
   const rects: DOMRect[] = [];

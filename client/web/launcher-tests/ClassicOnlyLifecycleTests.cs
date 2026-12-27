@@ -623,6 +623,8 @@ public sealed class ClassicOnlyLifecycleTests
             CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
             var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
+            using var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+            await File.WriteAllTextAsync(Path.Combine(fakePgDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -676,12 +678,26 @@ public sealed class ClassicOnlyLifecycleTests
             };
 
             var previousFakePgDir = Environment.GetEnvironmentVariable("FAKE_PG_DATA_DIR");
+            var savedDbStart = GameLauncher.DatabaseStartTimeout;
+            var savedDbStop = GameLauncher.DatabaseStopTimeout;
+            var savedDbAnswer = GameLauncher.DatabaseAnswerTimeout;
+            var savedServerStart = GameLauncher.ServerStartTimeout;
+            var savedSecondaryStart = GameLauncher.SecondaryStartTimeout;
+            var savedSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+            var savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(tempDir, "grandfather-seal");
+            GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new Pre108ProbeResult([], []);
+            GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+            GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+            GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+            GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+            GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
             Environment.SetEnvironmentVariable("FAKE_PG_DATA_DIR", Path.Combine(saveDir, "fake_db"));
             try
             {
                 var launchMethod = typeof(GameLauncher).GetMethod("LaunchUnlockedAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
                     ?? throw new MissingMethodException(nameof(GameLauncher), "LaunchUnlockedAsync");
-                using var testCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                using var testCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 await ((Task)launchMethod.Invoke(launcher, [testCts.Token, false])!).ConfigureAwait(false);
 
                 var createdDbs = File.Exists(Path.Combine(saveDir, "fake_db", "databases.txt"))
@@ -704,7 +720,15 @@ public sealed class ClassicOnlyLifecycleTests
             finally
             {
                 Environment.SetEnvironmentVariable("FAKE_PG_DATA_DIR", previousFakePgDir);
-                await launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+                GrandfatherSealStore.StoreDirectoryOverrideForTests = savedSealDir;
+                GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = savedTriStateProbe;
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                try { await launcher.StopGameOutcomeAsync(stopCts.Token).ConfigureAwait(false); } catch { }
+                GameLauncher.DatabaseStartTimeout = savedDbStart;
+                GameLauncher.DatabaseStopTimeout = savedDbStop;
+                GameLauncher.DatabaseAnswerTimeout = savedDbAnswer;
+                GameLauncher.ServerStartTimeout = savedServerStart;
+                GameLauncher.SecondaryStartTimeout = savedSecondaryStart;
             }
         }
         finally
@@ -719,6 +743,15 @@ public sealed class ClassicOnlyLifecycleTests
     private static string LocateFakeRealmHostBuildDir()
     {
         var program = OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost";
+        var tfm = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Name;
+        var config = new DirectoryInfo(Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))!).Name;
+        var projectDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+        var preferred = Path.Combine(projectDir, "FakeRealmHost", "bin", config, tfm);
+        if (File.Exists(Path.Combine(preferred, "FakeRealmHost.dll")) && File.Exists(Path.Combine(preferred, program)))
+        {
+            return preferred;
+        }
+
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {

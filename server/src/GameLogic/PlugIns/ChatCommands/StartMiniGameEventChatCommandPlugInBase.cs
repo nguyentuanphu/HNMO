@@ -36,7 +36,7 @@ public abstract class StartMiniGameEventChatCommandPlugInBase : IChatCommandPlug
             return;
         }
 
-        var eventName = player.GameContext.Configuration.MiniGameDefinitions.FirstOrDefault(d => d.Type == this.MiniGameType)?.Name
+        var eventName = player.GameContext.Configuration.MiniGameDefinitions.FirstOrDefault(d => d.Type == this.MiniGameType)?.Name.GetTranslation(player.Culture)
             ?? this.MiniGameType.ToString();
         if (IsDisabledOnServer(player.GameContext, gameStarter))
         {

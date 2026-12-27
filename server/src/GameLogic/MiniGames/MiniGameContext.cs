@@ -811,7 +811,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
 
         await this.ForEachPlayerAsync(player => player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p =>
                 message.GetTranslation(player.Culture) is { Length: > 0 } translation
-                    ? p.ShowMessageAsync(string.Format(translation, args), MessageType.GoldenCenter)
+                    ? p.ShowMessageAsync(PlayerMessageExtensions.FormatLocalizedTemplate(translation, player.Culture, args), MessageType.GoldenCenter)
                     : ValueTask.CompletedTask)
             .AsTask()).ConfigureAwait(false);
     }
