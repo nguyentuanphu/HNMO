@@ -359,7 +359,12 @@ function installBehavioralWindowEnv() {
     MutationObserver: class { observe() {} disconnect() {} },
     setInterval: (...args) => { const id = prev.setInterval(...args); id?.unref?.(); intervals.add(id); return id; },
     clearInterval: (id) => { intervals.delete(id); prev.clearInterval(id); },
-    setTimeout: (...args) => { const id = prev.setTimeout(...args); id?.unref?.(); timeouts.add(id); return id; },
+    setTimeout: (fn, ms, ...args) => {
+      let id;
+      id = prev.setTimeout((...cbArgs) => { timeouts.delete(id); fn(...cbArgs); }, ms, ...args);
+      timeouts.add(id);
+      return id;
+    },
     clearTimeout: (id) => { timeouts.delete(id); prev.clearTimeout(id); },
     fetch: async (input) => {
       const url = String(input);
@@ -375,6 +380,7 @@ function installBehavioralWindowEnv() {
   });
   return {
     webRoot,
+    waitSettle: () => new Promise((r) => prev.setTimeout(r, 25)),
     cleanup() {
       for (const id of intervals) prev.clearInterval(id);
       for (const id of timeouts) prev.clearTimeout(id);
@@ -709,7 +715,7 @@ test('RightDockCoordinator closes NPC entry/siege/Kanturu/duel watch with CloseN
   } finally {
     if (setSeason && parseSeason) setSeason(parseSeason('s6'));
     kanturu?.close(false);
-    await new Promise((r) => setTimeout(r, 25));
+    await env.waitSettle();
     env.cleanup();
   }
 });
