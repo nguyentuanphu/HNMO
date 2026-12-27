@@ -1601,6 +1601,9 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             class Program {
                 static void Tell(int port, string command) {
                     using (var client = new TcpClient()) {
+                        client.NoDelay = true;
+                        client.SendTimeout = 5000;
+                        client.ReceiveTimeout = 5000;
                         client.Connect(IPAddress.Loopback, port);
                         var bytes = Encoding.ASCII.GetBytes(command + "\n");
                         var stream = client.GetStream();
@@ -1959,10 +1962,12 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                 {
                     client = await this._ctrlListener.AcceptTcpClientAsync(this._cts.Token).ConfigureAwait(false);
                     using (client)
-                    using (var reader = new StreamReader(client.GetStream(), Encoding.ASCII, leaveOpen: true))
-                    using (var writer = new StreamWriter(client.GetStream(), Encoding.ASCII, leaveOpen: true) { AutoFlush = true })
+                    using (var clientCts = CancellationTokenSource.CreateLinkedTokenSource(this._cts.Token))
                     {
-                        var cmd = await reader.ReadLineAsync(this._cts.Token).ConfigureAwait(false);
+                        clientCts.CancelAfter(5000);
+                        using var reader = new StreamReader(client.GetStream(), Encoding.ASCII, leaveOpen: true);
+                        using var writer = new StreamWriter(client.GetStream(), Encoding.ASCII, leaveOpen: true) { AutoFlush = true };
+                        var cmd = await reader.ReadLineAsync(clientCts.Token).ConfigureAwait(false);
                         if (string.Equals(cmd, "START", StringComparison.OrdinalIgnoreCase))
                         {
                             this.StartDbListener();
@@ -1972,7 +1977,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                             this.StopDbListener();
                         }
 
-                        await writer.WriteLineAsync("OK").ConfigureAwait(false);
+                        await writer.WriteLineAsync("OK".AsMemory(), clientCts.Token).ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException)
@@ -2093,26 +2098,69 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private sealed class StubMultiRealmEnv(
-        string workDir,
-        string webDir,
-        string saveDir,
-        string pgRunningFlagPath,
-        string behaviorPath,
-        LauncherOptions options,
-        int connectPort,
-        StubDatabasePortController dbController) : IDisposable
+    private sealed class StubMultiRealmEnv : IDisposable
     {
-        public string WebDir { get; } = webDir;
-        public string SaveDir { get; } = saveDir;
-        public string PgRunningFlagPath { get; } = pgRunningFlagPath;
-        public string BehaviorPath { get; } = behaviorPath;
-        public LauncherOptions Options { get; } = options;
-        public int ConnectPort { get; } = connectPort;
+        private readonly string _workDir;
+        private readonly StubDatabasePortController _dbController;
+        private readonly TimeSpan _savedDatabaseStartTimeout;
+        private readonly TimeSpan _savedDatabaseStopTimeout;
+        private readonly TimeSpan _savedDatabaseAnswerTimeout;
+        private readonly TimeSpan _savedServerStartTimeout;
+        private readonly TimeSpan _savedSecondaryStartTimeout;
+        private readonly TimeSpan _savedGracefulShutdownTimeout;
+        private readonly TimeSpan _savedProcessKillWaitTimeout;
+        private readonly string? _savedSealStoreDir;
+        private readonly Func<string, Pre108ProbeResult>? _savedTriStateProbe;
+        private GameLauncher? _launcher;
+
+        public StubMultiRealmEnv(
+            string workDir,
+            string webDir,
+            string saveDir,
+            string pgRunningFlagPath,
+            string behaviorPath,
+            LauncherOptions options,
+            int connectPort,
+            StubDatabasePortController dbController)
+        {
+            this._workDir = workDir;
+            this.WebDir = webDir;
+            this.SaveDir = saveDir;
+            this.PgRunningFlagPath = pgRunningFlagPath;
+            this.BehaviorPath = behaviorPath;
+            this.Options = options;
+            this.ConnectPort = connectPort;
+            this._dbController = dbController;
+
+            this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+            this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+            this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+            this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+            this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+            this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
+            this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
+            this._savedSealStoreDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+            this._savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+
+            GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+            GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+            GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+            GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+            GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
+            GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(workDir, "seal-store");
+            GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new Pre108ProbeResult([], []);
+        }
+
+        public string WebDir { get; }
+        public string SaveDir { get; }
+        public string PgRunningFlagPath { get; }
+        public string BehaviorPath { get; }
+        public LauncherOptions Options { get; }
+        public int ConnectPort { get; }
         public int S9ConnectPort => this.ConnectPort + HnmoSeasonInstance.SeasonNinePortOffset;
         public int ArenaConnectPort => this.ConnectPort + HnmoSeasonInstance.ArenaPortOffset;
-
-        private GameLauncher? _launcher;
 
         public GameLauncher CreateLauncher(RealmReadiness? readiness = null)
         {
@@ -2128,15 +2176,33 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         {
             try
             {
-                this._launcher?.StopGameAsync(CancellationToken.None).GetAwaiter().GetResult();
-            }
-            catch
-            {
-            }
+                try
+                {
+                    if (this._launcher is { } launcher)
+                    {
+                        launcher.StopGameAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+                    }
+                }
+                catch
+                {
+                }
 
-            dbController.Dispose();
-            KillPidFilesBestEffort(this.SaveDir);
-            DeleteTempFolder(workDir);
+                this._dbController.Dispose();
+                KillPidFilesBestEffort(this.SaveDir);
+                DeleteTempFolder(this._workDir);
+            }
+            finally
+            {
+                GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+                GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+                GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+                GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+                GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
+                GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
+                GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
+                GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealStoreDir;
+                GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
+            }
         }
     }
 
