@@ -26,6 +26,8 @@ public sealed class LicenceShopTest
     private string? _oldHub;
     private string? _oldKey;
     private string _oldMachine = string.Empty;
+    private string _oldFolder = string.Empty;
+    private string _oldLegacyFolder = string.Empty;
     private string? _oldState;
     private DirectoryInfo _dir = null!;
 
@@ -36,11 +38,15 @@ public sealed class LicenceShopTest
         this._oldHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
         this._oldKey = Environment.GetEnvironmentVariable("HNMO_AUTO_ERROR_FORWARD_KEY");
         this._oldMachine = DeveloperHub.MachineId;
+        this._oldFolder = DeveloperHub.FolderCode;
+        this._oldLegacyFolder = DeveloperHub.LegacyFolderCode;
         this._oldState = DeveloperHub.StateFile;
         this._dir = Directory.CreateTempSubdirectory();
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", Hub);
         Environment.SetEnvironmentVariable("HNMO_AUTO_ERROR_FORWARD_KEY", null);
         DeveloperHub.MachineId = "1234567890abcdef";
+        DeveloperHub.FolderCode = string.Empty;
+        DeveloperHub.LegacyFolderCode = string.Empty;
         DeveloperHub.StateFile = Path.Combine(this._dir.FullName, "developer-hub.json");
         DeveloperHub.ResetMemoryState();
         DeveloperHub.ResetShopCache();
@@ -53,6 +59,8 @@ public sealed class LicenceShopTest
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._oldHub);
         Environment.SetEnvironmentVariable("HNMO_AUTO_ERROR_FORWARD_KEY", this._oldKey);
         DeveloperHub.MachineId = this._oldMachine;
+        DeveloperHub.FolderCode = this._oldFolder;
+        DeveloperHub.LegacyFolderCode = this._oldLegacyFolder;
         DeveloperHub.StateFile = this._oldState;
         DeveloperHub.ResetMemoryState();
         DeveloperHub.ResetShopCache();
@@ -668,13 +676,50 @@ public sealed class LicenceShopTest
     {
         using var hub = new StubHub();
         using var client = new HttpClient(hub);
+        DeveloperHub.FolderCode = "0123456789abcdef";
+        DeveloperHub.LegacyFolderCode = "fedcba9876543210";
         var (licence, _, _) = await DeveloperHub.StartTrialAsync("Minh", string.Empty, client).ConfigureAwait(false);
         Assert.That(licence, Is.EqualTo("trial-licence"));
+        var sent = hub.Last("/api/licence-trial");
+        Assert.That(sent?["folder"]?.GetValue<string>(), Is.EqualTo("0123456789abcdef"));
+        Assert.That(sent?["legacyFolder"]?.GetValue<string>(), Is.EqualTo("fedcba9876543210"));
         hub.TrialUsed = true;
         var (again, en, _) = await DeveloperHub.StartTrialAsync("Minh", string.Empty, client).ConfigureAwait(false);
         Assert.That(again, Is.Null);
         Assert.That(en, Does.Contain("already"));
         Assert.That(DeveloperHub.ReadState().TrialUsed, Is.True);
+    }
+
+    /// <summary>Trial error codes from the hub produce plain English and Vietnamese answers instead of raw HTTP status text.</summary>
+    /// <param name="errorCode">The JSON error code returned by the hub.</param>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="expectedEnFragment">Expected substring in English message.</param>
+    /// <param name="expectedViFragment">Expected substring in Vietnamese message.</param>
+    /// <returns>The task.</returns>
+    [TestCase("folder", HttpStatusCode.BadRequest, "folder", "thư mục")]
+    [TestCase("setup-required", HttpStatusCode.BadRequest, "setup", "cài đặt")]
+    [TestCase("limit", HttpStatusCode.TooManyRequests, "trial requests", "dùng thử")]
+    [TestCase("account-required", HttpStatusCode.Unauthorized, "Sign in", "đăng nhập")]
+    [TestCase("other-folder", HttpStatusCode.Forbidden, "different folder", "thư mục khác")]
+    [TestCase("other-machine", HttpStatusCode.Forbidden, "different computer", "máy khác")]
+    public async Task TrialRefusalAnswersArePlainEnAndViAsync(
+        string errorCode,
+        HttpStatusCode statusCode,
+        string expectedEnFragment,
+        string expectedViFragment)
+    {
+        using var hub = new StubHub
+        {
+            TrialResponse = (statusCode, $$"""{"error":"{{errorCode}}"}"""),
+        };
+        using var client = new HttpClient(hub);
+        var (licence, en, vi) = await DeveloperHub.StartTrialAsync("Minh", string.Empty, client).ConfigureAwait(false);
+        Assert.That(licence, Is.Null);
+        Assert.That(en, Does.Contain(expectedEnFragment).IgnoreCase);
+        Assert.That(vi, Does.Contain(expectedViFragment).IgnoreCase);
+        Assert.That(en, Does.Not.Contain("answered 4"));
+        Assert.That(vi, Does.Not.Contain("trả lời 4"));
+        Assert.That(DeveloperHub.ReadState().TrialUsed, Is.False);
     }
 
     /// <summary>The VietQR string is the web client's, byte for byte (fixtures made with client/web/src/vietqr.ts).</summary>
@@ -763,6 +808,8 @@ public sealed class LicenceShopTest
 
         public bool TrialUsed { get; set; }
 
+        public (HttpStatusCode Status, string Body)? TrialResponse { get; set; }
+
         /// <summary>A refusal the checkout answers with (HTTP 409), as JSON.</summary>
         public string? CheckoutRefusal { get; set; }
 
@@ -806,6 +853,11 @@ public sealed class LicenceShopTest
             if (this.Fail)
             {
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+            }
+
+            if (path == "/api/licence-trial" && this.TrialResponse is { } trialResponse)
+            {
+                return new HttpResponseMessage(trialResponse.Status) { Content = new StringContent(trialResponse.Body) };
             }
 
             var retry = this.RetryAfter is { } r ? $",\"retryAfterSeconds\":{r}" : string.Empty;
