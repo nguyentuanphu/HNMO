@@ -1328,5 +1328,38 @@
   </data>
   <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
     <value>Our team will never ask you for your password.</value>
+  <data name="OfflineTradeDeniedCoinCurrenciesNotAllowed" xml:space="preserve">
+    <value>Offline trade is disabled for personal stores priced in coins or jewels.</value>
+  </data>
+  <data name="OfflineTradeDeniedDisabled" xml:space="preserve">
+    <value>Offline trade (/offtrade) is currently disabled.</value>
+  </data>
+  <data name="OfflineTradeDeniedInMiniGame" xml:space="preserve">
+    <value>You cannot start /offtrade while participating in a mini-game.</value>
+  </data>
+  <data name="OfflineTradeDeniedLevelTooLow" xml:space="preserve">
+    <value>Your character level is too low to start /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedNotAllowed" xml:space="preserve">
+    <value>You cannot start /offtrade here right now.</value>
+  </data>
+  <data name="OfflineTradeDeniedNotEnoughZen" xml:space="preserve">
+    <value>You need {0} Zen to open an offline trade session.</value>
+    <comment>{0} = fee in Zen</comment>
+  </data>
+  <data name="OfflineTradeDeniedNotInSafeZone" xml:space="preserve">
+    <value>You must stand inside a safezone to start /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedStoreEmpty" xml:space="preserve">
+    <value>List at least one item in your personal store before running /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedStoreNotOpen" xml:space="preserve">
+    <value>Open your personal store before running /offtrade.</value>
+  </data>
+  <data name="OfflineTradeFailed" xml:space="preserve">
+    <value>Could not start offline trade right now.</value>
+  </data>
+  <data name="OfflineTradeStarted" xml:space="preserve">
+    <value>Offline trade started. Your personal store will stay open after disconnecting.</value>
   </data>
 </root>

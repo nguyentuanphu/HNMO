@@ -3159,6 +3159,257 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>WorldBossesPlugIn_Name</c>.</summary>
     public static string WorldBossesPlugIn_Name => GetText(nameof(WorldBossesPlugIn_Name));
+    /// <summary>Gets the text <c>BankTopUpAccount_Active_Caption</c>.</summary>
+    public static string BankTopUpAccount_Active_Caption => GetText(nameof(BankTopUpAccount_Active_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpAccount_Active_Description</c>.</summary>
+    public static string BankTopUpAccount_Active_Description => GetText(nameof(BankTopUpAccount_Active_Description));
+
+    /// <summary>Gets the text <c>BankTopUpAccount_Bin_Caption</c>.</summary>
+    public static string BankTopUpAccount_Bin_Caption => GetText(nameof(BankTopUpAccount_Bin_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpAccount_Bin_Description</c>.</summary>
+    public static string BankTopUpAccount_Bin_Description => GetText(nameof(BankTopUpAccount_Bin_Description));
+
+    /// <summary>Gets the text <c>BankTopUpAccount_Holder_Caption</c>.</summary>
+    public static string BankTopUpAccount_Holder_Caption => GetText(nameof(BankTopUpAccount_Holder_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpAccount_Holder_Description</c>.</summary>
+    public static string BankTopUpAccount_Holder_Description => GetText(nameof(BankTopUpAccount_Holder_Description));
+
+    /// <summary>Gets the text <c>BankTopUpAccount_Number_Caption</c>.</summary>
+    public static string BankTopUpAccount_Number_Caption => GetText(nameof(BankTopUpAccount_Number_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpAccount_Number_Description</c>.</summary>
+    public static string BankTopUpAccount_Number_Description => GetText(nameof(BankTopUpAccount_Number_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_AccountName_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_AccountName_Caption => GetText(nameof(BankTopUpConfiguration_AccountName_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_AccountName_Description</c>.</summary>
+    public static string BankTopUpConfiguration_AccountName_Description => GetText(nameof(BankTopUpConfiguration_AccountName_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_Accounts_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_Accounts_Caption => GetText(nameof(BankTopUpConfiguration_Accounts_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_Accounts_Description</c>.</summary>
+    public static string BankTopUpConfiguration_Accounts_Description => GetText(nameof(BankTopUpConfiguration_Accounts_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_CassoSecureToken_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_CassoSecureToken_Caption => GetText(nameof(BankTopUpConfiguration_CassoSecureToken_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_CassoSecureToken_Description</c>.</summary>
+    public static string BankTopUpConfiguration_CassoSecureToken_Description => GetText(nameof(BankTopUpConfiguration_CassoSecureToken_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_CoinType_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_CoinType_Caption => GetText(nameof(BankTopUpConfiguration_CoinType_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_CoinType_Description</c>.</summary>
+    public static string BankTopUpConfiguration_CoinType_Description => GetText(nameof(BankTopUpConfiguration_CoinType_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_MinimumVnd_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_MinimumVnd_Caption => GetText(nameof(BankTopUpConfiguration_MinimumVnd_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_MinimumVnd_Description</c>.</summary>
+    public static string BankTopUpConfiguration_MinimumVnd_Description => GetText(nameof(BankTopUpConfiguration_MinimumVnd_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_SepayApiKey_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_SepayApiKey_Caption => GetText(nameof(BankTopUpConfiguration_SepayApiKey_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_SepayApiKey_Description</c>.</summary>
+    public static string BankTopUpConfiguration_SepayApiKey_Description => GetText(nameof(BankTopUpConfiguration_SepayApiKey_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_TechcombankAccount_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_TechcombankAccount_Caption => GetText(nameof(BankTopUpConfiguration_TechcombankAccount_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_TechcombankAccount_Description</c>.</summary>
+    public static string BankTopUpConfiguration_TechcombankAccount_Description => GetText(nameof(BankTopUpConfiguration_TechcombankAccount_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_TransferPrefix_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_TransferPrefix_Caption => GetText(nameof(BankTopUpConfiguration_TransferPrefix_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_TransferPrefix_Description</c>.</summary>
+    public static string BankTopUpConfiguration_TransferPrefix_Description => GetText(nameof(BankTopUpConfiguration_TransferPrefix_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_VietcombankAccount_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_VietcombankAccount_Caption => GetText(nameof(BankTopUpConfiguration_VietcombankAccount_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_VietcombankAccount_Description</c>.</summary>
+    public static string BankTopUpConfiguration_VietcombankAccount_Description => GetText(nameof(BankTopUpConfiguration_VietcombankAccount_Description));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_VndPerCoin_Caption</c>.</summary>
+    public static string BankTopUpConfiguration_VndPerCoin_Caption => GetText(nameof(BankTopUpConfiguration_VndPerCoin_Caption));
+
+    /// <summary>Gets the text <c>BankTopUpConfiguration_VndPerCoin_Description</c>.</summary>
+    public static string BankTopUpConfiguration_VndPerCoin_Description => GetText(nameof(BankTopUpConfiguration_VndPerCoin_Description));
+
+    /// <summary>Gets the text <c>BankTopUpPlugIn_Description</c>.</summary>
+    public static string BankTopUpPlugIn_Description => GetText(nameof(BankTopUpPlugIn_Description));
+
+    /// <summary>Gets the text <c>BankTopUpPlugIn_Name</c>.</summary>
+    public static string BankTopUpPlugIn_Name => GetText(nameof(BankTopUpPlugIn_Name));
+
+    /// <summary>Gets the text <c>CashShopCoinGrantsAdminOperationPlugIn_Description</c>.</summary>
+    public static string CashShopCoinGrantsAdminOperationPlugIn_Description => GetText(nameof(CashShopCoinGrantsAdminOperationPlugIn_Description));
+
+    /// <summary>Gets the text <c>CashShopCoinGrantsAdminOperationPlugIn_Name</c>.</summary>
+    public static string CashShopCoinGrantsAdminOperationPlugIn_Name => GetText(nameof(CashShopCoinGrantsAdminOperationPlugIn_Name));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_DiscordLink_Caption</c>.</summary>
+    public static string GameNameConfiguration_DiscordLink_Caption => GetText(nameof(GameNameConfiguration_DiscordLink_Caption));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_DiscordLink_Description</c>.</summary>
+    public static string GameNameConfiguration_DiscordLink_Description => GetText(nameof(GameNameConfiguration_DiscordLink_Description));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_FacebookLink_Caption</c>.</summary>
+    public static string GameNameConfiguration_FacebookLink_Caption => GetText(nameof(GameNameConfiguration_FacebookLink_Caption));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_FacebookLink_Description</c>.</summary>
+    public static string GameNameConfiguration_FacebookLink_Description => GetText(nameof(GameNameConfiguration_FacebookLink_Description));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_Name_Caption</c>.</summary>
+    public static string GameNameConfiguration_Name_Caption => GetText(nameof(GameNameConfiguration_Name_Caption));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_Name_Description</c>.</summary>
+    public static string GameNameConfiguration_Name_Description => GetText(nameof(GameNameConfiguration_Name_Description));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_ZaloLink_Caption</c>.</summary>
+    public static string GameNameConfiguration_ZaloLink_Caption => GetText(nameof(GameNameConfiguration_ZaloLink_Caption));
+
+    /// <summary>Gets the text <c>GameNameConfiguration_ZaloLink_Description</c>.</summary>
+    public static string GameNameConfiguration_ZaloLink_Description => GetText(nameof(GameNameConfiguration_ZaloLink_Description));
+
+    /// <summary>Gets the text <c>GameNamePlugIn_Description</c>.</summary>
+    public static string GameNamePlugIn_Description => GetText(nameof(GameNamePlugIn_Description));
+
+    /// <summary>Gets the text <c>GameNamePlugIn_Name</c>.</summary>
+    public static string GameNamePlugIn_Name => GetText(nameof(GameNamePlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Caption</c>.</summary>
+    public static string HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Caption => GetText(nameof(HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Caption));
+
+    /// <summary>Gets the text <c>HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Description</c>.</summary>
+    public static string HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Description => GetText(nameof(HnmoStateRetentionConfiguration_ArchiveFinishedDataAfterDays_Description));
+
+    /// <summary>Gets the text <c>HnmoStateRetentionConfiguration_FileName_Caption</c>.</summary>
+    public static string HnmoStateRetentionConfiguration_FileName_Caption => GetText(nameof(HnmoStateRetentionConfiguration_FileName_Caption));
+
+    /// <summary>Gets the text <c>HnmoStateRetentionConfiguration_FileName_Description</c>.</summary>
+    public static string HnmoStateRetentionConfiguration_FileName_Description => GetText(nameof(HnmoStateRetentionConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>HnmoStateRetentionPlugIn_Description</c>.</summary>
+    public static string HnmoStateRetentionPlugIn_Description => GetText(nameof(HnmoStateRetentionPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoStateRetentionPlugIn_Name</c>.</summary>
+    public static string HnmoStateRetentionPlugIn_Name => GetText(nameof(HnmoStateRetentionPlugIn_Name));
+
+    /// <summary>Gets the text <c>OfflineTradeChatCommandPlugIn_Description</c>.</summary>
+    public static string OfflineTradeChatCommandPlugIn_Description => GetText(nameof(OfflineTradeChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>OfflineTradeChatCommandPlugIn_Name</c>.</summary>
+    public static string OfflineTradeChatCommandPlugIn_Name => GetText(nameof(OfflineTradeChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_AllowCoinCurrencies_Caption</c>.</summary>
+    public static string OfflineTradeConfiguration_AllowCoinCurrencies_Caption => GetText(nameof(OfflineTradeConfiguration_AllowCoinCurrencies_Caption));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_AllowCoinCurrencies_Description</c>.</summary>
+    public static string OfflineTradeConfiguration_AllowCoinCurrencies_Description => GetText(nameof(OfflineTradeConfiguration_AllowCoinCurrencies_Description));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_AllowedMapNumbers_Caption</c>.</summary>
+    public static string OfflineTradeConfiguration_AllowedMapNumbers_Caption => GetText(nameof(OfflineTradeConfiguration_AllowedMapNumbers_Caption));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_AllowedMapNumbers_Description</c>.</summary>
+    public static string OfflineTradeConfiguration_AllowedMapNumbers_Description => GetText(nameof(OfflineTradeConfiguration_AllowedMapNumbers_Description));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_MaxDurationHours_Caption</c>.</summary>
+    public static string OfflineTradeConfiguration_MaxDurationHours_Caption => GetText(nameof(OfflineTradeConfiguration_MaxDurationHours_Caption));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_MaxDurationHours_Description</c>.</summary>
+    public static string OfflineTradeConfiguration_MaxDurationHours_Description => GetText(nameof(OfflineTradeConfiguration_MaxDurationHours_Description));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_MinimumLevel_Caption</c>.</summary>
+    public static string OfflineTradeConfiguration_MinimumLevel_Caption => GetText(nameof(OfflineTradeConfiguration_MinimumLevel_Caption));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_MinimumLevel_Description</c>.</summary>
+    public static string OfflineTradeConfiguration_MinimumLevel_Description => GetText(nameof(OfflineTradeConfiguration_MinimumLevel_Description));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_OpenFeeZen_Caption</c>.</summary>
+    public static string OfflineTradeConfiguration_OpenFeeZen_Caption => GetText(nameof(OfflineTradeConfiguration_OpenFeeZen_Caption));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_OpenFeeZen_Description</c>.</summary>
+    public static string OfflineTradeConfiguration_OpenFeeZen_Description => GetText(nameof(OfflineTradeConfiguration_OpenFeeZen_Description));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_SafeZoneOnly_Caption</c>.</summary>
+    public static string OfflineTradeConfiguration_SafeZoneOnly_Caption => GetText(nameof(OfflineTradeConfiguration_SafeZoneOnly_Caption));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_SafeZoneOnly_Description</c>.</summary>
+    public static string OfflineTradeConfiguration_SafeZoneOnly_Description => GetText(nameof(OfflineTradeConfiguration_SafeZoneOnly_Description));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_StopWhenSoldOut_Caption</c>.</summary>
+    public static string OfflineTradeConfiguration_StopWhenSoldOut_Caption => GetText(nameof(OfflineTradeConfiguration_StopWhenSoldOut_Caption));
+
+    /// <summary>Gets the text <c>OfflineTradeConfiguration_StopWhenSoldOut_Description</c>.</summary>
+    public static string OfflineTradeConfiguration_StopWhenSoldOut_Description => GetText(nameof(OfflineTradeConfiguration_StopWhenSoldOut_Description));
+
+    /// <summary>Gets the text <c>OfflineTradePlugIn_Description</c>.</summary>
+    public static string OfflineTradePlugIn_Description => GetText(nameof(OfflineTradePlugIn_Description));
+
+    /// <summary>Gets the text <c>OfflineTradePlugIn_Name</c>.</summary>
+    public static string OfflineTradePlugIn_Name => GetText(nameof(OfflineTradePlugIn_Name));
+
+    /// <summary>Gets the text <c>WebsiteConfiguration_AdminPath_Caption</c>.</summary>
+    public static string WebsiteConfiguration_AdminPath_Caption => GetText(nameof(WebsiteConfiguration_AdminPath_Caption));
+
+    /// <summary>Gets the text <c>WebsiteConfiguration_AdminPath_Description</c>.</summary>
+    public static string WebsiteConfiguration_AdminPath_Description => GetText(nameof(WebsiteConfiguration_AdminPath_Description));
+
+    /// <summary>Gets the text <c>WebsiteConfiguration_GoogleClientId_Caption</c>.</summary>
+    public static string WebsiteConfiguration_GoogleClientId_Caption => GetText(nameof(WebsiteConfiguration_GoogleClientId_Caption));
+
+    /// <summary>Gets the text <c>WebsiteConfiguration_GoogleClientId_Description</c>.</summary>
+    public static string WebsiteConfiguration_GoogleClientId_Description => GetText(nameof(WebsiteConfiguration_GoogleClientId_Description));
+
+    /// <summary>Gets the text <c>WebsiteConfiguration_RequireWebsiteLogin_Caption</c>.</summary>
+    public static string WebsiteConfiguration_RequireWebsiteLogin_Caption => GetText(nameof(WebsiteConfiguration_RequireWebsiteLogin_Caption));
+
+    /// <summary>Gets the text <c>WebsiteConfiguration_RequireWebsiteLogin_Description</c>.</summary>
+    public static string WebsiteConfiguration_RequireWebsiteLogin_Description => GetText(nameof(WebsiteConfiguration_RequireWebsiteLogin_Description));
+
+    /// <summary>Gets the text <c>WebsitePlugIn_Description</c>.</summary>
+    public static string WebsitePlugIn_Description => GetText(nameof(WebsitePlugIn_Description));
+
+    /// <summary>Gets the text <c>WebsitePlugIn_Name</c>.</summary>
+    public static string WebsitePlugIn_Name => GetText(nameof(WebsitePlugIn_Name));
+
+    /// <summary>Gets the text <c>AccountSafetyConfiguration_FileName_Description</c>.</summary>
+    public static string AccountSafetyConfiguration_FileName_Description => GetText(nameof(AccountSafetyConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>AccountSafetyConfiguration_FileName_Name</c>.</summary>
+    public static string AccountSafetyConfiguration_FileName_Name => GetText(nameof(AccountSafetyConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>AccountSafetyPlugIn_Description</c>.</summary>
+    public static string AccountSafetyPlugIn_Description => GetText(nameof(AccountSafetyPlugIn_Description));
+
+    /// <summary>Gets the text <c>AccountSafetyPlugIn_Name</c>.</summary>
+    public static string AccountSafetyPlugIn_Name => GetText(nameof(AccountSafetyPlugIn_Name));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_Enabled_Description</c>.</summary>
+    public static string AntiCheatConfiguration_Enabled_Description => GetText(nameof(AntiCheatConfiguration_Enabled_Description));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_Enabled_Name</c>.</summary>
+    public static string AntiCheatConfiguration_Enabled_Name => GetText(nameof(AntiCheatConfiguration_Enabled_Name));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_FileName_Description</c>.</summary>
+    public static string AntiCheatConfiguration_FileName_Description => GetText(nameof(AntiCheatConfiguration_FileName_Description));
+
+    /// <summary>Gets the text <c>AntiCheatConfiguration_FileName_Name</c>.</summary>
+    public static string AntiCheatConfiguration_FileName_Name => GetText(nameof(AntiCheatConfiguration_FileName_Name));
+
+    /// <summary>Gets the text <c>AntiCheatPlugIn_Description</c>.</summary>
+    public static string AntiCheatPlugIn_Description => GetText(nameof(AntiCheatPlugIn_Description));
+
+    /// <summary>Gets the text <c>AntiCheatPlugIn_Name</c>.</summary>
+    public static string AntiCheatPlugIn_Name => GetText(nameof(AntiCheatPlugIn_Name));
 
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Description</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Description => GetText(nameof(WorldChatChatCommandPlugIn_Description));
@@ -3171,6 +3422,29 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>XMasChatCommandPlugIn_Name</c>.</summary>
     public static string XMasChatCommandPlugIn_Name => GetText(nameof(XMasChatCommandPlugIn_Name));
+    /// <summary>Gets the text <c>LockChatCommandPlugIn_Description</c>.</summary>
+    public static string LockChatCommandPlugIn_Description => GetText(nameof(LockChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>LockChatCommandPlugIn_Name</c>.</summary>
+    public static string LockChatCommandPlugIn_Name => GetText(nameof(LockChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>LockItemChatCommandPlugIn_Description</c>.</summary>
+    public static string LockItemChatCommandPlugIn_Description => GetText(nameof(LockItemChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>LockItemChatCommandPlugIn_Name</c>.</summary>
+    public static string LockItemChatCommandPlugIn_Name => GetText(nameof(LockItemChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>UnlockChatCommandPlugIn_Description</c>.</summary>
+    public static string UnlockChatCommandPlugIn_Description => GetText(nameof(UnlockChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>UnlockChatCommandPlugIn_Name</c>.</summary>
+    public static string UnlockChatCommandPlugIn_Name => GetText(nameof(UnlockChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>UnlockItemChatCommandPlugIn_Description</c>.</summary>
+    public static string UnlockItemChatCommandPlugIn_Description => GetText(nameof(UnlockItemChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>UnlockItemChatCommandPlugIn_Name</c>.</summary>
+    public static string UnlockItemChatCommandPlugIn_Name => GetText(nameof(UnlockItemChatCommandPlugIn_Name));
 
     private static string GetText(string key) => ResourceManager.GetString(key, Culture)!;
 }

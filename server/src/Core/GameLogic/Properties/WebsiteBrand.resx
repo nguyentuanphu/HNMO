@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AccentCaption" xml:space="preserve">
+    <value>Accent color</value>
+  </data>
+  <data name="AccentDescription" xml:space="preserve">
+    <value>Optional hex accent color (#RRGGBB) for buttons and highlights.</value>
+  </data>
+  <data name="BackgroundCaption" xml:space="preserve">
+    <value>Background color</value>
+  </data>
+  <data name="BackgroundDescription" xml:space="preserve">
+    <value>Optional hex background color (#RRGGBB) for website pages.</value>
+  </data>
+  <data name="Caption" xml:space="preserve">
+    <value>Website brand</value>
+  </data>
+  <data name="ColorValidation" xml:space="preserve">
+    <value>Color must be a 7-character hex code in #RRGGBB format.</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Customizes the public website title, links, logo, and brand palette.</value>
+  </data>
+  <data name="LogoCaption" xml:space="preserve">
+    <value>Logo URL</value>
+  </data>
+  <data name="LogoDescription" xml:space="preserve">
+    <value>Optional relative path (/...) or HTTPS URL to the server brand logo.</value>
+  </data>
+  <data name="LogoFormatValidation" xml:space="preserve">
+    <value>Logo URL must start with a single slash (/path) or https://.</value>
+  </data>
+  <data name="LogoLengthValidation" xml:space="preserve">
+    <value>Logo URL must be at most 500 characters.</value>
+  </data>
+  <data name="PanelCaption" xml:space="preserve">
+    <value>Panel color</value>
+  </data>
+  <data name="PanelDescription" xml:space="preserve">
+    <value>Optional hex card and panel color (#RRGGBB).</value>
+  </data>
+  <data name="ShortDescriptionCaption" xml:space="preserve">
+    <value>Short description</value>
+  </data>
+  <data name="ShortDescriptionDescription" xml:space="preserve">
+    <value>Brief server tagline shown on the public website header.</value>
+  </data>
+  <data name="ShortDescriptionLengthValidation" xml:space="preserve">
+    <value>Short description must be at most 200 characters.</value>
+  </data>
+  <data name="TextCaption" xml:space="preserve">
+    <value>Text color</value>
+  </data>
+  <data name="TextDescription" xml:space="preserve">
+    <value>Optional hex foreground text color (#RRGGBB).</value>
+  </data>
+  <data name="WebsiteLinkCaption" xml:space="preserve">
+    <value>Website link</value>
+  </data>
+  <data name="WebsiteLinkDescription" xml:space="preserve">
+    <value>Optional public HTTPS website URL displayed to players.</value>
+  </data>
+  <data name="WebsiteLinkFormatValidation" xml:space="preserve">
+    <value>Link must be a valid https:// URL without spaces or credentials.</value>
+  </data>
+</root>

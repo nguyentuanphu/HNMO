@@ -38,7 +38,7 @@ internal class PlayerMessageTests
         MiniGameStartsInMinutesFormat:2 MissingMapRequirement:1 MoneyInfo:2 MonsterCreatedByGameMaster:2 MonsterNotFoundById:1 MonsterNotFoundByNumber:1
         MossGambleWon:1 MovedPlayerResult:5 MuHelperCantHandleStatus:1 MuHelperMaximumLevel:1 MuHelperMinimumLevel:1 MuHelperRequiresMoney:1
         NextResetInfoCompactNoItem:5 NextResetInfoCompactWithItem:7 NotEnoughItemsForReset:2 NotEnoughItemsForStatReset:2 NotEnoughMoneyForReset:1
-        NotEnoughMoneyForStatReset:1 NotEnoughMoneyToEnter:1 NpcNotFoundById:1 NpcRemovedById:1 OfflineWhisperReceiverFull:1 OfflineWhisperStored:1
+        NotEnoughMoneyForStatReset:1 NotEnoughMoneyToEnter:1 NpcNotFoundById:1 NpcRemovedById:1 OfflineTradeDeniedNotEnoughZen:1 OfflineWhisperReceiverFull:1 OfflineWhisperStored:1
         OnlineCountInfo:3 PickupLimitReached:1 PkClearTargetNotPlayerKiller:1 PkClearedResult:2 PlayerEnteredGameMessage:1 PlayerIsAlreadyInParty:1
         PlayerKillLevelRangeError:2 PlayerKillStateChangeResult:5 PlayerNamesDontMatch:2 PlayerShopCoinsPaid:2 PlayerShopCoinsReceived:2
         PlayerShopCurrencyNotAllowed:1 PlayerShopItemPriceNotPayableExactly:2 PlayerShopNotEnoughCurrency:2 PlayerShopPriceCommandUsage:1
@@ -61,7 +61,7 @@ internal class PlayerMessageTests
     public void BothLanguagesHaveAllTexts()
     {
         var names = typeof(PlayerMessage).GetProperties(BindingFlags.Public | BindingFlags.Static).Where(x => x.PropertyType == typeof(string)).Select(x => x.Name).ToList();
-        Assert.That(names, Has.Count.EqualTo(386));
+        Assert.That(names, Has.Count.EqualTo(397));
         Assert.That(GetTexts(CultureInfo.InvariantCulture).Keys, Is.EquivalentTo(names));
         Assert.That(GetTexts(Vietnamese).Keys, Is.EquivalentTo(names));
     }
@@ -88,7 +88,7 @@ internal class PlayerMessageTests
     public void TextsHaveTheirPlaces()
     {
         var expected = Places.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')).ToDictionary(x => x[0], x => int.Parse(x[1], CultureInfo.InvariantCulture));
-        Assert.That(expected, Has.Count.EqualTo(178));
+        Assert.That(expected, Has.Count.EqualTo(179));
         foreach (var (name, text) in GetTexts(CultureInfo.InvariantCulture))
         {
             Assert.That(GetPlaceholders(text), Has.Count.EqualTo(expected.GetValueOrDefault(name)), name);

@@ -1172,5 +1172,37 @@
   </data>
   <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
     <value>Đội ngũ quản trị sẽ không bao giờ hỏi mật khẩu của bạn.</value>
+  <data name="OfflineTradeDeniedCoinCurrenciesNotAllowed" xml:space="preserve">
+    <value>Không thể treo /offtrade với cửa hàng đang định giá bằng coin hoặc ngọc.</value>
+  </data>
+  <data name="OfflineTradeDeniedDisabled" xml:space="preserve">
+    <value>Tính năng treo cửa hàng offline (/offtrade) hiện đang tắt.</value>
+  </data>
+  <data name="OfflineTradeDeniedInMiniGame" xml:space="preserve">
+    <value>Không thể dùng /offtrade khi đang ở trong sự kiện mini-game.</value>
+  </data>
+  <data name="OfflineTradeDeniedLevelTooLow" xml:space="preserve">
+    <value>Cấp độ nhân vật chưa đủ để bật /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedNotAllowed" xml:space="preserve">
+    <value>Không thể bật /offtrade tại vị trí hoặc trạng thái hiện tại.</value>
+  </data>
+  <data name="OfflineTradeDeniedNotEnoughZen" xml:space="preserve">
+    <value>Bạn cần {0} Zen để mở cửa hàng offline.</value>
+  </data>
+  <data name="OfflineTradeDeniedNotInSafeZone" xml:space="preserve">
+    <value>Bạn phải đứng trong vùng an toàn mới có thể bật /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedStoreEmpty" xml:space="preserve">
+    <value>Hãy bày ít nhất một vật phẩm trong cửa hàng cá nhân trước khi dùng /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedStoreNotOpen" xml:space="preserve">
+    <value>Hãy mở cửa hàng cá nhân trước khi dùng /offtrade.</value>
+  </data>
+  <data name="OfflineTradeFailed" xml:space="preserve">
+    <value>Không thể bắt đầu treo cửa hàng offline lúc này.</value>
+  </data>
+  <data name="OfflineTradeStarted" xml:space="preserve">
+    <value>Đã bật treo cửa hàng offline. Cửa hàng của bạn sẽ tiếp tục mở sau khi ngắt kết nối.</value>
   </data>
 </root>

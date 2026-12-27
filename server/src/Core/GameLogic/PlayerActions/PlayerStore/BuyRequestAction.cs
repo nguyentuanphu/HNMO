@@ -177,6 +177,11 @@ public class BuyRequestAction
             if (saved == TradeSaveResult.Saved)
             {
                 exchange.ShowPayment();
+                if (seller is Offline.OfflinePlayer { IsOffTrade: true } offlineSeller)
+                {
+                    offlineSeller.NotifyOffTradeStoreMutated();
+                }
+
                 if (store.Items.Count == 0)
                 {
                     await new CloseStoreAction().CloseStoreAsync(seller).ConfigureAwait(false);
