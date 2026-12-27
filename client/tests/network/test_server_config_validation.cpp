@@ -204,6 +204,28 @@ TEST_CASE("AC-5: ValidateServerIP rejects empty and whitespace-only values [netw
     }
 }
 
+TEST_CASE("the id of a computer is a random UUID and nothing else is taken for one [network][server-config]")
+{
+    const std::wstring first = GameConfigValidation::CreateDeviceId();
+    const std::wstring second = GameConfigValidation::CreateDeviceId();
+    CHECK(first != second);
+    for (const std::wstring& id : {first, second})
+    {
+        CHECK(GameConfigValidation::IsDeviceId(id));
+        CHECK(id.size() == 36);
+        CHECK(id[14] == L'4');
+        CHECK(std::wstring(L"89ab").find(id[19]) != std::wstring::npos);
+    }
+
+    CHECK(GameConfigValidation::IsDeviceId(L"0F8FAD5B-D9CB-469F-A165-70867728950E"));
+    CHECK_FALSE(GameConfigValidation::IsDeviceId(L""));
+    CHECK_FALSE(GameConfigValidation::IsDeviceId(L"00000000-0000-0000-0000-000000000000"));
+    CHECK_FALSE(GameConfigValidation::IsDeviceId(L"0f8fad5b-d9cb-469f-a165-70867728950"));
+    CHECK_FALSE(GameConfigValidation::IsDeviceId(L"0f8fad5b-d9cb-469f-a165-70867728950g"));
+    CHECK_FALSE(GameConfigValidation::IsDeviceId(L"0f8fad5bxd9cb-469f-a165-70867728950e"));
+    CHECK_FALSE(GameConfigValidation::IsDeviceId(first + L" "));
+}
+
 TEST_CASE("the config file is the one beside the executable unless MU_CONFIG_PATH names another [network][server-config]")
 {
     const std::filesystem::path directory = std::filesystem::path("game") / "client";

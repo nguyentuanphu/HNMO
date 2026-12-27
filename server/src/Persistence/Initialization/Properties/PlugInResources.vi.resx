@@ -1049,4 +1049,6 @@
   <data name="LocalizeEventNoticesUpdatePlugIn_Description" xml:space="preserve">
     <value>Bổ sung bản dịch tiếng Việt cho các thông báo sự kiện, xâm lăng và tin nhắn lệnh mặc định còn nguyên tiếng Anh, giữ nguyên các nội dung chủ server đã chỉnh sửa.</value>
   </data>
+  <data name="AttackRhythmWindowUpdatePlugIn_Name" xml:space="preserve"><value>Kiểm tra nhịp đánh xét 60 đòn</value></data>
+  <data name="AttackRhythmWindowUpdatePlugIn_Description" xml:space="preserve"><value>Nâng một lần mức mặc định cũ là 12 đòn lên 60, vì người chơi bình thường cũng bị đánh dấu. Con số khác được giữ nguyên.</value></data>
 </root>

@@ -1,4 +1,4 @@
-﻿// <copyright file="ConnectionManager.cs" company="HNMO">
+// <copyright file="ConnectionManager.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -9209,4 +9209,40 @@ public unsafe partial class ConnectionManager
             Debug.WriteLine(ex);
             ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
-    }}
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoClientDevice" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <param name="deviceId">The random id which the browser or the desktop client keeps, as a UUID.</param>
+    /// <remarks>
+    /// Is sent by the client when: The game has connected to the game server, just before it logs in.
+    /// Causes reaction on server side: The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoClientDevice")]
+    public static void SendHnmoClientDevice(int handle, IntPtr @deviceId)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoClientDeviceRef.Length;
+                var packet = new HnmoClientDeviceRef(pipeWriter.GetSpan(length)[..length]);
+                packet.DeviceId = NativeInterop.PtrToWideString(@deviceId);
+
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
+        }
+    }
+}
