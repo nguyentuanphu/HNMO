@@ -36,6 +36,8 @@ public partial class GameplayRules : ComponentBase
     private PlugInSettingsEdit? _combatEdit;
     private PlugInSettingsEdit? _monsterAiEdit;
     private PlugInSettingsEdit? _guildLimitsEdit;
+    private PlugInSettingsEdit? _playerRulesEdit;
+    private int _respawnSeconds = PlayerRulesConfiguration.DefaultRespawnSeconds;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _savedMapRules;
@@ -80,6 +82,7 @@ public partial class GameplayRules : ComponentBase
             await this.LoadCombatLimitsAsync().ConfigureAwait(true);
             await this.LoadMonsterAiAsync().ConfigureAwait(true);
             await this.LoadGuildLimitsAsync().ConfigureAwait(true);
+            await this.LoadPlayerRulesAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -181,6 +184,29 @@ public partial class GameplayRules : ComponentBase
 
     private Task SaveGuildLimitsAsync() =>
         this.SavePlugInAsync(this.LoadGuildLimitsAsync, this._guildLimitsEdit, this._guildLimitsConfig, this._guildLimitsActive, L("Saved guild limits.", "Đã lưu giới hạn bang hội."));
+
+    // The skills and quests which are switched off are in the same settings: they are read again, so that a change which
+    // was made on the other page meanwhile stays.
+    private async Task LoadPlayerRulesAsync()
+    {
+        var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<PlayerRulesConfiguration>(this.PersistenceContextProvider, typeof(PlayerRulesPlugIn), default).ConfigureAwait(true);
+        var rules = CloneConfig(active && saved is not null ? saved : new PlayerRulesConfiguration());
+        this._playerRulesEdit = PlugInSettingsEdit.Of(typeof(PlayerRulesPlugIn), saved, !exists || active, rules);
+        this._respawnSeconds = rules.RespawnSeconds;
+    }
+
+    private async Task SavePlayerRulesAsync()
+    {
+        var rules = await this.ReadPlayerRulesAsync().ConfigureAwait(true);
+        rules.RespawnSeconds = Math.Clamp(this._respawnSeconds, 1, PlayerRulesConfiguration.MaximumRespawnSeconds);
+        await this.SavePlugInAsync(this.LoadPlayerRulesAsync, this._playerRulesEdit, rules, true, L("Saved.", "Đã lưu.")).ConfigureAwait(true);
+    }
+
+    private async Task<PlayerRulesConfiguration> ReadPlayerRulesAsync()
+    {
+        var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<PlayerRulesConfiguration>(this.PersistenceContextProvider, typeof(PlayerRulesPlugIn), default).ConfigureAwait(true);
+        return CloneConfig(isActive && saved is not null ? saved : new PlayerRulesConfiguration());
+    }
 
     private async Task SavePlugInAsync(Func<Task> reload, PlugInSettingsEdit? edit, object cfg, bool isActive, string successMessage)
     {
