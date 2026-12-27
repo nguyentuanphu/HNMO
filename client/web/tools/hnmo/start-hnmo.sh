@@ -121,7 +121,7 @@ show_gui_ready_dialog() {
       primary_btn="Mở trang quản trị"
       msg="HNMO đang chạy. Mở trang quản trị để quản lý server?"
       if [ "$(uname -s)" = "Darwin" ]; then
-        fallback_notice="HNMO đang chạy. Mở Library/Application Support/HNMO/save/logs/console.log hoặc chạy ./start-hnmo.sh trong Terminal để xem địa chỉ trang quản trị."
+        fallback_notice="HNMO đang chạy. Mở ~/Library/Application Support/HNMO/save/logs/console.log hoặc chạy ./start-hnmo.sh trong Terminal để xem địa chỉ trang quản trị."
       else
         fallback_notice="HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
       fi
@@ -129,7 +129,7 @@ show_gui_ready_dialog() {
       primary_btn="Open admin panel"
       msg="HNMO is running. Open the admin panel to manage your server?"
       if [ "$(uname -s)" = "Darwin" ]; then
-        fallback_notice="HNMO is running. Open Library/Application Support/HNMO/save/logs/console.log or run ./start-hnmo.sh in Terminal to see the admin panel address."
+        fallback_notice="HNMO is running. Open ~/Library/Application Support/HNMO/save/logs/console.log or run ./start-hnmo.sh in Terminal to see the admin panel address."
       else
         fallback_notice="HNMO is running. Run 'hnmo' in a terminal to see the admin panel address."
       fi
@@ -148,7 +148,7 @@ show_gui_ready_dialog() {
       primary_btn="Đăng ký làm chủ server"
       msg="HNMO đang chạy. Đăng ký làm chủ server để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
       if [ "$(uname -s)" = "Darwin" ]; then
-        fallback_notice="HNMO đang chạy. Mở Library/Application Support/HNMO/save/logs/console.log hoặc chạy ./start-hnmo.sh trong Terminal để xem liên kết đăng ký chủ server."
+        fallback_notice="HNMO đang chạy. Mở ~/Library/Application Support/HNMO/save/logs/console.log hoặc chạy ./start-hnmo.sh trong Terminal để xem liên kết đăng ký chủ server."
       else
         fallback_notice="HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký chủ server."
       fi
@@ -156,7 +156,7 @@ show_gui_ready_dialog() {
       primary_btn="Sign up as host"
       msg="HNMO is running. Sign up as host to finish setup (Google or offline account)."
       if [ "$(uname -s)" = "Darwin" ]; then
-        fallback_notice="HNMO is running. Open Library/Application Support/HNMO/save/logs/console.log or run ./start-hnmo.sh in Terminal to print your host sign-up link."
+        fallback_notice="HNMO is running. Open ~/Library/Application Support/HNMO/save/logs/console.log or run ./start-hnmo.sh in Terminal to print your host sign-up link."
       else
         fallback_notice="HNMO is running. Run 'hnmo' in a terminal to print your host sign-up link."
       fi
@@ -222,7 +222,13 @@ show_gui_error_dialog() {
   local title msg osascript_bin zenity_bin kdialog_bin notify_bin
   title="HNMO"
   msg="${1:-}"
-  [ -n "$msg" ] || msg="HNMO did not become ready in time or stopped during start. Check save/logs/console.log for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem save/logs/console.log để biết chi tiết."
+  if [ -z "$msg" ]; then
+    if [ "$(uname -s)" = "Darwin" ]; then
+      msg="HNMO did not become ready in time or stopped during start. Check ~/Library/Application Support/HNMO/save/logs/console.log (in Finder press Cmd+Shift+G and paste it) for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem ~/Library/Application Support/HNMO/save/logs/console.log (trong Finder nhấn Cmd+Shift+G rồi dán đường dẫn này) để biết chi tiết."
+    else
+      msg="HNMO did not become ready in time or stopped during start. Check save/logs/console.log for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem save/logs/console.log để biết chi tiết."
+    fi
+  fi
   osascript_bin="${HNMO_OSASCRIPT:-}"
   if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
     osascript_bin="${osascript_bin:-osascript}"
@@ -386,7 +392,11 @@ if [ -z "$foreground" ]; then
         rm -f save/hnmo.pid
         grep 'hnmo-settings\.json' save/logs/console.log 2>/dev/null | tail -n 1 >&2 || true
         if [ "$gui_mode" = "1" ]; then
-          show_gui_error_dialog "HNMO did not start: it can't read its settings file save/hnmo-settings.json. The file was not changed. What to do: save/logs/launcher.log. / HNMO chưa khởi động: không đọc được tệp cài đặt save/hnmo-settings.json. Tệp không bị thay đổi. Cách xử lý: xem save/logs/launcher.log."
+          if [ "$(uname -s)" = "Darwin" ]; then
+            show_gui_error_dialog "HNMO did not start: it can't read its settings file ~/Library/Application Support/HNMO/save/hnmo-settings.json. The file was not changed. What to do: ~/Library/Application Support/HNMO/save/logs/launcher.log (in Finder press Cmd+Shift+G and paste it). / HNMO chưa khởi động: không đọc được tệp cài đặt ~/Library/Application Support/HNMO/save/hnmo-settings.json. Tệp không bị thay đổi. Cách xử lý: xem ~/Library/Application Support/HNMO/save/logs/launcher.log (trong Finder nhấn Cmd+Shift+G rồi dán đường dẫn này)."
+          else
+            show_gui_error_dialog "HNMO did not start: it can't read its settings file save/hnmo-settings.json. The file was not changed. What to do: save/logs/launcher.log. / HNMO chưa khởi động: không đọc được tệp cài đặt save/hnmo-settings.json. Tệp không bị thay đổi. Cách xử lý: xem save/logs/launcher.log."
+          fi
         fi
         exit 77
       fi

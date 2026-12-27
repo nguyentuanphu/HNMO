@@ -9,7 +9,7 @@ status=0
 HNMO_GUI="${HNMO_GUI:-1}" "$resources/install-user-folder.sh" "$resources/HNMO.zip" "$install_dir" && HNMO_GUI="${HNMO_GUI:-1}" "$install_dir/start-hnmo.sh" || status=$?
 if [ "$status" -eq 75 ]; then
   # An update HNMO can't go back from by itself (start-hnmo.sh exit code 75): its own message, not the install one.
-  "$osascript" -e 'display alert "HNMO did not start / HNMO chưa khởi động" message "HNMO could not go back from an update by itself. Open Library/Application Support/HNMO/save/logs/update.log in your home folder: it says what to do. / HNMO không tự quay lại được từ một bản cập nhật. Mở Library/Application Support/HNMO/save/logs/update.log trong thư mục người dùng để xem cách xử lý." giving up after 60' >/dev/null 2>&1 || true
+  "$osascript" -e 'display alert "HNMO did not start / HNMO chưa khởi động" message "HNMO could not go back from an update by itself. Open ~/Library/Application Support/HNMO/save/logs/update.log (in Finder press Cmd+Shift+G and paste it): it says what to do. / HNMO không tự quay lại được từ một bản cập nhật. Mở ~/Library/Application Support/HNMO/save/logs/update.log (trong Finder nhấn Cmd+Shift+G rồi dán đường dẫn này) để xem cách xử lý." giving up after 60' >/dev/null 2>&1 || true
   exit 75
 fi
 if [ "$status" -eq 77 ]; then
@@ -17,6 +17,6 @@ if [ "$status" -eq 77 ]; then
   exit 77
 fi
 if [ "$status" -ne 0 ]; then
-  "$osascript" -e 'display alert "HNMO could not start / HNMO chưa khởi động được" message "Open Start HNMO from the official download. If the first installation is already running, wait for HNMO to finish starting. Otherwise check Library/Application Support/HNMO/save/logs/console.log in your home folder. / Hãy mở Start HNMO từ bản tải chính thức. Nếu đang cài đặt, hãy chờ HNMO khởi động xong. Nếu không, hãy xem Library/Application Support/HNMO/save/logs/console.log trong thư mục người dùng." giving up after 60' >/dev/null 2>&1 || true
+  "$osascript" -e 'display alert "HNMO could not start / HNMO chưa khởi động được" message "Open Start HNMO from the official download. If the first installation is already running, wait for HNMO to finish starting. Otherwise check ~/Library/Application Support/HNMO/save/logs/console.log (in Finder press Cmd+Shift+G and paste it). / Hãy mở Start HNMO từ bản tải chính thức. Nếu đang cài đặt, hãy chờ HNMO khởi động xong. Nếu không, hãy xem ~/Library/Application Support/HNMO/save/logs/console.log (trong Finder nhấn Cmd+Shift+G rồi dán đường dẫn này)." giving up after 60' >/dev/null 2>&1 || true
   exit 1
 fi
