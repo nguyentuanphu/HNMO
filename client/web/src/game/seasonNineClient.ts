@@ -14,6 +14,50 @@ export interface SeasonNineClientState {
   minimap: boolean;
 }
 
+export type MuHelperFeatureKey =
+  | 'huntingRange'
+  | 'longRangeCounterAttack'
+  | 'returnToOriginalPosition'
+  | 'fallbackBasicAttack'
+  | 'selfDefense'
+  | 'basicSkill'
+  | 'activationSkill1'
+  | 'activationSkill2'
+  | 'combo'
+  | 'buffs'
+  | 'partySupport'
+  | 'partyHeal'
+  | 'autoHealPotion'
+  | 'autoHealSkill'
+  | 'drainLife'
+  | 'darkRaven'
+  | 'autoRepair'
+  | 'obtainRange'
+  | 'pickAllItems'
+  | 'pickSelectItems'
+  | 'pickJewel'
+  | 'pickZen'
+  | 'pickAncient'
+  | 'pickExcellent'
+  | 'pickExtraItems'
+  | 'autoAcceptFriend'
+  | 'autoAcceptGuild';
+
+export interface MuHelperFeatureAccess {
+  mode: number;
+  allowed: boolean;
+  vipRequired: boolean;
+  requiredVipLevel?: number;
+}
+
+export interface MuHelperClientPolicy {
+  v: number;
+  enabled: boolean;
+  vipLevel: number;
+  features: Partial<Record<MuHelperFeatureKey, MuHelperFeatureAccess>>;
+  defaults?: Record<string, unknown>;
+}
+
 export interface RealmFeatureFlags {
   season: string;
   isClassic: boolean;
@@ -26,6 +70,7 @@ export interface RealmFeatureFlags {
   sockets: boolean;
   /** The windows this player doesn't have here: switched off, or closed and with nothing of the player's left in them. */
   windowsOff: readonly string[];
+  muHelperPolicy?: MuHelperClientPolicy;
 }
 
 const listeners = new Set<() => void>();
@@ -50,6 +95,27 @@ let activeRealmFeatures: RealmFeatureFlags = defaultRealmFeatures();
 
 export function realmFeatures(): Readonly<RealmFeatureFlags> {
   return activeRealmFeatures;
+}
+
+export function isMuHelperFeatureAllowed(key: MuHelperFeatureKey): boolean {
+  if (!activeRealmFeatures.muHelper) return false;
+  const policy = activeRealmFeatures.muHelperPolicy;
+  if (!policy) return true;
+  if (!policy.enabled) return false;
+  return policy.features[key]?.allowed ?? true;
+}
+
+export function isMuHelperFeatureVipLocked(key: MuHelperFeatureKey): boolean {
+  const policy = activeRealmFeatures.muHelperPolicy;
+  if (!activeRealmFeatures.muHelper || !policy?.enabled) return false;
+  return Boolean(policy.features[key]?.vipRequired);
+}
+
+export function muHelperFeatureRequiredVipLevel(key: MuHelperFeatureKey): number {
+  const access = activeRealmFeatures.muHelperPolicy?.features[key];
+  if (!access) return 0;
+  if (typeof access.requiredVipLevel === 'number') return access.requiredVipLevel;
+  return access.mode >= 3 ? 2 : access.mode === 2 ? 1 : 0;
 }
 
 export function onRealmFeaturesChange(listener: () => void): () => void {
@@ -84,7 +150,7 @@ export function parseRealmFeatureState(bytes: Uint8Array): RealmFeatureFlags | n
     const value = JSON.parse(json) as Partial<RealmFeatureFlags>;
     const season = typeof value.season === 'string' ? value.season : currentSeason();
     const isClassic = typeof value.isClassic === 'boolean' ? value.isClassic : season === 'classic';
-    return {
+    const flags: RealmFeatureFlags = {
       season,
       isClassic,
       minimap: value.minimap !== false,
@@ -96,6 +162,10 @@ export function parseRealmFeatureState(bytes: Uint8Array): RealmFeatureFlags | n
       sockets: typeof value.sockets === 'boolean' ? value.sockets : !isClassic,
       windowsOff: Array.isArray(value.windowsOff) ? value.windowsOff.filter((name) => typeof name === 'string') : [],
     };
+    if (value.muHelperPolicy && typeof value.muHelperPolicy === 'object') {
+      flags.muHelperPolicy = value.muHelperPolicy;
+    }
+    return flags;
   } catch {
     return null;
   }

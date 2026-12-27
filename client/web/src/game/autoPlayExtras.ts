@@ -34,7 +34,11 @@ export type UltimateFeatureKey =
   | 'patrol'
   | 'survival'
   | 'bossFocus'
-  | 'presetsStats';
+  | 'presetsStats'
+  | 'stopTimer'
+  | 'alerts'
+  | 'hudBar'
+  | 'autoPickSkills';
 
 export interface UltimateFeatureAccess {
   mode: number; // 0 = Off, 1 = Free, 2 = VipOnly (Lv 1+), 3 = HigherVip (Lv 2+)
@@ -49,6 +53,7 @@ export interface UltimateAutoPlayPolicy {
   isVip: boolean;
   vipLevel?: number;
   features: Partial<Record<UltimateFeatureKey, UltimateFeatureAccess>>;
+  defaults?: Partial<AutoPlayExtrasSettings>;
 }
 
 export function defaultPolicy(): UltimateAutoPlayPolicy {
@@ -67,6 +72,10 @@ export function defaultPolicy(): UltimateAutoPlayPolicy {
       survival: { mode: 3, allowed: false, vipRequired: true, requiredVipLevel: 2 },
       bossFocus: { mode: 3, allowed: false, vipRequired: true, requiredVipLevel: 2 },
       presetsStats: { mode: 3, allowed: false, vipRequired: true, requiredVipLevel: 2 },
+      stopTimer: { mode: 1, allowed: true, vipRequired: false, requiredVipLevel: 0 },
+      alerts: { mode: 1, allowed: true, vipRequired: false, requiredVipLevel: 0 },
+      hudBar: { mode: 1, allowed: true, vipRequired: false, requiredVipLevel: 0 },
+      autoPickSkills: { mode: 1, allowed: true, vipRequired: false, requiredVipLevel: 0 },
     },
   };
 }
@@ -211,6 +220,15 @@ function storageKey(character: string, realm: string): string {
   return realm === 's6' ? STORAGE_KEY + character : `${STORAGE_KEY}${realm}.${character}`;
 }
 
+export function hasSavedExtrasSettings(character: string, realm = 's6'): boolean {
+  try {
+    const key = storageKey(character, realm);
+    return localStorage.getItem(key) !== null || localStorage.getItem(STORAGE_KEY + character) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadExtrasSettings(character: string, realm = 's6'): AutoPlayExtrasSettings {
   try {
     const key = storageKey(character, realm);
@@ -288,6 +306,8 @@ export interface ExtrasWorld {
 
 type TripStep = 'warpToTown' | 'walkToSeller' | 'talk' | 'sell' | 'buy' | 'buyMana' | 'close' | 'warpBack' | 'walkBack' | 'restart';
 
+const OPTIONAL_DEFAULT_FREE_KEYS = new Set<UltimateFeatureKey>(['stopTimer', 'alerts', 'hudBar', 'autoPickSkills']);
+
 export class AutoPlayExtras {
   settings: AutoPlayExtrasSettings;
   policy: UltimateAutoPlayPolicy = defaultPolicy();
@@ -297,6 +317,7 @@ export class AutoPlayExtras {
   };
   private startedAt = 0;
   private wasActive = false;
+  private hasSavedSettings: boolean;
   private trip: { step: TripStep; map: number; spot: { x: number; y: number }; since: number; bought: number; boughtMana: number; lastAt: number } | null = null;
   private bagFullAlerted = false;
   private wasDead = false;
@@ -310,11 +331,13 @@ export class AutoPlayExtras {
   private patrolIndex = 0;
 
   constructor(private readonly character: string, private readonly world: ExtrasWorld, private readonly realm = 's6') {
+    this.hasSavedSettings = hasSavedExtrasSettings(character, realm);
     this.settings = loadExtrasSettings(character, realm);
     this.syncUltimateHooks();
   }
 
   save(settings: AutoPlayExtrasSettings): void {
+    this.hasSavedSettings = true;
     this.settings = settings;
     saveExtrasSettings(this.character, settings, this.realm);
     this.syncUltimateHooks();
@@ -373,7 +396,15 @@ export class AutoPlayExtras {
           isVip: isVip || vipLevel > 0,
           vipLevel,
           features: { extrasTown: extrasFallback, ...rawFeatures },
+          defaults: parsed.defaults && typeof parsed.defaults === 'object' ? parsed.defaults : undefined,
         };
+        if (!this.hasSavedSettings && this.policy.defaults) {
+          this.settings = {
+            ...defaultExtrasSettings(),
+            ...this.policy.defaults,
+            patrolSpots: [],
+          };
+        }
         this.syncUltimateHooks();
       }
     } catch { /* ignore malformed policy */ }
@@ -382,7 +413,7 @@ export class AutoPlayExtras {
   isFeatureAllowed(key: UltimateFeatureKey): boolean {
     if (!this.policy.enabled) return false;
     const access = this.policy.features[key];
-    if (!access) return false;
+    if (!access) return OPTIONAL_DEFAULT_FREE_KEYS.has(key);
     return access.allowed;
   }
 
@@ -440,7 +471,7 @@ export class AutoPlayExtras {
 
     // Alert on death & optionally queue auto-return once respawned in town.
     if (hero.dead && !this.wasDead && (active || this.trip)) {
-      if (this.settings.alertOnDeath) this.alert('Your character died.');
+      if (this.settings.alertOnDeath && this.isFeatureAllowed('alerts')) this.alert('Your character died.');
       if (this.settings.autoReturnAfterDeath && this.isFeatureAllowed('survival') && !this.trip) {
         const map = this.world.mapNumber();
         if (map !== null) {
@@ -473,7 +504,7 @@ export class AutoPlayExtras {
     this.trackSessionGains();
 
     // Stop timer.
-    if (this.settings.stopAfterMinutes > 0 && now - this.startedAt >= this.settings.stopAfterMinutes * 60_000) {
+    if (this.isFeatureAllowed('stopTimer') && this.settings.stopAfterMinutes > 0 && now - this.startedAt >= this.settings.stopAfterMinutes * 60_000) {
       this.world.stop();
       this.world.message(`Auto play stopped after ${this.settings.stopAfterMinutes} minutes.`);
       return;
@@ -486,7 +517,7 @@ export class AutoPlayExtras {
     if (this.isFeatureAllowed('survival') && this.settings.retreatHpPercent > 0 && this.world.healingPotions() === 0 && this.world.life && this.world.maxLife) {
       const max = this.world.maxLife();
       if (max > 0 && Math.ceil((this.world.life() * 100) / max) <= this.settings.retreatHpPercent) {
-        this.alert(`Emergency retreat at <= ${this.settings.retreatHpPercent}% HP (out of healing potions).`);
+        if (this.isFeatureAllowed('alerts')) this.alert(`Emergency retreat at <= ${this.settings.retreatHpPercent}% HP (out of healing potions).`);
         this.goToTown(now);
         return;
       }
@@ -503,7 +534,7 @@ export class AutoPlayExtras {
       }
     }
 
-    if (full && !this.bagFullAlerted && this.settings.alertOnBagFull) { this.bagFullAlerted = true; this.alert('Your bag is full.'); }
+    if (full && !this.bagFullAlerted && this.settings.alertOnBagFull && this.isFeatureAllowed('alerts')) { this.bagFullAlerted = true; this.alert('Your bag is full.'); }
     if (!full) this.bagFullAlerted = false;
     const outOfPotions = this.world.healingPotions() === 0;
     if (this.isFeatureAllowed('extrasTown') && ((full && this.settings.returnWhenBagFull) || (outOfPotions && this.settings.returnWhenOutOfPotions))) {

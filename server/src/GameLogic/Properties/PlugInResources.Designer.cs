@@ -2257,6 +2257,555 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Access: Hunting range.
+        /// </summary>
+        public static string MuHelperConfiguration_HuntingRangeMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_HuntingRangeMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Long-distance counterattack.
+        /// </summary>
+        public static string MuHelperConfiguration_LongRangeCounterAttackMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_LongRangeCounterAttackMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Return to original spot.
+        /// </summary>
+        public static string MuHelperConfiguration_ReturnToOriginalPositionMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_ReturnToOriginalPositionMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Basic attack fallback.
+        /// </summary>
+        public static string MuHelperConfiguration_FallbackBasicAttackMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_FallbackBasicAttackMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: PVP counterattack.
+        /// </summary>
+        public static string MuHelperConfiguration_SelfDefenseMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_SelfDefenseMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Basic attack skill.
+        /// </summary>
+        public static string MuHelperConfiguration_BasicSkillMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_BasicSkillMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Activation skill 1.
+        /// </summary>
+        public static string MuHelperConfiguration_ActivationSkill1Mode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_ActivationSkill1Mode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Activation skill 2.
+        /// </summary>
+        public static string MuHelperConfiguration_ActivationSkill2Mode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_ActivationSkill2Mode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Combo skill.
+        /// </summary>
+        public static string MuHelperConfiguration_ComboMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_ComboMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Buff slots and interval.
+        /// </summary>
+        public static string MuHelperConfiguration_BuffsMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_BuffsMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Party support and buff.
+        /// </summary>
+        public static string MuHelperConfiguration_PartySupportMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PartySupportMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Party heal priority.
+        /// </summary>
+        public static string MuHelperConfiguration_PartyHealMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PartyHealMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Auto heal potion.
+        /// </summary>
+        public static string MuHelperConfiguration_AutoHealPotionMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_AutoHealPotionMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Auto heal skill.
+        /// </summary>
+        public static string MuHelperConfiguration_AutoHealSkillMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_AutoHealSkillMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Drain life skill.
+        /// </summary>
+        public static string MuHelperConfiguration_DrainLifeMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DrainLifeMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Dark Spirits control.
+        /// </summary>
+        public static string MuHelperConfiguration_DarkRavenMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DarkRavenMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Auto repair item.
+        /// </summary>
+        public static string MuHelperConfiguration_AutoRepairMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_AutoRepairMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Pickup obtaining range.
+        /// </summary>
+        public static string MuHelperConfiguration_ObtainRangeMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_ObtainRangeMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Pick all nearby items.
+        /// </summary>
+        public static string MuHelperConfiguration_PickAllItemsMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PickAllItemsMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Pick selected items.
+        /// </summary>
+        public static string MuHelperConfiguration_PickSelectItemsMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PickSelectItemsMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Filter Jewels and Gems.
+        /// </summary>
+        public static string MuHelperConfiguration_PickJewelMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PickJewelMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Filter Zen.
+        /// </summary>
+        public static string MuHelperConfiguration_PickZenMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PickZenMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Filter Set and Ancient items.
+        /// </summary>
+        public static string MuHelperConfiguration_PickAncientMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PickAncientMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Filter Excellent items.
+        /// </summary>
+        public static string MuHelperConfiguration_PickExcellentMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PickExcellentMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Filter extra item names.
+        /// </summary>
+        public static string MuHelperConfiguration_PickExtraItemsMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_PickExtraItemsMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Auto accept Friend party.
+        /// </summary>
+        public static string MuHelperConfiguration_AutoAcceptFriendMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_AutoAcceptFriendMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access: Auto accept Guild party.
+        /// </summary>
+        public static string MuHelperConfiguration_AutoAcceptGuildMode_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_AutoAcceptGuildMode_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Hunting range.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultHuntingRange_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultHuntingRange_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Long-distance counterattack.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultLongRangeCounterAttack_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultLongRangeCounterAttack_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Return to original spot.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultReturnToOriginalPosition_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultReturnToOriginalPosition_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Max seconds away.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultMaxSecondsAway_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultMaxSecondsAway_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Activation skill 1 interval.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultSkill1IntervalSeconds_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultSkill1IntervalSeconds_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Activation skill 2 interval.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultSkill2IntervalSeconds_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultSkill2IntervalSeconds_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Use Combo.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultUseCombo_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultUseCombo_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Basic attack fallback.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultFallbackBasicAttack_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultFallbackBasicAttack_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: PVP counterattack.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultUseSelfDefense_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultUseSelfDefense_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Buff duration.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultBuffOnDuration_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultBuffOnDuration_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Buff all party members.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultBuffDurationForParty_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultBuffDurationForParty_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Buff cast interval.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultBuffCastIntervalSeconds_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultBuffCastIntervalSeconds_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Party support.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultSupportParty_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultSupportParty_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Party heal priority.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultAutoHealParty_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultAutoHealParty_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Party heal HP percent.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultHealPartyThresholdPercent_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultHealPartyThresholdPercent_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Auto heal potion.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultUseHealPotion_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultUseHealPotion_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Heal potion HP percent.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPotionThresholdPercent_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPotionThresholdPercent_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Auto heal skill.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultAutoHeal_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultAutoHeal_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Heal skill HP percent.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultHealThresholdPercent_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultHealThresholdPercent_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Drain life skill.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultUseDrainLife_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultUseDrainLife_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Use Dark Spirits.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultUseDarkRaven_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultUseDarkRaven_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Dark Spirits mode.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultDarkRavenBehavior_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultDarkRavenBehavior_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Auto repair item.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultRepairItem_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultRepairItem_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pickup obtaining range.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultObtainRange_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultObtainRange_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pick all nearby items.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPickAllItems_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPickAllItems_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pick selected items.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPickSelectItems_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPickSelectItems_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pick Jewels and Gems.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPickJewel_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPickJewel_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pick Zen.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPickZen_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPickZen_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pick Set and Ancient items.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPickAncient_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPickAncient_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pick Excellent items.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPickExcellent_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPickExcellent_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Pick extra items.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultPickExtraItems_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultPickExtraItems_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Extra item name filters.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultExtraItemNames_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultExtraItemNames_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Auto accept Friend party.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultAutoAcceptFriend_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultAutoAcceptFriend_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Default: Auto accept Guild party.
+        /// </summary>
+        public static string MuHelperConfiguration_DefaultAutoAcceptGuild_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DefaultAutoAcceptGuild_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Provides configuration for the auto-play helper feature..
         /// </summary>
         public static string MuHelperFeaturePlugIn_Description {

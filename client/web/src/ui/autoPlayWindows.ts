@@ -573,7 +573,7 @@ export class AutoPlaySettingsWindow {
 
     const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') this.escape(); };
     const resize = () => this.place();
-    const stopRealm = onRealmFeaturesChange(() => { if (!realmFeatures().muHelper) this.close(); });
+    const stopRealm = onRealmFeaturesChange(() => { if (!realmFeatures().muHelper) this.close(); else this.refreshPolicy(); });
     this.stops.push(stopRealm);
     const stopLang = onLanguageChange(() => {
       this.hnmoTabs?.refreshContent(this.activeTab);

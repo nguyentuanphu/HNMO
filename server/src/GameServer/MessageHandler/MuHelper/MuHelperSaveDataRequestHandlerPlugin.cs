@@ -1,4 +1,4 @@
-﻿// <copyright file="MuHelperSaveDataRequestHandlerPlugin.cs" company="HNMO">
+// <copyright file="MuHelperSaveDataRequestHandlerPlugin.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.MuHelper;
 using System.Buffers;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlayerActions.MuHelper;
 using HNMO.GameServer.RemoteView.MuHelper;
 using HNMO.Network.Packets.ClientToServer;
@@ -44,7 +45,7 @@ public class MuHelperSaveDataRequestHandlerPlugin : IPacketHandlerPlugIn
         await this._updateMuBotConfigurationAction.SaveDataAsync(player, memory).ConfigureAwait(false);
         if (player.SelectedCharacter?.MuHelperConfiguration is { } configuration)
         {
-            player.MuHelperSettings = MuHelperSettingsSerializer.TryDeserialize(configuration);
+            player.MuHelperSettings = MuHelperFeaturePolicy.WrapForPlayer(MuHelperSettingsSerializer.TryDeserialize(configuration), player);
         }
     }
 }

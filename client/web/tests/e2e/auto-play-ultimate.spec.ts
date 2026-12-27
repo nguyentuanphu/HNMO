@@ -245,3 +245,42 @@ test('Anti-stuck watchdog forgets an unreachable target after 8s without progres
   h.autoPlay.update(10_100);
   expect(h.attacks[0]?.id).toBe(21);
 });
+
+test('i505: F5 59 muHelperPolicy blocks locked classic MU Helper features at runtime', async () => {
+  const { handleSeasonNineClientState, resetRealmFeatures } = await import('../../src/game/seasonNineClient.js');
+  const h = makeAutoPlayHarness();
+  try {
+    const payload = JSON.stringify({
+      v: 2,
+      season: 's6',
+      isClassic: false,
+      muHelper: true,
+      muHelperPolicy: {
+        v: 1,
+        enabled: true,
+        vipLevel: 0,
+        features: {
+          huntingRange: { mode: 0, allowed: false, vipRequired: false, requiredVipLevel: 0 },
+          fallbackBasicAttack: { mode: 2, allowed: false, vipRequired: true, requiredVipLevel: 1 },
+          obtainRange: { mode: 3, allowed: false, vipRequired: true, requiredVipLevel: 2 },
+          pickSelectItems: { mode: 0, allowed: false, vipRequired: false, requiredVipLevel: 0 },
+        },
+      },
+    });
+    const utf8 = new TextEncoder().encode(payload);
+    const pkt = new Uint8Array(5 + utf8.length);
+    pkt[0] = 0xc2; pkt[1] = (pkt.length >> 8) & 0xff; pkt[2] = pkt.length & 0xff; pkt[3] = 0xf5; pkt[4] = 0x59;
+    pkt.set(utf8, 5);
+    expect(handleSeasonNineClientState(pkt)).toBe(true);
+
+    // Distance 4 monster is outside blocked hunting range (clamped to 1 cell) and fallbackBasicAttack is blocked.
+    h.monsters.push(makeChar(30, 'monster', 104, 100));
+    h.drops.push({ id: 70, cell: { x: 101, y: 100 }, item: null, zen: 500 });
+    h.autoPlay.start();
+    h.autoPlay.update(100);
+    expect(h.attacks).toHaveLength(0);
+    expect(h.pickups).toHaveLength(0);
+  } finally {
+    resetRealmFeatures('s6');
+  }
+});
