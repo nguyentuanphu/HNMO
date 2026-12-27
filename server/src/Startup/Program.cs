@@ -1867,33 +1867,51 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>());
 
                 // The migrator must not take a database for missing or empty while its data waits in a copy.
-                await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
-                await RecoverInterruptedRestoreAsync(realmConn, loggerFactory).ConfigureAwait(false);
-                var migrationResult = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
-                    new SplitSeasonSixMigrationOptions(
-                        SourceConnectionString: sharedConn,
-                        TargetConnectionString: realmConn,
-                        SplitEnabled: true,
-                        IsSeasonSixRealm: true,
-                        CopyChatLog: true,
-                        SaveDirectory: HnmoSaveFolder.Default.Directory,
-                        Logger: loggerFactory.CreateLogger(typeof(SplitSeasonSixMigrator)))).ConfigureAwait(false);
-                if (migrationResult.Outcome == SplitMigrationOutcome.Migrated)
+                if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
                 {
+                    await RecoverInterruptedRestoreAsync(realmConn, loggerFactory).ConfigureAwait(false);
+                    var markerStatus = await SplitSeasonSixMigrator.TryReadMarkerStatusAsync(sharedConn).ConfigureAwait(false);
+                    if (markerStatus is not null && !string.Equals(markerStatus, SplitSeasonSixMigrator.StatusCompleted, StringComparison.Ordinal))
+                    {
+                        throw new StartupCancelledException(
+                            $"The Season 6.3 database split ledger state is '{markerStatus}'. Start via the launcher or run '--prepare-db' with the owner login first.");
+                    }
+
                     this._logger.Information(
-                        "Split Season 6.3 migration ({MigrationId}) completed: {Tables} table(s), {Rows} row(s), state file copied: {StateCopied}.",
+                        "Skipping inline Split Season 6.3 migration ({MigrationId}) under scoped season login (ledger status: {Status}).",
                         SplitSeasonSixMigrator.MigrationId,
-                        migrationResult.TablesCopied,
-                        migrationResult.RowsCopied,
-                        migrationResult.StateFileCopied);
+                        markerStatus ?? "none");
                 }
                 else
                 {
-                    this._logger.Information(
-                        "Split Season 6.3 migration ({MigrationId}): {Outcome} ({Detail}).",
-                        SplitSeasonSixMigrator.MigrationId,
-                        migrationResult.Outcome,
-                        migrationResult.Detail);
+                    await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
+                    await RecoverInterruptedRestoreAsync(realmConn, loggerFactory).ConfigureAwait(false);
+                    var migrationResult = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
+                        new SplitSeasonSixMigrationOptions(
+                            SourceConnectionString: sharedConn,
+                            TargetConnectionString: realmConn,
+                            SplitEnabled: true,
+                            IsSeasonSixRealm: true,
+                            CopyChatLog: true,
+                            SaveDirectory: HnmoSaveFolder.Default.Directory,
+                            Logger: loggerFactory.CreateLogger(typeof(SplitSeasonSixMigrator)))).ConfigureAwait(false);
+                    if (migrationResult.Outcome == SplitMigrationOutcome.Migrated)
+                    {
+                        this._logger.Information(
+                            "Split Season 6.3 migration ({MigrationId}) completed: {Tables} table(s), {Rows} row(s), state file copied: {StateCopied}.",
+                            SplitSeasonSixMigrator.MigrationId,
+                            migrationResult.TablesCopied,
+                            migrationResult.RowsCopied,
+                            migrationResult.StateFileCopied);
+                    }
+                    else
+                    {
+                        this._logger.Information(
+                            "Split Season 6.3 migration ({MigrationId}): {Outcome} ({Detail}).",
+                            SplitSeasonSixMigrator.MigrationId,
+                            migrationResult.Outcome,
+                            migrationResult.Detail);
+                    }
                 }
             }
 

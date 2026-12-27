@@ -6,6 +6,7 @@ namespace HNMO.Persistence.EntityFramework;
 
 using System.Diagnostics;
 using System.Threading;
+using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -175,6 +176,33 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         if (!string.IsNullOrWhiteSpace(connString))
         {
             var bootstrapLogger = this._loggerFactory.CreateLogger(typeof(PostgresBootstrap));
+            if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
+            {
+                await using (var dataContext = new EntityDataContext())
+                {
+                    if ((await dataContext.Database.GetPendingMigrationsAsync().ConfigureAwait(false)).Any())
+                    {
+                        throw new InvalidOperationException(
+                            "The database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                    }
+                }
+
+                await using (var adminContext = new AdminAuth.AdminPanelContext())
+                {
+                    if ((await adminContext.Database.GetPendingMigrationsAsync().ConfigureAwait(false)).Any())
+                    {
+                        throw new InvalidOperationException(
+                            "The admin database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                    }
+
+                    await AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext).ConfigureAwait(false);
+                }
+
+                await PostgresBootstrap.EnsureSharedSchemaAsync(connString, bootstrapLogger).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(connString, bootstrapLogger).ConfigureAwait(false);
+                return;
+            }
+
             await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
                 connString,
                 async conn =>
@@ -560,6 +588,12 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         {
             if (dropExistingDatabase)
             {
+                if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
+                {
+                    throw new InvalidOperationException(
+                        "Cannot drop and recreate a database while running under a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                }
+
                 PostgresBootstrap.ResetCacheForTests();
                 try
                 {
