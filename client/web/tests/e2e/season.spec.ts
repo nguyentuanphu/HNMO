@@ -103,7 +103,7 @@ test('the website shows every season which is on, Arena too, and numbers the ser
   await expect(page.locator('#server-guide-season')).toHaveText('S9');
 
   await page.locator('#vi').click();
-  await expect(worlds.locator('.world-servers button').first()).toHaveText('Máy chủ 1 (1/100)');
+  await expect(worlds.locator('.world-servers button').first()).toHaveText('Server 1 (1/100)');
   expect(asked.sort()).toEqual(['arena', 'classic', 's9']);
 });
 
