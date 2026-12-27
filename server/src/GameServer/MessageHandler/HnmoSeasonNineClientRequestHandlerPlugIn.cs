@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
+using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
@@ -38,7 +39,8 @@ internal class HnmoSeasonNineClientRequestHandlerPlugIn : ISubPacketHandlerPlugI
             return;
         }
 
-        var json = SeasonNineSystemsPlugIn.BuildRealmClientStateJson(player.GameContext, await ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false));
+        var vipLevel = UltimateAutoPlayPlugIn.GetVipLevel(player);
+        var json = SeasonNineSystemsPlugIn.BuildRealmClientStateJson(player.GameContext, await ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false), vipLevel);
         await player.InvokeViewPlugInAsync<IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(json)).ConfigureAwait(false);
     }
 }

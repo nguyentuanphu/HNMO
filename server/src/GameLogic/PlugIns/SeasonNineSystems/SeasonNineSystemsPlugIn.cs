@@ -80,16 +80,30 @@ public sealed class SeasonNineSystemsPlugIn :
             : null;
 
     /// <summary>
-    /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, or Season 9.
+    /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, Arena, or Season 9.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
     /// <param name="hidden">What this player doesn't see any more, see <see cref="ClosedForPlayer"/>.</param>
     /// <returns>Plain-ASCII JSON payload.</returns>
     public static string BuildRealmClientStateJson(IGameContext gameContext, IReadOnlySet<string>? hidden = null)
+        => BuildRealmClientStateJson(gameContext, hidden, vipLevel: 0);
+
+    /// <summary>
+    /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, Arena, or Season 9,
+    /// including VIP-resolved MU Helper permissions and new-character defaults.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="hidden">What this player doesn't see any more, see <see cref="ClosedForPlayer"/>.</param>
+    /// <param name="vipLevel">Effective VIP level of the player.</param>
+    /// <returns>Plain-ASCII JSON payload.</returns>
+    public static string BuildRealmClientStateJson(IGameContext gameContext, IReadOnlySet<string>? hidden, int vipLevel)
     {
         var windowsOff = HnmoWindowSwitches.Off(gameContext).Union(hidden?.Where(name => name != ClosedForPlayer.CashShop) ?? []).ToList();
         var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null && hidden?.Contains(ClosedForPlayer.CashShop) != true;
         var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
+        var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
+        var muHelperConfig = muHelperPlugin?.Configuration ?? new MuHelper.MuHelperConfiguration();
+        var muHelperPolicy = MuHelper.MuHelperFeaturePolicy.BuildClientPolicyPayload(muHelperConfig, muHelperPlugin is not null, vipLevel);
         if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
         {
             return System.Text.Json.JsonSerializer.Serialize(new
@@ -100,18 +114,18 @@ public sealed class SeasonNineSystemsPlugIn :
                 minimap = cfg.SeasonNineMinimapEnabled,
                 cashShop,
                 payments,
-                muHelper = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration?.Enabled ?? true,
+                muHelper = muHelperConfig.Enabled && muHelperPlugin is not null,
                 masterLevel = gameContext.Configuration.MaximumMasterLevel > 0,
                 sdShield = true,
                 gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
                 sockets = true,
                 windowsOff,
+                muHelperPolicy,
             });
         }
 
         var isClassic = ClassicRules.Active;
-        var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
-        var muHelper = muHelperPlugin?.Configuration?.Enabled ?? !isClassic;
+        var muHelper = muHelperPlugin is not null ? muHelperConfig.Enabled : !isClassic;
         var masterLevel = !isClassic && gameContext.Configuration.MaximumMasterLevel > 0;
         var gens = !isClassic && gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null;
         return System.Text.Json.JsonSerializer.Serialize(new
@@ -128,6 +142,7 @@ public sealed class SeasonNineSystemsPlugIn :
             gens,
             sockets = !isClassic,
             windowsOff,
+            muHelperPolicy,
         });
     }
 

@@ -3155,6 +3155,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   }, playedServer?.column);
   state.autoPlayExtras = autoPlayExtras;
   const onAutoPickSkills = () => {
+    if (!autoPlayExtras.isFeatureAllowed('autoPickSkills')) {
+      chat.add(currentLanguage() === 'vi' ? 'Autoplay: Tự chọn Skill hiện đang tắt hoặc yêu cầu VIP.' : 'Autoplay: Auto-Pick Skills is disabled or requires VIP.', 'system');
+      return false;
+    }
     const learned = [...skills.skills.values()];
     if (learned.length === 0) { chat.add('No learned skills to auto-pick yet.', 'system'); return false; }
     const next = { ...autoPlayConfig, skills: [...autoPlayConfig.skills] as [number, number, number], buffs: [...autoPlayConfig.buffs] as [number, number, number] };

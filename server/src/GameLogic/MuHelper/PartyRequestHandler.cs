@@ -20,7 +20,7 @@ public static class PartyRequestHandler
     /// <returns>True if the criteria matched (auto-accept was attempted, regardless of success); false if no criteria matched.</returns>
     public static async ValueTask<bool> TryAutoAcceptPartyRequestAsync(Player receiver, Player requester)
     {
-        var settings = receiver.MuHelperSettings;
+        var settings = MuHelperFeaturePolicy.WrapForPlayer(receiver.MuHelperSettings, receiver);
         if (settings is null)
         {
             return false;

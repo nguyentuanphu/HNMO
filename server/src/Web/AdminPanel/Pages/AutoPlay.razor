@@ -45,6 +45,53 @@ else
                         </div>
                     }
                 </div>
+                <details id="uap-defaults-section" class="mt-3 border rounded p-2">
+                    <summary class="fw-semibold" style="cursor: pointer">@L("New-character defaults (used once if the character has never saved settings)", "Mặc định cho nhân vật mới (áp dụng một lần khi nhân vật chưa từng lưu)")</summary>
+                    <p class="small text-muted mt-2 mb-2">@L("Characters that already saved Autoplay settings keep their own values.", "Nhân vật đã lưu cài đặt Autoplay từ trước luôn giữ cài đặt của mình.")</p>
+                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="uap-defaults-reset" @onclick="() => ResetUltimateDefaults(cfg)">@L("Reset defaults to OFF", "Đưa mặc định về TẮT")</button>
+                    <div class="event-fields mb-3">
+                        <div>
+                            <label class="form-label" for="uap-def-preset">@L("Default preset", "Cấu hình sẵn mặc định")</label>
+                            <select id="uap-def-preset" class="form-select form-select-sm" @bind="cfg.DefaultPreset">
+                                <option value="custom">@L("Custom (none)", "Tùy chỉnh (tắt)")</option>
+                                <option value="balanced">@L("Balanced", "Cân bằng")</option>
+                                <option value="afkFarm">@L("AFK Farm", "Cày AFK")</option>
+                                <option value="bossHunt">@L("Boss Hunt", "Săn Boss")</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="uap-def-target">@L("Default target priority", "Ưu tiên mục tiêu mặc định")</label>
+                            <select id="uap-def-target" class="form-select form-select-sm" @bind="cfg.DefaultTargetPriority">
+                                <option value="nearest">@L("Nearest monster", "Quái gần nhất")</option>
+                                <option value="aggroFirst">@L("Aggro / attacking me first", "Quái đang đánh mình trước")</option>
+                                <option value="lowestHp">@L("Lowest HP first", "Quái ít máu nhất trước")</option>
+                            </select>
+                        </div>
+                        <AmountField Id="uap-def-potions" TValue="int" Label="@L("Healing potions to buy", "Số bình máu cần mua")" Min="0" Max="255" @bind-Value="cfg.DefaultPotionsToBuy" />
+                        <AmountField Id="uap-def-stop" TValue="int" Label="@L("Auto-stop after (0 = off)", "Tự dừng sau (0 = tắt)")" Unit="@L("minutes", "phút")" Min="0" Max="1440" @bind-Value="cfg.DefaultStopAfterMinutes" />
+                        <AmountField Id="uap-def-mana-pct" TValue="int" Label="@L("Mana potion threshold MP <=", "Ngưỡng uống bình Mana MP <=")" Unit="%" Min="0" Max="99" @bind-Value="cfg.DefaultManaThreshold" />
+                        <AmountField Id="uap-def-mana-buy" TValue="int" Label="@L("Mana potions to buy", "Số bình Mana cần mua")" Min="0" Max="255" @bind-Value="cfg.DefaultManaPotionsToBuy" />
+                        <AmountField Id="uap-def-sd-pct" TValue="int" Label="@L("SD potion threshold SD <=", "Ngưỡng uống bình SD SD <=")" Unit="%" Min="0" Max="99" @bind-Value="cfg.DefaultSdThreshold" />
+                        <AmountField Id="uap-def-patrol-idle" TValue="int" Label="@L("Switch patrol spot idle", "Đổi điểm tuần tra khi vắng")" Unit="@L("seconds", "giây")" Min="0" Max="120" @bind-Value="cfg.DefaultPatrolIdleSeconds" />
+                        <AmountField Id="uap-def-retreat" TValue="int" Label="@L("Emergency retreat HP <=", "Chạy về thành khi HP <=")" Unit="%" Min="0" Max="90" @bind-Value="cfg.DefaultRetreatHpPercent" />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-bagfull" @bind="cfg.DefaultReturnWhenBagFull" /><label class="form-check-label" for="uap-def-bagfull">@L("Back to town when bag is full", "Về thành khi túi đầy")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-outpot" @bind="cfg.DefaultReturnWhenOutOfPotions" /><label class="form-check-label" for="uap-def-outpot">@L("Back to town when out of potions", "Về thành khi hết bình máu")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-selljunk" @bind="cfg.DefaultSellJunk" /><label class="form-check-label" for="uap-def-selljunk">@L("Sell junk in town", "Bán đồ rác ở thành")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-alertdeath" @bind="cfg.DefaultAlertOnDeath" /><label class="form-check-label" for="uap-def-alertdeath">@L("Alert on death", "Cảnh báo khi chết")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-alertbag" @bind="cfg.DefaultAlertOnBagFull" /><label class="form-check-label" for="uap-def-alertbag">@L("Alert when bag is full", "Cảnh báo khi túi đầy")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-usemana" @bind="cfg.DefaultUseManaPotion" /><label class="form-check-label" for="uap-def-usemana">@L("Auto-drink Mana potion", "Tự uống bình Mana")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-usesd" @bind="cfg.DefaultUseSdPotion" /><label class="form-check-label" for="uap-def-usesd">@L("Auto-drink SD potion", "Tự uống bình SD")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-jewels" @bind="cfg.DefaultAutoDepositJewels" /><label class="form-check-label" for="uap-def-jewels">@L("Auto-deposit Jewels", "Tự gửi Ngọc")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-rare" @bind="cfg.DefaultPrioritizeRareDrops" /><label class="form-check-label" for="uap-def-rare">@L("Prioritize rare drops", "Ưu tiên nhặt đồ hiếm")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-patrol" @bind="cfg.DefaultPatrolEnabled" /><label class="form-check-label" for="uap-def-patrol">@L("Multi-spot patrol", "Tuần tra nhiều bãi")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-autoreturn" @bind="cfg.DefaultAutoReturnAfterDeath" /><label class="form-check-label" for="uap-def-autoreturn">@L("Auto-return after death", "Tự quay lại sau khi chết")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-hud" @bind="cfg.DefaultShowUltimateHud" /><label class="form-check-label" for="uap-def-hud">@L("Show floating Ultimate bar", "Hiện thanh Ultimate nổi")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-sparkle" @bind="cfg.DefaultSparkleGuide" /><label class="form-check-label" for="uap-def-sparkle">@L("3D sparkle trail & ring", "Vệt sáng 3D & vòng phạm vi")</label></div></div>
+                        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="uap-def-boss" @bind="cfg.DefaultBossFocus" /><label class="form-check-label" for="uap-def-boss">@L("World boss sparkle guide", "Dẫn đường Boss thế giới")</label></div></div>
+                    </div>
+                </details>
                 <button type="button" class="btn btn-primary mt-3" id="uap-admin-save" title="@L("Save; players in the game get it at once", "Lưu; người đang chơi nhận ngay")" disabled="@this._isSaving" @onclick="this.SaveAsync">
                     @(this._isSaving ? L("Saving...", "Đang lưu...") : L("Save the autoplay window", "Lưu bảng Autoplay"))
                 </button>
@@ -61,27 +108,104 @@ else
                           IsOn="settings => ((MuHelperConfiguration)settings).Enabled"
                           SwitchOn="(settings, isOn) => ((MuHelperConfiguration)settings).Enabled = isOn">
         <Fields Context="settings">
-            @{ var helper = (MuHelperConfiguration)settings; }
-            <p class="border-start border-3 border-primary ps-3" id="muh-summary" aria-live="polite">@HelperSummary(helper)</p>
+            @{ var mh = (MuHelperConfiguration)settings; }
+            <p class="border-start border-3 border-primary ps-3" id="muh-summary" aria-live="polite">@HelperSummary(mh)</p>
             <div class="event-fields mb-3">
-                <AmountField Id="muh-min" TValue="int" Label="@L("From level", "Từ cấp")" Min="1" @bind-Value="helper.MinLevel" />
-                <AmountField Id="muh-vip" TValue="int" Label="@L("With VIP from level", "Có VIP: từ cấp")" Min="1" @bind-Value="helper.VipMinLevel" />
-                <AmountField Id="muh-max" TValue="int" Label="@L("Up to level", "Đến cấp")" Min="1" @bind-Value="helper.MaxLevel" />
-                <AmountField Id="muh-pay" TValue="double" Label="@L("Pays every", "Trả phí mỗi")" Unit="@L("minutes", "phút")" Min="0.5" Step="any" Value="helper.PayInterval.TotalMinutes" ValueChanged="minutes => helper.PayInterval = TimeSpan.FromMinutes(minutes)" />
-                <AmountField Id="muh-stage" TValue="double" Label="@L("The price changes after", "Giá thay đổi sau")" Hint="@L("After this time the next price counts; the last one stays.", "Sau thời gian này sẽ tính giá kế tiếp; giá cuối được giữ.")" Unit="@L("minutes", "phút")" Min="1d" Step="any" Value="helper.StageInterval.TotalMinutes" ValueChanged="minutes => helper.StageInterval = TimeSpan.FromMinutes(minutes)" />
+                <AmountField Id="muh-min" TValue="int" Label="@L("From level", "Từ cấp")" Min="1" @bind-Value="mh.MinLevel" />
+                <AmountField Id="muh-vip" TValue="int" Label="@L("With VIP from level", "Có VIP: từ cấp")" Min="1" @bind-Value="mh.VipMinLevel" />
+                <AmountField Id="muh-max" TValue="int" Label="@L("Up to level", "Đến cấp")" Min="1" @bind-Value="mh.MaxLevel" />
+                <AmountField Id="muh-pay" TValue="double" Label="@L("Pays every", "Trả phí mỗi")" Unit="@L("minutes", "phút")" Min="0.5" Step="any" Value="mh.PayInterval.TotalMinutes" ValueChanged="minutes => mh.PayInterval = TimeSpan.FromMinutes(minutes)" />
+                <AmountField Id="muh-stage" TValue="double" Label="@L("The price changes after", "Giá thay đổi sau")" Hint="@L("After this time the next price counts; the last one stays.", "Sau thời gian này sẽ tính giá kế tiếp; giá cuối được giữ.")" Unit="@L("minutes", "phút")" Min="1d" Step="any" Value="mh.StageInterval.TotalMinutes" ValueChanged="minutes => mh.StageInterval = TimeSpan.FromMinutes(minutes)" />
             </div>
             <h3 class="h6">@L("Prices, for each level of the character", "Giá, tính cho mỗi cấp của nhân vật")</h3>
             <div class="event-fields mb-2" id="muh-prices">
-                @for (var i = 0; i < helper.CostPerStage.Count; i++)
+                @for (var i = 0; i < mh.CostPerStage.Count; i++)
                 {
                     var stage = i;
                     <div class="d-flex align-items-end gap-2">
-                        <div class="flex-grow-1"><AmountField Id="@($"muh-price-{stage}")" TValue="int" Label="@string.Format(L("Price {0}", "Giá {0}"), stage + 1)" Hint="@L("At least 1: without a price the helper stops at its first payment.", "Ít nhất 1: nếu không có giá, MU Helper dừng ở lần trả phí đầu tiên.")" Unit="Zen" Min="1" Value="helper.CostPerStage[stage]" ValueChanged="price => helper.CostPerStage[stage] = price" /></div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(helper.CostPerStage.Count < 2)" title="@L("Take this price out", "Bỏ giá này")" aria-label="@L("Take this price out", "Bỏ giá này")" @onclick="() => helper.CostPerStage.RemoveAt(stage)">&times;</button>
+                        <div class="flex-grow-1"><AmountField Id="@($"muh-price-{stage}")" TValue="int" Label="@string.Format(L("Price {0}", "Giá {0}"), stage + 1)" Hint="@L("At least 1: without a price the helper stops at its first payment.", "Ít nhất 1: nếu không có giá, MU Helper dừng ở lần trả phí đầu tiên.")" Unit="Zen" Min="1" Value="mh.CostPerStage[stage]" ValueChanged="price => mh.CostPerStage[stage] = price" /></div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(mh.CostPerStage.Count < 2)" title="@L("Take this price out", "Bỏ giá này")" aria-label="@L("Take this price out", "Bỏ giá này")" @onclick="() => mh.CostPerStage.RemoveAt(stage)">&times;</button>
                     </div>
                 }
             </div>
-            <button type="button" class="btn btn-sm btn-outline-secondary mb-3 d-block" id="muh-price-add" title="@L("One more price at the end", "Thêm một giá ở cuối")" @onclick="() => helper.CostPerStage.Add(Math.Max(1, helper.CostPerStage.LastOrDefault()))">+ @L("Add a price", "Thêm giá")</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary mb-3 d-block" id="muh-price-add" title="@L("One more price at the end", "Thêm một giá ở cuối")" @onclick="() => mh.CostPerStage.Add(Math.Max(1, mh.CostPerStage.LastOrDefault()))">+ @L("Add a price", "Thêm giá")</button>
+
+            <details id="muh-features-section" class="mb-3 border rounded p-2" open>
+                <summary class="fw-semibold" style="cursor: pointer">@L("Who may use each MU Helper function (enforced by server)", "Ai được dùng từng chức năng MU Helper (máy chủ kiểm soát)")</summary>
+                <div class="d-flex flex-wrap gap-2 mt-2 mb-3" role="group">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-free" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.Free)">@L("All for everyone", "Tất cả cho mọi người")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-bronze" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.VipOnly)">@L("All from Bronze VIP", "Tất cả từ VIP Đồng")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-silver" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.HigherVip)">@L("All from Silver VIP", "Tất cả từ VIP Bạc")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="muh-preset-off" @onclick="() => SetAllHelperModes(mh, UltimateFeatureMode.Off)">@L("All off", "Tắt tất cả")</button>
+                </div>
+                @foreach (var grp in HelperFunctionGroups())
+                {
+                    <h4 class="h6 mt-2 mb-2 text-muted">@grp.Title</h4>
+                    <div class="event-fields mb-2">
+                        @foreach (var fn in grp.Items)
+                        {
+                            <div>
+                                <label class="form-label mb-1" for="@fn.Id">@fn.Name</label>
+                                @this.RenderModeSelect(fn.Id, fn.Get(mh), mode => fn.Set(mh, mode))
+                            </div>
+                        }
+                    </div>
+                }
+            </details>
+
+            <details id="muh-defaults-section" class="mb-3 border rounded p-2">
+                <summary class="fw-semibold" style="cursor: pointer">@L("New-character MU Helper defaults (pushed when the character has never saved settings)", "Mặc định MU Helper cho nhân vật mới (gửi khi nhân vật chưa từng lưu)")</summary>
+                <p class="small text-muted mt-2 mb-2">@L("Baseline keeps Obtaining Range = 8 and Pick All Nearby Items = On; characters with saved settings keep their own configuration.", "Mặc định gốc giữ Phạm vi nhặt = 8 và Nhặt tất cả = Bật; nhân vật đã từng lưu sẽ giữ nguyên cài đặt cũ.")</p>
+                <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="muh-defaults-reset" @onclick="() => ResetHelperDefaults(mh)">@L("Restore agreed defaults (Range 8 + Pick All)", "Khôi phục mặc định chuẩn (Phạm vi 8 + Nhặt tất cả)")</button>
+                <div class="event-fields mb-3">
+                    <AmountField Id="muh-def-huntingrange" TValue="int" Label="@L("Hunting range", "Phạm vi đánh")" Min="0" Max="6" @bind-Value="mh.DefaultHuntingRange" />
+                    <AmountField Id="muh-def-maxaway" TValue="int" Label="@L("Max seconds away", "Tối đa giây rời vị trí")" Unit="@L("seconds", "giây")" Min="0" Max="999" @bind-Value="mh.DefaultMaxSecondsAway" />
+                    <AmountField Id="muh-def-skill1int" TValue="int" Label="@L("Skill 1 delay interval", "Giãn cách kỹ năng 1")" Unit="@L("seconds", "giây")" Min="0" Max="999" @bind-Value="mh.DefaultSkill1IntervalSeconds" />
+                    <AmountField Id="muh-def-skill2int" TValue="int" Label="@L("Skill 2 delay interval", "Giãn cách kỹ năng 2")" Unit="@L("seconds", "giây")" Min="0" Max="999" @bind-Value="mh.DefaultSkill2IntervalSeconds" />
+                    <AmountField Id="muh-def-buffint" TValue="int" Label="@L("Buff cast interval", "Giãn cách cast Buff")" Unit="@L("seconds", "giây")" Min="0" Max="999" @bind-Value="mh.DefaultBuffCastIntervalSeconds" />
+                    <AmountField Id="muh-def-partyhealpct" TValue="int" Label="@L("Party heal HP <=", "Hồi máu tổ đội HP <=")" Unit="%" Min="0" Max="100" Step="10" @bind-Value="mh.DefaultHealPartyThresholdPercent" />
+                    <AmountField Id="muh-def-potionpct" TValue="int" Label="@L("Heal potion HP <=", "Uống bình máu HP <=")" Unit="%" Min="0" Max="100" Step="10" @bind-Value="mh.DefaultPotionThresholdPercent" />
+                    <AmountField Id="muh-def-healpct" TValue="int" Label="@L("Heal / Drain skill HP <=", "Skill hồi máu / hút máu HP <=")" Unit="%" Min="0" Max="100" Step="10" @bind-Value="mh.DefaultHealThresholdPercent" />
+                    <div>
+                        <label class="form-label" for="muh-def-ravenbehavior">@L("Dark Spirits / Raven mode", "Chế độ Quạ Tinh")</label>
+                        <select id="muh-def-ravenbehavior" class="form-select form-select-sm" @bind="mh.DefaultDarkRavenBehavior">
+                            <option value="0">@L("Cease / Follow owner", "Ngừng / Theo chủ")</option>
+                            <option value="1">@L("Auto Attack", "Tự động đánh")</option>
+                            <option value="2">@L("Attack with owner", "Cùng đánh với chủ")</option>
+                        </select>
+                    </div>
+                    <AmountField Id="muh-def-obtainrange" TValue="int" Label="@L("Obtaining range", "Phạm vi nhặt đồ")" Min="0" Max="8" @bind-Value="mh.DefaultObtainRange" />
+                    <div class="event-fields__wide">
+                        <label class="form-label" for="muh-def-extraitems">@L("Default extra item names (comma separated, max 12)", "Tên vật phẩm nhặt thêm mặc định (cách nhau dấu phẩy, tối đa 12)")</label>
+                        <input id="muh-def-extraitems" type="text" class="form-control form-control-sm" value="@FormatExtraItems(mh.DefaultExtraItemNames)" @onchange="e => SetExtraItems(mh, e.Value?.ToString())" />
+                    </div>
+                </div>
+                <div class="row g-2">
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-longcounter" @bind="mh.DefaultLongRangeCounterAttack" /><label class="form-check-label" for="muh-def-longcounter">@L("Long-distance counterattack", "Đánh trả tầm xa")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-returnspot" @bind="mh.DefaultReturnToOriginalPosition" /><label class="form-check-label" for="muh-def-returnspot">@L("Return to original spot", "Về vị trí ban đầu")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-combo" @bind="mh.DefaultUseCombo" /><label class="form-check-label" for="muh-def-combo">@L("Use Combo", "Dùng Combo")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-fallback" @bind="mh.DefaultFallbackBasicAttack" /><label class="form-check-label" for="muh-def-fallback">@L("Basic attack fallback", "Đánh thường dự phòng")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-selfdefense" @bind="mh.DefaultUseSelfDefense" /><label class="form-check-label" for="muh-def-selfdefense">@L("PVP counterattack", "Phản kích PVP")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-buffdur" @bind="mh.DefaultBuffOnDuration" /><label class="form-check-label" for="muh-def-buffdur">@L("Buff duration", "Tự buff theo thời gian")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-supportparty" @bind="mh.DefaultSupportParty" /><label class="form-check-label" for="muh-def-supportparty">@L("Party support", "Hỗ trợ tổ đội")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-buffparty" @bind="mh.DefaultBuffDurationForParty" /><label class="form-check-label" for="muh-def-buffparty">@L("Buff all party members", "Buff cho cả tổ đội")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-autohealparty" @bind="mh.DefaultAutoHealParty" /><label class="form-check-label" for="muh-def-autohealparty">@L("Preference of party heal", "Ưu tiên hồi máu đội")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-healpotion" @bind="mh.DefaultUseHealPotion" /><label class="form-check-label" for="muh-def-healpotion">@L("Auto heal potion", "Tự uống bình máu")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-autoheal" @bind="mh.DefaultAutoHeal" /><label class="form-check-label" for="muh-def-autoheal">@L("Auto heal skill", "Kỹ năng tự hồi máu")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-drainlife" @bind="mh.DefaultUseDrainLife" /><label class="form-check-label" for="muh-def-drainlife">@L("Drain life skill", "Hút sinh lực")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-raven" @bind="mh.DefaultUseDarkRaven" /><label class="form-check-label" for="muh-def-raven">@L("Use Dark Spirits", "Dùng Quạ Tinh")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-repair" @bind="mh.DefaultRepairItem" /><label class="form-check-label" for="muh-def-repair">@L("Repair item automatically", "Tự động sửa đồ")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-pickall" checked="@(mh.DefaultPickAllItems)" @onchange="e => SetDefaultPickAll(mh, e.Value is true)" /><label class="form-check-label" for="muh-def-pickall">@L("Pick all nearby items", "Nhặt tất cả đồ gần")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-pickselect" checked="@(mh.DefaultPickSelectItems)" @onchange="e => SetDefaultPickSelect(mh, e.Value is true)" /><label class="form-check-label" for="muh-def-pickselect">@L("Pick selected items", "Nhặt theo bộ lọc")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-pickjewel" @bind="mh.DefaultPickJewel" /><label class="form-check-label" for="muh-def-pickjewel">@L("Jewel / Gem", "Ngọc / Đá quý")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-pickzen" @bind="mh.DefaultPickZen" /><label class="form-check-label" for="muh-def-pickzen">@L("Zen", "Zen")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-pickancient" @bind="mh.DefaultPickAncient" /><label class="form-check-label" for="muh-def-pickancient">@L("Set / Ancient item", "Đồ Thần / Set")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-pickexcellent" @bind="mh.DefaultPickExcellent" /><label class="form-check-label" for="muh-def-pickexcellent">@L("Excellent item", "Đồ Hoàn Hảo")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-pickextra" @bind="mh.DefaultPickExtraItems" /><label class="form-check-label" for="muh-def-pickextra">@L("Pick extra items by name", "Nhặt thêm theo tên")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-acceptfriend" @bind="mh.DefaultAutoAcceptFriend" /><label class="form-check-label" for="muh-def-acceptfriend">@L("Auto accept Friend", "Tự nhận nhóm Bạn bè")</label></div></div>
+                    <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="muh-def-acceptguild" @bind="mh.DefaultAutoAcceptGuild" /><label class="form-check-label" for="muh-def-acceptguild">@L("Auto accept Guild", "Tự nhận nhóm Bang hội")</label></div></div>
+                </div>
+            </details>
         </Fields>
     </PlugInSettingsEditor>
 
