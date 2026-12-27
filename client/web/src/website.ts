@@ -373,7 +373,7 @@ const copy = {
       "Sign in on the website and click Play now to go straight to server choice, or open the browser client directly.",
     download: "Take the realm with you",
     downloadText:
-      "One download for Windows, Ubuntu and macOS. Unzip it and run Start HNMO.bat (Windows) or start-hnmo.sh (Ubuntu, macOS).",
+      "One download for Windows, Ubuntu and macOS. Unzip it and run Start HNMO.bat (Windows), start-hnmo.sh (Ubuntu), or unzip HNMO-macos.zip and open Start HNMO.app (macOS).",
     downloadLink: "Download HNMO →",
     marketNav: "Item Market",
     marketTitle: "Escrow Item Market",
@@ -858,7 +858,7 @@ const copy = {
     chooseText: "Đăng nhập trên website và bấm Chơi ngay để vào thẳng phần chọn server, hoặc mở trò chơi trực tiếp trên trình duyệt.",
     download: "Mang theo thế giới của bạn",
     downloadText:
-      "Một bản tải cho Windows, Ubuntu và macOS. Giải nén rồi chạy Start HNMO.bat (Windows) hoặc start-hnmo.sh (Ubuntu, macOS).",
+      "Một bản tải cho Windows, Ubuntu và macOS. Giải nén rồi chạy Start HNMO.bat (Windows), start-hnmo.sh (Ubuntu), hoặc giải nén HNMO-macos.zip và mở Start HNMO.app (macOS).",
     downloadLink: "Tải HNMO →",
     marketNav: "Chợ vật phẩm",
     marketTitle: "Chợ vật phẩm an toàn",
