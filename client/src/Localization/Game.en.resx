@@ -4171,6 +4171,9 @@
   <data name="Lose" xml:space="preserve">
     <value>Lose</value>
   </data>
+  <data name="MatchOutcomeWin" xml:space="preserve">
+    <value>Win</value>
+  </data>
   <data name="Weapon for Invading team" xml:space="preserve">
     <value>Weapon for Invading team</value>
   </data>

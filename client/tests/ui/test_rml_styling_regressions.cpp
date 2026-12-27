@@ -1604,7 +1604,8 @@ TEST_CASE("match status, credit win and reconnect dialog use localized non-baked
     const std::string enResx = UI::Tests::ReadFile(locDir / "Game.en.resx");
     const std::string viResx = UI::Tests::ReadFile(locDir / "Game.vi.resx");
     CHECK(ResxValue(enResx, "Win") == "Win");
-    CHECK(ResxValue(viResx, "Win") == "Thắng");
+    CHECK(ResxValue(enResx, "MatchOutcomeWin") == "Win");
+    CHECK(ResxValue(viResx, "MatchOutcomeWin") == "Thắng");
     CHECK(ResxValue(viResx, "Lose") == "Thua");
     CHECK(ResxValue(viResx, "Cancel") == "Hủy");
     CHECK(ResxValue(viResx, "Close388") == "Đóng");

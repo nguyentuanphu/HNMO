@@ -5188,7 +5188,7 @@
   <data name="Lose" xml:space="preserve">
     <value>Thua</value>
   </data>
-  <data name="Win" xml:space="preserve">
+  <data name="MatchOutcomeWin" xml:space="preserve">
     <value>Thắng</value>
   </data>
   <data name="Weapon for Invading team" xml:space="preserve">
