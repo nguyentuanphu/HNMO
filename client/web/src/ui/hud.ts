@@ -8,7 +8,7 @@ import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { experienceForLevel, type CharacterStats } from '../game/stats.js';
 import type { Item } from '../game/inventory.js';
 import { drawItem } from './itemIcons.js';
-import { skillCooldowns, skillIconSprite, type SkillList } from '../game/skills.js';
+import { onSkillDataLoad, skillCooldowns, skillIconSprite, type SkillList } from '../game/skills.js';
 import { hudScale } from './nativeText.js';
 import { SEASON_NINE_CANVAS_HEIGHT, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { onLanguageChange, translate } from '../i18n.js';
@@ -81,6 +81,8 @@ export class Hud {
   private hoveredSlot = -1;
   private spinStart = 0;
   private skills: HudSkills | null = null;
+  private skillUnsub: (() => void) | null = null;
+  private skillDataUnsub: (() => void) | null = null;
   private masterExperience: (() => MasterExperience | null) | null = null;
   /** The popup cell under the mouse: Ctrl + a number key puts its skill on that key. */
   hoveredSkill = -1;
@@ -199,6 +201,10 @@ export class Hud {
 
   close(): void {
     this.closed = true;
+    this.skillUnsub?.();
+    this.skillUnsub = null;
+    this.skillDataUnsub?.();
+    this.skillDataUnsub = null;
     this.doc?.close();
     this.doc = null;
     this.runQuestBlink();
@@ -371,8 +377,11 @@ export class Hud {
 
   /** Shows the skill list on the bar (call once, with the character's skills). */
   setSkills(skills: HudSkills): void {
+    this.skillUnsub?.();
+    this.skillDataUnsub?.();
     this.skills = skills;
-    skills.list.onChange(() => this.refreshSkills());
+    this.skillUnsub = skills.list.onChange(() => this.refreshSkills());
+    this.skillDataUnsub = onSkillDataLoad(() => this.refreshSkills());
     this.refreshSkills();
   }
 
@@ -428,6 +437,14 @@ export class Hud {
   private skillTooltip(index: number, element: Element | null, kind: 'slot' | 'current' | 'grid'): void {
     if (!this.skills?.tooltip || index < 0 || !element) return;
     const box = element.getBoundingClientRect();
+    const frame = this.doc?.seasonNine;
+    if (frame) {
+      const layout = this.doc?.$('#hud_layout');
+      const barWidth = layout ? layout.getBoundingClientRect().width : 0;
+      const unit = barWidth > 0 ? barWidth / frame.width : hudScale() * SEASON_NINE_UNIT;
+      this.skills.tooltip(index, { x: box.left + box.width / 2, y: box.top - TOOLTIP_GAP_ABOVE * unit });
+      return;
+    }
     const unit = hudScale();
     const anchor: SkillTooltipAnchor = kind === 'current'
       ? { x: box.left + (SLOT_TOOLTIP_OFFSET_X - CURRENT_SKILL_BOX_INSET_X) * unit, y: box.top - (CURRENT_SKILL_BOX_INSET_Y + TOOLTIP_GAP_ABOVE) * unit }

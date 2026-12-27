@@ -201,7 +201,7 @@ public sealed class ServerControlSeasonSwitchTests
                 {
                     season = "classic",
                     seasonDisplayNameEn = "Classic 0.97d",
-                    seasonDisplayNameVi = "Cổ điển 0.97d",
+                    seasonDisplayNameVi = "Classic 0.97d",
                     mode = "turn-off",
                     emergencyStop = false,
                     scope = "global",
@@ -211,7 +211,7 @@ public sealed class ServerControlSeasonSwitchTests
                     updatedAt = "2026-12-21T05:00:00.000Z",
                     stillRunning = true,
                     messageEn = "Classic 0.97d turned off by HNMO: Hold Classic — keeps running until the next stop/restart.",
-                    messageVi = "Cổ điển 0.97d đã bị HNMO tắt: Tạm giữ Classic — vẫn tiếp tục chạy cho đến lần dừng hoặc khởi động lại tiếp theo.",
+                    messageVi = "Classic 0.97d đã bị HNMO tắt: Tạm giữ Classic — vẫn tiếp tục chạy cho đến lần dừng hoặc khởi động lại tiếp theo.",
                     source = "hub",
                 },
             },

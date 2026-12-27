@@ -298,7 +298,7 @@ public sealed class InternetCheckCardTests
     /// <param name="arena">Expected Arena name.</param>
     /// <param name="classic">Expected Classic 0.97d name.</param>
     [TestCase("en", "Season 6.3", "Season 9", "Arena", "Classic 0.97d")]
-    [TestCase("vi", "Season 6.3", "Season 9", "Đấu trường", "Cổ điển 0.97d")]
+    [TestCase("vi", "Season 6.3", "Season 9", "Đấu trường", "Classic 0.97d")]
     public void DisplaysAllFourSeasonsInEnAndVi(string language, string s6, string s9, string arena, string classic)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);

@@ -7,10 +7,12 @@ namespace HNMO.GameLogic.ServerImporter;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Reads legacy server tables from a local Microsoft SQL Server instance on Windows
@@ -34,7 +36,10 @@ public sealed class MssqlLegacyDatabaseReader : ILegacyDatabaseReader
 
         if (!OperatingSystem.IsWindows())
         {
-            throw new PlatformNotSupportedException("Direct local MSSQL migration requires Windows with .NET Framework System.Data.SqlClient.");
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            throw new HostVisiblePlatformNotSupportedException(isVi
+                ? "Di chuyển trực tiếp từ MSSQL cục bộ yêu cầu Windows có .NET Framework System.Data.SqlClient."
+                : "Direct local MSSQL migration requires Windows with .NET Framework System.Data.SqlClient.");
         }
 
         const string script = """

@@ -15,7 +15,7 @@ export interface RealmBarSource {
 /** The name of a realm in the bar. */
 export function realmName(key: RealmKey, vi: boolean): string {
   if (key === 's9') return 'Season 9';
-  if (key === 'classic') return vi ? 'Cổ điển 0.97d' : 'Classic 0.97d';
+  if (key === 'classic') return 'Classic 0.97d';
   return vi ? 'Đấu trường' : 'Arena';
 }
 

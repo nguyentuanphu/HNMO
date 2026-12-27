@@ -329,6 +329,41 @@ public class AttributeSystemTests
         Assert.That(eventCalled, Is.False);
     }
 
+    /// <summary>
+    /// Verifies that removing the last element keeps the attribute in the system so relationships stay connected,
+    /// empty aggregate values (including Multiplicate and MaximumValue) match an absent attribute (0),
+    /// and repeated add/remove rounds do not grow attribute count.
+    /// </summary>
+    [Test]
+    public void EmptyAttributeAfterRemoveKeepsRelationshipsAndAggregateValue()
+    {
+        var cappedAttr = new AttributeDefinition(Guid.NewGuid(), "Capped", "Capped") { MaximumValue = 50f };
+        this._relationShips.Add(new AttributeRelationship(this._attributeAchained, 2f, this._attributeA));
+        var system = this.CreateAttributeSystem();
+
+        // Multiplicate and capped attributes start at 0 when empty/absent and return to 0 after removal.
+        var multiElem = new SimpleElement(3f, AggregateType.Multiplicate);
+        system.AddElement(multiElem, cappedAttr);
+        Assert.That(system[cappedAttr], Is.EqualTo(3f));
+        system.RemoveElement(multiElem, cappedAttr);
+        Assert.That(system[cappedAttr], Is.EqualTo(0f));
+
+        var initialCount = system.Count();
+        for (var round = 0; round < 100; round++)
+        {
+            var elem = new SimpleElement(10f, AggregateType.AddRaw);
+            system.AddElement(elem, this._attributeA);
+            Assert.That(system[this._attributeA], Is.EqualTo(10f));
+            Assert.That(system[this._attributeAchained], Is.EqualTo(20f));
+
+            system.RemoveElement(elem, this._attributeA);
+            Assert.That(system[this._attributeA], Is.EqualTo(0f));
+            Assert.That(system[this._attributeAchained], Is.EqualTo(0f));
+        }
+
+        Assert.That(system.Count(), Is.EqualTo(initialCount));
+    }
+
     private AttributeSystem CreateAttributeSystem()
     {
         return new(this._statAttributes, this._baseAttributes, this._relationShips);

@@ -1,15 +1,18 @@
-﻿// <copyright file="Launcher.cs" company="HNMO">
+// <copyright file="Launcher.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
 namespace HNMO.ClientLauncher;
 
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Windows.Forms;
+using HNMO.ClientLauncher.Core;
 using Microsoft.Win32;
 
 /// <summary>
@@ -25,6 +28,15 @@ public class Launcher : ILauncher
     /// The longest host the client takes with <c>/u</c> (its buffer holds 255 characters; a DNS name has at most 253).
     /// </summary>
     public const int MaxClientHostLength = 255;
+
+    // The environment variables this launcher hands to the game.
+    private static readonly string[] OwnVariables =
+    [
+        "HNMO_LOGIN_USER",
+        "HNMO_LOGIN_TICKET",
+        "HNMO_HOST_NAME",
+        GameLauncher.RealmVariable,
+    ];
 
     /// <summary>
     /// Gets or sets the host ip.
@@ -57,11 +69,28 @@ public class Launcher : ILauncher
     public string? HostName { get; set; }
 
     /// <summary>
+    /// Gets or sets the optional selected realm/season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>)
+    /// passed via <c>HNMO_REALM</c>.
+    /// </summary>
+    public string? Realm { get; set; }
+
+    /// <summary>
+    /// Gets or sets the language of the messages (<c>en</c> or <c>vi</c>).
+    /// </summary>
+    public string Language { get; set; } = "en";
+
+    /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
     /// The HNMO client takes the address from the command line (which wins over its config.ini), so the registry,
     /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
     /// </summary>
     public bool IsRegistryOptional { get; set; }
+
+    /// <summary>Gets or sets the process starter delegate used to start the game process (test seam).</summary>
+    internal Func<ProcessStartInfo, Process?> ProcessStarter { get; set; } = Process.Start;
+
+    /// <summary>Gets or sets an optional error display delegate (test seam replacing <see cref="MessageBox.Show(string, string, MessageBoxButtons, MessageBoxIcon)"/>).</summary>
+    internal Action<string, string>? ErrorPresenter { get; set; }
 
     /// <summary>
     /// Builds the command line arguments for main.exe, one entry each: <c>connect /u&lt;host&gt; /p&lt;port&gt;</c>.
@@ -115,6 +144,8 @@ public class Launcher : ILauncher
     /// <param name="loginUsername">Optional one-time website login username.</param>
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
     /// <param name="hostName">Optional configured host display name passed via environment.</param>
+    /// <param name="realm">Optional realm/season key passed via <c>HNMO_REALM</c>.</param>
+    /// <param name="forceShellExecute">When <see langword="true"/> and no login ticket is present, forces Windows shell launch (<see cref="ProcessStartInfo.UseShellExecute"/>) without environment overrides so elevation manifests can prompt.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
@@ -122,7 +153,9 @@ public class Launcher : ILauncher
         int port,
         string? loginUsername = null,
         string? loginTicket = null,
-        string? hostName = null)
+        string? hostName = null,
+        string? realm = null,
+        bool forceShellExecute = false)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -133,8 +166,14 @@ public class Launcher : ILauncher
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
-        var hasInheritedHostName = Environment.GetEnvironmentVariable("HNMO_HOST_NAME") is not null;
-        var needsEnvironment = hasTicket || hasHostName || hasInheritedHostName;
+        var normalizedRealm = GameLauncher.NormalizeRealm(realm);
+
+        // Values which the launcher itself inherited must not reach the game: a changed environment needs a direct start.
+        // If error 740 occurs without a login ticket (e.g. Run as administrator compatibility flag), a single retry
+        // with forceShellExecute drops environment overrides (only the realm hint is lost) so UAC can elevate.
+        var needsEnvironment = hasTicket || !string.IsNullOrWhiteSpace(loginTicket)
+            || (!forceShellExecute && (hasHostName || normalizedRealm is not null
+                || OwnVariables.Any(name => Environment.GetEnvironmentVariable(name) is not null)));
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -145,19 +184,28 @@ public class Launcher : ILauncher
             startInfo.Verb = "open";
         }
 
+        if (needsEnvironment)
+        {
+            foreach (var name in OwnVariables)
+            {
+                startInfo.Environment.Remove(name);
+            }
+        }
+
         if (hasTicket)
         {
             startInfo.Environment["HNMO_LOGIN_USER"] = loginUsername!.Trim();
             startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket!.Trim();
         }
 
-        if (hasHostName)
+        if (needsEnvironment && hasHostName)
         {
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
-        else if (!startInfo.UseShellExecute)
+
+        if (needsEnvironment && normalizedRealm is not null)
         {
-            startInfo.Environment.Remove("HNMO_HOST_NAME");
+            startInfo.Environment[GameLauncher.RealmVariable] = normalizedRealm;
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -180,19 +228,19 @@ public class Launcher : ILauncher
     {
         if (string.IsNullOrWhiteSpace(this.HostAddress))
         {
-            MessageBox.Show("Host address is not set.", "Error");
+            this.ShowError("LaunchNoHost");
             return;
         }
 
         if (string.IsNullOrWhiteSpace(this.MainExePath))
         {
-            MessageBox.Show("The path to HNMO-game.exe is not set.", "Error");
+            this.ShowError("LaunchNoGame");
             return;
         }
 
         if (ClientHost(this.HostAddress) is not { } clientHost)
         {
-            MessageBox.Show($"Address '{this.HostAddress}' can't be passed to the game client.", "Error");
+            this.ShowError("LaunchBadHost", this.HostAddress);
             return;
         }
 
@@ -200,7 +248,7 @@ public class Launcher : ILauncher
         // read. The client itself gets the host as written (see ClientHost).
         if (this.ResolveHost() is not { } ipAddress)
         {
-            MessageBox.Show($"Address '{this.HostAddress}' could not be resolved to an IPv4 address.", "Error");
+            this.ShowError("LaunchUnknownHost", this.HostAddress);
             return;
         }
 
@@ -228,14 +276,94 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket, this.HostName));
+            Process? process;
+            try
+            {
+                process = this.ProcessStarter(CreateStartInfo(
+                    this.MainExePath!,
+                    clientHost,
+                    this.HostPort,
+                    this.LoginUsername,
+                    this.LoginTicket,
+                    this.HostName,
+                    this.Realm));
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 740 && string.IsNullOrWhiteSpace(this.LoginTicket))
+            {
+                process = this.ProcessStarter(CreateStartInfo(
+                    this.MainExePath!,
+                    clientHost,
+                    this.HostPort,
+                    loginUsername: null,
+                    loginTicket: null,
+                    this.HostName,
+                    this.Realm,
+                    forceShellExecute: true));
+            }
+
+            if (process is null)
+            {
+                this.ShowError("LaunchFailedNull");
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            this.ShowErrorMessage(FormatLaunchFailureMessage(ex, this.Language));
         }
         finally
         {
             this.LoginUsername = null;
             this.LoginTicket = null;
             this.HostName = null;
+            this.Realm = null;
         }
+    }
+
+    /// <summary>Formats a localized user-facing error message when starting the game fails directly.</summary>
+    /// <param name="exception">The exception thrown when starting the process.</param>
+    /// <param name="language">Target UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>Clear localized error message.</returns>
+    internal static string FormatLaunchFailureMessage(Exception exception, string language)
+    {
+        if (exception is FileNotFoundException or DirectoryNotFoundException
+            || exception is Win32Exception { NativeErrorCode: 2 or 3 })
+        {
+            return LauncherLocalization.Get("LaunchNoGame", language);
+        }
+
+        if (exception is Win32Exception { NativeErrorCode: 740 })
+        {
+            return LauncherLocalization.Get("LaunchElevationRequired", language);
+        }
+
+        if (exception is UnauthorizedAccessException
+            || exception is Win32Exception { NativeErrorCode: 5 or 225 or 226 or 1260 or 4551 })
+        {
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("LaunchBlockedOrDenied", language),
+                exception.Message);
+        }
+
+        return string.Format(
+            CultureInfo.CurrentCulture,
+            LauncherLocalization.Get("LaunchFailed", language),
+            exception.Message);
+    }
+
+    private void ShowError(string key, params object[] arguments) =>
+        this.ShowErrorMessage(string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get(key, this.Language), arguments));
+
+    private void ShowErrorMessage(string message)
+    {
+        var title = LauncherLocalization.Get("LaunchErrorTitle", this.Language);
+        if (this.ErrorPresenter is not null)
+        {
+            this.ErrorPresenter(title, message);
+            return;
+        }
+
+        MessageBox.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>

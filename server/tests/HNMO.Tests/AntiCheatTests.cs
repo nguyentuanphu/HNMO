@@ -329,7 +329,7 @@ public class AntiCheatTests
                 {
                     MaxWindowsPerIp = 10,
                     MaxWindowsPerPc = 2,
-                    OverLimitMode = "block",
+                    PcOverLimitMode = "block",
                 });
 
             var dummy = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
