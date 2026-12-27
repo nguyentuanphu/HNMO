@@ -315,6 +315,7 @@ test('eventAlertsWidget honors getLanguage callback, wraps action buttons, and g
     document.body.append(host);
     const mountPromise = mountEventAlertsWidget(host, () => lang);
     assert.equal(calls, 1);
+    assert.match(host.textContent, /Đang tải…/);
     resolvers[0](new Response(JSON.stringify({
       off: false,
       leadTimeMinutes: 5,
@@ -332,27 +333,35 @@ test('eventAlertsWidget honors getLanguage callback, wraps action buttons, and g
     widget.refreshLanguage();
     assert.match(host.textContent, /Blood Castle/);
 
-    // EventAlertsWindow: opening twice should ignore the earlier slow response
+    // EventAlertsWindow: shows loading immediately (never blank), updates loading language safely,
+    // awaits mount completion deterministically, and ignores stale earlier async mounts
     const modal = new EventAlertsWindow();
     modal.open();
-    modal.open();
+    const firstMount = modal.ready;
     const panel = document.getElementById('hnmo-event-alerts-panel');
+    assert.match(panel.textContent, /Loading…/);
+    modal.open();
+    const secondMount = modal.ready;
+    assert.ok(secondMount && typeof secondMount.then === 'function');
+    await setLanguage('vi');
+    assert.match(panel.textContent, /Đang tải…/);
+    assert.doesNotMatch(panel.textContent, /tắt|turned off/i);
+    await setLanguage('en');
+    assert.match(panel.textContent, /Loading…/);
     resolvers[2](new Response(JSON.stringify({
       off: false,
       leadTimeMinutes: 10,
       categories: ['world_boss'],
       vapidPublicKey: 'BElNewKey',
     }), { status: 200 }));
-    await Promise.resolve();
-    await Promise.resolve();
+    await secondMount;
     resolvers[1](new Response(JSON.stringify({
       off: false,
       leadTimeMinutes: 99,
       categories: ['invasion'],
       vapidPublicKey: 'BElStaleKey',
     }), { status: 200 }));
-    await Promise.resolve();
-    await Promise.resolve();
+    await firstMount;
     assert.match(panel.textContent, /10 min/);
     assert.doesNotMatch(panel.textContent, /99 min/);
   } finally {
