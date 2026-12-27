@@ -20,6 +20,11 @@ public static class HostProfileLoader
     /// </summary>
     public const string ProfileFileName = "hnmo-server.json";
 
+    /// <summary>
+    /// Environment variable name overriding the per-user launcher data directory during tests.
+    /// </summary>
+    public const string TestUserDataDirectoryEnvVar = "HNMO_TEST_USER_DATA_DIR";
+
     private const int SupportedSchemaVersion = 1;
     private const int MaxFileBytes = 65536;
 
@@ -28,6 +33,11 @@ public static class HostProfileLoader
     /// </summary>
     public static string LauncherDirectory =>
         TrimTrailingSeparators(AppContext.BaseDirectory);
+
+    /// <summary>
+    /// Gets or sets an in-process user-data directory override for tests.
+    /// </summary>
+    internal static string? UserDataDirectoryOverrideForTests { get; set; }
 
     /// <summary>
     /// Enumerates candidate directories for locating <c>hnmo-server.json</c> starting from <paramref name="launcherDirectory"/>.
@@ -117,34 +127,21 @@ public static class HostProfileLoader
     {
         if (!string.IsNullOrWhiteSpace(overrideBaseDirectory))
         {
-            return TrimTrailingSeparators(Path.GetFullPath(overrideBaseDirectory));
+            return TrimTrailingSeparators(Path.GetFullPath(overrideBaseDirectory.Trim()));
         }
 
-        if (OperatingSystem.IsMacOS())
+        if (!string.IsNullOrWhiteSpace(UserDataDirectoryOverrideForTests))
         {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (string.IsNullOrWhiteSpace(home))
-            {
-                home = Environment.GetEnvironmentVariable("HOME") ?? string.Empty;
-            }
-
-            if (!string.IsNullOrWhiteSpace(home))
-            {
-                return Path.Combine(home, "Library", "Application Support", "HNMO-client");
-            }
+            return TrimTrailingSeparators(Path.GetFullPath(UserDataDirectoryOverrideForTests.Trim()));
         }
 
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(localAppData))
+        var envOverride = Environment.GetEnvironmentVariable(TestUserDataDirectoryEnvVar);
+        if (!string.IsNullOrWhiteSpace(envOverride))
         {
-            localAppData = Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } unixHome
-                ? Path.Combine(unixHome, ".local", "share")
-                : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            return TrimTrailingSeparators(Path.GetFullPath(envOverride.Trim()));
         }
 
-        return string.IsNullOrWhiteSpace(localAppData)
-            ? Path.Combine(Path.GetTempPath(), "HNMO-client")
-            : Path.Combine(localAppData, "HNMO-client");
+        return GetRealUserDataDirectory();
     }
 
     /// <summary>
@@ -290,6 +287,39 @@ public static class HostProfileLoader
         {
             return new HostProfileResult(HostProfileStatus.Invalid, null, exception.Message);
         }
+    }
+
+    /// <summary>
+    /// Resolves the real OS per-user launcher data directory without applying test overrides.
+    /// </summary>
+    /// <returns>Real writable application-data directory path.</returns>
+    internal static string GetRealUserDataDirectory()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                home = Environment.GetEnvironmentVariable("HOME") ?? string.Empty;
+            }
+
+            if (!string.IsNullOrWhiteSpace(home))
+            {
+                return Path.Combine(home, "Library", "Application Support", "HNMO-client");
+            }
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(localAppData))
+        {
+            localAppData = Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } unixHome
+                ? Path.Combine(unixHome, ".local", "share")
+                : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        }
+
+        return string.IsNullOrWhiteSpace(localAppData)
+            ? Path.Combine(Path.GetTempPath(), "HNMO-client")
+            : Path.Combine(localAppData, "HNMO-client");
     }
 
     /// <summary>

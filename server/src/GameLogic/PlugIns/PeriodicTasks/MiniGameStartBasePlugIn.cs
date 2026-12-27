@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlayerActions.MiniGames;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 /// </summary>
 /// <typeparam name="TConfiguration">Implementation of the mini game configuration class.</typeparam>
 /// <typeparam name="TGameState">Implementation of the mini game state class.</typeparam>
-public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : PeriodicTaskBasePlugIn<TConfiguration, TGameState>, ISupportDefaultCustomConfiguration, IPeriodicMiniGameStartPlugIn
+public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : PeriodicTaskBasePlugIn<TConfiguration, TGameState>, ISupportDefaultCustomConfiguration, IPeriodicMiniGameStartPlugIn, IExtraEventPrizeSource
     where TConfiguration : MiniGameStartConfiguration
     where TGameState : PeriodicTaskGameServerState
 {
@@ -23,6 +24,9 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
 
     /// <inheritdoc />
     public abstract MiniGameType Key { get; }
+
+    /// <inheritdoc />
+    ExtraEventPrize? IExtraEventPrizeSource.ExtraPrize => this.Configuration?.ExtraPrize;
 
     /// <inheritdoc />
     public abstract object CreateDefaultConfig();

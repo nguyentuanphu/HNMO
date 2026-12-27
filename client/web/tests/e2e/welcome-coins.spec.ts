@@ -41,7 +41,10 @@ for (const language of ['en', 'vi'] as const) {
 
     await page.locator('#registerForm button[type=submit]').click();
     await expect(page.locator('#account-overview')).toBeVisible();
-    expect(state.posts).toEqual([{ loginName: 'newbie', password: 'secret1' }, { loginName: 'newbie', password: 'secret1' }]);
+    expect(state.posts).toEqual([
+      { loginName: 'newbie', password: 'secret1', languageIsoCode: language },
+      { loginName: 'newbie', password: 'secret1', languageIsoCode: language },
+    ]);
   });
 }
 

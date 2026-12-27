@@ -39,6 +39,7 @@ public sealed class AdminFieldNamesTests
         "server/src/Web/AdminPanel/Components/ItemDrops/DropTestCard.razor",
         "server/src/Web/AdminPanel/Components/EasyForm/AmountField.razor",
         "server/src/Web/AdminPanel/Components/EasyForm/DailyTimesField.razor",
+        "server/src/Web/AdminPanel/Components/EasyForm/ExtraPrizeField.razor",
         "server/src/Web/AdminPanel/Components/EasyForm/MapsField.razor",
         "server/src/Web/AdminPanel/Components/EasyForm/PrizeBagField.razor",
         "server/src/Web/Shared/Components/Form/MultiLookupField.razor",

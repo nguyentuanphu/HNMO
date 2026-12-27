@@ -19,6 +19,8 @@ public sealed partial class SameTextsTests
 
         // Windows writes these in another form or doesn't say them.
         "Internet: not set up", "Opened the log.", "HNMO stopped by itself. Open the log to see why?", "The backup failed.",
+        // Shown on Linux only when the desktop offers no tray icon area.
+        "Open HNMO again to show this window again.",
     ];
 
     [Test]

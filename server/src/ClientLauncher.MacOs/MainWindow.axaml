@@ -135,12 +135,14 @@
           <!-- Season / Realm Selector Chips -->
           <UniformGrid Grid.Row="2" x:Name="SeasonChipsGrid" Columns="2" ColumnSpacing="6" RowSpacing="6" />
 
-          <!-- Status & Progress Row -->
-          <StackPanel Grid.Row="3" Spacing="4">
-            <TextBlock x:Name="StatusFeedbackText" FontSize="11.5" Foreground="#98A29A" TextTrimming="CharacterEllipsis" />
-            <ProgressBar x:Name="OperationProgressBar" Minimum="0" Maximum="100" Value="0" Height="4"
-                         Foreground="#F1C67E" Background="#1D251F" IsVisible="False" />
-          </StackPanel>
+          <!-- Status & Progress Row (fixed height for up to 3 wrapped lines so Play button never jumps) -->
+          <Grid Grid.Row="3" RowDefinitions="54,8" VerticalAlignment="Stretch">
+            <TextBlock x:Name="StatusFeedbackText" Grid.Row="0" FontSize="11.5" LineHeight="18" Foreground="#98A29A"
+                       TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Bottom" />
+            <ProgressBar x:Name="OperationProgressBar" Grid.Row="1" Minimum="0" Maximum="100" Value="0" Height="4"
+                         VerticalAlignment="Bottom" Foreground="#F1C67E" Background="#1D251F" IsVisible="False" />
+          </Grid>
 
           <!-- Primary CTA -->
           <Button Grid.Row="4" x:Name="PrimaryCtaButton" Classes="goldCta" Height="44" FontSize="14.5"

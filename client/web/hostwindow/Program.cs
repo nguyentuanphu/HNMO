@@ -115,10 +115,12 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
             PosixSignalRegistration? sigTerm = null;
             PosixSignalRegistration? sigInt = null;
 
-            if (OperatingSystem.IsMacOS() && !string.IsNullOrEmpty(root))
+            if (!OperatingSystem.IsWindows() && !string.IsNullOrEmpty(root))
             {
-                trayIcon = this.SetupMacOsMenuAndTray(session, window);
+                trayIcon = this.SetupTray(session, window);
             }
+
+            window.SetTrayAvailable(trayIcon is not null);
 
             if (this.TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
             {
@@ -183,30 +185,176 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
         base.OnFrameworkInitializationCompleted();
     }
 
-    private TrayIcon? SetupMacOsMenuAndTray(HostSession session, HostWindow window)
+    /// <summary>Builds the seven tray menu entries matching the Windows tray menu.</summary>
+    /// <param name="window">The host window receiving the actions.</param>
+    /// <returns>The seven menu entries with separators encoded as null entries.</returns>
+    internal static IReadOnlyList<(string En, string Vi, Action Click)?> BuildTrayMenuEntries(HostWindow window) =>
+    [
+        (HostWindowMenuItem.En, HostWindowMenuItem.Vi, window.ShowAgain),
+        null,
+        ("Open the game", "Mở game", () => _ = window.OpenGameFromMenuAsync()),
+        ("Open the admin panel", "Mở trang quản trị", () => _ = window.OpenAdminPanelFromMenuAsync()),
+        ("Show the log", "Xem nhật ký", () => _ = window.OpenLogFromMenuAsync()),
+        null,
+        ("Restart HNMO", "Khởi động lại HNMO", () => _ = window.RestartFromMenuAsync()),
+        ("Stop HNMO", "Tắt HNMO", () => _ = window.StopFromMenuAsync()),
+        ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", () => _ = window.QuitFromMenuAsync()),
+    ];
+
+    /// <summary>Parses a <c>org.freedesktop.DBus.NameHasOwner</c> reply from <c>dbus-send</c> or <c>gdbus</c>.</summary>
+    /// <param name="output">Standard output from the D-Bus query tool.</param>
+    /// <returns><c>true</c> when <c>org.kde.StatusNotifierWatcher</c> is owned; otherwise <c>false</c>.</returns>
+    internal static bool ParseStatusNotifierHasOwner(string? output) =>
+        !string.IsNullOrWhiteSpace(output)
+        && (output.Contains("boolean true", StringComparison.OrdinalIgnoreCase)
+            || output.Contains("(true,)", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Outcome of probing a D-Bus CLI helper for <c>org.kde.StatusNotifierWatcher</c>.</summary>
+    internal enum DbusProbeOutcome
     {
+        Unavailable,
+        NotOwned,
+        Owned,
+        TimedOut,
+    }
+
+    /// <summary>Returns whether the current Unix desktop offers a tray icon area.</summary>
+    /// <returns><c>true</c> on macOS or on Linux when <c>org.kde.StatusNotifierWatcher</c> is active.</returns>
+    internal static bool DesktopOffersTray()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            return true;
+        }
+
+        if (!OperatingSystem.IsLinux()
+            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")))
+        {
+            return false;
+        }
+
+        return ProbeToolsWithTimeout(
+        [
+            ("dbus-send", "--session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.kde.StatusNotifierWatcher"),
+            ("gdbus", "call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher"),
+        ],
+        TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>Runs D-Bus probe tools in order; stops immediately on <see cref="DbusProbeOutcome.Owned"/> or <see cref="DbusProbeOutcome.TimedOut"/>.</summary>
+    /// <param name="tools">Ordered <c>(tool, arguments)</c> candidates.</param>
+    /// <param name="timeout">Maximum duration allowed per probe tool.</param>
+    /// <param name="probeFunc">Optional override probe delegate for tests.</param>
+    /// <returns><c>true</c> when a tool reports the watcher is owned; otherwise <c>false</c>.</returns>
+    internal static bool ProbeToolsWithTimeout(
+        IReadOnlyList<(string Tool, string Arguments)> tools,
+        TimeSpan timeout,
+        Func<string, string, TimeSpan, DbusProbeOutcome>? probeFunc = null)
+    {
+        var runner = probeFunc ?? TryProbeDbus;
+        foreach (var (tool, arguments) in tools)
+        {
+            var outcome = runner(tool, arguments, timeout);
+            if (outcome == DbusProbeOutcome.Owned)
+            {
+                return true;
+            }
+
+            // Do not wait on a second tool when the session bus already timed out.
+            if (outcome == DbusProbeOutcome.TimedOut)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    internal static DbusProbeOutcome TryProbeDbus(string tool, string arguments, TimeSpan timeout)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(tool, arguments)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (process is null)
+            {
+                return DbusProbeOutcome.Unavailable;
+            }
+
+            using var cts = new CancellationTokenSource(timeout);
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            try
+            {
+                process.WaitForExitAsync(cts.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                {
+                }
+
+                // Avoid lingering pipes after terminating the timed-out process tree.
+                try
+                {
+                    Task.WhenAll(stdoutTask, stderrTask).Wait(TimeSpan.FromMilliseconds(200));
+                }
+                catch (AggregateException)
+                {
+                }
+
+                return DbusProbeOutcome.TimedOut;
+            }
+
+            Task.WhenAll(stdoutTask, stderrTask).Wait(TimeSpan.FromMilliseconds(200));
+            if (process.ExitCode != 0)
+            {
+                return DbusProbeOutcome.NotOwned;
+            }
+
+            var output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+            return ParseStatusNotifierHasOwner(output) ? DbusProbeOutcome.Owned : DbusProbeOutcome.NotOwned;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return DbusProbeOutcome.Unavailable;
+        }
+    }
+
+    private TrayIcon? SetupTray(HostSession session, HostWindow window)
+    {
+        if (!DesktopOffersTray())
+        {
+            return null;
+        }
+
         try
         {
             var menu = new NativeMenu();
             var localized = new List<(NativeMenuItem Item, string En, string Vi)>();
-            NativeMenuItem Add(string en, string vi, Action onClick)
+            foreach (var entry in BuildTrayMenuEntries(window))
             {
-                var item = new NativeMenuItem(TrayState.L(en, vi, session.Settings.Language));
-                item.Click += (_, _) => onClick();
+                if (entry is not { } itemData)
+                {
+                    menu.Items.Add(new NativeMenuItemSeparator());
+                    continue;
+                }
+
+                var item = new NativeMenuItem(TrayState.L(itemData.En, itemData.Vi, session.Settings.Language));
+                item.Click += (_, _) => itemData.Click();
                 menu.Items.Add(item);
-                localized.Add((item, en, vi));
-                return item;
+                localized.Add((item, itemData.En, itemData.Vi));
             }
 
-            Add(HostWindowMenuItem.En, HostWindowMenuItem.Vi, window.ShowAgain);
-            menu.Items.Add(new NativeMenuItemSeparator());
-            Add("Open the game", "Mở game", () => _ = window.OpenGameFromMenuAsync());
-            Add("Open the admin panel", "Mở trang quản trị", () => _ = window.OpenAdminPanelFromMenuAsync());
-            Add("Show the log", "Xem nhật ký", () => _ = window.OpenLogFromMenuAsync());
-            menu.Items.Add(new NativeMenuItemSeparator());
-            Add("Restart HNMO", "Khởi động lại HNMO", () => _ = window.RestartFromMenuAsync());
-            Add("Stop HNMO", "Tắt HNMO", () => _ = window.StopFromMenuAsync());
-            Add("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", () => _ = window.QuitFromMenuAsync());
             menu.Items.Add(new NativeMenuItemSeparator());
             var credit = new NativeMenuItem(TrayState.DeveloperCreditText(session.Settings.Language)) { IsEnabled = false };
             menu.Items.Add(credit);
@@ -237,7 +385,7 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException)
         {
-            TrayLog.Write(root, "Could not create menu bar icon: " + ex.Message);
+            TrayLog.Write(root, "Could not create tray icon: " + ex.Message);
             return null;
         }
     }
