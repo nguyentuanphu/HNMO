@@ -1,6 +1,8 @@
 #pragma once
 
 #include "UI/Hnmo/HnmoMoneyAnswer.h"
+#include "UI/Hnmo/HnmoVietQr.h"
+#include "UI/RmlBridge/RmlMemoryImage.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 #include "json.hpp"
 
@@ -326,6 +328,17 @@ enum class EscrowAction : std::uint8_t
     Accept = 2,
     Cancel = 3,
     Claim = 4,
+    CreateDirectVnd = 5,
+    ReserveDirectVnd = 6,
+    ExtendDirectVnd = 7,
+    BuyerMarkPaid = 8,
+    SellerConfirmPaid = 9,
+    OpenDispute = 10,
+    CreateHostVnd = 11,
+    ReserveHostVnd = 12,
+    RegisterTradeCreditBank = 13,
+    ConvertTradeCreditToCoins = 14,
+    RequestTradeCreditCashOut = 15,
 };
 
 struct EscrowCommand
@@ -344,6 +357,12 @@ struct EscrowRowItem
     Rml::String button;
     bool hasButton = false;
     bool enabled = false;
+    Rml::String extraButton;
+    bool hasExtra = false;
+    bool extraEnabled = false;
+    Rml::String disputeButton;
+    bool hasDispute = false;
+    bool disputeEnabled = false;
     bool operator==(const EscrowRowItem&) const = default;
 };
 
@@ -369,6 +388,15 @@ struct EscrowRmlModel
     bool hasWebNote = false;
     bool confirming = false;
     bool canCreate = false;
+    bool hasQr = false;
+    bool hasMultiQr = false;
+    bool hasNoteRow = false;
+    bool showModeButton = false;
+    bool isInGameMode = true;
+    bool isVndMode = false;
+    bool isDirectVndMode = false;
+    bool hasTradeCredit = false;
+    bool tcBankLocked = false;
     Rml::String title;
     Rml::String loadingLabel;
     Rml::String offLabel;
@@ -387,6 +415,26 @@ struct EscrowRmlModel
     Rml::String confirmText;
     Rml::String confirmLabel;
     Rml::String backLabel;
+    Rml::String qrSrc;
+    Rml::String qrTitleText;
+    Rml::String qrDetailsText;
+    Rml::String qrNextLabel;
+    Rml::String noteLabel;
+    Rml::String noteInput;
+    Rml::String modeLabel;
+    Rml::String modeButton;
+    Rml::String bankLabel;
+    Rml::String bankButton;
+    Rml::String binLabel;
+    Rml::String binInput = "970436";
+    Rml::String bankAcctLabel;
+    Rml::String bankAcctInput;
+    Rml::String bankHolderLabel;
+    Rml::String bankHolderInput;
+    Rml::String bondLabel;
+    Rml::String bondInput;
+    Rml::String webhookLabel;
+    Rml::String webhookInput;
     Rml::String zenLabel;
     Rml::String zenInput;
     Rml::String jewelLabel;
@@ -403,11 +451,18 @@ struct EscrowRmlModel
     Rml::String createLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
+    Rml::String tcSummaryText;
+    Rml::String tcLockedText;
+    Rml::String tcUnitsLabel;
+    Rml::String tcUnitsInput = "10";
+    Rml::String tcSaveBankLabel;
+    Rml::String tcConvertLabel;
+    Rml::String tcCashOutLabel;
     std::vector<EscrowRowItem> rows;
     std::vector<EscrowBagRowItem> bag;
 };
 
-// Contracts paid inside the game. Those paid in VND are shown without a button: they are handled in the web game.
+// Contracts paid inside the game, in real VND (Direct P2P / Host VietQR), and the Trade Credit wallet.
 class CHnmoEscrowWindow
 {
 public:
@@ -421,9 +476,16 @@ public:
         Create,
         History,
     };
+    enum class CreateMode
+    {
+        InGame,
+        DirectVnd,
+        HostVnd,
+    };
     struct Typed
     {
         Rml::String search, pin, zen, jewels, buyer, price, hours = "24";
+        Rml::String note, bin = "970436", bankAcct, bankHolder, bond, webhook, tcUnits = "10";
     };
 
     static CHnmoEscrowWindow& Instance();
@@ -434,8 +496,12 @@ public:
 
     void Refresh();
     void ShowTab(Tab tab);
-    // Takes an own contract back at once; another's is accepted only after Confirm.
+    // Primary action button on an open or lapsed contract row.
     void Press(const std::string& contractId);
+    // Secondary action button (e.g. Extend Once on a reserved Direct VND contract).
+    void PressExtra(const std::string& contractId);
+    // Opens confirmation to raise a dispute on an active VND contract or lapsed reservation.
+    void Dispute(const std::string& contractId);
     // Asks before the goods are locked.
     void Create();
     void Confirm();
@@ -444,6 +510,12 @@ public:
     void ChooseItem(int slot);
     void NextJewel();
     void NextCurrency();
+    void NextMode();
+    void NextBank();
+    void NextQr();
+    void RegisterTradeCreditBank();
+    void ConvertTradeCredit();
+    void RequestTradeCreditCashOut();
     // The text as it is now in the field: the model gets it only after this event.
     void TextChanged(const Rml::String& field, const Rml::String& text);
 
@@ -452,20 +524,76 @@ public:
     const EscrowRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
+    enum class ConfirmKind
+    {
+        None,
+        AcceptInGame,
+        CreateContract,
+        ReserveDirectVnd,
+        ReserveHostVnd,
+        SellerConfirmPaid,
+        OpenDispute,
+        CashOutTradeCredit,
+    };
     struct Contract
     {
         std::string id;
+        std::string mode;
+        int statusCode = 0;
         std::string goods;
         std::string seller;
         std::string buyer;
         std::string price;
+        std::int64_t priceAmount = 0;
         std::string pays; // what the buyer pays, with the fee
         std::string gets; // what the seller gets
         std::string until;
         std::string status;
         bool mine = false;
         bool inGame = false;
+        bool directVnd = false;
+        bool hostVnd = false;
         bool open = false;
+        bool frozen = false;
+        std::string bankBin;
+        std::string bankName;
+        std::string bankAccountNumber;
+        std::string bankAccountName;
+        std::string paymentReference;
+        std::string paymentDeadlineSydney;
+        std::string payoutDueAtSydney;
+        std::string payoutStatus;
+        bool extendedOnce = false;
+        std::int64_t sellerBondCoins = 0;
+        std::int64_t serviceFeeCoins = 0;
+        std::int64_t hostFeeVnd = 0;
+        std::int64_t netSellerPayoutVnd = 0;
+    };
+    struct LapsedReservation
+    {
+        std::string contractId;
+        std::string sellerCharacter;
+        std::int64_t priceAmount = 0;
+        std::string paymentReference;
+        std::string disputeUntilSydney;
+        bool isNoted = false;
+    };
+    struct TradeCreditCashOut
+    {
+        std::string requestId;
+        std::string status;
+        std::int64_t netUnits = 0;
+        std::int64_t netVnd = 0;
+        std::string when;
+        std::string payoutReference;
+    };
+    struct TradeCreditLedgerEntry
+    {
+        std::string entryId;
+        std::string kind;
+        std::int64_t units = 0;
+        std::string summary;
+        std::string when;
     };
     struct BagItem
     {
@@ -480,20 +608,52 @@ private:
     void Leave(); // the question
     void Send(const EscrowCommand& command);
     void SendOnce(EscrowAction action, nlohmann::json payload);
+    void SendWithPin(EscrowAction action, nlohmann::json payload);
     std::string ChosenGoods() const;
     const Contract* FindContract(const std::string& id) const;
+    const LapsedReservation* FindLapsed(const std::string& id) const;
     bool IsReady() const { return m_View.GetModel().ready; }
+    std::vector<const Contract*> ActiveQrContracts() const;
 
     bool m_Open = false;
-    bool m_AsksCreate = false;
+    ConfirmKind m_ConfirmKind = ConfirmKind::None;
     Tab m_Tab = Tab::Open;
+    CreateMode m_CreateMode = CreateMode::InGame;
     std::size_t m_Jewel = 0;
+    std::size_t m_BankIndex = 0;
+    std::size_t m_QrIndex = 0;
     std::string m_Currency;
     std::string m_FeePayer;
     double m_FeePercent = 0.0;
     std::int64_t m_LowestFee = 0;
     std::int64_t m_HighestFee = 0;
-    std::string m_AcceptingId;
+    bool m_DirectVndEnabled = false;
+    std::string m_DirectVndServiceFeeCurrency = "WCoinC";
+    std::int64_t m_DirectVndServiceFeeCoins = 0;
+    double m_DirectVndServiceFeePercent = 0.0;
+    std::string m_DirectVndFeePayer = "Seller";
+    std::int64_t m_DirectVndMaxSellerBondCoins = 0;
+    bool m_HostVndEnabled = false;
+    double m_HostVndFeePercent = 0.0;
+    std::int64_t m_HostVndMinFeeVnd = 0;
+    std::int64_t m_HostVndMaxFeeVnd = 0;
+    std::int64_t m_HostVndPayoutDays = 3;
+    bool m_TradeCreditEnabled = false;
+    std::int64_t m_TradeCreditVndPerUnit = 1000;
+    std::int64_t m_TradeCreditToCoinRate = 1;
+    std::int64_t m_TradeCreditHoldHours = 72;
+    double m_TradeCreditFeePercent = 0.0;
+    std::int64_t m_TradeCreditMinFeeUnits = 0;
+    std::int64_t m_TcSpendableUnits = 0;
+    std::int64_t m_TcGeneralUnits = 0;
+    std::int64_t m_TcEligibleCashOutUnits = 0;
+    std::int64_t m_TcLockedCashOutUnits = 0;
+    bool m_TcBankLocked = false;
+    std::string m_TcVerifiedBankName;
+    std::string m_TcVerifiedBankAccountNumber;
+    std::string m_TcVerifiedBankAccountName;
+    std::string m_ConfirmContractId;
+    std::int64_t m_ConfirmUnits = 0;
     // The same command sent again after a lost answer keeps its id, so the server does it only once.
     std::string m_UnansweredCommand;
     std::string m_UnansweredId;
@@ -502,8 +662,13 @@ private:
     std::vector<std::string> m_Currencies;
     std::vector<std::int64_t> m_JewelBalances;
     std::vector<Contract> m_Contracts;
+    std::vector<LapsedReservation> m_Lapsed;
     std::vector<Contract> m_History;
+    std::vector<TradeCreditCashOut> m_TcCashOuts;
+    std::vector<TradeCreditLedgerEntry> m_TcLedger;
     std::vector<BagItem> m_Bag;
+    std::string m_LastQrKey;
+    UI::RmlBridge::MemoryImage m_QrImage;
     CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<EscrowRmlModel> m_View{
         "escrow_window",

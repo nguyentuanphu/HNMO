@@ -74,6 +74,7 @@ function croppedUrl(url: string, rect: string | null): Promise<string | null> {
 export function syncImages(doc: RmlDocument): void {
   for (const image of doc.root.querySelectorAll<HTMLImageElement>('img')) {
     const src = image.getAttribute('src');
+    if (src && /^(?:blob|data):/i.test(src)) continue;
     const rect = image.getAttribute('rect');
     const key = `${src ?? ''}#${rect ?? ''}`;
     if (image.dataset.art === key) continue;

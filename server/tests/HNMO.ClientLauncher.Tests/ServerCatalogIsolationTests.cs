@@ -211,6 +211,32 @@ public sealed class ServerCatalogIsolationTests
         AssertRealFileUnchanged(realCatalogPath, realExistedBefore, realBytesBefore, realLastWriteUtcBefore);
     }
 
+    [Test]
+    public void LauncherPaths_SettingsAndCredentials_NeverTouchRealUserDirectory()
+    {
+        var realDir = Path.GetFullPath(ServerCatalog.GetRealUserDataDirectory());
+        var realSettingsPath = Path.Combine(realDir, "launcher-settings.json");
+        var realCredsPath = Path.Combine(realDir, "creds.json");
+        var settingsExisted = File.Exists(realSettingsPath);
+        var settingsBytes = settingsExisted ? File.ReadAllBytes(realSettingsPath) : null;
+        var settingsWrite = settingsExisted ? File.GetLastWriteTimeUtc(realSettingsPath) : (DateTime?)null;
+        var credsExisted = File.Exists(realCredsPath);
+        var credsBytes = credsExisted ? File.ReadAllBytes(realCredsPath) : null;
+        var credsWrite = credsExisted ? File.GetLastWriteTimeUtc(realCredsPath) : (DateTime?)null;
+
+        var isolatedRoot = Path.GetFullPath(TestUserDataIsolationFixture.ActiveIsolatedDirectory);
+        var resolvedUserDir = Path.GetFullPath(LauncherPaths.UserDataDirectory);
+        Assert.That(resolvedUserDir, Is.EqualTo(isolatedRoot));
+        Assert.That(Path.GetFullPath(LauncherPaths.LauncherSettingsPath).StartsWith(isolatedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), Is.True);
+        Assert.That(Path.GetFullPath(LauncherPaths.CredentialsPath).StartsWith(isolatedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), Is.True);
+
+        Core.ClientSettings.Save(new Core.ClientSettings { Language = "vi" }, LauncherPaths.LauncherSettingsPath);
+        Assert.That(Core.ClientSettings.Load(LauncherPaths.LauncherSettingsPath).Language, Is.EqualTo("vi"));
+
+        AssertRealFileUnchanged(realSettingsPath, settingsExisted, settingsBytes, settingsWrite);
+        AssertRealFileUnchanged(realCredsPath, credsExisted, credsBytes, credsWrite);
+    }
+
     private static void AssertRealFileUnchanged(
         string realCatalogPath,
         bool existedBefore,

@@ -635,4 +635,6 @@
   <data name="LocalizeEventNoticesUpdatePlugIn_Description" xml:space="preserve">
     <value>Adds Vietnamese translations to untouched English event announcements, invasion notices, and chat command defaults while keeping any texts changed by the host.</value>
   </data>
+  <data name="AttackRhythmWindowUpdatePlugIn_Name" xml:space="preserve"><value>Attack rhythm check looks at 60 attacks</value></data>
+  <data name="AttackRhythmWindowUpdatePlugIn_Description" xml:space="preserve"><value>Raises the earlier default of 12 attacks to 60 once, because ordinary players were marked. Another number stays as it is.</value></data>
 </root>

@@ -1,4 +1,4 @@
-﻿// <copyright file="PacketBindings.h" company="HNMO">
+// <copyright file="PacketBindings.h" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -529,3 +529,5 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoStoreSearchRequest)(int32_t, con
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoMuRummyCommand)(int32_t, const char16_t* );
 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoAccountLanguage)(int32_t, const char16_t* );
+
+typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoClientDevice)(int32_t, const char16_t* );

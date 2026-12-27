@@ -455,9 +455,7 @@ public static class ConfigIniSettingsStore
             [("Render", "PostProcessing")] = settings.PostProcessing ? "1" : "0",
         };
 
-        var lines = File.Exists(iniPath)
-            ? new List<string>(File.ReadAllLines(iniPath, Encoding.UTF8))
-            : new List<string>();
+        var lines = ReadLinesForSave(iniPath);
 
         var writtenKeys = new HashSet<(string Section, string Key)>(new SectionKeyComparer());
         var sectionsFound = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -531,7 +529,7 @@ public static class ConfigIniSettingsStore
         }
 
         var targetDir = !string.IsNullOrWhiteSpace(dir) ? dir : Environment.CurrentDirectory;
-        var payload = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+        var payload = Encoding.Latin1
             .GetBytes(string.Join(Environment.NewLine, lines) + Environment.NewLine);
         WriteAllBytesExclusiveFlushed(targetDir, Path.GetFileName(fullIniPath), payload, out var tmpPath);
         try
@@ -971,6 +969,29 @@ public static class ConfigIniSettingsStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
+    }
+
+    // One byte is one character, so names and paths which the game wrote in the player's code page survive a save unchanged.
+    // Everything the launcher itself writes is ASCII. A UTF-8 mark is not written back: the game can't find the first section behind it.
+    private static List<string> ReadLinesForSave(string iniPath)
+    {
+        var lines = new List<string>();
+        if (!File.Exists(iniPath))
+        {
+            return lines;
+        }
+
+        var bytes = File.ReadAllBytes(iniPath);
+        var text = bytes.AsSpan().StartsWith(Encoding.Unicode.Preamble)
+            ? Encoding.Latin1.GetString(Encoding.UTF8.GetBytes(Encoding.Unicode.GetString(bytes.AsSpan(Encoding.Unicode.Preamble.Length))))
+            : Encoding.Latin1.GetString(bytes.AsSpan(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0));
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } line)
+        {
+            lines.Add(line);
+        }
+
+        return lines;
     }
 
     private static void AdjustSectionIndices(Dictionary<string, int> map, int insertedAfter)
