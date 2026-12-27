@@ -236,8 +236,9 @@ body { --item-cell: 26px; }
 .s9-frame #your_confirm.checked { background-color: transparent; decorator: image(s9tex://slot_green.png fill); }
 .s9-frame #your_confirm .confirm-glyph { display: none; }
 .s9-frame #my_confirm { line-height: 35px; text-align: center; }
-.s9-frame #my_confirm .confirm-glyph { display: none; }
-.s9-frame #my_confirm.checked { decorator: image(s9tex://btn_select_1.png fill); }
+.s9-frame #my_confirm .confirm-glyph { font-size: 16px; color: #b8a8c8; }
+.s9-frame #my_confirm:hover .confirm-glyph { color: #ffffff; }
+.s9-frame #my_confirm.checked .confirm-glyph { color: #60d060; }
 /* The personal shops: the S9 frame holds the shop's name and cells only, so modern's notice pane (it would
    hang below the frame) and the owner's nameplate strip go; the owner's name sits on its S9 field. */
 .s9-frame #shop_notice, .s9-frame .shop-still-opening { display: none; }

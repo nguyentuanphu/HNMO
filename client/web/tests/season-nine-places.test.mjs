@@ -92,3 +92,13 @@ test('only the rules a window can use are taken from the theme sheets', () => {
   assert.equal(layout.rulesFor(sheet, 'a', false).replace(/\s+/g, ' ').trim(), '.s9w-a .p{ left: 1px; } .s9-art { top: 0; }');
   assert.match(layout.rulesFor(sheet, 'b', true), /\.s9w-b \.p.*\.s9-canvas-text \.q/s);
 });
+
+test('s9 trade #my_confirm keeps .confirm-glyph visible and centered inside btnTrade', () => {
+  const framesCss = readFileSync(path.join(client, 'src/bin/Data/Interface/RmlUi/themes/s9/s9_frames.rcss'), 'utf8');
+  const tradeCss = layout.rulesFor(framesCss, 'trade', false);
+  const myConfirmGlyphRules = [...tradeCss.matchAll(/\.s9-frame\s+#my_confirm\s+\.confirm-glyph\s*\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(myConfirmGlyphRules.length > 0, 'expected #my_confirm .confirm-glyph rules in s9_frames.rcss');
+  assert.ok(myConfirmGlyphRules.every((body) => !/display\s*:\s*none\b/i.test(body)), 'hiding #my_confirm .confirm-glyph collapses [data-s9-fit] text rect to (0,0)');
+  assert.match(tradeCss, /\.s9-frame\s+#my_confirm\s*\{[^}]*text-align\s*:\s*center/s);
+  assert.match(tradeCss, /\.s9-frame\s+#my_confirm\.checked\s+\.confirm-glyph\s*\{[^}]*color\s*:/s);
+});
