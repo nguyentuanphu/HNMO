@@ -8,6 +8,7 @@
 @using HNMO.GameLogic.CastleSiege
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
+@using HNMO.Web.AdminPanel.Components.EasyForm
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.Shared.Components.GamePictures
@@ -192,6 +193,12 @@ else
                         <input id="castle-siege-participant-min-seconds" type="number" min="0" class="form-control" @bind="this._participantRewardMinSeconds" disabled="@this._isWorking" />
                     </div>
                 </div>
+                @if (!EventScheduleBook.HideExtraPrizes && AdminPanelSeason.Of(this.Services) != HNMO.Interfaces.HnmoSeasonInstance.Arena && this._serverConfig is not null)
+                {
+                    <div class="mb-3" id="castle-siege-extra-prize-wrap">
+                        <ExtraPrizeField Id="castle-siege-extra-prize" Prize="this._serverConfig.ExtraPrize" HasWinnerChoice="true" Game="this._game" Changed="this.StateHasChanged" />
+                    </div>
+                }
                 <button id="castle-siege-save-rewards" title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" @onclick="this.SaveRewardsAsync" disabled="@this._isWorking">@Resources.CastleSiegeSaveRewards</button>
             </div>
         </div>

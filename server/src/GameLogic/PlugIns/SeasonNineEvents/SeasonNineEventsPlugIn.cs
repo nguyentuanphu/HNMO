@@ -9,6 +9,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,7 +61,9 @@ public sealed class SeasonNineEventsPlugIn :
     private readonly ConcurrentDictionary<string, DateTime> _activeDeadlinesUtc = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, List<Monster>> _spawnedMobsByEvent = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ActiveEventMatch> _activeMatches = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _invasionRunIds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Monster, string> _mobToEventKey = new();
+    private readonly ConditionalWeakTable<Monster, string> _urukBossRunIds = new();
     private readonly ConcurrentQueue<(GameMap Map, byte X, byte Y)> _pendingUrukSpawns = new();
 
     /// <summary>The time of the last run, for each game server: they share this instance.</summary>
@@ -258,37 +261,55 @@ public sealed class SeasonNineEventsPlugIn :
         }
 
         var slayer = killer as Player;
+        var responsibleSlayer = killer.GetResponsiblePlayer();
         if (killed is Monster monster
             && monster.Definition.Number == LordSilvesterNumber
-            && slayer is not null)
+            && responsibleSlayer is not null
+            && !Bots.BotFairnessRules.IsBot(responsibleSlayer))
         {
-            var charName = slayer.SelectedCharacter?.Name ?? "Hero";
-            var loginName = slayer.Account?.LoginName ?? string.Empty;
-            await this.DeliverRewardAsync(
-                slayer.GameContext,
-                slayer,
-                loginName,
-                charName,
-                cfg.UrukMountainBossRewardZen,
-                cfg.UrukMountainBossRewardCoins,
-                cfg.UrukMountainBossRewardCoinType,
-                -1,
-                0,
-                0,
-                0,
-                "Lord Silvester (Uruk Mountain) Slain",
-                "Tiêu Diệt Chúa Tể Silvester (Núi Uruk)",
-                cfg,
-                $"s9-uruk-{Guid.NewGuid():N}").ConfigureAwait(false);
-
-            this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+            var urukGameContext = responsibleSlayer.GameContext;
+            if (slayer is not null)
             {
-                EventKey = "uruk",
-                EventName = "Lord Silvester (Uruk Mountain)",
-                CompletedAtUtc = this.UtcNow(),
-                Summary = $"{charName} defeated Lord Silvester",
-                Count = 1,
-            });
+                var charName = slayer.SelectedCharacter?.Name ?? "Hero";
+                var loginName = slayer.Account?.LoginName ?? string.Empty;
+                await this.DeliverRewardAsync(
+                    urukGameContext,
+                    slayer,
+                    loginName,
+                    charName,
+                    cfg.UrukMountainBossRewardZen,
+                    cfg.UrukMountainBossRewardCoins,
+                    cfg.UrukMountainBossRewardCoinType,
+                    -1,
+                    0,
+                    0,
+                    0,
+                    "Lord Silvester (Uruk Mountain) Slain",
+                    "Tiêu Diệt Chúa Tể Silvester (Núi Uruk)",
+                    cfg,
+                    $"s9-uruk-{Guid.NewGuid():N}").ConfigureAwait(false);
+
+                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+                {
+                    EventKey = "uruk",
+                    EventName = "Lord Silvester (Uruk Mountain)",
+                    CompletedAtUtc = this.UtcNow(),
+                    Summary = $"{charName} defeated Lord Silvester",
+                    Count = 1,
+                });
+            }
+
+            var urukRunId = this._urukBossRunIds.GetValue(monster, static _ => Guid.NewGuid().ToString("N")[..12]);
+            await EventExtraPrizeService.GrantForEventAsync(
+                urukGameContext,
+                cfg.UrukMountainExtraPrize,
+                "s9-uruk",
+                urukRunId,
+                [responsibleSlayer],
+                [responsibleSlayer],
+                hasSeparateWinner: false,
+                "Lord Silvester (Uruk Mountain)",
+                "Chúa Tể Silvester (Núi Uruk)").ConfigureAwait(false);
             return;
         }
 
@@ -309,10 +330,46 @@ public sealed class SeasonNineEventsPlugIn :
         }
 
         if (killed is Monster eventMob
-            && this._mobToEventKey.TryRemove(eventMob, out var eventKey)
-            && this._activeMatches.TryGetValue(eventKey, out var match)
-            && !match.Completed)
+            && this._mobToEventKey.TryRemove(eventMob, out var eventKey))
         {
+            if (eventKey.StartsWith("invasion:", StringComparison.Ordinal))
+            {
+                if (this._spawnedMobsByEvent.TryGetValue(eventKey, out var invasionBucket))
+                {
+                    lock (invasionBucket)
+                    {
+                        invasionBucket.Remove(eventMob);
+                    }
+                }
+
+                var invasionId = eventKey["invasion:".Length..];
+                var entry = cfg.Invasions.FirstOrDefault(item => string.Equals(item.Id, invasionId, StringComparison.Ordinal));
+                if (entry is not null
+                    && cfg.InvasionManagerEnabled
+                    && entry.Enabled
+                    && eventMob.Definition.Number == entry.MonsterNumber
+                    && responsibleSlayer is not null
+                    && !Bots.BotFairnessRules.IsBot(responsibleSlayer))
+                {
+                    var invasionRunId = this._invasionRunIds.GetOrAdd(eventKey, static _ => Guid.NewGuid().ToString("N")[..12]);
+                    await EventExtraPrizeService.GrantForEventAsync(
+                        responsibleSlayer.GameContext,
+                        entry.ExtraPrize,
+                        $"s9-invasion-{entry.Id}",
+                        invasionRunId,
+                        [responsibleSlayer],
+                        [responsibleSlayer],
+                        hasSeparateWinner: false,
+                        entry.NameEn,
+                        string.IsNullOrWhiteSpace(entry.NameVi) ? entry.NameEn : entry.NameVi).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            if (this._activeMatches.TryGetValue(eventKey, out var match)
+                && !match.Completed)
+            {
             var isBoss = eventMob.Definition.Number == 598
                 || (eventKey == "tsquare" && match.CurrentRound >= 1 && SeasonNineEventsEngine.TormentedSquareRounds[match.CurrentRound - 1].IsBossRound);
             var points = isBoss ? 10 : 1;
@@ -343,6 +400,7 @@ public sealed class SeasonNineEventsPlugIn :
                 case "tsquare":
                     await this.AdvanceOrCompleteTormentedSquareAsync(match, cfg, isTimeout: false).ConfigureAwait(false);
                     break;
+            }
             }
         }
     }
@@ -735,6 +793,7 @@ public sealed class SeasonNineEventsPlugIn :
         }
 
         var eventKey = $"invasion:{entry.Id}";
+        this._invasionRunIds[eventKey] = Guid.NewGuid().ToString("N")[..12];
         this._activeDeadlinesUtc[eventKey] = DateTime.UtcNow.AddMinutes(Math.Clamp(entry.DurationMinutes, 1, 120));
         var spawnedTotal = 0;
         foreach (var mapNum in entry.MapNumbers)
@@ -1054,6 +1113,17 @@ public sealed class SeasonNineEventsPlugIn :
                 match.GameContext,
                 "[Acheron Guardian] Obelisks defended! Defenders received their victory rewards!",
                 "[Hộ Vệ Acheron] Tháp Ánh Sáng đã được bảo vệ! Chiến binh tham chiến đã nhận thưởng!").ConfigureAwait(false);
+            var acheronFinishers = winners.Union(match.GetParticipantPlayers()).Distinct().ToList();
+            await EventExtraPrizeService.GrantForEventAsync(
+                match.GameContext,
+                cfg.AcheronGuardianExtraPrize,
+                "s9-acheron",
+                match.RunId,
+                acheronFinishers,
+                acheronFinishers,
+                hasSeparateWinner: false,
+                "Acheron Guardian",
+                "Hộ Vệ Acheron").ConfigureAwait(false);
             this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
             {
                 EventKey = "acheron",
@@ -1114,6 +1184,17 @@ public sealed class SeasonNineEventsPlugIn :
         }
 
         var label = winners.Count > 0 ? $"{winners[0].SelectedCharacter?.Name ?? winners[0].Name}" : "No winner";
+        var arcaFinishers = winners.Union(match.GetParticipantPlayers()).Distinct().ToList();
+        await EventExtraPrizeService.GrantForEventAsync(
+            match.GameContext,
+            cfg.ArcaBattleExtraPrize,
+            "s9-arca",
+            match.RunId,
+            winners,
+            arcaFinishers,
+            hasSeparateWinner: true,
+            "Arca Battle",
+            "Chiến Trường Arca").ConfigureAwait(false);
         await EventChannels.AnnounceAsync(
             match.GameContext,
             winners.Count > 0
@@ -1254,6 +1335,17 @@ public sealed class SeasonNineEventsPlugIn :
                 match.GameContext,
                 $"[Chaos Castle Survival] {charName} won ({stage})!",
                 $"[Hỗn Nguyên Lâu Sinh Tồn] {charName} đã chiến thắng ({stage})!").ConfigureAwait(false);
+            var ccsFinishers = survivors.Union(match.GetParticipantPlayers()).Append(champion).Distinct().ToList();
+            await EventExtraPrizeService.GrantForEventAsync(
+                match.GameContext,
+                cfg.ChaosCastleSurvivalExtraPrize,
+                "s9-ccs",
+                match.RunId,
+                [champion],
+                ccsFinishers,
+                hasSeparateWinner: true,
+                "Chaos Castle Survival",
+                "Hỗn Nguyên Lâu Sinh Tồn").ConfigureAwait(false);
             this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
             {
                 EventKey = "ccs",
@@ -1364,6 +1456,17 @@ public sealed class SeasonNineEventsPlugIn :
         }
 
         var leadName = winners.Count > 0 ? winners[0].SelectedCharacter?.Name ?? winners[0].Name : "None";
+        var tsquareFinishers = winners.Union(match.GetParticipantPlayers()).Distinct().ToList();
+        await EventExtraPrizeService.GrantForEventAsync(
+            match.GameContext,
+            cfg.TormentedSquareExtraPrize,
+            "s9-tsquare",
+            match.RunId,
+            winners,
+            tsquareFinishers,
+            hasSeparateWinner: true,
+            "Tormented Square",
+            "Quảng Trường Đau Khổ").ConfigureAwait(false);
         var windowNoteEn = inClaimWindow ? " (Tournament claim window open)" : string.Empty;
         var windowNoteVi = inClaimWindow ? " (Đang mở ngày nhận thưởng giải đấu)" : string.Empty;
         await EventChannels.AnnounceAsync(
@@ -1393,6 +1496,7 @@ public sealed class SeasonNineEventsPlugIn :
         private readonly HashSet<Monster> _aliveMobs = [];
         private readonly Dictionary<Player, int> _scores = [];
         private readonly HashSet<Player> _roundKillers = [];
+        private readonly HashSet<Player> _participantPlayers = [];
         private readonly Dictionary<uint, int> _guildScores = [];
         private readonly Dictionary<string, Party?> _participants = new(StringComparer.OrdinalIgnoreCase);
         private int _completed;
@@ -1459,6 +1563,15 @@ public sealed class SeasonNineEventsPlugIn :
             lock (this._sync)
             {
                 this._participants[login] = player.Party ?? this._participants.GetValueOrDefault(login);
+                this._participantPlayers.Add(player);
+            }
+        }
+
+        public List<Player> GetParticipantPlayers()
+        {
+            lock (this._sync)
+            {
+                return this._scores.Keys.Union(this._participantPlayers).ToList();
             }
         }
 

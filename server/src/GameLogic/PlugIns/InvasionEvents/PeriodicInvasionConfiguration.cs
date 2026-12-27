@@ -4,7 +4,9 @@
 
 namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 /// <summary>
@@ -37,4 +39,10 @@ public class PeriodicInvasionConfiguration : PeriodicTaskConfiguration
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.PeriodicInvasionConfiguration_Mobs_Name), Order = 101, ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public IList<InvasionSpawnConfiguration> Mobs { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets an optional extra prize awarded when winning or defeating the featured boss of this invasion.
+    /// </summary>
+    [Browsable(false)]
+    public ExtraEventPrize ExtraPrize { get; set; } = new();
 }

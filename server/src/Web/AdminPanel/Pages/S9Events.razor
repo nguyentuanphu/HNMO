@@ -54,6 +54,10 @@ else
                     <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="this._configuration.AcheronGuardianDailyTimes" Changed="this.StateHasChanged" /></div>
                     <AmountField Label="@L("Lasts at most", "Kéo dài tối đa")" Unit="@L("minutes", "phút")" Min="1" Max="120" @bind-Value="this._configuration.AcheronGuardianDurationMinutes" />
                     <div class="event-fields__all"><RewardFields Label="@L("Every defender gets after a victory", "Mỗi người bảo vệ nhận khi thắng")" @bind-Coins="this._configuration.AcheronGuardianRewardCoins" @bind-CoinType="this._configuration.AcheronGuardianRewardCoinType" @bind-Zen="this._configuration.AcheronGuardianRewardZen" @bind-ItemGroup="this._configuration.AcheronGuardianRewardItemGroup" @bind-ItemNumber="this._configuration.AcheronGuardianRewardItemNumber" /></div>
+                    @if (!EventScheduleBook.HideExtraPrizes)
+                    {
+                        <div class="event-fields__all"><ExtraPrizeField Id="s9-acheron-extra-prize" Prize="this._configuration.AcheronGuardianExtraPrize" HasWinnerChoice="false" Game="this._game" Changed="this.StateHasChanged" /></div>
+                    }
                 </div>
             </ChildContent>
         </EventCard>
@@ -68,6 +72,10 @@ else
                     <AmountField Id="s9-arca-members" Label="@L("Members the winning guild needs", "Số thành viên bang thắng cần có")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="100" @bind-Value="this._configuration.ArcaBattleMinGuildMembers" />
                     <AmountField Label="@L("Trophy mix, per extra trophy", "Ghép chiến lợi phẩm, mỗi cúp thêm")" Hint="@L("Each trophy more in the mix raises the chance of success by this much.", "Mỗi cúp thêm vào khi ghép tăng tỉ lệ thành công chừng này.")" Unit="+ %" Min="1" Max="20" @bind-Value="this._configuration.ArcaBattleTrophyMixAddRate" />
                     <div class="event-fields__all"><RewardFields Label="@L("Every winner gets", "Mỗi người thắng nhận")" @bind-Coins="this._configuration.ArcaBattleWinnerCoins" @bind-CoinType="this._configuration.ArcaBattleWinnerCoinType" @bind-Zen="this._configuration.ArcaBattleWinnerZen" /></div>
+                    @if (!EventScheduleBook.HideExtraPrizes)
+                    {
+                        <div class="event-fields__all"><ExtraPrizeField Id="s9-arca-extra-prize" Prize="this._configuration.ArcaBattleExtraPrize" HasWinnerChoice="true" Game="this._game" Changed="this.StateHasChanged" /></div>
+                    }
                 </div>
             </ChildContent>
         </EventCard>
@@ -84,6 +92,10 @@ else
                     <div class="event-fields__all"><DaysField IsMonth="true" Label="@L("Semi-final on these days", "Bán kết vào các ngày")" @bind-Value="this._configuration.ChaosCastleSurvivalSemiFinalDays" /></div>
                     <div class="event-fields__all"><DaysField IsMonth="true" IsSingle="true" Label="@L("Final on this day", "Chung kết vào ngày")" Value="@this._configuration.ChaosCastleSurvivalFinalDay.ToString(CultureInfo.InvariantCulture)" ValueChanged="day => this._configuration.ChaosCastleSurvivalFinalDay = int.Parse(day, CultureInfo.InvariantCulture)" /></div>
                     <div class="event-fields__all"><RewardFields Label="@L("The winner gets; the item only in the final", "Người thắng nhận; vật phẩm chỉ có ở chung kết")" @bind-Coins="this._configuration.ChaosCastleSurvivalWinnerCoins" @bind-CoinType="this._configuration.ChaosCastleSurvivalWinnerCoinType" @bind-Zen="this._configuration.ChaosCastleSurvivalWinnerZen" @bind-ItemGroup="this._configuration.ChaosCastleSurvivalFinalAwardItemGroup" @bind-ItemNumber="this._configuration.ChaosCastleSurvivalFinalAwardItemNumber" /></div>
+                    @if (!EventScheduleBook.HideExtraPrizes)
+                    {
+                        <div class="event-fields__all"><ExtraPrizeField Id="s9-ccs-extra-prize" Prize="this._configuration.ChaosCastleSurvivalExtraPrize" HasWinnerChoice="true" Game="this._game" Changed="this.StateHasChanged" /></div>
+                    }
                 </div>
             </ChildContent>
         </EventCard>
@@ -100,6 +112,10 @@ else
                     <AmountField Id="s9-tsquare-teams" Label="@L("Parties needed", "Số tổ đội cần có")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="50" @bind-Value="this._configuration.TormentedSquareMinTeams" />
                     <AmountField Id="s9-tsquare-party" Label="@L("Players in each party", "Số người trong mỗi tổ đội")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="5" @bind-Value="this._configuration.TormentedSquareMinPartyUsers" />
                     <div class="event-fields__all"><RewardFields Label="@L("The best score gets", "Điểm cao nhất nhận")" @bind-Coins="this._configuration.TormentedSquareWinnerCoins" @bind-CoinType="this._configuration.TormentedSquareWinnerCoinType" @bind-Zen="this._configuration.TormentedSquareWinnerZen" /></div>
+                    @if (!EventScheduleBook.HideExtraPrizes)
+                    {
+                        <div class="event-fields__all"><ExtraPrizeField Id="s9-tsquare-extra-prize" Prize="this._configuration.TormentedSquareExtraPrize" HasWinnerChoice="true" Game="this._game" Changed="this.StateHasChanged" /></div>
+                    }
                 </div>
             </ChildContent>
         </EventCard>
@@ -112,6 +128,10 @@ else
                     <AmountField Label="@L("Strength of the wave", "Độ mạnh của đợt hộ vệ")" Hint="@L("The sentence above says how many guards come.", "Câu ở trên cho biết có bao nhiêu hộ vệ xuất hiện.")" Min="1" Max="15" @bind-Value="this._configuration.UrukMountainGuardSpawnCount" />
                     <AmountField Label="@L("Next wave earliest after", "Đợt kế tiếp sớm nhất sau")" Unit="@L("seconds", "giây")" Min="10" Max="86400" @bind-Value="this._configuration.UrukMountainGuardCooldownSeconds" />
                     <div class="event-fields__all"><RewardFields Label="@L("Whoever defeats him gets", "Người hạ được hắn nhận")" @bind-Coins="this._configuration.UrukMountainBossRewardCoins" @bind-CoinType="this._configuration.UrukMountainBossRewardCoinType" @bind-Zen="this._configuration.UrukMountainBossRewardZen" /></div>
+                    @if (!EventScheduleBook.HideExtraPrizes)
+                    {
+                        <div class="event-fields__all"><ExtraPrizeField Id="s9-uruk-extra-prize" Prize="this._configuration.UrukMountainExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.BossKiller" Game="this._game" Changed="this.StateHasChanged" /></div>
+                    }
                 </div>
             </ChildContent>
         </EventCard>
@@ -147,6 +167,10 @@ else
                             <label class="form-label" for="@("vi-" + entry.Id)" title="@L("The name players see in the announcement.", "Tên người chơi thấy trong thông báo.")">@L("Name in Vietnamese", "Tên tiếng Việt")</label>
                             <input id="@("vi-" + entry.Id)" class="form-control form-control-sm" @bind="entry.NameVi" />
                         </div>
+                        @if (!EventScheduleBook.HideExtraPrizes)
+                        {
+                            <div class="event-fields__all"><ExtraPrizeField Id="@($"s9-invasion-{entry.Id}-extra-prize")" Prize="entry.ExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.BossKiller" Game="this._game" Changed="this.StateHasChanged" /></div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
