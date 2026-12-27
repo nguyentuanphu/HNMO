@@ -564,17 +564,19 @@ public static class PostgresBootstrap
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (await CanCreateSchemaObjectsAsync(conn, cancellationToken, "hnmo", "data", "public").ConfigureAwait(false))
+            {
+                return false;
+            }
+
             if (await IsSharedSchemaReadyAsync(conn, cancellationToken).ConfigureAwait(false))
             {
                 EnsuredSharedSchema.TryAdd(cacheKey, 0);
                 return true;
             }
 
-            if (!await CanCreateSchemaObjectsAsync(conn, cancellationToken, "hnmo", "data", "public").ConfigureAwait(false))
-            {
-                throw new InvalidOperationException(
-                    $"Shared PostgreSQL runtime tables are missing and login '{conn.UserName}' is not permitted to create them. Run owner database bootstrap first.");
-            }
+            throw new InvalidOperationException(
+                $"Shared PostgreSQL runtime tables are missing and login '{conn.UserName}' is not permitted to create them. Run owner database bootstrap first.");
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
         {
