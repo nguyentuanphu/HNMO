@@ -7,6 +7,7 @@ namespace HNMO.Web.Tests;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
+using HNMO.DataModel.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -92,5 +93,87 @@ public sealed class LuckyNumberControllerTests
                 File.Delete(file + ".bak");
             }
         }
+    }
+
+    /// <summary>Website picks work when price is 0, and are refused without consuming a pick when price exceeds 0.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PickAsyncAllowsFreePicksAndRefusesPaidPicksWithoutConsumingTurnAsync()
+    {
+        var freeFile = Path.Combine(Path.GetTempPath(), $"hnmo-lucky-free-{Guid.NewGuid():N}.json");
+        var paidFile = Path.Combine(Path.GetTempPath(), $"hnmo-lucky-paid-{Guid.NewGuid():N}.json");
+        try
+        {
+            var (freeController, _) = await CreateControllerWithAccountAsync(freeFile, entryCostZen: 0).ConfigureAwait(false);
+            var freeResult = await freeController.PickAsync(new LuckyNumberPickRequest("ann", "secret", 25)).ConfigureAwait(false) as ContentResult;
+            Assert.That(freeResult, Is.Not.Null);
+            using (var freeDoc = JsonDocument.Parse(freeResult!.Content!))
+            {
+                Assert.That(freeDoc.RootElement.GetProperty("myPicks").GetArrayLength(), Is.EqualTo(1));
+                Assert.That(freeDoc.RootElement.GetProperty("myPicks")[0].GetProperty("number").GetInt32(), Is.EqualTo(25));
+                Assert.That(freeDoc.RootElement.GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("Success"));
+            }
+
+            var (paidController, _) = await CreateControllerWithAccountAsync(paidFile, entryCostZen: 50000).ConfigureAwait(false);
+            var paidActionResult = await paidController.PickAsync(new LuckyNumberPickRequest("ann", "secret", 25)).ConfigureAwait(false);
+            Assert.That(paidActionResult, Is.InstanceOf<ObjectResult>());
+            var refused = (ObjectResult)paidActionResult;
+            Assert.That(refused.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+            using (var errorDoc = JsonDocument.Parse(JsonSerializer.Serialize(refused.Value)))
+            {
+                Assert.That(errorDoc.RootElement.GetProperty("messageEn").GetString(), Is.EqualTo("A pick costs 50,000 Zen, please pick in the game"));
+                Assert.That(errorDoc.RootElement.GetProperty("messageVi").GetString(), Is.EqualTo("Mỗi lượt chọn tốn 50.000 Zen, hãy chọn trong game"));
+            }
+
+            var accountResult = await paidController.AccountAsync(new LuckyNumberAccountRequest("ann", "secret")).ConfigureAwait(false) as ContentResult;
+            Assert.That(accountResult, Is.Not.Null);
+            using var stateDoc = JsonDocument.Parse(accountResult!.Content!);
+            Assert.That(stateDoc.RootElement.GetProperty("myPicks").GetArrayLength(), Is.EqualTo(0));
+            Assert.That(stateDoc.RootElement.GetProperty("totalPicksToday").GetInt32(), Is.EqualTo(0));
+        }
+        finally
+        {
+            foreach (var file in new[] { freeFile, freeFile + ".bak", paidFile, paidFile + ".bak" })
+            {
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+            }
+        }
+    }
+
+    private static async Task<(WebsiteLuckyNumberController Controller, GameConfiguration GameConfig)> CreateControllerWithAccountAsync(string file, int entryCostZen)
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            var row = setup.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(LuckyNumberPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(new LuckyNumberConfiguration { FileName = file, EntryCostZen = entryCostZen, AllowWebsite = true, MaxPicksPerAccountPerDay = 2 }, null);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var players = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var account = players.CreateNew<Account>();
+            account.LoginName = "ann";
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("secret", 4);
+            await players.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(gameConfig);
+
+        var controller = new WebsiteLuckyNumberController(persistence, source.Object, NullLogger<WebsiteLuckyNumberController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        return (controller, gameConfig);
     }
 }

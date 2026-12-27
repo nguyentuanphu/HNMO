@@ -70,7 +70,7 @@ public class ClientSettingsAndServersTests
 
         dialog.SoundVolumeValueForTests = 9;
         dialog.MusicVolumeValueForTests = 2;
-        dialog.SaveForTests(saveRegistry: false);
+        dialog.SaveAll(saveRegistry: false);
 
         var reloaded = ConfigIniSettingsStore.Load(iniPath);
         Assert.Multiple(() =>
@@ -95,7 +95,7 @@ public class ClientSettingsAndServersTests
 
         dialog.SoundVolumeValueForTests = 7;
         dialog.MusicVolumeValueForTests = 2;
-        dialog.SaveForTests(saveRegistry: false);
+        dialog.SaveAll(saveRegistry: false);
 
         var reloaded = ConfigIniSettingsStore.Load(iniPath);
         Assert.Multiple(() =>
@@ -130,6 +130,33 @@ public class ClientSettingsAndServersTests
             Assert.That(viTexts["Title"], Is.EqualTo(LauncherLocalization.Get("SettingsTitle", "vi")));
             Assert.That(viTexts["Save"], Is.EqualTo(LauncherLocalization.Get("Ok", "vi")));
             Assert.That(viTexts["Cancel"], Is.EqualTo(LauncherLocalization.Get("Cancel", "vi")));
+        });
+    }
+
+    /// <summary>Verifies that game language follows launcher language when no saved choice exists, and saved choice always wins.</summary>
+    [Test]
+    public void ClientSettingsDialog_DefaultsGameLanguageToLauncherLanguage_UnlessSavedInIni()
+    {
+        var unsetIniPath = Path.Combine(this._tempDir, "unset.ini");
+        File.WriteAllText(unsetIniPath, "[Window]\nWidth=1280\nHeight=720\nWindowed=1\n");
+
+        using var viUnsetDialog = new ClientSettingsDialog("vi", unsetIniPath);
+        using var enUnsetDialog = new ClientSettingsDialog("en", unsetIniPath);
+
+        var savedEnIniPath = Path.Combine(this._tempDir, "saved-en.ini");
+        File.WriteAllText(savedEnIniPath, "[UI]\nLocale=en\n");
+        using var viWithSavedEnDialog = new ClientSettingsDialog("vi", savedEnIniPath);
+
+        var savedViIniPath = Path.Combine(this._tempDir, "saved-vi.ini");
+        File.WriteAllText(savedViIniPath, "[UI]\nLocale=vi\n");
+        using var enWithSavedViDialog = new ClientSettingsDialog("en", savedViIniPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viUnsetDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("vi"));
+            Assert.That(enUnsetDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("en"));
+            Assert.That(viWithSavedEnDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("en"));
+            Assert.That(enWithSavedViDialog.GetIniControlValuesForTests().Locale, Is.EqualTo("vi"));
         });
     }
 

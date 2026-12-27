@@ -8,6 +8,7 @@ using System.IO;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Services;
@@ -345,7 +346,8 @@ public static class HostSetupEndpoints
 
                     var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
                     var tz = HNMO.Interfaces.HostSettings.ResolveTimeZone(hostSettings?.TimeZoneId);
-                    var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
+                    var utcNow = DateTimeOffset.UtcNow;
+                    var nowLocal = TimeZoneInfo.ConvertTime(utcNow, tz);
                     var uptimeSeconds = Math.Max(0, (int)(DateTime.UtcNow - HNMO.Network.EndpointRegistry.ProcessStartedUtc).TotalSeconds);
                     var toggleState = HNMO.GameLogic.PlugIns.HostWindowRuntimeState.Load(ResolveHostWindowStateFile(context));
                     var developerMachineExempt = HNMO.GameLogic.DeveloperHub.IsDeveloperMachineExempt();
@@ -356,7 +358,7 @@ public static class HostSetupEndpoints
                         onlineCount = Math.Max(totalOnline, players.Count),
                         uptimeSeconds,
                         serverTime = nowLocal.ToString("HH:mm:ss"),
-                        timeZone = tz.DisplayName,
+                        timeZone = FormatCurrentTimeZoneLabel(tz, utcNow),
                         players,
                         maintenanceMode = toggleState.MaintenanceMode,
                         weekendBoost = toggleState.WeekendBoost,
@@ -1272,4 +1274,28 @@ public static class HostSetupEndpoints
     /// <summary>Host window boolean toggle request.</summary>
     /// <param name="Enabled">Desired toggle state.</param>
     public sealed record HostWindowToggleRequest(bool Enabled);
+
+    private static readonly Regex LeadingUtcOffsetRegex = new(@"^\(UTC(?:[+-]\d{2}:\d{2})?\)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Formats <paramref name="timeZone"/> with the UTC offset active at <paramref name="utcNow"/> (reflecting DST).
+    /// </summary>
+    /// <param name="timeZone">The timezone.</param>
+    /// <param name="utcNow">The UTC instant whose offset should be shown.</param>
+    /// <returns>The timezone display label with its active UTC offset.</returns>
+    internal static string FormatCurrentTimeZoneLabel(TimeZoneInfo timeZone, DateTimeOffset utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        var offset = timeZone.GetUtcOffset(utcNow);
+        var sign = offset < TimeSpan.Zero ? "-" : "+";
+        var abs = offset.Duration();
+        var offsetToken = $"(UTC{sign}{abs.Hours:00}:{abs.Minutes:00})";
+        var display = timeZone.DisplayName ?? string.Empty;
+        if (LeadingUtcOffsetRegex.IsMatch(display))
+        {
+            return LeadingUtcOffsetRegex.Replace(display, offsetToken, 1);
+        }
+
+        return string.IsNullOrWhiteSpace(display) ? offsetToken : $"{offsetToken} {display}";
+    }
 }

@@ -26,8 +26,10 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
     private bool _disposed;
     private HostOverview? _overview;
     private HostLatestVersion? _latest;
+    private DomainTunnelCheckReportSnapshot? _domainCheckResult;
     private bool _checking;
     private IDisposable? _firstDraw;
+    private bool _checkingDomain;
 
     private HostOverviewService? _service;
 
@@ -190,4 +192,28 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
 
     /// <summary>What the first draw of the panel loaded, for the live page (<see cref="FirstDraw"/>).</summary>
     private sealed record OverviewDraw(HostOverview Overview, HostLatestVersion Latest);
+
+    private async Task CheckDomainNowAsync()
+    {
+        if (this._disposed || this._checkingDomain
+            || this.Services.GetService(typeof(IDomainTunnelService)) is not IDomainTunnelService tunnelService)
+        {
+            return;
+        }
+
+        this._checkingDomain = true;
+        try
+        {
+            this._domainCheckResult = await tunnelService
+                .CheckAsync(this._overview?.DomainTunnel?.PublicDomainUrl, this._closing.Token)
+                .ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (this._closing.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            this._checkingDomain = false;
+        }
+    }
 }

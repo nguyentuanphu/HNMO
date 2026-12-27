@@ -40,7 +40,7 @@
     </div>
     @if (products.Count < this.Package.Products.Count)
     {
-        <p class="small mt-2 mb-0" id="@($"{this.Id}-left-out")">@string.Format(EventText.L("Players don't see {0} more item(s) of this package, because they can't be sold in this season or have a wrong price.", "Người chơi không thấy thêm {0} vật phẩm của gói này vì không bán được ở mùa này hoặc giá sai."), this.Package.Products.Count - products.Count)</p>
+        <p class="small mt-2 mb-0" id="@($"{this.Id}-left-out")">@string.Format(EventText.L("Players don't see {0} more item(s) of this package, because they can't be sold in this season or have a wrong price.", "Người chơi không thấy thêm {0} vật phẩm của gói này vì không bán được ở season này hoặc giá sai."), this.Package.Products.Count - products.Count)</p>
     }
     <p class="small text-muted mt-2 mb-0">@EventText.L("The item pictures are only for you; the website lists the names.", "Hình vật phẩm chỉ để bạn dễ nhận ra; website chỉ ghi tên.")</p>
 </PlayerPreview>
@@ -86,7 +86,7 @@
         }
 
         return this.Package.IsBundle
-            ? EventText.L("Players don't see this package, because at least one of its items can't be sold in this season.", "Người chơi không thấy gói này vì có ít nhất một vật phẩm không bán được ở mùa này.")
-            : EventText.L("Players don't see this package, because none of its items can be sold in this season.", "Người chơi không thấy gói này vì không vật phẩm nào bán được ở mùa này.");
+            ? EventText.L("Players don't see this package, because at least one of its items can't be sold in this season.", "Người chơi không thấy gói này vì có ít nhất một vật phẩm không bán được ở season này.")
+            : EventText.L("Players don't see this package, because none of its items can be sold in this season.", "Người chơi không thấy gói này vì không vật phẩm nào bán được ở season này.");
     }
 }

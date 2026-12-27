@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 using System.IO;
 using System.Text.Json;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 
@@ -23,7 +24,10 @@ public sealed class AccountDeletionStore
     public const string TombstoneFeatureKey = "accounts.purgedTombstones";
 
     /// <summary>Feature key for last-login timestamps.</summary>
-    public const string LastLoginFeatureKey = "accounts.lastLogin";
+    public const string LastLoginFeatureKey = AccountLastLogin.FeatureKey;
+
+    /// <summary>The <see cref="DeletedAccountRecord.DeletedBy"/> of the clean-up of inactive accounts.</summary>
+    public const string MaintenanceActor = "maintenance";
 
     private const string SettingsRowKey = "__settings__";
 
@@ -66,6 +70,18 @@ public sealed class AccountDeletionStore
 
         /// <summary>Gets or sets the deleted character names saved before deletion for leftover cleanup retries.</summary>
         public List<string>? DeletedCharacterNames { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the clean-up looked into the databases of all seasons before it wrote
+        /// this note. Notes of earlier versions don't have it; they also stand for real players.
+        /// </summary>
+        public bool AllSeasonsChecked { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a ban locked the account, because it wasn't locked when it was marked.
+        /// Lifting that ban unlocks it again.
+        /// </summary>
+        public bool IsLockedByBan { get; set; }
     }
 
     private sealed class DeletionSettings
@@ -176,6 +192,27 @@ public sealed class AccountDeletionStore
         }
     }
 
+    /// <summary>Changes the state which a deleted account gets when it is restored, for example after the host banned it.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="state">The state after a restore.</param>
+    /// <param name="lockedByBan">Whether a ban locks the account, and not the deletion.</param>
+    /// <returns><c>true</c> if the account is marked as deleted.</returns>
+    public static bool TryChangePreviousState(string loginName, AccountState state, bool lockedByBan = false)
+    {
+        lock (Gate)
+        {
+            if (FindByLogin(loginName) is not { } record)
+            {
+                return false;
+            }
+
+            record.PreviousState = state;
+            record.IsLockedByBan = lockedByBan;
+            Upsert(record);
+            return true;
+        }
+    }
+
     /// <summary>Removes a soft-deleted account record (on restore or permanent deletion).</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="statePath">Optional state file path override.</param>
@@ -242,29 +279,6 @@ public sealed class AccountDeletionStore
             backend.EnsureSchema();
             var normalized = loginName.Trim().ToLowerInvariant();
             return backend.LoadAll(TombstoneFeatureKey).Any(r => string.Equals(r.ScopeId, normalized, StringComparison.OrdinalIgnoreCase));
-        }
-    }
-
-    /// <summary>Records the latest UTC login timestamp for an account.</summary>
-    public static void RecordLastLogin(string loginName, DateTime utcNow, string? statePath = null)
-    {
-        if (string.IsNullOrWhiteSpace(loginName))
-        {
-            return;
-        }
-
-        lock (Gate)
-        {
-            var backend = ResolveBackend(statePath);
-            backend.EnsureSchema();
-            var normalized = loginName.Trim().ToLowerInvariant();
-            var row = new HnmoFeatureRow(
-                LastLoginFeatureKey,
-                normalized,
-                JsonSerializer.Serialize(new { lastLoginUtc = utcNow }, JsonOptions),
-                utcNow,
-                null);
-            backend.UpsertBatch([row], []);
         }
     }
 

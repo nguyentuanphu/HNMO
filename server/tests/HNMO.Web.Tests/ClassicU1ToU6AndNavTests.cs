@@ -309,7 +309,7 @@ public sealed class ClassicU1ToU6AndNavTests
     /// <param name="cultureName">Language under test.</param>
     /// <param name="expectedDisclaimer">Expected localized developer disclaimer.</param>
     [TestCase("en", "HNMO Developments only develops the software; this server is run by its host.")]
-    [TestCase("vi", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.")]
+    [TestCase("vi", "HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.")]
     public void U4_MainLayoutShowsHostBrandClassicRealmAndDeveloperCredit(string cultureName, string expectedDisclaimer)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
@@ -380,7 +380,7 @@ public sealed class ClassicU1ToU6AndNavTests
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find(".hn-brand__text").TextContent, Does.Contain("HostClassicMU"));
-            Assert.That(cut.Find("#season-switch-classic").TextContent, Is.EqualTo(cultureName == "vi" ? "Cổ điển 0.97d" : "Classic 0.97d"));
+            Assert.That(cut.Find("#season-switch-classic").TextContent, Is.EqualTo("Classic 0.97d"));
             Assert.That(cut.Find("#admin-footer").TextContent, Does.Contain(expectedDisclaimer));
         });
     }
@@ -424,7 +424,7 @@ public sealed class ClassicU1ToU6AndNavTests
         ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
 
         var switchCut = ctx.Render<CashShopSwitch>();
-        Assert.That(switchCut.Find("#cash-shop-note").TextContent, Does.Contain("Classic 0.97d").Or.Contain("Cổ điển 0.97d"));
+        Assert.That(switchCut.Find("#cash-shop-note").TextContent, Does.Contain("Classic 0.97d"));
 
         var catalogCut = ctx.Render<CashShopCatalog>();
         catalogCut.WaitForState(() => catalogCut.FindAll("#cash-shop-classic-notice").Count == 1 && catalogCut.FindAll("#cash-shop-off-notice").Count == 1, TimeSpan.FromSeconds(5));
@@ -497,7 +497,7 @@ public sealed class ClassicU1ToU6AndNavTests
 
             var page = ctrlCtx.Render<ServerControl>(p => p.Add(c => c.Client, client));
             var classicCard = page.Find("[data-realm='classic']");
-            Assert.That(classicCard.TextContent, Does.Contain("Classic 0.97d").Or.Contain("Cổ điển 0.97d"));
+            Assert.That(classicCard.TextContent, Does.Contain("Classic 0.97d"));
             Assert.That(classicCard.TextContent, Does.Not.Contain("Season 9"));
             Assert.That(page.Find("#realm-status-s6").TextContent, Is.EqualTo(cultureName == "vi" ? "Tắt" : "Off"));
         }
@@ -566,7 +566,7 @@ public sealed class ClassicU1ToU6AndNavTests
         {
             [HnmoSeasonInstance.SeasonSix] = ["arena", "s9-systems"],
             [HnmoSeasonInstance.SeasonNine] = ["arena"],
-            [HnmoSeasonInstance.Arena] = ["s9-systems", "mounts", "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "content-activation", "jewel-bank", "market", "escrow-contracts"],
+            [HnmoSeasonInstance.Arena] = ["s9-systems", "mounts", "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "jewel-bank", "market", "escrow-contracts"],
             [HnmoSeasonInstance.Classic] = ["arena", "s9-systems", "mounts", "gremory-case", "season-plan", "leftovers", "talismans", "jewel-bank", "market", "escrow-contracts"],
         };
 

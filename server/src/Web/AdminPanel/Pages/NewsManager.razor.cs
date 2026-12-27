@@ -205,7 +205,7 @@ public partial class NewsManager : ComponentBase
             var msg = broadcastCount > 0
                 ? string.Format(
                     CultureInfo.InvariantCulture,
-                    L("Published '{0}' and notified {1} server(s).", "Đã đăng '{0}' và thông báo cho {1} máy chủ."),
+                    L("Published '{0}' and notified {1} server(s).", "Đã đăng '{0}' và thông báo cho {1} server."),
                     saved.TitleEn,
                     broadcastCount)
                 : string.Format(
@@ -242,7 +242,7 @@ public partial class NewsManager : ComponentBase
 
             this.ToastService.ShowSuccess(string.Format(
                 CultureInfo.InvariantCulture,
-                L("Sent chat notice to {0} server(s).", "Đã gửi thông báo chat tới {0} máy chủ."),
+                L("Sent chat notice to {0} server(s).", "Đã gửi thông báo chat tới {0} server."),
                 serversCount));
         }
         catch (Exception ex)

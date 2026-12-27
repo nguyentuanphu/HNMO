@@ -816,9 +816,10 @@ export class DeathEffects {
 
   // CreateBlood's MODEL_ICE_MONSTER: Live = false, and ten MODEL_ICE_SMALL (Skill/Ice02.bmd) fly off.
   private iceMonsterBurst(record: Dying): void {
-    this.vanish(record);
+    // Its place first: vanishing hands the character to onDespawn, which removes and releases it.
     const { character } = record;
     const start = new THREE.Vector3(character.position.x, character.position.y, character.group.position.z);
+    this.vanish(record);
     for (let i = 0; i < ICE_MONSTER_PIECES; i++) this.addIceSmall(start);
   }
 

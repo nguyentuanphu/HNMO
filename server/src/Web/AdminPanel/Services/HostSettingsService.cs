@@ -79,6 +79,65 @@ public interface IHostSettingsService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
     Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default);
+
+    /// <summary>Updates <see cref="HostSettings.OpenBrowserUrl"/> to the confirmed HTTPS domain URL.</summary>
+    /// <param name="publicDomainUrl">Normalized HTTPS domain URL.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    async Task ApplyDomainOpenBrowserUrlAsync(string publicDomainUrl, CancellationToken cancellationToken = default)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(publicDomainUrl);
+        if (normalized.Length == 0)
+        {
+            return;
+        }
+
+        var settings = this.Load();
+        settings.OpenBrowserUrl = normalized + "/";
+        await this.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Updates <see cref="HostSettings.PublicAddress"/> (and optional raw TCP <see cref="HostSettings.GameAddress"/>) after domain checks pass.</summary>
+    /// <param name="publicDomainUrl">Normalized HTTPS domain URL.</param>
+    /// <param name="tcpGameAddress">Optional raw TCP game address (<c>ServerIP</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    async Task ApplyDomainClientDownloadLinksAsync(string publicDomainUrl, string? tcpGameAddress = null, CancellationToken cancellationToken = default)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(publicDomainUrl);
+        if (normalized.Length == 0 || !Uri.TryCreate(normalized, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        var settings = this.Load();
+        settings.PublicDomainUrl = normalized;
+        settings.PublicAddress = uri.Host;
+        if (tcpGameAddress is not null && HostSettingsValidator.IsValidGameAddress(tcpGameAddress))
+        {
+            settings.GameAddress = tcpGameAddress.Trim();
+        }
+
+        await this.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Updates the shared <see cref="HostBrandSettings.WebsiteLink"/> to the confirmed HTTPS domain URL.</summary>
+    /// <param name="publicDomainUrl">Normalized HTTPS domain URL.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    async Task ApplyDomainWebsiteLinkAsync(string publicDomainUrl, CancellationToken cancellationToken = default)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(publicDomainUrl);
+        if (normalized.Length == 0)
+        {
+            return;
+        }
+
+        var settings = this.Load();
+        settings.Brand ??= new HostBrandSettings();
+        settings.Brand.WebsiteLink = normalized + "/";
+        await this.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>
@@ -184,7 +243,10 @@ public sealed class HostSettingsService : IHostSettingsService
         {
             if (this._passwordUpdater is null)
             {
-                throw new InvalidOperationException("Changing the database password is only supported when running through HNMO.Startup.");
+                var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                throw new HostVisibleException(isVi
+                    ? "Chỉ hỗ trợ đổi mật khẩu cơ sở dữ liệu khi chạy qua HNMO.Startup."
+                    : "Changing the database password is only supported when running through HNMO.Startup.");
             }
 
             await this._passwordUpdater.UpdatePasswordAsync(settings, newDatabasePassword, cancellationToken).ConfigureAwait(false);
@@ -192,8 +254,33 @@ public sealed class HostSettingsService : IHostSettingsService
         }
 
         SyncWebUrlsPort(settings);
+        AutoFillAddressesFromDomain(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
         this._brandState?.Invalidate();
+    }
+
+    internal static void AutoFillAddressesFromDomain(HostSettings settings)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(settings.PublicDomainUrl);
+        if (normalized.Length == 0 || !Uri.TryCreate(normalized, UriKind.Absolute, out var domainUri))
+        {
+            return;
+        }
+
+        settings.PublicDomainUrl = normalized;
+        if (string.IsNullOrWhiteSpace(settings.PublicAddress)
+            || string.Equals(settings.PublicAddress.Trim(), "localhost", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(settings.PublicAddress.Trim(), "127.0.0.1", StringComparison.Ordinal))
+        {
+            settings.PublicAddress = domainUri.Host;
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.OpenBrowserUrl)
+            || settings.OpenBrowserUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase)
+            || settings.OpenBrowserUrl.Contains("127.0.0.1", StringComparison.Ordinal))
+        {
+            settings.OpenBrowserUrl = normalized + "/";
+        }
     }
 
     private static void SyncWebUrlsPort(HostSettings settings)

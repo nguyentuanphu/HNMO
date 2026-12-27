@@ -163,7 +163,7 @@ public static class TrayState
     public static string? DownReasonText(string? reason, string language) => reason?.Trim().ToLowerInvariant() switch
     {
         null or "" or "stopped" or "restarting" => null,
-        "grandfather-probe-failed" => L("The database for this realm could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.", language),
+        "grandfather-probe-failed" => L("The database for this season could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.", language),
         "hub-link-required" => L("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.", language),
         "port-in-use" => L("Another program uses a port of this season. Close it, then start the season again.", "Một chương trình khác đang dùng cổng của season này. Hãy tắt chương trình đó rồi bật lại season.", language),
         "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
@@ -689,8 +689,8 @@ public static class TrayState
         {
             return status switch
             {
-                TrayStatus.Starting => L("Shared Host is starting (0 playable realms)...", "Shared Host đang khởi động (0 cụm server khả dụng)...", language),
-                TrayStatus.Ready => L("Shared Host is ready (0 playable realms — enable seasons in Admin Panel)", "Shared Host đã sẵn sàng (0 cụm server — hãy bật season trong Admin Panel)", language),
+                TrayStatus.Starting => L("Shared Host is starting (0 playable seasons)...", "Shared Host đang khởi động (0 season khả dụng)...", language),
+                TrayStatus.Ready => L("Shared Host is ready (0 playable seasons — enable seasons in Admin Panel)", "Shared Host đã sẵn sàng (0 season — hãy bật season trong Admin Panel)", language),
                 TrayStatus.Stopping => L("Shared Host is stopping...", "Shared Host đang tắt...", language),
                 TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
                 TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
@@ -700,9 +700,9 @@ public static class TrayState
 
         return status switch
         {
-            TrayStatus.Starting => L($"Shared Host is starting ({enabledRealmCount} realm(s))...", $"Shared Host đang khởi động ({enabledRealmCount} cụm server)...", language),
-            TrayStatus.Ready => L($"Shared Host is ready ({enabledRealmCount} realm(s))", $"Shared Host đã sẵn sàng ({enabledRealmCount} cụm server)", language),
-            TrayStatus.Stopping => L("Shared Host and realms are stopping...", "Shared Host và các cụm server đang tắt...", language),
+            TrayStatus.Starting => L($"Shared Host is starting ({enabledRealmCount} season(s))...", $"Shared Host đang khởi động ({enabledRealmCount} season)...", language),
+            TrayStatus.Ready => L($"Shared Host is ready ({enabledRealmCount} season(s))", $"Shared Host đã sẵn sàng ({enabledRealmCount} season)", language),
+            TrayStatus.Stopping => L("Shared Host and seasons are stopping...", "Shared Host và các season đang tắt...", language),
             TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
             TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
             _ => "HNMO Shared Host",
@@ -1178,7 +1178,7 @@ public static class TrayState
     /// <param name="language">UI language.</param>
     /// <returns>The question.</returns>
     public static string UpdateConfirmText(string version, int? playersOnline, string? language = null) => L(
-        $"Update HNMO to {version} now? HNMO makes a backup first, then every realm stops for a few minutes. ",
+        $"Update HNMO to {version} now? HNMO makes a backup first, then every season stops for a few minutes. ",
         $"Cập nhật HNMO lên {version} ngay? HNMO sao lưu trước, sau đó mọi season dừng vài phút. ",
         language) + PlayersText(playersOnline, language);
 
@@ -1223,8 +1223,8 @@ public static class TrayState
     {
         var sizeText = FormatBackupSize(sizeBytes);
         var scope = hasDatabaseDump
-            ? L("Target: Save configuration + PostgreSQL database (database.sql). Connected players will be disconnected, current data will be replaced, and realms will restart automatically.", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql). Người chơi đang trực tuyến sẽ bị ngắt kết nối, dữ liệu hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language)
-            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged). Connected players will be disconnected, current configuration files will be replaced, and realms will restart automatically.", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên). Người chơi đang trực tuyến sẽ bị ngắt kết nối, tệp cấu hình hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language);
+            ? L("Target: Save configuration + PostgreSQL database (database.sql). Connected players will be disconnected, current data will be replaced, and seasons will restart automatically.", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql). Người chơi đang trực tuyến sẽ bị ngắt kết nối, dữ liệu hiện tại sẽ bị thay thế và các season sẽ tự khởi động lại.", language)
+            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged). Connected players will be disconnected, current configuration files will be replaced, and seasons will restart automatically.", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên). Người chơi đang trực tuyến sẽ bị ngắt kết nối, tệp cấu hình hiện tại sẽ bị thay thế và các season sẽ tự khởi động lại.", language);
         return $"{fileName}\n{L("Created", "Thời gian", language)}: {FormatOrDash(createdSydney)}  ·  {L("Size", "Dung lượng", language)}: {sizeText}\n\n{scope}";
     }
 
@@ -1387,7 +1387,7 @@ public static class TrayState
     {
         if (standaloneSharedHost && enabledRealmCount <= 0 && status == TrayStatus.Ready && !maintenanceMode)
         {
-            return (L("Shared Host (0 seasons)", "Shared Host (0 season)", language), "healthy");
+            return (L("Shared Host (0 seasons)", "Chương trình chung (0 season)", language), "healthy");
         }
 
         return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language);
@@ -1419,7 +1419,7 @@ public static class TrayState
                         var mapped = key switch
                         {
                             "offlineSingleSeasonLimit" => L(
-                                "Offline mode allows only one season running at a time. Stop the running realm first.",
+                                "Offline mode allows only one season running at a time. Stop the running season first.",
                                 "Chế độ ngoại tuyến chỉ cho phép chạy một season cùng lúc. Hãy dừng season đang chạy trước.",
                                 language),
                             "restoreInProgress" => L(
@@ -1625,8 +1625,8 @@ public static class TrayState
         {
             var killed = string.Join(", ", outcome.ForceKilledRealms);
             var killedMsg = isVi
-                ? $"Cụm bị buộc dừng: {killed} (có thể mất dữ liệu người chơi chưa lưu)."
-                : $"Force-killed realm(s): {killed} (unsaved progress may be lost).";
+                ? $"Season bị buộc dừng: {killed} (có thể mất dữ liệu người chơi chưa lưu)."
+                : $"Force-killed season(s): {killed} (unsaved progress may be lost).";
             if (!summary.Contains(killed, StringComparison.OrdinalIgnoreCase))
             {
                 parts.Add(killedMsg);
@@ -1711,8 +1711,8 @@ public static class TrayState
     public static string BuildMissingRealmsRestorePrompt(string fileName, string? serverMessage, string? language = null)
     {
         var headline = L(
-            $"'{fileName}' lacks a realm database that this server has. The realms it lacks keep today's data.\n\nRestore it anyway?",
-            $"'{fileName}' thiếu một cơ sở dữ liệu cụm mà server này đang có. Các cụm thiếu sẽ giữ dữ liệu hiện tại.\n\nVẫn khôi phục?",
+            $"'{fileName}' lacks a season database that this server has. The seasons it lacks keep today's data.\n\nRestore it anyway?",
+            $"'{fileName}' thiếu một cơ sở dữ liệu season mà server này đang có. Các season thiếu sẽ giữ dữ liệu hiện tại.\n\nVẫn khôi phục?",
             language);
         return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
     }

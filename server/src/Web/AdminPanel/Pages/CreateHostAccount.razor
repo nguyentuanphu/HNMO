@@ -5,7 +5,7 @@
 @using HNMO.Web.AdminPanel.Components.Layout
 
 <AdminPageTitle>@(IsVi ? "Tạo tài khoản chủ máy" : "Create the host account")</AdminPageTitle>
-<PageHelp Text="@(IsVi ? "Tạo tài khoản quản trị viên đầu tiên trên máy chủ bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập máy chủ khác sẽ được hỏi trong trình hướng dẫn sau bước này." : "Create the first administrator account on the host computer with Google, or with a local username and password when offline. All other server details are configured in the setup wizard afterward.")" />
+<PageHelp Text="@(IsVi ? "Tạo tài khoản quản trị viên đầu tiên trên máy bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập server khác sẽ được hỏi trong trình hướng dẫn sau bước này." : "Create the first administrator account on the host computer with Google, or with a local username and password when offline. All other server details are configured in the setup wizard afterward.")" />
 
 @if (!this._redirecting)
 {
@@ -20,7 +20,7 @@
         {
             <div class="alert alert-warning mb-0" id="haRemoteRefused" role="alert">
                 @(IsVi
-                    ? $"Tạo tài khoản chủ máy chỉ thực hiện được trên chính máy chủ. Hãy mở {this._localCreateUrl} trên máy chủ."
+                    ? $"Tạo tài khoản chủ máy chỉ thực hiện được trên chính máy. Hãy mở {this._localCreateUrl} trên chính máy."
                     : $"Creating the host account only works on the host computer. Open {this._localCreateUrl} on the host computer.")
             </div>
         }
@@ -33,7 +33,7 @@
                  data-reason-code="@this._initialReasonCode">@this._initialStatusMessage</div>
 
             <div id="haRefusedBox" class="alert alert-danger d-none" role="alert">
-                <strong data-copy="haRefusedTitle">@(IsVi ? "Cần xác minh từ máy chủ" : "Host verification required")</strong>
+                <strong data-copy="haRefusedTitle">@(IsVi ? "Cần xác minh từ server" : "Host verification required")</strong>
                 <p class="mb-0 mt-1 small" data-copy="haRefusedBody">
                     @(IsVi
                         ? "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị."
@@ -145,7 +145,7 @@
 
 <p id="createHostDisclaimerFooter" class="text-center text-secondary small mt-3 mb-0" data-copy="haDisclaimerShort">
     @(IsVi
-        ? "HNMO Developments chỉ phát triển phần mềm HNMO; máy chủ này do chủ server vận hành."
+        ? "HNMO Developments chỉ phát triển phần mềm HNMO; server này do chủ server vận hành."
         : "HNMO Developments only develops the HNMO software; this server is run by its host.")
 </p>
 }

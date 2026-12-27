@@ -75,5 +75,9 @@ test('light on black becomes see-through', () => {
 test('a window without a picture in the game has no icon and says its name', () => {
   assert.equal(windowIcon({ key: 'i' }), 'bag');
   assert.equal(windowIcon({ event: 'hnmo-market-open' }), 'store');
+  assert.equal(windowIcon({ event: 'hnmo-arena-open' }), 'boss');
+  assert.equal(windowIcon({ event: 'hnmo-bug-report-open' }), 'guide');
+  assert.equal(windowIcon({ event: 'hnmo-catchup-open' }), 'reset');
+  assert.equal(windowIcon({ event: 'hnmo-event-alerts-open' }), 'missions');
   assert.equal(windowIcon({ event: 'hnmo-marriage-open' }), undefined);
 });

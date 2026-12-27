@@ -20,10 +20,10 @@ public sealed record AdminNavScopeBadge(string Kind, string TextEn, string TextV
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? this.TextVi : this.TextEn;
 
     /// <summary>Gets the badge of shared settings.</summary>
-    public static AdminNavScopeBadge Shared { get; } = new("shared", "Shared · all seasons", "Dùng chung · mọi mùa");
+    public static AdminNavScopeBadge Shared { get; } = new("shared", "Shared · all seasons", "Dùng chung · mọi season");
 
     /// <summary>Gets the badge of settings of the season of this panel.</summary>
-    public static AdminNavScopeBadge ThisSeason { get; } = new("season", "This season only", "Chỉ mùa đang chọn");
+    public static AdminNavScopeBadge ThisSeason { get; } = new("season", "This season only", "Chỉ season đang chọn");
 
     /// <summary>Gets the badge of <paramref name="entry"/>.</summary>
     /// <param name="entry">The menu page.</param>
@@ -46,7 +46,7 @@ public sealed record AdminNavScopeBadge(string Kind, string TextEn, string TextV
     {
         HnmoSeasonInstance.SeasonNine => new("s9", "Season 9 only", "Chỉ Season 9"),
         HnmoSeasonInstance.Arena => new("arena", "Arena only", "Chỉ Đấu trường"),
-        HnmoSeasonInstance.Classic => new("classic", "Classic 0.97d only", "Chỉ Cổ điển 0.97d"),
+        HnmoSeasonInstance.Classic => new("classic", "Classic 0.97d only", "Chỉ Classic 0.97d"),
         _ => new("s6", "Season 6.3 only", "Chỉ Season 6.3"),
     };
 }

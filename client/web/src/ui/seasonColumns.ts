@@ -33,7 +33,7 @@ export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, str
   return vi
     ? {
       title: 'Chọn máy chủ',
-      heading: { s6: 'Season 6.3', s9: 'Season 9', classic: 'Cổ điển 0.97d', arena: 'Đấu trường' },
+      heading: { s6: 'Season 6.3', s9: 'Season 9', classic: 'Classic 0.97d', arena: 'Đấu trường' },
       hint: { s6: 'Thế giới Season 6.3', s9: 'Thế giới mới, nhiều bản đồ hơn', classic: '0.97d · 4 lớp nhân vật cổ điển', arena: 'Đấu giữa các server và season' },
       empty: 'Chưa có thế giới nào mở.',
     }

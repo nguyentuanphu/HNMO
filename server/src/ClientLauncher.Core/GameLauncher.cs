@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 
 /// <summary>
 /// Locates the macOS/desktop native game client binary and constructs safe <see cref="ProcessStartInfo"/>
@@ -16,6 +17,9 @@ using System.IO;
 /// </summary>
 public static class GameLauncher
 {
+    /// <summary>The environment variable which carries the chosen realm to the game.</summary>
+    public const string RealmVariable = "HNMO_REALM";
+
     /// <summary>
     /// Maximum host length supported by the C++ command-line URL buffer.
     /// </summary>
@@ -234,6 +238,10 @@ public static class GameLauncher
     /// <param name="loginUsername">Optional account name for website ticket redeem.</param>
     /// <param name="loginTicket">Optional one-time login ticket (<c>HNMO_LOGIN_TICKET</c>).</param>
     /// <param name="hostName">Optional configured host display name (<c>HNMO_HOST_NAME</c>).</param>
+    /// <param name="realm">The chosen realm (<c>HNMO_REALM</c>).</param>
+    /// <param name="webHost">Optional distinct HTTPS/HTTP metadata host (<c>HNMO_WEB_HOST</c>).</param>
+    /// <param name="webScheme">Optional metadata scheme (<c>https</c> or <c>http</c>).</param>
+    /// <param name="webPort">Optional metadata port (<c>1..65535</c>).</param>
     /// <returns>Configured <see cref="ProcessStartInfo"/>.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string gameExecutablePath,
@@ -242,7 +250,11 @@ public static class GameLauncher
         string? workingDirectory = null,
         string? loginUsername = null,
         string? loginTicket = null,
-        string? hostName = null)
+        string? hostName = null,
+        string? realm = null,
+        string? webHost = null,
+        string? webScheme = null,
+        int? webPort = null)
     {
         if (string.IsNullOrWhiteSpace(gameExecutablePath))
         {
@@ -271,6 +283,11 @@ public static class GameLauncher
             startInfo.Environment["HNMO_LOGIN_USER"] = loginUsername.Trim();
             startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket.Trim();
         }
+        else
+        {
+            startInfo.Environment.Remove("HNMO_LOGIN_USER");
+            startInfo.Environment.Remove("HNMO_LOGIN_TICKET");
+        }
 
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         if (sanitizedHostName is not null)
@@ -282,7 +299,47 @@ public static class GameLauncher
             startInfo.Environment.Remove("HNMO_HOST_NAME");
         }
 
+        SetOrRemove(startInfo, RealmVariable, NormalizeRealm(realm));
+
+        if (!string.IsNullOrWhiteSpace(webHost) && !webHost.Trim().Any(char.IsWhiteSpace))
+        {
+            startInfo.Environment["HNMO_WEB_HOST"] = webHost.Trim();
+        }
+
+        if (webScheme?.Trim().ToLowerInvariant() is "https" or "http")
+        {
+            startInfo.Environment["HNMO_WEB_SCHEME"] = webScheme.Trim().ToLowerInvariant();
+        }
+
+        if (webPort is >= 1 and <= 65535)
+        {
+            startInfo.Environment["HNMO_WEB_PORT"] = webPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         return startInfo;
+    }
+
+    /// <summary>Returns the realm key as the game takes it (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    /// <param name="realm">The chosen realm.</param>
+    /// <returns>The key, or null when there is none to pass.</returns>
+    public static string? NormalizeRealm(string? realm)
+    {
+        var key = realm?.Trim().ToLowerInvariant();
+        return key is { Length: > 0 and <= 16 }
+            && key.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-')
+            ? key
+            : null;
+    }
+
+    private static void SetOrRemove(ProcessStartInfo startInfo, string name, string? value)
+    {
+        if (value is null)
+        {
+            startInfo.Environment.Remove(name);
+        }
+        else
+        {
+            startInfo.Environment[name] = value;
+        }
     }
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>

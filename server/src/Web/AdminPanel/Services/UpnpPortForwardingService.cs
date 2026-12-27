@@ -25,7 +25,7 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService, IDis
     private const string LauncherUnavailableMessageEn = "Launcher control service is unavailable. Ensure the HNMO launcher is running on this computer.";
     private const string LauncherUnavailableMessageVi = "Không thể kết nối dịch vụ điều khiển launcher. Hãy đảm bảo launcher HNMO đang chạy trên máy này.";
     private const string HostOnlyMessageEn = "UPnP / NAT-PMP settings can only be changed directly on the host computer.";
-    private const string HostOnlyMessageVi = "Chỉ có thể thay đổi cài đặt UPnP / NAT-PMP trực tiếp trên máy chủ.";
+    private const string HostOnlyMessageVi = "Chỉ có thể thay đổi cài đặt UPnP / NAT-PMP trực tiếp trên máy.";
 
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

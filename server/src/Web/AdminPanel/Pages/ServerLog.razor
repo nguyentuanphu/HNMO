@@ -10,7 +10,7 @@
     }
     <label class="form-check-label ms-2"><input type="checkbox" class="form-check-input me-1" id="server-log-live" @bind="this._live" />@L("Live", "Trực tiếp")</label>
     <span class="ms-auto"></span>
-    <a href="server-control" id="server-log-stop-moved" class="small" title="@L("Stop HNMO is on the Server control page", "Nút Tắt HNMO nằm ở trang Điều khiển máy chủ")">@L("Stop HNMO moved to Server control", "Tắt HNMO đã chuyển sang Điều khiển máy chủ")</a>
+    <a href="server-control" id="server-log-stop-moved" class="small" title="@L("Stop HNMO is on the Server control page", "Nút Tắt HNMO nằm ở trang Điều khiển server")">@L("Stop HNMO moved to Server control", "Tắt HNMO đã chuyển sang Điều khiển server")</a>
 </div>
 
 <pre id="server-log-lines" class="border rounded p-2 small" style="max-height: 70vh; overflow: auto; white-space: pre-wrap;">@string.Join("\n", this._lines)</pre>

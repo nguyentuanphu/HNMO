@@ -74,11 +74,11 @@ public sealed class RestartRealmAuditTests
                 Assert.That(readiness.IsWebReady(HnmoSeasonInstance.Arena), Is.True, "Arena readiness must stay true during S9 restart");
                 Assert.That(await GameLauncher.IsPortOpenAsync(env.S9ConnectPort, CancellationToken.None), Is.True, "S9 ConnectServer must answer after restart");
 
-                var events = File.ReadAllText(env.ServerEventsPath);
+                var events = ReadEventsText(env.ServerEventsPath);
                 Assert.That(events, Does.Contain($"SAVED:s9:{beforePid}:PG_UP"), $"S9 restart #{round} must save players while PG is up");
                 Assert.That(events, Does.Contain($"SHUTDOWN:s9:{beforePid}:PG_UP"), $"S9 restart #{round} must stop gracefully via internal shutdown");
                 Assert.That(File.Exists(env.PgRunningFlagPath), Is.True, "PostgreSQL must stay running after S9 restart");
-                Assert.That(File.Exists(env.PgLogPath) ? File.ReadAllText(env.PgLogPath) : string.Empty, Does.Not.Contain("PG_STOP"), "pg_ctl stop must never run on single-realm restart");
+                Assert.That(ReadEventsText(env.PgLogPath), Does.Not.Contain("PG_STOP"), "pg_ctl stop must never run on single-realm restart");
             }
 
             // Update S9 readiness after its restarts; then restart Arena repeatedly (x2).
@@ -99,7 +99,7 @@ public sealed class RestartRealmAuditTests
                 Assert.That(readiness.IsWebReady(HnmoSeasonInstance.SeasonNine), Is.True, "S9 readiness must stay true during Arena restart");
                 Assert.That(await GameLauncher.IsPortOpenAsync(env.ArenaConnectPort, CancellationToken.None), Is.True, "Arena ConnectServer must answer after restart");
 
-                var events = File.ReadAllText(env.ServerEventsPath);
+                var events = ReadEventsText(env.ServerEventsPath);
                 Assert.That(events, Does.Contain($"SAVED:arena:{beforePid}:PG_UP"), $"Arena restart #{round} must save players while PG is up");
                 Assert.That(events, Does.Contain($"SHUTDOWN:arena:{beforePid}:PG_UP"), $"Arena restart #{round} must stop gracefully");
             }
@@ -122,7 +122,7 @@ public sealed class RestartRealmAuditTests
                 Assert.That(readiness.IsWebReady(HnmoSeasonInstance.Arena), Is.True, "Arena readiness must stay true during S6.3 restart");
                 Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPort, CancellationToken.None), Is.True, "S6.3 ConnectServer must answer after restart");
 
-                var events = File.ReadAllText(env.ServerEventsPath);
+                var events = ReadEventsText(env.ServerEventsPath);
                 Assert.That(events, Does.Contain($"SAVED:s6:{beforePid}:PG_UP"), $"S6.3 restart #{round} must save players before exit (not abrupt Kill)");
                 Assert.That(events, Does.Contain($"SHUTDOWN:s6:{beforePid}:PG_UP"), $"S6.3 restart #{round} must use graceful internal shutdown before Kill");
             }
@@ -133,18 +133,18 @@ public sealed class RestartRealmAuditTests
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False);
             Assert.That(ReadPid(env.SaveDir, "server-s9.pid"), Is.EqualTo(s9PidAfter));
             Assert.That(File.Exists(env.PgRunningFlagPath), Is.True, "PG must remain up while S9/Arena run");
-            Assert.That(File.ReadAllText(env.ServerEventsPath), Does.Contain($"SHUTDOWN:s6:{s6PidBeforeStop}:PG_UP"));
+            Assert.That(ReadEventsText(env.ServerEventsPath), Does.Contain($"SHUTDOWN:s6:{s6PidBeforeStop}:PG_UP"));
 
             Assert.That(await launcher.StartRealmAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None), Is.True);
             var s6FinalPid = ReadPid(env.SaveDir, "server.pid");
 
             // Full StopGameAsync must gracefully save & stop all 3 realms BEFORE stopping PostgreSQL.
             await launcher.StopGameAsync(CancellationToken.None);
-            var allEvents = File.ReadAllText(env.ServerEventsPath);
+            var allEvents = ReadEventsText(env.ServerEventsPath);
             Assert.That(allEvents, Does.Contain($"SHUTDOWN:s6:{s6FinalPid}:PG_UP"));
             Assert.That(allEvents, Does.Contain($"SHUTDOWN:s9:{s9PidAfter}:PG_UP"));
             Assert.That(allEvents, Does.Contain($"SHUTDOWN:arena:{arenaPidAfter}:PG_UP"));
-            Assert.That(File.ReadAllText(env.PgLogPath), Does.Contain("PG_STOP"));
+            Assert.That(ReadEventsText(env.PgLogPath), Does.Contain("PG_STOP"));
         }
         finally
         {
@@ -261,7 +261,7 @@ public sealed class RestartRealmAuditTests
         Assert.That(ReadPid(env.SaveDir, "server-arena.pid"), Is.EqualTo(arenaPidInitial), "Cancelled call must leave running Arena untouched");
 
         // Concurrent RestartGameAsync (Restart All) + RestartRealmAsync("s9") + SyncSecondaryProgramsAsync must serialize without interleaving between Stop & Start!
-        var eventsStartLen = File.ReadAllText(env.ServerEventsPath).Length;
+        var eventsStartLen = ReadEventsText(env.ServerEventsPath).Length;
         var restartAllTask = launcher.RestartGameAsync(CancellationToken.None);
         await Task.Delay(50);
         var s9ConcurrentTask = launcher.RestartRealmAsync(HnmoSeasonInstance.SeasonNine, CancellationToken.None);
@@ -277,7 +277,7 @@ public sealed class RestartRealmAuditTests
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ArenaConnectPort, CancellationToken.None), Is.True);
 
         // Verify RestartGameAsync did not interleave another realm start between its Shutdowns and new Starts!
-        var trace = File.ReadAllText(env.ServerEventsPath)[eventsStartLen..];
+        var trace = ReadEventsText(env.ServerEventsPath)[eventsStartLen..];
         var lines = trace.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var firstShutdownIdx = Array.FindIndex(lines, l => l.StartsWith($"SHUTDOWN:s6:{s6PidInitial}:", StringComparison.Ordinal));
         var s6RestartStartIdx = Array.FindIndex(lines, l => l == $"STARTED:s6:{s6After}");
@@ -381,12 +381,12 @@ public sealed class RestartRealmAuditTests
         var launcher = env.CreateLauncher();
         await launcher.StartGameAsync(CancellationToken.None);
 
-        var pgStartCountBefore = CountOccurrences(File.ReadAllText(env.PgLogPath), "PG_START");
+        var pgStartCountBefore = CountOccurrences(ReadEventsText(env.PgLogPath), "PG_START");
         // Simulate PostgreSQL dying externally while cached _databaseStarted was true.
         File.Delete(env.PgRunningFlagPath);
         Assert.That(await launcher.RestartRealmAsync(HnmoSeasonInstance.SeasonNine, CancellationToken.None), Is.True);
         Assert.That(File.Exists(env.PgRunningFlagPath), Is.True, "EnsureDatabaseRunningUnlockedAsync must probe real PG status and restart PostgreSQL");
-        Assert.That(CountOccurrences(File.ReadAllText(env.PgLogPath), "PG_START"), Is.GreaterThan(pgStartCountBefore));
+        Assert.That(CountOccurrences(ReadEventsText(env.PgLogPath), "PG_START"), Is.GreaterThan(pgStartCountBefore));
 
         // Now place a pending save-restore marker on disk: RestartRealmAsync / StartRealmAsync / RestartGameAsync MUST refuse to bypass it!
         var rootDir = Path.GetFullPath(Path.Combine(env.WebDir, ".."));
@@ -472,7 +472,7 @@ public sealed class RestartRealmAuditTests
 
             // Restart must have aborted before starting a replacement S9 process.
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.False);
-            var afterStartCount = CountOccurrences(File.ReadAllText(env.ServerEventsPath), "STARTED:s9:");
+            var afterStartCount = CountOccurrences(ReadEventsText(env.ServerEventsPath), "STARTED:s9:");
             Assert.That(afterStartCount, Is.EqualTo(1), "Aborted restart on failed save must not launch replacement S9 process");
             Assert.That(ProcessHasExited(oldS9Pid), Is.True);
 
@@ -736,7 +736,7 @@ public sealed class RestartRealmAuditTests
             MarkRealmReady(readiness, HnmoSeasonInstance.SeasonNine, env.S9ConnectPort);
             MarkRealmReady(readiness, HnmoSeasonInstance.Arena, env.ArenaConnectPort);
 
-            var eventsBefore = File.Exists(env.ServerEventsPath) ? File.ReadAllText(env.ServerEventsPath).Length : 0;
+            var eventsBefore = ReadEventsText(env.ServerEventsPath).Length;
 
             // Slow down S9 graceful shutdown AND startup so /api/control/shutdown reliably arrives mid-i264 restart.
             File.WriteAllText(env.BehaviorPath, "s9:shutdown-delay:450\ns9:delay:300");
@@ -763,14 +763,14 @@ public sealed class RestartRealmAuditTests
             Assert.That(GetBool(doc.RootElement, "allRealmsExited"), Is.True, shutdownBody);
             Assert.That(GetBool(doc.RootElement, "databaseStopped"), Is.True, shutdownBody);
 
-            var tailEvents = File.ReadAllText(env.ServerEventsPath)[eventsBefore..];
+            var tailEvents = ReadEventsText(env.ServerEventsPath)[eventsBefore..];
             Assert.That(tailEvents, Does.Contain("SAVED:s9:"), "In-flight S9 restart must finish graceful save without mid-restart Kill");
             Assert.That(tailEvents, Does.Contain("SHUTDOWN:s9:"), "In-flight S9 restart must complete graceful shutdown");
             Assert.That(tailEvents, Does.Contain("SAVED:s6:"), "Shutdown must save Season 6.3 players cleanly");
             Assert.That(tailEvents, Does.Contain("SHUTDOWN:s6:"), "Shutdown must stop Season 6.3 gracefully");
             Assert.That(tailEvents, Does.Contain("SAVED:arena:"), "Shutdown must save Arena players cleanly");
             Assert.That(tailEvents, Does.Contain("SHUTDOWN:arena:"), "Shutdown must stop Arena gracefully");
-            Assert.That(File.ReadAllText(env.PgLogPath), Does.Contain("PG_STOP"));
+            Assert.That(ReadEventsText(env.PgLogPath), Does.Contain("PG_STOP"));
 
             var lastShutdownFile = Path.Combine(env.SaveDir, "last-shutdown.json");
             Assert.That(File.Exists(lastShutdownFile), Is.True, "last-shutdown.json must persist shutdown outcome");
@@ -905,7 +905,7 @@ public sealed class RestartRealmAuditTests
                 var launcher = s6Env.CreateLauncher(CreateReadiness());
                 await launcher.StartGameAsync(CancellationToken.None);
                 var initialS6Pid = ReadPid(s6Env.SaveDir, "server.pid");
-                var eventsOffset = File.Exists(s6Env.ServerEventsPath) ? File.ReadAllText(s6Env.ServerEventsPath).Length : 0;
+                var eventsOffset = ReadEventsText(s6Env.ServerEventsPath).Length;
 
                 File.WriteAllText(s6Env.BehaviorPath, "s6:shutdown-delay:500\ns6:delay:300");
                 await using var host = await StartControlHostAsync(launcher, s6Env);
@@ -917,13 +917,10 @@ public sealed class RestartRealmAuditTests
                 var reachedStopDeadline = DateTime.UtcNow.AddSeconds(5);
                 while (DateTime.UtcNow < reachedStopDeadline)
                 {
-                    if (File.Exists(s6Env.ServerEventsPath))
+                    var tail = ReadEventsText(s6Env.ServerEventsPath)[eventsOffset..];
+                    if (tail.Contains("SAVED:s6:", StringComparison.Ordinal))
                     {
-                        var tail = File.ReadAllText(s6Env.ServerEventsPath)[eventsOffset..];
-                        if (tail.Contains("SAVED:s6:", StringComparison.Ordinal))
-                        {
-                            break;
-                        }
+                        break;
                     }
 
                     await Task.Delay(25);

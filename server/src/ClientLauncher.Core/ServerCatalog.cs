@@ -52,62 +52,84 @@ public static class ServerCatalog
     public static List<SavedServerEntry> Load(string? catalogPath = null)
     {
         var path = string.IsNullOrWhiteSpace(catalogPath) ? GetCatalogFilePath() : catalogPath;
-        if (!File.Exists(path))
-        {
-            return new List<SavedServerEntry>();
-        }
-
-        try
-        {
-            var json = File.ReadAllText(path);
-            var parsed = JsonSerializer.Deserialize<List<SavedServerEntry>>(json, JsonOptions);
-            if (parsed is null)
-            {
-                return new List<SavedServerEntry>();
-            }
-
-            var cleaned = new List<SavedServerEntry>();
-            foreach (var item in parsed)
-            {
-                var validHost = GameLauncher.ValidateClientHost(item.Host);
-                if (validHost is null || item.Port < 1 || item.Port > 65535)
-                {
-                    continue;
-                }
-
-                item.Host = validHost;
-                item.SelectedSeason = UriSchemeRegistrar.NormalizeSeason(item.SelectedSeason);
-                item.Name = string.IsNullOrWhiteSpace(item.Name) ? validHost : item.Name.Trim();
-                cleaned.Add(item);
-            }
-
-            return cleaned;
-        }
-        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return new List<SavedServerEntry>();
-        }
+        _ = UserFile.ReadJson<List<SavedServerEntry>>(path, JsonOptions, out var parsed);
+        return parsed is null ? [] : KeepValid(parsed);
     }
 
     /// <summary>
-    /// Saves the server catalog atomically via temp file + rename.
+    /// Saves the server catalog in one step. A catalog which could not be read before is kept as a copy. If it was
+    /// only busy and can be read now, its servers are added to <paramref name="servers"/>, so that none is lost.
     /// </summary>
     /// <param name="servers">Servers to persist.</param>
     /// <param name="catalogPath">Optional explicit JSON path.</param>
-    public static void Save(IEnumerable<SavedServerEntry> servers, string? catalogPath = null)
+    public static void Save(IList<SavedServerEntry> servers, string? catalogPath = null)
     {
         ArgumentNullException.ThrowIfNull(servers);
         var path = string.IsNullOrWhiteSpace(catalogPath) ? GetCatalogFilePath() : catalogPath;
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrWhiteSpace(dir))
+        if (!servers.IsReadOnly && UserFile.TryReadMissedJson<List<SavedServerEntry>>(path, JsonOptions, out var missed))
         {
-            Directory.CreateDirectory(dir);
+            foreach (var entry in KeepValid(missed!))
+            {
+                if (servers.FirstOrDefault(s => IsSameServer(s, entry)) is { } current)
+                {
+                    TakeOver(current, entry);
+                }
+                else
+                {
+                    servers.Add(entry);
+                }
+            }
         }
 
-        var tmpPath = path + ".tmp";
-        var json = JsonSerializer.Serialize(servers.ToList(), JsonOptions);
-        File.WriteAllText(tmpPath, json, Encoding.UTF8);
-        File.Move(tmpPath, path, overwrite: true);
+        UserFile.WriteJson(path, servers, JsonOptions);
+    }
+
+    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b) =>
+        !string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId)
+            ? string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase)
+            : string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+
+    // The realm stays the one on the screen. A pinned update key which was saved counts more than a new one.
+    private static void TakeOver(SavedServerEntry current, SavedServerEntry saved)
+    {
+        current.ServerId = string.IsNullOrWhiteSpace(current.ServerId) ? saved.ServerId : current.ServerId;
+        current.LastUsername ??= saved.LastUsername;
+        current.WebsiteUrl ??= saved.WebsiteUrl;
+        current.WebPlayUrl ??= saved.WebPlayUrl;
+        current.ClientManifestUrl ??= saved.ClientManifestUrl;
+        current.PakManifestUrl ??= saved.PakManifestUrl;
+        current.ClientUpdatePublicKeyPem = string.IsNullOrWhiteSpace(saved.ClientUpdatePublicKeyPem)
+            ? current.ClientUpdatePublicKeyPem
+            : saved.ClientUpdatePublicKeyPem;
+        current.LogoUrl ??= saved.LogoUrl;
+        current.LogoHash ??= saved.LogoHash;
+        current.Tagline ??= saved.Tagline;
+        current.MoreValues ??= saved.MoreValues;
+    }
+
+    private static List<SavedServerEntry> KeepValid(List<SavedServerEntry> parsed)
+    {
+        var cleaned = new List<SavedServerEntry>();
+        foreach (var item in parsed)
+        {
+            if (item is null)
+            {
+                continue;
+            }
+
+            var validHost = GameLauncher.ValidateClientHost(item.Host);
+            if (validHost is null || item.Port < 1 || item.Port > 65535)
+            {
+                continue;
+            }
+
+            item.Host = validHost;
+            item.SelectedSeason = UriSchemeRegistrar.NormalizeSeason(item.SelectedSeason);
+            item.Name = string.IsNullOrWhiteSpace(item.Name) ? validHost : item.Name.Trim();
+            cleaned.Add(item);
+        }
+
+        return cleaned;
     }
 
     /// <summary>
@@ -453,6 +475,70 @@ public static class ServerCatalog
     }
 
     /// <summary>
+    /// Measures async TCP connect latency to <paramref name="host"/>:<paramref name="port"/>, falling back to
+    /// an HTTPS probe against <paramref name="fallbackWebsiteUrl"/> when running in tunnel mode without open raw TCP ports.
+    /// </summary>
+    public static async Task<int?> MeasurePingAsync(
+        string host,
+        int port,
+        string? fallbackWebsiteUrl,
+        HttpClient? httpClient = null,
+        CancellationToken cancellationToken = default)
+    {
+        var tcpPing = await MeasurePingAsync(host, port, cancellationToken).ConfigureAwait(false);
+        if (tcpPing.HasValue)
+        {
+            return tcpPing;
+        }
+
+        return await MeasureHttpsPingAsync(fallbackWebsiteUrl, httpClient, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Measures round-trip latency against an HTTPS (or loopback HTTP) website endpoint when direct TCP game ports are tunneled.
+    /// </summary>
+    public static async Task<int?> MeasureHttpsPingAsync(
+        string? websiteUrl,
+        HttpClient? httpClient = null,
+        CancellationToken cancellationToken = default)
+    {
+        var origin = NormalizeWebsiteOrigin(websiteUrl);
+        if (origin is null)
+        {
+            return null;
+        }
+
+        var ownsClient = httpClient is null;
+        var client = httpClient ?? CreateDefaultHttpClient();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        linked.CancelAfter(TimeSpan.FromMilliseconds(2500));
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, origin + LauncherInfoPath);
+            using var response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            sw.Stop();
+            return (int)Math.Max(1, sw.ElapsedMilliseconds);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (ownsClient)
+            {
+                client.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
     /// Fetches live realms, news notices, support links, and minimum version from <c>/api/website/launcher-info</c>
     /// and updates <paramref name="server"/> in place.
     /// </summary>
@@ -499,7 +585,8 @@ public static class ServerCatalog
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
             ApplyLauncherInfoJson(server, origin, doc.RootElement);
-            server.LastPingMs = await pingTask.ConfigureAwait(false);
+            server.LastPingMs = await pingTask.ConfigureAwait(false)
+                ?? await MeasureHttpsPingAsync(origin, client, cancellationToken).ConfigureAwait(false);
             server.Status = server.LastPingMs.HasValue || server.Seasons.Any(s => string.Equals(s.Status, "online", StringComparison.OrdinalIgnoreCase))
                 ? "online"
                 : "offline";

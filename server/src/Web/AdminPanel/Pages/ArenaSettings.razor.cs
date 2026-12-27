@@ -409,7 +409,7 @@ public partial class ArenaSettings : ComponentBase
             this.Logger.LogInformation("Saved the Arena configuration: {Templates} class templates.", configuration.Templates.Count);
             this.ToastService.ShowSuccess(InArena
                 ? L("Saved. New arena entries, queues, and matches use the updated settings.", "Đã lưu. Lần vào, hàng chờ và trận đấu Đấu trường mới sẽ dùng cài đặt mới.")
-                : L("Saved to this server's configuration. Open the Arena admin panel to update the Arena server.", "Đã lưu vào cấu hình máy chủ này. Mở trang quản trị Đấu trường để cập nhật máy chủ Đấu trường."));
+                : L("Saved to this server's configuration. Open the Arena admin panel to update the Arena server.", "Đã lưu vào cấu hình server này. Mở trang quản trị Đấu trường để cập nhật server Đấu trường."));
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex)

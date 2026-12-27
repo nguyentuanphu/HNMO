@@ -18,7 +18,7 @@
 }
 else if (this._configuration is not { } c)
 {
-    <div class="alert alert-warning" role="status" id="resets-not-installed">@T("The reset options plug-in isn't installed yet: start the game server once.", "Plug-in reset chưa được cài: hãy khởi động máy chủ game một lần.")</div>
+    <div class="alert alert-warning" role="status" id="resets-not-installed">@T("The reset options plug-in isn't installed yet: start the game server once.", "Plug-in reset chưa được cài: hãy khởi động server game một lần.")</div>
 }
 else
 {
@@ -65,7 +65,7 @@ else
 
     <section class="mt-3 mb-3" id="resets-tiers">
         <h2 class="h5">@T("Reset tiers", "Các mức reset")</h2>
-        <p class="form-text">@T("Each step says what a reset costs and gives, depending on how often the character was reset before.", "Mỗi mức cho biết một lần reset tốn gì và được gì, tùy nhân vật đã reset bao nhiêu lần.")</p>
+        <p class="form-text">@T("Each step says what a reset costs and gives, depending on how often the character was reset before. For levels from (0 = every level): add another step with the same resets and a higher start level to reward resetting at a higher level.", "Mỗi mức cho biết một lần reset tốn gì và được gì, tùy nhân vật đã reset bao nhiêu lần. Dùng từ cấp (0 = mọi cấp): thêm một mức cùng khoảng reset và cấp bắt đầu cao hơn để thưởng thêm khi reset ở cấp cao.")</p>
         @foreach (var row in this._tiers)
         {
             var t = row.Tier;
@@ -77,6 +77,8 @@ else
                         @if (t.ToResets >= 0)
                         {
                             <div class="tier-to"><AmountField TValue="int" Label="@T("To reset number", "Đến lần reset thứ")" Min="1" Max="100_001" Value="t.ToResets + 1" ValueChanged="value => t.ToResets = Math.Max(0, value - 1)" /></div>
+                        }
+                        <div class="tier-from-level"><AmountField TValue="int" Label="@T("For levels from (0 = all)", "Dùng từ cấp (0 = mọi cấp)")" Min="0" Max="@this._levelLimit" Value="t.FromLevel" ValueChanged="value => t.FromLevel = value" /></div>
                         }
                         <div class="event-fields__all"><label class="form-check form-switch"><input class="form-check-input tier-open" type="checkbox" role="switch" checked="@(t.ToResets < 0)" @onchange="args => t.ToResets = args.Value is true ? -1 : t.FromResets + 49" /><span class="form-check-label">@T("Counts for every later reset too", "Áp dụng cho mọi lần reset về sau")</span></label></div>
                         <div class="tier-level"><AmountField TValue="int" Label="@T("Level needed", "Cấp cần đạt")" Hint="@this.LevelHint" Min="1" Max="this._levelLimit" @bind-Value="t.RequiredLevel" /></div>

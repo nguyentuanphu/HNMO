@@ -4,10 +4,10 @@
 @using HNMO.GameLogic.PlugIns.SeasonPlan
 @using HNMO.Web.AdminPanel.Properties
 
-<AdminPageTitle>@L("Season plan", "Lộ trình mùa giải")</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Season plan", "Lộ trình mùa giải")" />
+<AdminPageTitle>@L("Season plan", "Lộ trình season")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Season plan", "Lộ trình season")" />
 <div class="d-flex align-items-center gap-2 mb-2">
-    <h1 class="mb-0">@L("Season plan", "Lộ trình mùa giải")</h1>
+    <h1 class="mb-0">@L("Season plan", "Lộ trình season")</h1>
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextSeasonPlan">
     <ul class="mb-0 mt-1">
@@ -23,18 +23,18 @@
 }
 else if (this._configuration is not { } c)
 {
-    <div class="alert alert-warning" role="status">@L("Season plan configuration unavailable.", "Không tải được cấu hình lộ trình mùa giải.")</div>
+    <div class="alert alert-warning" role="status">@L("Season plan configuration unavailable.", "Không tải được cấu hình lộ trình season.")</div>
 }
 else
 {
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <EventCard Id="sp" Title="@L("Season plan", "Lộ trình mùa giải")" About="@L("New things open one after another.", "Nội dung mới mở dần theo thời gian.")" @bind-IsOn="this._isActive" Summary="@this.Summary()">
+    <EventCard Id="sp" Title="@L("Season plan", "Lộ trình season")" About="@L("New things open one after another.", "Nội dung mới mở dần theo thời gian.")" @bind-IsOn="this._isActive" Summary="@this.Summary()">
         <ChildContent>
             <div class="event-fields">
                 <ZoneField Id="sp-tz" Hint="@L("The dates of the stages are written in this time zone. The moment they begin stays the same when you choose another one.", "Ngày của các giai đoạn được ghi theo múi giờ này. Khi chọn múi giờ khác, thời điểm bắt đầu vẫn giữ nguyên.")" @bind-Value="c.TimeZone" />
                 <div>
-                    <label class="form-label" for="sp-file" title="@L("The server keeps the open stages under this name. Leave it as it is.", "Máy chủ lưu các giai đoạn đã mở theo tên này. Hãy giữ nguyên.")">@L("File of the plan", "Tệp dữ liệu lộ trình")</label>
+                    <label class="form-label" for="sp-file" title="@L("The server keeps the open stages under this name. Leave it as it is.", "Server lưu các giai đoạn đã mở theo tên này. Hãy giữ nguyên.")">@L("File of the plan", "Tệp dữ liệu lộ trình")</label>
                     <input class="form-control form-control-sm" id="sp-file" @bind="c.FileName" />
                 </div>
                 <div class="event-fields__all"><label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="sp-announce" @bind="c.AnnounceInGame" /><span class="form-check-label">@L("Tell all players in the game when a stage begins", "Báo cho mọi người chơi trong game khi giai đoạn mới bắt đầu")</span></label></div>
@@ -100,7 +100,7 @@ else
                         <AmountField Id="@($"sp-{idx}-level")" TValue="int" Label="@L("have reached level", "đã đạt cấp")" Hint="@L("0: this doesn't count.", "0: không tính điều kiện này.")" Min="0" Max="1000" @bind-Value="st.RequiredPlayerLevel" />
 
                         <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
-                            <label class="small text-muted" title="@L("The server remembers an open stage by this name. A new name closes it again.", "Máy chủ nhớ giai đoạn đã mở theo tên này. Đổi tên thì giai đoạn bị khóa lại.")">@L("Inner name (each stage needs its own)", "Tên nội bộ (mỗi giai đoạn một tên)")<input class="form-control form-control-sm" id="@($"sp-{idx}-id")" maxlength="32" @bind="st.Id" /></label>
+                            <label class="small text-muted" title="@L("The server remembers an open stage by this name. A new name closes it again.", "Server nhớ giai đoạn đã mở theo tên này. Đổi tên thì giai đoạn bị khóa lại.")">@L("Inner name (each stage needs its own)", "Tên nội bộ (mỗi giai đoạn một tên)")<input class="form-control form-control-sm" id="@($"sp-{idx}-id")" maxlength="32" @bind="st.Id" /></label>
                             <button type="button" class="btn btn-sm btn-outline-danger" id="@($"sp-{idx}-remove")" title="@L("What only this stage opens is then open for everybody. Nothing is stored until you save.", "Nội dung chỉ do giai đoạn này mở sẽ mở cho mọi người. Chưa lưu cho đến khi bạn bấm Lưu.")" @onclick="() => c.Stages.Remove(st)">@L("Remove this stage", "Xóa giai đoạn này")</button>
                         </div>
                     </div>

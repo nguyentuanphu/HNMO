@@ -21,6 +21,7 @@ using HNMO.GameLogic.DropRules;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -63,7 +64,12 @@ public sealed class S6EventsPlugIn :
     private readonly ConcurrentDictionary<Monster, byte> _lorenMobs = new();
     private LmsPhase _lmsPhase = LmsPhase.Idle;
     private DateTime _phaseDeadlineUtc = DateTime.MinValue;
-    private DateTime _lastTickUtc = DateTime.MinValue;
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
+
+    private IGameContext? _lmsHostContext;
+    private IGameContext? _lorenHostContext;
     private string _activeRoundId = string.Empty;
     private bool _lorenActive;
     private LorenDeepEngine.AssaultType _lorenType;
@@ -167,7 +173,7 @@ public sealed class S6EventsPlugIn :
     public object CreateDefaultConfig() => new S6EventsConfiguration();
 
     /// <inheritdoc />
-    public void ForceStart() => this._lastTickUtc = DateTime.MinValue;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
@@ -177,18 +183,25 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        var nowUtc = DateTime.UtcNow;
-        if (nowUtc - this._lastTickUtc < TimeSpan.FromSeconds(5))
+        var role = EventChannels.RoleOf(gameContext, cfg.GameServerId);
+        var ownsLms = this._lmsPhase != LmsPhase.Idle && IsRunningHost(gameContext, this._lmsHostContext, role);
+        var ownsLoren = this._lorenActive && IsRunningHost(gameContext, this._lorenHostContext, role);
+        if (role == EventChannels.Role.None && !ownsLms && !ownsLoren)
         {
             return;
         }
 
-        this._lastTickUtc = nowUtc;
+        if (!this._schedule.TryStartRun(gameContext, TimeSpan.FromSeconds(5)))
+        {
+            return;
+        }
+
         if (Interlocked.Exchange(ref this._tickRunning, 1) == 1)
         {
             return;
         }
 
+        var nowUtc = DateTime.UtcNow;
         try
         {
             if (cfg.LmsEnabled)
@@ -199,22 +212,28 @@ public sealed class S6EventsPlugIn :
                     if (slotKey is not null && this.IsHeldHere(gameContext, cfg, "lms", slotKey) && this.GetStore(cfg).TryClaimScheduleSlot(slotKey))
                     {
                         await this.StartLmsRegistrationAsync(gameContext, cfg).ConfigureAwait(false);
+                        this._lmsHostContext = gameContext;
                     }
                 }
-                else if (this._lmsPhase == LmsPhase.Registration && nowUtc >= this._phaseDeadlineUtc)
+                else if (ownsLms && this._lmsPhase == LmsPhase.Registration && nowUtc >= this._phaseDeadlineUtc)
                 {
                     await this.BeginLmsFightOrCancelAsync(gameContext, cfg).ConfigureAwait(false);
                 }
-                else if (this._lmsPhase == LmsPhase.Fighting)
+                else if (ownsLms && this._lmsPhase == LmsPhase.Fighting)
                 {
                     await this.RemoveLmsLeaversAsync(cfg).ConfigureAwait(false);
                     await this.CheckLmsCompletionAsync(gameContext, cfg, timedOut: nowUtc >= this._phaseDeadlineUtc).ConfigureAwait(false);
+                }
+
+                if (this._lmsPhase == LmsPhase.Idle)
+                {
+                    this._lmsHostContext = null;
                 }
             }
 
             if (cfg.LorenDeepEnabled)
             {
-                await this.TickLorenDeepAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
+                await this.TickLorenDeepAsync(gameContext, cfg, nowUtc, ownsLoren).ConfigureAwait(false);
             }
         }
         finally
@@ -820,7 +839,7 @@ public sealed class S6EventsPlugIn :
                         false,
                         "stale_revision",
                         "Hand state changed; refreshed from server.",
-                        "Trạng thái bài đã thay đổi; đã làm mới từ máy chủ.",
+                        "Trạng thái bài đã thay đổi; đã làm mới từ server.",
                         null,
                         false);
                 }
@@ -875,7 +894,7 @@ public sealed class S6EventsPlugIn :
 
                 if (expectedRevision is { } rev && rev != game.Revision)
                 {
-                    return (false, false, "stale_revision", "Hand state changed; refreshed from server.", "Trạng thái bài đã thay đổi; đã làm mới từ máy chủ.", null, false);
+                    return (false, false, "stale_revision", "Hand state changed; refreshed from server.", "Trạng thái bài đã thay đổi; đã làm mới từ server.", null, false);
                 }
 
                 if (slots is not { Length: 1 } || !MuRummyEngine.TryDiscard(game, slots[0] - 1))
@@ -1151,6 +1170,7 @@ public sealed class S6EventsPlugIn :
     /// <summary>Starts Loren Deep waves and schedules wave 2/3.</summary>
     internal async ValueTask StartLorenDeepAsync(IGameContext gameContext, S6EventsConfiguration cfg, DateTime nowUtc)
     {
+        this._lorenHostContext = gameContext;
         this._lorenType = LorenDeepEngine.SelectAssaultType(cfg.LorenDeepCommonAssaultWeight, cfg.LorenDeepSpecialRaidWeight, Rand.NextDouble());
         this._lorenWave = 1;
         this._lorenStartedUtc = nowUtc;
@@ -1281,6 +1301,7 @@ public sealed class S6EventsPlugIn :
     {
         lock (this._roundLock)
         {
+            this._lmsHostContext = gameContext;
             this._lmsContestants.Clear();
             this._lmsPaidFees.Clear();
             this._activeRoundId = Guid.NewGuid().ToString("N");
@@ -1683,7 +1704,18 @@ public sealed class S6EventsPlugIn :
             $"Mu Rummy Điểm {game.Score} | Bộ {game.Deck.Count} | Bài: {cards}");
     }
 
-    private async ValueTask TickLorenDeepAsync(IGameContext gameContext, S6EventsConfiguration cfg, DateTime nowUtc)
+    private static bool IsRunningHost(IGameContext gameContext, IGameContext? hostContext, EventChannels.Role role)
+    {
+        if (hostContext is null)
+        {
+            return role == EventChannels.Role.Host;
+        }
+
+        return ReferenceEquals(hostContext, gameContext)
+            || (!EventChannels.Running(gameContext).Contains(hostContext) && role == EventChannels.Role.Host);
+    }
+
+    private async ValueTask TickLorenDeepAsync(IGameContext gameContext, S6EventsConfiguration cfg, DateTime nowUtc, bool ownsLoren)
     {
         if (!this._lorenActive)
         {
@@ -1691,14 +1723,21 @@ public sealed class S6EventsPlugIn :
             if (slotKey is not null && this.IsHeldHere(gameContext, cfg, "loren", slotKey) && this.GetStore(cfg).TryClaimLorenScheduleSlot(slotKey))
             {
                 await this.StartLorenDeepAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
+                this._lorenHostContext = gameContext;
             }
 
+            return;
+        }
+
+        if (!ownsLoren)
+        {
             return;
         }
 
         if (nowUtc >= this._lorenDeadlineUtc)
         {
             await this.EndLorenDeepAsync(gameContext).ConfigureAwait(false);
+            this._lorenHostContext = null;
             return;
         }
 

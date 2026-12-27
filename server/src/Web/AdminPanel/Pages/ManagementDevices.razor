@@ -6,7 +6,7 @@
 <AdminPageTitle>@L("Management devices", "Thiết bị quản lý")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption='@L("Management devices", "Thiết bị quản lý")' />
 <h1>@L("Management devices", "Thiết bị quản lý")</h1>
-<PageHelp Text='@L("Pair remote management devices over your private network with scoped roles, review active sessions, and revoke access at any time.", "Ghép nối thiết bị quản lý từ xa qua mạng riêng với quyền hạn rõ ràng, xem các phiên đang hoạt động và thu hồi quyền bất cứ lúc nào.")' />
+<PageHelp Text='@L("Pair remote management devices over your private network with scoped roles, review active sessions, revoke access at any time, and save the recovery key needed to open encrypted backups kept on paired devices.", "Ghép nối thiết bị quản lý từ xa qua mạng riêng với quyền hạn rõ ràng, xem các phiên đang hoạt động, thu hồi quyền bất cứ lúc nào và lưu khóa khôi phục để mở các bản sao lưu mã hóa giữ trên thiết bị đã ghép nối.")' />
 
 @if (this._accessDenied)
 {
@@ -33,9 +33,9 @@ else
                 <h2 class="h5 mb-0">@L("Launcher controls unavailable", "Không thể kết nối trình khởi chạy")</h2>
             </div>
             <div class="card-body">
-                <p class="mb-2">@L("Device pairing and revocation require the HNMO desktop launcher running on this host.", "Ghép nối và thu hồi thiết bị cần trình khởi chạy HNMO đang chạy trên máy chủ này.")</p>
+                <p class="mb-2">@L("Device pairing and revocation require the HNMO desktop launcher running on this host.", "Ghép nối và thu hồi thiết bị cần trình khởi chạy HNMO đang chạy trên máy này.")</p>
                 <p class="small text-muted mb-3">
-                    @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở máy chủ qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
+                    @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở server qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
                     <code>@HostSettingsStore.LauncherWebPortVariableName</code>
                 </p>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="btn-retry-devices"
@@ -49,6 +49,88 @@ else
     }
     else
     {
+        @if (this._backupKeyStatus is { } backupKey)
+        {
+            <section class="card mb-3 @(backupKey.Saved ? string.Empty : "border-warning")" id="management-devices-backup-key">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h5 mb-0">@L("Encrypted backup recovery key", "Khóa khôi phục bản sao lưu mã hóa")</h2>
+                    @if (backupKey.Saved)
+                    {
+                        <span class="badge bg-success" id="backup-key-status-saved">@L("Saved", "Đã lưu")</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-warning text-dark" id="backup-key-status-unsaved">@L("Not saved yet", "Chưa xác nhận đã lưu")</span>
+                    }
+                </div>
+                <div class="card-body">
+                    <div class="alert @(backupKey.Saved ? "alert-light border" : "alert-warning") py-2 mb-3" role="note" id="backup-key-warning">
+                        @L(
+                            "Store this key somewhere else, not on this computer. If this computer is lost without the key, backups cannot be opened.",
+                            "Cất khóa này ở nơi khác, không phải trên máy này. Mất máy mà không có khóa thì không mở được bản sao.")
+                    </div>
+                    <div class="mb-2">
+                        @if (this._revealedBackupKey is { Length: > 0 } revealedKey)
+                        {
+                            <div class="small fw-semibold mb-1">@L("Recovery key", "Khóa khôi phục")</div>
+                            <div id="remote-backup-key-value"
+                                 class="border rounded bg-light px-2 py-2 font-monospace small user-select-all text-break mb-2"
+                                 style="white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.5;"
+                                 tabindex="0"
+                                 aria-label='@L("Recovery key", "Khóa khôi phục")'>@revealedKey</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        id="btn-copy-backup-key"
+                                        title='@L("Copy recovery key to clipboard", "Sao chép khóa khôi phục vào bộ nhớ tạm")'
+                                        disabled="@this._busy"
+                                        @onclick="this.CopyBackupKeyAsync">
+                                    @(this._copiedBackupKey ? L("Copied", "Đã sao chép") : L("Copy key", "Sao chép khóa"))
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        id="btn-hide-backup-key"
+                                        title='@L("Hide the recovery key from the screen", "Ẩn khóa khôi phục khỏi màn hình")'
+                                        disabled="@this._busy"
+                                        @onclick="this.HideBackupKey">
+                                    @L("Hide key", "Ẩn khóa")
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    id="btn-show-backup-key"
+                                    title='@L("Reveal the recovery key and record this view in the activity log", "Hiển thị khóa khôi phục và ghi nhận lượt xem vào nhật ký hoạt động")'
+                                    disabled="@this._busy"
+                                    @onclick="this.RevealBackupKeyAsync">
+                                @L("Show key", "Hiện khóa")
+                            </button>
+                        }
+                        <div class="small text-muted mt-1 text-break">
+                            @L("Key ID:", "Mã khóa:") <code id="remote-backup-key-id">@backupKey.KeyId</code>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                        <button type="button"
+                                class="btn btn-sm @(backupKey.Saved ? "btn-outline-success" : "btn-primary")"
+                                id="btn-confirm-backup-key-saved"
+                                title='@L("Confirm you stored this recovery key somewhere safe outside this computer", "Xác nhận bạn đã cất khóa khôi phục này ở nơi an toàn ngoài máy này")'
+                                disabled="@(this._busy || backupKey.Saved)"
+                                @onclick="this.ConfirmBackupKeySavedAsync">
+                            @L("I saved it", "Tôi đã lưu")
+                        </button>
+                        <a class="small text-decoration-none"
+                           href="server-control"
+                           title='@L("Go to Server control to restore from encrypted backup", "Mở Điều khiển server để khôi phục từ bản sao lưu mã hóa")'>
+                            @L("Restore from encrypted backup", "Khôi phục từ bản sao lưu mã hóa")
+                        </a>
+                    </div>
+                </div>
+            </section>
+        }
+
         <section class="card mb-3" id="management-devices-pair">
             <div class="card-header">
                 <h2 class="h5 mb-0">@L("Start pairing", "Bắt đầu ghép nối")</h2>
@@ -168,7 +250,7 @@ else
                                     <tr data-device-id="@device.DeviceId">
                                         <td>@device.Name</td>
                                         <td><span class="badge bg-secondary">@RoleLabel(device.Role)</span></td>
-                                        <td class="small">@(string.IsNullOrEmpty(device.PairedBy) ? L("This computer", "Máy chủ này") : device.PairedBy)</td>
+                                        <td class="small">@(string.IsNullOrEmpty(device.PairedBy) ? L("This computer", "Máy này") : device.PairedBy)</td>
                                         <td class="small">@FormatUtc(device.CreatedUtc)</td>
                                         <td class="small">@(device.LastUsedUtc is { } used ? FormatUtc(used) : L("Never", "Chưa dùng"))</td>
                                         <td>

@@ -42,6 +42,9 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
         { 432, 353 },
     };
 
+    /// <summary>Gets or sets the time provider (test seam).</summary>
+    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+
     /// <inheritdoc/>
     public override short Key => 0;
 
@@ -98,10 +101,15 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
 
         if (!player.IsInRange(target.Position, skill.Range + 2))
         {
-            // target position might be out of sync so we send the current coordinates to the client again.
+            // target or player position might be out of sync so we send the current coordinates to the client again.
             if (!(target is ISupportWalk { IsWalking: true }))
             {
                 await player.InvokeViewPlugInAsync<IObjectMovedPlugIn>(p => p.ObjectMovedAsync(target, MoveType.Instant)).ConfigureAwait(false);
+            }
+
+            if (!player.IsWalking && player.TryClaimOutOfRangeResync(this.TimeProvider))
+            {
+                await player.InvokeViewPlugInAsync<IObjectMovedPlugIn>(p => p.ObjectMovedAsync(player, MoveType.Instant)).ConfigureAwait(false);
             }
 
             return;

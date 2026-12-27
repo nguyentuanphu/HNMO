@@ -178,6 +178,15 @@ internal sealed class BotNavigator : AsyncDisposable
     private const int DeathSiteAvoidanceRange = 30;
 
     /// <summary>
+    /// After this many deaths by monsters in the zone of one warp entry (see <see cref="BotMapZones"/>)
+    /// within <see cref="MonsterDeathWindow"/>, the bot keeps away from that zone for
+    /// <see cref="DangerousZoneAvoidance"/>. The safety check judges one monster at a time, so a
+    /// zone of dense packs (the top floors of the Lost Tower) can pass it and still kill the bot,
+    /// which then respawned, warped back and died again in a loop.
+    /// </summary>
+    private const int MonsterDeathThreshold = 3;
+
+    /// <summary>
     /// Share of the picks the best ranked map takes when the bot chooses where to hunt (see
     /// <see cref="PickByRank"/>); the runners-up split what is left, on the same terms. Below a half on
     /// purpose: at a half the fourth map of a level band and everything behind it share a few percent
@@ -271,6 +280,12 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     private static readonly TimeSpan BarrenMapDuration = TimeSpan.FromMinutes(3);
 
+    /// <summary>How long deaths by monsters count toward <see cref="MonsterDeathThreshold"/>.</summary>
+    private static readonly TimeSpan MonsterDeathWindow = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long the bot keeps away from a zone it died in too often (see <see cref="MonsterDeathThreshold"/>).</summary>
+    private static readonly TimeSpan DangerousZoneAvoidance = TimeSpan.FromMinutes(30);
+
     /// <summary>Cooldown between yielding a hunting ground to nearby human hunters.</summary>
     private static readonly TimeSpan HumanYieldCooldown = TimeSpan.FromSeconds(20);
 
@@ -340,6 +355,18 @@ internal sealed class BotNavigator : AsyncDisposable
     private readonly CancellationTokenSource _cts = new();
 
     private ITimer? _timer;
+
+    /// <summary>
+    /// Deaths by monsters, noted by the death event (another thread) and evaluated in the navigation
+    /// ticks (see <see cref="UpdateAvoidedEntries"/>).
+    /// </summary>
+    private readonly ConcurrentQueue<(GameMapDefinition Map, Point Position, DateTimeOffset At)> _monsterDeaths = new();
+
+    /// <summary>The recent deaths by monsters with the warp entry whose zone they happened in.</summary>
+    private readonly List<(WarpInfo Entry, DateTimeOffset At)> _recentZoneDeaths = [];
+
+    /// <summary>The warp entries whose zones the bot keeps away from, with the end of the avoidance.</summary>
+    private readonly Dictionary<WarpInfo, DateTimeOffset> _avoidedEntries = new(ReferenceEqualityComparer.Instance);
     private DateTime? _emptyGroundSince;
     private int _isEvaluating;
     private Point _destination;
@@ -380,6 +407,11 @@ internal sealed class BotNavigator : AsyncDisposable
 
     /// <summary>The map on which the target of the current trip stands.</summary>
     private GameMap? _tripMap;
+
+    /// <summary>
+    /// The Zen which the current shopping trip leaves untouched (see <see cref="GetHuntingFare"/>).
+    /// </summary>
+    private long _shoppingFareReserve;
 
     /// <summary>Target position of the current buff trip, or null, if there is none.</summary>
     private Point? _buffTarget;
@@ -441,6 +473,7 @@ internal sealed class BotNavigator : AsyncDisposable
         this._nextShoppingCheckUtc = this.UtcNow + (ShoppingCooldown * Rand.NextDouble());
         this._teamPlay = new BotTeamPlay(player, timeProvider);
         this._store = new BotStore(player, timeProvider);
+        this._player.Died += this.OnDied;
     }
 
     /// <summary>Gets a value indicating whether the bot is just planning or walking its way.</summary>
@@ -739,6 +772,7 @@ internal sealed class BotNavigator : AsyncDisposable
     {
         ground = default;
         var position = this._player.Position;
+        var avoidedZones = this.GetAvoidedZones(map.Definition);
         var attackables = map.GetAttackablesInRange(position, MonsterSeekRadius);
         var candidates = new List<(Monster Monster, double Distance)>();
         var judge = new SafeTargetJudge(this._player);
@@ -748,6 +782,12 @@ internal sealed class BotNavigator : AsyncDisposable
                 || !monster.IsAlive
                 || monster.IsAtSafezone())
             {
+                continue;
+            }
+
+            if (avoidedZones is { } avoided && avoided.Avoided.Contains(avoided.Zones.GetZone(monster.Position)))
+            {
+                // The bot keeps away from that zone - homing in on its monsters would lead it right back.
                 continue;
             }
 
@@ -846,6 +886,7 @@ internal sealed class BotNavigator : AsyncDisposable
         => this.TryShoppingAsync(map, map.Terrain.SafezoneMap[this._player.Position.X, this._player.Position.Y], CancellationToken.None);
 
     /// <summary>
+    /// <summary>
     /// Runs one step of a buff trip, starting one if it is due and the bot needs it.
     /// </summary>
     /// <param name="map">The current map.</param>
@@ -866,13 +907,15 @@ internal sealed class BotNavigator : AsyncDisposable
     /// few hundred steps apart. Judging the whole map by its strongest monsters and entering through the
     /// first entry sent the bots to a floor which held none of them, or on a long walk. The bot's own
     /// map counts too, through the entries to the other zones - a bot on the first floor of the Lost
-    /// Tower may warp up to a better one.
+    /// Tower may warp up to a better one. Zones the bot died in too often are left out
+    /// (see <see cref="MonsterDeathThreshold"/>).
     /// </remarks>
     internal IEnumerable<(WarpInfo Warp, int Level)> GetHuntingWarps(GameMapDefinition mapDefinition, int minimumLevel)
         => this.GetHuntingWarps(new SafeTargetJudge(this._player), mapDefinition, minimumLevel);
 
     private IEnumerable<(WarpInfo Warp, int Level)> GetHuntingWarps(SafeTargetJudge judge, GameMapDefinition mapDefinition, int minimumLevel)
     {
+        this.UpdateAvoidedEntries();
         if (this.GetHuntingZones(mapDefinition) is not { } hunting)
         {
             yield break;
@@ -883,7 +926,9 @@ internal sealed class BotNavigator : AsyncDisposable
             : -1;
         for (var entry = 0; entry < hunting.Entries.Count; entry++)
         {
-            if (!hunting.Zones.HasZone(entry) || entry == currentZone)
+            if (!hunting.Zones.HasZone(entry)
+                || entry == currentZone
+                || this.IsEntryAvoided(hunting.Entries[entry]))
             {
                 continue;
             }
@@ -1114,6 +1159,7 @@ internal sealed class BotNavigator : AsyncDisposable
     {
         if (disposing)
         {
+            this._player.Died -= this.OnDied;
             this._timer?.Dispose();
             this._timer = null;
             this._cts.Dispose();
@@ -1703,7 +1749,8 @@ internal sealed class BotNavigator : AsyncDisposable
             // not-thread-safe persistence context. The same rule as for every other bot-initiated mutation,
             // see PendingBotActions. The jewels are spent right after the trade, in the same tick.
             var errandWarpTicks = this._errandWarpTicks;
-            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, errandWarpTicks));
+            var fareReserve = this._shoppingFareReserve;
+            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, errandWarpTicks, fareReserve));
 
             this._shoppingTarget = null;
             this._player.IsOnShoppingTrip = false;
@@ -1718,7 +1765,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._nextShoppingCheckUtc = this.UtcNow + ShoppingCheckInterval;
-        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.Shop) || !BotShoppingHandler.NeedsShopping(this._player))
+        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.Shop) || !BotShoppingHandler.NeedsShopping(this._player, this.GetHuntingFare))
         {
             return false;
         }
@@ -1745,6 +1792,8 @@ internal sealed class BotNavigator : AsyncDisposable
             return false;
         }
 
+        this._shoppingFareReserve = this.GetHuntingFare();
+
         // Merchants stand in town: when out in the field, warp to the map's safezone first (like using
         // a town portal scroll), then walk over to the merchant.
         if (!inSafezone
@@ -1768,9 +1817,10 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <param name="map">The current map.</param>
     /// <param name="merchantPosition">The position of the merchant.</param>
     /// <param name="errandWarpTicks">The time of the last warp home for an errand (see <see cref="IsInWarpCooldown"/>).</param>
-    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long errandWarpTicks)
+    /// <param name="fareReserve">The Zen the potion purchases leave untouched.</param>
+    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long errandWarpTicks, long fareReserve)
     {
-        if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition).ConfigureAwait(false))
+        if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition, fareReserve).ConfigureAwait(false))
         {
             await BotJewelHandler.TryUpgradeGearAsync(this._player).ConfigureAwait(false);
             await this._store.TryOpenAsync().ConfigureAwait(false);
@@ -2401,6 +2451,10 @@ internal sealed class BotNavigator : AsyncDisposable
     private async ValueTask<bool> TravelTowardAsync(GameMap map, Point destination, CancellationToken cancellationToken)
     {
         var position = this._player.Position;
+        if (position == destination)
+        {
+            return true;
+        }
 
         // Follow the cached route as long as it still leads to (roughly) the same destination and the
         // bot is still on it. Re-planning a whole-map A* every tick just to consume three steps wasted
@@ -3011,8 +3065,8 @@ internal sealed class BotNavigator : AsyncDisposable
 
     /// <summary>
     /// Gets a filter for the monsters of the zone the bot stands in (see <see cref="BotMapZones"/>), so
-    /// its current place is compared with the zones of the other entries on equal terms. Outside of every
-    /// zone, it's the reachable part of the map.
+    /// its current place is compared with the zones of the other entries on equal terms. A zone the bot
+    /// keeps away from holds nothing for it. Outside of every zone, it's the reachable part of the map.
     /// </summary>
     /// <returns>The filter, or <c>null</c> to judge the whole map.</returns>
     private Func<MonsterSpawnArea, bool>? GetCurrentZoneFilter()
@@ -3022,6 +3076,11 @@ internal sealed class BotNavigator : AsyncDisposable
             || hunting.Zones.GetZone(this._player.Position) is not (var zone and >= 0))
         {
             return this.GetCurrentRegionFilter();
+        }
+
+        if (this.IsEntryAvoided(hunting.Entries[zone]))
+        {
+            return _ => false;
         }
 
         return area => hunting.Zones.IsAreaWithin(area, zone, GroundScatterSpan, HuntingRange);
@@ -3041,6 +3100,77 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         return (BotMapRegions.Get(mapDefinition).GetZones(entries.Select(w => w.Gate!).ToList()), entries);
+    }
+
+    private void OnDied(object? sender, DeathInformation death)
+    {
+        // Only monsters: a player's kills are handled by the revenge and death site logic of the
+        // OfflinePlayer, and an event death is part of the game.
+        if (this._player.CurrentMiniGame is null
+            && this._player.CurrentMap is { } map
+            && map.GetObject(death.KillerId) is Monster { SummonedBy: null })
+        {
+            this._monsterDeaths.Enqueue((map.Definition, this._player.Position, this._timeProvider.GetUtcNow()));
+        }
+    }
+
+    /// <summary>
+    /// Evaluates the deaths by monsters noted since the last call: the zone of an entry where the bot
+    /// died <see cref="MonsterDeathThreshold"/> times within <see cref="MonsterDeathWindow"/> is avoided
+    /// for <see cref="DangerousZoneAvoidance"/>, so the bot settles for the next best zone instead.
+    /// </summary>
+    private void UpdateAvoidedEntries()
+    {
+        var now = this._timeProvider.GetUtcNow();
+        while (this._monsterDeaths.TryDequeue(out var death))
+        {
+            if (this.GetHuntingZones(death.Map) is not { } hunting
+                || hunting.Zones.GetZone(death.Position) is not (var zone and >= 0))
+            {
+                continue;
+            }
+
+            var entry = hunting.Entries[zone];
+            if (this.IsEntryAvoided(entry))
+            {
+                // Dying on the way out of an avoided zone doesn't make it any more avoided.
+                continue;
+            }
+
+            this._recentZoneDeaths.RemoveAll(d => now - d.At > MonsterDeathWindow);
+            this._recentZoneDeaths.Add((entry, death.At));
+            if (this._recentZoneDeaths.Count(d => ReferenceEquals(d.Entry, entry)) >= MonsterDeathThreshold)
+            {
+                this._recentZoneDeaths.RemoveAll(d => ReferenceEquals(d.Entry, entry));
+                this._avoidedEntries[entry] = now + DangerousZoneAvoidance;
+                this._player.Logger.LogInformation(
+                    "Bot {Character} died {Count} times near warp {Warp} on map {Map}; it keeps away from there for a while.",
+                    this._player.Name,
+                    MonsterDeathThreshold,
+                    entry,
+                    death.Map.Name);
+            }
+        }
+    }
+
+    private bool IsEntryAvoided(WarpInfo entry)
+        => this._avoidedEntries.TryGetValue(entry, out var until) && this._timeProvider.GetUtcNow() < until;
+
+    /// <summary>
+    /// Gets the zones of the map which the bot keeps away from (see <see cref="MonsterDeathThreshold"/>).
+    /// </summary>
+    /// <param name="mapDefinition">The map.</param>
+    /// <returns>The zones of the map with the indexes of the avoided ones; <c>null</c> if none is avoided.</returns>
+    private (BotMapZones Zones, HashSet<int> Avoided)? GetAvoidedZones(GameMapDefinition mapDefinition)
+    {
+        this.UpdateAvoidedEntries();
+        if (this._avoidedEntries.Count == 0 || this.GetHuntingZones(mapDefinition) is not { } hunting)
+        {
+            return null;
+        }
+
+        var avoided = Enumerable.Range(0, hunting.Entries.Count).Where(i => this.IsEntryAvoided(hunting.Entries[i])).ToHashSet();
+        return avoided.Count == 0 ? null : (hunting.Zones, avoided);
     }
 
     /// <summary>
@@ -3112,6 +3242,58 @@ internal sealed class BotNavigator : AsyncDisposable
         var floor = this.MasterExperienceFloor();
         return (floor > 0 && this.TryPickBetterMapCore(judge, escape, floor, out warp, out mapDefinition, out monsterLevel))
                || this.TryPickBetterMapCore(judge, escape, 0, out warp, out mapDefinition, out monsterLevel);
+    }
+
+    /// <summary>
+    /// Gets the fare of the warp to the strongest hunting ground the bot can safely fight on, other than
+    /// the one it stands on: the Zen it must not spend in town, or it can't get back there.
+    /// </summary>
+    /// <returns>The fare; 0 if no legal warp leads to a hunting ground.</returns>
+    /// <remarks>
+    /// The same judgement as <see cref="TryPickBetterMap"/>, but regardless of the Zen the bot holds right
+    /// now. The map choice spreads the bots over the runners-up too; with the fare to the strongest ground
+    /// in its pocket, the bot can always afford at least that one.
+    /// </remarks>
+    private long GetHuntingFare()
+    {
+        var floor = this.MasterExperienceFloor();
+        return (floor > 0 ? this.GetHuntingFareCore(floor) : null)
+               ?? this.GetHuntingFareCore(0)
+               ?? 0;
+    }
+
+    /// <summary>
+    /// Gets the fare of the warp to the strongest hunting ground (see <see cref="GetHuntingFare"/>),
+    /// counting only monsters of at least <paramref name="minimumMonsterLevel"/>.
+    /// </summary>
+    /// <param name="minimumMonsterLevel">The lowest monster level worth counting.</param>
+    /// <returns>The fare; <c>null</c> if no legal warp leads to such a hunting ground.</returns>
+    private long? GetHuntingFareCore(int minimumMonsterLevel)
+    {
+        var judge = new SafeTargetJudge(this._player);
+        long? fare = null;
+        var bestLevel = 0;
+        foreach (var candidate in this._player.GameContext.Configuration.Maps)
+        {
+            // The whole map is an upper bound for every part of it, and cheap to judge.
+            if (BestSafeLevel(judge, candidate, minimumMonsterLevel) <= bestLevel
+                || candidate.TryGetRequirementError(this._player, out _)
+                || !HasWalkableSpawnGate(candidate))
+            {
+                continue;
+            }
+
+            foreach (var (warp, level) in this.GetHuntingWarps(candidate, minimumMonsterLevel))
+            {
+                if (level > bestLevel)
+                {
+                    bestLevel = level;
+                    fare = warp.Costs;
+                }
+            }
+        }
+
+        return fare;
     }
 
     /// <summary>
@@ -3205,6 +3387,22 @@ internal sealed class BotNavigator : AsyncDisposable
             .Select(a => (Area: a, Level: HuntableMonsters.LevelOf(a.MonsterDefinition!)))
             .Where(x => x.Level > 0)
             .ToList();
+
+        // Not back into a zone which kept killing the bot, even if it can be walked to. A bot which finds
+        // nothing else leaves the map after a while, at worst for its home map, which costs nothing. Only
+        // where it can't do that (it is there already) may it still hunt in such a zone: otherwise a
+        // bot without the zen for a warp would stand in town until the avoidance ends.
+        if (this.GetAvoidedZones(map.Definition) is { } avoidedZones)
+        {
+            var calmGrounds = candidates
+                .Where(x => !avoidedZones.Avoided.Contains(avoidedZones.Zones.GetAreaZone(x.Area, GroundScatterSpan, HuntingRange)))
+                .ToList();
+            if (calmGrounds.Count > 0 || this.TryGetHomeEscapeGate(new SafeTargetJudge(this._player), out _, out _, out _))
+            {
+                candidates = calmGrounds;
+            }
+        }
+
         if (candidates.Count == 0)
         {
             return false;

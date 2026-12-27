@@ -32,6 +32,7 @@ import {
   type LiveGameWindow,
 } from './liveHelpers.js';
 import { requireIsolatedDemo, test } from './server-config-fixture.js';
+import { pickChaosCastleWinner } from './liveQaOutcome.mjs';
 
 const ARCHANGEL_ENTRY_NPC = 233;   // Devias (217, 29)
 const ARCHANGEL_INSIDE_NPC = 232;  // Blood Castle (10, 9)
@@ -475,7 +476,8 @@ test('Chaos Castle end-to-end @live-qa-only: 2 players /startcc + Armor entry ->
     await expect.poll(() => inCc(pageA), { timeout: 60_000 }).toBe(true);
     await expect.poll(() => inCc(pageB), { timeout: 60_000 }).toBe(true);
 
-    const ccBagBefore = await bagSnapshot(pageA);
+    const ccBagBeforeA = await bagSnapshot(pageA);
+    const ccBagBeforeB = await bagSnapshot(pageB);
 
     await skipEventWaitUntilStarted(pageA, () => pageA.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
@@ -510,49 +512,91 @@ test('Chaos Castle end-to-end @live-qa-only: 2 players /startcc + Armor entry ->
       } else {
         await sayLine(pageA, '/killall');
         await pageA.waitForTimeout(1_000);
+        for (const [p, home] of [[pageA, { x: 33, y: 92 }], [pageB, { x: 33, y: 90 }]] as const) {
+          const drifted = await p.evaluate(() => {
+            const g = (window as unknown as LiveGameWindow).__game;
+            if (g.online.hero.dead) return false;
+            const { x, y } = g.online.hero.cell;
+            return x < 30 || x > 37 || y < 83 || y > 100;
+          });
+          if (drifted && await inCc(p)) await walkTowardCell(p, home, 2, 10_000).catch(() => undefined);
+        }
       }
     }
 
-    // Eliminate opposing player inside Chaos Castle (last survivor wins) unless wave explosions already eliminated pageB.
-    const ccAlreadyFinished = await pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind === 'chaos-castle-result');
+    // Eliminate opposing player inside Chaos Castle (last survivor wins) unless wave explosions already eliminated one contestant.
+    const ccAlreadyFinished = await Promise.all([pageA, pageB].map((p) => p.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind === 'chaos-castle-result')))
+      .then((flags) => flags.some(Boolean));
     if (!ccAlreadyFinished) {
       const nameB = await pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.name);
       if (await inCc(pageA) && await inCc(pageB)) {
-        await walkTowardCell(pageA, { x: 33, y: 92 }, 3, 30_000);
-        await walkTowardCell(pageB, { x: 33, y: 90 }, 3, 30_000);
+        await walkTowardCell(pageA, { x: 33, y: 92 }, 3, 20_000);
+        await walkTowardCell(pageB, { x: 33, y: 90 }, 3, 20_000);
       }
 
       const fightDeadline = Date.now() + 60_000;
       while (Date.now() < fightDeadline) {
-        const state = await pageA.evaluate((targetName) => {
+        const state = await pageA.evaluate(({ targetName, skill }) => {
           const g = (window as unknown as LiveGameWindow).__game;
           if (g.events?.matches.lastResult?.kind === 'chaos-castle-result') return 'finished';
           const rival = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === targetName && !c.dead);
           if (!rival) return 'no-rival';
-          if (!g.combat?.busy) g.combat?.attack(rival);
+          if (!g.combat?.busy) {
+            const safeRival = rival.cell.x >= 29 && rival.cell.x <= 38 && rival.cell.y >= 81 && rival.cell.y <= 102;
+            if (safeRival && !g.combat?.cast(rival, rival.cell, skill)) g.combat?.attack(rival);
+          }
           return 'fighting';
-        }, nameB);
+        }, { targetName: nameB, skill: ccAttackSkill });
         if (state === 'finished') break;
+        if (await pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind === 'chaos-castle-result')) break;
         await pageA.waitForTimeout(400);
       }
     }
 
-    await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind ?? null), { timeout: 60_000 })
-      .toBe('chaos-castle-result');
+    await expect.poll(async () => {
+      const readRes = async (p: Page) => p.evaluate(() => {
+        const last = (window as unknown as LiveGameWindow).__game.events?.matches.lastResult;
+        if (last?.kind !== 'chaos-castle-result') return null;
+        return last.lines.map((l) => l.cells.map((c) => c.text).join(' ')).join(' ');
+      });
+      const [rA, rB] = await Promise.all([readRes(pageA), readRes(pageB)]);
+      return Boolean((rA && /completed/i.test(rA)) || (rB && /completed/i.test(rB)) || (rA && rB));
+    }, { timeout: 60_000 }).toBe(true);
 
-    // Collect dropped Chaos Castle Jewel/Ancient reward BEFORE post-match ExitDuration warps the winner to Devias.
-    await expect.poll(() => pageA.evaluate(() => [...((window as unknown as LiveGameWindow).__game.ground?.drops.values() ?? [])].some((d) => d.item !== null)), { timeout: 15_000 })
-      .toBe(true);
-    const ccRewardPickup = await collectMatchingDrops(pageA, 'item', 15_000);
-    expect(ccRewardPickup.pickedItems, 'Chaos Castle winner must receive & collect real Jewel/Set drop reward').toBeGreaterThanOrEqual(1);
-    const ccBagAfter = await bagSnapshot(pageA);
-    expect(ccBagAfter.length, 'winner bag must reflect picked Chaos Castle reward item').toBeGreaterThan(ccBagBefore.length);
+    const snapshotOutcome = async (page: Page) => {
+      const stillInCc = await inCc(page);
+      const res = await page.evaluate(() => {
+        const g = (window as unknown as LiveGameWindow).__game;
+        const last = g.events?.matches.lastResult;
+        const resultText = last?.lines.map((l) => l.cells.map((c) => c.text).join(' ')).join(' ') ?? '';
+        return { kind: last?.kind ?? null, resultText, map: g.mapNumber };
+      });
+      return { inCc: stillInCc, ...res };
+    };
+    const [outA, outB] = await Promise.all([snapshotOutcome(pageA), snapshotOutcome(pageB)]);
+    const winnerId = pickChaosCastleWinner([
+      { id: 'A', completed: /completed/i.test(outA.resultText), failed: /failed/i.test(outA.resultText), inCc: outA.inCc },
+      { id: 'B', completed: /completed/i.test(outB.resultText), failed: /failed/i.test(outB.resultText), inCc: outB.inCc },
+    ]);
+    expect(winnerId, `One Chaos Castle contestant must survive and complete (A=${JSON.stringify(outA)}, B=${JSON.stringify(outB)})`).not.toBeNull();
+    const winnerPage = winnerId === 'A' ? pageA : pageB;
+    const ccBagBeforeWinner = winnerId === 'A' ? ccBagBeforeA : ccBagBeforeB;
 
-    const msgPanel = pageA.locator('.rml-message_box_view #panel');
-    if (await msgPanel.isVisible().catch(() => false)) {
-      await expect(msgPanel).toContainText(/completed/i);
-      await pageA.locator('.rml-message_box_view .box-btn').first().click({ force: true });
+    // Dismiss the match-result popup before collecting ground drops inside the ExitDuration window.
+    for (const p of [pageA, pageB]) {
+      const msgPanel = p.locator('.rml-message_box_view #panel');
+      if (await msgPanel.isVisible().catch(() => false)) {
+        if (p === winnerPage) await expect(msgPanel).toContainText(/completed/i);
+        await p.locator('.rml-message_box_view .box-btn').first().click({ force: true });
+      }
     }
+
+    await expect.poll(() => winnerPage.evaluate(() => [...((window as unknown as LiveGameWindow).__game.ground?.drops.values() ?? [])].some((d) => d.item !== null)), { timeout: 15_000 })
+      .toBe(true);
+    const ccRewardPickup = await collectMatchingDrops(winnerPage, 'item', 45_000);
+    expect(ccRewardPickup.pickedItems, 'Chaos Castle winner must receive & collect real Jewel/Set drop reward').toBeGreaterThanOrEqual(1);
+    const ccBagAfter = await bagSnapshot(winnerPage);
+    expect(ccBagAfter.length, 'winner bag must reflect picked Chaos Castle reward item').toBeGreaterThan(ccBagBeforeWinner.length);
 
     await moveAndSettle(pageA, 'lorencia');
     await moveAndSettle(pageB, 'lorencia');

@@ -333,7 +333,7 @@ public sealed class SeasonArenaRuleTests
             Assert.That(stopS6Resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             var stopS6Body = await stopS6Resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             Assert.That(stopS6Body, Does.Contain("atLeastOneSeasonRequired"));
-            Assert.That(stopS6Body, Does.Contain("ít nhất một máy chủ chính"));
+            Assert.That(stopS6Body, Does.Contain("ít nhất một season chính"));
 
             // 3. Refuses seasons/sync if settings file holds invalid (s6=false, s9=false).
             HostSettingsStore.Save(settingsPath, new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false, AdminPort = 18095 });

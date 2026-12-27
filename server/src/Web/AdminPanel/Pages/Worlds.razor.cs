@@ -226,7 +226,7 @@ public partial class Worlds
                 this._statusIsError = true;
                 this._statusMessage = this.T(
                     $"Game server {taken} belongs to the world '{other.NameEn}'. Edit that world and take it out first.",
-                    $"Máy chủ game {taken} đang thuộc thế giới '{other.NameVi}'. Hãy sửa thế giới đó và bỏ máy chủ ra trước.");
+                    $"Server game {taken} đang thuộc thế giới '{other.NameVi}'. Hãy sửa thế giới đó và bỏ server ra trước.");
                 return;
             }
 

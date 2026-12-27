@@ -593,7 +593,7 @@ TEST_CASE("ServerListManager: host-set world names override ServerList.json in E
     CHECK(std::wstring(GroupsInOrder(manager)[0]->m_szName) == L"Valhalla");
 
     // Host override applied after InsertServerGroup (e.g. async /website/data* finish) updates group & channel names.
-    const std::string viLongName = "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)";
+    const std::string viLongName = "Thế giới 1 — Khởi Nguyên (Classic 0.97d)";
     manager.SetHostWorldNames({{0, viLongName}});
     CServerGroup* group = GroupsInOrder(manager)[0];
     CHECK(std::wstring(group->m_szName) == Core::Text::FromUtf8(viLongName));

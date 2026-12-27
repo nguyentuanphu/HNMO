@@ -15,7 +15,7 @@
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextRateTuning">
     <ul class="mb-0 mt-1">
         <li>@L("Disabled by default so standard HNMO rates remain untouched until you enable both Plug-in Active and Rate Tuning Enabled.", "Mặc định tắt để giữ nguyên tỉ lệ chuẩn HNMO cho tới khi bạn bật cả Kích Hoạt Plug-in và Bật Cân Chỉnh.")</li>
-        <li>@L("Set Max Life Option Level to 4 (+16 damage/defense or +4% auto-recovery) for classic balance, or 7 (+28 / +7%) for high-cap servers.", "Đặt Cấp Option Life Tối Đa là 4 (+16 dmg/def hoặc +4% hồi phục) cho cân bằng cổ điển, hoặc 7 (+28 / +7%) cho máy chủ giới hạn cao.")</li>
+        <li>@L("Set Max Life Option Level to 4 (+16 damage/defense or +4% auto-recovery) for classic balance, or 7 (+28 / +7%) for high-cap servers.", "Đặt Cấp Option Life Tối Đa là 4 (+16 dmg/def hoặc +4% hồi phục) cho cân bằng cổ điển, hoặc 7 (+28 / +7%) cho server giới hạn cao.")</li>
         <li>@L("Per-class PvP and PvM damage percentages (100% = default) let you balance individual classes without editing skills.", "Tỉ lệ sát thương PvP và PvM theo từng hệ nhân vật (100% = mặc định) giúp cân bằng trực tiếp từng phái.")</li>
     </ul>
 </PageHelp>
@@ -39,7 +39,7 @@ else
                 <div class="col-12 d-flex flex-wrap gap-3">
                     <div class="form-check form-switch">
                         <input id="rtActive" class="form-check-input" type="checkbox" @bind="this._isActive" />
-                        <label class="form-check-label" for="rtActive" title="@L("Activate plug-in instance in the running server.", "Kích hoạt plug-in trong máy chủ.")">@L("Plug-in Active", "Kích Hoạt Plug-in")</label>
+                        <label class="form-check-label" for="rtActive" title="@L("Activate plug-in instance in the running server.", "Kích hoạt plug-in trong server.")">@L("Plug-in Active", "Kích Hoạt Plug-in")</label>
                     </div>
                     <div class="form-check form-switch">
                         <input id="rtEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.Enabled" />
@@ -79,11 +79,11 @@ else
                 <div class="col-md-4">
                     <div class="form-check mb-2">
                         <input id="rtBroadcast" class="form-check-input" type="checkbox" @bind="this._configuration.BroadcastHighLevelChaosMix" />
-                        <label class="form-check-label" for="rtBroadcast" title="@L("Announce high-level Chaos Machine crafting successes globally in gold text.", "Gửi thông báo toàn máy chủ khi có người ép Chaos lên cấp cao thành công.")">@L("Broadcast High Chaos Mix Success", "Thông Báo Toàn Server Khi Ép Chaos Cấp Cao")</label>
+                        <label class="form-check-label" for="rtBroadcast" title="@L("Announce high-level Chaos Machine crafting successes globally in gold text.", "Gửi thông báo toàn server khi có người ép Chaos lên cấp cao thành công.")">@L("Broadcast High Chaos Mix Success", "Thông Báo Toàn Server Khi Ép Chaos Cấp Cao")</label>
                     </div>
                     <label class="form-label" for="rtBroadcastMinLvl" title="@L("Minimum resulting item level required to broadcast (default 15).", "Cấp trang bị sau ép tối thiểu để phát thông báo (mặc định +15).")">@L("Broadcast Min Item Level", "Cấp Đồ Ép Tối Thiểu Thông Báo")</label>
                     <input id="rtBroadcastMinLvl" type="number" class="form-control form-control-sm mb-2" min="10" max="15" @bind="this._configuration.BroadcastMinChaosMixLevel" />
-                    <label class="form-label" for="rtZenMult" title="@L("Global monster Zen drop multiplier (10..1000%, 100 = default).", "Hệ số rớt Zen từ quái toàn máy chủ (10..1000%, 100 = mặc định).")">@L("Zen Drop Multiplier (%)", "Hệ Số Rớt Zen (%)")</label>
+                    <label class="form-label" for="rtZenMult" title="@L("Global monster Zen drop multiplier (10..1000%, 100 = default).", "Hệ số rớt Zen từ quái toàn server (10..1000%, 100 = mặc định).")">@L("Zen Drop Multiplier (%)", "Hệ Số Rớt Zen (%)")</label>
                     <input id="rtZenMult" type="number" class="form-control form-control-sm" min="10" max="1000" @bind="this._configuration.ZenDropMultiplierPercent" />
                 </div>
             </div>
@@ -143,6 +143,55 @@ else
             </table>
         </div>
     </CollapsibleSection>
+
+    <div class="card mb-3" id="rt-party-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>@L("Party experience", "Kinh nghiệm khi vào nhóm")</span>
+            <button type="button"
+                    id="rt-party-reset"
+                    class="btn btn-sm btn-outline-secondary"
+                    title="@L("Put the usual values back.", "Đặt lại các giá trị thông thường.")"
+                    @onclick="this.ResetPartyBonuses">
+                @L("Usual values", "Giá trị thông thường")
+            </button>
+        </div>
+        <div class="card-body pb-0">
+            <p class="form-text">@L("The experience of a killed monster is multiplied by this and then shared among the members near it.", "Kinh nghiệm của quái bị giết được nhân với số này rồi chia cho các thành viên ở gần.") @L("This counts only while rate tuning is enabled above.", "Chỉ có tác dụng khi cân chỉnh tỉ lệ ở trên đang bật.")</p>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>@L("Members near the monster", "Số thành viên ở gần quái")</th>
+                        <th style="width: 180px;">@L("Experience (%)", "Kinh nghiệm (%)")</th>
+                        <th style="width: 220px;">@L("All of different classes (%)", "Tất cả khác lớp nhân vật (%)")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in this._partyBonuses)
+                    {
+                        <tr @key="entry">
+                            <td>@entry.PartySize</td>
+                            <td>
+                                <input type="number" class="form-control form-control-sm" min="1" max="@MaximumPartyPercent" id="@($"rt-party-{entry.PartySize}")"
+                                       aria-label="@L("Experience (%)", "Kinh nghiệm (%)")"
+                                       @bind="entry.ExpPercent" />
+                            </td>
+                            <td>
+                                @if (entry.PartySize >= SetPartySize)
+                                {
+                                    <input type="number" class="form-control form-control-sm" min="0" max="@MaximumPartyPercent" id="@($"rt-party-set-{entry.PartySize}")"
+                                           aria-label="@L("All of different classes (%)", "Tất cả khác lớp nhân vật (%)")"
+                                           title="@L("0: the same as for any other party.", "0: giống như nhóm bình thường.")"
+                                           @bind="entry.DifferentClassesExpPercent" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn)]" Id="rate-tuning-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 

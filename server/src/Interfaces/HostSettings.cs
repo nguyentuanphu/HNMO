@@ -124,6 +124,12 @@ public sealed class HostSettings
     public int RelayConnectTimeoutSeconds { get; set; } = 10;
 
     /// <summary>
+    /// Gets or sets a value indicating whether one account may be signed in to more than one season at the same time.
+    /// Defaults to <see langword="true"/> (allowed, matching 1.0.8 behaviour).
+    /// </summary>
+    public bool AllowSameAccountInMultipleSeasons { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the idle timeout in seconds before silent GameServer and ConnectServer sockets are closed.
     /// </summary>
     public int ConnectionIdleTimeoutSeconds { get; set; } = 120;
@@ -265,6 +271,12 @@ public sealed class HostSettings
     /// Defaults to <c>false</c>.
     /// </summary>
     public bool ClassicEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets canonical season keys (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) hidden from player-facing
+    /// listings (<c>/api/website/launcher-info</c>) and marked <c>visible: false</c> in HVR status without locking host controls.
+    /// </summary>
+    public string[] HiddenSeasons { get; set; } = [];
 
     /// <summary>
     /// Gets or sets a value indicating whether this install already configured multiple concurrent seasons before 1.0.8
@@ -485,6 +497,59 @@ public sealed class HostSettings
     public int ManagementControlPort { get; set; }
 
     /// <summary>
+    /// Gets or sets the configured public HTTPS domain URL served through Cloudflare Tunnel
+    /// (for example <c>https://mu.example.com</c>; empty when not configured).
+    /// </summary>
+    public string PublicDomainUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the Cloudflare Tunnel mode (<c>"named"</c> or <c>"quick"</c>; defaults to <c>"named"</c>).
+    /// </summary>
+    public string CloudflaredMode { get; set; } = "named";
+
+    /// <summary>
+    /// Gets or sets a value indicating whether <c>cloudflared</c> starts automatically on bridge boot
+    /// when a tunnel token is saved in <see cref="CloudflaredTokenStore"/>.
+    /// </summary>
+    public bool CloudflaredAutoStart { get; set; }
+
+    /// <summary>
+    /// Gets or sets an optional explicit path to the <c>cloudflared</c> binary.
+    /// Empty auto-discovers next to HNMO or on <c>PATH</c>.
+    /// </summary>
+    public string CloudflaredBinaryPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional operator-pinned 64-character SHA-256 hex digest for <c>cloudflared</c>.
+    /// Empty verifies against the built-in official Cloudflare release SHA-256 table.
+    /// </summary>
+    public string CloudflaredExpectedSha256 { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether AdminPanel (<c>/{adminPath}/*</c>) may be reached through
+    /// a Cloudflare Tunnel. Defaults to <see langword="false"/> (fail-closed <c>403</c>).
+    /// </summary>
+    public bool CloudflaredExposeAdminOptIn { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether web game bulk assets load from Host's own Cloudflare R2 bucket.</summary>
+    public bool R2Enabled { get; set; }
+
+    /// <summary>Gets or sets Host's Cloudflare Account ID for R2 object storage.</summary>
+    public string R2AccountId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's Cloudflare R2 bucket name for web game bulk assets.</summary>
+    public string R2BucketName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's Cloudflare R2 S3-compatible endpoint (<c>https://&lt;accountId&gt;.r2.cloudflarestorage.com</c>).</summary>
+    public string R2S3Endpoint { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's Cloudflare R2 Access Key ID (the Secret Access Key lives exclusively in <see cref="CloudflareR2SecretStore"/>).</summary>
+    public string R2AccessKeyId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's public HTTPS base URL for Cloudflare R2 bulk web assets (for example <c>https://assets.example.com</c>).</summary>
+    public string R2PublicBaseUrl { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the unified host brand shared across Season 6.3, Season 9, Arena, Classic 0.97d, AdminPanel, Website, Web Game, Launcher, and Host Window.
     /// </summary>
     public HostBrandSettings Brand { get; set; } = new();
@@ -569,6 +634,79 @@ public sealed class HostSettings
         ["UTC"] = "UTC",
     };
 
+    /// <summary>Error key returned when an action would leave zero enabled seasons visible to players.</summary>
+    public const string LastVisibleSeasonErrorKey = "last_visible_season";
+
+    /// <summary>English error message shown when an action would leave zero enabled seasons visible to players.</summary>
+    public const string LastVisibleSeasonMessageEn = "At least one season must stay visible to players.";
+
+    /// <summary>Vietnamese error message shown when an action would leave zero enabled seasons visible to players.</summary>
+    public const string LastVisibleSeasonMessageVi = "Phải để ít nhất một season hiện với người chơi.";
+
+    /// <summary>Gets whether the given season is visible to players and shown in HVR (all four default to <see langword="true"/>).</summary>
+    /// <param name="season">Raw or canonical season key.</param>
+    /// <returns><see langword="false"/> only when explicitly hidden.</returns>
+    public bool IsSeasonVisible(string? season)
+    {
+        if (!HnmoSeasonInstance.TryParse(season, out var key) || this.HiddenSeasons is not { Length: > 0 } hidden)
+        {
+            return true;
+        }
+
+        foreach (var entry in hidden)
+        {
+            if (HnmoSeasonInstance.TryParse(entry, out var hiddenKey)
+                && string.Equals(hiddenKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets whether at least one enabled season is visible to players.</summary>
+    /// <returns><see langword="true"/> when at least one enabled season is not hidden.</returns>
+    public bool HasAnyVisibleEnabledSeason()
+        => HnmoSeasonInstance.AllSeasons.Any(s => HnmoSeasonInstance.IsEnabled(this, s.Key) && this.IsSeasonVisible(s.Key));
+
+    /// <summary>Updates whether the given season is shown or hidden in <see cref="HiddenSeasons"/>.</summary>
+    /// <param name="season">Raw or canonical season key.</param>
+    /// <param name="visible"><see langword="true"/> to show; <see langword="false"/> to hide.</param>
+    public void SetSeasonVisible(string? season, bool visible)
+    {
+        if (!HnmoSeasonInstance.TryParse(season, out var key))
+        {
+            return;
+        }
+
+        var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (this.HiddenSeasons is { Length: > 0 } current)
+        {
+            foreach (var entry in current)
+            {
+                if (HnmoSeasonInstance.TryParse(entry, out var normalized))
+                {
+                    next.Add(normalized);
+                }
+            }
+        }
+
+        if (visible)
+        {
+            next.Remove(key);
+        }
+        else
+        {
+            next.Add(key);
+        }
+
+        this.HiddenSeasons = HnmoSeasonInstance.AllSeasons
+            .Select(s => s.Key)
+            .Where(next.Contains)
+            .ToArray();
+    }
+
     /// <summary>Creates a season-admission snapshot copying enabled flags and verified grandfather metadata.</summary>
     /// <returns>The copied <see cref="HostSettings"/> instance.</returns>
     public HostSettings CloneAdmissionSnapshot() => new()
@@ -577,6 +715,7 @@ public sealed class HostSettings
         SeasonNineEnabled = this.SeasonNineEnabled,
         ArenaEnabled = this.ArenaEnabled,
         ClassicEnabled = this.ClassicEnabled,
+        HiddenSeasons = this.HiddenSeasons is { Length: > 0 } hs ? [.. hs] : [],
         GrandfatheredMultiSeason = this.GrandfatheredMultiSeason,
         GrandfatheredVersion = this.GrandfatheredVersion,
         GrandfatheredSeasons = this.GrandfatheredSeasons is { } gs ? [.. gs] : null,
@@ -709,6 +848,46 @@ public sealed class HostSettings
     public static bool IsValidQuietTime(string? value) =>
         string.IsNullOrWhiteSpace(value)
         || TimeOnly.TryParseExact(value.Trim(), ["HH:mm", "H:mm"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+
+    /// <summary>
+    /// Normalizes a candidate Cloudflare public domain or HTTPS URL into an origin without path, query, or userinfo
+    /// (for example <c>https://mu.example.com</c>), or returns <see cref="string.Empty"/> when invalid.
+    /// </summary>
+    /// <param name="value">Raw domain or HTTPS URL.</param>
+    /// <returns>Normalized <c>https://host[:port]</c> origin or empty string.</returns>
+    public static string NormalizePublicDomainUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > 260
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c is '<' or '>' or '"' or '\'' or '\\'))
+        {
+            return string.Empty;
+        }
+
+        if (!trimmed.Contains("://", StringComparison.Ordinal))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || (uri.AbsolutePath != "/" && uri.AbsolutePath.Length > 0)
+            || string.IsNullOrWhiteSpace(uri.Host)
+            || Uri.CheckHostName(uri.Host) == UriHostNameType.Unknown)
+        {
+            return string.Empty;
+        }
+
+        return uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+    }
 
     /// <summary>
     /// Resolves the host's configured timezone from <c>save/hnmo-settings.json</c>,

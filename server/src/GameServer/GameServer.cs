@@ -425,6 +425,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
 
         await SendKickNoticeAsync(player, DefaultHostKickReasonEn, DefaultHostKickReasonVi, blockMinutes: 0).ConfigureAwait(false);
         await TryBestEffortNotifyAsync(player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByGameMaster))).ConfigureAwait(false);
+        await SendBackToServerSelectionAsync(player).ConfigureAwait(false);
         await player.DisconnectAsync().ConfigureAwait(false);
         return true;
     }
@@ -460,6 +461,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
 
             await SendKickNoticeAsync(player, reasonEn, reasonVi, blockMinutes).ConfigureAwait(false);
             await TryBestEffortNotifyAsync(player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByAdmin))).ConfigureAwait(false);
+            await SendBackToServerSelectionAsync(player).ConfigureAwait(false);
             await player.DisconnectAsync().ConfigureAwait(false);
             return true;
         }
@@ -803,6 +805,13 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     }
 
     /// <summary>
+    /// Sends the client back to the server selection before a disconnect on purpose: a client which only loses its
+    /// connection in the game reconnects and logs in again by itself.
+    /// </summary>
+    private static ValueTask SendBackToServerSelectionAsync(Player player)
+        => TryBestEffortNotifyAsync(player.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.BackToServerSelection)));
+
+    /// <summary>
     /// Shows a message of the world chat. A message which was written in Discord is sent as external chat message
     /// to the clients which support it.
     /// </summary>
@@ -888,6 +897,10 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         catch (Exception ex)
         {
             this._logger.LogError($"Couldn't set offline state at login server. Player: {this}", ex);
+        }
+        finally
+        {
+            SeasonLoginTracker.Current.Release(player.ReleaseSharedSeasonClaim(), this._logger);
         }
     }
 

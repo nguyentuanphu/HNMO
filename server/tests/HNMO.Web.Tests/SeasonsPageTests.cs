@@ -536,7 +536,7 @@ public class SeasonsPageTests
     /// <param name="expectedRealmLabel">Expected localized realm label.</param>
     /// <returns>The test task.</returns>
     [TestCase("en", "Classic 0.97d")]
-    [TestCase("vi", "Cổ điển 0.97d")]
+    [TestCase("vi", "Classic 0.97d")]
     public async Task SeasonStartingBannerShowsRestartedRealmNameInEnAndViAsync(string cultureName, string expectedRealmLabel)
     {
         var previous = CultureInfo.CurrentUICulture;
@@ -961,6 +961,50 @@ public class SeasonsPageTests
             GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = prevProbe;
             CultureInfo.CurrentUICulture = previous;
             try { System.IO.Directory.Delete(tempDir, true); } catch (System.IO.IOException) { }
+        }
+    }
+
+    /// <summary>HVR visibility: hidden season shows "Đang ẩn với người chơi" / "Hidden from players" and "Hiện lại" / "Show again" on SeasonsPage.</summary>
+    [Test]
+    public void HiddenSeason_ShowsNoticeAndShowAgainButton_AndUnhidesSeason()
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var initial = new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+            };
+            initial.SetSeasonVisible("s9", false);
+
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService(initial) { IsHubLinked = true };
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<ISeasonAdmissionService>(new FakeLinkedAdmissionService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.Find("#season-s9-hidden").TextContent, Does.Contain("Đang ẩn với người chơi"));
+                Assert.That(cut.Find("#season-show-s9").TextContent.Trim(), Is.EqualTo("Hiện lại"));
+                Assert.That(cut.FindAll("#season-s6-hidden"), Is.Empty);
+            });
+
+            cut.ClickWhenSteadyAsync("#season-show-s9").GetAwaiter().GetResult();
+            Assert.Multiple(() =>
+            {
+                Assert.That(fakeService.SavedSettings?.IsSeasonVisible("s9"), Is.True);
+                Assert.That(cut.FindAll("#season-s9-hidden"), Is.Empty);
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
         }
     }
 }

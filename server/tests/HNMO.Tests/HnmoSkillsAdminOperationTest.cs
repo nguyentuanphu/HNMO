@@ -88,15 +88,15 @@ public class HnmoSkillsAdminOperationTest
         AddSkill(player, 707, "Mana Shield", new Mock<CharacterClass>().Object);
         AddSkill(player, 41, "Twisting Slash", player.SelectedCharacter.CharacterClass!);
 
-        Assert.ThrowsAsync<ArgumentException>(async () => await plugIn.PreviewAsync(player.GameContext, Arguments(player, 707, true), CancellationToken.None).ConfigureAwait(false), "another class");
-        Assert.ThrowsAsync<ArgumentException>(async () => await plugIn.PreviewAsync(player.GameContext, Arguments(player, 41, true), CancellationToken.None).ConfigureAwait(false), "not an HNMO skill");
+        Assert.CatchAsync<ArgumentException>(async () => await plugIn.PreviewAsync(player.GameContext, Arguments(player, 707, true), CancellationToken.None).ConfigureAwait(false), "another class");
+        Assert.CatchAsync<ArgumentException>(async () => await plugIn.PreviewAsync(player.GameContext, Arguments(player, 41, true), CancellationToken.None).ConfigureAwait(false), "not an HNMO skill");
         var otherId = Arguments(player, 703, true);
         otherId["characterId"] = Guid.NewGuid().ToString();
-        Assert.ThrowsAsync<ArgumentException>(async () => await plugIn.PreviewAsync(player.GameContext, otherId, CancellationToken.None).ConfigureAwait(false), "another character");
+        Assert.CatchAsync<ArgumentException>(async () => await plugIn.PreviewAsync(player.GameContext, otherId, CancellationToken.None).ConfigureAwait(false), "another character");
 
         var preview = await plugIn.PreviewAsync(player.GameContext, Arguments(player, 703, true), CancellationToken.None).ConfigureAwait(false);
         await player.SkillList!.AddLearnedSkillAsync(player.GameContext.Configuration.Skills.Single(s => s.Number == 703)).ConfigureAwait(false);
-        Assert.ThrowsAsync<ArgumentException>(async () => await plugIn.ExecuteAsync(player.GameContext, Arguments(player, 703, true), preview, CancellationToken.None).ConfigureAwait(false), "stale preview");
+        Assert.CatchAsync<ArgumentException>(async () => await plugIn.ExecuteAsync(player.GameContext, Arguments(player, 703, true), preview, CancellationToken.None).ConfigureAwait(false), "stale preview");
         Assert.That(player.SelectedCharacter.LearnedSkills, Has.Count.EqualTo(1));
     }
 

@@ -20,7 +20,7 @@ using HNMO.ClientLauncher.Core;
 public sealed partial class SupportWindow : Window
 {
     /// <summary>The macOS command shown in the support tip and copied by its button.</summary>
-    public const string GatekeeperCommand = "xattr -cr HNMO.app";
+    public const string GatekeeperCommand = "xattr -cr /Applications/HNMO.app";
 
     private readonly LauncherLanguage _uiLanguage;
     private readonly LauncherBrandPalette _palette;

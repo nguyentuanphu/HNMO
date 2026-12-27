@@ -1268,4 +1268,22 @@ Mở rộng hành trang: {18}</value>
   <data name="VaultAlreadyExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng rồi.</value>
   </data>
+  <data name="SkillIsSwitchedOff" xml:space="preserve">
+    <value>Kỹ năng {0} đang tắt trên server này.</value>
+  </data>
+  <data name="QuestIsSwitchedOff" xml:space="preserve">
+    <value>Nhiệm vụ này đang tắt trên server này.</value>
+  </data>
+  <data name="GuildPassed" xml:space="preserve">
+    <value>{0} là chủ bang mới: {1} đã vắng mặt {2} ngày.</value>
+  </data>
+  <data name="GuildPassedToYou" xml:space="preserve">
+    <value>Bạn là chủ bang mới: {0} đã vắng mặt {1} ngày.</value>
+  </data>
+  <data name="GuildPassedToOther" xml:space="preserve">
+    <value>Bạn đã vắng mặt {0} ngày nên bang có chủ mới: {1}. Bạn vẫn là thành viên.</value>
+  </data>
+  <data name="QuestRequiredToEnterMap" xml:space="preserve">
+    <value>Bạn cần nhận nhiệm vụ tương ứng trước khi vào.</value>
+  </data>
 </root>

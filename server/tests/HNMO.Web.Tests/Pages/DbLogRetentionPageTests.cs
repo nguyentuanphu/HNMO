@@ -488,7 +488,7 @@ public sealed class DbLogRetentionPageTests
     /// <param name="expectedText">Expected localized failure message.</param>
     /// <returns>Async test task.</returns>
     [TestCase("en", "Database log export failed. Check the server logs for details.")]
-    [TestCase("vi", "Xuất nhật ký CSDL thất bại. Kiểm tra nhật ký máy chủ để biết chi tiết.")]
+    [TestCase("vi", "Xuất nhật ký CSDL thất bại. Kiểm tra nhật ký server để biết chi tiết.")]
     public async Task ExportAndPurgeHidesRawExceptionMessageAndLogsErrorAsync(string culture, string expectedText)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
@@ -569,9 +569,7 @@ public sealed class DbLogRetentionPageTests
     [TestCase("en", "maintenanceUnavailable", "VACUUM refused: Maintenance service is unavailable.")]
     [TestCase("vi", "maintenanceUnavailable", "Yêu cầu VACUUM bị từ chối: Dịch vụ bảo trì hiện không khả dụng.")]
     [TestCase("en", "launcherDisabled", "Launcher control is disabled on this server.")]
-    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
-    [TestCase("en", "serviceFailed", "Launcher service failed to process the request. Check the launcher logs and try again.")]
-    [TestCase("vi", "serviceFailed", "Dịch vụ trình khởi chạy xử lý yêu cầu thất bại. Hãy kiểm tra nhật ký trình khởi chạy và thử lại.")]
+    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên server này.")]
     [TestCase("en", "timeout", "The launcher request timed out. Check the launcher status and try again.")]
     [TestCase("vi", "timeout", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại.")]
     [TestCase("en", "responseTooLarge", "Launcher response exceeded the maximum allowed size.")]

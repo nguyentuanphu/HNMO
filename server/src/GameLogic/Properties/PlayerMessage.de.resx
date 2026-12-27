@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -1125,5 +1125,8 @@ Inventarerweiterungen: {18}</value>
   </data>
   <data name="VaultAlreadyExtended" xml:space="preserve">
     <value>Ihr Tresor ist bereits erweitert.</value>
+  </data>
+  <data name="QuestRequiredToEnterMap" xml:space="preserve">
+    <value>Du musst die erforderliche Quest annehmen, bevor du eintreten kannst.</value>
   </data>
 </root>

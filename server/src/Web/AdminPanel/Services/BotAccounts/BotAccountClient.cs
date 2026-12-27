@@ -141,7 +141,7 @@ internal sealed partial class BotAccountClient : IAsyncDisposable
 
         if (this._loginResult != LoginResponse.LoginResult.Okay)
         {
-            throw new BotAccountTestException($"The server refused the login: {this._loginResult}.", $"Máy chủ từ chối đăng nhập: {this._loginResult}.");
+            throw new BotAccountTestException($"The server refused the login: {this._loginResult}.", $"Server từ chối đăng nhập: {this._loginResult}.");
         }
 
         await this._connection.SendRequestCharacterListAsync(0).ConfigureAwait(false);
@@ -218,7 +218,7 @@ internal sealed partial class BotAccountClient : IAsyncDisposable
             }
         }
 
-        throw new BotAccountTestException($"The server refused to move the item {item}.", $"Máy chủ không cho chuyển món đồ {item}.");
+        throw new BotAccountTestException($"The server refused to move the item {item}.", $"Server không cho chuyển món đồ {item}.");
     }
 
     /// <summary>Puts zen into the vault, or takes it out.</summary>
@@ -394,7 +394,7 @@ internal sealed partial class BotAccountClient : IAsyncDisposable
         ServerListResponse list = (await ReadPacketAsync(stream, cancellationToken).ConfigureAwait(false)).AsMemory();
         if (list.ServerCount == 0)
         {
-            throw new BotAccountTestException("No game server is on.", "Chưa có máy chủ game nào đang bật.");
+            throw new BotAccountTestException("No game server is on.", "Chưa có server game nào đang bật.");
         }
 
         var infoRequest = new byte[ConnectionInfoRequest.Length];
@@ -659,12 +659,12 @@ internal sealed partial class BotAccountClient : IAsyncDisposable
 
             if (this._isDisconnected)
             {
-                throw new BotAccountTestException($"The server closed the connection (expected: {english}).", $"Máy chủ đã ngắt kết nối (đang chờ: {vietnamese}).");
+                throw new BotAccountTestException($"The server closed the connection (expected: {english}).", $"Server đã ngắt kết nối (đang chờ: {vietnamese}).");
             }
 
             if (DateTime.UtcNow > end)
             {
-                throw new BotAccountTestException($"The server didn't send this in time: {english}.", $"Máy chủ không gửi kịp: {vietnamese}.");
+                throw new BotAccountTestException($"The server didn't send this in time: {english}.", $"Server không gửi kịp: {vietnamese}.");
             }
 
             await Task.Delay(25, cancellationToken).ConfigureAwait(false);

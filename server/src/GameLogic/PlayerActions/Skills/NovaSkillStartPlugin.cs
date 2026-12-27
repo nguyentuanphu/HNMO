@@ -47,6 +47,12 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
             return;
         }
 
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(skillEntry.Skill))
+        {
+            await player.RefuseSwitchedOffSkillAsync(skillEntry.Skill).ConfigureAwait(false);
+            return;
+        }
+
         // Consume full ability points first (from NovaStart or from Nova skill 40)...
         var novaStart = player.GameContext.Configuration.Skills.First(s => s.Number == skillId);
         var startRequirements = novaStart.ConsumeRequirements

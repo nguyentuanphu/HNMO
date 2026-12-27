@@ -428,3 +428,18 @@ test('Desktop Season 9 CharacterInfoWindow and PetInfoWindow sync labels in Sync
   assert.match(petCpp, /CPetInfoWindow::SyncRmlModel\(\)\s*\{[\s\S]*?SyncStaticLabels\(&m_RmlView\.Binder\(\)\)/);
   assert.match(s9Rcss, /\.s9-frame\.lang-vi\s+\.level-label/);
 });
+
+test('Web Season 9 character window VI label rules cancel desktop translateX so labels never double-shift', async () => {
+  const { applySeasonNineFrame, parseThemeIni } = await import('../public/js/ui/seasonNineLayout.js');
+  const themeIni = fs.readFileSync(path.resolve(repoRoot, 'client/src/bin/Data/Interface/RmlUi/themes/s9/theme.ini'), 'utf8');
+  const rml = fs.readFileSync(path.resolve(repoRoot, 'client/src/bin/Data/Interface/RmlUi/themes/s9/character_info.rml'), 'utf8');
+  const env = installTestEnv();
+  try {
+    const xml = new globalThis.DOMParser().parseFromString(rml, 'text/html');
+    const frame = await applySeasonNineFrame(xml, 'character_info', parseThemeIni(themeIni));
+    assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.attr-label[^}]*left:\s*24px\s*!important[^}]*transform:\s*none\s*!important/);
+    assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.level-label[^}]*left:\s*24px\s*!important[^}]*transform:\s*none\s*!important/);
+  } finally {
+    env.restore();
+  }
+});

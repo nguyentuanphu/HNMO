@@ -89,6 +89,7 @@ public class AdminNavScopeTests
     [TestCase("server-control")]
     [TestCase("seasons")]
     [TestCase("host-settings")]
+    [TestCase("domain-https")]
     [TestCase("crash-watch")]
     [TestCase("logging-configuration")]
     public void HostPagesAreShared(string route)
@@ -125,7 +126,7 @@ public class AdminNavScopeTests
             Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
         }
 
-        foreach (var route in new[] { "cash-shop-catalog", "castle-siege", "content-activation" })
+        foreach (var route in new[] { "cash-shop-catalog", "castle-siege" })
         {
             var shownOnClassic = AdminNavCatalog.FindByRoute(route)!;
             Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.Classic), Is.True, route);
@@ -133,6 +134,8 @@ public class AdminNavScopeTests
             Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
             Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.Arena), Is.False, route);
         }
+
+        Assert.That(AdminNavCatalog.FindByRoute("content-activation")!.IsShownIn(HnmoSeasonInstance.Arena), Is.True, "skills and quests are switched there");
 
         var events = AdminNavCatalog.FindByRoute("s9-events")!;
         Assert.That(events.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, "a switch can let it run elsewhere: marked, not hidden");
@@ -151,7 +154,6 @@ public class AdminNavScopeTests
                 "season-plan",
                 "leftovers",
                 "talismans",
-                "content-activation",
                 "jewel-bank",
                 "market",
                 "escrow-contracts",
@@ -166,8 +168,8 @@ public class AdminNavScopeTests
         Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Shared · all seasons"));
         Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("This season only"));
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
-        Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Dùng chung · mọi mùa"));
-        Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("Chỉ mùa đang chọn"));
+        Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Dùng chung · mọi season"));
+        Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("Chỉ season đang chọn"));
         Assert.That(AdminNavScopeBadge.ForSeason(HnmoSeasonInstance.SeasonNine).LocalizedText, Is.EqualTo("Chỉ Season 9"));
         Assert.That(AdminNavScopeBadge.ForSeason(HnmoSeasonInstance.Arena).LocalizedText, Is.EqualTo("Chỉ Đấu trường"));
     }

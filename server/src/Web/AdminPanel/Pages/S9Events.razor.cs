@@ -165,7 +165,7 @@ public partial class S9Events : ComponentBase
             : L("There is no reward.", "Không có phần thưởng.");
 
     private string Name(GamePictureKind kind, int group, int number) =>
-        (this._game is null ? null : GameObjectChoice.Find(this._game, kind, group, number)?.DisplayName) ?? L("something unknown in this season", "thứ không có trong mùa này");
+        (this._game is null ? null : GameObjectChoice.Find(this._game, kind, group, number)?.DisplayName) ?? L("something unknown in this season", "thứ không có trong season này");
 
     private string EventName(string key) => key switch
     {
@@ -243,7 +243,7 @@ public partial class S9Events : ComponentBase
                     break;
                 case "SeasonMismatch":
                     this._statusIsError = true;
-                    this._statusMessage = L("This panel belongs to another season, and \"Only in Season 9\" is on.", "Bảng này thuộc mùa khác và \"Chỉ trong Season 9\" đang bật.");
+                    this._statusMessage = L("This panel belongs to another season, and \"Only in Season 9\" is on.", "Bảng này thuộc season khác và \"Chỉ trong Season 9\" đang bật.");
                     break;
                 case "ChannelOff":
                     this._statusIsError = true;

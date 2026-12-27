@@ -105,6 +105,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private DateTime _lastRegenerate = DateTime.UtcNow;
 
+    private DateTime _nextSwitchedOffSkillMessage;
+
     private long _lastAttackedAtTimestamp;
 
     /// <summary>
@@ -759,6 +761,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     internal string? LoginServerRegistration => Volatile.Read(ref this._loginServerRegistration);
 
+    private SeasonLoginClaim? _sharedSeasonClaim;
+
     /// <summary>
     /// Gets or sets a value indicating whether Season 9 outlaw point rules apply instead of Season 6.3 / Arena timers (defaults to <see cref="HnmoSeasonInstance.IsSeasonNine"/>; settable in tests).
     /// </summary>
@@ -824,6 +828,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public string? ReleaseLoginServerRegistration()
     {
         return Interlocked.Exchange(ref this._loginServerRegistration, null);
+    }
+
+    /// <summary>Stores the shared per-season login claim held by this player.</summary>
+    /// <param name="claim">The claim.</param>
+    public void SetSharedSeasonClaim(SeasonLoginClaim? claim)
+    {
+        Volatile.Write(ref this._sharedSeasonClaim, claim);
+    }
+
+    /// <summary>Atomically takes and clears the shared per-season login claim held by this player.</summary>
+    /// <returns>The claim, or <c>null</c> if none is held.</returns>
+    public SeasonLoginClaim? ReleaseSharedSeasonClaim()
+    {
+        return Interlocked.Exchange(ref this._sharedSeasonClaim, null);
     }
 
     /// <summary>
@@ -1425,6 +1443,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return ValueTask.FromResult(false);
         }
 
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).IsOff(skill))
+        {
+            return this.RefuseSwitchedOffSkillAsync(skill);
+        }
+
         var consumed = PlayerActions.Skills.RealmSkillCooldowns.TryReserveAndConsumeDelay(
             this,
             skillEntry,
@@ -1445,6 +1468,30 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         return ValueTask.FromResult(consumed);
+    }
+
+    // Mini games and duels keep their own time.
+    private TimeSpan GetRespawnDelay()
+        => this.RespawnDelay
+           ?? (this.CurrentMiniGame is not null || this.DuelRoom?.IsDuelist(this) is true
+               ? TimeSpan.FromSeconds(PlugIns.GameplayRules.PlayerRulesConfiguration.DefaultRespawnSeconds)
+               : PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).GetRespawnDelay());
+
+    /// <summary>
+    /// Tells the player that the host switched a skill off; a held attack button shows the message only now and then.
+    /// </summary>
+    /// <param name="skill">The skill.</param>
+    /// <returns>Always <c>false</c>: the skill isn't performed.</returns>
+    internal async ValueTask<bool> RefuseSwitchedOffSkillAsync(Skill skill)
+    {
+        var now = DateTime.UtcNow;
+        if (now >= this._nextSwitchedOffSkillMessage)
+        {
+            this._nextSwitchedOffSkillMessage = now.AddSeconds(5);
+            await this.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillIsSwitchedOff), skill.GetBaseSkill().Name).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -2043,6 +2090,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             }
         }
 
+        SeasonLoginTracker.Current.Release(this.ReleaseSharedSeasonClaim(), this.Logger);
+
         await this._muHelperLazy.DisposeIfCreatedAsync().ConfigureAwait(false);
 
         this._petCommandManager?.Dispose();
@@ -2419,7 +2468,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             try
             {
-                await Task.Delay(Bots.TestRuns.BotTestClock.Shorten(this.RespawnDelay ?? TimeSpan.FromSeconds(3), Bots.TestRuns.BotTestWorld.GetSpeed(this)), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(Bots.TestRuns.BotTestClock.Shorten(this.GetRespawnDelay(), Bots.TestRuns.BotTestWorld.GetSpeed(this)), cancellationToken).ConfigureAwait(false);
 
                 if (cancellationToken.IsCancellationRequested || this.CurrentMap is null)
                 {
@@ -2453,6 +2502,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         this.Died?.Invoke(this, deathInformation);
     }
+
+    /// <summary>
+    /// Claims a throttled position resync notification for an out-of-range skill hit.
+    /// </summary>
+    /// <param name="timeProvider">The time provider.</param>
+    /// <returns><c>true</c> if the notification should be sent.</returns>
+    internal bool TryClaimOutOfRangeResync(TimeProvider? timeProvider = null)
+        => this._movement.TryClaimOutOfRangeResync(timeProvider);
 
     /// <summary>
     /// Called when this player is in a duel and was killed.

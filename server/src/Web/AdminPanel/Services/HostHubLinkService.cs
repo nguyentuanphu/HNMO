@@ -191,7 +191,9 @@ public sealed class HostHubLinkService : IHostHubLinkService
             var retry = root.TryGetProperty("retryAfterSeconds", out var rEl) && rEl.ValueKind == JsonValueKind.Number
                 ? Math.Max(1, rEl.GetInt32())
                 : 5;
-            var error = GetString(root, "error");
+            var error = string.Equals(status, "refused", StringComparison.OrdinalIgnoreCase)
+                ? L("The HNMO Hub link request was refused. Please try again.", "Yêu cầu liên kết HNMO Hub đã bị từ chối. Hãy thử lại.")
+                : GetString(root, "error");
             var linkStatus = string.Equals(status, "linked", StringComparison.OrdinalIgnoreCase)
                 ? ParseStatus(root)
                 : null;

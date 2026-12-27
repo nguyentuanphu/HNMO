@@ -159,7 +159,7 @@
             return L("none offered (see Updates)", "chưa có (xem trang Cập nhật)");
         }
 
-        return this._launcher.AvailableBuild is { } build ? BuildText(build) : $"HNMO {this._launcher.Latest} · {L("the update hub does not name its build", "máy chủ cập nhật không ghi bản dựng")}";
+        return this._launcher.AvailableBuild is { } build ? BuildText(build) : $"HNMO {this._launcher.Latest} · {L("the update hub does not name its build", "server cập nhật không ghi bản dựng")}";
     }
 
     private async Task LoadLauncherBuildsAsync()

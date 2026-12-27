@@ -13,9 +13,12 @@ using System.Text.Json;
 using System.Threading;
 using Bunit;
 using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.Shared.Components;
+using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -202,7 +205,7 @@ public sealed class ManagementDevicesPageTests
 
         Assert.That(cut.Markup, Does.Not.Contain("never-leak-this-token"));
         Assert.That(cut.Find("#management-devices-table").TextContent, Does.Contain("OwnerPhone").And.Contain("AuditBox"));
-        Assert.That(cut.Find("#management-devices-table").TextContent, Does.Contain(cultureName == "vi" ? "Người ghép nối" : "Paired by").And.Contain(cultureName == "vi" ? "Máy chủ này" : "This computer").And.Contain("AdminLaptop"));
+        Assert.That(cut.Find("#management-devices-table").TextContent, Does.Contain(cultureName == "vi" ? "Người ghép nối" : "Paired by").And.Contain(cultureName == "vi" ? "Máy này" : "This computer").And.Contain("AdminLaptop"));
 
         // Select Operator and generate pairing code + local SVG QR.
         await cut.InvokeAsync(() => cut.Find("#pairing-role").Change("Operator"));
@@ -399,6 +402,131 @@ public sealed class ManagementDevicesPageTests
         {
             Assert.That(cut.Find("#management-devices-forbidden"), Is.Not.Null);
         });
+    }
+
+    /// <summary>Verifies the encrypted backup recovery key card displays Main's warning text in EN/VI and persists "I saved it" confirmation.</summary>
+    /// <param name="cultureName">UI culture (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>Async test task.</returns>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task RecoveryKeyCard_ShowsPlainWarningAndConfirmsSavedInEnAndViAsync(string cultureName)
+    {
+        SetCulture(cultureName);
+        ManagementDevices.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+        ManagementDevices.HostTokenForTests = () => "never-leak-key-token";
+
+        const string sampleKey = "ABCD-2345-EFGH-6789-JKLM-NPQR-STVW-XYZ2";
+        const string sampleKeyId = "KEYID123";
+        var saved = false;
+        var revealCalls = 0;
+        string? postedKeyId = null;
+
+        using var client = new HttpClient(new StubHandler(req =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/control/devices" && req.Method == HttpMethod.Get)
+            {
+                return OkJson("{\"devices\":[]}");
+            }
+
+            if (path == "/api/control/remote-backup-key/status" && req.Method == HttpMethod.Get)
+            {
+                return OkJson(JsonSerializer.Serialize(new { keyId = sampleKeyId, saved }));
+            }
+
+            if (path == "/api/control/remote-backup-key" && req.Method == HttpMethod.Get)
+            {
+                revealCalls++;
+                return OkJson(JsonSerializer.Serialize(new { key = sampleKey, keyId = sampleKeyId, saved }));
+            }
+
+            if (path == "/api/control/remote-backup-key/saved" && req.Method == HttpMethod.Post)
+            {
+                var body = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+                using var doc = JsonDocument.Parse(body!);
+                postedKeyId = doc.RootElement.GetProperty("keyId").GetString();
+                saved = true;
+                return OkJson(JsonSerializer.Serialize(new { ok = true, keyId = sampleKeyId, saved = true }));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var audit = new InMemoryAdminAuditRepository();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddLogging();
+        context.Services.AddSingleton<IAdminAuditRepository>(audit);
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ManagementDevices>(p => p.Add(c => c.Client, client));
+
+        // Initially: card and unsaved warning are visible, but key has NOT been fetched or shown.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Find("#management-devices-backup-key"), Is.Not.Null);
+            Assert.That(cut.Find("#remote-backup-key-id").TextContent, Does.Contain(sampleKeyId));
+            Assert.That(cut.Find("#backup-key-status-unsaved"), Is.Not.Null);
+            Assert.That(cut.Find("#btn-show-backup-key"), Is.Not.Null);
+            Assert.That(cut.FindAll("#remote-backup-key-value"), Is.Empty);
+        });
+        Assert.That(revealCalls, Is.EqualTo(0));
+        Assert.That(cut.Markup, Does.Not.Contain(sampleKey));
+
+        var warning = cut.Find("#backup-key-warning").TextContent;
+        if (cultureName == "vi")
+        {
+            Assert.That(warning, Does.Contain("Cất khóa này ở nơi khác, không phải trên máy này. Mất máy mà không có khóa thì không mở được bản sao."));
+            Assert.That(cut.Find("#btn-show-backup-key").TextContent, Does.Contain("Hiện khóa"));
+            Assert.That(cut.Find("#btn-confirm-backup-key-saved").TextContent, Does.Contain("Tôi đã lưu"));
+        }
+        else
+        {
+            Assert.That(warning, Does.Contain("Store this key somewhere else, not on this computer."));
+            Assert.That(cut.Find("#btn-show-backup-key").TextContent, Does.Contain("Show key"));
+            Assert.That(cut.Find("#btn-confirm-backup-key-saved").TextContent, Does.Contain("I saved it"));
+        }
+
+        // Click "Show key" -> loads key, wraps across lines, and writes a keyless audit entry.
+        await cut.InvokeAsync(() => cut.Find("#btn-show-backup-key").Click());
+        cut.WaitForAssertion(() =>
+        {
+            var keyBox = cut.Find("#remote-backup-key-value");
+            Assert.That(keyBox.TextContent.Trim(), Is.EqualTo(sampleKey));
+            Assert.That(keyBox.GetAttribute("style"), Does.Contain("overflow-wrap: anywhere"));
+        });
+        Assert.That(revealCalls, Is.EqualTo(1));
+        var (auditItems, _) = await audit.ReadAsync(0, 10);
+        Assert.That(auditItems, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(auditItems[0].Operation, Is.EqualTo("ViewRemoteBackupKey"));
+            Assert.That(auditItems[0].ArgumentsJson, Does.Contain(sampleKeyId).And.Not.Contain(sampleKey));
+            Assert.That(auditItems[0].ResultJson, Does.Not.Contain(sampleKey));
+        });
+
+        // Click "Copy key" — JSInterop handles clipboard write cleanly.
+        await cut.InvokeAsync(() => cut.Find("#btn-copy-backup-key").Click());
+
+        // Leaving the page clears the revealed key from screen/state.
+        var nav = context.Services.GetRequiredService<NavigationManager>();
+        await cut.InvokeAsync(() => nav.NavigateTo("/other"));
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#remote-backup-key-value"), Is.Empty));
+
+        // Click "I saved it" -> calls /api/control/remote-backup-key/saved, updates badge, and uses 'bên ngoài máy này'.
+        await cut.InvokeAsync(() => cut.Find("#btn-confirm-backup-key-saved").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(postedKeyId, Is.EqualTo(sampleKeyId));
+            Assert.That(cut.Find("#backup-key-status-saved"), Is.Not.Null);
+            Assert.That(cut.Find("#btn-confirm-backup-key-saved").HasAttribute("disabled"), Is.True);
+            if (cultureName == "vi")
+            {
+                Assert.That(cut.Find("#management-devices-message").TextContent, Does.Contain("bên ngoài máy này").And.Not.Contain("bên ngoài máy chủ này"));
+            }
+        });
+        Assert.That(cut.Markup, Does.Not.Contain("never-leak-key-token"));
     }
 
     private static void SetCulture(string cultureName)
