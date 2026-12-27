@@ -32,6 +32,13 @@ public sealed class ClassicDbPoolSizingTests
     private TimeSpan _savedGraceful;
     private TimeSpan _savedKill;
     private TimeSpan _savedSync;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
+    private string? _savedSealDir;
+    private Func<string, Pre108ProbeResult>? _savedTriStateProbe;
 
     /// <summary>Shrinks wait timeouts for fast isolated process lifecycle tests.</summary>
     [SetUp]
@@ -40,18 +47,39 @@ public sealed class ClassicDbPoolSizingTests
         this._savedGraceful = GameLauncher.GracefulShutdownTimeout;
         this._savedKill = GameLauncher.ProcessKillWaitTimeout;
         this._savedSync = GameLauncher.ControlSyncWaitTimeout;
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
+        this._savedSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        this._savedTriStateProbe = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(Path.GetTempPath(), $"hnmo-c7-seal-{Guid.NewGuid():N}");
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = static _ => new Pre108ProbeResult([], []);
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
     }
 
     /// <summary>Restores launcher timeouts.</summary>
     [TearDown]
     public void TearDown()
     {
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = this._savedSealDir;
+        GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = this._savedTriStateProbe;
         GameLauncher.GracefulShutdownTimeout = this._savedGraceful;
         GameLauncher.ProcessKillWaitTimeout = this._savedKill;
         GameLauncher.ControlSyncWaitTimeout = this._savedSync;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
     }
 
     /// <summary>U1: ResolveUpdaterAdminPort targets Classic admin port (base + 3) in Classic-only mode.</summary>
@@ -310,6 +338,7 @@ public sealed class ClassicDbPoolSizingTests
         private readonly int _dbPort;
         private readonly string _settingsPath;
         private readonly string _rootDir;
+        private readonly MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController _dbController;
 
         private PoolTestEnv(
             string rootDir,
@@ -318,6 +347,7 @@ public sealed class ClassicDbPoolSizingTests
             int baseConnectPort,
             int baseAdminPort,
             int dbPort,
+            MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController dbController,
             string settingsPath,
             GameLauncher launcher,
             WebApplication app,
@@ -330,6 +360,7 @@ public sealed class ClassicDbPoolSizingTests
             this._baseConnectPort = baseConnectPort;
             this._baseAdminPort = baseAdminPort;
             this._dbPort = dbPort;
+            this._dbController = dbController;
             this._settingsPath = settingsPath;
             this.Launcher = launcher;
             this._app = app;
@@ -369,6 +400,8 @@ public sealed class ClassicDbPoolSizingTests
             CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
             var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
+            var dbController = new MultiRealmRealPostgresAndConcurrencyTests.StubDatabasePortController(dbPort);
+            await File.WriteAllTextAsync(Path.Combine(fakePgDir, "pg.ctrl.port"), dbController.ControlPort.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -416,9 +449,9 @@ public sealed class ClassicDbPoolSizingTests
             ControlEndpoints.Map(app, launcher, null, options, rootDir, publicDir, upstream, NullLogger.Instance);
             await app.StartAsync().ConfigureAwait(false);
 
-            var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(30) };
             http.DefaultRequestHeaders.Add("X-HNMO-Host-Token", "test-host-token");
-            return new PoolTestEnv(rootDir, saveDir, serverDir, baseConnectPort, baseAdminPort, dbPort, settingsPath, launcher, app, upstream, http);
+            return new PoolTestEnv(rootDir, saveDir, serverDir, baseConnectPort, baseAdminPort, dbPort, dbController, settingsPath, launcher, app, upstream, http);
         }
 
         public void SaveSettings(bool s6Enabled, bool s9Enabled, bool arenaEnabled, bool classicEnabled)
@@ -516,7 +549,8 @@ public sealed class ClassicDbPoolSizingTests
         {
             try
             {
-                await this.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await this.Launcher.StopGameOutcomeAsync(stopCts.Token).ConfigureAwait(false);
             }
             catch
             {
@@ -543,7 +577,7 @@ public sealed class ClassicDbPoolSizingTests
                                 if (!p.HasExited)
                                 {
                                     p.Kill(entireProcessTree: true);
-                                    await p.WaitForExitAsync().ConfigureAwait(false);
+                                    await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
                                 }
                             }
                             catch
@@ -559,7 +593,15 @@ public sealed class ClassicDbPoolSizingTests
 
             this.Http.Dispose();
             this._upstream.Dispose();
-            await this._app.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await this._app.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            this._dbController.Dispose();
             if (Directory.Exists(this._rootDir))
             {
                 try { Directory.Delete(this._rootDir, recursive: true); } catch { }

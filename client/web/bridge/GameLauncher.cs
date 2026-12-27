@@ -170,14 +170,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     // How long a start or a shutdown of PostgreSQL is waited for.
-    private static readonly TimeSpan DatabaseAnswerTimeout = TimeSpan.FromMinutes(1);
+    internal static TimeSpan DatabaseAnswerTimeout { get; set; } = TimeSpan.FromMinutes(1);
 
-    // With a closed port it has ended already, and only the system doesn't know it yet.
-    private static readonly TimeSpan DatabaseEndTimeout = TimeSpan.FromSeconds(1);
-
-    // HNMO makes its database with --locale=C, so PostgreSQL says this in English.
-    private static readonly string[] DatabaseIsClosedMessages = ["is shutting down", "is starting up", "not yet accepting connections", "in recovery mode", "Connection refused"];
-    private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
+    // HNMO makes its database with --locale=C, so PostgreSQL prints FATAL: in English; any FATAL line
+    // other than starting, stopping, recovery, or not-yet-accepting proves PostgreSQL is up and answering.
+    private static readonly string[] DatabaseNotReadyFatalMessages = ["is shutting down", "is starting up", "in recovery mode", "not yet accepting connections"];
+    internal static TimeSpan ServerStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private static readonly TimeSpan DefaultGracefulSaveTimeout = TimeSpan.FromSeconds(60);
@@ -4440,6 +4438,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             if (this._databaseStarted)
             {
+                this.RemoveDatabasePidOfAnotherProgram();
                 var pgCtl = this.PostgresTool("pg_ctl");
                 var alive = File.Exists(pgCtl)
                     ? await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false)
@@ -4463,51 +4462,79 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     }
 
     // PostgreSQL still counts as running for a moment after it was ended, and while it shuts down. Whoever believed that went
-    // on without a database until the next start of HNMO. So wait until it answers, or until it is really gone.
+    // on without a database until the next start of HNMO. So wait until it answers, or until it is really gone (or until
+    // answerUntil expires, throwing a plain error rather than pretending it runs).
     private async Task<bool> WaitUntilDatabaseAnswersOrEndsAsync(CancellationToken cancellationToken)
     {
         var answerUntil = DateTime.UtcNow + DatabaseAnswerTimeout;
-        DateTime? endUntil = null;
         while (true)
         {
             if (await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
             {
-                endUntil = null;
                 if (await this.DoesDatabaseAnswerAsync(cancellationToken).ConfigureAwait(false))
                 {
                     return true;
                 }
             }
-            else
+            else if (this.RemoveDatabasePidOfAnotherProgram())
             {
-                endUntil ??= DateTime.UtcNow + DatabaseEndTimeout;
+                return false;
             }
 
-            if (DateTime.UtcNow > (endUntil ?? answerUntil))
-            {
-                return true;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
             if (!await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }
+
+            if (DateTime.UtcNow >= answerUntil)
+            {
+                var seconds = Math.Max(1, (int)Math.Ceiling(DatabaseAnswerTimeout.TotalSeconds));
+                var message = $"The database did not answer or finish shutting down within {seconds} seconds on port {options.DatabasePort}. / "
+                    + $"Cơ sở dữ liệu không phản hồi hoặc chưa tắt xong trong {seconds} giây trên cổng {options.DatabasePort}.";
+                logger.LogError("{Message}", message);
+                throw new InvalidOperationException(message);
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
         }
     }
 
     private async Task<bool> DoesDatabaseAnswerAsync(CancellationToken cancellationToken)
     {
+        var psql = this.PostgresTool("psql");
+        if (!File.Exists(psql))
+        {
+            return true;
+        }
+
         try
         {
-            await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-tAc", "SELECT 1"], cancellationToken).ConfigureAwait(false);
+            await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-tAc", "SELECT 1"], cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Any other refusal (a password, a missing psql) is an answer too, and is reported where the database is used.
-            return !DatabaseIsClosedMessages.Any(m => ex.Message.Contains(m, StringComparison.OrdinalIgnoreCase));
+            return IsDatabaseAnswerError(ex.Message);
         }
+    }
+
+    internal static bool IsDatabaseAnswerError(string? message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return false;
+        }
+
+        foreach (var line in message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+                && !DatabaseNotReadyFatalMessages.Any(m => line.Contains(m, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void RotateLogsIfNeeded()
@@ -7194,8 +7221,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return (true, null);
             }
 
-            var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
-            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
+            var pgStopSeconds = Math.Max(5, (int)DatabaseStopTimeout.TotalSeconds);
+            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 5_000, int.MaxValue);
             using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", DatabasePath.For(this.DatabaseDirectory), "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
@@ -8023,11 +8050,20 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogInformation("Database path exceeds macOS socket path limit ({MaxBytes} bytes); using private socket directory {SocketDirectory}.", MacOsUnixSocketPathMaxBytes, socketDirectory);
         }
 
-        Task StartAsync(int? maxConnections)
+        async Task StartAsync(int? maxConnections)
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), socketDirectoryOverride: socketDirectory);
-            // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
+            using var startTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            startTimeoutCts.CancelAfter(DatabaseStartTimeout + TimeSpan.FromSeconds(10));
+            try
+            {
+                // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
+                await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], startTimeoutCts.Token, killProcessTreeOnCancel: false)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && startTimeoutCts.IsCancellationRequested)
+            {
+                throw new InvalidOperationException($"pg_ctl start timed out after {DatabaseStartTimeout.TotalSeconds:0}s.", ex);
+            }
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(

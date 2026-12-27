@@ -21,7 +21,7 @@ import {
 } from './combatLook.js';
 import {
   areaSkillRotation, isBeastUppercut, isDarkSide, isKillingBlow, isPartyMemberSkill, isRageHalfwaySkill, rageRefusal, rageSkillAction, RAGE_BUFFS,
-  skillCastPlan, skillAnimationAction, skillRange, SkillId, type SkillCastContext, type SkillCastPlan,
+  skillCastPlan, skillAnimationPlan, riderAwareAction, skillRange, SkillId, type SkillCastContext, type SkillCastPlan,
 } from './skillCast.js';
 import { itemDefinition } from './items.js';
 import { isWalkableCell } from './pathfinding.js';
@@ -94,7 +94,16 @@ export interface CombatEvents {
 }
 
 /** The hits a Rage Fighter skill sends as its action plays (CMonkSystem::InitConsecutiveState / IsConsecutiveAtt). */
-interface RageHits { skill: number; target: Character; action: number; frames: readonly [number, number]; state: 0 | 1 | 2; effectDone: boolean }
+interface RageHits {
+  skill: number; target: Character;
+  /** The action the same cast plays on foot: the hit keys and the Giant Swing turn follow it. */
+  action: number;
+  /** The action the hero was shown playing at the cast (a riding pose while mounted). */
+  shown: number;
+  frames: readonly [number, number]; state: 0 | 1 | 2; effectDone: boolean;
+  /** The hero's clock at the last update and the on-foot key reached, for the hits after the seated pose ends. */
+  lastClock: number; footFrame: number;
+}
 
 // The pets that change how the hero attacks (inventory slot 8): Horn of Fenrir, Dark Horse, Uniria, Dinorant.
 function mountOf(pet: Pick<Item, 'group' | 'number'> | null | undefined): Mount {
@@ -139,6 +148,8 @@ export class Combat {
   private repeatSkill: PendingSkill | null = null;
   /** The Rage Fighter's skill whose hits follow its action (Beast Uppercut, Chain Drive, Dragon Kick). */
   private rageHits: RageHits | null = null;
+  /** The on-foot action of the hero's last Rage Fighter buff cast (which of the two buff poses it chose). */
+  private rageBuffFootAction: number | null = null;
   skills: SkillSource | null = null;
   /** Whether the hero may attack a player now (game/attackRules.ts); asked again before every hit. */
   mayAttack: (target: Character) => boolean = () => false;
@@ -326,11 +337,16 @@ export class Combat {
     // (only its Plasma Storm calls it).
     if (data && (!rage || skill === SkillId.PLASMA_STORM_FENRIR) && !skillCooldowns.tryStart(skill, data.delay)) { this.pendingSkill = null; return; }
     if (aim) this.hero.faceTo(aim);
-    if (plan.heroAction !== null) this.hero.playOnce(plan.heroAction);
+    if (plan.heroAction !== null) this.hero.playOnce(plan.heroAction, undefined, false, plan.footAction);
+    if (RAGE_BUFFS.includes(skill)) this.rageBuffFootAction = plan.footAction ?? plan.heroAction;
     const degrees = ((this.hero.angle * 180) / Math.PI + 360) % 360;
     if (plan.special === 'rageAttack' && target && target !== this.hero) {
       this.connection.send('ClientToServer', 'RageAttackRequest', { SkillId: skill, TargetId: target.id });
-      this.rageHits = { skill, target, action: plan.heroAction ?? -1, frames: plan.hitFrames ?? [3, 9999], state: 0, effectDone: false };
+      this.rageHits = {
+        skill, target, action: plan.footAction ?? plan.heroAction ?? -1, shown: plan.heroAction ?? -1,
+        frames: plan.hitFrames ?? [3, 9999], state: 0, effectDone: false,
+        lastClock: this.hero.clock, footFrame: 0,
+      };
       // Beast Uppercut's effects come when its stamp reaches key 2 (UseSkillRagePosition); the others' at once.
       if (!isBeastUppercut(skill)) { this.rageHits.effectDone = true; this.events.onSkill?.(this.hero, skill, target, aim); }
     } else if (plan.special === 'darkSide') {
@@ -420,9 +436,35 @@ export class Combat {
     if (hero.dead) { this.rageHits = null; return; }
     // A slow frame can carry the action past a hit key and to its end between two updates (the desktop looks every
     // tick): the keys it passed still count once the action is over.
-    const playing = hero.oneShot?.action === hits.action;
-    if (!playing) this.rageHits = null;
-    const frame = playing ? hero.time : Infinity;
+    let playing: boolean;
+    let frame: number;
+    if (hits.shown === hits.action) {
+      playing = hero.oneShot?.action === hits.action;
+      frame = playing ? hero.time : Infinity;
+    } else {
+      // Riding: the seated pose is not the on-foot action and lasts a different time. The hits keep the
+      // on-foot timing: the on-foot action's key at the same moment, counted from the cast.
+      const shot = hero.oneShot;
+      const interrupted = shot !== null && shot.action !== hits.shown;
+      const keys = (action: number) => Math.max(1, hero.model.skeleton.actions[action]?.numKeys ?? 1);
+      // While the seated pose plays, its own key time (added up exactly as the on-foot action's would be)
+      // gives the moment; once it has ended, the clock carries the hits on.
+      const footSpeed = hero.keysPerSecond(hits.action) ?? 6;
+      let footFrame: number;
+      if (shot !== null && shot.action === hits.shown) {
+        footFrame = shot.keysPerSecond > 0 ? (hero.time / shot.keysPerSecond) * footSpeed : hero.time;
+        hits.footFrame = footFrame;
+        hits.lastClock = hero.clock;
+      } else {
+        const step = Math.max(0, hero.clock - hits.lastClock);
+        hits.lastClock = hero.clock;
+        footFrame = hits.footFrame += step * footSpeed;
+      }
+      // The seated pose may end before the on-foot action would; the hits go on by the clock until then.
+      playing = !interrupted;
+      frame = footFrame >= keys(hits.action) - 1 ? Infinity : footFrame;
+    }
+    if (!playing || frame === Infinity) this.rageHits = null;
     if (!hits.effectDone && isBeastUppercut(hits.skill) && frame >= 2) {
       hits.effectDone = true;
       this.events.onSkill?.(hero, hits.skill, hits.target, { ...hits.target.cell });
@@ -514,12 +556,17 @@ export class Combat {
     if (!actor || actor === this.hero || actor.dead) return;
     const victim = this.characterById(packet.TargetId & ID_MASK);
     if (victim) actor.faceTo(victim.cell);
+    const isPlayer = actor.kind === 'player' && !actor.transformed;
+    const look = isPlayer || actor.playerShaped ? shapedLook(actor, this.online.world.flags) : null;
+    // On Dark Horse outside a safe zone, playerAnimationReaction ignores 0x18; keep ignoring basic attacks
+    // while still seating remote Rage Fighter buffs (164/165) / Blocking (18) via riderAwareAction (86) and allowing emotes.
+    const reactionLook = look && !look.safeZone && look.mount === 'darkHorse'
+      && packet.Animation !== ServerAnimation.ATTACK1 && packet.Animation !== ServerAnimation.ATTACK2
+      ? { ...look, mount: 'none' as const }
+      : look;
     let reaction;
-    if (actor.kind === 'player' && !actor.transformed) {
-      reaction = playerAnimationReaction(packet.Animation, { classIndex: 0, rightHand: null, leftHand: null, mount: 'none', safeZone: false }, this.swing);
-    } else if (actor.playerShaped) {
-      // A player-shaped monster plays a player attack chosen from its equipment; its "attacks" do nothing.
-      reaction = playerAnimationReaction(packet.Animation, shapedLook(actor, this.online.world.flags), this.nextShapedSwing(actor));
+    if (reactionLook) {
+      reaction = playerAnimationReaction(packet.Animation, reactionLook, isPlayer ? this.swing : this.nextShapedSwing(actor));
     } else {
       let state = this.monsterStates.get(actor.id);
       if (!state) { state = newMonsterAttackState(); this.monsterStates.set(actor.id, state); }
@@ -527,11 +574,17 @@ export class Combat {
     }
     if (victim === this.hero && actor.kind === 'monster') this.events.onHeroAttacked?.(actor);
     if (reaction.kind === 'attack' && reaction.action !== null && reaction.action >= 0) {
-      actor.playOnce(reaction.action);
+      const onFoot = reaction.action;
+      const action = look ? (riderAwareAction(onFoot, look) ?? onFoot) : onFoot;
+      actor.playOnce(action, undefined, false, onFoot);
       this.events.onSwing?.(actor, victim, null);
+    } else if (reaction.kind === 'play') {
+      const onFoot = reaction.action;
+      const action = look ? (riderAwareAction(onFoot, look) ?? onFoot) : onFoot;
+      actor.playOnce(action, undefined, false, onFoot);
+    } else if (reaction.kind === 'stop') {
+      actor.clearOneShot();
     }
-    else if (reaction.kind === 'play') actor.playOnce(reaction.action);
-    else if (reaction.kind === 'stop') actor.oneShot = null;
   }
 
   private nextShapedSwing(actor: Character): number {
@@ -571,18 +624,19 @@ export class Combat {
       if (RAGE_BUFFS.includes(packet.SkillId)) {
         const degrees = ((caster.angle * 180) / Math.PI + 360) % 360;
         const rotation = Math.trunc((degrees + 22.5) / 360 * 8 + 1) % 8;
-        const buff1 = caster.oneShot?.action === PlayerActions.SKILL_ATT_UP_OURFORCES;
+        const buff1 = (this.rageBuffFootAction ?? caster.oneShot?.action) === PlayerActions.SKILL_ATT_UP_OURFORCES;
         this.connection.send('ClientToServer', 'AnimationRequest', { Rotation: rotation, AnimationNumber: buff1 ? ServerAnimation.RAGEBUFF_1 : ServerAnimation.RAGEBUFF_2 });
       } else if (packet.SkillId === SkillId.OCCUPY || isKillingBlow(packet.SkillId)) {
-        const action = packet.SkillId === SkillId.OCCUPY ? PlayerActions.ATTACK_RUSH : PlayerActions.SKILL_THRUST;
-        if (caster.oneShot?.action !== action) caster.playOnce(action);
+        const onFoot = packet.SkillId === SkillId.OCCUPY ? PlayerActions.ATTACK_RUSH : PlayerActions.SKILL_THRUST;
+        const action = riderAwareAction(onFoot, shapedLook(caster, this.online.world.flags)) ?? onFoot;
+        if (caster.oneShot?.action !== action) caster.playOnce(action, undefined, false, onFoot);
       }
       return;
     }
     {
       if (target && target !== caster) caster.faceTo(target.cell);
-      const action = isPlayerModel(caster) ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'targeted' }) : null;
-      if (action !== null) caster.playOnce(action);
+      const shown = isPlayerModel(caster) ? skillAnimationPlan(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'targeted', ...shapedLook(caster, this.online.world.flags) }) : { action: null };
+      if (shown.action !== null) caster.playOnce(shown.action, undefined, false, shown.footAction);
       // Others' Beast Uppercut and Dark Side make their effects with RageAttack (C3 4A), not here.
       if (caster.kind === 'player' && (isBeastUppercut(packet.SkillId) || isDarkSide(packet.SkillId))) return;
       this.events.onSkill?.(caster, packet.SkillId, target, target ? { ...target.cell } : null);
@@ -594,8 +648,8 @@ export class Combat {
     if (!caster || caster.dead || caster === this.hero) return;
     const cell = { x: packet.PointX, y: packet.PointY };
     caster.faceTo(cell);
-    const action = isPlayerModel(caster) ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'area' }) : null;
-    if (action !== null) caster.playOnce(action);
+    const shown = isPlayerModel(caster) ? skillAnimationPlan(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'area', ...shapedLook(caster, this.online.world.flags) }) : { action: null };
+    if (shown.action !== null) caster.playOnce(shown.action, undefined, false, shown.footAction);
     this.events.onSkill?.(caster, packet.SkillId, null, cell);
   }
 
@@ -609,13 +663,14 @@ export class Combat {
     if (!caster || caster.dead || (!target && !isDarkSide(skill))) return;
     const other = caster !== this.hero;
     if (other && target && target.group.visible) caster.faceTo(target.cell);
-    const action = rageSkillAction(skill);
+    const onFoot = rageSkillAction(skill);
+    const action = riderAwareAction(onFoot, shapedLook(caster, this.online.world.flags));
     if (isRageHalfwaySkill(skill)) {
-      if (other && action !== null && caster.oneShot?.action !== action) caster.playOnce(action);
+      if (other && action !== null && caster.oneShot?.action !== action) caster.playOnce(action, undefined, false, onFoot ?? undefined);
       if (other && isBeastUppercut(skill)) this.events.onSkill?.(caster, skill, target, target ? { ...target.cell } : null);
     } else if (isDarkSide(skill)) {
       if (other) this.events.onSkill?.(caster, skill, target, target ? { ...target.cell } : null);
-      if (action !== null && caster.oneShot?.action !== action) caster.playOnce(action);
+      if (action !== null && caster.oneShot?.action !== action) caster.playOnce(action, undefined, false, onFoot ?? undefined);
     }
     this.events.onRageAttack?.(caster, skill, target);
   }
@@ -654,7 +709,7 @@ export class Combat {
   private respawn(packet: RespawnPacket): void {
     const hero = this.hero;
     hero.dead = false;
-    hero.oneShot = null;
+    hero.clearOneShot();
     hero.healthStatus = -1;
     this.events.onRespawn?.(packet.MapNumber, packet.PositionX, packet.PositionY);
   }

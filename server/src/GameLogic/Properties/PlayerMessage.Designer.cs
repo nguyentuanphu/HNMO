@@ -3840,5 +3840,10 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("QuestRequiredToEnterMap", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: a character of level {1} is needed first..
+        /// </summary>
+        public static string CharacterClassRequiresLevelFormat => ResourceManager.GetString("CharacterClassRequiresLevelFormat", resourceCulture)!;
     }
 }

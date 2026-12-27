@@ -45,8 +45,8 @@ interface Step {
 }
 
 export interface NewSkillLook {
-  /** The hero's animation (the class's own skill animations). 'magic' is the class's casting pose. */
-  action: number | 'magic' | 'attack';
+  /** The hero's animation (the class's own skill animations). 'magic' is the class's casting pose; 'vitality' plays magicAction while mounted outside a safe zone, else SKILL_VITALITY. */
+  action: number | 'magic' | 'attack' | 'vitality';
   /** How it's sent: at a target (TargetedSkill) or an area (AreaSkill); buffs and summons on the hero. */
   packet: 'targeted' | 'area';
   /** Area skills: at the hero's cell (around the hero) or at the target / clicked cell. */
@@ -94,7 +94,7 @@ export const NEW_SKILL_LOOKS: Record<number, NewSkillLook> = {
   // BloodSlashSkillPlugIn heals the knight); as a TargetedSkill it hit nothing.
   701: { action: A.ATTACK_SKILL_SWORD5, packet: 'area', areaAt: 'target', needsTarget: true, friendly: false, icon: { from: 23, hue: -30 }, sound: 'SOUND_SKILL_SWORD2',
     effect: [...slash(2), ...slash(6), ...slash(10), glow('flareRed', RED, 2.2, 'target', 14)] },
-  702: { action: A.SKILL_VITALITY, packet: 'targeted', needsTarget: false, friendly: true, icon: { from: 27, hue: 40 }, sound: 'SOUND_SOULBARRIER',
+  702: { action: 'vitality', packet: 'targeted', needsTarget: false, friendly: true, icon: { from: 27, hue: 40 }, sound: 'SOUND_SOULBARRIER',
     effect: [circle(GOLD), glow('shiny2', GOLD, 2.5, 'caster', 20), ring('spark', GOLD, 90, 12)] },
   703: { action: A.ATTACK_SKILL_SWORD2, packet: 'targeted', needsTarget: true, friendly: false, icon: { from: 20, hue: 200 }, sound: 'SOUND_RIDINGSPEAR',
     effect: [{ make: { particle: 'smoke' }, at: 'caster', shape: 'line', count: 8, height: 20, color: EARTH }, burst('spark', WHITE, 16), glow('light', WHITE, 2, 'target', 6)] },
@@ -128,7 +128,7 @@ export const NEW_SKILL_LOOKS: Record<number, NewSkillLook> = {
   // Dark Lord
   716: { action: 'magic', packet: 'area', areaAt: 'target', needsTarget: true, friendly: false, icon: { from: 78, hue: 220 }, sound: 'SOUND_FIRE_SCREAM',
     effect: [{ make: { particle: 'smoke' }, at: 'caster', shape: 'line', count: 10, height: 140, color: DARK, ticks: 5 }, burst('smoke', DARK, 10), ring('spark', DARK, 250, 10, 'target')] },
-  717: { action: A.SKILL_VITALITY, packet: 'targeted', needsTarget: false, friendly: true, icon: { from: 64, hue: 100 }, sound: 'SOUND_SWELLLIFE',
+  717: { action: 'vitality', packet: 'targeted', needsTarget: false, friendly: true, icon: { from: 64, hue: 100 }, sound: 'SOUND_SWELLLIFE',
     effect: [circle(RED), ring('spark', RED, 150, 16), glow('shiny2', RED, 2.6, 'caster', 20)] },
   718: { action: A.SKILL_STAMP, packet: 'area', areaAt: 'self', needsTarget: false, friendly: false, icon: { from: 62, hue: 30 }, sound: 'SOUND_SKILL_SWORD4',
     effect: [stones('caster', 12), ring('smoke', EARTH, 250, 20), wave(EARTH)] },

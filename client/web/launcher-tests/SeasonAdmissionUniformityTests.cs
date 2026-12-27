@@ -26,6 +26,11 @@ public sealed class SeasonAdmissionUniformityTests
     private TimeSpan _savedProcessKillWaitTimeout;
     private TimeSpan _savedControlSyncWaitTimeout;
     private TimeSpan _savedEndpointWaitWindow;
+    private TimeSpan _savedDatabaseStartTimeout;
+    private TimeSpan _savedDatabaseStopTimeout;
+    private TimeSpan _savedDatabaseAnswerTimeout;
+    private TimeSpan _savedServerStartTimeout;
+    private TimeSpan _savedSecondaryStartTimeout;
 
     [SetUp]
     public void SetUp()
@@ -34,10 +39,20 @@ public sealed class SeasonAdmissionUniformityTests
         this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
         this._savedControlSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
         this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
+        this._savedDatabaseStartTimeout = GameLauncher.DatabaseStartTimeout;
+        this._savedDatabaseStopTimeout = GameLauncher.DatabaseStopTimeout;
+        this._savedDatabaseAnswerTimeout = GameLauncher.DatabaseAnswerTimeout;
+        this._savedServerStartTimeout = GameLauncher.ServerStartTimeout;
+        this._savedSecondaryStartTimeout = GameLauncher.SecondaryStartTimeout;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
-        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseStopTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.ServerStartTimeout = TimeSpan.FromSeconds(15);
+        GameLauncher.SecondaryStartTimeout = TimeSpan.FromSeconds(15);
     }
 
     [TearDown]
@@ -47,6 +62,11 @@ public sealed class SeasonAdmissionUniformityTests
         GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
         GameLauncher.ControlSyncWaitTimeout = this._savedControlSyncWaitTimeout;
         GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
+        GameLauncher.DatabaseStartTimeout = this._savedDatabaseStartTimeout;
+        GameLauncher.DatabaseStopTimeout = this._savedDatabaseStopTimeout;
+        GameLauncher.DatabaseAnswerTimeout = this._savedDatabaseAnswerTimeout;
+        GameLauncher.ServerStartTimeout = this._savedServerStartTimeout;
+        GameLauncher.SecondaryStartTimeout = this._savedSecondaryStartTimeout;
     }
 
     [Test]

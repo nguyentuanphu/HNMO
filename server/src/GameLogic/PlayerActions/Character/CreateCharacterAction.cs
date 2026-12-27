@@ -137,8 +137,10 @@ public class CreateCharacterAction
         if (!IsClassAvailable(account, characterClass))
         {
             player.Logger.LogInformation("Account {account} can't create {class} yet: it needs a character of level {level}.", account.LoginName, characterClass.Name, characterClass.LevelRequirementByCreation);
-            await player.ShowBlueMessageAsync(
-                $"{characterClass.Name.ValueInNeutralLanguage}: a character of level {characterClass.LevelRequirementByCreation} is needed first. / Cần một nhân vật cấp {characterClass.LevelRequirementByCreation} trước.").ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(
+                nameof(PlayerMessage.CharacterClassRequiresLevelFormat),
+                characterClass.Name.GetTranslation(player.Culture) ?? characterClass.Name.ValueInNeutralLanguage,
+                characterClass.LevelRequirementByCreation).ConfigureAwait(false);
             return null;
         }
 

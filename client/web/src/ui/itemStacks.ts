@@ -5,9 +5,11 @@
 
 import { coinName } from '../coinNames.js';
 import { read, type PacketValues } from '../net/packets.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { confirmInGame } from './confirmDialog.js';
 import { showConfirm } from './gameDialogs.js';
+import type { HnmoPanel } from './hnmoPanel.js';
+import { createSeasonNinePanel } from './seasonNineLook.js';
 import type { Item } from '../game/inventory.js';
 
 /** A stack kind as the server describes it. */
@@ -52,24 +54,33 @@ export class ItemStacks {
   /** The items of every kind (stacked items show their count), and of the kinds this account stacks. */
   private kindItems = new Set<number>();
   private stackingItems = new Set<number>();
-  readonly panel: HTMLDivElement;
+  private readonly modal: HnmoPanel;
+  readonly panel: HTMLElement;
   readonly button: HTMLButtonElement;
 
   constructor(private readonly options: { send: Send; message: (text: string) => void; parent?: HTMLElement }) {
-    this.panel = document.createElement('div');
-    this.panel.className = 'hnmo-stacks-panel';
-    this.panel.hidden = true;
-    this.panel.setAttribute('role', 'dialog');
-    (options.parent ?? document.body).append(this.panel);
+    this.modal = createSeasonNinePanel('hnmo-stacks-panel', this.panelTitle());
+    this.panel = this.modal.panel;
+    this.panel.classList?.add?.('hnmo-stacks-panel');
+    this.panel.querySelector?.('.hnmo-panel-close')?.classList?.add?.('hnmo-stacks-close');
     this.button = document.createElement('button');
     this.button.type = 'button';
-    this.button.className = 'hnmo-stacks-button';
+    this.button.className = 'hnmo-btn hnmo-stacks-button';
     this.button.addEventListener('click', () => this.togglePanel());
+    onLanguageChange(() => {
+      this.renderButton();
+      this.modal.setTitle(this.panelTitle());
+      if (this.modal.isOpen()) this.renderPanel();
+    });
     this.renderButton();
   }
 
   private vi(): boolean {
     return currentLanguage() === 'vi';
+  }
+
+  private panelTitle(): string {
+    return this.vi() ? 'Chồng đồ' : 'Item stacks';
   }
 
   /** Asks the server for the kinds (after entering the world). */
@@ -132,7 +143,7 @@ export class ItemStacks {
     this.stackingItems = parseStackItems(kinds.filter((k) => k.unlocked).flatMap((k) => k.items));
     if (this.state.message) this.options.message(this.state.message);
     this.renderButton();
-    if (!this.panel.hidden) this.renderPanel();
+    if (this.modal.isOpen()) this.renderPanel();
     this.onChange?.();
     return true;
   }
@@ -147,25 +158,42 @@ export class ItemStacks {
     this.button.hidden = !this.state?.enabled;
   }
 
+  get isPanelOpen(): boolean {
+    return this.modal.isOpen();
+  }
+
   togglePanel(): void {
-    if (this.panel.hidden) { this.renderPanel(); this.panel.hidden = false; this.place(); } else this.panel.hidden = true;
+    if (this.modal.isOpen()) {
+      this.modal.close();
+      return;
+    }
+    this.renderPanel();
+    this.modal.open();
   }
 
   hidePanel(): void {
-    this.panel.hidden = true;
+    this.modal.close();
   }
 
   private renderPanel(): void {
     const state = this.state;
     const vi = this.vi();
-    this.panel.replaceChildren();
-    const title = document.createElement('div');
-    title.className = 'hnmo-stacks-title';
-    title.textContent = vi ? 'Chồng đồ (Shift + click để tách)' : 'Item stacks (Shift + click splits)';
-    this.panel.append(title);
+    this.modal.setTitle(this.panelTitle());
+    this.modal.body.replaceChildren();
+    if (state) {
+      const info = document.createElement('div');
+      info.className = 'hnmo-box hnmo-muted';
+      info.textContent = vi
+        ? `Số dư: ${state.balance.toLocaleString()} ${coinName(state.coinType)}`
+        : `Balance: ${state.balance.toLocaleString()} ${coinName(state.coinType)}`;
+      const hint = document.createElement('div');
+      hint.className = 'hnmo-box hnmo-muted';
+      hint.textContent = vi ? 'Giữ Shift + click vào chồng đồ để tách.' : 'Shift + click a stack to split.';
+      this.modal.body.append(info, hint);
+    }
     for (const kind of state?.kinds ?? []) {
       const row = document.createElement('div');
-      row.className = 'hnmo-stacks-row';
+      row.className = 'hnmo-card hnmo-stacks-row';
       const name = document.createElement('span');
       name.textContent = `${kind.name} (${kind.limit})`;
       row.append(name);
@@ -177,30 +205,17 @@ export class ItemStacks {
       } else {
         const buy = document.createElement('button');
         buy.type = 'button';
+        buy.className = 'hnmo-btn';
         buy.dataset.kind = kind.key;
         buy.textContent = `${vi ? 'Mở khoá' : 'Unlock'} ${kind.price.toLocaleString()}`;
         buy.disabled = kind.price <= 0;
         buy.addEventListener('click', () => { void this.unlock(kind); });
         row.append(buy);
       }
-      this.panel.append(row);
+      this.modal.body.append(row);
     }
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'hnmo-stacks-close';
-    close.textContent = vi ? 'Đóng' : 'Close';
-    close.addEventListener('click', () => this.hidePanel());
-    this.panel.append(close);
   }
 
-  /** Next to the button. */
-  place(): void {
-    if (this.panel.hidden) return;
-    const box = this.button.getBoundingClientRect();
-    const width = this.panel.offsetWidth || 240;
-    Object.assign(this.panel.style, {
-      left: `${Math.max(4, Math.round(box.left - width - 6))}px`,
-      top: `${Math.max(4, Math.round(box.top))}px`,
-    });
-  }
+  /** Kept for compatibility; the shared modal centers on screen. */
+  place(): void {}
 }
