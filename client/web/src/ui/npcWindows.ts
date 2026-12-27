@@ -7,7 +7,8 @@
 //   C1 94 EventChipRegistrationResult  -> Golden Archer dialog (EventChipRegistrationRequest / EventChipExitDialog)
 
 import { read, type PacketValues } from '../net/packets.js';
-import type { Inventory } from '../game/inventory.js';
+import { BAG, type Inventory } from '../game/inventory.js';
+import { itemDefinition } from '../game/items.js';
 import { confirmInGame } from './confirmDialog.js';
 import { chooseInGame } from './mixWindow.js';
 
@@ -17,6 +18,9 @@ export const EXTRA_NPC_WINDOW = {
   JULIA: 0x25,
   LUCKY_ITEM: 0x26,
 } as const;
+
+export const LUCKY_ITEM_STORAGE = { TRADE: 15, REFINERY: 16 } as const;
+export const LUCKY_ITEM_MIX_TYPE = { TRADE: 51, REFINERY: 52 } as const;
 
 export const LAHAP_JEWEL_MIXES = [
   { id: 0, name: 'Jewel of Bless', packedGroup: 12, packedNumber: 30 },
@@ -176,7 +180,48 @@ export function installExtraNpcWindows(options: NpcWindowCoordinatorOptions): ()
       }
 
       if (kind === EXTRA_NPC_WINDOW.LUCKY_ITEM) {
-        message('Lucky Item combination is not yet supported in the web client.');
+        const actions: Array<{ label: string; lines: string[]; slot: number; storage: number; mixType: number }> = [];
+        for (const [slot, item] of options.inventory.items ?? []) {
+          if (slot < BAG.firstSlot) continue;
+          const def = itemDefinition(item.group, item.number);
+          const tags = def?.tags ?? [];
+          const name = def?.name ?? `Item ${item.group}:${item.number}`;
+          if (tags.includes('luckyItemTicket')) {
+            actions.push({
+              label: `Exchange ${name} (slot ${slot})`,
+              lines: ['100% chance to exchange Lucky Item Ticket for a class Lucky Item.'],
+              slot,
+              storage: LUCKY_ITEM_STORAGE.TRADE,
+              mixType: LUCKY_ITEM_MIX_TYPE.TRADE,
+            });
+          } else if (tags.includes('luckyItem')) {
+            actions.push({
+              label: `Refine ${name} +${item.level} (slot ${slot})`,
+              lines: ['50% chance to refine Lucky Item into Jewel of Extension / Elevation.'],
+              slot,
+              storage: LUCKY_ITEM_STORAGE.REFINERY,
+              mixType: LUCKY_ITEM_MIX_TYPE.REFINERY,
+            });
+          }
+        }
+        if (actions.length === 0) {
+          message('David — Lucky Item: No Lucky Item Ticket or Lucky Item in inventory.');
+          send('CraftingDialogCloseRequest', {});
+          closeNpc();
+          return;
+        }
+        const choice = await choose('David — Lucky Item', actions.map(({ label, lines }) => ({ label, lines })), 'Close');
+        if (choice !== null && actions[choice]) {
+          const picked = actions[choice];
+          send('ItemMoveRequestExtended', {
+            FromStorage: 0,
+            FromSlot: picked.slot,
+            ToStorage: picked.storage,
+            ToSlot: 0,
+          });
+          send('ChaosMachineMixRequest', { MixType: picked.mixType, SocketSlot: 0 });
+        }
+        send('CraftingDialogCloseRequest', {});
         closeNpc();
       }
     } finally {
