@@ -122,6 +122,7 @@ test('AutoPlay fresh-hero defaults OFF and Window 1 single-panel invariants', as
   expect(autoState!.config.longRangeCounterAttack).toBe(false);
   expect(autoState!.config.useCombo).toBe(false);
   expect(autoState!.config.supportParty).toBe(false);
+  expect(autoState!.config.obtainingRange).toBe(8);
   expect(autoState!.config.pickAllItems).toBe(true);
   expect(autoState!.config.pickSelectItems).toBe(false);
   expect(autoState!.config.pickZen).toBe(false);
