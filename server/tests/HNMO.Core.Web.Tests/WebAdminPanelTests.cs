@@ -9,6 +9,7 @@ using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -100,5 +101,30 @@ internal sealed class WebAdminPanelTests
 
         Assert.That(PartyColorHelper.GetColor("PartyA"), Is.EqualTo(PartyColorHelper.GetColor("PartyA")));
         Assert.That(PartyColorHelper.GetColor("PartyA"), Does.StartWith("#"));
+    }
+
+    /// <summary>BootstrapAdminUserProvider enforces monotonic TOTP steps and AdminLoginService builds claims.</summary>
+    [Test]
+    public void BootstrapUserAndLoginServiceClaims()
+    {
+        var provider = new BootstrapAdminUserProvider(
+            new AdminUserSecretProtector(new EphemeralDataProtectionProvider()),
+            "root",
+            BCryptPasswordHasher.HashPassword("pw"));
+        Assert.That(provider.User, Is.Not.Null);
+        Assert.That(BootstrapAdminUserProvider.IsBootstrapUser(provider.User!.Id), Is.True);
+        Assert.That(provider.TryAdvanceTotpStep(10), Is.True);
+        Assert.That(provider.TryAdvanceTotpStep(10), Is.False);
+        Assert.That(provider.TryAdvanceTotpStep(11), Is.True);
+
+        var claims = AdminLoginService.CreateClaims(provider.User, "pwd", "mfa");
+        Assert.That(claims.Any(c => c.Type == AdminLoginService.AmrClaimType && c.Value == "mfa"), Is.True);
+        Assert.That(claims.Any(c => c.Type == ClaimTypes.Role && c.Value == "Administrator"), Is.True);
+
+        var history = new OnlinePlayerHistory();
+        var now = DateTime.UtcNow;
+        history.Add(now.AddHours(-25), 5);
+        history.Add(now, 12);
+        Assert.That(history.GetSnapshot().Select(s => s.Count), Is.EqualTo(new[] { 12 }));
     }
 }
