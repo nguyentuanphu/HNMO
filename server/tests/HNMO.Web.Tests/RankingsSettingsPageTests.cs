@@ -7,7 +7,7 @@ namespace HNMO.Web.Tests;
 using System.Globalization;
 using System.Text.Json;
 using Bunit;
-using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;

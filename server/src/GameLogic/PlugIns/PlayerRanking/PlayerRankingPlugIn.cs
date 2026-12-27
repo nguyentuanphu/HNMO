@@ -434,9 +434,10 @@ public sealed class PlayerRankingPlugIn :
         }
 
         var fileName = HnmoStateStore.StateFileName;
-        var rawConfig = gameContext.Configuration?.PlugInConfigurations
-            ?.FirstOrDefault(p => p.TypeId == typeof(PlayerRankingPlugIn).GUID)
-            ?.CustomConfiguration;
+        var rawConfig = gameContext.PlugInManager?.GetConfiguration(typeof(PlayerRankingPlugIn).GUID)?.CustomConfiguration
+            ?? gameContext.Configuration?.PlugInConfigurations
+                ?.FirstOrDefault(p => p.TypeId == typeof(PlayerRankingPlugIn).GUID)
+                ?.CustomConfiguration;
         if (!string.IsNullOrWhiteSpace(rawConfig))
         {
             try
