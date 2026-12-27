@@ -486,10 +486,10 @@ public class PlayerRankingTests
             store.RecordDefeatedPlayer("SiblingHero", at, 3);
 
             // Warm leaderboard cache before deleting ReusedHero.
-            ownerPlayer.Account = account;
-            ownerPlayer.SelectedCharacter = doomed;
+            ownerPlayer.SelectedCharacter!.Name = "ReusedHero";
             await plugIn.SendStateAsync(ownerPlayer).ConfigureAwait(false);
 
+            ownerPlayer.Account = account;
             await ownerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
             await new DeleteCharacterAction().DeleteCharacterAsync(ownerPlayer, "ReusedHero", "1234").ConfigureAwait(false);
             await ownerPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
@@ -506,17 +506,17 @@ public class PlayerRankingTests
             account.Characters.Add(recreated);
             await ownerPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
 
-            ownerPlayer.SelectedCharacter = recreated;
-            await ownerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
-            await ctx.AddPlayerAsync(ownerPlayer).ConfigureAwait(false);
+            var recreatedPlayer = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+            recreatedPlayer.SelectedCharacter!.Name = "ReusedHero";
+            await ctx.AddPlayerAsync(recreatedPlayer).ConfigureAwait(false);
 
             string? json = null;
-            Mock.Get(ownerPlayer.ViewPlugIns.GetPlugIn<IHnmoRankingViewPlugIn>()!)
+            Mock.Get(recreatedPlayer.ViewPlugIns.GetPlugIn<IHnmoRankingViewPlugIn>()!)
                 .Setup(v => v.ShowRankingStateAsync(It.IsAny<string>(), It.IsAny<bool>()))
                 .Callback<string, bool>((payload, _) => json = payload)
                 .Returns(ValueTask.CompletedTask);
 
-            await plugIn.SendStateAsync(ownerPlayer).ConfigureAwait(false);
+            await plugIn.SendStateAsync(recreatedPlayer).ConfigureAwait(false);
             Assert.That(json, Is.Not.Null);
             using var doc = JsonDocument.Parse(json!);
             var myRank = doc.RootElement.GetProperty("myRank");
