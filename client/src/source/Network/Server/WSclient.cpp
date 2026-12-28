@@ -1233,7 +1233,6 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Inventory::RestorePickedItem();
 
         MUHelper::g_MuHelper.EndSession();
-        UI::Windows::HideAll();
         mu::ui::hnmo::CloseHnmoWindows();
         ReleaseMainData();
         CryWolfMVPInit();
@@ -1280,7 +1279,6 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         LogInID[0] = L'\0';
         GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
         GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
-        UI::Windows::HideAll();
         mu::ui::hnmo::CloseHnmoWindows();
         mu::ui::hnmo::ResetHnmoSessions();
         g_csMapServer.Init();
@@ -1343,7 +1341,6 @@ void ResetClientToLoginScene()
     LogInID[0] = L'\0';
     GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
     GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
-    UI::Windows::HideAll();
     mu::ui::hnmo::CloseHnmoWindows();
     mu::ui::hnmo::ResetHnmoSessions();
     g_csMapServer.Init();

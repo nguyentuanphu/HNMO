@@ -645,6 +645,13 @@ public static class TrayState
             // Told again after the next start of the window at worst.
         }
 
+        var msgEn = failure.TryGetProperty("messageEn", out var enEl) && enEl.ValueKind == JsonValueKind.String ? enEl.GetString() : null;
+        var msgVi = failure.TryGetProperty("messageVi", out var viEl) && viEl.ValueKind == JsonValueKind.String ? viEl.GetString() : null;
+        if (!string.IsNullOrWhiteSpace(msgEn) && !string.IsNullOrWhiteSpace(msgVi))
+        {
+            return L(msgEn, msgVi, language);
+        }
+
         return failure.TryGetProperty("automatic", out var auto) && auto.ValueKind == JsonValueKind.True
             ? L("The automatic backup failed: the players' data was not saved. Try \"Back up now\"; launcher.log says why.", "Sao lưu tự động thất bại: dữ liệu người chơi chưa được lưu. Hãy thử \"Sao lưu ngay\"; xem lý do trong launcher.log.", language)
             : L("The backup failed: the players' data was not saved. launcher.log says why.", "Sao lưu thất bại: dữ liệu người chơi chưa được lưu. Xem lý do trong launcher.log.", language);

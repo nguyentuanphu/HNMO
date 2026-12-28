@@ -91,7 +91,7 @@ public sealed class HolidayGiftsPlugIn : IAttackableGotKilledPlugIn, ISupportCus
     /// <inheritdoc />
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (killed is not Monster monster || killer is not Player player || player is BotPlayer || monster.CurrentMap is not { } map)
+        if (killed is not Monster monster || monster.Definition.ObjectKind != NpcObjectKind.Monster || killer is not Player player || player is BotPlayer || monster.CurrentMap is not { } map)
         {
             return;
         }

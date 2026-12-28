@@ -29,6 +29,10 @@ internal sealed class AdminGateway(
         "To open the admin panel from another computer, sign in with Google on the host computer first (Host profile page).\n"
         + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chạy HNMO trước (trang Hồ sơ server).";
 
+    internal const string SeasonDisabledText =
+        "This season is disabled on this host.\n"
+        + "Season này đang tắt trên server này.";
+
     private readonly HttpMessageInvoker _invoker = new(new SocketsHttpHandler
     {
         UseProxy = false,
@@ -96,7 +100,7 @@ internal sealed class AdminGateway(
                     context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                     context.Response.Headers.CacheControl = "no-store";
                     context.Response.ContentType = "text/plain; charset=utf-8";
-                    await context.Response.WriteAsync("This season is disabled on this host.", context.RequestAborted).ConfigureAwait(false);
+                    await context.Response.WriteAsync(SeasonDisabledText, context.RequestAborted).ConfigureAwait(false);
                     return;
                 }
 

@@ -400,8 +400,8 @@
 .s9w-move_command .col-map { left: 98px; }
 .s9w-move_command .col-level { left: 168px; }
 .s9w-move_command .col-zen { left: 221px; }
-.s9w-move_command #head .col-strife { --fit-w: 44px; }
-.s9w-move_command #head .col-map { --fit-w: 58px; }
+.s9w-move_command #head .col-strife { left: 31px; --fit-w: 44px; }
+.s9w-move_command #head .col-map { left: 98px; --fit-w: 58px; }
 .s9w-move_command #head .col-level { left: 162px; --fit-w: 54px; }
 .s9w-move_command #head .col-zen { left: 223px; --fit-w: 46px; }
 .s9w-move_command #list_box { left: 24px; right: auto; top: 86px; bottom: auto; width: 270px; height: 242px; }

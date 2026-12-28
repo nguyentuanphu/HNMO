@@ -220,6 +220,158 @@ public class HolidayGiftsPlugInTests
         Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList(), Has.Count.EqualTo(2));
     }
 
+    [Test]
+    public async Task ChanceZeroDropsNothing_ChanceHundredDropsOnce_AndNoGiftTwicePerKillAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        using var cfgCtx = context.PersistenceContextProvider.CreateNewConfigurationContext();
+        var firecracker = CreateBox(cfgCtx, context.Configuration, 14, 63, 0, "Firecracker");
+        var christmasStar = CreateBox(cfgCtx, context.Configuration, 14, 51, 0, "Christmas Star");
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var monsterDef = cfgCtx.CreateNew<MonsterDefinition>();
+        monsterDef.Number = 0;
+        monsterDef.Designation = "Bull Fighter";
+        monsterDef.ObjectKind = NpcObjectKind.Monster;
+        var monster = new Monster(new MonsterSpawnArea { MonsterDefinition = monsterDef, GameMap = player.CurrentMap!.Definition }, monsterDef, player.CurrentMap, NullDropGenerator.Instance, Mock.Of<INpcIntelligence>(), context.PlugInManager, context.PathFinderPool);
+
+        var plugIn = new HolidayGiftsPlugIn
+        {
+            Configuration = new HolidayGiftsConfiguration
+            {
+                Rules =
+                [
+                    new HolidayGiftDropRule { Key = "firecracker", Enabled = true, DropRatePercent = 0.0 },
+                    new HolidayGiftDropRule { Key = "christmas_star", Enabled = true, DropRatePercent = -5.0 },
+                ],
+            },
+        };
+
+        await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList(), Is.Empty);
+
+        // Two enabled rules both at 100% -> at most 1 gift dropped per kill (no gift twice).
+        plugIn.Configuration.Rules[0].DropRatePercent = 100.0;
+        plugIn.Configuration.Rules[1].DropRatePercent = 100.0;
+        await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
+
+        var drops = player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList();
+        Assert.That(drops, Has.Count.EqualTo(1));
+        Assert.That(drops[0].Item.Definition, Is.SameAs(firecracker).Or.SameAs(christmasStar));
+    }
+
+    [Test]
+    public async Task MapsFilter_And_HostTimeZone_AreRespectedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.ServerTimeZone = TimeZoneInfo.CreateCustomTimeZone("HostPlus11", TimeSpan.FromHours(11), "HostPlus11", "HostPlus11");
+        using var cfgCtx = context.PersistenceContextProvider.CreateNewConfigurationContext();
+        _ = CreateBox(cfgCtx, context.Configuration, 14, 63, 0, "Firecracker");
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var monsterDef = cfgCtx.CreateNew<MonsterDefinition>();
+        monsterDef.Number = 0;
+        monsterDef.Designation = "Bull Fighter";
+        monsterDef.ObjectKind = NpcObjectKind.Monster;
+        var monster = new Monster(new MonsterSpawnArea { MonsterDefinition = monsterDef, GameMap = player.CurrentMap!.Definition }, monsterDef, player.CurrentMap, NullDropGenerator.Instance, Mock.Of<INpcIntelligence>(), context.PlugInManager, context.PathFinderPool);
+
+        // 2026-12-24 14:00 UTC is already 2026-12-25 01:00 in UTC+11 (FirstDay).
+        var clock = new SettableTimeProvider(new DateTimeOffset(2026, 12, 24, 14, 0, 0, TimeSpan.Zero));
+        var plugIn = new HolidayGiftsPlugIn
+        {
+            Clock = clock,
+            Configuration = new HolidayGiftsConfiguration
+            {
+                Rules =
+                [
+                    new HolidayGiftDropRule
+                    {
+                        Key = "firecracker",
+                        Enabled = true,
+                        DropRatePercent = 100.0,
+                        MapNumbers = [99],
+                        FirstDay = "2026-12-25",
+                        LastDay = "2026-12-26",
+                    },
+                ],
+            },
+        };
+
+        // Wrong map -> no drop.
+        await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList(), Is.Empty);
+
+        // Matching map (0) on FirstDay in host timezone -> drops.
+        plugIn.Configuration.Rules[0].MapNumbers = [player.CurrentMap.Definition.Number];
+        await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList(), Has.Count.EqualTo(1));
+
+        // 2026-12-26 12:00 UTC is 2026-12-26 23:00 in UTC+11 (LastDay inclusive in host TZ) -> drops.
+        clock.UtcNow = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList(), Has.Count.EqualTo(2));
+
+        // 2026-12-26 15:00 UTC is 2026-12-27 02:00 in UTC+11 (past LastDay in host TZ, even though still Dec 26 UTC).
+        clock.UtcNow = new DateTimeOffset(2026, 12, 26, 15, 0, 0, TimeSpan.Zero);
+        await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList(), Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task NonMonsterNpc_And_BotPlayer_DropNothingAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        using var cfgCtx = context.PersistenceContextProvider.CreateNewConfigurationContext();
+        _ = CreateBox(cfgCtx, context.Configuration, 14, 63, 0, "Firecracker");
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var npcDef = cfgCtx.CreateNew<MonsterDefinition>();
+        npcDef.Number = 250;
+        npcDef.Designation = "Wandering Merchant";
+        npcDef.ObjectKind = NpcObjectKind.PassiveNpc;
+        var npc = new Monster(new MonsterSpawnArea { MonsterDefinition = npcDef, GameMap = player.CurrentMap!.Definition }, npcDef, player.CurrentMap, NullDropGenerator.Instance, Mock.Of<INpcIntelligence>(), context.PlugInManager, context.PathFinderPool);
+
+        var plugIn = new HolidayGiftsPlugIn
+        {
+            Configuration = new HolidayGiftsConfiguration
+            {
+                Rules = [new HolidayGiftDropRule { Key = "firecracker", Enabled = true, DropRatePercent = 100.0 }],
+            },
+        };
+
+        await plugIn.AttackableGotKilledAsync(npc, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(npc.Position, 20).OfType<DroppedItem>().ToList(), Is.Empty);
+
+        // PvP kill (non-Monster IAttackable) -> drops nothing.
+        var otherPlayer = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        await plugIn.AttackableGotKilledAsync(otherPlayer, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(otherPlayer.Position, 20).OfType<DroppedItem>().ToList(), Is.Empty);
+
+        var monsterDef = cfgCtx.CreateNew<MonsterDefinition>();
+        monsterDef.Number = 0;
+        monsterDef.Designation = "Bull Fighter";
+        monsterDef.ObjectKind = NpcObjectKind.Monster;
+        var monster = new Monster(new MonsterSpawnArea { MonsterDefinition = monsterDef, GameMap = player.CurrentMap.Definition }, monsterDef, player.CurrentMap, NullDropGenerator.Instance, Mock.Of<INpcIntelligence>(), context.PlugInManager, context.PathFinderPool);
+
+        var bot = new BotPlayer(context);
+        await plugIn.AttackableGotKilledAsync(monster, bot).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList(), Is.Empty);
+    }
+
+    private static ItemDefinition CreateBox(Persistence.IContext cfgCtx, GameConfiguration config, byte group, short number, byte level, string name)
+    {
+        var boxDef = cfgCtx.CreateNew<ItemDefinition>();
+        boxDef.Group = group;
+        boxDef.Number = number;
+        boxDef.Name = name;
+        var dropGroup = cfgCtx.CreateNew<ItemDropItemGroup>();
+        dropGroup.SourceItemLevel = level;
+        dropGroup.Chance = 1.0;
+        boxDef.DropItems.Add(dropGroup);
+        config.Items.Add(boxDef);
+        return boxDef;
+    }
+
     private sealed class SettableTimeProvider(DateTimeOffset initial) : TimeProvider
     {
         public DateTimeOffset UtcNow { get; set; } = initial;

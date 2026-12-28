@@ -285,6 +285,22 @@ const copy = {
     rankingsTitle: "The realm's best.",
     topCharacters: "Top characters",
     eventRankings: "Event rankings",
+    auctionNav: "Auctions",
+    auctionTitle: "Running item auctions.",
+    auctionReadOnlyHint: "Read-only: bidding stays in the game — type /auction in chat.",
+    auctionOffline: "Auctions are unavailable: the server didn't answer.",
+    auctionOff: "Item auctions are turned off on this season.",
+    auctionHidden: "Public auctions are hidden by the host.",
+    auctionNone: "No active auctions right now.",
+    auctionHighestBid: "Highest bid",
+    auctionStartBid: "Starting price",
+    auctionBids: "Bids",
+    auctionEnds: "Ends",
+    auctionSeller: "Seller",
+    auctionSkill: "Skill",
+    auctionLuck: "Luck",
+    auctionOption: "Opt",
+    auctionExcellent: "Excellent",
     hallOfFame: "Hall of Fame",
     inProgress: "In progress",
     month: "Month",
@@ -771,6 +787,22 @@ const copy = {
     rankingsTitle: "Những người mạnh nhất.",
     topCharacters: "Nhân vật hàng đầu",
     eventRankings: "Xếp hạng sự kiện",
+    auctionNav: "Đấu giá",
+    auctionTitle: "Đấu giá vật phẩm đang diễn ra.",
+    auctionReadOnlyHint: "Chỉ xem: đặt giá thực hiện trong game — gõ /auction trong khung chat.",
+    auctionOffline: "Chưa lấy được danh sách đấu giá: server không trả lời.",
+    auctionOff: "Đấu giá vật phẩm đang tắt ở season này.",
+    auctionHidden: "Đấu giá công khai đang được chủ server ẩn.",
+    auctionNone: "Hiện chưa có phiên đấu giá nào.",
+    auctionHighestBid: "Giá cao nhất",
+    auctionStartBid: "Giá khởi điểm",
+    auctionBids: "Lượt đặt",
+    auctionEnds: "Kết thúc",
+    auctionSeller: "Người bán",
+    auctionSkill: "Kỹ năng",
+    auctionLuck: "May mắn",
+    auctionOption: "Opt",
+    auctionExcellent: "Hoàn hảo",
     hallOfFame: "Bảng Vàng",
     inProgress: "Đang diễn ra",
     month: "Tháng",
@@ -2451,6 +2483,114 @@ seasonFeedRefreshers.push(() => { void refreshGiftCodes(); });
 setInterval(() => {
   if (!document.hidden) void refreshGiftCodes();
 }, 120000);
+
+// ---------- public item auctions (read-only, /website/auction) ----------
+
+interface PublicAuctionItem {
+  group: number;
+  number: number;
+  level: number;
+  skill: boolean;
+  luck: boolean;
+  optionLevel: number;
+  excellentOptions: number;
+  nameEn: string;
+  nameVi: string;
+  icon: string;
+}
+interface PublicAuction {
+  item: PublicAuctionItem;
+  currency: string;
+  startPrice: number;
+  currentBid: number;
+  bidCount: number;
+  endsAt: number;
+  seller?: string | null;
+}
+interface PublicAuctions {
+  enabled: boolean;
+  shown?: boolean;
+  now?: number;
+  showSeller?: boolean;
+  auctions?: PublicAuction[];
+}
+let auctionsData: PublicAuctions | null = null;
+
+function auctionItemOptions(item: PublicAuctionItem): string {
+  const parts: string[] = [];
+  if (item.skill) parts.push(t("auctionSkill"));
+  if (item.luck) parts.push(t("auctionLuck"));
+  if (item.optionLevel > 0) parts.push(`+${item.optionLevel * 4} ${t("auctionOption")}`);
+  if (item.excellentOptions > 0) parts.push(t("auctionExcellent"));
+  return parts.join(" · ");
+}
+
+function renderAuctions(): void {
+  const data = auctionsData;
+  const shown = data?.shown !== false;
+  element("auction-nav").hidden = data !== null && !shown;
+  element("auctions").hidden = data !== null && !shown;
+  if (data !== null && !shown) return;
+  element("auction-notice").textContent = !data
+    ? t("auctionOffline")
+    : !data.enabled
+      ? t("auctionOff")
+      : "";
+  const list = clear("auction-list");
+  const format = (value: number) => value.toLocaleString(language === "vi" ? "vi-VN" : "en-AU");
+  const entries = data?.enabled ? data.auctions ?? [] : [];
+  for (const entry of entries) {
+    const box = node("article", "", "panel gift-card auction-card");
+    const header = node("div", "", "auction-item-head");
+    const img = document.createElement("img");
+    img.src = entry.item.icon || `/item-icons/item_${entry.item.group}_${entry.item.number}_${entry.item.level}.png`;
+    img.alt = "";
+    img.width = 48;
+    img.height = 48;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.className = "auction-icon";
+    img.addEventListener("error", () => { img.hidden = true; });
+    const titleWrap = node("div", "", "auction-title-wrap");
+    const rawName = (language === "vi" ? entry.item.nameVi : entry.item.nameEn) || entry.item.nameEn || entry.item.nameVi;
+    const itemTitle = entry.item.level > 0 ? `${rawName} +${entry.item.level}` : rawName;
+    titleWrap.append(node("h4", itemTitle, "gift-code"));
+    const opts = auctionItemOptions(entry.item);
+    if (opts) titleWrap.append(node("p", opts, "muted"));
+    header.append(img, titleWrap);
+    box.append(header);
+
+    const price = entry.bidCount > 0 && entry.currentBid > 0 ? entry.currentBid : entry.startPrice;
+    const priceLabel = entry.bidCount > 0 ? t("auctionHighestBid") : t("auctionStartBid");
+    box.append(node("p", `${priceLabel}: ${format(price)} ${entry.currency} (${t("auctionBids")}: ${format(entry.bidCount)})`, "gift-reward"));
+    const meta: string[] = [`${t("auctionEnds")}: ${bossClock(entry.endsAt, getHostTimeZone())}`];
+    if (data?.showSeller && entry.seller) meta.push(`${t("auctionSeller")}: ${entry.seller}`);
+    box.append(node("p", meta.join(" · "), "muted gift-rules"));
+    list.append(box);
+  }
+  if (data?.enabled && entries.length === 0) list.append(node("p", t("auctionNone"), "muted"));
+}
+
+async function refreshAuctions(): Promise<void> {
+  try {
+    const response = await fetch(seasonUrl("/website/auction"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("Server unavailable");
+    const data = (await response.json()) as PublicAuctions;
+    if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid auctions");
+    auctionsData = data;
+  } catch {
+    auctionsData = null;
+  }
+  renderAuctions();
+}
+
+for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderAuctions());
+element("refresh").addEventListener("click", () => void refreshAuctions());
+void refreshAuctions();
+seasonFeedRefreshers.push(() => { void refreshAuctions(); });
+setInterval(() => {
+  if (!document.hidden) void refreshAuctions();
+}, 60000);
 
 // ---------- resets (the month's reset ranking, relifes and the tiers, /website/resets) ----------
 
