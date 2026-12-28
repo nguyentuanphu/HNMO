@@ -383,6 +383,65 @@ public sealed class HolidayGiftsTests
         Assert.That(cut.Find("#holiday-gifts-status").TextContent, Does.Contain("Sent Firecracker to 1 online player(s)"));
     }
 
+    [Test]
+    public void OwnSeason_HidesNonClassicItemsInClassic_And_HidesInactiveMapsAndMissingS9Items()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var cfgCtx = provider.CreateNewConfigurationContext();
+        var config = cfgCtx.CreateNew<GameConfiguration>();
+        var activeMap = cfgCtx.CreateNew<GameMapDefinition>();
+        activeMap.Number = 0;
+        activeMap.Name = "Lorencia";
+        activeMap.IsActive = true;
+        config.Maps.Add(activeMap);
+
+        var inactiveMap = cfgCtx.CreateNew<GameMapDefinition>();
+        inactiveMap.Number = 79;
+        inactiveMap.Name = "Loren Market (Off)";
+        inactiveMap.IsActive = false;
+        config.Maps.Add(inactiveMap);
+
+        var firecracker = cfgCtx.CreateNew<ItemDefinition>();
+        firecracker.Group = 14;
+        firecracker.Number = 63;
+        firecracker.Name = "Firecracker";
+        config.Items.Add(firecracker);
+
+        var s9Box = cfgCtx.CreateNew<ItemDefinition>();
+        s9Box.Group = 14;
+        s9Box.Number = 254;
+        s9Box.Name = "Henchmen Box";
+        config.Items.Add(s9Box);
+
+        var dataSource = new FakeDataSource(config, cfgCtx);
+
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IDataSource<GameConfiguration>>(dataSource);
+        ctx.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        ctx.Services.AddSingleton<IEnumerable<IGameServer>>([]);
+        ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<HolidayGifts>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<HolidayGifts>.Instance);
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton((PluginWriteOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PluginWriteOperations)));
+        ctx.Services.AddSingleton((GiftBoxAdminOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GiftBoxAdminOperations)));
+        ctx.Services.AddSingleton((LiveGameOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(LiveGameOperations)));
+
+        HolidayGifts.ClassicOverrideForTests = () => true;
+        try
+        {
+            var classicCut = ctx.Render<HolidayGifts>();
+            Assert.That(classicCut.FindAll("tr[data-gift-key='firecracker']"), Has.Count.EqualTo(1));
+            Assert.That(classicCut.FindAll("tr[data-gift-key='christmas_star']"), Is.Empty);
+            Assert.That(classicCut.FindAll("tr[data-gift-key='s9_henchmen']"), Is.Empty);
+
+            var mapSpans = classicCut.FindAll("tr[data-gift-key='firecracker'] details label span").Select(e => e.TextContent).ToArray();
+            Assert.That(mapSpans, Is.EqualTo(new[] { "Lorencia" }));
+        }
+        finally
+        {
+            HolidayGifts.ClassicOverrideForTests = null;
+        }
+    }
+
     private sealed class FakeDataSource(GameConfiguration config, IContext? sharedContext = null) : IDataSource<GameConfiguration>
     {
         public int DisposedCount { get; private set; }
