@@ -14,9 +14,11 @@ public sealed class ShortFieldBuilder : BaseComponentBuilder
 {
     /// <inheritdoc />
     public override bool CanBuildComponent(PropertyInfo propertyInfo)
-        => propertyInfo.PropertyType == typeof(short);
+        => propertyInfo.PropertyType == typeof(short) || propertyInfo.PropertyType == typeof(short?);
 
     /// <inheritdoc />
     public override int BuildComponent(object model, PropertyInfo propertyInfo, RenderTreeBuilder treeBuilder, int currentIndex, IChangeNotificationService notificationService)
-        => BuildField<short, ShortField>(model, propertyInfo, treeBuilder, currentIndex, notificationService);
+        => propertyInfo.PropertyType == typeof(short?)
+            ? BuildField<short?, NullableShortField>(model, propertyInfo, treeBuilder, currentIndex, notificationService)
+            : BuildField<short, ShortField>(model, propertyInfo, treeBuilder, currentIndex, notificationService);
 }

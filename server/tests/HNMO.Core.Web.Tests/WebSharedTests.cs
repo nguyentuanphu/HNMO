@@ -307,17 +307,41 @@ internal sealed class WebSharedTests
     {
         var type = typeof(BuilderSampleModel);
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Name))!), Is.TypeOf<TextFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.TimeZoneId))!), Is.TypeOf<TimeZoneIdFieldBuilder>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Age))!), Is.TypeOf<NumberFieldBuilder<int>>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.OptionalAge))!), Is.TypeOf<NumberFieldBuilder<int>>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.When))!), Is.TypeOf<TimeSpanFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Data))!), Is.TypeOf<ByteArrayFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Access))!), Is.TypeOf<FlagsEnumFieldBuilder>());
+
+        Assert.That(HNMO.Web.Shared.Components.Form.ByteArrayField.FormatHex([0x0A, 0xFF]), Is.EqualTo("0aff"));
+        Assert.That(HNMO.Web.Shared.Components.Form.ByteArrayField.TryParseHex("0A-FF", out var parsed), Is.True);
+        Assert.That(parsed, Is.EqualTo(new byte[] { 0x0A, 0xFF }));
+    }
+
+    [Flags]
+    private enum SampleFlags
+    {
+        None = 0,
+        Read = 1,
+        Write = 2,
     }
 
     private sealed class BuilderSampleModel
     {
         public string Name { get; set; } = string.Empty;
 
+        public string TimeZoneId { get; set; } = string.Empty;
+
         public int Age { get; set; }
 
+        public int? OptionalAge { get; set; }
+
         public TimeSpan When { get; set; }
+
+        public byte[] Data { get; set; } = [];
+
+        public SampleFlags Access { get; set; }
     }
 
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;

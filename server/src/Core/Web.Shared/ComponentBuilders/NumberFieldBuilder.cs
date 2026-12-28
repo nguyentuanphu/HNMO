@@ -17,9 +17,11 @@ public sealed class NumberFieldBuilder<TNumber> : BaseComponentBuilder
 {
     /// <inheritdoc />
     public override bool CanBuildComponent(PropertyInfo propertyInfo)
-        => propertyInfo.PropertyType == typeof(TNumber);
+        => propertyInfo.PropertyType == typeof(TNumber) || propertyInfo.PropertyType == typeof(TNumber?);
 
     /// <inheritdoc />
     public override int BuildComponent(object model, PropertyInfo propertyInfo, RenderTreeBuilder treeBuilder, int currentIndex, IChangeNotificationService notificationService)
-        => BuildField<TNumber, NumberField<TNumber>>(model, propertyInfo, treeBuilder, currentIndex, notificationService);
+        => propertyInfo.PropertyType == typeof(TNumber?)
+            ? BuildField<TNumber?, NullableNumberField<TNumber>>(model, propertyInfo, treeBuilder, currentIndex, notificationService)
+            : BuildField<TNumber, NumberField<TNumber>>(model, propertyInfo, treeBuilder, currentIndex, notificationService);
 }

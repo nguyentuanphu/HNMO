@@ -14,9 +14,11 @@ public sealed class ByteFieldBuilder : BaseComponentBuilder
 {
     /// <inheritdoc />
     public override bool CanBuildComponent(PropertyInfo propertyInfo)
-        => propertyInfo.PropertyType == typeof(byte);
+        => propertyInfo.PropertyType == typeof(byte) || propertyInfo.PropertyType == typeof(byte?);
 
     /// <inheritdoc />
     public override int BuildComponent(object model, PropertyInfo propertyInfo, RenderTreeBuilder treeBuilder, int currentIndex, IChangeNotificationService notificationService)
-        => BuildField<byte, ByteField>(model, propertyInfo, treeBuilder, currentIndex, notificationService);
+        => propertyInfo.PropertyType == typeof(byte?)
+            ? BuildField<byte?, NullableByteField>(model, propertyInfo, treeBuilder, currentIndex, notificationService)
+            : BuildField<byte, ByteField>(model, propertyInfo, treeBuilder, currentIndex, notificationService);
 }

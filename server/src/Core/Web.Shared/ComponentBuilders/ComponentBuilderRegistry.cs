@@ -12,6 +12,7 @@ public static class ComponentBuilderRegistry
     /// <summary>Gets the ordered default component builders.</summary>
     public static IReadOnlyList<IComponentBuilder> DefaultBuilders { get; } =
     [
+        new TimeZoneIdFieldBuilder(),
         new TextFieldBuilder(),
         new LocalizedStringFieldBuilder(),
         new NumberFieldBuilder<long>(),
@@ -27,7 +28,9 @@ public static class ComponentBuilderRegistry
         new TimeOnlyFieldBuilder(),
         new TimeSpanFieldBuilder(),
         new EnumFieldBuilder(),
+        new FlagsEnumFieldBuilder(),
         new IntCollectionFieldBuilder(),
+        new ByteArrayFieldBuilder(),
     ];
 
     /// <summary>Finds the first builder matching <paramref name="propertyInfo"/>.</summary>
