@@ -261,6 +261,7 @@ public static class PostgresBootstrap
         "data.\"HnmoArenaAccount\"",
         "data.\"HnmoArenaSchedule\"",
         "data.\"HnmoArenaGuildXp\"",
+        "data.\"HnmoArenaGuildMember\"",
         "data.\"HnmoOnlinePlayer\"",
         "data.\"HnmoLicensedLogin\"",
         "data.\"HnmoSeasonLogin\"",

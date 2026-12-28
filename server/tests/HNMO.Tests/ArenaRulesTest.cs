@@ -134,4 +134,27 @@ public sealed class ArenaRulesTest
         Assert.That(await ChatCommandGroupHandlerPlugIn.TryReplyGiftBoxUnavailableAsync(player, packet).ConfigureAwait(false), Is.False);
         giftBoxView.VerifyNoOtherCalls();
     }
+
+    /// <summary>Season 6.3 syncs the authoritative guild membership snapshot to the shared table and survives transient failures.</summary>
+    [Test]
+    public void GuildsPlugInSyncsArenaGuildSnapshot()
+    {
+        var previous = HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers;
+        var calls = 0;
+        try
+        {
+            var plugIn = new HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn();
+            HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers = () => ++calls;
+
+            plugIn.SyncArenaGuildSnapshot(NullLogger.Instance);
+            Assert.That(calls, Is.EqualTo(1));
+
+            HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers = () => throw new InvalidOperationException("transient");
+            Assert.DoesNotThrow(() => plugIn.SyncArenaGuildSnapshot(NullLogger.Instance));
+        }
+        finally
+        {
+            HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers = previous;
+        }
+    }
 }

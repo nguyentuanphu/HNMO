@@ -41,6 +41,7 @@ internal static class PostgresSeasonLogins
         "data.\"HnmoArenaAccount\"",
         "data.\"HnmoArenaSchedule\"",
         "data.\"HnmoArenaGuildXp\"",
+        "data.\"HnmoArenaGuildMember\"",
         "data.\"HnmoOnlinePlayer\"",
         "data.\"HnmoLicensedLogin\"",
         "data.\"HnmoSeasonLogin\"",
