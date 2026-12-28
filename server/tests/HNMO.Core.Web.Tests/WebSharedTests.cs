@@ -280,5 +280,15 @@ internal sealed class WebSharedTests
         Assert.That(ordered.Select(a => a.LoginName), Is.EqualTo(new[] { "u3", "u2", "u1" }));
     }
 
+    /// <summary>LocalizedStringField.IsValidSegment rejects LocalizedString.Separator.</summary>
+    [Test]
+    public void LocalizedStringFieldRejectsSeparator()
+    {
+        Assert.That(HNMO.Web.Shared.Components.Form.LocalizedStringField.IsValidSegment("Hello"), Is.True);
+        Assert.That(
+            HNMO.Web.Shared.Components.Form.LocalizedStringField.IsValidSegment($"bad{HNMO.Interfaces.LocalizedString.Separator}text"),
+            Is.False);
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
