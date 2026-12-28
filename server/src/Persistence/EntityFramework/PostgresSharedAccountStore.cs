@@ -50,9 +50,7 @@ public sealed class PostgresSharedAccountStore(
         var accountContext = new AccountContext
         {
             ConnectionStringOverride = this.CurrentConnectionString,
-            CurrentGameConfiguration = isSeparateDatabase
-                ? null
-                : gameConfiguration as HNMO.Persistence.EntityFramework.Model.GameConfiguration,
+            CurrentGameConfiguration = gameConfiguration as HNMO.Persistence.EntityFramework.Model.GameConfiguration,
         };
         return new PlayerContext(accountContext, this._sharedRepositoryProvider, this._loggerFactory.CreateLogger<PlayerContext>());
     }

@@ -220,7 +220,6 @@ public static class WebApplicationExtensions
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
-        app.UseWebsiteApiErrorLogging();
         app.UseAdminPanelEdgeProtection();
         app.UseAdminPanelAuth();
 
@@ -259,38 +258,6 @@ public static class WebApplicationExtensions
 
         return app;
     }
-
-    /// <summary>
-    /// Logs unhandled exceptions in <c>/api/website/*</c> endpoints without account names or request bodies and returns JSON <c>500</c>.
-    /// </summary>
-    /// <param name="app">The application builder.</param>
-    /// <returns>The same builder for chaining.</returns>
-    internal static IApplicationBuilder UseWebsiteApiErrorLogging(this IApplicationBuilder app)
-        => app.Use(async (context, next) =>
-        {
-            if (!context.Request.Path.StartsWithSegments("/api/website", StringComparison.OrdinalIgnoreCase))
-            {
-                await next().ConfigureAwait(false);
-                return;
-            }
-
-            try
-            {
-                await next().ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                var logger = context.RequestServices.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("HNMO.Web.AdminPanel.WebsiteApi");
-                Microsoft.Extensions.Logging.LoggerExtensions.LogError(logger, ex, "Website API request {Method} {Path} failed.", context.Request.Method, context.Request.Path.Value);
-                if (!context.Response.HasStarted)
-                {
-                    context.Response.Clear();
-                    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                    context.Response.Headers.CacheControl = "no-store";
-                    await context.Response.WriteAsJsonAsync(new { error = "server" }).ConfigureAwait(false);
-                }
-            }
-        });
 
     /// <summary>
     /// Returns the exact allow-listed culture (<c>en</c> or <c>vi</c>) from the <c>?lang=</c> query parameter, or <see langword="null"/>.
