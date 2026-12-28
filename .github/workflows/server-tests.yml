@@ -104,7 +104,19 @@ jobs:
               "UpdateFromReleasedVersionTest": 200,
               "Version097dDataInitializationTests": 150,
               "IllusionTempleDataTest": 120,
-              "TestInitializationWithEfCore": 120,
+              "TestInitializationWithEfCore": 300,
+              "ItemStatProfilesDataTest": 300,
+              "BossDropsDataTest": 250,
+              "LocalizedUpdatePlugInNameTest": 250,
+              "SeasonNineCompleteSetsDataTest": 200,
+              "SeasonNineSystemsDataTest": 200,
+              "ImperialGuardianDataTest": 180,
+              "LuckyItemSpeedsDataTest": 150,
+              "BoxOfKundunAndLuckyCoinDataTest": 120,
+              "UpdateOrderingTest": 120,
+              "StorageReorganizationPersistenceTests": 120,
+              "MiniGameLeaderboardEfCoreTests": 120,
+              "GameConfigurationLoaderTests": 120,
               "SetsQuestsAndMixesDataTest": 120,
               "SeasonNineAncientSetsDataTest": 120,
               "ItemPricesAndSocketDropsDataTest": 120,
@@ -112,8 +124,6 @@ jobs:
               "SkillNamesUpdateTest": 120,
               "CashShopUpdateTest": 120,
               "ConvertFixedItemOptionsUpdateTest": 120,
-              "LocalizedUpdatePlugInNameTest": 120,
-              "BossDropsDataTest": 120,
               "IllusionTempleTicketRolesTest": 120,
               "IllusionTemplePrizeTest": 120,
               "BotMapZonesDataTest": 100,
@@ -348,7 +358,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     services:
       postgres:
         image: postgres:16
@@ -387,42 +397,53 @@ jobs:
           from pathlib import Path
 
           part = int(sys.argv[1])
+          # Measured TRX durations (seconds) from CI run 52226855072.
           weights = {
-              "RunningGameSettingsPostgresTests": 310,
-              "SplitSeasonSixReturnPostgresTests": 298,
-              "BotTestRunPostgresTests": 235,
-              "EscrowAuditT01ToT26PostgresTests": 198,
-              "SeasonAccountContentsPostgresTests": 182,
-              "LoginNameRunPostgresTests": 124,
-              "SecondaryPostgresStartupTests": 122,
-              "SharedAccountAuthorityPostgresTests": 101,
-              "DatabaseSnapshotSwapRecoveryPostgresTests": 99,
-              "VipTransactionIntegrityPostgresTests": 99,
-              "SharedCoinCoordinatorPostgresTests": 82,
-              "CashShopCatalogPostgresTests": 67,
-              "SharedAccountWriteAuthorityPostgresTests": 67,
+              "SplitSeasonSixReturnPostgresTests": 319,
+              "RunningGameSettingsPostgresTests": 269,
+              "BotTestRunPostgresTests": 219,
+              "EscrowAuditT01ToT26PostgresTests": 182,
+              "SeasonAccountContentsPostgresTests": 180,
+              "VipTransactionIntegrityPostgresTests": 98,
+              "SecondaryPostgresStartupTests": 96,
+              "SharedAccountAuthorityPostgresTests": 74,
               "EventExtraPrizePostgreSqlTests": 66,
-              "SharedSettingsTwoSeasonsPostgresTests": 65,
-              "RealmWorldBuildPostgresTests": 59,
-              "PandoraPickRepairMaxDurabilityPostgresTests": 58,
-              "AdminPanelSavesPostgreSqlTests": 58,
-              "SeededTestAccountsK0Tests": 56,
-              "SharedAccountLoginAuthorityPostgresTests": 54,
-              "TimedBuffRelogPostgreSqlTests": 52,
-              "IllusionTempleTicketRolesPostgresTests": 52,
-              "QuestProgressPostgreSqlTests": 51,
-              "AssetOperationPostgresTests": 48,
-              "LuckyNumberLatePaymentTest": 46,
+              "SharedCoinCoordinatorPostgresTests": 65,
+              "DatabaseSnapshotSwapRecoveryPostgresTests": 63,
+              "LoginNameRunPostgresTests": 61,
+              "SharedAccountLoginAuthorityPostgresTests": 57,
+              "DatabaseSnapshotRoundTripPostgresTests": 56,
+              "SharedSettingsTwoSeasonsPostgresTests": 54,
+              "CashShopCatalogPostgresTests": 53,
+              "PandoraPickRepairMaxDurabilityPostgresTests": 47,
+              "QuestProgressPostgreSqlTests": 47,
+              "SharedAccountWriteAuthorityPostgresTests": 47,
+              "SeededTestAccountsK0Tests": 46,
+              "OnboardingStarterKitGrantTests": 44,
+              "EntityFrameworkAndStoreConcurrencyPostgresTests": 43,
+              "FinalAccountDeletionPostgreSqlTests": 43,
+              "AdminPanelSavesPostgreSqlTests": 43,
+              "TimedBuffRelogPostgreSqlTests": 39,
+              "DatabasePoolLimitPostgreSqlTests": 38,
+              "RealmWorldBuildPostgresTests": 38,
+              "MaintenanceToolsPostgresTests": 37,
+              "IllusionTempleTicketRolesPostgresTests": 37,
+              "StarterCoinsPostgresTests": 34,
+              "AssetOperationPostgresTests": 32,
+              "LordsMixPostgreSqlTests": 30,
+              "JewelBankSaveExceptionPostgresTests": 30,
+              "ItemStatProfilesPostgreSqlTest": 29,
+              "StorageOverflowPostgresTests": 29,
           }
           files = sorted(subprocess.check_output(["grep", "-rl", "HNMO_TEST_POSTGRES", "server/tests", "--include=*.cs"], text=True).splitlines())
-          buckets = [[] for _ in range(4)]
-          loads = [0] * 4
-          for f in sorted(files, key=lambda p: (-weights.get(Path(p).stem, 35), p)):
-              b = min(range(4), key=lambda i: (loads[i], i))
+          buckets = [[] for _ in range(5)]
+          loads = [0] * 5
+          for f in sorted(files, key=lambda p: (-weights.get(Path(p).stem, 20), p)):
+              b = min(range(5), key=lambda i: (loads[i], i))
               buckets[b].append(f)
-              loads[b] += weights.get(Path(f).stem, 35)
+              loads[b] += weights.get(Path(f).stem, 20)
           Path(sys.argv[2]).write_text("\n".join(sorted(buckets[part - 1])) + "\n", encoding="utf-8")
-          print(f"Postgres part {part}/4: {len(buckets[part - 1])} files, est={loads[part - 1]}s (loads={loads})")
+          print(f"Postgres part {part}/5: {len(buckets[part - 1])} files, est={loads[part - 1]}s (loads={loads})")
           PY
           failed=()
           for file in $(cat "$out_dir/classes.txt"); do
@@ -494,7 +515,7 @@ jobs:
 
           part_classes = {}
           all_classes = []
-          for p in (1, 2, 3, 4):
+          for p in (1, 2, 3, 4, 5):
               pdir = root_dir / f"postgres-part-{p}-results"
               cls = [l.strip() for l in (pdir / "classes.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
               if len(cls) != len(set(cls)):
@@ -520,7 +541,7 @@ jobs:
           classes_with_tests = 0
           zero_test_classes = []
 
-          for p in (1, 2, 3, 4):
+          for p in (1, 2, 3, 4, 5):
               pdir = root_dir / f"postgres-part-{p}-results"
               p_total = 0
               for file_path in part_classes[p]:
@@ -571,8 +592,8 @@ jobs:
 
           grand_total = sum(part_totals.values())
           print(
-              f"Postgres 4-way proof passed: files={len(part_classes[1])}+{len(part_classes[2])}+{len(part_classes[3])}+{len(part_classes[4])}={len(expected_set)} (0 missing, 0 overlap, {classes_with_tests} with tests, {len(zero_test_classes)} with 0 tests); "
-              f"tests=part1({part_totals[1]})+part2({part_totals[2]})+part3({part_totals[3]})+part4({part_totals[4]})={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
+              f"Postgres 5-way proof passed: files={'+'.join(str(len(part_classes[p])) for p in (1,2,3,4,5))}={len(expected_set)} (0 missing, 0 overlap, {classes_with_tests} with tests, {len(zero_test_classes)} with 0 tests); "
+              f"tests={'+'.join(f'part{p}({part_totals[p]})' for p in (1,2,3,4,5))}={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
           )
           PY
 
