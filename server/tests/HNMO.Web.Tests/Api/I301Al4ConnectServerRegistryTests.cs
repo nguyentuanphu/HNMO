@@ -205,6 +205,15 @@ public class I301Al4ConnectServerRegistryTests
                 }
             });
         mockConnectServer
+            .Setup(c => c.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Callback<ushort, int, int>((id, count, humanCount) =>
+            {
+                if (registeredServers.TryGetValue(id, out var existing))
+                {
+                    registeredServers[id] = new ServerInfo(existing.Id, existing.Description, count, existing.MaximumConnections, humanCount);
+                }
+            });
+        mockConnectServer
             .Setup(c => c.UnregisterGameServer(It.IsAny<ushort>()))
             .Callback<ushort>(id => registeredServers.Remove(id));
 
@@ -399,6 +408,15 @@ public class I301Al4ConnectServerRegistryTests
                 if (registered.TryGetValue(id, out var existing))
                 {
                     existing.Info.CurrentConnections = count;
+                }
+            });
+        connectServer.Setup(cs => cs.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Callback((ushort id, int count, int humanCount) =>
+            {
+                if (registered.TryGetValue(id, out var existing))
+                {
+                    existing.Info.CurrentConnections = count;
+                    existing.Info.HumanConnections = humanCount;
                 }
             });
         connectServer.Setup(cs => cs.UnregisterGameServer(It.IsAny<ushort>()))

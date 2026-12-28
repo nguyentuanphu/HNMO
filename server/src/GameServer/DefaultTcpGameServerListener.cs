@@ -1,4 +1,4 @@
-﻿// <copyright file="DefaultTcpGameServerListener.cs" company="HNMO">
+// <copyright file="DefaultTcpGameServerListener.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -384,7 +384,14 @@ public class DefaultTcpGameServerListener : IGameServerListener
     {
         lock (this._reportLock)
         {
-            this._stateObserver.CurrentConnectionsChanged(this._gameContext.Id, this._gameContext.LoadIndicatorPlayerCount);
+            var currentConnections = this._gameContext.LoadIndicatorPlayerCount;
+            var humanConnections = this._gameContext.HumanLoggedInPlayerCount;
+            this._gameServerInfo.CurrentConnections = currentConnections;
+            this._gameServerInfo.HumanConnections = humanConnections;
+            this._stateObserver.CurrentConnectionsChanged(
+                this._gameContext.Id,
+                currentConnections,
+                humanConnections);
         }
     }
 

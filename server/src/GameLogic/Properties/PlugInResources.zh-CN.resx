@@ -1440,10 +1440,10 @@
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>机器人战盟</value></data>
   <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>机器人会自行创建小型战盟（最多10名成员），并在数小时内陆续加入。这些战盟不参加战盟战、联盟或攻城战，玩家无法加入。关闭此项后，已有的战盟会保留。</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
-    <value>负载指示计入机器人</value>
+    <value>将机器人计入玩家数</value>
   </data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
-    <value>启用后，在线机器人会计入服务器负载和连接人数。</value>
+    <value>更改服务器列表、管理后台总数和 Discord 中的玩家人数。</value>
   </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>机器人自卫</value>

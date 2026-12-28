@@ -86,7 +86,7 @@ public class BotFairnessAndBugFixesTests
             Assert.That(config.AllowExcellentGear, Is.True);
             Assert.That(config.AllowAncientGear, Is.False);
             Assert.That(config.AutoEquipMilestoneWings, Is.True);
-            Assert.That(config.IncludeBotsInLoadIndicators, Is.True);
+            Assert.That(config.IncludeBotsInLoadIndicators, Is.False);
             Assert.That(config.GetEffectiveMaxWearItemLevel(), Is.EqualTo(15));
         });
 
@@ -1057,7 +1057,8 @@ public class BotFairnessAndBugFixesTests
                 plugInManager,
                 new ConfigurationChangeMediator());
             var activeBotConfig = BotFeaturePlugIn.GetConfiguration(gameServer.Context)!;
-            Assert.That(activeBotConfig.IncludeBotsInLoadIndicators, Is.True);
+            Assert.That(activeBotConfig.IncludeBotsInLoadIndicators, Is.False);
+            activeBotConfig.IncludeBotsInLoadIndicators = true;
 
             var csSettings = new Mock<IConnectServerSettings>();
             csSettings.SetupGet(s => s.ServerId).Returns(1);
@@ -1142,7 +1143,7 @@ public class BotFairnessAndBugFixesTests
                 Assert.Multiple(() =>
                 {
                     Assert.That(classicEntry.CurrentConnections, Is.EqualTo(3));
-                    Assert.That(classicEntry.ServerLoadPercentage, Is.EqualTo(100));
+                    Assert.That(classicEntry.ServerLoadPercentage, Is.EqualTo(99));
                     Assert.That(connectServer.CurrentGameServerConnections, Is.EqualTo(3));
                     Assert.That(serverRowOn["currentConnections"]!.GetValue<int>(), Is.EqualTo(3));
                     Assert.That(serverRowOn["loggedInConnections"]!.GetValue<int>(), Is.EqualTo(3));
@@ -1156,6 +1157,7 @@ public class BotFairnessAndBugFixesTests
                 await human2.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
                 await new LoginAction().LoginAsync(human2, "c_human2", "pw").ConfigureAwait(false);
                 Mock.Get(human2.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(v => v.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+                Assert.That(classicEntry.ServerLoadPercentage, Is.EqualTo(100));
 
                 var human3 = new LoginTestPlayer(gameServer.Context);
                 await gameServer.Context.AddPlayerAsync(human3).ConfigureAwait(false);

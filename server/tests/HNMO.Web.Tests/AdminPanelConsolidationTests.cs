@@ -184,6 +184,57 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(saved.ProofOfConceptAccounts, Is.EqualTo("Ann, Bob"));
     }
 
+    /// <summary>
+    /// Next to the starter-gear switch, the Bots page must tell hosts in EN and VI that existing bots
+    /// do not change until they reset and regenerate.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BotsSettingsShowsExistingBotsResetNoteInEnglishAndVietnameseAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+            var map = setup.CreateNew<GameMapDefinition>();
+            map.Number = 0;
+            map.Name = "Lorencia";
+            config.Maps.Add(map);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        var prevCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            using (var enUnit = CreateBunitContext(provider, config, m => m.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BotFeaturePlugIn>()))
+            {
+                var enPage = enUnit.Render<BotsSettings>();
+                enPage.WaitForElement("#bots-fresh-chars", LoadTimeout);
+                var freshBoxText = enPage.Find("#bots-fresh-chars").ParentElement!.ParentElement!.TextContent;
+                Assert.That(freshBoxText, Does.Contain("until you reset and regenerate").IgnoreCase);
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi-VN");
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("vi-VN");
+            using (var viUnit = CreateBunitContext(provider, config, m => m.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BotFeaturePlugIn>()))
+            {
+                var viPage = viUnit.Render<BotsSettings>();
+                viPage.WaitForElement("#bots-fresh-chars", LoadTimeout);
+                var freshBoxTextVi = viPage.Find("#bots-fresh-chars").ParentElement!.ParentElement!.TextContent;
+                Assert.That(freshBoxTextVi, Does.Contain("xóa và tạo lại").IgnoreCase);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevUi;
+            CultureInfo.CurrentCulture = prevCulture;
+        }
+    }
+
     private static (int Accounts, int Share) SavedAccounts(InMemoryPersistenceContextProvider provider)
     {
         using var context = provider.CreateNewTypedContext(typeof(PlugInConfiguration), false);

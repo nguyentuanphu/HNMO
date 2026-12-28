@@ -140,6 +140,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             return;
         }
 
+        var humanConnections = gameServer.HumanConnections ?? gameServer.CurrentConnections;
         var request = new ConnectServerRegisterRequest(
             gameServer.Id,
             gameServer.Description,
@@ -148,11 +149,13 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             publicEndPoint.Address.ToString(),
             publicEndPoint.Port,
             this._realm,
-            this._clientKey);
+            this._clientKey,
+            humanConnections);
         var generation = Interlocked.Increment(ref this._nextGeneration);
         this._servers[gameServer.Id] = new RegisteredServerState(
             gameServer.Id,
             gameServer.CurrentConnections,
+            humanConnections,
             gameServer.MaximumConnections,
             request,
             NeedsRegistration: true,
@@ -174,6 +177,10 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
 
     /// <inheritdoc />
     public void CurrentConnectionsChanged(ushort serverId, int currentConnections)
+        => this.CurrentConnectionsChanged(serverId, currentConnections, currentConnections);
+
+    /// <inheritdoc />
+    public void CurrentConnectionsChanged(ushort serverId, int currentConnections, int humanConnections)
     {
         if (Volatile.Read(ref this._disposed) != 0)
         {
@@ -182,11 +189,15 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
 
         while (this._servers.TryGetValue(serverId, out var existing))
         {
-            var updated = existing with { CurrentConnections = currentConnections };
+            var updated = existing with
+            {
+                CurrentConnections = currentConnections,
+                HumanConnections = humanConnections,
+            };
             if (this._servers.TryUpdate(serverId, updated, existing))
             {
                 this._commands.Writer.TryWrite(ObserverCommand.ForHeartbeat(
-                    new ConnectServerHeartbeatRequest(serverId, currentConnections, updated.MaximumConnections, this._realm, this._clientKey),
+                    new ConnectServerHeartbeatRequest(serverId, currentConnections, updated.MaximumConnections, this._realm, this._clientKey, humanConnections),
                     existing.Generation));
                 return;
             }
@@ -225,6 +236,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
                     {
                         CurrentConnections = state.CurrentConnections,
                         MaximumConnections = state.MaximumConnections,
+                        HumanConnections = state.HumanConnections,
                     },
                     state.Generation,
                     cancellationToken).ConfigureAwait(false);
@@ -232,7 +244,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             }
 
             await this.SendHeartbeatAsync(
-                new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections, this._realm, this._clientKey),
+                new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections, this._realm, this._clientKey, state.HumanConnections),
                 state.Generation,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -374,6 +386,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
                 {
                     CurrentConnections = request.CurrentConnections,
                     MaximumConnections = request.MaximumConnections ?? current.MaximumConnections,
+                    HumanConnections = request.HumanConnections ?? current.HumanConnections,
                 },
                 generation,
                 cancellationToken).ConfigureAwait(false);
@@ -400,6 +413,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
                     {
                         CurrentConnections = missing.CurrentConnections,
                         MaximumConnections = missing.MaximumConnections,
+                        HumanConnections = missing.HumanConnections,
                     },
                     generation,
                     cancellationToken).ConfigureAwait(false);
@@ -468,6 +482,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
     private sealed record RegisteredServerState(
         ushort ServerId,
         int CurrentConnections,
+        int HumanConnections,
         int MaximumConnections,
         ConnectServerRegisterRequest RegisterRequest,
         bool NeedsRegistration,

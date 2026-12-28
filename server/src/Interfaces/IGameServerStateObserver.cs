@@ -1,4 +1,4 @@
-﻿// <copyright file="IGameServerStateObserver.cs" company="HNMO">
+// <copyright file="IGameServerStateObserver.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -30,4 +30,13 @@ public interface IGameServerStateObserver
     /// <param name="serverId">The server id.</param>
     /// <param name="currentConnections">The number of current connections, <see cref="ServerInfo.CurrentConnections"/>.</param>
     void CurrentConnectionsChanged(ushort serverId, int currentConnections);
+
+    /// <summary>
+    /// Is called when the number of <see cref="ServerInfo.CurrentConnections"/> or <see cref="ServerInfo.HumanConnections"/> changed for a server.
+    /// </summary>
+    /// <param name="serverId">The server id.</param>
+    /// <param name="currentConnections">The number of current connections, <see cref="ServerInfo.CurrentConnections"/>.</param>
+    /// <param name="humanConnections">The number of human connections excluding bots.</param>
+    void CurrentConnectionsChanged(ushort serverId, int currentConnections, int humanConnections)
+        => this.CurrentConnectionsChanged(serverId, currentConnections);
 }

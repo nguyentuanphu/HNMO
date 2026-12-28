@@ -224,6 +224,41 @@ public class InternalConnectServerControllerTests
         Assert.That(((ObjectResult)overflow).StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
     }
 
+    /// <summary>Verifies remote ConnectServer register and heartbeat forward HumanConnections for load calculations.</summary>
+    [Test]
+    public void RegisterAndHeartbeatForwardHumanConnectionsToConnectServer()
+    {
+        ServerInfo? lastRegistered = null;
+        (ushort ServerId, int Total, int Humans)? lastUpdate = null;
+
+        var connectServer = new Moq.Mock<IConnectServer>();
+        connectServer
+            .Setup(c => c.RegisterGameServer(Moq.It.IsAny<ServerInfo>(), Moq.It.IsAny<IPEndPoint>()))
+            .Callback<ServerInfo, IPEndPoint>((info, _) => lastRegistered = info);
+        connectServer
+            .Setup(c => c.CurrentConnectionsChanged(Moq.It.IsAny<ushort>(), Moq.It.IsAny<int>(), Moq.It.IsAny<int>()))
+            .Callback<ushort, int, int>((id, total, humans) => lastUpdate = (id, total, humans));
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+        httpContext.Request.Host = new HostString("127.0.0.1", 5000);
+        httpContext.Request.Headers[HostSetupEndpoints.TokenHeaderName] = TestHostToken;
+        var controller = new InternalConnectServerController(registry: null, connectServer: connectServer.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext },
+        };
+
+        var reg = controller.Register(new ConnectServerRegisterRequest(1, "S6", 10, 10, "203.0.113.10", 55901, Realm: "s6", ClientKey: "s106.e3", HumanConnections: 0));
+        Assert.That(reg, Is.InstanceOf<OkObjectResult>());
+        var assignedId = ((ConnectServerRegisterResponse)((OkObjectResult)reg).Value!).ServerId;
+        Assert.That(lastRegistered?.CurrentConnections, Is.EqualTo(10));
+        Assert.That(lastRegistered?.HumanConnections, Is.EqualTo(0));
+
+        var hb = controller.Heartbeat(new ConnectServerHeartbeatRequest(1, 10, Realm: "s6", ClientKey: "s106.e3", HumanConnections: 3));
+        Assert.That(hb, Is.InstanceOf<OkObjectResult>());
+        Assert.That(lastUpdate, Is.EqualTo((assignedId, 10, 3)));
+    }
+
     private sealed class ThrowingConnectServerRegistry : IRemoteConnectServerRegistry
     {
         public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)

@@ -114,6 +114,7 @@ else
                         <input class="form-check-input" type="checkbox" id="bots-fresh-chars" @bind="cfg.StartAsFreshCharacters" />
                         <label class="form-check-label" for="bots-fresh-chars">@L("New bots start at level 1 with beginner items", "Bot mới tạo bắt đầu ở cấp 1 với đồ tân thủ")</label>
                     </div>
+                    <div class="form-text text-muted">@L("Existing bots do not change until you reset and regenerate them.", "Các bot đã có sẵn sẽ không thay đổi cho tới khi bạn xóa và tạo lại.")</div>
                 </div>
                 <div class="col-md-6">
                     <div class="form-check form-switch">
@@ -220,8 +221,8 @@ else
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-include-load" @bind="cfg.IncludeBotsInLoadIndicators" />
-                        <label class="form-check-label" for="bots-include-load">@L("Count bots in the server load and the online number which players see", "Tính bot vào chỉ báo tải server & số lượng online công khai")</label>
-                        <div class="form-text">@L("Bots are always hidden from public rankings, website player counts, activity tracker, and Discord /char.", "Bot luôn được ẩn khỏi bảng xếp hạng công khai, số người chơi trên website, lịch sử hoạt động và lệnh Discord /char.")</div>
+                        <label class="form-check-label" for="bots-include-load">@L("Count bots as players", "Tính bot vào số người chơi")</label>
+                        <div class="form-text">@L("Changes the player count in the server list, admin totals, and Discord. Bots never appear on the website or take up real-player slots.", "Thay đổi số người chơi ở danh sách server, tổng quan admin và Discord. Bot không bao giờ hiện trên website hay chiếm chỗ của người chơi thật.")</div>
                     </div>
                 </div>
             </div>

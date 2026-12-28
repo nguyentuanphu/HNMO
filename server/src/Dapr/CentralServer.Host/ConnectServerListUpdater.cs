@@ -87,7 +87,10 @@ public sealed class ConnectServerListUpdater : IHostedService
                     }
                     else
                     {
-                        connectServer.CurrentConnectionsChanged(serverInfo.Id, serverInfo.CurrentConnections);
+                        connectServer.CurrentConnectionsChanged(
+                            serverInfo.Id,
+                            serverInfo.CurrentConnections,
+                            serverInfo.HumanConnections ?? serverInfo.CurrentConnections);
                     }
                 }
                 catch (Exception ex)
