@@ -259,6 +259,9 @@ internal sealed class TrayAppContext : ApplicationContext
             using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             if (!res.IsSuccessStatusCode)
             {
+                var err = TrayState.FormatControlError((int)res.StatusCode, null, this.Settings.Language);
+                this.LastActionError = err;
+                TrayLog.Write(this._rootDir, $"Download {path} failed: HTTP {(int)res.StatusCode}");
                 return false;
             }
 
@@ -268,6 +271,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex)
         {
+            this.LastActionError = TrayState.FormatControlError(0, ex.Message, this.Settings.Language);
             TrayLog.Write(this._rootDir, $"Download {path} failed: {ex.Message}");
             return false;
         }
