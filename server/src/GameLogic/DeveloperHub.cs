@@ -247,7 +247,6 @@ public static partial class DeveloperHub
             FeaturePolicyChanged?.Invoke(null, EvaluateFeaturePolicy());
         }
 
-        HostFeatureSource.Invalidate();
         return state;
     }
 

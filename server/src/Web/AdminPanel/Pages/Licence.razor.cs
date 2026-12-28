@@ -105,7 +105,6 @@ public partial class Licence : ComponentBase, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        HubFeatureGate.Default.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         this._closing.Cancel();
         this._closing.Dispose();
         GC.SuppressFinalize(this);
@@ -135,7 +134,6 @@ public partial class Licence : ComponentBase, IDisposable
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        HubFeatureGate.Default.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this.Reload();
         if (HubOff)
         {
@@ -154,13 +152,6 @@ public partial class Licence : ComponentBase, IDisposable
             await this.CheckNowAsync(fromButton: false).ConfigureAwait(true);
         }
     }
-
-    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
-        => _ = this.InvokeAsync(() =>
-        {
-            this.Reload();
-            this.StateHasChanged();
-        });
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

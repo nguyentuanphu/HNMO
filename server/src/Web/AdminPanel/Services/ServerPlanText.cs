@@ -346,12 +346,11 @@ public static partial class ServerPlanText
             return ConfirmComputerNotice(DateTime.UtcNow);
         }
 
-        var free = CommunityPlayerLimit(HostFeatureSource.Current());
         if (LicensedPlayerLimit.IsWaitingForConfirmation)
         {
             return (
-                $"This server plan could not be confirmed online for {DeveloperHub.HubOfflineGraceDays} days. Nothing has been stopped; your server continues with the Community plan's {free}-player limit and all features. The plan comes back by itself once this computer is online again.",
-                $"Đã {DeveloperHub.HubOfflineGraceDays} ngày chưa xác nhận được gói server này qua mạng. Không có gì bị dừng; server vẫn chạy ở giới hạn {free} người chơi của gói Cộng đồng với đầy đủ tính năng. Gói sẽ tự trở lại khi máy này có mạng.",
+                $"This server plan could not be confirmed online for {DeveloperHub.HubOfflineGraceDays} days. Nothing has been stopped; your server continues with the Community plan's {LicensedPlayerLimit.DefaultMaximum}-player limit and all features. The plan comes back by itself once this computer is online again.",
+                $"Đã {DeveloperHub.HubOfflineGraceDays} ngày chưa xác nhận được gói server này qua mạng. Không có gì bị dừng; server vẫn chạy ở giới hạn {LicensedPlayerLimit.DefaultMaximum} người chơi của gói Cộng đồng với đầy đủ tính năng. Gói sẽ tự trở lại khi máy này có mạng.",
                 "alert-warning");
         }
 
@@ -390,14 +389,14 @@ public static partial class ServerPlanText
                 "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or buy a Second-computer add-on.",
                 "Gói server này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc mua thêm gói Máy thứ hai."),
             "withdrawn-extras" => (
-                $"Paid extras on this server plan have been withdrawn. Your server continues running with the Community plan's {free}-player limit and all features.",
-                $"Các quyền lợi trả phí của gói server này đã bị thu hồi. Server vẫn chạy bình thường ở giới hạn {free} người chơi của gói Cộng đồng với đầy đủ tính năng."),
+                "Paid extras on this server plan have been withdrawn. Your server continues running with the Community plan's 10-player limit and all features.",
+                "Các quyền lợi trả phí của gói server này đã bị thu hồi. Server vẫn chạy bình thường ở giới hạn 10 người chơi của gói Cộng đồng với đầy đủ tính năng."),
             "legacy-rejected" => (
                 "This server plan can no longer use the old computer-name id. Switch to this computer's real id or contact support to move it.",
                 "Gói server này không còn dùng được với mã tên máy cũ. Hãy chuyển sang mã máy thực tế hoặc liên hệ hỗ trợ để di chuyển."),
             "machine-mismatch" => (
-                $"This server plan is bound to another computer. Nothing has been stopped; your server continues with the Community plan's {free}-player limit and all features.",
-                $"Gói server này gắn với một máy tính khác. Không có gì bị dừng; server vẫn chạy ở giới hạn {free} người chơi của gói Cộng đồng với đầy đủ tính năng."),
+                "This server plan is bound to another computer. Nothing has been stopped; your server continues with the Community plan's 10-player limit and all features.",
+                "Gói server này gắn với một máy tính khác. Không có gì bị dừng; server vẫn chạy ở giới hạn 10 người chơi của gói Cộng đồng với đầy đủ tính năng."),
             _ => (string.Empty, string.Empty),
         };
 
@@ -417,7 +416,7 @@ public static partial class ServerPlanText
     /// <returns>The text and the alert's CSS class; <c>null</c> when the files are in order.</returns>
     public static (string En, string Vi, string AlertClass)? ProgramFilesAlert()
     {
-        var free = CommunityPlayerLimit(HostFeatureSource.Current());
+        var free = LicensedPlayerLimit.DefaultMaximum;
         var hasPlan = DeveloperHub.LicenceFile is { Length: > 0 };
         var backEn = hasPlan ? " The plan then comes back by itself." : string.Empty;
         var backVi = hasPlan ? " Sau đó gói tự trở lại." : string.Empty;
@@ -453,7 +452,7 @@ public static partial class ServerPlanText
 
     private static (string En, string Vi, string AlertClass) ConfirmComputerNotice(DateTime nowUtc)
     {
-        var free = CommunityPlayerLimit(HostFeatureSource.Current());
+        var free = LicensedPlayerLimit.DefaultMaximum;
         const string WhyEn = "This server plan is for another computer, or for this one from before a reinstall.";
         const string WhyVi = "Gói server này dành cho máy khác hoặc cho máy này trước khi cài lại.";
         var howEn = "Confirm this computer on the Hub: sign in with the Google account linked to the plan. You can do this yourself once in 90 days.";
@@ -492,12 +491,11 @@ public static partial class ServerPlanText
                 "alert-warning");
         }
 
-        var free = CommunityPlayerLimit(HostFeatureSource.Current());
         return !LicensedPlayerLimit.IsLicenceFileHeld || LicensedPlayerLimit.HasVerifiedEntitlement
             ? null
             : (
-                $"The server plan's file can't be read. Nothing has been stopped; your server continues with the Community plan's {free}-player limit and all features. Please close the program that holds the file, often a virus scanner or a backup. The plan comes back by itself once the file can be read.",
-                $"Không đọc được file gói server. Không có gì bị dừng; server vẫn chạy ở giới hạn {free} người chơi của gói Cộng đồng với đầy đủ tính năng. Vui lòng tắt chương trình đang giữ file, thường là phần mềm diệt virus hoặc sao lưu. Gói tự trở lại khi đọc được file.",
+                $"The server plan's file can't be read. Nothing has been stopped; your server continues with the Community plan's {LicensedPlayerLimit.DefaultMaximum}-player limit and all features. Please close the program that holds the file, often a virus scanner or a backup. The plan comes back by itself once the file can be read.",
+                $"Không đọc được file gói server. Không có gì bị dừng; server vẫn chạy ở giới hạn {LicensedPlayerLimit.DefaultMaximum} người chơi của gói Cộng đồng với đầy đủ tính năng. Vui lòng tắt chương trình đang giữ file, thường là phần mềm diệt virus hoặc sao lưu. Gói tự trở lại khi đọc được file.",
                 "alert-warning");
     }
 
@@ -510,11 +508,10 @@ public static partial class ServerPlanText
 
         if (DeveloperHub.PlanUnconfirmedSince(DeveloperHub.LicenceFile, nowUtc) is { } since && nowUtc - since >= UnconfirmedNoticeAfter)
         {
-            var free = CommunityPlayerLimit(HostFeatureSource.Current());
             var until = since.AddDays(DeveloperHub.HubOfflineGraceDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             return (
-                $"This server plan could not be confirmed online since {since:yyyy-MM-dd}. The plan stays on. If it can't be confirmed by {until}, the server continues with the Community plan's {free}-player limit until this computer is online again. Please check the internet connection and this computer's date and time.",
-                $"Chưa xác nhận được gói server này qua mạng từ ngày {since:yyyy-MM-dd}. Gói vẫn đang bật. Nếu đến ngày {until} vẫn chưa xác nhận được, server chạy tiếp ở giới hạn {free} người chơi của gói Cộng đồng cho tới khi máy này có mạng lại. Vui lòng kiểm tra kết nối mạng và ngày giờ của máy này.",
+                $"This server plan could not be confirmed online since {since:yyyy-MM-dd}. The plan stays on. If it can't be confirmed by {until}, the server continues with the Community plan's {LicensedPlayerLimit.DefaultMaximum}-player limit until this computer is online again. Please check the internet connection and this computer's date and time.",
+                $"Chưa xác nhận được gói server này qua mạng từ ngày {since:yyyy-MM-dd}. Gói vẫn đang bật. Nếu đến ngày {until} vẫn chưa xác nhận được, server chạy tiếp ở giới hạn {LicensedPlayerLimit.DefaultMaximum} người chơi của gói Cộng đồng cho tới khi máy này có mạng lại. Vui lòng kiểm tra kết nối mạng và ngày giờ của máy này.",
                 "alert-info");
         }
 
