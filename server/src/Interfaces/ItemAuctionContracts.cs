@@ -472,7 +472,7 @@ public static class AuctionMath
     /// <returns>Net amount.</returns>
     public static int ComputeNetProceeds(int grossAmount, double feePercent)
     {
-        var clamped = Math.Clamp(feePercent, 0d, 50d);
+        var clamped = double.IsNaN(feePercent) ? 0d : Math.Clamp(feePercent, 0d, 50d);
         var fee = (long)Math.Floor(grossAmount * (clamped / 100d));
         return Math.Max(1, (int)Math.Max(0, grossAmount - fee));
     }
