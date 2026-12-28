@@ -14,6 +14,7 @@
 #include "UI/RmlBridge/RmlThemedView.h"
 #include "UI/Inventory/TradeUpdates.h"
 
+#include <chrono>
 #include <vector>
 
 namespace Rml { class ElementDocument; }
@@ -58,7 +59,7 @@ namespace mu::ui::window
         int            m_nTempMyTradeGold;     // Temporary buffer for my trade gold
         bool           m_bYourConfirm;         // Other player's confirmation status
         bool           m_bMyConfirm;           // My confirmation status
-        int            m_nMyTradeWait;         // Delay to prevent spamming my confirm button
+        std::chrono::steady_clock::time_point m_myTradeWaitUntil{}; // Wall-clock deadline before my confirm button takes clicks again
         bool           m_bTradeAlert;          // Trade warning alert
 
         // Window frame/title/both nickname displays/both gold strips/both confirm checkboxes/
@@ -167,8 +168,11 @@ namespace mu::ui::window
         bool IsYourConfirmed() const { return m_bYourConfirm; }
         int GetMyTradeGold() const { return m_nMyTradeGold; }
         int GetYourTradeGold() const { return m_nYourTradeGold; }
-        // Frames until my confirm button takes clicks again after an offer changed.
-        int GetMyTradeWait() const { return m_nMyTradeWait; }
+        // Frames left until my confirm button takes clicks again after an offer changed (6s wall-clock cooldown).
+        int GetMyTradeWait() const;
+        int GetMyTradeWaitAt(std::chrono::steady_clock::time_point now) const;
+        void StartMyTradeWait(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+        void ClearMyTradeWait();
         void SetYourTradeGold(int nGold) { m_nYourTradeGold = nGold; }
 
         void SendRequestMyGoldInput(int nInputGold);
@@ -205,7 +209,6 @@ namespace mu::ui::window
         void RenderWarningArrow();
 
         void ProcessMyInvenCtrl();
-        bool ProcessBtns();
 
         // The trade partner's level rounded down to the bucket the original client showed ("about N").
         int ConvertYourLevel() const;

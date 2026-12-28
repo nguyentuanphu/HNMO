@@ -26,6 +26,8 @@
 #include "Core/Utilities/StringUtils.h"
 #include "GameLogic/Items/ZenAmount.h"
 #include <RmlUi/Core/ElementDocument.h>
+#include <algorithm>
+#include <chrono>
 
 using namespace SEASON3B;
 using namespace mu::ui::window;
@@ -35,6 +37,8 @@ namespace
 // Frames the confirm button waits after my offer changed, so the partner can
 // see the change before I confirm.
 constexpr int MyTradeWaitAfterChange = 150;
+constexpr int MyTradeWaitFrameMs = 40;
+constexpr auto kMyTradeWaitDuration = std::chrono::milliseconds(MyTradeWaitAfterChange * MyTradeWaitFrameMs);
 
 // The warning before confirming a trade whose items changed, in line order.
 const wchar_t* const* const kTradeAlertLines[] = {
@@ -175,7 +179,7 @@ void CTrade::BindRmlModel(Rml::DataModelConstructor& c, TradeRmlModel& model)
     c.BindEventCallback("trade_my_confirm_click",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
         {
-            if (m_nMyTradeWait > 0 || CInventoryCtrl::GetPickedItem() != NULL)
+            if (GetMyTradeWait() > 0 || CInventoryCtrl::GetPickedItem() != NULL)
                 return;
 
             ::PlayBuffer(SOUND_CLICK01);
@@ -209,7 +213,7 @@ void CTrade::InitTradeInfo()
     m_nYourGuildType = -1;
     m_nYourTradeGold = 0;
     m_nMyTradeGold = 0;
-    m_nMyTradeWait = 0;
+    ClearMyTradeWait();
     m_bYourConfirm = m_bMyConfirm = false;
 }
 
@@ -260,9 +264,6 @@ bool CTrade::UpdateMouseEvent()
     }
 
     ProcessMyInvenCtrl();
-
-    if (ProcessBtns())
-        return false;
 
     if (IsPointerOverPanel())
     {
@@ -485,7 +486,7 @@ void CTrade::SyncRmlModel()
 
     syncBool(&TradeRmlModel::yourConfirmChecked, "your_confirm_checked", m_bYourConfirm);
     syncBool(&TradeRmlModel::myConfirmChecked, "my_confirm_checked", m_bMyConfirm);
-    syncBool(&TradeRmlModel::myConfirmWaiting, "my_confirm_waiting", m_nMyTradeWait > 0);
+    syncBool(&TradeRmlModel::myConfirmWaiting, "my_confirm_waiting", GetMyTradeWait() > 0);
 
     syncWide(&TradeRmlModel::warningLabel, "warning_label", I18N::Game::Warning);
     syncWide(&TradeRmlModel::noticeLine1, "notice_line1", I18N::Game::NoticePleaseCheckOut);
@@ -551,6 +552,7 @@ void CTrade::ProcessClosing()
 {
     m_pYourInvenCtrl->RemoveAllItems();
     m_pMyInvenCtrl->RemoveAllItems();
+    ClearMyTradeWait();
 
     if (m_bTradeAlert)
         InitYourInvenBackUp();
@@ -642,7 +644,7 @@ bool CTrade::ProcessMyTradeItemAutoMoveToInventory()
     // button waits a moment so the partner can see the change.
     if (m_bMyConfirm)
         AlertTrade();
-    m_nMyTradeWait = MyTradeWaitAfterChange;
+    StartMyTradeWait();
     return true;
 }
 
@@ -657,7 +659,7 @@ void CTrade::SendRequestMyGoldInput(int nInputGold)
         }
 
         if (m_nMyTradeGold > 0)
-            m_nMyTradeWait = MyTradeWaitAfterChange;
+            StartMyTradeWait();
 
         m_nTempMyTradeGold = nInputGold;
         SocketClient->ToGameServer()->SendSetTradeMoney(nInputGold);
@@ -677,12 +679,29 @@ void CTrade::ProcessCloseBtn()
     }
 }
 
-bool CTrade::ProcessBtns()
+int CTrade::GetMyTradeWait() const
 {
-    if (m_nMyTradeWait > 0)
-        m_nMyTradeWait -= REFERENCE_FRAME_STEP;
+    return GetMyTradeWaitAt(std::chrono::steady_clock::now());
+}
 
-    return false;
+int CTrade::GetMyTradeWaitAt(std::chrono::steady_clock::time_point now) const
+{
+    if (now >= m_myTradeWaitUntil)
+        return 0;
+
+    const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(m_myTradeWaitUntil - now).count();
+    return std::clamp(static_cast<int>((remainingMs + MyTradeWaitFrameMs - 1) / MyTradeWaitFrameMs), 1,
+                      MyTradeWaitAfterChange);
+}
+
+void CTrade::StartMyTradeWait(std::chrono::steady_clock::time_point now)
+{
+    m_myTradeWaitUntil = now + kMyTradeWaitDuration;
+}
+
+void CTrade::ClearMyTradeWait()
+{
+    m_myTradeWaitUntil = {};
 }
 
 void CTrade::AlertTrade()
@@ -901,7 +920,7 @@ void CTrade::ProcessToReceiveYourConfirm(UI::Trade::PartnerConfirm state)
     case UI::Trade::PartnerConfirm::BothReset:
         m_bMyConfirm = false;
         m_bYourConfirm = false;
-        m_nMyTradeWait = MyTradeWaitAfterChange;
+        StartMyTradeWait();
         break;
     case UI::Trade::PartnerConfirm::Unchanged:
         break;
