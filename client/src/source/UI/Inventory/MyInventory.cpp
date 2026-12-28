@@ -1122,6 +1122,17 @@ void CMyInventory::ClosingProcess()
     SetRepairMode(false);
 }
 
+void CMyInventory::ResetForLogout()
+{
+    if (m_pNewInventoryCtrl)
+        m_pNewInventoryCtrl->UnlockInventory();
+    RepairEnable = 0;
+    SetRepairMode(false);
+    UnlockMyShopButtonOpen();
+    ChangeMyShopButtonStateOpen();
+    DeleteAllItems();
+}
+
 float CMyInventory::GetLayerDepth()
 {
     return 4.2f;

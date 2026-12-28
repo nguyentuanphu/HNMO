@@ -108,6 +108,8 @@ namespace mu::ui::window
 
         // Shows now if idle, otherwise queues (see class comment).
         void Show(GenericMenuConfig cfg);
+        // Clears the active menu and queued menus locally without invoking callbacks.
+        void ClearAll();
 
         bool Render() override;
         bool Update() override;

@@ -492,6 +492,15 @@ void mu::ui::window::CMyShopInventory::DeleteAllItems()
     }
 }
 
+void mu::ui::window::CMyShopInventory::ResetForLogout()
+{
+    ChangePersonal(false);
+    OpenButtonUnLock();
+    ResetSubject();
+    SetInputValueTextBox(false);
+    DeleteAllItems();
+}
+
 ITEM* mu::ui::window::CMyShopInventory::FindItem(int iLinealPos)
 {
     if (m_pNewInventoryCtrl)

@@ -50,6 +50,7 @@ public:
 
     void OpenningProcess();
     void ClosingProcess();
+    void ResetForLogout();
 
     void LockExchangeBtn();
     void UnLockExchangeBtn();

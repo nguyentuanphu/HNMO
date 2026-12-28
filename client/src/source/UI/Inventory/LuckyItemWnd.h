@@ -116,6 +116,7 @@ namespace mu::ui::window
         void	Release(void);
         void	OpeningProcess(void);
         bool	ClosingProcess(void);
+        void	ResetForLogout();
         bool UpdateMouseEvent() override;
         bool UpdateKeyEvent() override;
         bool Update() override;

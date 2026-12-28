@@ -71,6 +71,7 @@ public:
 
     void OpeningProcess();
     void ClosingProcess();
+    void ResetForLogout();
 
     void Release();
 

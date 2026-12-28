@@ -289,8 +289,10 @@ void mu::ui::window::CMessageBoxMng::PopMessageBox()
 
 void mu::ui::window::CMessageBoxMng::PopAllMessageBoxes()
 {
-    m_pMsgBoxFactory->DeleteAllMessageBoxes();
+    if (m_pMsgBoxFactory)
+        m_pMsgBoxFactory->DeleteAllMessageBoxes();
     m_vecMsgBoxes.clear();
+    PopAllEvents();
 }
 
 void mu::ui::window::CMessageBoxMng::CloseMessageBoxes(const std::function<bool(const CMessageBoxBase&)>& which)

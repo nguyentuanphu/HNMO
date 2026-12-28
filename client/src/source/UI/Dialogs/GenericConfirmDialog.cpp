@@ -279,6 +279,18 @@ void CGenericConfirmDialog::Cancel(DialogId id)
     }
 }
 
+void CGenericConfirmDialog::ClearAll()
+{
+    DismissActive();
+    m_Queue.clear();
+    m_bPrimaryClicked = false;
+    m_bSecondaryClicked = false;
+    m_bCancelClicked = false;
+    m_bKeepOpenRequested = false;
+    m_bFocusInput = false;
+    m_KeypadBuffer.clear();
+}
+
 bool CGenericConfirmDialog::Answer(std::string_view tag, bool accept)
 {
     if (m_bActive && m_Active.tag == tag)

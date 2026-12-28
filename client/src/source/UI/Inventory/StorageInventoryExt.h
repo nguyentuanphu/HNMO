@@ -87,6 +87,7 @@ namespace mu::ui::window
         int GetPointedItemIndex() const;
 
         void SetItemAutoMove(bool bItemAutoMove, int nSourceInvenIndex = -1);
+        void ResetForLogout();
 
     private:
         void DeleteAllItems() const;

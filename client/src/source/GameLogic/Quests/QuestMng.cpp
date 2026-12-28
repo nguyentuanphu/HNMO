@@ -49,6 +49,16 @@ void CQuestMng::LoadQuestScript()
     LoadQuestWordsScript();
 }
 
+void CQuestMng::ResetSession()
+{
+    m_mapQuestRequestReward.clear();
+    m_mapEPRequestRewardState.clear();
+    m_nNPCIndex = 0;
+    m_szNPCName = nullptr;
+    m_listQuestIndexByEtc.clear();
+    m_listCurQuestIndex.clear();
+}
+
 void CQuestMng::LoadNPCDialogueScript()
 {
     FILE* fp = Data::SeasonData::OpenReadPakOrDisk(QM_NPCDIALOGUE_FILE);

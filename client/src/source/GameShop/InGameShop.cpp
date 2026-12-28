@@ -699,6 +699,11 @@ void CInGameShop::OpeningProcess()
 void CInGameShop::ClosingProcess()
 {
     PlayBuffer(SOUND_CLICK01);
+    ResetForLogout();
+}
+
+void CInGameShop::ResetForLogout()
+{
     m_StorageBox = IGS_SAFEKEEPING_LISTBOX;
     m_PendingActions.clear();
     m_GiftMode.End();

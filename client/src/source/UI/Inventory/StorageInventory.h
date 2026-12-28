@@ -123,6 +123,7 @@ namespace mu::ui::window
 
         void SetItemAutoMove(bool bItemAutoMove, int nSourceInvenIndex = -1);
         void SendRequestItemToStorage(ITEM* pItemObj, int nInvenIndex, int nStorageIndex);
+        void ResetForLogout();
     private:
         void DeleteAllItems();
 

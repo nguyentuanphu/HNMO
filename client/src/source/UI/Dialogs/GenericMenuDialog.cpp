@@ -121,6 +121,19 @@ void CGenericMenuDialog::Release()
     m_Queue.clear();
 }
 
+void CGenericMenuDialog::ClearAll()
+{
+    if (m_RmlView.Document())
+    {
+        m_RmlView.Document()->Hide();
+    }
+    m_Active = {};
+    m_bActive = false;
+    m_bButtonClicked = false;
+    m_iClickedButtonIndex = -1;
+    m_Queue.clear();
+}
+
 void CGenericMenuDialog::Show(GenericMenuConfig cfg)
 {
     // Protects a pending menu from being silently overwritten -- same reasoning as
