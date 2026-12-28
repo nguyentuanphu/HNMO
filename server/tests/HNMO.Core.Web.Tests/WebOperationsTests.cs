@@ -502,6 +502,49 @@ internal sealed class WebOperationsTests
         Assert.That(missingRes.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("not_found"));
     }
 
+    /// <summary>AccountWriteOperations and AdminWriteTools audit calls, redact passwords, and enforce roles.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountWriteOperationsAndMcpToolsAuditAndRedactAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var opExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var store = new StubAccountMutationStore();
+        var accountWrite = new AccountWriteOperations(opExec, store);
+        var serverWrite = new ServerWriteOperations(opExec, []);
+        var writeTools = new AdminWriteTools(accountWrite, serverWrite, NullLogger<AdminWriteTools>.Instance);
+
+        var createRes = await writeTools.AccountsCreateAsync("alice", "s3cret!").ConfigureAwait(false);
+        Assert.That(createRes.IsError, Is.Not.True);
+        Assert.That(audit.Entries.Single().ArgumentsJson, Does.Contain("\"[redacted]\""));
+        Assert.That(audit.Entries.Single().ArgumentsJson, Does.Not.Contain("s3cret!"));
+
+        var softDeleteRes = await writeTools.AccountsSoftDeleteAsync("alice").ConfigureAwait(false);
+        Assert.That(softDeleteRes.IsError, Is.True);
+        Assert.That(softDeleteRes.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
+    }
+
+    private sealed class StubAccountMutationStore : AccountWriteOperations.IAccountMutationStore
+    {
+        public Task<HNMO.DataModel.Entities.Account> CreateAsync(string loginName, string password, string? email, CancellationToken cancellationToken)
+            => Task.FromResult<HNMO.DataModel.Entities.Account>(new HNMO.Persistence.BasicModel.Account { LoginName = loginName, EMail = email ?? string.Empty });
+
+        public Task<bool> SetStateAsync(string loginName, HNMO.DataModel.Entities.AccountState state, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<bool> ResetPasswordAsync(string loginName, string newPassword, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<bool> SoftDeleteAsync(string loginName, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<bool> RestoreAsync(string loginName, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<bool> PermanentDeleteAsync(string loginName, CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");

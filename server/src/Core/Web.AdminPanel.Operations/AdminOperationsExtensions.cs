@@ -30,7 +30,9 @@ public static class AdminOperationsExtensions
         services.AddSingleton<AdminChangeConfirmation>();
         services.AddScoped<AdminOperationExecutor>();
         services.AddScoped<ServerReadOperations>();
+        services.AddScoped<ServerWriteOperations>();
         services.AddScoped<AccountReadOperations>();
+        services.AddScoped<AccountWriteOperations>();
         services.AddScoped<ConfigurationReadOperations>();
         return services;
     }
