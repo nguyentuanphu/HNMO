@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DataModel\HNMO.Core.DataModel.csproj" />
+    <ProjectReference Include="..\Discord\HNMO.Core.Discord.csproj" />
     <ProjectReference Include="..\GameLogic\HNMO.Core.GameLogic.csproj" />
     <ProjectReference Include="..\GameServer\HNMO.Core.GameServer.csproj" />
     <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
