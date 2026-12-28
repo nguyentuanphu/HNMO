@@ -373,5 +373,26 @@ internal sealed class WebSharedTests
     {
     }
 
+    /// <summary>MapEditorHistory bounds undo stack at 50 steps and removes cancelled draft entries via RemoveFor.</summary>
+    [Test]
+    public void MapEditorHistoryBoundsAt50AndRemovesTargetEntries()
+    {
+        var history = new HNMO.Web.Shared.Components.MapEditor.MapEditorHistory();
+        var targetA = new object();
+        var targetB = new object();
+        var undone = 0;
+
+        for (var i = 0; i < 55; i++)
+        {
+            history.Push(i % 2 == 0 ? targetA : targetB, () => undone++);
+        }
+
+        Assert.That(history.Count, Is.EqualTo(HNMO.Web.Shared.Components.MapEditor.MapEditorHistory.MaxUndoSteps));
+        history.RemoveFor(targetA);
+        Assert.That(history.Count, Is.EqualTo(25));
+        Assert.That(history.TryUndo(), Is.True);
+        Assert.That(undone, Is.EqualTo(1));
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }

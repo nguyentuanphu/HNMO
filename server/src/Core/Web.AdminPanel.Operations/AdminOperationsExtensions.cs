@@ -36,6 +36,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<CashShopOperations>();
         services.AddScoped<ConfigurationReadOperations>();
         services.AddScoped<ConfigurationWriteOperations>();
+        services.AddScoped<LiveGameOperations>();
         return services;
     }
 }

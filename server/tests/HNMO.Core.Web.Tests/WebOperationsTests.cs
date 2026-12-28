@@ -614,6 +614,34 @@ internal sealed class WebOperationsTests
         Assert.That(getRes.IsError, Is.Not.True);
     }
 
+    /// <summary>LiveGameOperations and LiveGameTools enforce Operator/Viewer gates and input bounds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LiveGameOperationsAndToolsEnforceRulesAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var viewerExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "v", "mcp", ["Viewer"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var readTools = new LiveGameReadTools(new LiveGameOperations(viewerExec), NullLogger<LiveGameReadTools>.Instance);
+        var sched = await readTools.EventsScheduleAsync().ConfigureAwait(false);
+        Assert.That(sched.IsError, Is.Not.True);
+
+        var opExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var writeTools = new LiveGameWriteTools(new LiveGameOperations(opExec), NullLogger<LiveGameWriteTools>.Instance);
+        var badLevel = await writeTools.PlayersSetLevelAsync("Bob", 0).ConfigureAwait(false);
+        Assert.That(badLevel.IsError, Is.True);
+        Assert.That(badLevel.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("validation"));
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");
