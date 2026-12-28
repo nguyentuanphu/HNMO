@@ -22,7 +22,7 @@ public static partial class DeveloperHub
     /// <param name="wasInUse">Whether the server was in use before this start.</param>
     public static void NoteHostRulesStart(DateTimeOffset nowUtc, bool wasInUse)
     {
-        if (ReadState().HostRulesNoticeStartedUtc is not null)
+        if (string.IsNullOrEmpty(FolderCode) || ReadState().HostRulesNoticeStartedUtc is not null)
         {
             return;
         }
