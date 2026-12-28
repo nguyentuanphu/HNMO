@@ -71,8 +71,9 @@ public static class Program
                         return 1;
                     }
 
-                    var actualSource = File.ReadAllText(diskPath);
-                    if (!string.Equals(actualSource, expectedSource, StringComparison.Ordinal))
+                    var actualSource = File.ReadAllText(diskPath).Replace("\r\n", "\n", StringComparison.Ordinal);
+                    var normalizedExpected = expectedSource.Replace("\r\n", "\n", StringComparison.Ordinal);
+                    if (!string.Equals(actualSource, normalizedExpected, StringComparison.Ordinal))
                     {
                         Console.Error.WriteLine($"Drift detected in generated file: {fileName}");
                         return 1;

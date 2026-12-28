@@ -78,8 +78,7 @@ internal class LastPacketTests
         };
 
         // The buffers of the system take a part of it, so it's far more than they have.
-        connection.Output.Write(new byte[20_000_000]);
-        _ = connection.Output.FlushAsync().AsTask();
+        await FillSendBufferAsync(connection).ConfigureAwait(false);
         var watch = Stopwatch.StartNew();
         var end = connection.DisconnectAsync();
 
@@ -95,8 +94,7 @@ internal class LastPacketTests
     public async Task GoneClientIsNotAwaitedAsync()
     {
         using var connection = this.Connect(false);
-        connection.Output.Write(new byte[20_000_000]);
-        _ = connection.Output.FlushAsync().AsTask();
+        await FillSendBufferAsync(connection).ConfigureAwait(false);
 
         // It closes with unread data, so the other side gets an error.
         await Task.Delay(100).ConfigureAwait(false);
@@ -115,6 +113,18 @@ internal class LastPacketTests
         await connection.DisconnectAsync().WaitAsync(Patience).ConfigureAwait(false);
         Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(0.9)));
         Assert.That(await this.ReadAllAsync().WaitAsync(Patience).ConfigureAwait(false), Is.Zero);
+    }
+
+    private static async Task FillSendBufferAsync(Connection connection)
+    {
+        // On Windows loopback, Winsock/AFD accepts an entire single scatter-gather WSASend into
+        // the kernel buffer even with 8 KB SendBufferSize/ReceiveBufferSize. Flush one chunk first
+        // to saturate the buffers so the second chunk genuinely blocks in the socket send loop.
+        var chunk = new byte[100_000];
+        connection.Output.Write(chunk);
+        await Task.WhenAny(connection.Output.FlushAsync().AsTask(), Task.Delay(500)).ConfigureAwait(false);
+        connection.Output.Write(chunk);
+        _ = connection.Output.FlushAsync().AsTask();
     }
 
     private static ValueTask SendAsync(Connection connection) => connection.SendAsync(() =>
