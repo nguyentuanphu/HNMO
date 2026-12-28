@@ -608,7 +608,7 @@ internal sealed class SeasonLoginsPostgresTests
                         roleSharedConn,
                         NullLoggerFactory.Instance,
                         isSeparateDatabase: true);
-                    using var sharedCtx = sharedStoreForSeason.CreateNewPlayerContext(roleCfg);
+                    using var sharedCtx = sharedStoreForSeason.CreateSharedPlayerContext(roleCfg);
                     var sharedKeep = await sharedCtx.GetAccountByLoginNameAsync("keephero").ConfigureAwait(false);
                     Assert.That(sharedKeep, Is.Not.Null, $"{s.Season} must load shared account without 42501");
                     Assert.That(sharedKeep!.LoginName, Is.EqualTo("keephero"));

@@ -26,6 +26,8 @@ internal static class Program
         new RepairScenario(),
         new IcarusFlyingItemTakeOffScenario(),
         new EquipAllSlotsScenario(),
+        new DeathClosesDialogsScenario(),
+        new TravelLatencyScenario(),
         new QuestBladeKnightScenario(),
         new QuestSoulMasterScenario(),
         new QuestMuseElfScenario(),

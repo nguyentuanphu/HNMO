@@ -81,7 +81,7 @@ internal sealed class WebsiteTestBankConfirmation(
         }
 
         var game = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
-        using var players = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(game!);
+        using var players = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateSharedPlayerContext(game!);
         if (await players.GetByIdAsync<Account>(order.AccountId, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account
             || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {

@@ -43,13 +43,18 @@ internal sealed class ScenarioRunner(
                 log.WriteLine($"    note: {scenario.Name} ran {context.Steps.Count} steps but its StepCount says {scenario.StepCount}");
             }
 
-            return this.Result(scenario, true, stopwatch.Elapsed, null, context);
+            return this.Result(scenario, ScenarioStatus.Passed, stopwatch.Elapsed, null, context);
+        }
+        catch (PlayListStepSkippedException skipped)
+        {
+            log.WriteLine($"SKIP {scenario.Name} ({stopwatch.Elapsed.TotalSeconds:0} s): {skipped.Message}");
+            return this.Result(scenario, ScenarioStatus.Skipped, stopwatch.Elapsed, null, context, skipped.Message);
         }
         catch (Exception exception)
         {
             log.WriteLine($"FAIL {scenario.Name} ({stopwatch.Elapsed.TotalSeconds:0} s): {exception.Message}");
             var details = await this.FailureDetailsAsync(clients);
-            return this.Result(scenario, false, stopwatch.Elapsed, exception.Message, context) with { FailureDetails = details };
+            return this.Result(scenario, ScenarioStatus.Failed, stopwatch.Elapsed, exception.Message, context) with { FailureDetails = details };
         }
         finally
         {
@@ -73,16 +78,23 @@ internal sealed class ScenarioRunner(
         return path;
     }
 
-    private ScenarioResult Result(Scenario scenario, bool passed, TimeSpan duration, string? failure, ScenarioContext context)
+    private ScenarioResult Result(
+        Scenario scenario,
+        ScenarioStatus status,
+        TimeSpan duration,
+        string? failure,
+        ScenarioContext context,
+        string? skipReason = null)
         => new(
             scenario.Name,
             scenario.Description,
             scenario.Category,
-            passed ? ScenarioStatus.Passed : ScenarioStatus.Failed,
+            status,
             duration,
             clientOptions.StepDelay,
             failure,
             [.. context.Steps],
+            SkipReason: skipReason,
             ScreenshotQuality: clientOptions.ScreenshotQuality);
 
     private async Task<IReadOnlyList<ClientDetails>> FailureDetailsAsync(IReadOnlyDictionary<string, GameClient> clients)

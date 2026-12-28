@@ -21,8 +21,9 @@ internal sealed class GameClient : IAsyncDisposable
     private readonly Process process;
     private readonly ControlConnection control;
     private readonly TimeSpan stepDelay;
+    private readonly string? ownedTempConfigPath;
 
-    private GameClient(string role, Process process, ControlConnection control, TimeSpan stepDelay, ClientOptions options)
+    private GameClient(string role, Process process, ControlConnection control, TimeSpan stepDelay, ClientOptions options, string? ownedTempConfigPath)
     {
         this.Role = role;
         this.ServerHost = options.ServerHost;
@@ -30,6 +31,7 @@ internal sealed class GameClient : IAsyncDisposable
         this.process = process;
         this.control = control;
         this.stepDelay = stepDelay;
+        this.ownedTempConfigPath = ownedTempConfigPath;
     }
 
     /// <summary>What the client says it was built from; null for a client that does not say.</summary>
@@ -51,6 +53,7 @@ internal sealed class GameClient : IAsyncDisposable
     {
         var socketPath = SocketPath(role);
         File.Delete(socketPath);
+        var (effectiveConfigPath, tempConfigPath) = PrepareIsolatedConfig(role, configPath);
 
         // The client finds its data next to itself, so it runs in its own folder.
         var executable = Path.GetFullPath(options.ExecutablePath);
@@ -60,17 +63,14 @@ internal sealed class GameClient : IAsyncDisposable
             UseShellExecute = false,
         };
         startInfo.Environment["MU_CONTROL_SOCKET"] = socketPath;
-        if (configPath is not null)
-        {
-            startInfo.Environment["MU_CONFIG_PATH"] = configPath;
-        }
+        startInfo.Environment["MU_CONFIG_PATH"] = effectiveConfigPath;
         var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"could not start {options.ExecutablePath}");
 
         ControlConnection? control = null;
         try
         {
             control = await ConnectAsync(socketPath, process, options.StartTimeout, cancellationToken);
-            var client = new GameClient(role, process, control, options.StepDelay, options);
+            var client = new GameClient(role, process, control, options.StepDelay, options, tempConfigPath);
             var ping = await client.SendAsync("ping");
             if (ping.TryGetProperty("commit", out var commit) && commit.GetString() is { } hash)
             {
@@ -91,8 +91,107 @@ internal sealed class GameClient : IAsyncDisposable
 
             process.Kill(entireProcessTree: true);
             process.Dispose();
+            TryDeleteFile(tempConfigPath);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Ensures an INI payload configures <c>[UI]</c> with <c>Locale=en</c> and <c>TranslateItemNames=0</c>
+    /// when not explicitly overridden, keeping scripted runs deterministic regardless of user <c>client.ini</c>.
+    /// </summary>
+    internal static string BuildClientIniText(string? baseContent)
+    {
+        var lines = string.IsNullOrEmpty(baseContent)
+            ? []
+            : baseContent.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
+
+        var uiSectionIndex = -1;
+        var uiSectionEnd = lines.Count;
+        var hasLocale = false;
+        var hasTranslateItemNames = false;
+        var inUi = false;
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+            {
+                if (inUi)
+                {
+                    uiSectionEnd = i;
+                    break;
+                }
+
+                if (string.Equals(trimmed, "[UI]", StringComparison.OrdinalIgnoreCase))
+                {
+                    uiSectionIndex = i;
+                    inUi = true;
+                }
+
+                continue;
+            }
+
+            if (!inUi || string.IsNullOrEmpty(trimmed) || trimmed.StartsWith(';') || trimmed.StartsWith('#'))
+            {
+                continue;
+            }
+
+            var eq = trimmed.IndexOf('=');
+            if (eq <= 0)
+            {
+                continue;
+            }
+
+            var key = trimmed[..eq].Trim();
+            if (string.Equals(key, "Locale", StringComparison.OrdinalIgnoreCase))
+            {
+                hasLocale = true;
+            }
+            else if (string.Equals(key, "TranslateItemNames", StringComparison.OrdinalIgnoreCase))
+            {
+                hasTranslateItemNames = true;
+            }
+        }
+
+        if (uiSectionIndex < 0)
+        {
+            while (lines.Count > 0 && string.IsNullOrWhiteSpace(lines[^1]))
+            {
+                lines.RemoveAt(lines.Count - 1);
+            }
+
+            lines.Add("[UI]");
+            lines.Add("Locale=en");
+            lines.Add("TranslateItemNames=0");
+        }
+        else
+        {
+            var insertAt = uiSectionEnd;
+            if (!hasTranslateItemNames)
+            {
+                lines.Insert(insertAt, "TranslateItemNames=0");
+            }
+
+            if (!hasLocale)
+            {
+                lines.Insert(insertAt, "Locale=en");
+            }
+        }
+
+        return string.Join("\r\n", lines) + "\r\n";
+    }
+
+    internal static (string EffectiveConfigPath, string TempConfigPath) PrepareIsolatedConfig(string role, string? configPath)
+    {
+        var baseContent = configPath is not null ? File.ReadAllText(configPath) : null;
+        var isolatedContent = BuildClientIniText(baseContent);
+        var folder = Path.Combine(Path.GetTempPath(), "mu-in-game-tests");
+        Directory.CreateDirectory(folder);
+        var safeRole = string.Concat(role.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_'));
+        var tempPath = Path.Combine(folder, $"{Environment.ProcessId}-{Guid.NewGuid():N}-{safeRole}.ini");
+        File.WriteAllText(tempPath, isolatedContent);
+        return (tempPath, tempPath);
     }
 
     /// <summary>Sends a command and returns its result; after an action, waits the step delay.</summary>
@@ -258,6 +357,28 @@ internal sealed class GameClient : IAsyncDisposable
         }
 
         this.process.Dispose();
+        TryDeleteFile(this.ownedTempConfigPath);
+    }
+
+    private static void TryDeleteFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+            // Best-effort temp config cleanup.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort temp config cleanup.
+        }
     }
 
     private Task ClickAsync(double x, double y, string button) => this.SendAsync("click-ui", new { x, y, button });
