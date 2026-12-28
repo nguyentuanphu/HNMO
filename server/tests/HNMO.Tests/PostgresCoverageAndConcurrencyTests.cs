@@ -227,17 +227,27 @@ internal sealed class PostgresCoverageAndConcurrencyTests
         var db = new LoginNameDatabase(renameConn);
         await db.RenameAsync(new LoginNameChange(oldLogin, newLogin), new Dictionary<string, string>(StringComparer.Ordinal), CancellationToken.None).ConfigureAwait(false);
 
-        Assert.Multiple(async () =>
+        var accCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"Account\" WHERE \"LoginName\" = 'newhero';").ConfigureAwait(false);
+        var arenaCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"HnmoArenaAccount\" WHERE \"Login\" = 'newhero';").ConfigureAwait(false);
+        var onlineOldCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"HnmoOnlinePlayer\" WHERE lower(\"Login\") = 'oldhero';").ConfigureAwait(false);
+        var seasonOldCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"HnmoSeasonLogin\" WHERE lower(\"Login\") = 'oldhero';").ConfigureAwait(false);
+        var ticketOldCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM public.hnmo_login_ticket WHERE lower(login_name) = 'oldhero';").ConfigureAwait(false);
+        var auctionCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auctions WHERE seller_login = 'newhero' AND highest_bidder_login = 'newhero' AND item_json ->> 'heldByLogin' = 'newhero';").ConfigureAwait(false);
+        var bidCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auction_bids WHERE bidder_login = 'newhero';").ConfigureAwait(false);
+        var deliveryCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auction_deliveries WHERE recipient_login = 'newhero' AND item_json ->> 'heldByLogin' = 'newhero';").ConfigureAwait(false);
+        var payoutCount = await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auction_payouts WHERE recipient_login = 'newhero';").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
         {
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"Account\" WHERE \"LoginName\" = 'newhero';").ConfigureAwait(false), Is.EqualTo(1));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"HnmoArenaAccount\" WHERE \"Login\" = 'newhero';").ConfigureAwait(false), Is.EqualTo(1));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"HnmoOnlinePlayer\" WHERE lower(\"Login\") = 'oldhero';").ConfigureAwait(false), Is.EqualTo(0));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM data.\"HnmoSeasonLogin\" WHERE lower(\"Login\") = 'oldhero';").ConfigureAwait(false), Is.EqualTo(0));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM public.hnmo_login_ticket WHERE lower(login_name) = 'oldhero';").ConfigureAwait(false), Is.EqualTo(0));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auctions WHERE seller_login = 'newhero' AND highest_bidder_login = 'newhero' AND item_json ->> 'heldByLogin' = 'newhero';").ConfigureAwait(false), Is.EqualTo(1));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auction_bids WHERE bidder_login = 'newhero';").ConfigureAwait(false), Is.EqualTo(1));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auction_deliveries WHERE recipient_login = 'newhero' AND item_json ->> 'heldByLogin' = 'newhero';").ConfigureAwait(false), Is.EqualTo(1));
-            Assert.That(await ExecuteScalarAsync(connStr, "SELECT count(*) FROM hnmo.item_auction_payouts WHERE recipient_login = 'newhero';").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(accCount, Is.EqualTo(1));
+            Assert.That(arenaCount, Is.EqualTo(1));
+            Assert.That(onlineOldCount, Is.EqualTo(0));
+            Assert.That(seasonOldCount, Is.EqualTo(0));
+            Assert.That(ticketOldCount, Is.EqualTo(0));
+            Assert.That(auctionCount, Is.EqualTo(1));
+            Assert.That(bidCount, Is.EqualTo(1));
+            Assert.That(deliveryCount, Is.EqualTo(1));
+            Assert.That(payoutCount, Is.EqualTo(1));
         });
     }
 
