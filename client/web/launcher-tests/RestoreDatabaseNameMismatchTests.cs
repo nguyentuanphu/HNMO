@@ -111,6 +111,55 @@ public sealed class RestoreDatabaseNameMismatchTests : IDisposable
         Assert.That(mismatch, Is.Null);
     }
 
+    [Test]
+    public void BuildCrossDatabaseRestoreMap_RemapsDefaultHnmoAndLegacyClassicToCustomBase()
+    {
+        var sources = new[] { "hnmo", "hnmo_s6", "hnmo_s9", "hnmo_arena", "classic" };
+
+        Assert.Throws<InvalidDataException>(() =>
+            DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(sources, "mycustom", allowRemap: false));
+
+        var map = DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(sources, "mycustom", allowRemap: true);
+        Assert.That(map["hnmo"], Is.EqualTo("mycustom"));
+        Assert.That(map["hnmo_s6"], Is.EqualTo("mycustom_s6"));
+        Assert.That(map["hnmo_s9"], Is.EqualTo("mycustom_s9"));
+        Assert.That(map["hnmo_arena"], Is.EqualTo("mycustom_arena"));
+        Assert.That(map["classic"], Is.EqualTo("mycustom_classic"));
+    }
+
+    [Test]
+    public void BuildCrossDatabaseRestoreMap_RemapsCustomBaseToDifferentCustomBaseAndToDefault()
+    {
+        var alphaSources = new[] { "alpha", "alpha_s6", "alpha_s9", "alpha_arena", "alpha_classic" };
+
+        var toBeta = DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(alphaSources, "beta", allowRemap: true);
+        Assert.That(toBeta["alpha"], Is.EqualTo("beta"));
+        Assert.That(toBeta["alpha_s6"], Is.EqualTo("beta_s6"));
+        Assert.That(toBeta["alpha_s9"], Is.EqualTo("beta_s9"));
+        Assert.That(toBeta["alpha_arena"], Is.EqualTo("beta_arena"));
+        Assert.That(toBeta["alpha_classic"], Is.EqualTo("beta_classic"));
+
+        var toDefault = DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(alphaSources, null, allowRemap: true);
+        Assert.That(toDefault["alpha"], Is.EqualTo("hnmo"));
+        Assert.That(toDefault["alpha_s6"], Is.EqualTo("hnmo_s6"));
+        Assert.That(toDefault["alpha_s9"], Is.EqualTo("hnmo_s9"));
+        Assert.That(toDefault["alpha_arena"], Is.EqualTo("hnmo_arena"));
+        Assert.That(toDefault["alpha_classic"], Is.EqualTo("hnmo_classic"));
+    }
+
+    [Test]
+    public void BuildCrossDatabaseRestoreMap_RefusesMixedBasesCollisionsAndUnsafeIdentifiers()
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(["alpha", "beta_s6"], "gamma", allowRemap: true));
+
+        Assert.Throws<InvalidDataException>(() =>
+            DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(["hnmo_classic", "classic"], "mycustom", allowRemap: true));
+
+        Assert.Throws<InvalidDataException>(() =>
+            DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(["bad-db!"], "mycustom", allowRemap: true));
+    }
+
     private static void WriteTestBackupZip(string zipPath, string[]? contentsDatabases, string? sqlText)
     {
         using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);

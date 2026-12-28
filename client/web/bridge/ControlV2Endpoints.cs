@@ -190,7 +190,8 @@ internal sealed record ControlV2RestoreRequest(
     string? ConfirmText = null,
     string? InstallId = null,
     bool AllowMissingRealms = false,
-    bool AllowLegacyUnverified = false);
+    bool AllowLegacyUnverified = false,
+    bool AllowDatabaseNameRemap = false);
 
 /// <summary>
 /// Versioned <c>/api/control/v2/*</c> management API covering all four realms (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>),
@@ -2355,7 +2356,8 @@ internal static class ControlV2Endpoints
                         allowDatabaseRestore: options.Enabled,
                         CancellationToken.None,
                         allowMissingRealms: body.AllowMissingRealms,
-                        allowLegacyUnverified: body.AllowLegacyUnverified).ConfigureAwait(false);
+                        allowLegacyUnverified: body.AllowLegacyUnverified,
+                        allowDatabaseNameRemap: body.AllowDatabaseNameRemap).ConfigureAwait(false);
                     if (!outcome.Ok)
                     {
                         var code = outcome.ErrorKey switch

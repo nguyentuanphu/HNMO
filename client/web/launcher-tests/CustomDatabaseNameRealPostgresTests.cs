@@ -220,6 +220,213 @@ public sealed class CustomDatabaseNameRealPostgresTests
         }
     }
 
+    [Test]
+    public async Task CrossDatabaseNameRestore_RemapsHnmoAndCustomBackups_AndPreservesDefaultMismatchRefusal_WithRealPostgres()
+    {
+        var bin = PostgresBin();
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-i517b-" + Guid.NewGuid().ToString("N")[..8]);
+        var serverDir = Path.Combine(folder, "server");
+        var webDir = Path.Combine(folder, "web");
+        var saveDir = Path.Combine(folder, "save");
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(webDir);
+        Directory.CreateDirectory(saveDir);
+
+        var dbPort = FreePort();
+        var webPort = FreePort();
+        var adminPort = ReserveBlockBase(31400, 400);
+        var connectPort = ReserveBlockBase(44805, 400);
+        var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
+
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            AdminPort = adminPort,
+            ConnectServerPort = connectPort,
+            DatabasePort = dbPort,
+            DatabasePassword = TestPassword,
+            DatabaseName = "hnmo",
+            StandaloneSharedHostMode = true,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        });
+
+        var eventsPath = Path.Combine(folder, "launcher-events.log");
+        CompileEnvProbeServer(serverDir, eventsPath, adminPort, connectPort);
+
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            PostgresPath = bin,
+            ServerPath = serverDir,
+            SavePath = saveDir,
+            SettingsFilePath = settingsPath,
+            DatabasePort = dbPort,
+            DatabasePassword = TestPassword,
+            HostSetupToken = "token-" + Guid.NewGuid().ToString("N")[..8],
+            WebPort = webPort,
+            AdminUrl = $"http://127.0.0.1:{adminPort}",
+            ConnectServerPort = connectPort,
+            StandaloneSharedHostMode = true,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+            SeasonNineDataAvailable = true,
+        };
+
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(10);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        GameLauncher? activeLauncher = null;
+        var warnings = new ConcurrentQueue<string>();
+
+        try
+        {
+            var launcher = NewLauncher(options, webDir, warnings);
+            activeLauncher = launcher;
+
+            // 1. Start on default "hnmo" to initialize isolated PG16 instance, then seed all 5 "hnmo*" DBs and take a backup.
+            var (startedOk, startErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(startedOk, Is.True, startErr);
+
+            foreach (var suffix in new[] { "s6", "s9", "arena", "classic" })
+            {
+                var realmDb = $"hnmo_{suffix}";
+                if (await QueryScalarAsync(bin, dbPort, "postgres", $"SELECT count(*) FROM pg_database WHERE datname = '{realmDb}';").ConfigureAwait(false) == "0")
+                {
+                    await ExecSqlAsync(bin, dbPort, "postgres", $"CREATE DATABASE \"{realmDb}\";").ConfigureAwait(false);
+                }
+
+                await ExecSqlAsync(bin, dbPort, realmDb, $"CREATE TABLE IF NOT EXISTS probe_{suffix} (v text NOT NULL); TRUNCATE probe_{suffix}; INSERT INTO probe_{suffix} (v) VALUES ('from_hnmo_{suffix}');").ConfigureAwait(false);
+            }
+
+            await ExecSqlAsync(bin, dbPort, "hnmo", "CREATE TABLE IF NOT EXISTS shared_probe (v text NOT NULL); TRUNCATE shared_probe; INSERT INTO shared_probe (v) VALUES ('from_hnmo_shared');").ConfigureAwait(false);
+
+            var hnmoDumpPath = Path.Combine(folder, "hnmo-dump.sql");
+            await ControlEndpoints.RunPgDumpAsync(
+                Path.Combine(bin, OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump"),
+                dbPort,
+                TestPassword,
+                hnmoDumpPath,
+                CancellationToken.None,
+                baseDatabaseName: "hnmo").ConfigureAwait(false);
+            var hnmoBackup = ControlOperations.CreateBackupZip(saveDir, hnmoDumpPath);
+            File.Delete(hnmoDumpPath);
+
+            // Drop "hnmo*" DBs while PG is still running so we prove cross-DB restore does not recreate "hnmo" and only creates "beta_target*".
+            foreach (var db in new[] { "hnmo", "hnmo_s6", "hnmo_s9", "hnmo_arena", "hnmo_classic" })
+            {
+                await ExecSqlAsync(bin, dbPort, "postgres", $"DROP DATABASE IF EXISTS \"{db}\";").ConfigureAwait(false);
+            }
+
+            await launcher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
+
+            // 2. Switch configured DatabaseName to "beta_target".
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                AdminPort = adminPort,
+                ConnectServerPort = connectPort,
+                DatabasePort = dbPort,
+                DatabasePassword = TestPassword,
+                DatabaseName = "beta_target",
+                StandaloneSharedHostMode = true,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            });
+
+            // 3. Default restore (allowDatabaseNameRemap: false) must still refuse with 409 restoreDatabaseNameMismatch (1.0.9 rule).
+            var refused = await launcher.ExecuteBackupRestoreAsync(
+                saveDir,
+                hnmoBackup.FileName,
+                InstallIdChoice.KeepThisFolder,
+                allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(refused.Ok, Is.False);
+            Assert.That(refused.StatusCode, Is.EqualTo(409));
+            Assert.That(refused.ErrorKey, Is.EqualTo("restoreDatabaseNameMismatch"));
+
+            // 4. Opt-in cross-DB restore (allowDatabaseNameRemap: true) maps hnmo* -> beta_target* cleanly.
+            var remappedFromHnmo = await launcher.ExecuteBackupRestoreAsync(
+                saveDir,
+                hnmoBackup.FileName,
+                InstallIdChoice.KeepThisFolder,
+                allowDatabaseRestore: true,
+                allowDatabaseNameRemap: true).ConfigureAwait(false);
+            Assert.That(remappedFromHnmo.Ok, Is.True, remappedFromHnmo.Error);
+            Assert.That(remappedFromHnmo.DbRestored, Is.True);
+
+            Assert.That(await QueryScalarAsync(bin, dbPort, "postgres", "SELECT count(*) FROM pg_database WHERE datname = 'hnmo';").ConfigureAwait(false), Is.EqualTo("0"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target", "SELECT v FROM shared_probe;").ConfigureAwait(false), Is.EqualTo("from_hnmo_shared"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target_s6", "SELECT v FROM probe_s6;").ConfigureAwait(false), Is.EqualTo("from_hnmo_s6"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target_s9", "SELECT v FROM probe_s9;").ConfigureAwait(false), Is.EqualTo("from_hnmo_s9"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target_arena", "SELECT v FROM probe_arena;").ConfigureAwait(false), Is.EqualTo("from_hnmo_arena"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target_classic", "SELECT v FROM probe_classic;").ConfigureAwait(false), Is.EqualTo("from_hnmo_classic"));
+
+            // 5. Take a backup of "beta_target*", switch to "gamma_target", and remap custom -> different custom.
+            var betaDumpPath = Path.Combine(folder, "beta-dump.sql");
+            await ControlEndpoints.RunPgDumpAsync(
+                Path.Combine(bin, OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump"),
+                dbPort,
+                TestPassword,
+                betaDumpPath,
+                CancellationToken.None,
+                baseDatabaseName: "beta_target").ConfigureAwait(false);
+            var betaBackup = ControlOperations.CreateBackupZip(saveDir, betaDumpPath, utcNow: DateTimeOffset.UtcNow.AddMinutes(1));
+            File.Delete(betaDumpPath);
+
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                AdminPort = adminPort,
+                ConnectServerPort = connectPort,
+                DatabasePort = dbPort,
+                DatabasePassword = TestPassword,
+                DatabaseName = "gamma_target",
+                StandaloneSharedHostMode = true,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            });
+
+            var remappedCustomToCustom = await launcher.ExecuteBackupRestoreAsync(
+                saveDir,
+                betaBackup.FileName,
+                InstallIdChoice.KeepThisFolder,
+                allowDatabaseRestore: true,
+                allowDatabaseNameRemap: true).ConfigureAwait(false);
+            Assert.That(remappedCustomToCustom.Ok, Is.True, remappedCustomToCustom.Error);
+            Assert.That(remappedCustomToCustom.DbRestored, Is.True);
+
+            Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target", "SELECT v FROM shared_probe;").ConfigureAwait(false), Is.EqualTo("from_hnmo_shared"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target_s6", "SELECT v FROM probe_s6;").ConfigureAwait(false), Is.EqualTo("from_hnmo_s6"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target_s9", "SELECT v FROM probe_s9;").ConfigureAwait(false), Is.EqualTo("from_hnmo_s9"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target_arena", "SELECT v FROM probe_arena;").ConfigureAwait(false), Is.EqualTo("from_hnmo_arena"));
+            Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target_classic", "SELECT v FROM probe_classic;").ConfigureAwait(false), Is.EqualTo("from_hnmo_classic"));
+
+            // 6. Start after cross-DB restore succeeds on "gamma_target".
+            var (restartedOk, restartErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(restartedOk, Is.True, restartErr);
+            await launcher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+            if (activeLauncher is not null)
+            {
+                try { await activeLauncher.StopGameAsync(CancellationToken.None).ConfigureAwait(false); } catch { }
+            }
+
+            StopPgBestEffort(bin, Path.Combine(saveDir, "database"));
+
+            try { Directory.Delete(folder, recursive: true); } catch { }
+        }
+    }
+
     private static string PostgresBin()
     {
         var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);

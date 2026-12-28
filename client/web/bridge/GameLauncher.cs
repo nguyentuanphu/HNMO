@@ -4731,7 +4731,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         bool allowDatabaseRestore,
         CancellationToken cancellationToken = default,
         bool allowMissingRealms = false,
-        bool allowLegacyUnverified = false)
+        bool allowLegacyUnverified = false,
+        bool allowDatabaseNameRemap = false)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
@@ -4790,7 +4791,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     Error: ex.Message);
             }
 
-            if (allowDatabaseRestore)
+            if (allowDatabaseRestore && !allowDatabaseNameRemap)
             {
                 var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
                     fullSaveDir,
@@ -4849,7 +4850,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 CancellationToken.None,
                 allowMissingRealms: allowMissingRealms,
                 allowLegacyUnverified: allowLegacyUnverified,
-                baseDatabaseName: this.SharedDatabaseName()).ConfigureAwait(false);
+                baseDatabaseName: this.SharedDatabaseName(),
+                allowDatabaseNameRemap: allowDatabaseNameRemap).ConfigureAwait(false);
 
             if (dbRestored)
             {
