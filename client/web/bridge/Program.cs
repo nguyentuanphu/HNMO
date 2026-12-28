@@ -15,12 +15,24 @@
 using System.Buffers;
 using System.Net;
 using System.Net.WebSockets;
+using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.SimpleModulus;
 using HNMO.Network.Xor;
 using Pipelines.Sockets.Unofficial;
+
+// Set UTF-8 console output without a byte-order mark before writing any line so Vietnamese text renders cleanly
+// in the Windows console. Ignore failures when there is no console or stdout is redirected to a file/pipe.
+try
+{
+    Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+}
+catch (Exception ex) when (ex is IOException or PlatformNotSupportedException)
+{
+    // Keep the host's default encoding if changing console output encoding is not supported.
+}
 
 // The installer of an update (Updater.cs): a copy of this program in save/updates/runner, started by the launcher
 // before it stops HNMO; it swaps the files, starts HNMO again and goes back to the old version if that fails. It holds
