@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ItemAuction;
 
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 
@@ -71,6 +72,7 @@ public sealed class AuctionConfiguration
     /// the item stays in the auction's own list without an end. Kept for saved settings.
     /// </summary>
     [Range(1, 365)]
+    [Browsable(false)]
     public int GremoryExpiryDays { get; set; } = 7;
 
     /// <summary>Gets or sets banned item keys in <c>group:number</c> form (e.g. <c>13:37</c>).</summary>

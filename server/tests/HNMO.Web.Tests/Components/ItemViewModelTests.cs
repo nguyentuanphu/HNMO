@@ -115,7 +115,13 @@ public sealed class ItemViewModelTests
             vm.Amount = 30;
             Assert.That(item.Durability, Is.EqualTo(20));
 
+            // Without a rule a stack which exists can get smaller, but never bigger, and a single piece stays single.
             ItemExtensions.StackLimit = null;
+            vm.Amount = 10;
+            Assert.That(item.Durability, Is.EqualTo(10));
+            vm.Amount = 30;
+            Assert.That(item.Durability, Is.EqualTo(10));
+            vm.Amount = 1;
             vm.Amount = 10;
             Assert.That(item.Durability, Is.EqualTo(1));
         }
