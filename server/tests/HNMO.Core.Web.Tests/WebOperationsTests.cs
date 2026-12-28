@@ -862,7 +862,9 @@ internal sealed class WebOperationsTests
 
         var mapId = Guid.NewGuid();
         var config = new HNMO.Persistence.BasicModel.GameConfiguration();
-        config.Maps.Add(new HNMO.Persistence.BasicModel.GameMapDefinition { Id = mapId, Number = 0, Name = "Lorencia" });
+        var lorencia = new HNMO.Persistence.BasicModel.GameMapDefinition { Id = mapId, Number = 0, Name = "Lorencia" };
+        lorencia.SafezoneMap = lorencia;
+        config.Maps.Add(lorencia);
         config.Maps.Add(new HNMO.Persistence.BasicModel.GameMapDefinition { Id = Guid.NewGuid(), Number = 2, Name = "Devias" });
 
         var ops = new ConfigurationReadOperations(executor, config);
@@ -887,6 +889,29 @@ internal sealed class WebOperationsTests
         Assert.That((await tools.PluginsListAsync().ConfigureAwait(false)).IsError, Is.Not.True);
         Assert.That((await tools.CharactersGetAsync("Hero").ConfigureAwait(false)).IsError, Is.True);
         Assert.That((await tools.GuildsGetAsync("Guild1").ConfigureAwait(false)).IsError, Is.True);
+
+        var adminExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("a-1", "admin", "panel", ["Administrator"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var writeOps = new ConfigurationWriteOperations(adminExec, config, new AdminChangeConfirmation(), new AdminWriteSettings { ReadOnly = false });
+
+        var createPreview = await writeOps.CreateAsync("GameConfiguration", Guid.Empty, "Monsters", "{\"Number\":77,\"Designation\":\"Budge Dragon\"}", apply: false).ConfigureAwait(false);
+        var createToken = createPreview["confirmationToken"]!.GetValue<string>();
+        await writeOps.CreateAsync("GameConfiguration", Guid.Empty, "Monsters", "{\"Number\":77,\"Designation\":\"Budge Dragon\"}", apply: true, confirmationToken: createToken).ConfigureAwait(false);
+        Assert.That(config.Monsters.Any(m => m.Number == 77), Is.True);
+
+        var updatePreview = await writeOps.UpdateAsync("Maps", mapId, "{\"Name\":\"Lorencia2\"}", apply: false).ConfigureAwait(false);
+        var updateToken = updatePreview["confirmationToken"]!.GetValue<string>();
+        await writeOps.UpdateAsync("Maps", mapId, "{\"Name\":\"Lorencia2\"}", apply: true, confirmationToken: updateToken).ConfigureAwait(false);
+        Assert.That(config.Maps.First(m => m.Number == 0).Name.ToString(), Is.EqualTo("Lorencia2"));
+
+        var deletePreview = await writeOps.DeleteAsync("GameConfiguration", Guid.Empty, "Maps", mapId, apply: false).ConfigureAwait(false);
+        var deleteToken = deletePreview["confirmationToken"]!.GetValue<string>();
+        await writeOps.DeleteAsync("GameConfiguration", Guid.Empty, "Maps", mapId, apply: true, confirmationToken: deleteToken).ConfigureAwait(false);
+        Assert.That(config.Maps.Any(m => m.Number == 0), Is.False);
     }
 
     private sealed class FakeLiveBridge : LiveGameOperations.ILiveGameBridge

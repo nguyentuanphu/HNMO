@@ -88,4 +88,62 @@ public sealed class ConfigurationWriteTools(
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => taskOps.DropsUpdateAsync(groupId, chance, addItemId, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Creates a configuration entity in a parent collection (<c>Administrator</c>).</summary>
+    /// <param name="parentType">Parent type name.</param>
+    /// <param name="parentId">Parent identifier.</param>
+    /// <param name="collection">Collection property name.</param>
+    /// <param name="values">Initial JSON values.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.CreateAsync))]
+    public Task<CallToolResult> ConfigCreateAsync(
+        string parentType,
+        Guid parentId,
+        string collection,
+        string values,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.CreateAsync(parentType, parentId, collection, values, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Updates a configuration entity (<c>Administrator</c>).</summary>
+    /// <param name="type">Entity type name.</param>
+    /// <param name="id">Entity identifier.</param>
+    /// <param name="patch">JSON merge patch.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.UpdateAsync))]
+    public Task<CallToolResult> ConfigUpdateAsync(
+        string type,
+        Guid id,
+        string patch,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.UpdateAsync(type, id, patch, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Deletes a configuration entity from a parent collection (<c>Administrator</c>).</summary>
+    /// <param name="parentType">Parent type name.</param>
+    /// <param name="parentId">Parent identifier.</param>
+    /// <param name="collection">Collection property name.</param>
+    /// <param name="id">Entity identifier.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.DeleteAsync))]
+    public Task<CallToolResult> ConfigDeleteAsync(
+        string parentType,
+        Guid parentId,
+        string collection,
+        Guid id,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.DeleteAsync(parentType, parentId, collection, id, apply, confirmationToken, cancellationToken).AsTask(), logger);
 }
