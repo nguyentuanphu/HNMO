@@ -281,6 +281,125 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
     }
 
     [Test]
+    public async Task RealPostgres_StartOneSeasonThenSwitchAllOnInSetup_PreparesDbAndGrantsBeforeStartAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("hnmo-pg-i524");
+        var (connectPort, adminPort, dbPort, webPort) = ReservePortGroup();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        var serverDir = Path.Combine(folder, "server");
+        var webDir = Path.Combine(folder, "web");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(webDir);
+
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            LauncherEnabled = true,
+            ConnectServerPort = connectPort,
+            AdminPort = adminPort,
+            DatabasePort = dbPort,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = false,
+        });
+
+        var eventsPath = Path.Combine(folder, "server-events.log");
+        var behaviorPath = Path.Combine(serverDir, "stub-behavior.txt");
+        File.WriteAllText(
+            Path.Combine(serverDir, "stub-config.txt"),
+            $"{eventsPath}\n{adminPort}\n{connectPort}\n{Path.Combine(dbDir, "postmaster.pid")}\n{behaviorPath}\n");
+        CompileStubServer(serverDir);
+
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            PostgresPath = bin,
+            ServerPath = serverDir,
+            SavePath = saveDir,
+            SettingsFilePath = settingsPath,
+            DatabasePort = dbPort,
+            DatabasePassword = TestPassword,
+            HostSetupToken = "pg-i524-token-" + Guid.NewGuid().ToString("N")[..8],
+            WebPort = webPort,
+            AdminUrl = $"http://127.0.0.1:{adminPort}",
+            ConnectServerPort = connectPort,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = false,
+            SeasonNineDataAvailable = true,
+        };
+
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        int? pgPid = null;
+        try
+        {
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), new TimedLogger())
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
+            var (startedOk, startErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(startedOk, Is.True, startErr);
+            pgPid = ReadPostmasterPid(dbDir);
+
+            // Switch on S9, Arena, and Classic all at the same time in setup.
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                ConnectServerPort = connectPort,
+                AdminPort = adminPort,
+                DatabasePort = dbPort,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            });
+
+            var syncOutcome = await launcher.SyncSecondaryProgramsAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(syncOutcome.Started, Is.EqualTo(3));
+
+            var psql = Path.Combine(bin, ToolName("psql"));
+            Assert.That(
+                await GameLauncher.DiscoverHnmoDatabasesAsync(psql, dbPort, TestPassword, CancellationToken.None).ConfigureAwait(false),
+                Is.EquivalentTo(new[] { "hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic" }));
+
+            Assert.That(SeasonDatabaseLoginStore.TryLoad(saveDir, out var passwords), Is.True);
+            foreach (var pair in new[]
+            {
+                ("hnmo", SeasonDatabaseLogins.SeasonSixRoleFor(saveDir)),
+                ("hnmo_s9", SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, isSharedHost: false, saveDir)),
+                ("hnmo_arena", SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Arena, isSharedHost: false, saveDir)),
+                ("hnmo_classic", SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Classic, isSharedHost: false, saveDir)),
+            })
+            {
+                Assert.That(passwords!.TryGetValue(pair.Item2, out var pw), Is.True, $"Missing role {pair.Item2}");
+                await using var conn = new Npgsql.NpgsqlConnection($"Host=127.0.0.1;Port={dbPort};Username={pair.Item2};Password={pw};Database={pair.Item1};Pooling=false");
+                await conn.OpenAsync().ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT 1;";
+                Assert.That(Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(1));
+            }
+
+            await launcher.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+            KillPidFilesBestEffort(saveDir);
+            StopPostgresBestEffort(bin, dbDir, pgPid);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    [Test]
     public async Task ConcurrentStartRestartSyncAndControlEndpoints_SerializeCleanlyWithoutStaleLocksOrOrphansAsync()
     {
         using var env = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s9:delay:150\narena:delay:120");
@@ -1737,7 +1856,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                     string season = string.IsNullOrEmpty(seasonEnv) ? "s6" : seasonEnv.Trim().ToLowerInvariant();
                     string urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? ("http://127.0.0.1:" + baseAdmin);
                     int adminPort = new Uri(urls.Split(';')[0]).Port;
-                    int csPort = season == "s9" ? baseConnect + 100 : (season == "arena" ? baseConnect + 200 : baseConnect);
+                    int csPort = season == "s9" ? baseConnect + 100 : (season == "arena" ? baseConnect + 200 : (season == "classic" ? baseConnect + 300 : baseConnect));
                     string shutdownToken = Environment.GetEnvironmentVariable("HNMO_SHUTDOWN_TOKEN") ?? "";
                     int pid = Process.GetCurrentProcess().Id;
 

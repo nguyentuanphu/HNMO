@@ -213,6 +213,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     private readonly HostLock _hostLock = new(Path.Combine(Path.GetFullPath(Path.Combine(contentRoot, options.SavePath)), ControlOperations.HostLockFileName));
     private readonly SemaphoreSlim _databaseStartLock = new(1, 1);
+    private readonly SemaphoreSlim _databaseRightsLock = new(1, 1);
     private readonly object _cancelGate = new();
     private readonly object _operationSync = new();
     private readonly HashSet<string> _inFlightRealms = new(StringComparer.OrdinalIgnoreCase);
@@ -9374,6 +9375,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", msg, $"Một chương trình khác đang dùng cổng {secondary.Name} ({adminPort}).");
                 }
 
+                ProcessStartInfo start;
+                await this._databaseRightsLock.WaitAsync(linked.Token).ConfigureAwait(false);
+                try
+                {
                 var liveSettingsForSecondary = standalone ? LoadLiveHostSettings(options) : null;
                 var sharedDbName = string.IsNullOrWhiteSpace(liveSettingsForSecondary?.SharedHostDatabaseName)
                     ? MainDatabaseName
@@ -9440,7 +9445,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
                 var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
                 var (program, arguments) = this.ServerCommand(gameAddress, initWorld: passInitWorld);
-                var start = new ProcessStartInfo(program, arguments)
+                start = new ProcessStartInfo(program, arguments)
                 {
                     WorkingDirectory = this.Full(options.ServerPath),
                     UseShellExecute = false,
@@ -9505,6 +9510,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     passInitWorld,
                     gameAddress,
                     linked.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    this._databaseRightsLock.Release();
+                }
 
                 secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
