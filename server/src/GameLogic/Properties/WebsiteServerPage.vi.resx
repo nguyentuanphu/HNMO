@@ -31,4 +31,6 @@
   <data name="ContentDescription" xml:space="preserve"><value>Hiển thị dưới dạng văn bản. Dùng dòng trống giữa các đoạn. Để trống nếu chưa công bố ngôn ngữ này.</value></data>
   <data name="BannedCharacters" xml:space="preserve"><value>Công bố nhân vật bị khóa</value></data>
   <data name="BannedCharactersDescription" xml:space="preserve"><value>Chỉ hiển thị nhân vật đang bị khóa khi cho phép công bố tên. Vẫn áp dụng lựa chọn ẩn tên của người chơi.</value></data>
+  <data name="AuctionEnabled" xml:space="preserve"><value>Đấu giá vật phẩm công khai</value></data>
+  <data name="AuctionEnabledDescription" xml:space="preserve"><value>Hiển thị các phiên đấu giá đang chạy trên website công khai (chỉ xem; đặt giá thực hiện trong game).</value></data>
 </root>

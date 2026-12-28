@@ -105,6 +105,10 @@ public class WebsiteConfiguration
     /// <summary>Gets or sets whether enforced individual character bans may appear on the website.</summary>
     [Display(Name = nameof(WebsiteServerPageLabels.BannedCharacters), Description = nameof(WebsiteServerPageLabels.BannedCharactersDescription), ResourceType = typeof(WebsiteServerPageLabels))]
     public bool PublishBannedCharacters { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether running item auctions appear on the public website.</summary>
+    [Display(Name = nameof(WebsiteServerPageLabels.AuctionEnabled), Description = nameof(WebsiteServerPageLabels.AuctionEnabledDescription), ResourceType = typeof(WebsiteServerPageLabels))]
+    public bool AuctionEnabled { get; set; } = true;
     /// <summary>The maximum length of a public content field in one language.</summary>
     public const int MaximumPublicContentLength = 6000;
 

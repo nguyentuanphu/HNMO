@@ -63,6 +63,9 @@ public sealed class AuctionConfiguration
     /// <summary>Gets or sets a value indicating whether creating/bidding/claiming requires a safe zone.</summary>
     public bool SafeZoneOnly { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the public website shows seller character names.</summary>
+    public bool ShowSellerOnWebsite { get; set; }
+
     /// <summary>Gets or sets how many days a won item waits in the Gremory Case when the bag is full.</summary>
     [Range(1, 365)]
     public int GremoryExpiryDays { get; set; } = 7;
