@@ -1,0 +1,21 @@
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Online Players (24h)</h5>
+        @if (OnlinePlayerChart.Build(Samples, DateTime.UtcNow) is { } chart)
+        {
+            <svg viewBox="0 0 @OnlinePlayerChart.Width @OnlinePlayerChart.Height" class="w-100">
+                <polyline fill="none" stroke="currentColor" stroke-width="2" points="@chart.PolylinePoints" />
+            </svg>
+        }
+        else
+        {
+            <p class="text-muted mb-0">Not enough samples yet.</p>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the historical samples to plot.</summary>
+    [Parameter]
+    public IReadOnlyList<OnlinePlayerSample> Samples { get; set; } = [];
+}

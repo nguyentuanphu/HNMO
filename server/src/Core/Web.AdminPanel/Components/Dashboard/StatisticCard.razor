@@ -1,0 +1,16 @@
+<div class="card mb-3">
+    <div class="card-body">
+        <h6 class="card-subtitle text-muted">@Label</h6>
+        <h3 class="card-title mb-0">@Value</h3>
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the metric label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the metric value.</summary>
+    [Parameter]
+    public string Value { get; set; } = "0";
+}
