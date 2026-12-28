@@ -642,6 +642,33 @@ internal sealed class WebOperationsTests
         Assert.That(badLevel.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("validation"));
     }
 
+    /// <summary>PluginOperations and CastleSiegeOperations enforce role gates, input bounds, and MCP error mapping.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PluginAndCastleSiegeOperationsEnforceRulesAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var opExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var pluginOps = new PluginOperations(opExec);
+        var readTools = new PluginOperationReadTools(pluginOps, NullLogger<PluginOperationReadTools>.Instance);
+        var writeTools = new PluginOperationWriteTools(pluginOps, NullLogger<PluginOperationWriteTools>.Instance);
+
+        Assert.That((await readTools.PluginOperationsListAsync().ConfigureAwait(false)).IsError, Is.Not.True);
+        var emptyOp = await writeTools.PluginOperationsExecuteAsync(string.Empty).ConfigureAwait(false);
+        Assert.That(emptyOp.IsError, Is.True);
+        Assert.That(emptyOp.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("validation"));
+
+        var castleOps = new CastleSiegeOperations(opExec);
+        Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await castleOps.SetTaxesAsync(-1, 0, 0).ConfigureAwait(false));
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");

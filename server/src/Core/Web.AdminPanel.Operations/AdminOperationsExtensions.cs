@@ -37,6 +37,8 @@ public static class AdminOperationsExtensions
         services.AddScoped<ConfigurationReadOperations>();
         services.AddScoped<ConfigurationWriteOperations>();
         services.AddScoped<LiveGameOperations>();
+        services.AddScoped<PluginOperations>();
+        services.AddScoped<CastleSiegeOperations>();
         return services;
     }
 }
