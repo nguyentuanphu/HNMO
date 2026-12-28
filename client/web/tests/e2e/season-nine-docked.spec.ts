@@ -946,3 +946,124 @@ for (const [docName, frameName] of [
     });
   }
 }
+
+type ExtraS9Window =
+  | 'main_frame'
+  | 'chat_input'
+  | 'pentagram_window'
+  | 'muun_window'
+  | 'gremory_case'
+  | 'event_inventory'
+  | 'matching_window'
+  | 'store_search'
+  | 'item_stacks';
+
+async function openExtraS9Window(
+  page: Page,
+  name: ExtraS9Window,
+  language: string,
+): Promise<{ found: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ name, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason('s9')));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+
+    let panel: HTMLElement | null = null;
+    if (name === 'main_frame') {
+      const { Hud } = await load('ui/hud');
+      const stats = {
+        life: 65535, maxLife: 65535, mana: 65535, maxMana: 65535, shield: 65535, maxShield: 65535,
+        ability: 65535, maxAbility: 65535, level: 400, experience: 1000, nextExperience: 2000,
+        onChange: () => () => undefined,
+      };
+      const hud = new Hud(stats, { inventory: () => undefined }, { count: () => 0, item: () => null, itemAt: () => null, use: () => undefined });
+      await hud.open(document.body);
+      panel = (hud as any).doc?.$('#hud_layout') as HTMLElement | null;
+    } else if (name === 'chat_input') {
+      const { Chat } = await load('game/chat');
+      const chat = new Chat({ owner: () => 'Hero', heroName: () => 'Hero', heroId: () => 1, isHeroBusy: () => false, onAction: () => undefined, parent: document.body });
+      chat.enable(() => undefined, true);
+      await (chat as any).buildPromise;
+      chat.openInput();
+      panel = (chat as any).input?.$('#panel') as HTMLElement | null;
+    } else if (name === 'pentagram_window') {
+      const { Inventory } = await load('game/inventory');
+      const { ItemWindows } = await load('ui/itemWindows');
+      const { PentagramWindow } = await load('ui/pentagramWindow');
+      const conn = new Proxy({}, { get: () => () => undefined });
+      const inventory = new Inventory(conn, { money: 100000 });
+      const itemWindows = new ItemWindows({ inventory, parent: document.body });
+      const win = new PentagramWindow({ itemWindows, inventory, sendBytes: () => undefined, message: () => undefined });
+      win.open();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      panel = (win as any).host as HTMLElement | null;
+    } else if (name === 'muun_window') {
+      const { MuunWindow } = await load('ui/muunWindow');
+      const win = new MuunWindow({ send: () => undefined, message: () => undefined });
+      win.open();
+      panel = (win as any).panel?.panel as HTMLElement | null;
+    } else if (name === 'gremory_case') {
+      const { GremoryCaseWindow } = await load('ui/s9ExtraWindows');
+      const win = new GremoryCaseWindow({ send: () => undefined, message: () => undefined });
+      win.open();
+      panel = (win as any).panel?.panel as HTMLElement | null;
+    } else if (name === 'event_inventory') {
+      const { EventInventoryRummyWindow } = await load('ui/s9ExtraWindows');
+      const win = new EventInventoryRummyWindow({ send: () => undefined, message: () => undefined });
+      win.open();
+      panel = (win as any).panel?.panel as HTMLElement | null;
+    } else if (name === 'matching_window') {
+      const { MatchingWindow } = await load('ui/s9ExtraWindows');
+      const win = new MatchingWindow({ level: () => 400, send: () => undefined, message: () => undefined });
+      win.open();
+      panel = (win as any).panel?.panel as HTMLElement | null;
+    } else if (name === 'store_search') {
+      const { StoreSearchWindow } = await load('ui/s9ExtraWindows');
+      const win = new StoreSearchWindow({ nearbyStores: () => [], openStore: () => undefined, send: () => undefined });
+      win.open();
+      panel = (win as any).panel?.panel as HTMLElement | null;
+    } else {
+      const { ItemStacks } = await load('ui/itemStacks');
+      const win = new ItemStacks({ send: () => undefined, message: () => undefined, parent: document.body });
+      win.togglePanel();
+      panel = (win as any).modal?.panel as HTMLElement | null;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    if (!panel) return { found: false, outOfScreen: true, textFaults: ['panel-not-found'] };
+    const r = panel.getBoundingClientRect();
+    return {
+      found: true,
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: eval(LAYOUT_CHECK_JS)(panel),
+    };
+  }, { name, language, LAYOUT_CHECK_JS });
+}
+
+for (const name of [
+  'main_frame',
+  'chat_input',
+  'pentagram_window',
+  'muun_window',
+  'gremory_case',
+  'event_inventory',
+  'matching_window',
+  'store_search',
+  'item_stacks',
+] as const) {
+  for (const [label, vp] of [['1024x768', { width: 1024, height: 768 }], ['1366x768', { width: 1366, height: 768 }], ['390x844', { width: 390, height: 844 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`unopened S9 window ${name} has no overlap (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openExtraS9Window(page, name, language);
+        expect(res).toEqual({ found: true, outOfScreen: false, textFaults: [] });
+      });
+    }
+  }
+}
