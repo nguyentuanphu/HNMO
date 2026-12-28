@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.IO;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Services;
@@ -11,7 +12,8 @@ using HNMO.Web.AdminPanel.Services;
 /// <summary>Diagnostics, logging-level, and VIP read operations (§2.4.2).</summary>
 public sealed class AdminDiagnosticsOperations(
     AdminOperationExecutor executor,
-    LoggingConfigurationService? loggingService = null)
+    LoggingConfigurationService? loggingService = null,
+    AdminLogAccess? logAccess = null)
 {
     /// <summary>Runs basic server health/diagnostics checks (<c>Viewer</c>).</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -60,6 +62,43 @@ public sealed class AdminDiagnosticsOperations(
                 return await loggingService.ReadAsync(cancellationToken).ConfigureAwait(false);
             },
             cancellationToken);
+
+    /// <summary>Searches recent log lines across local log files (<c>Administrator</c>).</summary>
+    /// <param name="query">Optional case-insensitive search text.</param>
+    /// <param name="limit">Maximum lines (1..100).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Matching log lines.</returns>
+    public async ValueTask<object> SearchLogsAsync(string? query = null, int limit = 50, CancellationToken cancellationToken = default)
+    {
+        await executor.RequireAsync(nameof(AdminRole.Administrator), cancellationToken).ConfigureAwait(false);
+        if (limit < 1 || limit > 100)
+        {
+            throw new AdminOperationException("Limit must be in 1..100.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        if (logAccess is null || !logAccess.LocalFilesAvailable || !Directory.Exists(logAccess.DirectoryPath))
+        {
+            return AdminReadResult.Page(Array.Empty<object>(), 0, 0, limit);
+        }
+
+        var lines = new List<object>();
+        foreach (var file in Directory.EnumerateFiles(logAccess.DirectoryPath, "*.log").OrderByDescending(File.GetLastWriteTimeUtc))
+        {
+            foreach (var line in await File.ReadAllLinesAsync(file, cancellationToken).ConfigureAwait(false))
+            {
+                if (string.IsNullOrEmpty(query) || line.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    lines.Add(new { File = Path.GetFileName(file), Line = line });
+                    if (lines.Count >= limit)
+                    {
+                        return AdminReadResult.Page(lines, lines.Count, 0, limit);
+                    }
+                }
+            }
+        }
+
+        return AdminReadResult.Page(lines, lines.Count, 0, limit);
+    }
 
     /// <summary>Lists VIP tiers (<c>Administrator</c>).</summary>
     /// <param name="cancellationToken">The cancellation token.</param>

@@ -10,10 +10,12 @@ using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
-/// <summary>MCP read tools for audit entries and Cash Shop balances (§2.4.2).</summary>
+/// <summary>MCP read tools for audit entries, Cash Shop balances, Castle Siege, and logs (§2.4.2).</summary>
 public sealed class AdminOperationReadTools(
     AdminOperationExecutor executor,
     CashShopOperations cashShopOps,
+    CastleSiegeOperations castleSiegeOps,
+    AdminDiagnosticsOperations diagnosticsOps,
     ILogger<AdminOperationReadTools> logger)
 {
     /// <summary>Lists recorded admin audit entries (<c>Administrator</c>).</summary>
@@ -39,4 +41,27 @@ public sealed class AdminOperationReadTools(
     [ExposesOperation(typeof(CashShopOperations), nameof(CashShopOperations.GetBalanceAsync))]
     public Task<CallToolResult> CashShopGetBalanceAsync(string loginName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => cashShopOps.GetBalanceAsync(loginName, cancellationToken).AsTask(), logger);
+
+    /// <summary>Gets Castle Siege state (<c>Viewer</c>).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.GetAsync))]
+    public Task<CallToolResult> CastleSiegeGetAsync(CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => castleSiegeOps.GetAsync(cancellationToken).AsTask(), logger);
+
+    /// <summary>Reads current Serilog minimum levels (<c>Administrator</c>).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(AdminDiagnosticsOperations), nameof(AdminDiagnosticsOperations.GetLoggingLevelAsync))]
+    public Task<CallToolResult> LogsGetLevelAsync(CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(async () => (object)await diagnosticsOps.GetLoggingLevelAsync(cancellationToken).ConfigureAwait(false), logger);
+
+    /// <summary>Searches recent log lines (<c>Administrator</c>).</summary>
+    /// <param name="query">Optional search query.</param>
+    /// <param name="limit">Maximum lines (1..100).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(AdminDiagnosticsOperations), nameof(AdminDiagnosticsOperations.SearchLogsAsync))]
+    public Task<CallToolResult> LogsSearchAsync(string? query = null, int limit = 50, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => diagnosticsOps.SearchLogsAsync(query, limit, cancellationToken).AsTask(), logger);
 }

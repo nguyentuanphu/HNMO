@@ -577,7 +577,12 @@ internal sealed class WebOperationsTests
         await cashOps.GrantAsync("alice", CashShopCoinType.WCoinC, 50, "bonus", "ref-1").ConfigureAwait(false);
         Assert.That(audit.Entries.Last().Status, Is.EqualTo("Succeeded"));
 
-        var opTools = new AdminOperationReadTools(cashShopExec, cashOps, NullLogger<AdminOperationReadTools>.Instance);
+        var opTools = new AdminOperationReadTools(
+            cashShopExec,
+            cashOps,
+            new CastleSiegeOperations(cashShopExec),
+            new AdminDiagnosticsOperations(cashShopExec),
+            NullLogger<AdminOperationReadTools>.Instance);
         var auditRes = await opTools.AuditListAsync().ConfigureAwait(false);
         Assert.That(auditRes.IsError, Is.True);
         Assert.That(auditRes.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
