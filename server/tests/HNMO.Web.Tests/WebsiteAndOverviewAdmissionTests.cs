@@ -17,9 +17,12 @@ using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 /// <summary>
@@ -193,6 +196,66 @@ public sealed class WebsiteAndOverviewAdmissionTests
         finally
         {
             Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
+        }
+    }
+
+    [Test]
+    public async Task WebsiteApiErrorLogging_LogsWithoutSecretsAndReturnsJson500Async()
+    {
+        var recorder = new ErrorLogRecorder();
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(recorder);
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.UseRouting();
+        HNMO.Web.AdminPanel.WebApplicationExtensions.UseWebsiteApiErrorLogging(app);
+        app.MapPost("/api/website/account/overview", (HttpContext _) => Task.FromException(new InvalidOperationException("boom")));
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>().Features
+                .Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new System.Net.Http.HttpClient { BaseAddress = new Uri(address) };
+            using var content = new System.Net.Http.StringContent("{\"loginName\":\"secretusr\",\"password\":\"secretpw\"}", System.Text.Encoding.UTF8, "application/json");
+            using var resp = await client.PostAsync("/api/website/account/overview", content);
+            var body = await resp.Content.ReadAsStringAsync();
+
+            Assert.That((int)resp.StatusCode, Is.EqualTo(500));
+            Assert.That(body, Does.Contain("\"error\":\"server\""));
+            Assert.That(recorder.Errors, Has.Count.GreaterThanOrEqualTo(1));
+            Assert.That(recorder.Errors.Any(e => e.Contains("/api/website/account/overview", StringComparison.Ordinal)), Is.True);
+            Assert.That(recorder.Errors.Any(e => e.Contains("secretusr", StringComparison.OrdinalIgnoreCase) || e.Contains("secretpw", StringComparison.Ordinal)), Is.False);
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    private sealed class ErrorLogRecorder : Microsoft.Extensions.Logging.ILoggerProvider
+    {
+        public List<string> Errors { get; } = [];
+
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new RecorderLogger(this.Errors);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class RecorderLogger(List<string> errors) : Microsoft.Extensions.Logging.ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel >= Microsoft.Extensions.Logging.LogLevel.Error;
+
+            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel >= Microsoft.Extensions.Logging.LogLevel.Error)
+                {
+                    errors.Add(formatter(state, exception));
+                }
+            }
         }
     }
 

@@ -602,6 +602,16 @@ internal sealed class SeasonLoginsPostgresTests
                     member.Status = HNMO.Interfaces.GuildPosition.GuildMaster;
                     guild.Members.Add(member);
                     await guildCtx.SaveChangesAsync().ConfigureAwait(false);
+
+                    // 1b. i523: Separate-DB scoped season role reading shared account with non-null realm GameConfiguration must not query Character/ItemStorage in sharedDb.
+                    var sharedStoreForSeason = new PostgresSharedAccountStore(
+                        roleSharedConn,
+                        NullLoggerFactory.Instance,
+                        isSeparateDatabase: true);
+                    using var sharedCtx = sharedStoreForSeason.CreateNewPlayerContext(roleCfg);
+                    var sharedKeep = await sharedCtx.GetAccountByLoginNameAsync("keephero").ConfigureAwait(false);
+                    Assert.That(sharedKeep, Is.Not.Null, $"{s.Season} must load shared account without 42501");
+                    Assert.That(sharedKeep!.LoginName, Is.EqualTo("keephero"));
                 }
 
                 // 2. Coins (2PC shared spend) + CashShopCoinGrant write as season role.
