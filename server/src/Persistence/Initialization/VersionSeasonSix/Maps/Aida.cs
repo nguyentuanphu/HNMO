@@ -96,7 +96,6 @@ internal class Aida : BaseMapInitializer
         yield return this.CreateMonsterSpawn(135, this.NpcDictionary[305], 114, 101); // Blue Golem
         yield return this.CreateMonsterSpawn(136, this.NpcDictionary[305], 086, 155); // Blue Golem
         yield return this.CreateMonsterSpawn(137, this.NpcDictionary[305], 230, 132); // Blue Golem
-        yield return this.CreateMonsterSpawn(919, this.NpcDictionary[305], 094, 158); // Blue Golem
 
         yield return this.CreateMonsterSpawn(200, this.NpcDictionary[306], 215, 032); // Death Rider
         yield return this.CreateMonsterSpawn(201, this.NpcDictionary[306], 217, 036); // Death Rider
@@ -137,7 +136,6 @@ internal class Aida : BaseMapInitializer
         yield return this.CreateMonsterSpawn(236, this.NpcDictionary[306], 090, 203); // Death Rider
         yield return this.CreateMonsterSpawn(237, this.NpcDictionary[306], 188, 027); // Death Rider
         yield return this.CreateMonsterSpawn(238, this.NpcDictionary[306], 228, 060); // Death Rider
-        yield return this.CreateMonsterSpawn(920, this.NpcDictionary[306], 126, 156); // Death Rider
 
         yield return this.CreateMonsterSpawn(300, this.NpcDictionary[307], 168, 082); // Forest Orc
         yield return this.CreateMonsterSpawn(301, this.NpcDictionary[307], 166, 073); // Forest Orc
