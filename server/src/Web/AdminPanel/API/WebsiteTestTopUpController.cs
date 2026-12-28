@@ -81,7 +81,7 @@ public sealed class WebsiteTestTopUpController(
 
         var cancellationToken = this.HttpContext.RequestAborted;
         var game = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var players = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(game);
+        using var players = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateSharedPlayerContext(game);
         if (await players.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account
             || account.State is AccountState.Banned or AccountState.TemporarilyBanned
             || string.IsNullOrEmpty(account.PasswordHash)
