@@ -1,0 +1,17 @@
+@page "/gameServer/{gameServerId:int}/map/{mapId:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+
+<PageTitle>Live Map</PageTitle>
+
+<h1>Live Map</h1>
+<p>Server: <code>@GameServerId</code> | Map: <code>@MapId</code></p>
+
+@code {
+    /// <summary>Gets or sets the game server identifier.</summary>
+    [Parameter]
+    public int GameServerId { get; set; }
+
+    /// <summary>Gets or sets the map identifier.</summary>
+    [Parameter]
+    public Guid MapId { get; set; }
+}

@@ -1017,6 +1017,36 @@ internal sealed class WebAdminPanelTests
         Assert.That(await ctrl.DisconnectAsync("alice").ConfigureAwait(false), Is.InstanceOf<Microsoft.AspNetCore.Mvc.NotFoundObjectResult>());
     }
 
+    /// <summary>Routable AdminPanel Razor pages expose expected routes and authorization policies.</summary>
+    [Test]
+    public void AdminPanelRazorPagesHaveExpectedRoutesAndAuthPolicies()
+    {
+        var asm = typeof(HNMO.Web.AdminPanel.Pages.Home).Assembly;
+        var pages = asm.GetTypes()
+            .Where(t => t.Namespace == "HNMO.Web.AdminPanel.Pages" && t.IsSubclassOf(typeof(Microsoft.AspNetCore.Components.ComponentBase)))
+            .ToDictionary(t => t.Name, t => t);
+
+        Assert.That(pages, Contains.Key("AccessDenied"));
+        Assert.That(pages["AccessDenied"].GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), inherit: true), Is.Not.Empty);
+        Assert.That(pages["NotFound"].GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), inherit: true), Is.Not.Empty);
+        Assert.That(pages["Error"].GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), inherit: true), Is.Not.Empty);
+
+        var opAttr = (Microsoft.AspNetCore.Authorization.AuthorizeAttribute)pages["MapPage"]
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: false)
+            .Single();
+        Assert.That(opAttr.Policy, Is.EqualTo(HNMO.Web.AdminPanel.Auth.AdminPolicies.Operator));
+
+        var cashAttr = (Microsoft.AspNetCore.Authorization.AuthorizeAttribute)pages["CashShopCoins"]
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: false)
+            .Single();
+        Assert.That(cashAttr.Policy, Is.EqualTo(HNMO.Web.AdminPanel.Auth.AdminPolicies.CashShop));
+
+        var adminAttr = (Microsoft.AspNetCore.Authorization.AuthorizeAttribute)pages["Servers"]
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: false)
+            .Single();
+        Assert.That(adminAttr.Policy, Is.EqualTo(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator));
+    }
+
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue => value;
