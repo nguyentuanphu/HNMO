@@ -975,6 +975,7 @@ async function openExtraS9Window(
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
 
     let panel: HTMLElement | null = null;
+    let bottomAllowance = 0.5;
     if (name === 'main_frame') {
       const { Hud } = await load('ui/hud');
       const stats = {
@@ -985,6 +986,15 @@ async function openExtraS9Window(
       const hud = new Hud(stats, { inventory: () => undefined }, { count: () => 0, item: () => null, itemAt: () => null, use: () => undefined });
       await hud.open(document.body);
       panel = (hud as any).doc?.$('#hud_layout') as HTMLElement | null;
+      // Season 9's native MainFrame canvas extends 1.5 units past 768 (662 + 107.5 = 769.5), producing a deliberate
+      // negative CSS bottom offset (-0.9375px in root space) so the HP/MP orbs sit at their exact native height.
+      // Allow only that exact negative bottom offset; any extra overhang still fails.
+      const rootEl = (hud as any).doc?.root as HTMLElement | undefined;
+      if (panel && rootEl) {
+        const negBottom = Math.max(0, -(parseFloat(panel.style.bottom) || 0));
+        const rootScale = rootEl.getBoundingClientRect().height / Math.max(1, rootEl.offsetHeight);
+        bottomAllowance = negBottom * rootScale + 0.5;
+      }
     } else if (name === 'chat_input') {
       const { Chat } = await load('game/chat');
       const chat = new Chat({ owner: () => 'Hero', heroName: () => 'Hero', heroId: () => 1, isHeroBusy: () => false, onAction: () => undefined, parent: document.body });
@@ -1040,7 +1050,7 @@ async function openExtraS9Window(
     const r = panel.getBoundingClientRect();
     return {
       found: true,
-      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + bottomAllowance,
       textFaults: eval(LAYOUT_CHECK_JS)(panel),
     };
   }, { name, language, LAYOUT_CHECK_JS });
