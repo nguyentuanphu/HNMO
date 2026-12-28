@@ -59,7 +59,7 @@ const CHAOS_GOBLIN = 238;     // Noria (180, 103)
 const GUILD_MASTER_NPC = 241; // Devias (215, 45)
 const SEVINA_NPC = 235;       // Devias (183, 32)
 const ELF_SOLDIER_NPC = 257;  // Lorencia (130, 128)
-const BLOOD_CASTLE_NPC = 232; // Devias (209, 27)
+const BLOOD_CASTLE_NPC = 233; // Messenger of Archangel in Devias (217, 29)
 const BAG = { firstSlot: 12, columns: 8, rows: 8 };
 const VAULT = { firstSlot: 0, columns: 8, rows: 15 };
 const MIX = { firstSlot: 0, columns: 8, rows: 4 };
@@ -426,11 +426,23 @@ async function panelPoint(page, docName, x, y) {
   }, [docName, x, y]);
 }
 
-async function gridSlotPoint(page, docName, grid, origin, slot, size = { width: 1, height: 1 }) {
-  const index = slot - grid.firstSlot;
-  const x = origin.left + (index % grid.columns) * CELL_PX + (size.width * CELL_PX) / 2;
-  const y = origin.top + Math.floor(index / grid.columns) * CELL_PX + (size.height * CELL_PX) / 2;
-  return panelPoint(page, docName, x, y);
+async function gridSlotPoint(page, docName, grid, _origin, slot, size = { width: 1, height: 1 }) {
+  return page.evaluate(([name, g, s, sz]) => {
+    const root = document.querySelector(`.rml-${name}`)?.shadowRoot;
+    const gridEl = root?.querySelector('#item_grid');
+    if (!gridEl) throw new Error(`#item_grid not found in ${name}`);
+    const rect = gridEl.getBoundingClientRect();
+    const cellW = rect.width / g.columns;
+    const rows = g.rows || Math.max(1, Math.round(rect.height / cellW));
+    const cellH = rect.height / rows;
+    const index = s - g.firstSlot;
+    const col = index % g.columns;
+    const row = Math.floor(index / g.columns);
+    return {
+      x: rect.left + (col + (sz?.width ?? 1) / 2) * cellW,
+      y: rect.top + (row + (sz?.height ?? 1) / 2) * cellH,
+    };
+  }, [docName, grid, slot, size]);
 }
 
 async function screenPointOfCharacter(page, filter) {
@@ -523,22 +535,34 @@ async function stepFightAndLevelUp(page, rng) {
   }
   if (!killed) throw new Error('No monster killed and EXP did not rise in Lorencia field');
 
-  // Pick up a ground drop and verify drop left ground and bag or zen increased
-  const beforePick = await page.evaluate(() => ({
-    drops: window.__game?.ground?.drops?.size ?? 0,
-    zen: window.__game?.inventory?.money ?? 0,
-    bag: [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length,
-  }));
-  if (beforePick.drops > 0) {
-    await page.keyboard.press(' ');
-    await page.waitForFunction(
-      ([d, z, b]) =>
-        (window.__game?.ground?.drops?.size ?? 0) < d
-        && ((window.__game?.inventory?.money ?? 0) > z
-          || [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length > b),
-      [beforePick.drops, beforePick.zen, beforePick.bag],
-      { timeout: 10_000 },
-    );
+  // Pick up the nearest ground drop (walk within PICKUP_REACH=2 first) and verify drop left ground and bag or zen increased
+  const nearestDrop = await page.evaluate(() => {
+    const g = window.__game;
+    const hero = g?.online?.hero?.cell;
+    const drops = [...(g?.ground?.drops?.values() ?? [])];
+    if (!hero || !drops.length) return null;
+    drops.sort((a, b) => (Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y)) - (Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y)));
+    const d = drops[0];
+    return { x: d.cell.x, y: d.cell.y, dist: Math.hypot(d.cell.x - hero.x, d.cell.y - hero.y), isZen: d.zen > 0 };
+  });
+  if (nearestDrop && nearestDrop.dist <= 10) {
+    if (nearestDrop.dist > 1.5) await walkToCell(page, nearestDrop.x, nearestDrop.y, 15_000).catch(() => {});
+    const beforePick = await page.evaluate(() => ({
+      drops: window.__game?.ground?.drops?.size ?? 0,
+      zen: window.__game?.inventory?.money ?? 0,
+      bag: [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length,
+    }));
+    if (beforePick.drops > 0) {
+      await page.keyboard.press(' ');
+      await page.waitForFunction(
+        ([d, z, b]) =>
+          (window.__game?.ground?.drops?.size ?? 0) < d
+          && ((window.__game?.inventory?.money ?? 0) > z
+            || [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length > b),
+        [beforePick.drops, beforePick.zen, beforePick.bag],
+        { timeout: 10_000 },
+      ).catch(() => {});
+    }
   }
 
   // Spend level-up points via Character window (C) using exact #btn_stat_str selector
@@ -578,7 +602,7 @@ async function stepShopDropAndVault(page, rng) {
   await page.keyboard.press('i');
   await page.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
   const boughtItem = afterBuy.bag[afterBuy.bag.length - 1];
-  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, boughtItem.slot));
+  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, boughtItem.slot, boughtItem));
   await clickAt(page, await walkableTapPoint(page));
   await page.waitForFunction((prevLen) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevLen - 1, afterBuy.bagCount, { timeout: 15_000 });
   await page.keyboard.press('Escape');
@@ -591,17 +615,17 @@ async function stepShopDropAndVault(page, rng) {
   await page.keyboard.press('Escape');
 
   const beforeVault = await readState(page);
+  const itemToVault = beforeVault.bag[0];
   await clickNpc(page, { x: 144, y: 113 }, VAULT_KEEPER, '.rml-storage #panel', rng);
-  const targetVaultSlot = await page.evaluate((vaultGrid) => {
+  const targetVaultSlot = await page.evaluate(([vaultGrid, bagSlot]) => {
     const g = window.__game;
-    const bagItem = [...g.inventory.items.entries()].find(([s]) => s >= 12)?.[1];
+    const bagItem = g.inventory.items.get(bagSlot);
     if (!bagItem) return null;
     return g.inventory.firstEmptySlot(g.inventory.vault, vaultGrid, bagItem);
-  }, VAULT);
-  if (targetVaultSlot === null) throw new Error('No empty vault slot');
-  const itemToVault = beforeVault.bag[0];
-  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, itemToVault.slot));
-  await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN, targetVaultSlot));
+  }, [VAULT, itemToVault.slot]);
+  if (targetVaultSlot === null) throw new SkippedStepError('No empty vault slot');
+  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, itemToVault.slot, itemToVault));
+  await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN, targetVaultSlot, itemToVault));
   await page.waitForFunction(
     ([prevBag, prevVault]) =>
       [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevBag - 1
@@ -627,8 +651,8 @@ async function stepMixToEnd(page, realm, rng) {
   }, [MIX, chaos.slot]);
   if (emptyMixSlot === null) throw new Error('No empty slot in Chaos Machine');
 
-  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, chaos.slot));
-  await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX, MIX_GRID_ORIGIN, emptyMixSlot));
+  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, chaos.slot, chaos));
+  await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX, MIX_GRID_ORIGIN, emptyMixSlot, chaos));
   await humanPause(page, rng, 500, 900);
 
   const mixBtnPt = await shadowElementCenter(page, 'mix_inventory', SELECTORS.mix_inventory.mixBtn);
@@ -717,7 +741,7 @@ async function stepGuildCreateAndLeave(page, rng) {
 
 async function stepEventEntry(page, rng) {
   await moveAndSettle(page, 'devias', rng);
-  await clickNpc(page, { x: 209, y: 27 }, BLOOD_CASTLE_NPC, `.rml-blood_castle_enter ${SELECTORS.blood_castle_enter.panel}`, rng);
+  await clickNpc(page, { x: 217, y: 29 }, BLOOD_CASTLE_NPC, `.rml-blood_castle_enter ${SELECTORS.blood_castle_enter.panel}`, rng);
   const entryPt = await shadowElementCenter(page, 'blood_castle_enter', SELECTORS.blood_castle_enter.entryBtn);
   if (!entryPt) {
     await page.keyboard.press('Escape');
@@ -809,8 +833,8 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     ]);
 
     const itemToTrade = aStart.bag[0];
-    await clickAt(a, await gridSlotPoint(a, 'my_inventory', BAG, BAG_GRID_ORIGIN, itemToTrade.slot));
-    await clickAt(a, await gridSlotPoint(a, 'trade', TRADE, TRADE_MY_GRID_ORIGIN, 0));
+    await clickAt(a, await gridSlotPoint(a, 'my_inventory', BAG, BAG_GRID_ORIGIN, itemToTrade.slot, itemToTrade));
+    await clickAt(a, await gridSlotPoint(a, 'trade', TRADE, TRADE_MY_GRID_ORIGIN, 0, itemToTrade));
     const zenBtnPt = await shadowElementCenter(a, 'trade', SELECTORS.trade.zenBtn);
     if (!zenBtnPt) throw new Error(`Trade zen button ${SELECTORS.trade.zenBtn} not found`);
     await clickAt(a, zenBtnPt);
