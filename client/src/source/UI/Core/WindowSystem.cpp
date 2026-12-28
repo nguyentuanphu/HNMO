@@ -1198,6 +1198,8 @@ void CSystem::Show(DWORD dwKey)
     }
     else if (dwKey == INTERFACE_QUEST_PROGRESS_ETC)
     {
+        // Only close the quest list that opened it; keep INTERFACE_CHARACTER open beside it.
+        Hide(INTERFACE_MYQUEST);
         g_pQuestProgressByEtc->ProcessOpening();
     }
     else if (dwKey == INTERFACE_EMPIREGUARDIAN_NPC)
@@ -1721,6 +1723,8 @@ void CSystem::HideAllGroupA()
         INTERFACE_UNITEDMARKETPLACE_NPC_JULIA,
 
         mu::ui::window::INTERFACE_LUCKYITEMWND,
+        INTERFACE_LUCKYCOIN_REGISTRATION,
+        INTERFACE_EXCHANGE_LUCKYCOIN,
 
         0,
     };
@@ -1776,6 +1780,8 @@ void CSystem::HideAllGroupB()
 #endif //PBG_ADD_GENSRANKING
         INTERFACE_UNITEDMARKETPLACE_NPC_JULIA,
         mu::ui::window::INTERFACE_LUCKYITEMWND,
+        INTERFACE_LUCKYCOIN_REGISTRATION,
+        INTERFACE_EXCHANGE_LUCKYCOIN,
 
         0,
     };
@@ -1984,10 +1990,11 @@ bool CSystem::IsImpossibleTradeInterface()
     if (IsVisible(INTERFACE_MIXINVENTORY)
         || IsVisible(INTERFACE_KANTURU2ND_ENTERNPC)
         || IsVisible(INTERFACE_STORAGE)
+        || IsVisible(INTERFACE_NPCSHOP)
+        || IsVisible(INTERFACE_SENATUS)
+        || IsVisible(INTERFACE_LUCKYCOIN_REGISTRATION)
+        || IsVisible(INTERFACE_EXCHANGE_LUCKYCOIN)
         || IsVisible(INTERFACE_INGAMESHOP)
-#ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
-        || IsVisible(INTERFACE_INGAMESHOP)
-#endif //PBG_ADD_INGAMESHOP_UI_MAINFRAME
         || IsVisible(mu::ui::window::INTERFACE_LUCKYITEMWND)
         )
     {
