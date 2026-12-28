@@ -20,3 +20,4 @@ Environment:
 | `s9world.mjs` | Sets the demo world to Season 9 on the admin page (`/worlds`). Reads the admin password from `$HNMO_WORK/demo-admin-pass.txt`. |
 | `s9check.mjs`, `pathprobe.mjs` | Small login and walk probes. |
 | `mapcheck/` | The map-by-map check of monsters, NPCs and objects (`mapcheck.mjs` in game, `offline.mjs` without a server, `spawns.mjs`, `report.mjs`, `summarize.mjs`); see `docs/map-check-2026-11-20.md`. |
+| `bot-soak.mjs` | 6-hour bot soak monitor (i459): starts (optional) server, records memory, online players (`/api/status`), and log errors each minute, and writes `summary.json` and `report.md` at the end. |
