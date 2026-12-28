@@ -21,7 +21,7 @@ env:
 jobs:
   test-part:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +100,9 @@ jobs:
 
           # Deterministic LPT by weighted test count per class so late parts never shift assignments.
           heavy_classes = {
+              "BotTestRunPostgresTests": 1200,
               "BotTestRunTest": 800,
+              "Audit109UpdatesTest": 400,
               "UpdateFromReleasedVersionTest": 200,
               "Version097dDataInitializationTests": 150,
               "IllusionTempleDataTest": 120,
