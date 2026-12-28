@@ -115,6 +115,7 @@ import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { levelAndClass } from './ui/characterLabel.js';
 import { confirmInGame, messageInGame } from './ui/confirmDialog.js';
+import { confirmOpen } from './ui/gameDialogs.js';
 import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
@@ -152,6 +153,7 @@ import { Combat } from './game/combat.js';
 import { mayAttack, pickOrder } from './game/attackRules.js';
 import { CombatOverlay } from './ui/combatOverlay.js';
 import { GroundItems } from './game/groundItems.js';
+import { selectNearestDrop, shouldTriggerSpacePickup } from './game/nearestDrop.js';
 import { ARROW_RELEASE_DELAY_SECONDS, DeathEffects, ProjectileLayer, arrowKindsForMonster, arrowKindsForWeapons, loadCombatEffectsData } from './game/combatEffects.js';
 import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } from './dataRoot.js';
 import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
@@ -4197,6 +4199,34 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   chat.add(welcomeMapMessage(mapName(info.MapId)), 'system');
   heroClassIndex = character.classIndex;
   installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
+  const pickNearestDrop = (silentIfEmpty: boolean): boolean => {
+    const chosen = selectNearestDrop(state.ground?.drops.values() ?? [], online.hero.cell, {
+      maxCells: 5,
+      filter: loadAutoLootFilter(),
+    });
+    if (!chosen) {
+      if (!silentIfEmpty) chat.add('No item nearby to pick up.', 'system');
+      return false;
+    }
+    state.ground!.pickUp(chosen);
+    return true;
+  };
+  window.addEventListener('keydown', (event) => {
+    if (!shouldTriggerSpacePickup({
+      code: event.code,
+      key: event.key,
+      repeat: event.repeat,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      metaKey: event.metaKey,
+      typing: isTyping(event),
+      composing: isImeComposing(event),
+      confirmOpen: confirmOpen(),
+      pickingUp: state.ground?.pickingUp ?? false,
+    })) return;
+    event.preventDefault();
+    pickNearestDrop(true);
+  });
   state.mobileHud = new MobileHud({
     chat,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },
@@ -4220,17 +4250,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       state.overlay?.showTarget(lockedTarget);
       return lockedTarget.name;
     },
-    pickNearest: () => {
-      const drops = [...(state.ground?.drops.values() ?? [])]
-        .filter((d) => Math.max(Math.abs(d.cell.x - online.hero.cell.x), Math.abs(d.cell.y - online.hero.cell.y)) <= 5);
-      if (drops.length === 0) { chat.add('No item nearby to pick up.', 'system'); return false; }
-      const filter = loadAutoLootFilter();
-      const chosen = filter === 'zen'
-        ? drops.find((d) => d.zen > 0) ?? drops[0]
-        : drops[0];
-      state.ground!.pickUp(chosen);
-      return true;
-    },
+    pickNearest: () => pickNearestDrop(false),
     toggleAutoPlay: () => { if (realmFeatures().muHelper) autoPlay.toggle(); },
     openAutoSettings: () => { if (realmFeatures().muHelper) void settingsWindow.toggle(); },
     openBag: () => { void itemWindows.toggle(); },
