@@ -1,12 +1,89 @@
 @page "/gameServer/{gameServerId:int}/"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Operations
+@inject IEnumerable<IManageableServer> ManageableServers
+@inject ServerWriteOperations ServerWriteOps
+@inject LiveGameOperations LiveOps
 
 <PageTitle>Game Server @GameServerId</PageTitle>
 
 <h1>Game Server @GameServerId</h1>
 
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@if (_server is null)
+{
+    <p>Server not found.</p>
+}
+else
+{
+    <div class="mb-3">
+        <HNMO.Web.AdminPanel.Components.ServerItem Server="_server" />
+        @if (_server.ServerState == ServerState.Started)
+        {
+            <button class="btn btn-warning btn-sm me-2" @onclick="StopAsync">Stop Server</button>
+        }
+        else
+        {
+            <button class="btn btn-success btn-sm me-2" @onclick="StartAsync">Start Server</button>
+        }
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h5 class="card-title">Trigger Event</h5>
+            <div class="input-group">
+                <input class="form-control" placeholder="Event type (e.g. BloodCastle)" @bind="_eventType" />
+                <button class="btn btn-primary" @onclick="TriggerEventAsync">Preview Start</button>
+                <button class="btn btn-danger" disabled="@string.IsNullOrEmpty(_confirmToken)" @onclick="ApplyEventAsync">Confirm Start</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
+    private IManageableServer? _server;
+    private string _eventType = "BloodCastle";
+    private string? _confirmToken;
+    private string? _status;
+
     /// <summary>Gets or sets the game server identifier.</summary>
     [Parameter]
     public int GameServerId { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        _server = ManageableServers.FirstOrDefault(s => s.Id == GameServerId);
+    }
+
+    private async Task StartAsync()
+    {
+        await ServerWriteOps.StartAsync(GameServerId).ConfigureAwait(false);
+        _status = $"Server {GameServerId} start requested.";
+    }
+
+    private async Task StopAsync()
+    {
+        await ServerWriteOps.StopAsync(GameServerId).ConfigureAwait(false);
+        _status = $"Server {GameServerId} stop requested.";
+    }
+
+    private async Task TriggerEventAsync()
+    {
+        var preview = await LiveOps.StartEventAsync(GameServerId, _eventType, restart: false, apply: false).ConfigureAwait(false);
+        _confirmToken = preview["confirmationToken"]?.GetValue<string>();
+        _status = $"Preview ready for '{_eventType}'.";
+    }
+
+    private async Task ApplyEventAsync()
+    {
+        await LiveOps.StartEventAsync(GameServerId, _eventType, restart: false, apply: true, confirmationToken: _confirmToken).ConfigureAwait(false);
+        _confirmToken = null;
+        _status = $"Event '{_eventType}' started on server {GameServerId}.";
+    }
 }
