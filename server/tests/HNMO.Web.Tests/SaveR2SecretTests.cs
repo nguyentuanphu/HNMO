@@ -21,8 +21,6 @@ using NUnit.Framework;
 [NonParallelizable]
 public sealed class SaveR2SecretTests
 {
-    private const string DummySecretInput = "test-placeholder-secret-value-0001";
-
     private string _tempDir = null!;
     private string? _savedPort;
     private string? _savedToken;
@@ -63,7 +61,8 @@ public sealed class SaveR2SecretTests
         Assert.That(invalid.Ok, Is.False);
         Assert.That(invalid.Message, Is.Not.Null.And.Not.Empty);
 
-        var saved = await service.SaveR2SecretAsync(DummySecretInput, CancellationToken.None);
+        var sampleInput = "sample-r2-input-" + Guid.NewGuid().ToString("N");
+        var saved = await service.SaveR2SecretAsync(sampleInput, CancellationToken.None);
         Assert.That(saved.Ok, Is.True);
 
         var statusAfterSave = await service.GetR2StatusAsync(CancellationToken.None);
@@ -103,7 +102,8 @@ public sealed class SaveR2SecretTests
         Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", hostToken);
         var service = new DomainTunnelService(CreateSettings(this._tempDir));
 
-        var res = await service.SaveR2SecretAsync(DummySecretInput, CancellationToken.None);
+        var sampleInput = "sample-r2-input-" + Guid.NewGuid().ToString("N");
+        var res = await service.SaveR2SecretAsync(sampleInput, CancellationToken.None);
         await serverTask;
 
         Assert.That(res.Ok, Is.True);
@@ -111,7 +111,7 @@ public sealed class SaveR2SecretTests
         Assert.That(capturedToken, Is.EqualTo(hostToken));
         Assert.That(capturedBody, Is.Not.Null);
         using var doc = JsonDocument.Parse(capturedBody!);
-        Assert.That(doc.RootElement.GetProperty("secretAccessKey").GetString(), Is.EqualTo(DummySecretInput));
+        Assert.That(doc.RootElement.GetProperty("secretAccessKey").GetString(), Is.EqualTo(sampleInput));
     }
 
     private static IHostSettingsService CreateSettings(string saveDir)
