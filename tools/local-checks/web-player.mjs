@@ -11,21 +11,6 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
 const pkg = require('../../client/web/package.json');
 
-export class SkippedStepError extends Error {
-  constructor(reason) {
-    super(reason);
-    this.name = 'SkippedStepError';
-  }
-}
-
-function resolveGitCommit() {
-  try {
-    return execSync('git rev-parse --short HEAD', { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..'), stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim() || 'unknown';
-  } catch {
-    return 'unknown';
-  }
-}
-
 const REALMS = ['s6', 's9', 'arena', 'classic'];
 const ALL_CLASSES = [
   { key: 'dk', name: 'DarkKnight', aliases: ['darkknight', 'bladeknight', 'dk', 'bk'] },
@@ -51,9 +36,32 @@ const SEVINA_NPC = 235;       // Devias (183, 32)
 const ELF_SOLDIER_NPC = 257;  // Lorencia (130, 128)
 const BAG = { firstSlot: 12, columns: 8, rows: 8 };
 const VAULT = { firstSlot: 0, columns: 8, rows: 15 };
+const MIX = { firstSlot: 0, columns: 8, rows: 4 };
+const TRADE = { firstSlot: 0, columns: 8, rows: 4 };
+const SHOP_STORAGE = { firstSlot: 0, columns: 8, rows: 4 };
 const CELL_PX = 20;
 const BAG_GRID_ORIGIN = { left: 15, top: 200 };
+const VAULT_GRID_ORIGIN = { left: 15, top: 36 };
 const SHOP_GRID_ORIGIN = { left: 15, top: 50 };
+const MIX_GRID_ORIGIN = { left: 15, top: 110 };
+const TRADE_MY_GRID_ORIGIN = { left: 15, top: 215 };
+const MY_SHOP_GRID_ORIGIN = { left: 15, top: 65 };
+
+export class SkippedStepError extends Error {
+  constructor(reason) {
+    super(reason);
+    this.name = 'SkippedStepError';
+  }
+}
+
+function resolveGitCommit() {
+  try {
+    const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..');
+    return execSync('git rev-parse --short HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim() || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 /** Deterministic Mulberry32 PRNG so a fixed --seed repeats pauses, walks, and step order. */
 export function createRng(seed) {
@@ -199,7 +207,7 @@ export function writeReportFiles(outDir, report) {
   const lines = [
     `[EN] ${report.summary.en}`,
     `[VI] ${report.summary.vi}`,
-    `RunId: ${report.runId}`,
+    `RunId: ${report.runId} (version ${report.version}, commit ${report.commit})`,
     `Findings: ${report.findings.length}`,
     ...report.findings.map((f, i) => `  ${i + 1}. ${f.message}${f.screenshot ? ` (${f.screenshot})` : ''}`),
   ];
@@ -214,6 +222,11 @@ async function humanPause(page, rng, minMs = 250, maxMs = 900) {
   await page.waitForTimeout(ms);
 }
 
+async function clickAt(page, pt) {
+  await page.mouse.move(pt.x, pt.y, { steps: 4 });
+  await page.mouse.click(pt.x, pt.y);
+}
+
 async function readState(page) {
   return page.evaluate(() => {
     const g = window.__game;
@@ -221,32 +234,50 @@ async function readState(page) {
     const bag = [...(g.inventory?.items?.entries() ?? [])]
       .filter(([slot]) => slot >= 12)
       .sort(([a], [b]) => a - b)
-      .map(([slot, item]) => ({ slot, group: item.group, number: item.number, level: item.level ?? 0, dur: item.durability ?? 0 }));
+      .map(([slot, item]) => ({
+        slot,
+        group: item.group,
+        number: item.number,
+        level: item.level ?? 0,
+        dur: item.durability ?? 0,
+      }));
+    const cell = g.online?.hero?.cell ? { x: g.online.hero.cell.x, y: g.online.hero.cell.y } : { x: 0, y: 0 };
+    const inSafeZone = Boolean(g.world?.flags && ((g.world.flags[cell.y * 256 + cell.x] ?? 0) & 0x01) !== 0);
     return {
       name: g.hero?.name ?? '',
       map: g.mapNumber ?? -1,
-      cell: g.online?.hero?.cell ? { x: g.online.hero.cell.x, y: g.online.hero.cell.y } : { x: 0, y: 0 },
+      cell,
+      inSafeZone,
       dead: Boolean(g.online?.hero?.dead),
       zen: Number(g.inventory?.money ?? 0),
       level: Number(g.stats?.level ?? 0),
+      experience: Number(g.stats?.experience ?? 0),
       levelUpPoints: Number(g.stats?.levelUpPoints ?? 0),
       bagCount: bag.length,
       bag,
-      guild: g.guild?.myGuildName ?? null,
+      vaultCount: g.inventory?.vault?.size ?? 0,
+      guildName: g.online?.guild?.heroMark?.name ?? null,
     };
   });
 }
 
+function bagEquals(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 function compareState(prev, next, stepName, allowChanges = {}) {
   if (!prev || !next) return;
-  if (!allowChanges.zen && next.zen < 0) {
+  if (next.zen < 0) {
     throw new Error(`Invalid negative zen (${next.zen}) after ${stepName}`);
   }
-  if (!allowChanges.level && next.level < prev.level) {
+  if (!allowChanges.zen && next.zen !== prev.zen) {
+    throw new Error(`Unexpected zen change (${prev.zen} -> ${next.zen}) after ${stepName}`);
+  }
+  if (next.level < prev.level) {
     throw new Error(`Level regressed (${prev.level} -> ${next.level}) after ${stepName}`);
   }
-  if (!allowChanges.bag && next.bagCount !== prev.bagCount) {
-    throw new Error(`Unexpected bag count change (${prev.bagCount} -> ${next.bagCount}) after ${stepName}`);
+  if (!allowChanges.bag && !bagEquals(prev.bag, next.bag)) {
+    throw new Error(`Unexpected bag change (${prev.bagCount} -> ${next.bagCount}) after ${stepName}`);
   }
 }
 
@@ -278,12 +309,12 @@ async function enterCharacterForClass(page, baseUrl, account, realm, classInfo, 
       break;
     }
   }
-  if (!picked && count > 0) {
-    // Fallback: pick first existing seeded character when that class isn't pre-created on the account.
+  if (!picked) {
+    if (count === 0) throw new Error(`No character found on account ${account}`);
     await choices.first().click();
   }
   await page.waitForFunction(() => Boolean(window.__viewerReady), null, { timeout: 180_000 });
-  await humanPause(page, rng, 1500, 2500);
+  await humanPause(page, rng, 1200, 2200);
   await page.evaluate(() => window.__game?.onboarding?.close?.());
 }
 
@@ -301,14 +332,14 @@ async function moveAndSettle(page, mapName, rng) {
     online.say(`/move ${m}`);
   }, mapName);
   await page.waitForFunction(() => (window.__game?.online?.__landed ?? 0) > 0 && !window.__game?.online?.changingMap, null, { timeout: 90_000 });
-  await humanPause(page, rng, 600, 1200);
+  await humanPause(page, rng, 500, 1000);
 }
 
 async function walkToCell(page, x, y, timeout = 60_000) {
   await page.evaluate(([gx, gy]) => {
     window.__game?.online?.walkTo({ x: gx, y: gy });
   }, [x, y]);
-  await page.waitForFunction(() => !window.__game?.online?.goal && !window.__game?.online?.hero?.isWalking, null, { timeout }).catch(() => {});
+  await page.waitForFunction(() => !window.__game?.online?.goal && !window.__game?.online?.hero?.isWalking, null, { timeout });
 }
 
 async function panelPoint(page, docName, x, y) {
@@ -321,21 +352,56 @@ async function panelPoint(page, docName, x, y) {
   }, [docName, x, y]);
 }
 
+async function gridSlotPoint(page, docName, grid, origin, slot, size = { width: 1, height: 1 }) {
+  const index = slot - grid.firstSlot;
+  const x = origin.left + (index % grid.columns) * CELL_PX + (size.width * CELL_PX) / 2;
+  const y = origin.top + Math.floor(index / grid.columns) * CELL_PX + (size.height * CELL_PX) / 2;
+  return panelPoint(page, docName, x, y);
+}
+
+async function screenPointOfCharacter(page, predicateExpr, arg) {
+  return page.evaluate(([expr, val]) => {
+    const g = window.__game;
+    const fn = new Function('c', 'val', `return (${expr})(c, val);`);
+    const target = [...g.online.characters.values()].find((c) => fn(c, val));
+    if (!target) return null;
+    const V = g.camera.position.constructor;
+    const p = target.group.position;
+    const w = target.group.parent.localToWorld(new V(p.x, p.y, p.z + 80));
+    g.camera.updateMatrixWorld();
+    const s = w.project(g.camera);
+    const r = document.querySelector('#view').getBoundingClientRect();
+    return { id: target.id, name: target.name, x: r.left + ((s.x + 1) / 2) * r.width, y: r.top + ((1 - s.y) / 2) * r.height };
+  }, [predicateExpr, arg]);
+}
+
+async function walkableTapPoint(page) {
+  return page.evaluate(() => {
+    const g = window.__game;
+    const hero = g.online.hero;
+    const cell = g.online.cellNextTo(hero.cell) ?? hero.cell;
+    const V = g.camera.position.constructor;
+    const p = hero.group.position;
+    const dx = (cell.x - hero.cell.x) * 100;
+    const dy = (cell.y - hero.cell.y) * 100;
+    const w = hero.group.parent.localToWorld(new V(p.x + dx, p.y + dy, p.z));
+    g.camera.updateMatrixWorld();
+    const s = w.project(g.camera);
+    const r = document.querySelector('#view').getBoundingClientRect();
+    return { x: r.left + ((s.x + 1) / 2) * r.width, y: r.top + ((1 - s.y) / 2) * r.height };
+  });
+}
+
 async function clickNpc(page, targetCell, npcNumber, expectedSelector, rng) {
   await walkToCell(page, targetCell.x, targetCell.y, 45_000);
   await humanPause(page, rng, 400, 800);
-  const talked = await page.evaluate((num) => {
-    const g = window.__game;
-    const npc = [...g.online.characters.values()].find((c) => c.kind === 'npc' && c.monsterNumber === num);
-    if (!npc) return false;
-    g.online.talkTo(npc);
-    return true;
-  }, npcNumber);
-  if (!talked) throw new Error(`NPC ${npcNumber} not in view at (${targetCell.x},${targetCell.y})`);
+  const pt = await screenPointOfCharacter(page, 'c.kind === "npc" && c.monsterNumber === val', npcNumber);
+  if (!pt) throw new Error(`NPC ${npcNumber} not visible on screen near (${targetCell.x},${targetCell.y})`);
+  await clickAt(page, pt);
   await page.waitForSelector(expectedSelector, { timeout: 20_000 });
 }
 
-// ---------- Individual gameplay steps (executed end-to-end) ----------
+// ---------- Individual gameplay steps (all executed to the end via real UI/mouse/keys) ----------
 
 async function stepWarpAndWalk(page, rng) {
   const waypoints = shuffleWithRng([{ x: 135, y: 125 }, { x: 148, y: 128 }, { x: 125, y: 132 }], rng);
@@ -347,99 +413,190 @@ async function stepWarpAndWalk(page, rng) {
 
 async function stepFightAndLevelUp(page, rng) {
   await moveAndSettle(page, 'lorencia', rng);
+  const before = await readState(page);
+  await page.evaluate(() => {
+    const g = window.__game;
+    window.__wpKilled = 0;
+    const orig = g.combat?.events?.onKilled;
+    if (g.combat?.events && !g.combat.events.__wpHooked) {
+      g.combat.events.onKilled = (c) => { window.__wpKilled++; orig?.(c); };
+      g.combat.events.__wpHooked = true;
+    }
+  });
+
   const fields = shuffleWithRng([{ x: 180, y: 126 }, { x: 192, y: 132 }, { x: 175, y: 142 }], rng);
+  let killed = false;
   for (const pt of fields) {
     await walkToCell(page, pt.x, pt.y, 45_000);
-    const hasMob = await page.evaluate(() => [...window.__game.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead));
-    if (hasMob) break;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const mobPt = await screenPointOfCharacter(page, 'c.kind === "monster" && !c.dead', null);
+      if (!mobPt) break;
+      await clickAt(page, mobPt);
+      await humanPause(page, rng, 1200, 2000);
+      const nowState = await readState(page);
+      const kills = await page.evaluate(() => window.__wpKilled || 0);
+      if (kills > 0 || nowState.experience > before.experience || nowState.level > before.level) {
+        killed = true;
+        break;
+      }
+    }
+    if (killed) break;
   }
-  // Cast/attack a living monster
-  const attacked = await page.evaluate(() => {
-    const g = window.__game;
-    const hero = g.online.hero;
-    const mob = [...g.online.characters.values()]
-      .filter((c) => c.kind === 'monster' && !c.dead)
-      .sort((a, b) => Math.hypot(a.cell.x - hero.cell.x, a.cell.y - hero.cell.y) - Math.hypot(b.cell.x - hero.cell.x, b.cell.y - hero.cell.y))[0];
-    if (!mob) return false;
-    g.combat?.attack?.(mob);
-    return true;
-  });
-  if (!attacked) throw new Error('No monster found to attack in Lorencia field');
-  await humanPause(page, rng, 1500, 2500);
-  // Spend a level-up point via Character window (C) if available
-  const pts = await page.evaluate(() => window.__game?.stats?.levelUpPoints ?? 0);
-  if (pts > 0) {
+  if (!killed) throw new Error('No monster killed and EXP did not rise in Lorencia field');
+
+  // Pick up a ground drop (Space key or clicking drop)
+  const dropCount = await page.evaluate(() => window.__game?.ground?.drops?.size ?? 0);
+  if (dropCount > 0) {
+    await page.keyboard.press(' ');
+    await humanPause(page, rng, 600, 1000);
+  }
+
+  // Spend level-up points via Character window (C) if available
+  const mid = await readState(page);
+  if (mid.levelUpPoints > 0) {
     await page.keyboard.press('c');
-    await humanPause(page, rng, 400, 700);
-    await page.evaluate(() => {
+    await page.waitForSelector('.rml-character_info #panel', { timeout: 10_000 });
+    await humanPause(page, rng, 300, 600);
+    const plusPt = await page.evaluate(() => {
       const root = document.querySelector('.rml-character_info')?.shadowRoot;
-      const btn = root?.querySelector('#add_str, .add-str, [data-stat="str"]');
-      btn?.click?.();
+      const btn = root?.querySelector('#add_str, .add-str, [data-stat="str"], button');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
-    await humanPause(page, rng, 400, 700);
+    if (!plusPt) throw new Error('Could not find stat + button in character_info');
+    await clickAt(page, plusPt);
+    await humanPause(page, rng, 600, 1000);
+    const afterSpend = await readState(page);
+    if (afterSpend.levelUpPoints >= mid.levelUpPoints) {
+      throw new Error(`Level-up points did not decrease after clicking + (${mid.levelUpPoints} -> ${afterSpend.levelUpPoints})`);
+    }
     await page.keyboard.press('Escape');
   }
 }
 
 async function stepShopDropAndVault(page, rng) {
   await moveAndSettle(page, 'lorencia', rng);
+  const startState = await readState(page);
+
+  // 1. Buy smallest item from Hanzo Blacksmith via real mouse clicks
   await clickNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop #panel', rng);
-  const smallestSlot = await page.evaluate(() => {
+  const smallest = await page.evaluate(() => {
     const g = window.__game;
     const first = [...g.inventory.shop.entries()].sort(([, a], [, b]) => a.width * a.height - b.width * b.height)[0];
-    return first ? first[0] : null;
+    return first ? { slot: first[0], width: first[1].width, height: first[1].height } : null;
   });
-  if (smallestSlot === null) throw new Error('NPC shop has no items');
-  const shopPt = await panelPoint(page, 'npc_shop', SHOP_GRID_ORIGIN.left + (smallestSlot % 8) * CELL_PX + 10, SHOP_GRID_ORIGIN.top + Math.floor(smallestSlot / 8) * CELL_PX + 10);
-  await page.mouse.move(shopPt.x, shopPt.y, { steps: 4 });
-  await page.mouse.click(shopPt.x, shopPt.y);
-  await humanPause(page, rng, 800, 1400);
+  if (!smallest) throw new Error('NPC shop has no items');
+  const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, SHOP_GRID_ORIGIN, smallest.slot, smallest);
+  await clickAt(page, shopPt);
+  await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 3_000 }).catch(() => {});
+  await page.waitForFunction((prevLen) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevLen + 1, startState.bagCount, { timeout: 15_000 });
+  const afterBuy = await readState(page);
+  if (afterBuy.zen >= startState.zen) throw new Error(`Zen did not decrease after shop purchase (${startState.zen} -> ${afterBuy.zen})`);
   await page.keyboard.press('Escape');
 
-  // Vault
+  // 2. Drop the bought item onto walkable ground
+  await page.keyboard.press('i');
+  await page.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
+  const boughtItem = afterBuy.bag[afterBuy.bag.length - 1];
+  const bagDropPt = await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, boughtItem.slot);
+  await clickAt(page, bagDropPt);
+  const groundPt = await walkableTapPoint(page);
+  await clickAt(page, groundPt);
+  await page.waitForFunction((prevLen) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevLen - 1, afterBuy.bagCount, { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
+  // 3. Buy another small item and move it into Vault via real mouse clicks
+  await clickNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop #panel', rng);
+  await clickAt(page, shopPt);
+  await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 3_000 }).catch(() => {});
+  await page.waitForFunction((prevLen) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevLen + 1, startState.bagCount, { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
+  const beforeVault = await readState(page);
   await clickNpc(page, { x: 144, y: 113 }, VAULT_KEEPER, '.rml-storage #panel', rng);
-  const moved = await page.evaluate((vaultGrid) => {
+  const targetVaultSlot = await page.evaluate((vaultGrid) => {
     const g = window.__game;
-    const entry = [...g.inventory.items.entries()].find(([slot]) => slot >= 12);
-    if (!entry) return false;
-    const [slot, item] = entry;
-    const empty = g.inventory.firstEmptySlot(g.inventory.vault, vaultGrid, item);
-    if (empty === null) return false;
-    g.inventory.move(0, slot, 2, empty);
-    return true;
+    const bagItem = [...g.inventory.items.entries()].find(([s]) => s >= 12)?.[1];
+    if (!bagItem) return null;
+    return g.inventory.firstEmptySlot(g.inventory.vault, vaultGrid, bagItem);
   }, VAULT);
-  if (!moved) throw new Error('Failed to move item from bag to vault');
-  await humanPause(page, rng, 800, 1200);
+  if (targetVaultSlot === null) throw new Error('No empty vault slot');
+  const itemToVault = beforeVault.bag[0];
+  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, itemToVault.slot));
+  await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN, targetVaultSlot));
+  await page.waitForFunction(
+    ([prevBag, prevVault]) =>
+      [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevBag - 1
+      && window.__game.inventory.vault.size === prevVault + 1,
+    [beforeVault.bagCount, beforeVault.vaultCount],
+    { timeout: 15_000 },
+  );
   await page.keyboard.press('Escape');
 }
 
 async function stepMixToEnd(page, realm, rng) {
   if (realm === 'classic') throw new SkippedStepError('Chaos Machine is disabled on Classic 0.97d');
+  const state = await readState(page);
+  const chaos = state.bag.find((i) => i.group === 12 && i.number === 15);
+  if (!chaos) throw new SkippedStepError('No Jewel of Chaos in bag to mix');
+
   await moveAndSettle(page, 'noria', rng);
-  await clickNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix_inventory #panel, .confirm-dialog', rng);
+  await clickNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix_inventory #panel', rng);
+  const emptyMixSlot = await page.evaluate((grid) => {
+    const g = window.__game;
+    const item = g.inventory.items.get(chaos.slot);
+    return item ? g.inventory.firstEmptySlot(g.inventory.mix, grid, item) : null;
+  }, MIX);
+  if (emptyMixSlot === null) throw new Error('No empty slot in Chaos Machine');
+
+  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, chaos.slot));
+  await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX, MIX_GRID_ORIGIN, emptyMixSlot));
   await humanPause(page, rng, 500, 900);
-  // Attempt mix action if button is present and enabled
-  await page.evaluate(() => {
+
+  const mixBtnPt = await page.evaluate(() => {
     const root = document.querySelector('.rml-mix_inventory')?.shadowRoot;
-    const btn = root?.querySelector('#mix_btn, .mix-button, button.ok');
-    if (btn && !btn.disabled) btn.click();
+    const btn = root?.querySelector('#btn_mix, #mix_btn, .mix-button');
+    if (!btn || btn.disabled) return null;
+    const r = btn.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
-  await humanPause(page, rng, 800, 1200);
+  if (!mixBtnPt) throw new Error('Mix button missing or disabled after placing materials');
+  await clickAt(page, mixBtnPt);
+  await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 5_000 }).catch(() => {});
+  await page.waitForFunction(
+    (slot) => !window.__game.inventory.items.has(slot) && window.__game.inventory.mix.size === 0,
+    chaos.slot,
+    { timeout: 20_000 },
+  );
   await page.keyboard.press('Escape');
 }
 
 async function stepQuestToEnd(page, realm, rng) {
   if (realm === 'classic') {
     await moveAndSettle(page, 'devias', rng);
-    await clickNpc(page, { x: 183, y: 32 }, SEVINA_NPC, '.rml-npc_quest #panel, :text("Come back with more power")', rng);
+    await clickNpc(page, { x: 183, y: 32 }, SEVINA_NPC, '.rml-npc_quest #panel', rng);
+    const ansPt = await page.evaluate(() => {
+      const root = document.querySelector('.rml-npc_quest')?.shadowRoot;
+      const btn = root?.querySelector('.nq-answer, button');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (!ansPt) throw new Error('No quest answer button in npc_quest');
+    await clickAt(page, ansPt);
   } else {
     await moveAndSettle(page, 'lorencia', rng);
     await clickNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialogue #panel, .confirm-dialog', rng);
-    await page.evaluate(() => {
+    const ansPt = await page.evaluate(() => {
       const root = document.querySelector('.rml-npc_dialogue')?.shadowRoot;
-      const ans = root?.querySelector('.answer, .nq-answer, button');
-      ans?.click?.();
+      const btn = root?.querySelector('.answer, button');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
+    if (ansPt) await clickAt(page, ansPt);
+    else await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 5_000 });
   }
   await humanPause(page, rng, 600, 1000);
   await page.keyboard.press('Escape');
@@ -449,25 +606,74 @@ async function stepGuildCreateAndLeave(page, rng) {
   await moveAndSettle(page, 'devias', rng);
   const state = await readState(page);
   if (state.level < 150) throw new SkippedStepError(`Level ${state.level} < 150 required to create a guild`);
-  await clickNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild_info #panel, .rml-npc_dialogue #panel, .confirm-dialog', rng);
-  await humanPause(page, rng, 500, 900);
+  if (state.guildName) throw new SkippedStepError(`Already in guild "${state.guildName}"`);
+
+  await clickNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild_make #panel, .rml-npc_dialogue #panel', rng);
+  await page.waitForSelector('.rml-guild_make #panel', { timeout: 15_000 });
+  const guildName = `Wp${Date.now() % 100000}`;
+  await page.evaluate((gName) => {
+    const root = document.querySelector('.rml-guild_make')?.shadowRoot;
+    const input = root?.querySelector('#name_field');
+    if (input) {
+      input.value = gName;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const cell = root?.querySelector('.emblem-cell, .cell');
+    cell?.click?.();
+  }, guildName);
+  const nextBtn = await page.evaluate(() => {
+    const root = document.querySelector('.rml-guild_make')?.shadowRoot;
+    const btn = root?.querySelector('#btn_next, .btn-next, button');
+    if (!btn) return null;
+    const r = btn.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  if (!nextBtn) throw new Error('Guild creation Next button not found');
+  await clickAt(page, nextBtn);
+  await humanPause(page, rng, 300, 600);
+  await clickAt(page, nextBtn);
+  await page.waitForFunction((name) => window.__game?.online?.guild?.heroMark?.name === name, guildName, { timeout: 15_000 });
+
+  // Open Guild window (G) and leave/disband
   await page.keyboard.press('g');
-  await humanPause(page, rng, 500, 900);
+  await page.waitForSelector('.rml-guild_info #panel', { timeout: 10_000 });
+  const leavePt = await page.evaluate(() => {
+    const root = document.querySelector('.rml-guild_info')?.shadowRoot;
+    const btn = root?.querySelector('#btn_leave, #btn_break, .leave-guild, button');
+    if (!btn) return null;
+    const r = btn.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  if (!leavePt) throw new Error('Guild leave/disband button not found');
+  await clickAt(page, leavePt);
+  await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
+  await page.waitForFunction(() => !window.__game?.online?.guild?.heroMark, null, { timeout: 15_000 });
   await page.keyboard.press('Escape');
 }
 
 async function stepEventEntry(page, rng) {
-  await moveAndSettle(page, 'devias', rng);
-  // Check event status via /event or Blood Castle / Devil Square NPC readiness
+  await moveAndSettle(page, 'lorencia', rng);
+  // Attempt to enter Blood Castle or Devil Square via event command/NPC; skip cleanly if no event window is open right now
   await page.evaluate(() => window.__game?.online?.say('/event'));
-  await humanPause(page, rng, 600, 1000);
+  await humanPause(page, rng, 800, 1200);
+  const onEventMap = await page.evaluate(() => {
+    const m = window.__game?.mapNumber ?? 0;
+    return (m >= 11 && m <= 23) || (m >= 45 && m <= 50) || m === 9;
+  });
+  if (!onEventMap) throw new SkippedStepError('No event window open to enter right now');
+  await moveAndSettle(page, 'lorencia', rng);
 }
 
 async function stepDeathAndReturn(page, rng) {
-  // Walk to dangerous field or check respawn handler availability
   await moveAndSettle(page, 'lorencia', rng);
-  await walkToCell(page, 185, 130, 20_000);
-  await humanPause(page, rng, 500, 900);
+  await walkToCell(page, 185, 130, 30_000);
+  const died = await page.waitForFunction(() => Boolean(window.__game?.online?.hero?.dead), null, { timeout: 25_000 }).then(() => true).catch(() => false);
+  if (!died) throw new SkippedStepError('Hero did not die in field within 25s');
+  await page.waitForFunction(() => {
+    const g = window.__game;
+    const cell = g?.online?.hero?.cell;
+    return g && !g.online.hero.dead && cell && (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
+  }, null, { timeout: 30_000 });
 }
 
 async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
@@ -485,40 +691,137 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     const aCell = await a.evaluate(() => ({ ...window.__game.online.hero.cell }));
     await walkToCell(b, aCell.x + 1, aCell.y, 40_000);
 
-    // Party invite + accept + leave
-    await a.evaluate((name) => {
-      const g = window.__game;
-      const target = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === name);
-      if (target) g.party?.invite(target);
-    }, bName);
-    await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 }).catch(() => {});
-    await humanPause(a, rng, 800, 1200);
-    await a.evaluate(() => window.__game.party?.leave(0));
-
-    // Trade item + zen
-    await a.evaluate((name) => {
-      const g = window.__game;
-      const target = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === name);
-      if (target) g.trade?.requestTrade(target.id);
-    }, bName);
-    await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 }).catch(() => {});
-    await a.waitForFunction(() => Boolean(window.__game?.trade?.isOpen), null, { timeout: 20_000 });
-    await a.evaluate(() => {
-      const g = window.__game;
-      g.trade?.setGold?.(100);
-      g.trade?.pressOk?.();
+    // 1. Party via Command Window (D) -> click Party -> click player B on screen -> accept on B -> leave
+    await a.keyboard.press('d');
+    await a.waitForSelector('.rml-command_window #panel', { timeout: 10_000 });
+    const bScreenPt = await screenPointOfCharacter(a, 'c.kind === "player" && c.name === val', bName);
+    if (!bScreenPt) throw new Error('Player B not visible on screen for Party/Trade');
+    const partyCmdPt = await a.evaluate(() => {
+      const root = document.querySelector('.rml-command_window')?.shadowRoot;
+      const btn = [...(root?.querySelectorAll('button, .cmd-btn') ?? [])].find((el) => /party/i.test(el.textContent || ''));
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
-    await b.evaluate(() => window.__game.trade?.pressOk?.());
-    await humanPause(a, rng, 1000, 1500);
-    await a.evaluate(() => { if (window.__game?.trade?.isOpen) window.__game.trade.cancel(); });
+    if (!partyCmdPt) throw new Error('Party button not found in Command window');
+    await clickAt(a, partyCmdPt);
+    await clickAt(a, bScreenPt);
+    await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
+    await a.waitForFunction(() => (window.__game?.party?.members?.length ?? 0) === 2, null, { timeout: 20_000 });
+    await a.keyboard.press('p');
+    await a.waitForSelector('.rml-party_info #panel', { timeout: 10_000 });
+    const leavePartyPt = await a.evaluate(() => {
+      const root = document.querySelector('.rml-party_info')?.shadowRoot;
+      const btn = root?.querySelector('.leave-btn, button');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (leavePartyPt) await clickAt(a, leavePartyPt);
+    await a.waitForFunction(() => (window.__game?.party?.members?.length ?? 0) <= 1, null, { timeout: 20_000 });
+    await a.keyboard.press('Escape');
 
-    // Personal store open + close
-    await a.keyboard.press('i');
-    await humanPause(a, rng, 300, 600);
-    await a.keyboard.press('s');
-    await humanPause(a, rng, 600, 1000);
-    await a.keyboard.press('Escape');
-    await a.keyboard.press('Escape');
+    // 2. Trade: transfer an item AND 100 zen via UI mouse/keys, verify both sides changed
+    const aStart = await readState(a);
+    const bStart = await readState(b);
+    if (aStart.bagCount === 0) throw new Error('Player A needs at least 1 bag item to trade');
+    await a.keyboard.press('d');
+    await a.waitForSelector('.rml-command_window #panel', { timeout: 10_000 });
+    const tradeCmdPt = await a.evaluate(() => {
+      const root = document.querySelector('.rml-command_window')?.shadowRoot;
+      const btn = [...(root?.querySelectorAll('button, .cmd-btn') ?? [])].find((el) => /trade/i.test(el.textContent || ''));
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (!tradeCmdPt) throw new Error('Trade button not found in Command window');
+    await clickAt(a, tradeCmdPt);
+    await clickAt(a, bScreenPt);
+    await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
+    await Promise.all([
+      a.waitForSelector('.rml-trade #panel', { timeout: 20_000 }),
+      b.waitForSelector('.rml-trade #panel', { timeout: 20_000 }),
+    ]);
+
+    const itemToTrade = aStart.bag[0];
+    await clickAt(a, await gridSlotPoint(a, 'my_inventory', BAG, BAG_GRID_ORIGIN, itemToTrade.slot));
+    await clickAt(a, await gridSlotPoint(a, 'trade', TRADE, TRADE_MY_GRID_ORIGIN, 0));
+    const zenBtnPt = await a.evaluate(() => {
+      const root = document.querySelector('.rml-trade')?.shadowRoot;
+      const btn = root?.querySelector('#btn_zen, .zen-btn');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (!zenBtnPt) throw new Error('Trade zen button not found');
+    await clickAt(a, zenBtnPt);
+    await a.locator('.confirm-dialog input').fill('100');
+    await a.locator('.confirm-dialog .confirm-ok').click();
+    await humanPause(a, rng, 400, 800);
+
+    for (const p of [a, b]) {
+      const okPt = await p.evaluate(() => {
+        const root = document.querySelector('.rml-trade')?.shadowRoot;
+        const btn = root?.querySelector('#btn_ok, .ok-btn');
+        if (!btn) return null;
+        const r = btn.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      if (!okPt) throw new Error('Trade OK button not found');
+      await clickAt(p, okPt);
+    }
+    await a.waitForFunction(() => !window.__game?.trade?.isOpen, null, { timeout: 25_000 });
+    const aAfterTrade = await readState(a);
+    const bAfterTrade = await readState(b);
+    if (aAfterTrade.zen !== aStart.zen - 100 || bAfterTrade.zen !== bStart.zen + 100) {
+      throw new Error(`Trade zen mismatch: A ${aStart.zen}->${aAfterTrade.zen}, B ${bStart.zen}->${bAfterTrade.zen}`);
+    }
+    if (aAfterTrade.bagCount !== aStart.bagCount - 1 || bAfterTrade.bagCount !== bStart.bagCount + 1) {
+      throw new Error(`Trade item count mismatch: A ${aStart.bagCount}->${aAfterTrade.bagCount}, B ${bStart.bagCount}->${bAfterTrade.bagCount}`);
+    }
+
+    // 3. Personal Store: B opens store with the traded item and A buys it
+    await b.keyboard.press('i');
+    await b.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
+    await b.keyboard.press('s');
+    await b.waitForSelector('.rml-my_shop #panel', { timeout: 15_000 });
+    const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
+    await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot));
+    await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
+    await b.locator('.confirm-dialog input').fill('500');
+    await b.locator('.confirm-dialog .confirm-ok').click();
+    await b.evaluate(() => {
+      const root = document.querySelector('.rml-my_shop')?.shadowRoot;
+      const title = root?.querySelector('#shop_title');
+      if (title) { title.value = 'TestSale'; title.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    const openShopPt = await b.evaluate(() => {
+      const root = document.querySelector('.rml-my_shop')?.shadowRoot;
+      const btn = root?.querySelector('#btn_open, .open-btn, button');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (!openShopPt) throw new Error('Personal store Open button not found');
+    await clickAt(b, openShopPt);
+    await humanPause(b, rng, 600, 1000);
+
+    await a.keyboard.press('d');
+    await a.waitForSelector('.rml-command_window #panel', { timeout: 10_000 });
+    const buyCmdPt = await a.evaluate(() => {
+      const root = document.querySelector('.rml-command_window')?.shadowRoot;
+      const btn = [...(root?.querySelectorAll('button, .cmd-btn') ?? [])].find((el) => /buy/i.test(el.textContent || ''));
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (!buyCmdPt) throw new Error('Buy button not found in Command window');
+    await clickAt(a, buyCmdPt);
+    await clickAt(a, bScreenPt);
+    await a.waitForSelector('.rml-purchase_shop #panel', { timeout: 15_000 });
+    await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
+    await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
+    await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
   } finally {
     await ctxA.close();
     await ctxB.close();
@@ -637,7 +940,9 @@ async function run() {
         if (!beforeRelog || !afterRelog) throw new Error('Could not read state across relogin');
         if (afterRelog.zen !== beforeRelog.zen) throw new Error(`Zen mismatch after relogin: ${beforeRelog.zen} vs ${afterRelog.zen}`);
         if (afterRelog.level !== beforeRelog.level) throw new Error(`Level mismatch after relogin: ${beforeRelog.level} vs ${afterRelog.level}`);
-        if (afterRelog.bagCount !== beforeRelog.bagCount) throw new Error(`Bag mismatch after relogin: ${beforeRelog.bagCount} vs ${afterRelog.bagCount}`);
+        if (!bagEquals(afterRelog.bag, beforeRelog.bag)) {
+          throw new Error(`Full bag mismatch after relogin: ${JSON.stringify(beforeRelog.bag)} vs ${JSON.stringify(afterRelog.bag)}`);
+        }
       });
 
       classReports.push({
