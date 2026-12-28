@@ -143,11 +143,12 @@ jobs:
             local chunk=()
             for cls in "${classes[@]}"; do
               chunk+=("FullyQualifiedName~${cls}.")
-              if [ "${#chunk[@]}" -ge 25 ]; then
+              if [ "${#chunk[@]}" -ge 10 ]; then
                 local filter
                 filter="$(IFS='|'; echo "${chunk[*]}")"
                 batch=$((batch + 1))
                 if ! dotnet test "$proj" -c Release --no-build --filter "$filter" \
+                  --blame-hang-timeout 4m \
                   --results-directory "$out_dir" \
                   --logger "trx;LogFileName=${name}.shard${shard_idx}.b${batch}.trx"; then
                   failed+=("${proj}#b${batch}")
@@ -160,6 +161,7 @@ jobs:
               filter="$(IFS='|'; echo "${chunk[*]}")"
               batch=$((batch + 1))
               if ! dotnet test "$proj" -c Release --no-build --filter "$filter" \
+                --blame-hang-timeout 4m \
                 --results-directory "$out_dir" \
                 --logger "trx;LogFileName=${name}.shard${shard_idx}.b${batch}.trx"; then
                 failed+=("${proj}#b${batch}")
@@ -280,8 +282,8 @@ jobs:
               print(f"::error::Project coverage mismatch: missing={missing_proj} extra={extra_proj}", file=sys.stderr)
               sys.exit(1)
 
-          # Verify sharded projects (parts 1..4 and 5..7) covered every FQN once with 0 overlap.
-          for label, parts in (("HNMO.Persistence.Initialization.Tests", (1, 2, 3, 4)), ("HNMO.Tests", (5, 6, 7))):
+          # Verify sharded projects (parts 1..5 and 6..7) covered every FQN once with 0 overlap.
+          for label, parts in (("HNMO.Persistence.Initialization.Tests", (1, 2, 3, 4, 5)), ("HNMO.Tests", (6, 7))):
               exp = set((root_dir / f"test-part-{parts[0]}-results" / "expected-fqns.txt").read_text(encoding="utf-8-sig").splitlines())
               exp.discard("")
               seen = []
