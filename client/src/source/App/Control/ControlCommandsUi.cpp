@@ -53,6 +53,9 @@ constexpr NamedWindow Windows[] = {
     {"my_shop", mu::ui::window::INTERFACE_MYSHOP_INVENTORY},
     {"purchase_shop", mu::ui::window::INTERFACE_PURCHASESHOP_INVENTORY},
     {"npc_quest", mu::ui::window::INTERFACE_NPCQUEST},
+    {"guild_info", mu::ui::window::INTERFACE_GUILDINFO},
+    {"guild_make", mu::ui::window::INTERFACE_NPCGUILDMASTER},
+    {"blood_castle", mu::ui::window::INTERFACE_BLOODCASTLE},
 };
 
 json Pixel(float x, float y)
@@ -107,6 +110,14 @@ constexpr NamedElement Buttons[] = {
     {"character.stat.command", mu::ui::window::INTERFACE_CHARACTER, "#btn_stat_cmd"},
     {"npc_shop.repair", mu::ui::window::INTERFACE_NPCSHOP, "#btn_repair"},
     {"npc_shop.repair_all", mu::ui::window::INTERFACE_NPCSHOP, "#btn_repair_all"},
+    {"mix.craft", mu::ui::window::INTERFACE_MIXINVENTORY, "#btn_mix"},
+    {"guild_make.make", mu::ui::window::INTERFACE_NPCGUILDMASTER, "#btn_make"},
+    {"guild_make.name", mu::ui::window::INTERFACE_NPCGUILDMASTER, "#name_field"},
+    {"guild_make.palette", mu::ui::window::INTERFACE_NPCGUILDMASTER, ".gm-palette .gm-cell"},
+    {"guild_make.emblem", mu::ui::window::INTERFACE_NPCGUILDMASTER, ".gm-grid .gm-cell"},
+    {"guild_make.next", mu::ui::window::INTERFACE_NPCGUILDMASTER, "#btn_next"},
+    {"guild_info.leave", mu::ui::window::INTERFACE_GUILDINFO, "#btn_guild_out"},
+    {"blood_castle.enter.0", mu::ui::window::INTERFACE_BLOODCASTLE, "[data-event-click^=\"entry_press\"]"},
 };
 
 struct NamedCommand

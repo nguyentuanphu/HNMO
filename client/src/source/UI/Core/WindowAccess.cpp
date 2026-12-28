@@ -41,7 +41,17 @@ Rml::Element* FindElement(WindowId id, const char* selector)
         return nullptr;
     mu::ui::window::CObject* window = g_pNewUIMng->FindUIObj(id);
     Rml::ElementDocument* document = window != nullptr ? window->GetPlacedDocument() : nullptr;
-    return document != nullptr ? document->QuerySelector(selector) : nullptr;
+    if (document == nullptr)
+        return nullptr;
+    Rml::ElementList matches;
+    document->QuerySelectorAll(matches, selector);
+    for (Rml::Element* match : matches)
+    {
+        // Skip hidden `data-for` template elements so callers get the first visible item.
+        if (match != nullptr && match->IsVisible(true))
+            return match;
+    }
+    return matches.empty() ? nullptr : matches.front();
 }
 
 void ResetLegacyPanels()
