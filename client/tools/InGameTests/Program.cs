@@ -137,6 +137,32 @@ internal static class Program
         try
         {
             var run = await TestRun.RunAsync(runOptions, Console.Out, null, CancellationToken.None);
+            if (options.PlayList)
+            {
+                var realms = options.Realms.Count > 0 ? options.Realms : PlayListRunner.DefaultRealms;
+                var playConfig = new PlayListRunConfig(
+                    Path.GetFullPath(options.ClientPath!),
+                    options.ServerHost,
+                    options.ServerPort,
+                    options.WebUrl,
+                    options.Account,
+                    options.Password ?? options.Account,
+                    realms,
+                    options.Classes,
+                    options.OutputFolder,
+                    options.StepDelay,
+                    options.ScreenshotQuality);
+                var doc = await PlayListRunner.RunAsync(
+                    playConfig,
+                    run.Scenarios,
+                    run.Client,
+                    run.Server,
+                    Console.Out,
+                    CancellationToken.None);
+                var anyFailed = doc.Classes.SelectMany(c => c.Steps).Any(s => s.Status == PlayListStepStatus.Failed);
+                return run.AllPassed && !anyFailed ? ExitPassed : ExitFailed;
+            }
+
             return run.AllPassed ? ExitPassed : ExitFailed;
         }
         catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException or IOException

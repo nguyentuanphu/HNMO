@@ -31,6 +31,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="InGameTests.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The test server; TestServer writes it out when it recreates the server, so the tester stays one file. -->
     <EmbeddedResource Include="docker-compose.yml" LogicalName="docker-compose.yml" />
   </ItemGroup>

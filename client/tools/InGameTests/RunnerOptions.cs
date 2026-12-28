@@ -5,15 +5,22 @@ internal sealed class RunnerOptions
 {
     public const string Usage = """
         usage: InGameTests --client <path to Main> [--server <host:port>] [--fresh-server] [--scenario <name>]... [--out <folder>] [-t <ms>] [-q <1-100>]
+               InGameTests --play-list --client <path to Main> [--server <host:port>] [--web-url <url>] [--realms <s6,s9,classic>] [--classes <list>] [--account <user>] [--password <pass>] [--out <folder>]
                InGameTests --gui [--client <path to Main>] [--server <host:port>] [--fresh-server] [--out <folder>]
                InGameTests --list
                InGameTests --compare <report before> <report after> [--out <folder>]
 
           --client        an editor build of Main (ENABLE_CONTROL_SOCKET=ON); default the Main next to the tester
           --server        the game server the clients log in to, default 127.0.0.1:56901, the test server
+          --play-list     run all 16 InGameTests scenarios plus the per-class desktop play-list across s6, s9, classic
+          --realms        comma-separated realms for --play-list (default: s6,s9,classic)
+          --classes       comma-separated class names for --play-list (default: all creatable per realm)
+          --web-url       server web base URL for bag/zen/level comparison after each step (default: HNMO_WEB_URL)
+          --account       account login name for --play-list (default: HNMO_DESKTOP_ACCOUNT or test6)
+          --password      account password for --play-list (default: HNMO_DESKTOP_PASSWORD or account)
           --fresh-server  recreate the test server (docker-compose.yml, with podman or docker) before the run
           --scenario      run only this scenario; repeat for several, default all
-          --out           where the report goes (one HTML file per run), default in-game-test-results
+          --out           where the report goes (one HTML file per run, plus desktop-play-list-report.json with --play-list), default in-game-test-results
                           (next to the tester when it sits next to Main)
           -t              pause this many milliseconds after every action, to watch a scenario, default 0
           -q              JPEG quality of the step screenshots, 1 to 100, default 70; lower makes the report smaller
@@ -36,6 +43,18 @@ internal sealed class RunnerOptions
     public bool ServerGiven { get; private set; }
 
     public bool FreshServer { get; private set; }
+
+    public bool PlayList { get; private set; }
+
+    public List<string> Realms { get; } = [];
+
+    public List<string> Classes { get; } = [];
+
+    public string? WebUrl { get; private set; } = Environment.GetEnvironmentVariable("HNMO_WEB_URL")?.Trim();
+
+    public string Account { get; private set; } = Environment.GetEnvironmentVariable("HNMO_DESKTOP_ACCOUNT")?.Trim() is { Length: > 0 } a ? a : "test6";
+
+    public string? Password { get; private set; } = Environment.GetEnvironmentVariable("HNMO_DESKTOP_PASSWORD")?.Trim();
 
     public List<string> ScenarioNames { get; } = [];
 
@@ -75,6 +94,24 @@ internal sealed class RunnerOptions
                 case "--fresh-server":
                     options.FreshServer = true;
                     continue;
+                case "--play-list":
+                    options.PlayList = true;
+                    continue;
+                case "--realms" when value is not null:
+                    options.Realms.AddRange(value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(r => r.ToLowerInvariant()));
+                    break;
+                case "--classes" when value is not null:
+                    options.Classes.AddRange(value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--web-url" when value is not null:
+                    options.WebUrl = value.Trim();
+                    break;
+                case "--account" when value is not null:
+                    options.Account = value.Trim();
+                    break;
+                case "--password" when value is not null:
+                    options.Password = value;
+                    break;
                 case "--compare" when value is not null && i + 2 < args.Length:
                     options.Compare = (value, args[i + 2]);
                     i += 2;
