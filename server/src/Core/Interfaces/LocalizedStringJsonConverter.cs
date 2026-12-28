@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 /// <summary>
 /// Writes a <see cref="LocalizedString"/> to JSON as one string with all translations.
 /// </summary>
-/// <remarks>Another token than a string throws a plain exception, as the spec of the data model says (DM-062). The spec of the interfaces wants a <c>JsonException</c>.</remarks>
+/// <remarks>Throws <see cref="JsonException"/> on non-string, non-null tokens per analyzer-interfaces-startup BUG-INT-02.</remarks>
 public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
 {
     /// <inheritdoc />
@@ -20,7 +20,7 @@ public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
         {
             JsonTokenType.Null => default,
             JsonTokenType.String => new(reader.GetString()),
-            _ => throw new Exception($"Unexpected token parsing binary. Expected String, got {reader.TokenType}."),
+            _ => throw new JsonException($"Unexpected token parsing LocalizedString. Expected String, got {reader.TokenType}."),
         };
     }
 

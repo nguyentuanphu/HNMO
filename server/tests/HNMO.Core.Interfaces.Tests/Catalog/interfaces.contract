@@ -2,7 +2,7 @@
 # Sources: analyzer-interfaces-startup v1.1 (2.2, 3.5) and small-servers v1.1 (2.1), and the web specs for the base of IServerProvider. Where they differ, the type is marked with "!" and follows
 # the one which the data model spec supports. LocalizedString and its helpers have their own tests.
 # Not specified, so chosen here: most return types without a result, some names of parameters, class or record, sealed, messages of exceptions.
-# Left out: IGameServerAdministration (the specs don't have its signatures) and IGameServer.Context (other specs have it in an own interface).
+# Left out: IGameServer.Context (other specs have it in an own interface).
 
 enum ServerType
   Undefined = 0, GameServer = 1, ConnectServer = 2, ChatServer = 3, Discord = 4
@@ -249,6 +249,17 @@ interface IGameServerPluginOperations
   ValueTask<JsonObject> ReadAdminOperationAsync(Guid plugInId, String name, String arguments, CancellationToken cancellationToken)
   ValueTask<JsonObject> PreviewAdminOperationAsync(Guid plugInId, String name, String arguments, CancellationToken cancellationToken)
   ValueTask<JsonObject> ExecuteAdminOperationAsync(Guid plugInId, String name, String arguments, JsonObject expectedPreview, CancellationToken cancellationToken)
+interface IGameServerAdministration : IGameServerPluginOperations
+  ValueTask<IReadOnlyList<LivePlayerInfo>> GetPlayerSnapshotAsync(CancellationToken cancellationToken)
+  ValueTask<LivePlayerPage> GetPlayersAsync(Nullable<UInt16> mapNumber, Nullable<UInt32> guildId, Int32 offset, Int32 limit, CancellationToken cancellationToken)
+  ValueTask<LivePlayerInfo> GetPlayerAsync(String characterName, CancellationToken cancellationToken)
+  ValueTask<GameServerAdminResult> TeleportAsync(String characterName, Guid characterId, UInt16 mapNumber, Byte x, Byte y, CancellationToken cancellationToken)
+  ValueTask<GameServerAdminResult> GiveItemAsync(String characterName, Guid characterId, ItemSpecification item, CancellationToken cancellationToken)
+  ValueTask<GameServerAdminResult> SetLevelAsync(String characterName, Guid characterId, Int32 level, Boolean master, CancellationToken cancellationToken)
+  ValueTask<GameServerAdminResult> ApplyBuffAsync(String characterName, Guid characterId, Int16 effectNumber, Int32 durationSeconds, CancellationToken cancellationToken)
+  ValueTask<GameServerAdminResult> ClearBuffsAsync(String characterName, Guid characterId, CancellationToken cancellationToken)
+  ValueTask<IReadOnlyList<LiveEventInfo>> GetEventsAsync(CancellationToken cancellationToken)
+  ValueTask<GameServerAdminResult> StartEventAsync(String eventType, Boolean restart, LiveEventInfo expectedEvent, CancellationToken cancellationToken)
 record GameServerAdminResult
   new(Boolean Succeeded, String Error = default)
   static GameServerAdminResult Success { get }

@@ -22,8 +22,9 @@ internal class GameServerDefaultTests
     public async Task AccountIsOnlyDisconnectedAsync(string account, bool expected)
     {
         var server = new MinimalServer();
+        Assert.That(await ((IGameServer)server).DisconnectAccountAsync(account, "a reason").ConfigureAwait(false), Is.EqualTo(expected));
         Assert.That(await ((IGameServer)server).DisconnectAccountAsync(account, "a reason", 5).ConfigureAwait(false), Is.EqualTo(expected));
-        Assert.That(server.Requests, Is.EqualTo(new[] { account }));
+        Assert.That(server.Requests, Is.EqualTo(new[] { account, account }));
     }
 
     /// <summary>Unconfirmed, as the interface says: nothing is sent or saved.</summary>
