@@ -8,7 +8,7 @@ using System.Threading;
 using HNMO.Persistence.AdminAuth;
 
 /// <summary>Provides the non-DB emergency bootstrap administrator user (§2.4, §2.6).</summary>
-public sealed class BootstrapAdminUserProvider
+public sealed class BootstrapAdminUserProvider : IBootstrapAdminUserProvider
 {
     /// <summary>Fixed identifier of the emergency bootstrap administrator.</summary>
     public static readonly Guid BootstrapUserId = new("00000000-0000-0000-0000-00000000B007");

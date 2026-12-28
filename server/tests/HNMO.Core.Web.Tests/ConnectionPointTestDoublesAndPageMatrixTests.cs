@@ -7,15 +7,23 @@ namespace HNMO.Web.Tests;
 using System.Globalization;
 using System.Security.Claims;
 using System.Threading;
+using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components.Layout;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Verifies external connection-point interfaces/test doubles and Viewer/Operator/Administrator + EN/VI page access matrix.</summary>
@@ -45,6 +53,9 @@ internal sealed class ConnectionPointTestDoublesAndPageMatrixTests
         IApiKeyRegistry keyRegistry = new ApiKeyRegistry();
         IDiscordConfigurationService discordCfg = new FakeDiscordConfigService();
         ILookupController lookupCtrl = new EnumerableLookupController(new[] { "Alpha", "Beta" });
+        ILoggedInAccountService loggedInSvc = new LoggedInAccountService([new LoggedInAccount("p1", "Char1", "gs1", 1, 5)]);
+        IConfigurationSearchIndexCache searchCache = new FakeSearchIndexCache();
+        IBootstrapAdminUserProvider bootstrapAdmin = new FakeBootstrapAdminUserProvider();
 
         navHistory.Push("/accounts", "Accounts");
         Assert.That(navHistory.Entries, Has.Count.EqualTo(1));
@@ -52,6 +63,12 @@ internal sealed class ConnectionPointTestDoublesAndPageMatrixTests
         Assert.That(await keyRegistry.FindAsync("missing").ConfigureAwait(false), Is.Null);
         Assert.That((await discordCfg.ReadAsync().ConfigureAwait(false)).Enabled, Is.False);
         Assert.That(await lookupCtrl.GetSuggestionsAsync<string>("a", null).ConfigureAwait(false), Has.Count.EqualTo(2));
+        Assert.That((await loggedInSvc.DisconnectAsync("p1").ConfigureAwait(false)).Outcome, Is.EqualTo(DisconnectAccountOutcome.Disconnected));
+        await searchCache.EnsureLoadedAsync(new GameConfiguration()).ConfigureAwait(false);
+        Assert.That(searchCache.IsLoaded, Is.True);
+        Assert.That(bootstrapAdmin.User, Is.Not.Null);
+        Assert.That(bootstrapAdmin.TryAdvanceTotpStep(10), Is.True);
+        Assert.That(bootstrapAdmin.TryAdvanceTotpStep(10), Is.False);
 
         toast.ShowSuccess("Ready");
         Assert.That(toast.Toasts, Has.Count.EqualTo(1));
@@ -123,6 +140,81 @@ internal sealed class ConnectionPointTestDoublesAndPageMatrixTests
             Assert.That(HasEffectiveRole(op, nameof(AdminRole.Viewer)), Is.True);
             Assert.That(HasEffectiveRole(admin, nameof(AdminRole.Viewer)), Is.True);
         }
+    }
+
+    /// <summary>Renders NavMenu and key AdminPanel pages via bUnit for Viewer, Operator, and Administrator in EN and VI.</summary>
+    [Test]
+    public void BunitRendersNavMenuAndPagesForRolesInEnAndVi()
+    {
+        foreach (var cultureName in HNMO.Web.Shared.Components.CultureSelector.SupportedCultures)
+        {
+            var prev = CultureInfo.CurrentUICulture;
+            try
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+
+                using var viewerCtx = CreateBunitContext(nameof(AdminRole.Viewer));
+                var viewerNav = viewerCtx.Render<NavMenu>();
+                Assert.That(viewerNav.Markup, Does.Contain("/profile"));
+                Assert.That(viewerNav.Markup, Does.Contain("/server-control"));
+                Assert.That(viewerNav.Markup, Does.Not.Contain("/logged-in"));
+
+                using var opCtx = CreateBunitContext(nameof(AdminRole.Operator));
+                var opNav = opCtx.Render<NavMenu>();
+                Assert.That(opNav.Markup, Does.Contain("/profile"));
+                Assert.That(opNav.Markup, Does.Not.Contain("/logged-in"));
+
+                using var adminCtx = CreateBunitContext(nameof(AdminRole.Administrator));
+                var adminNav = adminCtx.Render<NavMenu>();
+                Assert.That(adminNav.Markup, Does.Contain("/profile"));
+                Assert.That(adminNav.Markup, Does.Contain("/logging-configuration"));
+
+                Assert.That(adminCtx.Render<Home>().Markup, Does.Contain("HNMO AdminPanel"));
+                Assert.That(adminCtx.Render<LoggedIn>().Markup, Does.Contain("Logged-In Players"));
+                Assert.That(adminCtx.Render<Servers>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<CashShopCoins>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<MapPage>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<Accounts>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<Setup>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<Login>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<AccessDenied>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<NotFound>().Markup, Is.Not.Empty);
+                Assert.That(adminCtx.Render<Error>().Markup, Is.Not.Empty);
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = prev;
+            }
+        }
+    }
+
+    private static BunitContext CreateBunitContext(string role)
+    {
+        var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddSingleton<IWebHostEnvironment>(new FakeWebHostEnvironment());
+        ctx.Services.AddAdminPanel(new ConfigurationBuilder().Build());
+        ctx.Services.AddScoped<Microsoft.JSInterop.IJSRuntime>(_ => ctx.JSInterop.JSRuntime);
+        var auth = ctx.AddAuthorization();
+        auth.SetAuthorized($"test-{role}");
+        auth.SetRoles(role);
+        return ctx;
+    }
+
+    private sealed class FakeWebHostEnvironment : IWebHostEnvironment
+    {
+        public string ApplicationName { get; set; } = typeof(Home).Assembly.GetName().Name!;
+
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+
+        public string WebRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public string EnvironmentName { get; set; } = "Development";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private static ClaimsPrincipal CreatePrincipal(string role)
@@ -204,6 +296,46 @@ internal sealed class ConnectionPointTestDoublesAndPageMatrixTests
         {
             this._opts = options;
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeSearchIndexCache : IConfigurationSearchIndexCache
+    {
+        public bool IsLoaded { get; private set; }
+
+        public IReadOnlyList<ConfigurationSearchIndexer.ConfigurationSearchEntry> Entries => [];
+
+        public Task EnsureLoadedAsync(GameConfiguration configuration, CancellationToken cancellationToken = default)
+        {
+            this.IsLoaded = true;
+            return Task.CompletedTask;
+        }
+
+        public IReadOnlyList<ConfigurationSearchIndexer.ConfigurationSearchEntry> Search(string? query) => [];
+    }
+
+    private sealed class FakeBootstrapAdminUserProvider : IBootstrapAdminUserProvider
+    {
+        private long _lastStep = -1;
+
+        public AdminUser? User { get; } = new()
+        {
+            Id = BootstrapAdminUserProvider.BootstrapUserId,
+            LoginName = "bootstrap",
+            NormalizedLoginName = "BOOTSTRAP",
+            PasswordHash = "hash",
+            Role = nameof(AdminRole.Administrator),
+        };
+
+        public bool TryAdvanceTotpStep(long step)
+        {
+            if (step <= this._lastStep)
+            {
+                return false;
+            }
+
+            this._lastStep = step;
+            return true;
         }
     }
 }

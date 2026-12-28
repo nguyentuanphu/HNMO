@@ -8,7 +8,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 
 /// <summary>Caches the built <see cref="ConfigurationSearchIndexer"/> results (§2.6).</summary>
-public sealed class ConfigurationSearchIndexCache : IDisposable
+public sealed class ConfigurationSearchIndexCache : IConfigurationSearchIndexCache, IDisposable
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ConfigurationSearchIndexer _indexer = new();

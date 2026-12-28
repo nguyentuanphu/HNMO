@@ -5,7 +5,7 @@
 namespace HNMO.Web.Shared.Services;
 
 /// <summary>Paged <see cref="IDataService{TData}"/> and disconnect helper for logged-in accounts (§2.1.4).</summary>
-public sealed class LoggedInAccountService(IReadOnlyList<LoggedInAccount>? accounts = null) : IDataService<LoggedInAccount>
+public sealed class LoggedInAccountService(IReadOnlyList<LoggedInAccount>? accounts = null) : ILoggedInAccountService
 {
     private readonly List<LoggedInAccount> _accounts = accounts?.ToList() ?? [];
 

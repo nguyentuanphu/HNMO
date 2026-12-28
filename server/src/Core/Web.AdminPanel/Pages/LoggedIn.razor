@@ -1,6 +1,6 @@
 @page "/logged-in"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
-@inject LoggedInAccountService LoggedInService
+@inject ILoggedInAccountService LoggedInService
 
 <PageTitle>Logged-In Players</PageTitle>
 

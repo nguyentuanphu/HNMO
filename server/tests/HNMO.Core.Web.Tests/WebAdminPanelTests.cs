@@ -1108,6 +1108,9 @@ internal sealed class WebAdminPanelTests
         Assert.That(scoped.GetRequiredService<HNMO.Web.Shared.Services.IModalService>(), Is.Not.Null);
         Assert.That(scoped.GetRequiredService<HNMO.Web.Shared.Services.IToastService>(), Is.Not.Null);
         Assert.That(scoped.GetRequiredService<HNMO.Web.Shared.Services.INavigationHistory>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<HNMO.Web.Shared.Services.ILoggedInAccountService>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<IConfigurationSearchIndexCache>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<HNMO.Web.AdminPanel.Auth.IBootstrapAdminUserProvider>(), Is.Not.Null);
         Assert.That(scoped.GetRequiredService<HNMO.Web.AdminPanel.Operations.IAdminAuditRepository>(), Is.Not.Null);
 
         var authPolicies = scoped.GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider>();

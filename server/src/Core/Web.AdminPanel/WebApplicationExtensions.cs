@@ -34,6 +34,7 @@ public static class WebApplicationExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.TryAddSingleton(configuration);
         services.AddHttpContextAccessor();
         services.AddAdminOperations(configuration);
         services.AddAdminPanelMcp(configuration);
@@ -45,6 +46,9 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IApiKeyRegistry>(sp => sp.GetRequiredService<ApiKeyRegistry>());
         services.TryAddSingleton<OnlinePlayerHistory>();
         services.TryAddSingleton<ConfigurationSearchIndexCache>();
+        services.TryAddSingleton<IConfigurationSearchIndexCache>(sp => sp.GetRequiredService<ConfigurationSearchIndexCache>());
+        services.TryAddSingleton<BootstrapAdminUserProvider>();
+        services.TryAddSingleton<IBootstrapAdminUserProvider>(sp => sp.GetRequiredService<BootstrapAdminUserProvider>());
         services.TryAddSingleton<IAdminAuditRepository, UnconfiguredAdminAuditRepository>();
         services.TryAddSingleton<DiscordConfigurationService>(_ => new DiscordConfigurationService(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
         services.TryAddSingleton<IDiscordConfigurationService>(sp => sp.GetRequiredService<DiscordConfigurationService>());
@@ -52,6 +56,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IGuildMemberEnricher, CharacterGuildMemberEnricher>();
         services.TryAddSingleton<IGuildService, GuildService>();
         services.TryAddSingleton(_ => new LoggedInAccountService([]));
+        services.TryAddSingleton<ILoggedInAccountService>(sp => sp.GetRequiredService<LoggedInAccountService>());
 
         services.TryAddScoped<IAdminOperationContext, AdminOperationContext>();
         services.TryAddScoped<AdminLoginService>();

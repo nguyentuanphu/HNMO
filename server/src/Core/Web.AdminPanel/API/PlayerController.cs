@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <summary>Live player moderation endpoints (§2.2).</summary>
 [ApiController]
 [Route("api/players")]
-public sealed class PlayerController(LoggedInAccountService? loggedInAccounts = null) : ControllerBase
+public sealed class PlayerController(ILoggedInAccountService? loggedInAccounts = null) : ControllerBase
 {
     /// <summary>Disconnects a live player session by login name (<c>HNMO.ApiKey</c> + <c>Operator</c>).</summary>
     /// <param name="loginName">The account login name.</param>
