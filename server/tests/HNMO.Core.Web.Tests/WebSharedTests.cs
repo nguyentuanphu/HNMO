@@ -290,5 +290,15 @@ internal sealed class WebSharedTests
             Is.False);
     }
 
+    /// <summary>IntCollectionField formats and parses semicolon-separated integer lists.</summary>
+    [Test]
+    public void IntCollectionFieldFormatsAndParsesSemicolons()
+    {
+        Assert.That(HNMO.Web.Shared.Components.Form.IntCollectionField.FormatList([10, 20, 30]), Is.EqualTo("10;20;30"));
+        Assert.That(HNMO.Web.Shared.Components.Form.IntCollectionField.TryParseList("1; 2;3", out var parsed), Is.True);
+        Assert.That(parsed, Is.EqualTo(new[] { 1, 2, 3 }));
+        Assert.That(HNMO.Web.Shared.Components.Form.IntCollectionField.TryParseList("1;bad", out _), Is.False);
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
