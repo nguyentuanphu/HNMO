@@ -530,6 +530,15 @@ internal sealed class WebSharedTests
 
         var bots = new BotAccountService([new BotAccount("bot1", "BotChar", "Lorencia")]);
         Assert.That(await bots.GetAsync(0, 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        var loggedIn = new LoggedInAccountService([new LoggedInAccount("alice", "Alice", null, 1, 1)]);
+        Assert.That(await loggedIn.GetAsync(0, 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+        var d1 = await loggedIn.DisconnectAsync("alice", blockAccount: true).ConfigureAwait(false);
+        Assert.That(d1.Outcome, Is.EqualTo(DisconnectAccountOutcome.DisconnectedAndBlocked));
+        var d2 = await loggedIn.DisconnectAsync("alice").ConfigureAwait(false);
+        Assert.That(d2.Outcome, Is.EqualTo(DisconnectAccountOutcome.AlreadyOffline));
+
+        Assert.That(PlugInPointCaption.Format(typeof(IGuildService)), Is.EqualTo("Guild Service"));
     }
 
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;

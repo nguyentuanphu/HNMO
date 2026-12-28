@@ -885,6 +885,22 @@ internal sealed class WebAdminPanelTests
         Assert.That(HNMO.Web.AdminPanel.Pages.Setup.MaxBackupUploadBytes, Is.EqualTo(128L * 1024 * 1024));
     }
 
+    /// <summary>AdminUserStore persists, normalizes login names, and deletes users.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminUserStorePersistsAndFindsNormalizedUsersAsync()
+    {
+        var store = new AdminUserStore();
+        Assert.That(await store.AnyExistsAsync().ConfigureAwait(false), Is.False);
+
+        var user = new AdminUser { LoginName = "Alice", Role = nameof(AdminRole.Administrator) };
+        await store.SaveAsync(user).ConfigureAwait(false);
+        Assert.That(await store.AnyExistsAsync().ConfigureAwait(false), Is.True);
+        Assert.That((await store.FindByLoginNameAsync("alice").ConfigureAwait(false))?.Id, Is.EqualTo(user.Id));
+        Assert.That(await store.DeleteAsync(user.Id).ConfigureAwait(false), Is.True);
+        Assert.That(await store.AnyExistsAsync().ConfigureAwait(false), Is.False);
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
