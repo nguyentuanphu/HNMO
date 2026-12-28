@@ -53,6 +53,33 @@ TEST_CASE("HNMO skills 700-727 are within MAX_SKILLS and populate SkillAttribute
     CHECK(table[727].Delay == 8000);
 }
 
+TEST_CASE("Season 9 skills 618-621 populate missing names without overwriting BMD fields [gamelogic][skills][i536]")
+{
+    using namespace GameLogic::Skills::Hnmo;
+
+    std::vector<SKILL_ATTRIBUTE> table(MAX_SKILLS);
+    // Simulate Season 6.3 BMD having icons/class flags but blank names for 618-621, plus a localized 618 override.
+    table[619].Magic_Icon = 123;
+    table[619].RequireClass[1] = 1;
+    std::wcsncpy(table[618].Name, L"Custom Protection", 31);
+
+    SKILL_ATTRIBUTE* prev = SkillAttribute;
+    SkillAttribute = table.data();
+    PopulateGlobalSkillAttributes();
+    SkillAttribute = prev;
+
+    CHECK(std::wcscmp(table[618].Name, L"Custom Protection") == 0);
+    CHECK(std::wcscmp(table[619].Name, L"Spell of Restriction") == 0);
+    CHECK(std::wcscmp(table[620].Name, L"Spell of Pursuit") == 0);
+    CHECK(std::wcscmp(table[621].Name, L"Shield-Burn") == 0);
+    CHECK(table[619].Magic_Icon == 123);
+    CHECK(table[619].RequireClass[1] == 1);
+    CHECK(table[619].Mana == 30);
+    CHECK(table[619].Distance == 3);
+    CHECK(table[620].Mana == 30);
+    CHECK(table[620].Distance == 0);
+}
+
 TEST_CASE("HNMO skills 700-727 resolve non-Master icons in SkillIconAtlas [gamelogic][skills]")
 {
     using UI::Skills::Icon::Atlas;

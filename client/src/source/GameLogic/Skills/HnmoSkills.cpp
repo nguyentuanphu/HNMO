@@ -36,5 +36,25 @@ void PopulateGlobalSkillAttributes()
         dst.SkillUseType = 0;
         dst.Magic_Icon = static_cast<WORD>(def.iconSkill);
     }
+
+    for (const SeasonNineSkillFallbackDef& def : kSeasonNineSkillFallbacks)
+    {
+        if (def.number < 0 || def.number >= capacity)
+            continue;
+
+        SKILL_ATTRIBUTE& dst = table[def.number];
+        if (dst.Name[0] == L'\0')
+        {
+            for (size_t i = 0; i < 31 && def.name[i] != L'\0'; ++i)
+            {
+                dst.Name[i] = def.name[i];
+                dst.Name[i + 1] = L'\0';
+            }
+        }
+        if (dst.Mana == 0)
+            dst.Mana = static_cast<WORD>(def.mana);
+        if (dst.Distance == 0)
+            dst.Distance = static_cast<DWORD>(def.distance);
+    }
 }
 } // namespace GameLogic::Skills::Hnmo

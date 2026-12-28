@@ -99,5 +99,22 @@ inline const HnmoSkillDef* FindHnmoSkill(int skill)
     return &kHnmoSkills[static_cast<size_t>(skill - 700)];
 }
 
+struct SeasonNineSkillFallbackDef
+{
+    int number;
+    const wchar_t* name;
+    int mana;
+    int distance;
+};
+
+// Season 9-only skills (618-621): Season 6.3 Skill_<lang>.bmd leaves their names blank, so
+// PopulateGlobalSkillAttributes() fills missing names/baseline costs without overwriting BMD entries.
+inline constexpr std::array<SeasonNineSkillFallbackDef, 4> kSeasonNineSkillFallbacks = {{
+    {618, L"Spell of Protection", 30, 0},
+    {619, L"Spell of Restriction", 30, 3},
+    {620, L"Spell of Pursuit", 30, 0},
+    {621, L"Shield-Burn", 30, 3},
+}};
+
 void PopulateGlobalSkillAttributes();
 } // namespace GameLogic::Skills::Hnmo
