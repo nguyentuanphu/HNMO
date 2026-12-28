@@ -169,7 +169,7 @@
                                 }
                             </td>
                             <td class="small text-break" style="min-width: 180px;">@DisplayTooltip(meta)</td>
-                            <td class="text-end" @onclick:stopPropagation="true">
+                            <td class="text-end text-nowrap" @onclick:stopPropagation="true">
                                 @if (isEditingRow)
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.CancelEdit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintCancel">
