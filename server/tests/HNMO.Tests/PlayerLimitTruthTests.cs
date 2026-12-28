@@ -138,20 +138,29 @@ public sealed class PlayerLimitTruthTests
         Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(10));
     }
 
-    /// <summary>Calling NoteHostRulesStart before FolderCode is set must not record a shared empty-code notice timestamp.</summary>
+    /// <summary>Calling NoteHostRulesStart before FolderCode is set must not read or write the shared empty-code high-water record.</summary>
     [Test]
-    public void NoteHostRulesStart_WithEmptyFolderCode_DoesNotRecordNoticeTimestamp()
+    public void NoteHostRulesStart_WithEmptyFolderCode_DoesNotWriteSharedHighWaterRecord()
     {
         var previousFolderCode = DeveloperHub.FolderCode;
+        var previousRecords = LicenceHighWaterStore.StoreDirectoryOverrideForTests;
+        var recordsDir = Path.Combine(this._dir.FullName, "hw-empty-code");
+        LicenceHighWaterStore.StoreDirectoryOverrideForTests = recordsDir;
         try
         {
             DeveloperHub.FolderCode = string.Empty;
-            DeveloperHub.NoteHostRulesStart(DateTimeOffset.UtcNow, wasInUse: false);
-            Assert.That(DeveloperHub.ReadState().HostRulesNoticeStartedUtc, Is.Null);
+            DeveloperHub.NoteHostRulesStart(DateTimeOffset.UtcNow, wasInUse: true);
+            Assert.Multiple(() =>
+            {
+                Assert.That(DeveloperHub.ReadState().HostRulesNoticeStartedUtc, Is.Not.Null);
+                Assert.That(Directory.Exists(recordsDir) ? Directory.GetFiles(recordsDir) : [], Is.Empty);
+            });
         }
         finally
         {
             DeveloperHub.FolderCode = previousFolderCode;
+            LicenceHighWaterStore.StoreDirectoryOverrideForTests = previousRecords;
+            LicenceHighWaterStore.ClearReadCache();
         }
     }
 
