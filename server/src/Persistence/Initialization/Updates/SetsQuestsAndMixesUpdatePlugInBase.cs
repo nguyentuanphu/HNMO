@@ -202,11 +202,6 @@ public abstract class SetsQuestsAndMixesUpdatePlugInBase : UpdatePlugInBase
                 definition.DisplayValueFormula = newFormula;
             }
         }
-
-        if (GetMasterDefinition(gameConfiguration, SkillNumber.IncchanceofignoreDef) is { Rank: 8 } ignoreDefense)
-        {
-            ignoreDefense.Rank = 9;
-        }
     }
 
     private static MasterSkillDefinition? GetMasterDefinition(GameConfiguration gameConfiguration, SkillNumber number)

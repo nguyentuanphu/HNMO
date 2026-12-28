@@ -147,7 +147,7 @@ internal partial class SkillsInitializer : SkillsInitializerBase
         (SkillNumber.RestoresallHp, Stats.FullyRecoverHealthAfterHitChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Undefined),
         (SkillNumber.Incexcdamagerate, Stats.ExcellentDamageChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Inccritdamagerate),
         (SkillNumber.Incdoubledamagerate, Stats.DoubleDamageChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Undefined),
-        (SkillNumber.IncchanceofignoreDef, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 9, 3, SkillNumber.Incdoubledamagerate),
+        (SkillNumber.IncchanceofignoreDef, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Incdoubledamagerate),
         (SkillNumber.RestoresallSd, Stats.FullyRecoverShieldAfterHitChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.RestoresallHp),
         (SkillNumber.CastInvincibilityFistMaster, Stats.CastInvincibilityChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.IncreaseDefenseSuccessRate),
         (SkillNumber.IncreaseSetDefenseFistMaster, Stats.ArmorSetDefenseBonus, Formula632, Formula632, 6, 1, SkillNumber.Undefined),
@@ -163,7 +163,7 @@ internal partial class SkillsInitializer : SkillsInitializerBase
         (SkillNumber.RecoversHpFully, Stats.FullyRecoverHealthAfterHitChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Undefined),
         (SkillNumber.IncreaseExcDamageChance, Stats.ExcellentDamageChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.IncreasesCritDamageChance),
         (SkillNumber.IncreaseDoubleDamageChance, Stats.DoubleDamageChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Undefined),
-        (SkillNumber.IncreaseIgnoreDefChance, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 9, 3, SkillNumber.IncreaseDoubleDamageChance),
+        (SkillNumber.IncreaseIgnoreDefChance, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.IncreaseDoubleDamageChance),
         (SkillNumber.RecoversSdFully, Stats.FullyRecoverShieldAfterHitChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.RecoversHpFully),
     ];
 

@@ -551,6 +551,27 @@ public sealed class SeasonNineEventsPlugIn :
             {
                 if (this.IsEventLive("arca"))
                 {
+                    if (this._activeMatches.TryGetValue("arca", out var arcaMatch)
+                        && !arcaMatch.TryAdmitArcaParticipant(player, cfg.ArcaBattleMaxGuilds, cfg.ArcaBattleMaxGuildMembers, out var refusal))
+                    {
+                        if (refusal == "max_guilds")
+                        {
+                            await this.SendLocalizedBlueAsync(
+                                player,
+                                $"Arca Battle is full (maximum {cfg.ArcaBattleMaxGuilds} guilds).",
+                                $"Chiến Trường Arca đã đủ số bang (tối đa {cfg.ArcaBattleMaxGuilds} bang).").ConfigureAwait(false);
+                        }
+                        else if (refusal == "max_members")
+                        {
+                            await this.SendLocalizedBlueAsync(
+                                player,
+                                $"Your guild has reached the Arca Battle member limit ({cfg.ArcaBattleMaxGuildMembers} members).",
+                                $"Bang của bạn đã đạt giới hạn thành viên Chiến Trường Arca ({cfg.ArcaBattleMaxGuildMembers} người).").ConfigureAwait(false);
+                        }
+
+                        break;
+                    }
+
                     await this.WarpPlayerToMapAsync(player, 92, 115, 155).ConfigureAwait(false);
                     await this.SendLocalizedBlueAsync(player, "Warped to Arca Battle!", "Đã dịch chuyển tới Chiến Trường Arca!").ConfigureAwait(false);
                 }
@@ -1498,6 +1519,7 @@ public sealed class SeasonNineEventsPlugIn :
         private readonly HashSet<Player> _roundKillers = [];
         private readonly HashSet<Player> _participantPlayers = [];
         private readonly Dictionary<uint, int> _guildScores = [];
+        private readonly Dictionary<uint, HashSet<string>> _arcaGuildMembers = [];
         private readonly Dictionary<string, Party?> _participants = new(StringComparer.OrdinalIgnoreCase);
         private int _completed;
 
@@ -1550,6 +1572,47 @@ public sealed class SeasonNineEventsPlugIn :
                 {
                     return this._guildScores.Keys.ToList();
                 }
+            }
+        }
+
+        public bool TryAdmitArcaParticipant(Player player, int maxGuilds, int maxMembersPerGuild, out string? refusalReason)
+        {
+            refusalReason = null;
+            if (Bots.BotFairnessRules.IsBot(player)
+                || player.Account?.LoginName is not { Length: > 0 } login
+                || player.GuildStatus?.GuildId is not { } guildId
+                || guildId == 0)
+            {
+                return true;
+            }
+
+            lock (this._sync)
+            {
+                if (this._arcaGuildMembers.TryGetValue(guildId, out var members))
+                {
+                    if (members.Contains(login))
+                    {
+                        return true;
+                    }
+
+                    if (maxMembersPerGuild > 0 && members.Count >= maxMembersPerGuild)
+                    {
+                        refusalReason = "max_members";
+                        return false;
+                    }
+
+                    members.Add(login);
+                    return true;
+                }
+
+                if (maxGuilds > 0 && this._arcaGuildMembers.Count >= maxGuilds)
+                {
+                    refusalReason = "max_guilds";
+                    return false;
+                }
+
+                this._arcaGuildMembers[guildId] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { login };
+                return true;
             }
         }
 
