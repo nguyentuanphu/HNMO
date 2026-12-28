@@ -22,13 +22,15 @@ public sealed class AdminOperationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     public Task<CallToolResult> AuditListAsync(int offset = 0, int limit = 25, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync<object>(async () =>
-        {
-            await executor.RequireAsync(nameof(AdminRole.Administrator), cancellationToken).ConfigureAwait(false);
-            AdminReadResult.ValidatePage(offset, limit);
-            var (items, total) = await executor.Audit.ReadAsync(offset, limit, cancellationToken).ConfigureAwait(false);
-            return AdminReadResult.Page(items, total, offset, limit);
-        }, logger);
+        => AdminToolExecution.RunAsync<object>(
+            async () =>
+            {
+                await executor.RequireAsync(nameof(AdminRole.Administrator), cancellationToken).ConfigureAwait(false);
+                AdminReadResult.ValidatePage(offset, limit);
+                var (items, total) = await executor.Audit.ReadAsync(offset, limit, cancellationToken).ConfigureAwait(false);
+                return AdminReadResult.Page(items, total, offset, limit);
+            },
+            logger);
 
     /// <summary>Gets Cash Shop coin balances for an account (<c>CashShop</c>).</summary>
     /// <param name="loginName">The login name.</param>
