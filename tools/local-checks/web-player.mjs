@@ -335,6 +335,16 @@ async function closeOpenWindows(page) {
       }
       const mixClose = document.querySelector('.rml-mix_inventory')?.shadowRoot?.querySelector('#btn_close');
       if (mixClose) mixClose.click();
+      for (const doc of document.querySelectorAll('.rml-document')) {
+        if (doc.classList.contains('rml-sys_menu') || doc.dataset?.passive === 'true') continue;
+        const cs = getComputedStyle(doc);
+        if (doc.hidden || cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const sr = doc.shadowRoot;
+        if (!sr) continue;
+        const closeBtn = sr.querySelector('#btn_close')
+          ?? [...sr.querySelectorAll('button')].find((b) => /^(close|cancel|đóng|hủy)$/i.test((b.textContent || '').trim()));
+        if (closeBtn) closeBtn.click();
+      }
     }).catch(() => {});
     await page.waitForTimeout(100);
   }
