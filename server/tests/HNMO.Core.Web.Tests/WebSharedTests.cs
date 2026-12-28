@@ -348,5 +348,30 @@ internal sealed class WebSharedTests
         public SampleFlags Access { get; set; }
     }
 
+    /// <summary>EnumerableLookupController filters by name and GenericControllerFeatureProvider populates controllers.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LookupControllerAndGenericFeatureProviderWorkAsync()
+    {
+        var items = new[]
+        {
+            new HNMO.Persistence.BasicModel.GameMapDefinition { Name = "Lorencia" },
+            new HNMO.Persistence.BasicModel.GameMapDefinition { Name = "Noria" },
+        };
+        var lookup = new EnumerableLookupController(items);
+        var matches = (await lookup.GetSuggestionsAsync<HNMO.DataModel.Configuration.GameMapDefinition>("lor", null).ConfigureAwait(false)).ToList();
+        Assert.That(matches, Has.Count.EqualTo(1));
+        Assert.That(matches[0].Name.ToString(), Is.EqualTo("Lorencia"));
+
+        var feature = new Microsoft.AspNetCore.Mvc.Controllers.ControllerFeature();
+        new GenericControllerFeatureProvider(typeof(StubGenericController<HNMO.DataModel.Entities.Account>)).PopulateFeature([], feature);
+        Assert.That(feature.Controllers.Select(c => c.AsType()), Does.Contain(typeof(StubGenericController<HNMO.DataModel.Entities.Account>)));
+    }
+
+    [GenericControllerName]
+    private sealed class StubGenericController<T>
+    {
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
