@@ -45,7 +45,7 @@ internal static class WebsiteSharedAccountAuth
         }
 
         Account? sharedAccount;
-        using (var sharedContext = shared.CreateNewPlayerContext(configuration))
+        using (var sharedContext = shared.CreateSharedPlayerContext(configuration))
         {
             sharedAccount = await sharedContext.GetAccountByLoginNameAsync(trimmedLogin, password, cancellationToken).ConfigureAwait(false);
         }
@@ -94,7 +94,7 @@ internal static class WebsiteSharedAccountAuth
 
         var trimmedLogin = loginName.Trim();
         var shared = SharedPersistenceResolver.Resolve(persistence, explicitShared);
-        using var accountContext = shared.CreateNewPlayerContext(configuration);
+        using var accountContext = shared.CreateSharedPlayerContext(configuration);
         var account = await accountContext.GetAccountByLoginNameAsync(trimmedLogin, password, cancellationToken).ConfigureAwait(false);
         return IsUsableAccount(account) ? account : null;
     }
@@ -135,7 +135,7 @@ internal static class WebsiteSharedAccountAuth
             return;
         }
 
-        using var sharedContext = shared.CreateNewPlayerContext(configuration);
+        using var sharedContext = shared.CreateSharedPlayerContext(configuration);
         if (await SharedPersistenceResolver.ApplyPendingGrantsInContextAsync(sharedContext, realmAccount.LoginName, nowUtc, cancellationToken).ConfigureAwait(false) is { } applied)
         {
             applied.Balances.ApplyTo(realmAccount);
@@ -169,7 +169,7 @@ internal static class WebsiteSharedAccountAuth
             return true;
         }
 
-        using var sharedContext = shared.CreateNewPlayerContext(configuration);
+        using var sharedContext = shared.CreateSharedPlayerContext(configuration);
         if (await sharedContext.GetAccountIdByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } accountId)
         {
             return false;

@@ -3,6 +3,7 @@
 
 #include "App/Control/ControlEvents.h"
 #include "App/Platform/Windows/Winmain.h"
+#include "Character/CharacterManager.h"
 #include "Core/Text/Utf8.h"
 #include "Network/Server/ServerListManager.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -87,11 +88,15 @@ json CharacterList()
             continue;
         }
 
+        const CLASS_TYPE classType = Scenes::CharacterClassInSlot(slot);
         json character;
         // Slots are reported as `select-char --slot` counts them, from 1.
         character["slot"] = slot + 1;
         character["name"] = Core::Text::ToUtf8(name);
         character["level"] = Scenes::CharacterLevelInSlot(slot);
+        character["class"] = std::string(App::Control::Commands::CanonicalClassName(classType));
+        character["base_class"] = std::string(App::Control::Commands::CanonicalBaseClassName(classType));
+        character["class_id"] = static_cast<int>(classType);
         characters.push_back(std::move(character));
     }
     return characters;
@@ -627,6 +632,44 @@ private:
 // tests it before saying goodbye (Winmain.cpp:145).
 namespace App::Control::Commands
 {
+std::string_view CanonicalClassName(CLASS_TYPE classType)
+{
+    switch (classType)
+    {
+    case CLASS_WIZARD: return "Dark Wizard";
+    case CLASS_SOULMASTER: return "Soul Master";
+    case CLASS_GRANDMASTER: return "Grand Master";
+    case CLASS_KNIGHT: return "Dark Knight";
+    case CLASS_BLADEKNIGHT: return "Blade Knight";
+    case CLASS_BLADEMASTER: return "Blade Master";
+    case CLASS_ELF: return "Fairy Elf";
+    case CLASS_MUSEELF: return "Muse Elf";
+    case CLASS_HIGHELF: return "High Elf";
+    case CLASS_DARK: return "Magic Gladiator";
+    case CLASS_DUELMASTER: return "Duel Master";
+    case CLASS_DARK_LORD: return "Dark Lord";
+    case CLASS_LORDEMPEROR: return "Lord Emperor";
+    case CLASS_SUMMONER: return "Summoner";
+    case CLASS_BLOODYSUMMONER: return "Bloody Summoner";
+    case CLASS_DIMENSIONMASTER: return "Dimension Master";
+    case CLASS_RAGEFIGHTER: return "Rage Fighter";
+    case CLASS_TEMPLENIGHT: return "Fist Master";
+    case CLASS_UNDEFINED:
+    default:
+        return "Unknown";
+    }
+}
+
+std::string_view CanonicalBaseClassName(CLASS_TYPE classType)
+{
+    return CanonicalClassName(gCharacterManager.GetBaseClass(classType));
+}
+
+std::string CharacterListJson()
+{
+    return CharacterList().dump();
+}
+
 std::string Login(const Request& request, std::unique_ptr<Act>& act)
 {
     std::string account;

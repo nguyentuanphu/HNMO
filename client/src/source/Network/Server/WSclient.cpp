@@ -534,7 +534,7 @@ void SyncSkillCooldownAccount(const wchar_t* account)
 
 void SyncAccountLanguageToGameServer()
 {
-    if (SocketClient == nullptr)
+    if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
     {
         return;
     }
@@ -1040,6 +1040,10 @@ CHARACTER_ENABLE g_CharCardEnable;
 
 void ReceiveCharacterCard_New(const BYTE* ReceiveBuffer)
 {
+    if (ReceiveBuffer == nullptr)
+    {
+        return;
+    }
     auto Data = (LPPHEADER_CHARACTERCARD)ReceiveBuffer;
     // In the order of the classes from Magic Gladiator on: Magic Gladiator, Dark Lord, Summoner, Rage Fighter.
     constexpr int kCards[CLASS_CHARACTERCARD_TOTALCNT] = {CLASS_DARK_CARD, CLASS_DARK_LORD_CARD, CLASS_SUMMONER_CARD, CLASS_RAGEFIGHTER_CARD};

@@ -228,6 +228,32 @@ public static class GameLauncher
     }
 
     /// <summary>
+    /// Resolves the metadata host, scheme, and port from a server's configured website URL (<c>http</c> or <c>https</c>).
+    /// </summary>
+    /// <param name="websiteUrl">The server's configured website URL.</param>
+    /// <returns>The host, lowercase scheme, and explicit or default port; or <c>(null, null, null)</c> when unset or unsupported.</returns>
+    public static (string? WebHost, string? WebScheme, int? WebPort) ResolveWebMetadataEndpoint(string? websiteUrl)
+    {
+        if (string.IsNullOrWhiteSpace(websiteUrl)
+            || !Uri.TryCreate(websiteUrl.Trim(), UriKind.Absolute, out var siteUri))
+        {
+            return (null, null, null);
+        }
+
+        if (string.Equals(siteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return (siteUri.Host, "https", siteUri.IsDefaultPort ? 443 : siteUri.Port);
+        }
+
+        if (string.Equals(siteUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
+        {
+            return (siteUri.Host, "http", siteUri.IsDefaultPort ? 80 : siteUri.Port);
+        }
+
+        return (null, null, null);
+    }
+
+    /// <summary>
     /// Constructs a hardened <see cref="ProcessStartInfo"/> launching the C++ game client directly.
     /// Passes one-time website login tickets and optional host display name strictly via environment variables rather than CLI arguments.
     /// </summary>

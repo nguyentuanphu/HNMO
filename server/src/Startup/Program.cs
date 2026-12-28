@@ -701,32 +701,44 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!isDemo)
         {
             DeveloperHub.BeginHubContact(DateTime.UtcNow);
-        }
-
-        var enforced = LicensedPlayerLimit.ApplyLicence(fileBytes, DateTime.UtcNow);
-        if (enforced > LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
-        {
-            var securityBackend = IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed";
-            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", LicenceMessageAtStart(license), PlayerLicense.MachineId, securityBackend);
-        }
-
-        if (!isDemo)
-        {
             this.StartFolderSeat();
             if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
             {
                 HostRulesStart.Apply(saveDir, DateTimeOffset.UtcNow);
             }
         }
+
+        var enforced = LicensedPlayerLimit.ApplyLicence(fileBytes, DateTime.UtcNow);
+        if (enforced != LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
+        {
+            var securityBackend = IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed";
+            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", LicenceMessageAtStart(license, enforced), PlayerLicense.MachineId, securityBackend);
+        }
     }
 
     /// <summary>What the log says about the licence at the start; one that is kept after a reinstall isn't reported as refused.</summary>
     /// <param name="license">The result of the check for this computer.</param>
+    /// <param name="effectiveMaximum">Optional effective player limit already resolved by <see cref="LicensedPlayerLimit"/>.</param>
     /// <returns>The message.</returns>
-    internal static string LicenceMessageAtStart(PlayerLicense license)
-        => !license.IsValid && LicensedPlayerLimit.HasVerifiedEntitlement
-            ? $"The license is for another computer id (a reinstalled system has a new one). It stays in use here: up to {LicensedPlayerLimit.Maximum} players at once. The admin panel's Server plan page says whether this computer has to be confirmed."
-            : license.Message;
+    internal static string LicenceMessageAtStart(PlayerLicense license, int? effectiveMaximum = null)
+    {
+        if (!license.IsValid && LicensedPlayerLimit.HasVerifiedEntitlement)
+        {
+            return $"The license is for another computer id (a reinstalled system has a new one). It stays in use here: up to {LicensedPlayerLimit.Maximum} players at once. The admin panel's Server plan page says whether this computer has to be confirmed.";
+        }
+
+        var limit = effectiveMaximum ?? LicensedPlayerLimit.Maximum;
+        if (!license.IsValid && limit != PlayerLicense.DefaultMaximumPlayers)
+        {
+            var defaultText = $"up to {PlayerLicense.DefaultMaximumPlayers} players at once";
+            if (license.Message.Contains(defaultText, StringComparison.Ordinal))
+            {
+                return license.Message.Replace(defaultText, $"up to {limit} players at once", StringComparison.Ordinal);
+            }
+        }
+
+        return license.Message;
+    }
 
     /// <summary>
     /// Returns <see langword="true"/> only in <c>DEBUG</c> builds when <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> is set to

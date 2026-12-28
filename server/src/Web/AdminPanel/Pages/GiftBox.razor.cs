@@ -28,6 +28,7 @@ public partial class GiftBox : IDisposable
     private IDisposable? _firstDraw;
     private bool _isLoaded;
     private IReadOnlyList<ItemDefinition> _itemDefinitions = Array.Empty<ItemDefinition>();
+    private IReadOnlyList<CharacterClass> _characterClasses = Array.Empty<CharacterClass>();
 
     private Guid _sendId = Guid.NewGuid();
     private GiftBoxAudienceKind _audience = GiftBoxAudienceKind.Account;
@@ -96,10 +97,11 @@ public partial class GiftBox : IDisposable
 
         if (this.ServiceProvider is { } services)
         {
-            this._firstDraw = FirstDraw.Keep(services, FirstDrawName, () => this._isLoaded ? new GiftBoxDraw(this._itemDefinitions, this._canGift, this._coinState) : null);
+            this._firstDraw = FirstDraw.Keep(services, FirstDrawName, () => this._isLoaded ? new GiftBoxDraw(this._itemDefinitions, this._characterClasses, this._canGift, this._coinState) : null);
             if (FirstDraw.Take<GiftBoxDraw>(services, FirstDrawName) is { } restored)
             {
                 this._itemDefinitions = restored.Items;
+                this._characterClasses = restored.Classes;
                 this._canGift = restored.CanGift;
                 this._coinState = restored.Coins;
                 this._isLoaded = true;
@@ -122,6 +124,10 @@ public partial class GiftBox : IDisposable
                 .Where(i => i.IsActive && (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || !(i.Group == 14 && i.Number is 215 or 216)))
                 .OrderBy(i => i.Group)
                 .ThenBy(i => i.Number)
+                .ToList();
+            this._characterClasses = cfg.CharacterClasses
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.Number)
                 .ToList();
         }
         catch (Exception ex)
@@ -162,7 +168,7 @@ public partial class GiftBox : IDisposable
         }
     }
 
-    private sealed record GiftBoxDraw(IReadOnlyList<ItemDefinition> Items, bool CanGift, CoinState Coins);
+    private sealed record GiftBoxDraw(IReadOnlyList<ItemDefinition> Items, IReadOnlyList<CharacterClass> Classes, bool CanGift, CoinState Coins);
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

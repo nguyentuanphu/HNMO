@@ -41,6 +41,8 @@ Rml::String StatusMessage(const std::string& status)
     if (status == "Pending")
         return Tx("The delivery is being confirmed. Refresh in a moment.",
                   "Giao dịch đang chờ xác nhận. Vui lòng làm mới sau ít giây.");
+    if (status == "ArenaUnavailable")
+        return Tx("Arena does not have a gift box.", "Arena không có hộp thư quà.");
     return Tx("The gift could not be collected right now.", "Không thể nhận quà lúc này.");
 }
 

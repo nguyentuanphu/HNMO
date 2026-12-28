@@ -32,6 +32,26 @@ internal static class HostSetupSecret
         return token;
     }
 
+    /// <summary>Reads the host setup token from the save folder when present; returns <c>null</c> if missing or unreadable.</summary>
+    public static string? TryRead(string saveDir)
+    {
+        try
+        {
+            var path = Path.Combine(saveDir, FileName);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var token = File.ReadAllText(path).Trim();
+            return token.Length > 0 ? token : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public static bool Matches(string? given, string expected)
         => !string.IsNullOrEmpty(given) && !string.IsNullOrEmpty(expected)
            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));

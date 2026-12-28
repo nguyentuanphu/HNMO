@@ -1,12 +1,19 @@
+@using HNMO.DataModel.Configuration
+@using HNMO.DataModel.Configuration.Items
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @using HNMO.GameLogic
+@using System.Globalization
 @inject IServiceProvider Services
 
 @{
     var season = AdminPanelSeason.Of(this.Services);
     var featureGate = this.Services.GetService(typeof(IHubFeatureGate)) as IHubFeatureGate;
     var recommendation = RawEditorRecommendations.ForType(this.ModelType, season, featureGate, this.EntityId);
+    var showClientSplitNote = this.ModelType == typeof(Skill)
+        || this.ModelType == typeof(ItemDefinition)
+        || this.ModelType == typeof(WarpInfo)
+        || this.ModelType == typeof(MiniGameDefinition);
 }
 
 @if (this.ShowWarning)
@@ -15,6 +22,14 @@
         <div>
             <strong>@Resources.RawEditorWarningBanner</strong>
         </div>
+        @if (showClientSplitNote)
+        {
+            <p class="form-text mt-1 mb-0" data-raw-editor-client-sync-note="true">
+                @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                    ? "Bản game cài trên máy và bản web dùng bộ số riêng; đổi kích thước vật phẩm có thể làm món đồ biến mất khỏi giao diện túi đồ."
+                    : "The installed game and the web game keep their own numbers; changing the item size can make items vanish from the bag view.")
+            </p>
+        }
         @if (recommendation is not null)
         {
             <div class="mt-1">

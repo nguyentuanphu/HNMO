@@ -906,7 +906,7 @@ public sealed class WebsiteAccountLiveController(
             }
             else if (gameConfig is not null)
             {
-                using var sharedContext = shared.CreateNewPlayerContext(gameConfig);
+                using var sharedContext = shared.CreateSharedPlayerContext(gameConfig);
                 var sharedAccount = await sharedContext.GetAccountByLoginNameAsync(trimmedLogin, cancellationToken).ConfigureAwait(false);
                 if (sharedAccount is null || !WebsiteSharedAccountAuth.IsUsableAccount(sharedAccount))
                 {
@@ -976,7 +976,7 @@ public sealed class WebsiteAccountLiveController(
 
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
         var config = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var sharedCtx = shared.CreateNewPlayerContext(config);
+        using var sharedCtx = shared.CreateSharedPlayerContext(config);
         var account = await sharedCtx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {
@@ -1014,7 +1014,7 @@ public sealed class WebsiteAccountLiveController(
             return 0;
         }
 
-        using var sharedCtx = shared.CreateNewPlayerContext(config);
+        using var sharedCtx = shared.CreateSharedPlayerContext(config);
         var account = await sharedCtx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {

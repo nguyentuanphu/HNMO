@@ -118,7 +118,9 @@ public sealed class WebsiteAccountController(
         }
 
         // The characters shown are the ones of this season; the shared account has others, or none.
-        var presence = await WebsiteAccountPresence.ReadAsync(realmAccount ?? account, online, servers, logger, cancellationToken).ConfigureAwait(false);
+        var presence = realmAccount is null
+            ? (IReadOnlyDictionary<Guid, bool?>)new Dictionary<Guid, bool?>()
+            : await WebsiteAccountPresence.ReadAsync(realmAccount, online, servers, logger, cancellationToken).ConfigureAwait(false);
         var vipLevel = realmAccount is null ? 0 : (int)realmAccount.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);

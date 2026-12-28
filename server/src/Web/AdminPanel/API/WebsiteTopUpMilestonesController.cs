@@ -156,7 +156,7 @@ public sealed class WebsiteTopUpMilestonesController(
             return null;
         }
 
-        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(configuration);
+        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateSharedPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
         return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
     }

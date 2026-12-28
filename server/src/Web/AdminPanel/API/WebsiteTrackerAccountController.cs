@@ -39,7 +39,7 @@ public sealed class WebsiteTrackerAccountController(
 
         var cancellationToken = this.HttpContext.RequestAborted;
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var auth = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(configuration);
+        using var auth = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateSharedPlayerContext(configuration);
         var account = await auth.GetAccountByLoginNameAsync(login.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
         if (account is not { IsBot: false } || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {

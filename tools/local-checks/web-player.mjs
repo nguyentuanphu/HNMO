@@ -24,7 +24,7 @@ const ALL_CLASSES = [
 ];
 
 const DEFAULT_ACCOUNTS = {
-  primary: process.env.HNMO_TEST_ACCOUNT_A || 'test3',
+  primary: process.env.HNMO_TEST_ACCOUNT_A || 'test300',
   partner: process.env.HNMO_TEST_ACCOUNT_B || 'test5',
   create: process.env.HNMO_TEST_ACCOUNT_CREATE || 'test6',
   gm: process.env.HNMO_TEST_ACCOUNT_GM || 'testgm',
@@ -236,11 +236,12 @@ export function buildHubReport(localReport) {
   };
 }
 
-/** Writes report.json and summary.txt to the output folder. */
+/** Writes report.json, summary.txt, and single-file report.md (with screenshots) to the output folder. */
 export function writeReportFiles(outDir, report) {
   fs.mkdirSync(outDir, { recursive: true });
   const jsonPath = path.join(outDir, 'report.json');
   const txtPath = path.join(outDir, 'summary.txt');
+  const mdPath = path.join(outDir, 'report.md');
   fs.writeFileSync(jsonPath, JSON.stringify(report, null, 2), 'utf8');
   const lines = [
     `[EN] ${report.summary.en}`,
@@ -250,7 +251,37 @@ export function writeReportFiles(outDir, report) {
     ...report.findings.map((f, i) => `  ${i + 1}. ${f.message}${f.screenshot ? ` (${f.screenshot})` : ''}`),
   ];
   fs.writeFileSync(txtPath, `${lines.join('\n')}\n`, 'utf8');
-  return { jsonPath, txtPath };
+
+  const md = [
+    `# Web Player Report — ${report.runId}`,
+    '',
+    `- **Season:** \`${report.season}\` | **Commit:** \`${report.commit}\` | **Version:** \`${report.version}\``,
+    `- **Duration:** ${report.durationSeconds}s | **Max Level:** ${report.levelReached} | **Seed:** ${report.seed}`,
+    `- **EN:** ${report.summary.en}`,
+    `- **VI:** ${report.summary.vi}`,
+    '',
+    '## Steps',
+    '',
+    '| Class | Step | Status | Duration (ms) | Detail |',
+    '|---|---|---|---|---|',
+    ...report.classes.flatMap((c) =>
+      c.steps.map((s) => `| ${c.className} | ${s.step} | ${s.status} | ${s.durationMs} | ${(s.reason || '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')} |`),
+    ),
+    '',
+    `## Findings (${report.findings.length})`,
+    '',
+    ...(report.findings.length === 0
+      ? ['No faults.']
+      : report.findings.flatMap((f, i) => [
+          `### ${i + 1}. ${f.message}`,
+          `- Count: ${f.count} | First: ${f.firstAt} | Last: ${f.lastAt}`,
+          ...(f.consoleErrors?.length ? [`- Console errors: \`${f.consoleErrors.join(' ; ')}\``] : []),
+          ...(f.screenshot ? ['', `![fault-${i + 1}](${f.screenshot})`] : []),
+          '',
+        ])),
+  ];
+  fs.writeFileSync(mdPath, `${md.join('\n')}\n`, 'utf8');
+  return { jsonPath, txtPath, mdPath };
 }
 
 // ---------- Browser interaction helpers (real mouse, keys, walking, pauses) ----------
@@ -263,6 +294,50 @@ async function humanPause(page, rng, minMs = 250, maxMs = 900) {
 async function clickAt(page, pt) {
   await page.mouse.move(pt.x, pt.y, { steps: 4 });
   await page.mouse.click(pt.x, pt.y);
+}
+
+async function rightClickAt(page, pt) {
+  await page.mouse.move(pt.x, pt.y, { steps: 4 });
+  await page.mouse.click(pt.x, pt.y, { button: 'right' });
+}
+
+async function closeOpenWindows(page) {
+  // Close any open confirm-dialog or non-persistent RML window without accidentally opening sys_menu via blind Escape
+  await page.evaluate(() => {
+    const sysClose = document.querySelector('.rml-sys_menu')?.shadowRoot?.querySelector('#btn_close, [data-event-click*="close"]');
+    if (sysClose instanceof HTMLElement) sysClose.click();
+  }).catch(() => {});
+  for (let i = 0; i < 4; i++) {
+    const hasOpen = await page.evaluate(() => {
+      if (document.querySelector('.confirm-dialog, .game-dialog')) return true;
+      for (const el of document.querySelectorAll('.rml-document')) {
+        if (el.classList.contains('rml-sys_menu')) continue;
+        if (el.dataset?.passive === 'true') continue;
+        const cs = getComputedStyle(el);
+        if (!el.hidden && cs.display !== 'none' && cs.visibility !== 'hidden') {
+          if (/rml-(character_info|my_inventory|storage|npc_shop|mix_inventory|npc_dialogue|npc_quest|guild_make|guild_info|blood_castle_enter|command_window|party_info|trade|my_shop|purchase_shop)/.test(el.className)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }).catch(() => false);
+    if (!hasOpen) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    // Close Chaos Goblin / modal dialogs whose Close button ignores Escape.
+    await page.evaluate(() => {
+      for (const btn of document.querySelectorAll('.game-dialog button, .confirm-dialog .confirm-cancel')) {
+        if (/close|cancel|đóng|hủy/i.test(btn.textContent || '')) {
+          btn.click();
+          return;
+        }
+      }
+      const mixClose = document.querySelector('.rml-mix_inventory')?.shadowRoot?.querySelector('#btn_close');
+      if (mixClose) mixClose.click();
+    }).catch(() => {});
+    await page.waitForTimeout(100);
+  }
 }
 
 async function shadowElementCenter(page, docName, selector) {
@@ -320,7 +395,12 @@ function compareState(prev, next, stepName, allowChanges = {}) {
   if (next.zen < 0) {
     throw new Error(`Invalid negative zen (${next.zen}) after ${stepName}`);
   }
-  if (!allowChanges.zen && next.zen !== prev.zen) {
+  if (typeof allowChanges.exactZenSpend === 'number') {
+    const spent = prev.zen - next.zen;
+    if (spent !== allowChanges.exactZenSpend) {
+      throw new Error(`Unexpected zen spend (${prev.zen} -> ${next.zen}, spent ${spent}, expected ${allowChanges.exactZenSpend}) after ${stepName}`);
+    }
+  } else if (!allowChanges.zen && next.zen !== prev.zen) {
     throw new Error(`Unexpected zen change (${prev.zen} -> ${next.zen}) after ${stepName}`);
   }
   if (next.level < prev.level) {
@@ -457,25 +537,30 @@ async function gridSlotPoint(page, docName, grid, _origin, slot, size = { width:
   }, [docName, grid, slot, size]);
 }
 
-async function screenPointOfCharacter(page, filter) {
-  return page.evaluate((f) => {
+async function screenPointOfCharacter(page, filter, zOffset = 80) {
+  return page.evaluate(([f, zOff]) => {
     const g = window.__game;
-    const target = [...g.online.characters.values()].find((c) => {
+    const heroCell = g.online?.hero?.cell;
+    const matches = [...g.online.characters.values()].filter((c) => {
       if (f.kind && c.kind !== f.kind) return false;
       if (f.alive && c.dead) return false;
       if (f.monsterNumber !== undefined && c.monsterNumber !== f.monsterNumber) return false;
       if (f.name !== undefined && c.name !== f.name) return false;
       return true;
     });
+    if (heroCell && matches.length > 1) {
+      matches.sort((a, b) => Math.hypot(a.cell.x - heroCell.x, a.cell.y - heroCell.y) - Math.hypot(b.cell.x - heroCell.x, b.cell.y - heroCell.y));
+    }
+    const target = matches[0];
     if (!target) return null;
     const V = g.camera.position.constructor;
     const p = target.group.position;
-    const w = target.group.parent.localToWorld(new V(p.x, p.y, p.z + 80));
+    const w = target.group.parent.localToWorld(new V(p.x, p.y, p.z + zOff));
     g.camera.updateMatrixWorld();
     const s = w.project(g.camera);
     const r = document.querySelector('#view').getBoundingClientRect();
     return { id: target.id, name: target.name, x: r.left + ((s.x + 1) / 2) * r.width, y: r.top + ((1 - s.y) / 2) * r.height };
-  }, filter);
+  }, [filter, zOffset]);
 }
 
 async function walkableTapPoint(page) {
@@ -496,9 +581,20 @@ async function walkableTapPoint(page) {
 }
 
 async function clickNpc(page, targetCell, npcNumber, expectedSelector, rng) {
-  await walkToCell(page, targetCell.x, targetCell.y, 45_000);
+  await closeOpenWindows(page);
+  const standCell = await page.evaluate(([tx, ty]) => {
+    const g = window.__game?.online;
+    if (!g) return { x: tx, y: ty };
+    // Prefer a walkable cell north/west of the NPC so the hero does not stand between the SE camera and the NPC
+    for (const [dx, dy] of [[-1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1], [1, 0], [0, 1], [1, 1]]) {
+      const c = { x: tx + dx, y: ty + dy };
+      if ((g.world.flags[c.y * 256 + c.x] & 0x04) === 0) return c;
+    }
+    return g.cellNextTo({ x: tx, y: ty }) ?? { x: tx, y: ty };
+  }, [targetCell.x, targetCell.y]);
+  await walkToCell(page, standCell.x, standCell.y, 45_000);
   await humanPause(page, rng, 400, 800);
-  const pt = await screenPointOfCharacter(page, { kind: 'npc', monsterNumber: npcNumber });
+  const pt = await screenPointOfCharacter(page, { kind: 'npc', monsterNumber: npcNumber }, 45);
   if (!pt) throw new Error(`NPC ${npcNumber} not visible on screen near (${targetCell.x},${targetCell.y})`);
   await clickAt(page, pt);
   await page.waitForSelector(expectedSelector, { timeout: 20_000 });
@@ -532,7 +628,7 @@ async function stepFightAndLevelUp(page, rng) {
   for (const pt of fields) {
     await walkToCell(page, pt.x, pt.y, 45_000);
     for (let attempt = 0; attempt < 6; attempt++) {
-      const mobPt = await screenPointOfCharacter(page, { kind: 'monster', alive: true });
+      const mobPt = await screenPointOfCharacter(page, { kind: 'monster', alive: true }, 35);
       if (!mobPt) break;
       await clickAt(page, mobPt);
       await humanPause(page, rng, 1200, 2000);
@@ -596,12 +692,15 @@ async function stepShopDropAndVault(page, rng) {
 
   // 1. Buy smallest item from Hanzo Blacksmith via real mouse clicks
   await clickNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop #panel', rng);
-  const smallest = await page.evaluate(() => {
+  const smallest = await page.evaluate((bagGrid) => {
     const g = window.__game;
     const first = [...g.inventory.shop.entries()].sort(([, a], [, b]) => a.width * a.height - b.width * b.height)[0];
-    return first ? { slot: first[0], width: first[1].width, height: first[1].height } : null;
-  });
+    if (!first) return null;
+    const hasSpace = g.inventory.firstEmptySlot(g.inventory.items, bagGrid, first[1]) !== null;
+    return { slot: first[0], width: first[1].width, height: first[1].height, hasSpace };
+  }, BAG);
   if (!smallest) throw new Error('NPC shop has no items');
+  if (!smallest.hasSpace) throw new SkippedStepError('Inventory full; no room to buy smallest shop item');
   const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, SHOP_GRID_ORIGIN, smallest.slot, smallest);
   await clickAt(page, shopPt);
   await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 3_000 }).catch(() => {});
@@ -700,7 +799,7 @@ async function stepQuestToEnd(page, realm, rng) {
   }
   await humanPause(page, rng, 600, 1000);
   const after = await readState(page);
-  await page.keyboard.press('Escape');
+  await closeOpenWindows(page);
   if (after.questAvailable === before.questAvailable && after.level === before.level && after.zen === before.zen) {
     throw new SkippedStepError('Quest dialogue opened, but quest state, level, and zen did not change');
   }
@@ -726,7 +825,13 @@ async function stepGuildCreateAndLeave(page, rng) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, [SELECTORS.guild_make.nameField, guildName]);
 
-  const palettePt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.paletteCell);
+  const palettePt = await page.evaluate((sel) => {
+    const cells = document.querySelector('.rml-guild_make')?.shadowRoot?.querySelectorAll(sel);
+    const el = cells?.[1] ?? cells?.[0];
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, SELECTORS.guild_make.paletteCell);
   const emblemPt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.gridCell);
   if (!palettePt || !emblemPt) throw new Error('Guild emblem palette/grid cell not found');
   await clickAt(page, palettePt);
@@ -771,10 +876,42 @@ async function stepEventEntry(page, rng) {
   await moveAndSettle(page, 'lorencia', rng);
 }
 
+async function stepRegisterAndSignIn(page, baseUrl, rng) {
+  const suffix = (Date.now() % 1_000_000).toString(36) + Math.floor(rng() * 1296).toString(36).padStart(2, '0');
+  const loginName = `wp${suffix}`.slice(0, 10);
+  const password = `Wp!${suffix}99`.slice(0, 16);
+  await page.goto(`${baseUrl}/account.html`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#accountCreateButton').click({ timeout: 20_000 });
+  await page.locator('#registerForm').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.locator('#loginName').fill(loginName);
+  await page.locator('#password').fill(password);
+  await page.locator('#registerForm button[type=submit]').click();
+  await page.waitForFunction(
+    () => {
+      const dash = document.getElementById('accountDashboard');
+      const play = document.getElementById('playSignedIn');
+      return (dash && !dash.hidden) || (play && !play.hidden);
+    },
+    null,
+    { timeout: 30_000 },
+  );
+}
+
 async function stepDeathAndReturn(page, rng) {
-  // Move to a dangerous high-level map (tarkan, fallback dungeon) so monsters kill the hero
-  await moveAndSettle(page, 'tarkan', rng).catch(() => moveAndSettle(page, 'dungeon', rng));
-  await walkToCell(page, 195, 65, 30_000).catch(() => {});
+  // Move to a dangerous high-level map and walk onto a monster so it kills the hero
+  await moveAndSettle(page, 'vulcanus', rng)
+    .catch(() => moveAndSettle(page, 'kanturu', rng))
+    .catch(() => moveAndSettle(page, 'tarkan', rng))
+    .catch(() => moveAndSettle(page, 'dungeon', rng));
+  const mobCell = await page.evaluate(() => {
+    const g = window.__game;
+    const hero = g?.online?.hero?.cell;
+    const mobs = [...(g?.online?.characters?.values() ?? [])].filter((c) => c.kind === 'monster' && !c.dead);
+    if (!hero || !mobs.length) return null;
+    mobs.sort((a, b) => Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y) - Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y));
+    return { x: mobs[0].cell.x, y: mobs[0].cell.y };
+  });
+  await walkToCell(page, mobCell?.x ?? 195, mobCell?.y ?? 65, 30_000).catch(() => {});
   const died = await page.waitForFunction(() => Boolean(window.__game?.online?.hero?.dead), null, { timeout: 45_000 }).then(() => true).catch(() => false);
   if (!died) throw new SkippedStepError('Hero survived field hits for 45s without dying');
   await page.waitForFunction(() => {
@@ -797,9 +934,11 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     await Promise.all([moveAndSettle(a, 'lorencia', rng), moveAndSettle(b, 'lorencia', rng)]);
     const bName = await b.evaluate(() => window.__game.hero.name);
     const aCell = await a.evaluate(() => ({ ...window.__game.online.hero.cell }));
-    await walkToCell(b, aCell.x + 1, aCell.y, 40_000);
+    const standB = await b.evaluate(([ax, ay]) => window.__game?.online?.cellNextTo({ x: ax, y: ay }) ?? { x: ax + 1, y: ay }, [aCell.x, aCell.y]);
+    await walkToCell(b, standB.x, standB.y, 40_000);
+    await humanPause(a, rng, 400, 700);
 
-    // 1. Party via Command Window (D) -> click Party -> click player B on screen -> accept on B -> leave
+    // 1. Party via Command Window (D) -> click Party -> right-click player B on screen -> accept on B -> leave
     await a.keyboard.press('d');
     await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
     const bScreenPt = await screenPointOfCharacter(a, { kind: 'player', name: bName });
@@ -813,7 +952,7 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     }, SELECTORS.command_window.cmdBtn);
     if (!partyCmdPt) throw new Error('Party command button not found in command_window');
     await clickAt(a, partyCmdPt);
-    await clickAt(a, bScreenPt);
+    await rightClickAt(a, bScreenPt);
     await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
     await a.waitForFunction(() => (window.__game?.party?.members?.length ?? 0) === 2, null, { timeout: 20_000 });
     await a.keyboard.press('p');
@@ -839,7 +978,7 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     }, SELECTORS.command_window.cmdBtn);
     if (!tradeCmdPt) throw new Error('Trade command button not found in command_window');
     await clickAt(a, tradeCmdPt);
-    await clickAt(a, bScreenPt);
+    await rightClickAt(a, bScreenPt);
     await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
     await Promise.all([
       a.waitForSelector(`.rml-trade ${SELECTORS.trade.panel}`, { timeout: 20_000 }),
@@ -856,12 +995,32 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     await a.locator('.confirm-dialog .confirm-ok').click();
     await humanPause(a, rng, 400, 800);
 
+    // Wait for Trade anti-scam confirm cooldown (~6s) to clear before clicking #my_confirm
+    await Promise.all([a, b].map((p) => p.waitForFunction(
+      (sel) => {
+        const el = document.querySelector('.rml-trade')?.shadowRoot?.querySelector(sel);
+        return Boolean(el) && !el.classList.contains('waiting') && !el.hasAttribute('disabled');
+      },
+      SELECTORS.trade.confirmBtn,
+      { timeout: 15_000 },
+    ).catch(() => {})));
+    await humanPause(a, rng, 400, 700);
+
     for (const p of [a, b]) {
       const okPt = await shadowElementCenter(p, 'trade', SELECTORS.trade.confirmBtn);
       if (!okPt) throw new Error(`Trade confirm button ${SELECTORS.trade.confirmBtn} not found`);
       await clickAt(p, okPt);
     }
-    await a.waitForFunction(() => !window.__game?.trade?.isOpen, null, { timeout: 25_000 });
+    await Promise.all([
+      a.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 }),
+      b.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 }),
+      b.waitForFunction((prevZen) => (window.__game?.inventory?.money ?? 0) > prevZen, bStart.zen, { timeout: 25_000 }),
+      b.waitForFunction(
+        (prevBag) => [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length >= prevBag + 1,
+        bStart.bagCount,
+        { timeout: 25_000 },
+      ),
+    ]);
     const aAfterTrade = await readState(a);
     const bAfterTrade = await readState(b);
     if (aAfterTrade.zen !== aStart.zen - 100 || bAfterTrade.zen !== bStart.zen + 100) {
@@ -871,44 +1030,49 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       throw new Error(`Trade item count mismatch: A ${aStart.bagCount}->${aAfterTrade.bagCount}, B ${bStart.bagCount}->${bAfterTrade.bagCount}`);
     }
 
-    // 3. Personal Store: B opens store with the traded item and A buys it
-    await b.keyboard.press('i');
-    await b.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
-    await b.keyboard.press('s');
-    await b.waitForSelector(`.rml-my_shop ${SELECTORS.my_shop.panel}`, { timeout: 15_000 });
-    const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
-    await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot));
-    await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
-    await b.locator('.confirm-dialog input').fill('500');
-    await b.locator('.confirm-dialog .confirm-ok').click();
-    await b.evaluate((sel) => {
-      const root = document.querySelector('.rml-my_shop')?.shadowRoot;
-      const title = root?.querySelector(sel);
-      if (!title) throw new Error(`Missing ${sel}`);
-      title.value = 'TestSale';
-      title.dispatchEvent(new Event('input', { bubbles: true }));
-    }, SELECTORS.my_shop.titleInput);
-    const openShopPt = await shadowElementCenter(b, 'my_shop', SELECTORS.my_shop.openBtn);
-    if (!openShopPt) throw new Error(`Personal store Open button ${SELECTORS.my_shop.openBtn} not found`);
-    await clickAt(b, openShopPt);
-    await humanPause(b, rng, 600, 1000);
+    // 3. Personal Store: B opens store with the traded item and A buys it (both require level >= 6)
+    if (aAfterTrade.level >= 6 && bAfterTrade.level >= 6) {
+      await b.keyboard.press('i');
+      await b.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
+      await b.keyboard.press('s');
+      await b.waitForSelector(`.rml-my_shop ${SELECTORS.my_shop.panel}`, { timeout: 15_000 });
+      const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
+      await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot, saleItem));
+      await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
+      await b.locator('.confirm-dialog input').fill('50000');
+      await b.locator('.confirm-dialog .confirm-ok').click();
+      await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 1_500 }).catch(() => {});
+      await b.locator(`.rml-my_shop ${SELECTORS.my_shop.titleInput}`).fill('TestSale');
+      const openShopPt = await shadowElementCenter(b, 'my_shop', SELECTORS.my_shop.openBtn);
+      if (!openShopPt) throw new Error(`Personal store Open button ${SELECTORS.my_shop.openBtn} not found`);
+      await clickAt(b, openShopPt);
+      await humanPause(b, rng, 800, 1200);
 
-    await a.keyboard.press('d');
-    await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
-    const buyCmdPt = await a.evaluate((sel) => {
-      const root = document.querySelector('.rml-command_window')?.shadowRoot;
-      const btn = [...(root?.querySelectorAll(sel) ?? [])].find((el) => /buy/i.test(el.textContent || ''));
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    }, SELECTORS.command_window.cmdBtn);
-    if (!buyCmdPt) throw new Error('Buy command button not found in command_window');
-    await clickAt(a, buyCmdPt);
-    await clickAt(a, bScreenPt);
-    await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 15_000 });
-    await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
-    await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
-    await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
+      await a.keyboard.press('d');
+      await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
+      const buyCmdPt = await a.evaluate((sel) => {
+        const root = document.querySelector('.rml-command_window')?.shadowRoot;
+        const btn = [...(root?.querySelectorAll(sel) ?? [])].find((el) => /buy/i.test(el.textContent || ''));
+        if (!btn) return null;
+        const r = btn.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, SELECTORS.command_window.cmdBtn);
+      if (!buyCmdPt) throw new Error('Buy command button not found in command_window');
+      const bBuyPt = await screenPointOfCharacter(a, { kind: 'player', name: bName }, 45);
+      if (!bBuyPt) throw new Error('Player B not visible on screen for Personal Store purchase');
+      await clickAt(a, buyCmdPt);
+      await rightClickAt(a, bBuyPt);
+      try {
+        await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 8_000 });
+      } catch {
+        const bRetryPt = await screenPointOfCharacter(a, { kind: 'player', name: bName }, 45);
+        if (bRetryPt) await rightClickAt(a, bRetryPt);
+        await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 10_000 });
+      }
+      await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
+      await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
+      await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
+    }
   } finally {
     await ctxA.close();
     await ctxB.close();
@@ -971,11 +1135,12 @@ async function run() {
       findings,
       classes: classReports,
     });
-    const { jsonPath, txtPath } = writeReportFiles(outDir, report);
+    const { jsonPath, txtPath, mdPath } = writeReportFiles(outDir, report);
     console.log(report.summary.en);
     console.log(report.summary.vi);
     console.log(`Report JSON: ${jsonPath}`);
     console.log(`Report Text: ${txtPath}`);
+    console.log(`Report MD: ${mdPath}`);
     if (report.findings.length > 0) process.exitCode = 1;
   };
 
@@ -987,8 +1152,9 @@ async function run() {
   process.once('SIGTERM', onSignal);
 
   try {
-    for (const classInfo of classes) {
-      if (Date.now() >= deadlineMs) break;
+    do {
+      for (const classInfo of classes) {
+        if (Date.now() >= deadlineMs) break;
       const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
       const page = await context.newPage();
       const consoleErrors = [];
@@ -1061,6 +1227,10 @@ async function run() {
         }
       };
 
+      await execStep('register-and-signin', { bag: true, zen: true, level: true }, async () => {
+        await stepRegisterAndSignIn(page, opts.url, rng);
+      });
+
       await execStep('login', { bag: true, zen: true, level: true }, async () => {
         await enterCharacterForClass(page, opts.url, DEFAULT_ACCOUNTS.primary, opts.realm, classInfo, rng);
         const s = await readState(page);
@@ -1070,7 +1240,7 @@ async function run() {
       const savedBeforeLogout = await readState(page).catch(() => null);
 
       const middleSteps = shuffleWithRng([
-        { name: 'warp-walk', allow: {}, fn: () => stepWarpAndWalk(page, rng) },
+        { name: 'warp-walk', allow: { exactZenSpend: 4000 }, fn: () => stepWarpAndWalk(page, rng) },
         { name: 'fight-level', allow: { level: true, bag: true, zen: true }, fn: () => stepFightAndLevelUp(page, rng) },
         { name: 'shop-drop-vault', allow: { bag: true, zen: true }, fn: () => stepShopDropAndVault(page, rng) },
         { name: 'mix', allow: { bag: true, zen: true }, fn: () => stepMixToEnd(page, opts.realm, rng) },
@@ -1108,8 +1278,9 @@ async function run() {
       classReports.push(activeClassEntry);
       activeClassEntry = null;
 
-      await context.close().catch(() => {});
-    }
+        await context.close().catch(() => {});
+      }
+    } while (opts.minutes >= 60 && Date.now() < deadlineMs);
   } catch (err) {
     flushReport(`Run aborted: ${err?.message || String(err)}`);
     throw err;

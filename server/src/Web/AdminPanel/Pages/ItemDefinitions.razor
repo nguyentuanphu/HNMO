@@ -21,6 +21,8 @@
 </PageHelp>
 </div>
 
+<p class="form-text mb-2" id="item-definitions-client-sync-note">@L("The installed game and the web game keep their own numbers; changing the item size can make items vanish from the bag view.", "Bản game cài trên máy và bản web dùng bộ số riêng; đổi kích thước vật phẩm có thể làm món đồ biến mất khỏi giao diện túi đồ.")</p>
+
 <div class="card mb-3">
     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
@@ -169,7 +171,7 @@
                                 }
                             </td>
                             <td class="small text-break" style="min-width: 180px;">@DisplayTooltip(meta)</td>
-                            <td class="text-end" @onclick:stopPropagation="true">
+                            <td class="text-end text-nowrap" @onclick:stopPropagation="true">
                                 @if (isEditingRow)
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.CancelEdit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintCancel">

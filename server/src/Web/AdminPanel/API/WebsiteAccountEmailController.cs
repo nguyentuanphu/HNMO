@@ -70,7 +70,7 @@ public sealed class WebsiteAccountEmailController(
     private async ValueTask<bool> IsAddressTakenAsync(Account account, string address, CancellationToken cancellationToken)
     {
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateSharedPlayerContext(configuration);
         var (accounts, _) = await context.SearchAccountPageAsync(address, null, 0, 100, cancellationToken).ConfigureAwait(false);
         return (accounts ?? []).Any(other => !string.Equals(other.LoginName, account.LoginName, StringComparison.OrdinalIgnoreCase)
             && string.Equals(other.EMail?.Trim(), address, StringComparison.OrdinalIgnoreCase));
@@ -87,7 +87,7 @@ public sealed class WebsiteAccountEmailController(
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(this.HttpContext.RequestAborted);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, timeout.Token).ConfigureAwait(false);
-        using var authentication = this.SharedPersistence.CreateNewPlayerContext(configuration);
+        using var authentication = this.SharedPersistence.CreateSharedPlayerContext(configuration);
         var account = await authentication.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, timeout.Token).ConfigureAwait(false);
         if (!Allowed(account))
         {
@@ -122,7 +122,7 @@ public sealed class WebsiteAccountEmailController(
 
     private async ValueTask<IActionResult> ChangeUnderReservationAsync(GameConfiguration configuration, WebsiteEmailRequest request, string operation, CancellationToken cancellationToken)
     {
-        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateSharedPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(request.LoginName!.Trim(), request.Password!, cancellationToken).ConfigureAwait(false);
         if (!Allowed(account))
         {

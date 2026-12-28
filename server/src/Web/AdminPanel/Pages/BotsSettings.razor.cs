@@ -139,6 +139,16 @@ public partial class BotsSettings : ComponentBase
             : string.Format(L("Up to {0:N0} bots, day and night, but never more than {1}% of a server's places.", "Tối đa {0:N0} bot cả ngày đêm, nhưng không quá {1}% số chỗ của server."), most, share);
     }
 
+    private string GetMapCheckboxId(int index, GameMapDefinition map)
+    {
+        var baseId = map.Discriminator == 0
+            ? $"bots-map-{map.Number}"
+            : $"bots-map-{map.Number}-{map.Discriminator}";
+        return this._availableMaps.Count(m => m.Number == map.Number && m.Discriminator == map.Discriminator) > 1
+            ? $"{baseId}-{index}"
+            : baseId;
+    }
+
     private void ToggleForbiddenMap(GameMapDefinition map, bool forbidden)
     {
         if (this._configuration is null)
@@ -148,14 +158,16 @@ public partial class BotsSettings : ComponentBase
 
         if (forbidden)
         {
-            if (this._configuration.MapsForbiddenForBots.All(m => m.Number != map.Number))
+            if (this._configuration.MapsForbiddenForBots.All(m => m.Number != map.Number || m.Discriminator != map.Discriminator))
             {
                 this._configuration.MapsForbiddenForBots.Add(map);
             }
         }
         else
         {
-            var existing = this._configuration.MapsForbiddenForBots.Where(m => m.Number == map.Number).ToList();
+            var existing = this._configuration.MapsForbiddenForBots
+                .Where(m => m.Number == map.Number && m.Discriminator == map.Discriminator)
+                .ToList();
             foreach (var item in existing)
             {
                 this._configuration.MapsForbiddenForBots.Remove(item);

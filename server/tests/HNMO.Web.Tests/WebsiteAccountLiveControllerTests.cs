@@ -629,7 +629,7 @@ public sealed class WebsiteAccountLiveControllerTests
             var sharedCtx = new Mock<IPlayerContext>();
             sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>())).ReturnsAsync(aliceAcct);
             sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(aliceAcct);
-            var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+            var sharedPersistence = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
             sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
 
             var realmCtx = new Mock<IPlayerContext>();
@@ -719,7 +719,7 @@ public sealed class WebsiteAccountLiveControllerTests
         var sharedCtx = new Mock<IPlayerContext>();
         sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "right-pw", It.IsAny<CancellationToken>())).ReturnsAsync(aliceAcct);
         sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "wrong-pw", It.IsAny<CancellationToken>())).ReturnsAsync((HNMO.DataModel.Entities.Account?)null);
-        var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+        var sharedPersistence = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
         var persistence = new Mock<IPersistenceContextProvider>();
         persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(new Mock<IPlayerContext>().Object);
@@ -766,7 +766,7 @@ public sealed class WebsiteAccountLiveControllerTests
             var sharedCtx = new Mock<IPlayerContext>();
             sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>())).ReturnsAsync(() => aliceAcct);
             sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(() => aliceAcct);
-            var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+            var sharedPersistence = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
             sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
             var persistence = new Mock<IPersistenceContextProvider>();
             persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(new Mock<IPlayerContext>().Object);
@@ -828,7 +828,7 @@ public sealed class WebsiteAccountLiveControllerTests
             var sharedCtx = new Mock<IPlayerContext>();
             sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", "pw", It.IsAny<CancellationToken>())).ReturnsAsync(sharedAcct);
             sharedCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(sharedAcct);
-            var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+            var sharedPersistence = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
             sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
 
             // Realm context intentionally has NO shadow row for "alice": AuthenticateRealmAccountAsync would call CreateNew + SaveChangesAsync if misused.
@@ -871,7 +871,7 @@ public sealed class WebsiteAccountLiveControllerTests
         var sharedCtx = new Mock<IPlayerContext>();
         sharedCtx.Setup(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string login, CancellationToken _) => new HNMO.Persistence.BasicModel.Account { LoginName = login, State = AccountState.Normal });
-        var sharedPersistence = new Mock<ISharedPersistenceContextProvider>();
+        var sharedPersistence = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         sharedPersistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(sharedCtx.Object);
         var persistence = new Mock<IPersistenceContextProvider>();
         persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(new Mock<IPlayerContext>().Object);

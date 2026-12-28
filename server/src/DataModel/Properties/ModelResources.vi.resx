@@ -813,6 +813,9 @@
   <data name="GameConfiguration_MaximumMasterLevel_Caption" xml:space="preserve">
     <value>Cấp Master tối đa</value>
   </data>
+  <data name="GameConfiguration_MaximumMasterLevel_Description" xml:space="preserve">
+    <value>Ở Season 9, giá trị này bị ghi đè bởi trang Hệ thống Season 9 (/s9-systems, Cấp Master cao nhất).</value>
+  </data>
   <data name="GameConfiguration_ExperienceRate_Caption" xml:space="preserve">
     <value>Tỉ lệ kinh nghiệm</value>
   </data>
@@ -867,14 +870,23 @@
   <data name="GameConfiguration_MaximumPartySize_Caption" xml:space="preserve">
     <value>Số thành viên tổ đội tối đa</value>
   </data>
+  <data name="GameConfiguration_MaximumPartySize_Description" xml:space="preserve">
+    <value>Có hiệu lực sau lần khởi động lại server kế tiếp.</value>
+  </data>
   <data name="GameConfiguration_ShouldDropMoney_Caption" xml:space="preserve">
     <value>Rơi zen</value>
   </data>
   <data name="GameConfiguration_ItemDropDuration_Caption" xml:space="preserve">
     <value>Thời gian vật phẩm nằm trên đất</value>
   </data>
+  <data name="GameConfiguration_ItemDropDuration_Description" xml:space="preserve">
+    <value>Có hiệu lực sau lần khởi động lại server kế tiếp.</value>
+  </data>
   <data name="GameConfiguration_MaximumItemOptionLevelDrop_Caption" xml:space="preserve">
     <value>Cấp dòng tối đa khi rơi</value>
+  </data>
+  <data name="GameConfiguration_MaximumItemOptionLevelDrop_Description" xml:space="preserve">
+    <value>Có hiệu lực sau lần khởi động lại server kế tiếp.</value>
   </data>
   <data name="GameConfiguration_DamagePerOneItemDurability_Caption" xml:space="preserve">
     <value>Sát thương cho mỗi điểm độ bền vật phẩm</value>
@@ -2711,6 +2723,9 @@
   </data>
   <data name="SimpleCraftingSettings_Money_Caption" xml:space="preserve">
     <value>Zen</value>
+  </data>
+  <data name="SimpleCraftingSettings_Money_Description" xml:space="preserve">
+    <value>Công thức vé Huyết Lâu, Quảng Trường Quỷ và Đền Ảo Ảnh (Illusion Temple) dùng bảng giá cố định theo từng cấp, nên giá ở đây không có tác dụng với các vé đó.</value>
   </data>
   <data name="SimpleCraftingSettings_MoneyPerFinalSuccessPercentage_Caption" xml:space="preserve">
     <value>Zen cho mỗi phần trăm thành công cuối</value>

@@ -12,7 +12,10 @@
 #include "Engine/AI/ZzzAI.h"
 #include "Engine/Object/ZzzCharacter.h"
 
+#include "json.hpp"
+
 #include <cstddef>
+#include <cwchar>
 #include <map>
 #include <string>
 #include <vector>
@@ -244,4 +247,59 @@ TEST_CASE("Control move waits for interpolation after logical arrival [network][
     Hero->Object.Position[0] = (HeroX + 0.5f) * TERRAIN_SCALE;
     CHECK(act->Tick(response) == App::Control::Act::Status::Finished);
     CHECK_FALSE(response.empty());
+}
+
+TEST_CASE("Control character list includes canonical class and base_class [network][control-session]")
+{
+    CharacterTableScope characters;
+    for (int slot = 0; slot < MAX_CHARACTERS_PER_ACCOUNT; ++slot)
+    {
+        CharactersClient[slot].ID[0] = L'\0';
+        CharactersClient[slot].Level = 0;
+        CharactersClient[slot].Class = CLASS_UNDEFINED;
+    }
+
+    wcscpy_s(CharactersClient[0].ID, L"ElfOne");
+    CharactersClient[0].Level = 150;
+    CharactersClient[0].Class = CLASS_ELF;
+
+    // Leave slot 1 empty to verify reported slot numbers stay 1-based table indices.
+    wcscpy_s(CharactersClient[2].ID, L"KnightTwo");
+    CharactersClient[2].Level = 220;
+    CharactersClient[2].Class = CLASS_BLADEKNIGHT;
+
+    wcscpy_s(CharactersClient[3].ID, L"LordThree");
+    CharactersClient[3].Level = 300;
+    CharactersClient[3].Class = CLASS_DARK_LORD;
+
+    const nlohmann::json list = nlohmann::json::parse(App::Control::Commands::CharacterListJson());
+    REQUIRE(list.is_array());
+    REQUIRE(list.size() == 3);
+
+    CHECK(list[0]["slot"] == 1);
+    CHECK(list[0]["name"] == "ElfOne");
+    CHECK(list[0]["level"] == 150);
+    CHECK(list[0]["class"] == "Fairy Elf");
+    CHECK(list[0]["base_class"] == "Fairy Elf");
+    CHECK(list[0]["class_id"] == static_cast<int>(CLASS_ELF));
+
+    CHECK(list[1]["slot"] == 3);
+    CHECK(list[1]["name"] == "KnightTwo");
+    CHECK(list[1]["level"] == 220);
+    CHECK(list[1]["class"] == "Blade Knight");
+    CHECK(list[1]["base_class"] == "Dark Knight");
+    CHECK(list[1]["class_id"] == static_cast<int>(CLASS_BLADEKNIGHT));
+
+    CHECK(list[2]["slot"] == 4);
+    CHECK(list[2]["name"] == "LordThree");
+    CHECK(list[2]["level"] == 300);
+    CHECK(list[2]["class"] == "Dark Lord");
+    CHECK(list[2]["base_class"] == "Dark Lord");
+    CHECK(list[2]["class_id"] == static_cast<int>(CLASS_DARK_LORD));
+
+    CHECK(App::Control::Commands::CanonicalClassName(CLASS_WIZARD) == "Dark Wizard");
+    CHECK(App::Control::Commands::CanonicalBaseClassName(CLASS_GRANDMASTER) == "Dark Wizard");
+    CHECK(App::Control::Commands::CanonicalClassName(CLASS_RAGEFIGHTER) == "Rage Fighter");
+    CHECK(App::Control::Commands::CanonicalBaseClassName(CLASS_TEMPLENIGHT) == "Rage Fighter");
+    CHECK(App::Control::Commands::CanonicalClassName(CLASS_UNDEFINED) == "Unknown");
 }

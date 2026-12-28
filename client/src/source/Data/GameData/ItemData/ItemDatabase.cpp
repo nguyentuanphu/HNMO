@@ -245,4 +245,16 @@ void ItemDatabase::CountExistingItems()
         static_cast<int>(std::count_if(m_definitions.begin(), m_definitions.end(),
                                        [](const ItemDefinition& definition) { return definition.Exists(); }));
 }
+
+void ApplySeasonNineItemOverrides(ItemDatabase& database, bool seasonNine)
+{
+    // Cape of Lord (13:30): Season 9 server requires level 150 (Season 6.3: 180), defense 15 in both.
+    if (const ItemDefinition* capeOfLord = database.Find(13, 30))
+    {
+        ItemDefinition updated = *capeOfLord;
+        updated.requirements.level = seasonNine ? 150 : 180;
+        updated.defense = 15;
+        database.Set(updated);
+    }
+}
 } // namespace Data::Items

@@ -34,8 +34,7 @@ public abstract class UnlockCharacterAtLevelBase : ICharacterLevelUpPlugIn
         // own stale copy of the account) lets two siblings pass the duplicate check below at the same
         // time - both insert the same unlock row and the account's saves keep failing with a duplicate
         // key of "PK_AccountCharacterClass" until the next restart.
-        if (player.Level >= this._minimumLevel
-            && player.Account is { IsBot: false } account
+        if (player.Account is { IsBot: false } account
             && account.UnlockedCharacterClasses.All(c => c.Number != this._classNumber))
         {
             var unlockedClass = player.GameContext.Configuration.CharacterClasses.FirstOrDefault(c => c.Number == this._classNumber);
@@ -45,7 +44,11 @@ public abstract class UnlockCharacterAtLevelBase : ICharacterLevelUpPlugIn
                 return;
             }
 
-            account.UnlockedCharacterClasses.Add(unlockedClass);
+            var minimumLevel = unlockedClass.LevelRequirementByCreation > 0 ? unlockedClass.LevelRequirementByCreation : this._minimumLevel;
+            if (player.Level >= minimumLevel)
+            {
+                account.UnlockedCharacterClasses.Add(unlockedClass);
+            }
         }
     }
 }

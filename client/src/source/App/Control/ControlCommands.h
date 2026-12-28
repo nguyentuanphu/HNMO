@@ -7,6 +7,7 @@
 #pragma once
 
 #include "App/Control/ControlDispatcher.h"
+#include "Core/Globals/_enum.h"
 
 #include <memory>
 #include <string>
@@ -63,6 +64,12 @@ std::string Ui(const Request& request, std::unique_ptr<Act>& act);
 std::string SlotPixel(const Request& request, std::unique_ptr<Act>& act);
 
 // Session family.
+// Locale-independent canonical English class and base-class names for `CLASS_TYPE`.
+[[nodiscard]] std::string_view CanonicalClassName(CLASS_TYPE classType);
+[[nodiscard]] std::string_view CanonicalBaseClassName(CLASS_TYPE classType);
+// Character list JSON array reported by `login` and `select-char`.
+[[nodiscard]] std::string CharacterListJson();
+
 std::string Login(const Request& request, std::unique_ptr<Act>& act);
 std::string CreateCharacter(const Request& request, std::unique_ptr<Act>& act);
 std::string SelectCharacter(const Request& request, std::unique_ptr<Act>& act);
