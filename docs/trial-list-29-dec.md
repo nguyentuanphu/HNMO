@@ -5,28 +5,29 @@
 
 ---
 
-## What Still Has to Be Tried by Hand (Sorted by Realm)
+## What Still Has to Be Tried by Hand (Sorted by Realm, with Computer & Run)
 
 Start each realm once and run all its manual rows in one pass:
 
 ### 1. Launcher / Hub / Host Bridge (No Game Realm Needed)
-- **`i501` (AE)** — Desktop Launcher: click **"Use a password instead"** and confirm the username/password form opens with visible inputs (not blank).
-- **`i380` (AF)** — Hub Internet Check: test from a real public IP/tunnel (made-up local servers only test SSRF/refusal, not outside-in TCP/HTTPS reachability).
-- **`i497` (AF)** — Google Link Callback: run Hub host-link flow against local HNMO bridge `:18095` and verify `GET /auth/callback` returns to Admin Panel without `404`.
-- *Note:* `i366`, `i431`, `i456`, `i478`, `i489` (AF) are already proven by `hub-next` tests and can be spot-checked on the local trial Hub with made-up servers.
+- **`i501` (AE)** — *Run:* **Tomorrow's installed-launcher run (Owner's Windows / Surface)** — Desktop Launcher: click **"Use a password instead"** and confirm the username/password form opens with visible inputs (not blank).
+- **`i380` (AF)** — *Run:* **Tomorrow's public-IP/tunnel run (AF `HENRYNGUYEN_NUC` + Hub)** — Hub Internet Check: test from a real public IP/tunnel (made-up local servers only test SSRF/refusal, not outside-in TCP/HTTPS reachability).
+- **`i497` (AF)** — *Run:* **Tonight's `trial-109` / Tomorrow's Host Bridge run (HVR / AF `HENRYNGUYEN_NUC` `:18095`)** — Google Link Callback: run Hub host-link flow against local HNMO bridge `:18095` and verify `GET /auth/callback` returns to Admin Panel without `404`.
+- *Note:* `i366`, `i431`, `i456`, `i478`, `i489` (AF) are already proven by `hub-next` tests and can be spot-checked on the local trial Hub with made-up servers (`HENRYNGUYEN_NUC`).
 
 ### 2. Admin Panel (`:18095`, Shared Across Realms)
-- **`i507` (AE)** — Bots page (EN & VI): confirm helper text explicitly states **"Start new bots at level 1"** only affects newly created bots and leaves existing bots unchanged.
-- **`i388` (AD)** — Spot-check UI switches in Content Activation, Gameplay Rules, and Rate Tuning.
+- **`i507` (AE)** — *Run:* **Tonight's `trial-109` (HVR `:18095`)** — Bots page (EN & VI): confirm helper text explicitly states **"Start new bots at level 1"** only affects newly created bots and leaves existing bots unchanged.
+- **`i388` (AD)** — *Run:* **Tonight's `trial-109` (HVR `:18095`)** — Spot-check UI switches in Content Activation, Gameplay Rules, and Rate Tuning.
 
 ### 3. All Realms (`s6`, `s9`, `arena`, `classic`) — Desktop & Web
-- **`i508` (AE)** — Desktop client: open Merchant NPC or Inventory repair mode and click **Repair / Repair All** on damaged gear; verify durability restores and Zen deducts.
-- **`i506` (AE)** — Game Server lifecycle: tick delete-and-recreate bots, stop and restart Game Server; verify `IsBot=true` accounts recreate without touching `IsBot=false`.
-- **`i362`, `i367`, `i368` (AN)** — Private items (title-only in this list; see AN's `HNMspare#4` for private trial steps).
-- **`i388` (AD)** — In-game spot-check of configured respawn wait seconds, absent-master succession, and disabled skill/quest blocking.
+- **`i508` (AE)** — *Run:* **Tonight's `trial-109` Desktop Play List (HVR / AN `local/109-an-private`)** — Desktop client: open Merchant NPC or Inventory repair mode and click **Repair / Repair All** on damaged gear; verify durability restores and Zen deducts.
+- **`i506` (AE)** — *Run:* **Tomorrow's Game Server restart run (Owner's Windows / Surface)** — Tick delete-and-recreate bots, stop and restart Game Server; verify `IsBot=true` accounts recreate without touching `IsBot=false`.
+- **`i367` (AN)** — *Run:* **Tonight's `trial-109` Desktop + Web Play List (HVR / AF `:18080`)** — Live Desktop & Web client: open NPC dialog / Chaos Machine / Cash Shop / trade / party invite, then die (`heroDied`) or change map; verify dialogs/invites close cleanly and crafting items return.
+- **`i362`, `i367`, `i368` (AN)** — *Run:* **Tonight's `trial-109` + AN's `StorageOverflowPostgresTests` PG run (`HENRYNGUYEN` / AN)** — Private items (title-only in this list; see AN's `HNMspare#4` for private trial steps).
+- **`i388` (AD)** — *Run:* **Tonight's `trial-109` (HVR)** — In-game spot-check of configured respawn wait seconds, absent-master succession, and disabled skill/quest blocking.
 
 ### 4. Season 6.3, Season 9, Arena (`s6`, `s9`, `arena`) — Web Game (`:18080`)
-- **`i490` (AD)** — Talk to Senior of the Castle NPC, open **Lord's Mix** (`castle_window`), and open **Bag** (`I` / `V`) at `1280x720` / `1366x768` and `844x390`; verify the castle window does not cover the bag and all slots are clickable.
+- **`i490` (AD)** — *Run:* **Tonight's `trial-109` Web Play List (AF `:18080` / HVR)** — Talk to Senior of the Castle NPC, open **Lord's Mix** (`castle_window`), and open **Bag** (`I` / `V`) at `1280x720` / `1366x768` and `844x390`; verify the castle window does not cover the bag and all slots are clickable.
 
 ### 5. Pending Worker Rows (Not Yet Posted)
 - **AL (`HNMspare#3`):** `i207`, `i343`, `i344`, `i347`, `i495`
