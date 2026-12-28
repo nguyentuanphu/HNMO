@@ -83,6 +83,7 @@ jobs:
             fi
 
             python3 - "$fqn_file" "$out_dir/shard-classes.txt" "$out_dir/shard-fqns.txt" "$shard_idx" "$shard_count" <<'PY'
+          import re
           import sys
           from collections import defaultdict
           from pathlib import Path
@@ -91,10 +92,15 @@ jobs:
           shard_idx = int(sys.argv[4])
           shard_count = int(sys.argv[5])
 
-          # Group by Namespace.Class (strip trailing method and any (...) parameters).
+          # Group by Namespace.Class (strip any (...) parameters on fixture or method).
           by_class = defaultdict(list)
           for fqn in fqns:
-              base = fqn.split("(", 1)[0]
+              base = fqn
+              while "(" in base:
+                  stripped = re.sub(r"\([^()]*\)", "", base)
+                  if stripped == base:
+                      break
+                  base = stripped
               cls = base.rsplit(".", 1)[0] if "." in base else base
               by_class[cls].append(fqn)
 
@@ -164,7 +170,7 @@ jobs:
             local batch=0
             local chunk=()
             for cls in "${classes[@]}"; do
-              chunk+=("FullyQualifiedName~${cls}.")
+              chunk+=("FullyQualifiedName~${cls}.|FullyQualifiedName~${cls}\\(")
               if [ "${#chunk[@]}" -ge 10 ]; then
                 local filter
                 filter="$(IFS='|'; echo "${chunk[*]}")"
