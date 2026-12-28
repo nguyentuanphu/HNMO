@@ -528,7 +528,8 @@ internal static class DatabaseRestoreCoordinator
                 (stdin, ct) => CopyStreamStrippingBomAsync(restoreStream, stdin, ct),
                 cancellationToken,
                 host,
-                username).ConfigureAwait(false);
+                username,
+                baseDatabaseName).ConfigureAwait(false);
         }
         else
         {
