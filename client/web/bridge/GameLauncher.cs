@@ -4757,6 +4757,31 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     Error: ex.Message);
             }
 
+            if (allowDatabaseRestore)
+            {
+                var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
+                    fullSaveDir,
+                    fileName,
+                    this.SharedDatabaseName(),
+                    cancellationToken).ConfigureAwait(false);
+                if (mismatch is not null)
+                {
+                    logger.LogWarning(
+                        "Aborted backup restore of {File}: backup uses database name '{BackupDb}' but server DatabaseName is '{ConfiguredDb}'.",
+                        fileName,
+                        mismatch.BackupDatabaseName,
+                        mismatch.ConfiguredDatabaseName);
+                    return new RestoreExecutionOutcome(
+                        Ok: false,
+                        DbRestored: false,
+                        StatusCode: StatusCodes.Status409Conflict,
+                        ErrorKey: "restoreDatabaseNameMismatch",
+                        Error: mismatch.CombinedMessage,
+                        BackupDatabaseName: mismatch.BackupDatabaseName,
+                        ConfiguredDatabaseName: mismatch.ConfiguredDatabaseName);
+                }
+            }
+
             var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
@@ -10918,7 +10943,9 @@ internal sealed record RestoreExecutionOutcome(
     bool DbRestored,
     int StatusCode,
     string? ErrorKey,
-    string? Error);
+    string? Error,
+    string? BackupDatabaseName = null,
+    string? ConfiguredDatabaseName = null);
 
 internal sealed record ControlOperationResult(
     string OperationId,

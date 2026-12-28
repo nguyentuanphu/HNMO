@@ -42,6 +42,113 @@ internal static class DatabaseRestoreCoordinator
         Passthrough,
     }
 
+    public sealed record BackupDatabaseNameMismatch(
+        string BackupDatabaseName,
+        string ConfiguredDatabaseName,
+        string CombinedMessage);
+
+    public static async Task<BackupDatabaseNameMismatch?> CheckBackupDatabaseNameMismatchAsync(
+        string saveDir,
+        string fileName,
+        string? configuredBaseDatabaseName,
+        CancellationToken cancellationToken)
+    {
+        var configuredBase = string.IsNullOrWhiteSpace(configuredBaseDatabaseName)
+            ? MainDatabaseName
+            : configuredBaseDatabaseName.Trim();
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            configuredBase,
+            $"{configuredBase}_s6",
+            $"{configuredBase}_s9",
+            $"{configuredBase}_arena",
+            $"{configuredBase}_classic",
+        };
+        if (string.Equals(configuredBase, MainDatabaseName, StringComparison.Ordinal))
+        {
+            allowed.Add("classic");
+        }
+
+        var zipPath = Path.Combine(saveDir, "backups", fileName);
+        var databases = ControlOperations.ReadBackupDatabases(zipPath);
+        if ((databases is null || databases.Count == 0)
+            && ControlOperations.BackupArchiveContainsDatabaseSql(saveDir, fileName))
+        {
+            var found = new List<string>();
+            try
+            {
+                await ControlOperations.InspectBackupDatabaseSqlAsync(
+                    saveDir,
+                    fileName,
+                    async openStream =>
+                    {
+                        using var stream = openStream();
+                        await ScanStreamBySectionAsync(
+                            stream,
+                            db =>
+                            {
+                                found.Add(db);
+                                return ValueTask.CompletedTask;
+                            },
+                            _ => ValueTask.CompletedTask,
+                            (_, _) => ValueTask.CompletedTask,
+                            cancellationToken).ConfigureAwait(false);
+                    },
+                    encryptionKey: null,
+                    allowLegacyUnverified: true).ConfigureAwait(false);
+                databases = found;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or System.Security.Cryptography.CryptographicException)
+            {
+                // Encrypted legacy archive without contents entry: let normal restore path handle key/validation.
+                return null;
+            }
+        }
+
+        if (databases is null || databases.Count == 0)
+        {
+            return null;
+        }
+
+        var mismatched = databases.Where(db => !allowed.Contains(db)).ToList();
+        if (mismatched.Count == 0)
+        {
+            return null;
+        }
+
+        var backupBase = InferBaseDatabaseName(databases, mismatched[0]);
+        var combined =
+            $"This backup uses database name '{backupBase}', while this server is configured with DatabaseName '{configuredBase}'. " +
+            $"Set DatabaseName to '{backupBase}' or restore a backup created for '{configuredBase}'. / " +
+            $"Bản sao lưu này dùng tên cơ sở dữ liệu '{backupBase}', trong khi máy chủ đang cấu hình DatabaseName '{configuredBase}'. " +
+            $"Hãy đặt DatabaseName thành '{backupBase}' hoặc khôi phục bản sao lưu của '{configuredBase}'.";
+        return new BackupDatabaseNameMismatch(backupBase, configuredBase, combined);
+    }
+
+    private static string InferBaseDatabaseName(IReadOnlyList<string> databases, string fallbackDb)
+    {
+        foreach (var db in databases)
+        {
+            if (!db.EndsWith("_s6", StringComparison.Ordinal)
+                && !db.EndsWith("_s9", StringComparison.Ordinal)
+                && !db.EndsWith("_arena", StringComparison.Ordinal)
+                && !db.EndsWith("_classic", StringComparison.Ordinal))
+            {
+                return db;
+            }
+        }
+
+        foreach (var suffix in new[] { "_s6", "_s9", "_arena", "_classic" })
+        {
+            if (fallbackDb.EndsWith(suffix, StringComparison.Ordinal) && fallbackDb.Length > suffix.Length)
+            {
+                return fallbackDb[..^suffix.Length];
+            }
+        }
+
+        return fallbackDb;
+    }
+
     public static bool IsSafeDatabaseIdentifier(string name) =>
         !string.IsNullOrEmpty(name) && AllowedDatabaseNames.Contains(name);
 
