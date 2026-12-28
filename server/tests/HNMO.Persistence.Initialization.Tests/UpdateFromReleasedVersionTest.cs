@@ -78,6 +78,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(LocalizeEventNoticesUpdatePlugInSeason6)] = typeof(LocalizeEventNoticesUpdatePlugIn097d),
         [typeof(AttackRhythmWindowUpdatePlugInSeason6)] = typeof(AttackRhythmWindowUpdatePlugIn097d),
         [typeof(DeduplicateMapSpawnsUpdatePlugInSeason6)] = typeof(DeduplicateMapSpawnsUpdatePlugIn097d),
+        [typeof(DeduplicatePoisonAndIceEffectsUpdatePlugInSeason6)] = typeof(DeduplicatePoisonAndIceEffectsUpdatePlugIn097d),
     };
 
     private static readonly Dictionary<Type, string> NotForClassic = new()
@@ -103,6 +104,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(SocketItemDropsUpdatePlugIn)] = "Classic has no socket items",
         [typeof(StarterKitWeaponsDefaultsUpdatePlugIn)] = "a Classic database of 1.0.8 has today's kit already",
         [typeof(SwapMonsterIceAndPoisonResistancesUpdatePlugIn)] = "restores what MonsterResistancesFromSuitesUpdatePlugIn swapped, and that never ran on Classic",
+        [typeof(SwampMedusaAndLorenCrownUpdatePlugIn)] = "Swamp of Calmness and Valley of Loren are switched off in Classic",
         [typeof(TableCorrectionsUpdatePlugIn)] = "the Life Stone, the Cursed Santa and Jack O'Lantern Blessings are switched off in Classic",
     };
 
