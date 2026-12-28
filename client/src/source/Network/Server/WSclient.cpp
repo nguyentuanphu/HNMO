@@ -1190,6 +1190,7 @@ void InitGame()
     InitPartyList();
 
     g_csQuest.clearQuest();
+    g_QuestMng.ResetSession();
 
     g_DuelMgr.Reset();
     UI::Windows::Hide(mu::ui::window::INTERFACE_DUEL_WINDOW);
@@ -1234,6 +1235,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
         MUHelper::g_MuHelper.EndSession();
         mu::ui::hnmo::CloseHnmoWindows();
+        g_GuildCache.Reset();
         ReleaseMainData();
         CryWolfMVPInit();
 
