@@ -494,8 +494,8 @@ async function gridSlotPoint(page, docName, grid, _origin, slot, size = { width:
   }, [docName, grid, slot, size]);
 }
 
-async function screenPointOfCharacter(page, filter) {
-  return page.evaluate((f) => {
+async function screenPointOfCharacter(page, filter, zOffset = 80) {
+  return page.evaluate(([f, zOff]) => {
     const g = window.__game;
     const target = [...g.online.characters.values()].find((c) => {
       if (f.kind && c.kind !== f.kind) return false;
@@ -507,12 +507,12 @@ async function screenPointOfCharacter(page, filter) {
     if (!target) return null;
     const V = g.camera.position.constructor;
     const p = target.group.position;
-    const w = target.group.parent.localToWorld(new V(p.x, p.y, p.z + 80));
+    const w = target.group.parent.localToWorld(new V(p.x, p.y, p.z + zOff));
     g.camera.updateMatrixWorld();
     const s = w.project(g.camera);
     const r = document.querySelector('#view').getBoundingClientRect();
     return { id: target.id, name: target.name, x: r.left + ((s.x + 1) / 2) * r.width, y: r.top + ((1 - s.y) / 2) * r.height };
-  }, filter);
+  }, [filter, zOffset]);
 }
 
 async function walkableTapPoint(page) {
@@ -537,11 +537,16 @@ async function clickNpc(page, targetCell, npcNumber, expectedSelector, rng) {
   const standCell = await page.evaluate(([tx, ty]) => {
     const g = window.__game?.online;
     if (!g) return { x: tx, y: ty };
+    // Prefer a walkable cell north/west of the NPC so the hero does not stand between the SE camera and the NPC
+    for (const [dx, dy] of [[-1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1], [1, 0], [0, 1], [1, 1]]) {
+      const c = { x: tx + dx, y: ty + dy };
+      if ((g.world.flags[c.y * 256 + c.x] & 0x04) === 0) return c;
+    }
     return g.cellNextTo({ x: tx, y: ty }) ?? { x: tx, y: ty };
   }, [targetCell.x, targetCell.y]);
   await walkToCell(page, standCell.x, standCell.y, 45_000);
   await humanPause(page, rng, 400, 800);
-  const pt = await screenPointOfCharacter(page, { kind: 'npc', monsterNumber: npcNumber });
+  const pt = await screenPointOfCharacter(page, { kind: 'npc', monsterNumber: npcNumber }, 45);
   if (!pt) throw new Error(`NPC ${npcNumber} not visible on screen near (${targetCell.x},${targetCell.y})`);
   await clickAt(page, pt);
   await page.waitForSelector(expectedSelector, { timeout: 20_000 });
@@ -901,12 +906,23 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     await a.locator('.confirm-dialog .confirm-ok').click();
     await humanPause(a, rng, 400, 800);
 
+    // Wait for Trade anti-scam confirm cooldown (~6s) to clear before clicking #my_confirm
+    await Promise.all([a, b].map((p) => p.waitForFunction(
+      (sel) => {
+        const el = document.querySelector('.rml-trade')?.shadowRoot?.querySelector(sel);
+        return Boolean(el) && !el.classList.contains('waiting') && !el.hasAttribute('disabled');
+      },
+      SELECTORS.trade.confirmBtn,
+      { timeout: 15_000 },
+    ).catch(() => {})));
+    await humanPause(a, rng, 400, 700);
+
     for (const p of [a, b]) {
       const okPt = await shadowElementCenter(p, 'trade', SELECTORS.trade.confirmBtn);
       if (!okPt) throw new Error(`Trade confirm button ${SELECTORS.trade.confirmBtn} not found`);
       await clickAt(p, okPt);
     }
-    await a.waitForFunction(() => !window.__game?.trade?.isOpen, null, { timeout: 25_000 });
+    await a.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 });
     const aAfterTrade = await readState(a);
     const bAfterTrade = await readState(b);
     if (aAfterTrade.zen !== aStart.zen - 100 || bAfterTrade.zen !== bStart.zen + 100) {
