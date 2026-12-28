@@ -516,5 +516,21 @@ internal sealed class WebSharedTests
         Assert.That(ChatCommandController.Filter(cmds, "ban"), Has.Count.EqualTo(1));
     }
 
+    /// <summary>AccountService validates creation bounds and OfflineAccountService/BotAccountService page results.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountAndBotServicesWorkAsync()
+    {
+        Assert.That(AccountService.ValidateCreation("al", "1234"), Is.False);
+        Assert.That(AccountService.ValidateCreation("alice", "12"), Is.False);
+        Assert.That(AccountService.ValidateCreation("alice", "12345"), Is.True);
+
+        var offline = new OfflineAccountService([new OfflineAccount("alice", "a@b.c", HNMO.DataModel.Entities.AccountState.Normal, DateTime.UtcNow)]);
+        Assert.That(await offline.GetAsync(0, 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        var bots = new BotAccountService([new BotAccount("bot1", "BotChar", "Lorencia")]);
+        Assert.That(await bots.GetAsync(0, 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
