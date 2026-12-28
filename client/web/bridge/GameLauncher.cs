@@ -986,7 +986,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 const string NoRoleEn = "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
                 const string NoRoleVi = "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên server này, nên các season đang khởi động bằng tài khoản server như trước đây.";
                 SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, NoRoleEn, NoRoleVi);
-                start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+                this.ApplyHostLoginFallback(start, live);
                 return;
             }
         }
@@ -995,7 +995,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var checkEn = $"{seasonLabel}: per-season database login check fell back to the host login ({ex.GetType().Name}); check the logs.";
             var checkVi = $"{seasonLabel}: kiểm tra đăng nhập cơ sở dữ liệu riêng theo season tạm quay về tài khoản server ({ex.GetType().Name}); hãy xem nhật ký.";
             SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, checkEn, checkVi);
-            start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+            this.ApplyHostLoginFallback(start, live);
             return;
         }
 
@@ -1020,9 +1020,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     var prepEn = $"{seasonLabel}: owner database preparation did not finish cleanly; running with the host login for this start.";
                     var prepVi = $"{seasonLabel}: bước chuẩn bị cơ sở dữ liệu bằng tài khoản chủ chưa hoàn tất; tạm dùng tài khoản server ở lần khởi động này.";
                     SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, prepEn, prepVi);
-                    start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
-                    start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
-                    start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
+                    this.ApplyHostLoginFallback(start, live);
                     return;
                 }
 
@@ -1060,16 +1058,22 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var noRoleEn = outcome.FallbackReasonEn ?? "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
             var noRoleVi = outcome.FallbackReasonVi ?? "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên server này, nên các season đang khởi động bằng tài khoản server như trước đây.";
             SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, noRoleEn, noRoleVi);
-            start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+            this.ApplyHostLoginFallback(start, live);
             return;
         }
 
         var en = outcome.FallbackReasonEn ?? $"{seasonLabel}: per-season database login verification failed for '{targetRole}'; running with the host login for this start.";
         var vi = outcome.FallbackReasonVi ?? $"{seasonLabel}: xác minh đăng nhập cơ sở dữ liệu riêng cho '{targetRole}' thất bại; tạm dùng tài khoản server ở lần khởi động này.";
         SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, en, vi);
+        this.ApplyHostLoginFallback(start, live);
+    }
+
+    private void ApplyHostLoginFallback(ProcessStartInfo start, HostSettings live)
+    {
+        var ownerUser = string.IsNullOrWhiteSpace(live.DatabaseUser) ? "postgres" : live.DatabaseUser.Trim();
         start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
-        start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
-        start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
+        start.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = ownerUser;
+        start.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = this.CurrentDatabasePassword();
     }
 
     private static bool IsFakeServerBinary(string? serverProgram)
@@ -1115,14 +1119,16 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
-    private async Task<bool> RunOwnerPrepareDatabaseStepAsync(
+    internal async Task<bool> RunOwnerPrepareDatabaseStepAsync(
         string? seasonKey,
         bool isSharedHost,
         bool passInitWorld,
         bool splitSeasonSix,
         string? gameAddress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? timeoutOverride = null)
     {
+        Process? proc = null;
         try
         {
             var serverDirectory = this.Full(options.ServerPath);
@@ -1171,14 +1177,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
             }
 
-            using var proc = Process.Start(start);
+            proc = Process.Start(start);
             if (proc is null)
             {
                 return false;
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromMinutes(3));
+            timeoutCts.CancelAfter(timeoutOverride ?? TimeSpan.FromMinutes(3));
             var stdOutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
             var stdErrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
             await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -1194,8 +1200,32 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
         {
+            if (proc is not null)
+            {
+                TerminateProcessBestEffort(proc);
+            }
+
             logger.LogWarning(ex, "Owner database preparation step failed.");
             return false;
+        }
+        finally
+        {
+            proc?.Dispose();
+        }
+    }
+
+    private static void TerminateProcessBestEffort(Process proc)
+    {
+        try
+        {
+            if (!proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+                proc.WaitForExit(2_000);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
         }
     }
 
