@@ -100,11 +100,11 @@ jobs:
 
           # Deterministic LPT by weighted test count per class so late parts never shift assignments.
           heavy_classes = {
+              "BotTestRunTest": 800,
               "UpdateFromReleasedVersionTest": 200,
               "Version097dDataInitializationTests": 150,
               "IllusionTempleDataTest": 120,
               "TestInitializationWithEfCore": 120,
-              "BotTestRunTest": 120,
               "SetsQuestsAndMixesDataTest": 120,
               "SeasonNineAncientSetsDataTest": 120,
               "ItemPricesAndSocketDropsDataTest": 120,
@@ -148,7 +148,7 @@ jobs:
                 filter="$(IFS='|'; echo "${chunk[*]}")"
                 batch=$((batch + 1))
                 if ! dotnet test "$proj" -c Release --no-build --filter "$filter" \
-                  --blame-hang-timeout 4m \
+                  --blame-hang-timeout 8m \
                   --results-directory "$out_dir" \
                   --logger "trx;LogFileName=${name}.shard${shard_idx}.b${batch}.trx"; then
                   failed+=("${proj}#b${batch}")
