@@ -31,7 +31,7 @@ internal sealed class AdminGateway(
 
     internal const string SeasonDisabledText =
         "This season is disabled on this host.\n"
-        + "Season này đang tắt trên máy chủ này.";
+        + "Season này đang tắt trên server này.";
 
     private readonly HttpMessageInvoker _invoker = new(new SocketsHttpHandler
     {

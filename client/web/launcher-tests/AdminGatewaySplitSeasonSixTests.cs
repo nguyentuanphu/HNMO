@@ -160,7 +160,7 @@ public class AdminGatewaySplitSeasonSixTests
             Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
             Assert.That(body, Is.EqualTo(AdminGateway.SeasonDisabledText));
             Assert.That(body, Does.Contain("This season is disabled on this host."));
-            Assert.That(body, Does.Contain("Season này đang tắt trên máy chủ này."));
+            Assert.That(body, Does.Contain("Season này đang tắt trên server này."));
             Assert.That(forwarder.Calls, Is.Empty);
         });
     }
