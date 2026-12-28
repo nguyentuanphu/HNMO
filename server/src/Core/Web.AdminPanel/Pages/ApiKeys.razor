@@ -1,7 +1,55 @@
 @page "/api-keys"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@inject ApiKeyRegistry Registry
 
 <PageTitle>API Keys</PageTitle>
 
 <h1>API Keys</h1>
-<p>Manage scoped API keys for automation and MCP access.</p>
+
+@if (!string.IsNullOrEmpty(_createdSecret))
+{
+    <div class="alert alert-warning">
+        <strong>Copy this API key now (shown once):</strong> <code>@_createdSecret</code>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Create API Key</h5>
+        <div class="row g-2">
+            <div class="col-md-5">
+                <input class="form-control" placeholder="Key label" @bind="_label" />
+            </div>
+            <div class="col-md-5">
+                <select class="form-select" @bind="_role">
+                    @foreach (var r in ApiKeyRole.All)
+                    {
+                        <option value="@r.RoleName">@r.RoleName — @r.Description</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-primary w-100" @onclick="CreateKey">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _label = string.Empty;
+    private string _role = "Viewer";
+    private string? _createdSecret;
+
+    private void CreateKey()
+    {
+        if (string.IsNullOrWhiteSpace(_label))
+        {
+            return;
+        }
+
+        var (plaintext, hash, _) = ApiKeyRegistry.GenerateKey();
+        Registry.Register(Guid.NewGuid(), _label, hash, [_role]);
+        _createdSecret = plaintext;
+        _label = string.Empty;
+    }
+}

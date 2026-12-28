@@ -1,7 +1,27 @@
 @page "/plugins"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject PluginOperations PluginOps
 
 <PageTitle>Plug-ins</PageTitle>
 
 <h1>Plug-ins</h1>
-<p>Inspect and toggle configured server plug-ins.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="mb-3">
+    <button class="btn btn-secondary btn-sm" @onclick="RefreshAsync">Refresh Plug-in List</button>
+</div>
+
+@code {
+    private string? _status;
+
+    private async Task RefreshAsync()
+    {
+        await PluginOps.ListPlugInsAsync().ConfigureAwait(false);
+        _status = "Plug-in list refreshed.";
+    }
+}

@@ -1,6 +1,46 @@
 @page "/logging-configuration"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject AdminDiagnosticsOperations DiagnosticsOps
 
 <PageTitle>Logging Configuration - HNMO AdminPanel</PageTitle>
 
 <h1>Logging Configuration</h1>
-<p>Configure Serilog minimum levels and namespace overrides.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <label class="form-label">Default Minimum Level</label>
+        <div class="input-group">
+            <select class="form-select" @bind="_level">
+                @foreach (var lvl in new[] { "Verbose", "Debug", "Information", "Warning", "Error", "Fatal" })
+                {
+                    <option value="@lvl">@lvl</option>
+                }
+            </select>
+            <button class="btn btn-primary" @onclick="SaveAsync">Save Level</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _level = "Information";
+    private string? _status;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var current = await DiagnosticsOps.GetLoggingLevelAsync().ConfigureAwait(false);
+        _level = current.DefaultLevel;
+    }
+
+    private async Task SaveAsync()
+    {
+        await DiagnosticsOps.SetLoggingLevelAsync(_level).ConfigureAwait(false);
+        _status = $"Default log level set to {_level}.";
+    }
+}

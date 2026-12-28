@@ -1,7 +1,56 @@
 @page "/content-activation"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.DataModel.Configuration
+@using HNMO.Web.AdminPanel.Operations
+@inject ContentActivationOperations ContentOps
 
 <PageTitle>Content Activation</PageTitle>
 
 <h1>Content Activation</h1>
-<p>Activate or deactivate maps, classes, monsters, items, and mini-games by version.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Restrict All Content to Game Version</h5>
+        <div class="row g-2">
+            <div class="col-md-6">
+                <select class="form-select" @bind="_targetVersion">
+                    @foreach (var v in Enum.GetValues<GameVersion>())
+                    {
+                        <option value="@v.ToString()">@v.ToString()</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-warning w-100" @onclick="PreviewRestrictAsync">Preview Restrict</button>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-danger w-100" disabled="@string.IsNullOrEmpty(_confirmToken)" @onclick="ApplyRestrictAsync">Apply Restrict</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _targetVersion = nameof(GameVersion.Season6Episode3);
+    private string? _confirmToken;
+    private string? _status;
+
+    private async Task PreviewRestrictAsync()
+    {
+        var preview = await ContentOps.RestrictToGameVersionAsync(_targetVersion, apply: false).ConfigureAwait(false);
+        _confirmToken = preview["confirmationToken"]?.GetValue<string>();
+        _status = $"Preview ready for {_targetVersion}. Click Apply Restrict to confirm.";
+    }
+
+    private async Task ApplyRestrictAsync()
+    {
+        await ContentOps.RestrictToGameVersionAsync(_targetVersion, apply: true, confirmationToken: _confirmToken).ConfigureAwait(false);
+        _confirmToken = null;
+        _status = $"Restricted content to {_targetVersion}.";
+    }
+}
