@@ -224,7 +224,7 @@ export class Hud {
     if (layout && frame) {
       const s9Scale = Math.min(SEASON_NINE_UNIT, window.innerWidth / Math.max(1, frame.width * scale));
       Object.assign(layout.style, {
-        position: 'absolute', left: '50%', right: 'auto', top: 'auto', bottom: `${Math.max(0, (SEASON_NINE_CANVAS_HEIGHT - frame.top - frame.height) * SEASON_NINE_UNIT)}px`,
+        position: 'absolute', left: '50%', right: 'auto', top: 'auto', bottom: `${(SEASON_NINE_CANVAS_HEIGHT - frame.top - frame.height) * SEASON_NINE_UNIT}px`,
         marginLeft: `${-frame.width / 2}px`, transform: `scale(${s9Scale})`, transformOrigin: '50% 100%',
       });
     }

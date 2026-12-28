@@ -20,8 +20,12 @@ const MOVE_FIX_CSS = `
 #panel:not(.s9-frame) #close_label { position: static !important; width: auto !important; margin: 0 !important; transform-origin: center !important; transform: scale(calc(1 / var(--root-scale, 1))) !important; }
 /* The first heading ends before the second one at each size of the window. */
 #panel #head .col { width: var(--fit-w, auto); overflow: hidden; }
+#panel:not(.s9-frame) #head .col { text-align: center; }
 #panel #head .col .text-fit { display: block; width: 100%; white-space: nowrap; }
-#panel:not(.s9-frame) #head .col-strife { --fit-w: 38px; }
+#panel:not(.s9-frame) #head .col-strife { left: 11% !important; --fit-w: 36px; font-size: 0.72em; }
+#panel:not(.s9-frame) #head .col-map { left: 34% !important; --fit-w: 44px; }
+#panel:not(.s9-frame) #head .col-level { left: 60% !important; --fit-w: 46px; }
+#panel:not(.s9-frame) #head .col-zen { left: 85% !important; --fit-w: 40px; }
 #panel.s9-frame #head .col-strife { --fit-w: 44px; }
 #panel.s9-frame #head .col-map { --fit-w: 58px; }
 #panel.s9-frame #head .col-level { --fit-w: 54px; }
