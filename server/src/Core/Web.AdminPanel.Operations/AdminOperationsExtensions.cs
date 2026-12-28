@@ -38,6 +38,9 @@ public static class AdminOperationsExtensions
         services.AddScoped<ConfigurationWriteOperations>();
         services.AddScoped<ContentActivationOperations>();
         services.AddScoped<ConfigurationTaskOperations>();
+        services.AddScoped<GuildReadOperations>();
+        services.AddScoped<MiniGameReadOperations>();
+        services.AddScoped<PluginReadOperations>();
         services.AddScoped<LiveGameOperations>();
         services.AddScoped<PluginOperations>();
         services.AddScoped<CastleSiegeOperations>();

@@ -36,6 +36,13 @@ public sealed class AccountReadOperations(
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The deleted accounts and total count.</returns>
         Task<(IReadOnlyList<Account> Items, int Total)> ListDeletedAsync(int offset, int limit, CancellationToken cancellationToken);
+
+        /// <summary>Gets a character by exact name.</summary>
+        /// <param name="characterName">The character name.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The character, or <c>null</c>.</returns>
+        Task<Character?> GetCharacterByNameAsync(string characterName, CancellationToken cancellationToken)
+            => Task.FromResult<Character?>(null);
     }
 
     /// <summary>Searches accounts (<c>Viewer</c>).</summary>
@@ -94,5 +101,37 @@ public sealed class AccountReadOperations(
 
         var (items, total) = await source.ListDeletedAsync(offset, limit, cancellationToken).ConfigureAwait(false);
         return AdminReadResult.Page(items.Select(a => new { a.LoginName, State = a.State.ToString() }), total, offset, limit);
+    }
+
+    /// <summary>Gets character details by exact name (<c>Viewer</c>).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The character summary.</returns>
+    public async ValueTask<object> GetCharacterAsync(string characterName, CancellationToken cancellationToken = default)
+    {
+        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        if (source is null)
+        {
+            throw new AdminOperationException("Account query source is unavailable.", AdminOperationErrorKind.Unavailable);
+        }
+
+        var character = await source.GetCharacterByNameAsync(characterName, cancellationToken).ConfigureAwait(false)
+            ?? throw new AdminResourceNotFoundException($"Character '{characterName}' was not found.", nameof(characterName));
+
+        return new
+        {
+            character.Name,
+            character.CharacterSlot,
+            character.CreateDate,
+            character.State,
+            CurrentMap = character.CurrentMap?.Name.ToString(),
+            character.PositionX,
+            character.PositionY,
+        };
     }
 }

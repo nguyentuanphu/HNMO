@@ -9,11 +9,14 @@ using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
-/// <summary>MCP read tools backed by <see cref="ServerReadOperations"/>, <see cref="AccountReadOperations"/>, and <see cref="ConfigurationReadOperations"/> (§2.4.2).</summary>
+/// <summary>MCP read tools backed by read operation services (§2.4.2).</summary>
 public sealed class AdminReadTools(
     ServerReadOperations serverOps,
     AccountReadOperations accountOps,
     ConfigurationReadOperations configOps,
+    GuildReadOperations guildOps,
+    MiniGameReadOperations miniGameOps,
+    PluginReadOperations pluginOps,
     ILogger<AdminReadTools> logger)
 {
     /// <summary>Returns an overview of all configured servers.</summary>
@@ -113,4 +116,74 @@ public sealed class AdminReadTools(
     [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.SearchAsync))]
     public Task<CallToolResult> ConfigSearchAsync(string text, int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.SearchAsync(text, offset, limit, cancellationToken).AsTask(), logger);
+
+    /// <summary>Gets character details by exact name (<c>Viewer</c>).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(AccountReadOperations), nameof(AccountReadOperations.GetCharacterAsync))]
+    public Task<CallToolResult> CharactersGetAsync(string characterName, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => accountOps.GetCharacterAsync(characterName, cancellationToken).AsTask(), logger);
+
+    /// <summary>Runs server health diagnostics (<c>Viewer</c>).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ServerReadOperations), nameof(ServerReadOperations.DiagnosticsAsync))]
+    public Task<CallToolResult> DiagnosticsCheckAsync(CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => serverOps.DiagnosticsAsync(cancellationToken).AsTask(), logger);
+
+    /// <summary>Lists online players with optional filters (<c>Viewer</c>).</summary>
+    /// <param name="serverId">Optional server identifier.</param>
+    /// <param name="mapNumber">Optional map number.</param>
+    /// <param name="guildName">Optional guild name.</param>
+    /// <param name="offset">Zero-based offset.</param>
+    /// <param name="limit">Page size (1..100).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ServerReadOperations), nameof(ServerReadOperations.PlayersAsync))]
+    public Task<CallToolResult> PlayersListAsync(
+        int? serverId = null,
+        int? mapNumber = null,
+        string? guildName = null,
+        int offset = 0,
+        int limit = 50,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => serverOps.PlayersAsync(serverId, mapNumber, guildName, offset, limit, cancellationToken).AsTask(), logger);
+
+    /// <summary>Gets guild details by exact name (<c>Viewer</c>).</summary>
+    /// <param name="name">The guild name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(GuildReadOperations), nameof(GuildReadOperations.GetAsync))]
+    public Task<CallToolResult> GuildsGetAsync(string name, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => guildOps.GetAsync(name, cancellationToken).AsTask(), logger);
+
+    /// <summary>Searches guilds by name (<c>Viewer</c>).</summary>
+    /// <param name="text">Search text.</param>
+    /// <param name="offset">Zero-based offset.</param>
+    /// <param name="limit">Page size (1..100).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(GuildReadOperations), nameof(GuildReadOperations.SearchAsync))]
+    public Task<CallToolResult> GuildsSearchAsync(string text = "", int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => guildOps.SearchAsync(text, offset, limit, cancellationToken).AsTask(), logger);
+
+    /// <summary>Gets mini-game leaderboard rankings (<c>Viewer</c>).</summary>
+    /// <param name="miniGameType">Optional mini-game type filter.</param>
+    /// <param name="days">Optional trailing day window.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(MiniGameReadOperations), nameof(MiniGameReadOperations.LeaderboardAsync))]
+    public Task<CallToolResult> MinigamesLeaderboardAsync(string? miniGameType = null, int? days = null, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => miniGameOps.LeaderboardAsync(miniGameType, days, cancellationToken).AsTask(), logger);
+
+    /// <summary>Lists configured plug-ins (<c>Viewer</c>).</summary>
+    /// <param name="text">Optional filter text.</param>
+    /// <param name="offset">Zero-based offset.</param>
+    /// <param name="limit">Page size (1..100).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(PluginReadOperations), nameof(PluginReadOperations.ListAsync))]
+    public Task<CallToolResult> PluginsListAsync(string text = "", int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => pluginOps.ListAsync(text, offset, limit, cancellationToken).AsTask(), logger);
 }

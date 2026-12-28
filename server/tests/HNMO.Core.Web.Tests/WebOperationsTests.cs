@@ -489,7 +489,14 @@ internal sealed class WebOperationsTests
         var accountOps = new AccountReadOperations(viewerExec);
         var serverOps = new ServerReadOperations(viewerExec, []);
         var configOps = new ConfigurationReadOperations(viewerExec);
-        var tools = new AdminReadTools(serverOps, accountOps, configOps, NullLogger<AdminReadTools>.Instance);
+        var tools = new AdminReadTools(
+            serverOps,
+            accountOps,
+            configOps,
+            new GuildReadOperations(viewerExec),
+            new MiniGameReadOperations(viewerExec),
+            new PluginReadOperations(viewerExec),
+            NullLogger<AdminReadTools>.Instance);
 
         var statsRes = await tools.ServerStatisticsAsync().ConfigureAwait(false);
         Assert.That(statsRes.IsError, Is.Not.True);
@@ -859,13 +866,27 @@ internal sealed class WebOperationsTests
         config.Maps.Add(new HNMO.Persistence.BasicModel.GameMapDefinition { Id = Guid.NewGuid(), Number = 2, Name = "Devias" });
 
         var ops = new ConfigurationReadOperations(executor, config);
-        var tools = new AdminReadTools(new ServerReadOperations(executor, []), new AccountReadOperations(executor), ops, NullLogger<AdminReadTools>.Instance);
+        var tools = new AdminReadTools(
+            new ServerReadOperations(executor, []),
+            new AccountReadOperations(executor),
+            ops,
+            new GuildReadOperations(executor),
+            new MiniGameReadOperations(executor),
+            new PluginReadOperations(executor, config),
+            NullLogger<AdminReadTools>.Instance);
 
         Assert.That((await tools.ConfigTypesAsync().ConfigureAwait(false)).IsError, Is.Not.True);
         Assert.That((await tools.ConfigDescribeAsync("GameMapDefinition").ConfigureAwait(false)).IsError, Is.Not.True);
         Assert.That((await tools.ConfigGetAsync("Maps", mapId).ConfigureAwait(false)).IsError, Is.Not.True);
         Assert.That((await tools.ConfigQueryAsync("Maps", field: "Number", op: "eq", value: "0", fields: "Number,Name").ConfigureAwait(false)).IsError, Is.Not.True);
         Assert.That((await tools.ConfigSearchAsync("Loren").ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.DiagnosticsCheckAsync().ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.PlayersListAsync().ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.GuildsSearchAsync("Top").ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.MinigamesLeaderboardAsync().ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.PluginsListAsync().ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.CharactersGetAsync("Hero").ConfigureAwait(false)).IsError, Is.True);
+        Assert.That((await tools.GuildsGetAsync("Guild1").ConfigureAwait(false)).IsError, Is.True);
     }
 
     private sealed class FakeLiveBridge : LiveGameOperations.ILiveGameBridge
