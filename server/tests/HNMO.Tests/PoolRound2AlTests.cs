@@ -23,6 +23,7 @@ using HNMO.Persistence.EntityFramework.LoginNames;
 using HNMO.Persistence.InMemory;
 using HNMO.Persistence.LoginNames;
 using HNMO.Startup;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -144,8 +145,10 @@ public class PoolRound2AlTests
     }
 
     [Test]
+    [NonParallelizable]
     public void LoginRenameCommand_ParsesArgumentsAndRejectsMissingDatabase()
     {
+        using var _ = ConnectionConfigurator.UseTemporarily(new EmptyDatabaseSettingProvider());
         Assert.Multiple(() =>
         {
             Assert.That(LoginRenameCommand.IsAskedFor([LoginNameRun.Argument.ToUpperInvariant()]), Is.True);
@@ -158,8 +161,10 @@ public class PoolRound2AlTests
     }
 
     [Test]
+    [NonParallelizable]
     public async Task WorldDataMoveCommand_ParsesArgumentsAndRefusesWhenSplitS6NotConfiguredAsync()
     {
+        using var _ = ConnectionConfigurator.UseTemporarily(new EmptyDatabaseSettingProvider());
         Assert.Multiple(() =>
         {
             Assert.That(WorldDataMoveCommand.Find(["--MOVE-WORLD-DATA"]), Is.False);
@@ -398,5 +403,20 @@ public class PoolRound2AlTests
                 this._items[idx] = value;
             }
         }
+    }
+
+    private sealed class EmptyDatabaseSettingProvider : IDatabaseConnectionSettingProvider
+    {
+        public Task? Initialization => null;
+
+        public Task InitializeAsync(CancellationToken cancellationToken)
+            => cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+
+        public ConnectionSetting GetConnectionSetting<TContextType>()
+            where TContextType : DbContext
+            => this.GetConnectionSetting(typeof(TContextType));
+
+        public ConnectionSetting GetConnectionSetting(Type contextType)
+            => new() { ContextTypeName = contextType.FullName, ConnectionString = string.Empty, DatabaseEngine = DatabaseEngine.Npgsql };
     }
 }

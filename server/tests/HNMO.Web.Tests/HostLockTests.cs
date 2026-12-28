@@ -81,6 +81,7 @@ public sealed class HostLockTests
 
     /// <summary>When the lock file is held open exclusively, Unlock returns false and holds the unlocked in-memory state.</summary>
     [Test]
+    [Platform("Win", Reason = "On Linux/macOS an open FileStream does not block File.Delete/unlink; mandatory file-share locks are Windows-only.")]
     public void UnlockWhenFileHeldReturnsFalseAndSetsUnsavedUnlockedState()
     {
         var path = Path.Combine(this._tempDir, "host-lock.json");

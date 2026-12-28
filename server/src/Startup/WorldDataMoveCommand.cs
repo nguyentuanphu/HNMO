@@ -43,7 +43,10 @@ internal static class WorldDataMoveCommand
         using (var loggerFactory = LoggerFactory.Create(static builder => builder.AddSimpleConsole(static o => o.SingleLine = true)))
         {
             var logger = loggerFactory.CreateLogger(nameof(WorldDataMove));
-            await new ConfigFileDatabaseConnectionStringProvider().InitializeAsync(cancellationToken).ConfigureAwait(false);
+            if (!ConnectionConfigurator.IsInitialized)
+            {
+                await new ConfigFileDatabaseConnectionStringProvider().InitializeAsync(cancellationToken).ConfigureAwait(false);
+            }
             if (HnmoSeasonInstance.Current != HnmoSeasonInstance.SeasonSix
                 || !HnmoSeasonInstance.IsSplitSeasonSixEnabled()
                 || PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } realm)
