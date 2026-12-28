@@ -14,6 +14,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.Views.Trade;
+using HNMO.GameServer.MessageHandler.Trade;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -548,7 +549,106 @@ public class TradeTest
         Assert.That(trader1.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
         Assert.That(trader2.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed));
         Assert.That(trader1.TradingPartner, Is.SameAs(trader2));
+        Mock.Get(trader1.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!).Verify(v => v!.ChangeTradeButtonStateAsync(TradeButtonState.Checked), Times.Once);
     }
+
+    /// <summary>
+    /// Quick presses above the limit are dropped by the server, but the client already changed its own button. Then both
+    /// buttons are reset, late presses don't confirm, and the trade can be confirmed and finished normally afterwards.
+    /// </summary>
+    [Test]
+    public async ValueTask DroppedConfirmChangesResetBothButtonsAndTheTradeCanStillFinishAsync()
+    {
+        var now = 1_000L;
+        var handler = new TradeButtonHandlerPlugIn(() => now);
+        var (trader, partner) = await OpenTradeAsync().ConfigureAwait(false);
+        await PressAsync(partner, true).ConfigureAwait(false);
+        for (var i = 0; i < 11; i++)
+        {
+            // The first press would finish the trade with the confirmed partner, so this starts with taking back.
+            await PressAsync(trader, i % 2 == 1).ConfigureAwait(false);
+            if (i == 0)
+            {
+                await PressAsync(partner, false).ConfigureAwait(false);
+            }
+        }
+
+        Assert.That(LastState(trader), Is.EqualTo(TradeButtonState.Red));
+        Assert.That(LastState(partner), Is.EqualTo(TradeButtonState.Red));
+        Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+
+        now += 1_000; // the limiter has room again, but this press was sent before the reset arrived
+        await PressAsync(trader, true).ConfigureAwait(false);
+        Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        Assert.That(LastState(partner), Is.EqualTo(TradeButtonState.Red));
+
+        now += 6_000;
+        await PressAsync(trader, true).ConfigureAwait(false);
+        Assert.That(LastState(partner), Is.EqualTo(TradeButtonState.Checked));
+        await PressAsync(partner, true).ConfigureAwait(false);
+        Mock.Get(trader.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(TradeResult.Success), Times.Once);
+        Mock.Get(partner.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(TradeResult.Success), Times.Once);
+
+        ValueTask PressAsync(Player player, bool confirmed) => handler.HandlePacketAsync(player, new byte[] { 0xC1, 4, 0x3C, confirmed ? (byte)1 : (byte)0 });
+    }
+
+    /// <summary>
+    /// A dropped change takes back the confirmation of the partner, too: they confirmed while the other button showed something else.
+    /// </summary>
+    [Test]
+    public async ValueTask DroppedConfirmChangeTakesBackTheConfirmationOfThePartnerAsync()
+    {
+        var handler = new TradeButtonHandlerPlugIn(() => 1_000L);
+        var (trader, partner) = await OpenTradeAsync().ConfigureAwait(false);
+        await handler.HandlePacketAsync(partner, new byte[] { 0xC1, 4, 0x3C, 1 }).ConfigureAwait(false);
+        for (var i = 0; i < 8; i++)
+        {
+            await handler.HandlePacketAsync(trader, new byte[] { 0xC1, 4, 0x3C, 0 }).ConfigureAwait(false);
+        }
+
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed));
+        await handler.HandlePacketAsync(trader, new byte[] { 0xC1, 4, 0x3C, 1 }).ConfigureAwait(false);
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        Assert.That(LastState(partner), Is.EqualTo(TradeButtonState.Red));
+        Mock.Get(partner.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(It.IsAny<TradeResult>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Button changes, dropped or not, do nothing while the trade request isn't accepted yet.
+    /// </summary>
+    [Test]
+    public async ValueTask ConfirmChangesDoNotOpenARequestedTradeAsync()
+    {
+        var handler = new TradeButtonHandlerPlugIn(() => 1_000L);
+        var context = GameContextTestHelper.CreateGameContext();
+        var trader = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var partner = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        await new TradeRequestAction().RequestTradeAsync(trader, partner).ConfigureAwait(false);
+        for (var i = 0; i < 12; i++)
+        {
+            await handler.HandlePacketAsync(trader, new byte[] { 0xC1, 4, 0x3C, (byte)(i % 2) }).ConfigureAwait(false);
+        }
+
+        Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeRequested));
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeRequested));
+        Assert.That(Mock.Get(partner.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!).Invocations, Is.Empty);
+    }
+
+    private static async ValueTask<(Player Trader, Player Partner)> OpenTradeAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var trader = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var partner = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        await new TradeRequestAction().RequestTradeAsync(trader, partner).ConfigureAwait(false);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(partner, true).ConfigureAwait(false);
+        Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        return (trader, partner);
+    }
+
+    private static TradeButtonState? LastState(Player player)
+        => (TradeButtonState?)Mock.Get(player.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!).Invocations.LastOrDefault()?.Arguments[0];
 
     private static void SetTradePair(ITrader requester, ITrader target)
     {
