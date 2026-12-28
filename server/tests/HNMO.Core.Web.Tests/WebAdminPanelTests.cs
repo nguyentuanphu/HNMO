@@ -1045,6 +1045,12 @@ internal sealed class WebAdminPanelTests
             .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: false)
             .Single();
         Assert.That(adminAttr.Policy, Is.EqualTo(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator));
+
+        Assert.That(CashShopCoinCaption.GetCaption(HNMO.DataModel.Configuration.CashShopCoinType.WCoinC), Is.EqualTo("WCoin (C)"));
+        Assert.That(CashShopCoinCaption.GetCaption(HNMO.DataModel.Configuration.CashShopCoinType.GoblinPoints), Is.EqualTo("Goblin Points"));
+        Assert.That(ApiKeyRole.All, Has.Count.EqualTo(4));
+        var circuitState = new AdminOperationCircuitState();
+        Assert.That(circuitState.CurrentActor, Is.Null);
     }
 
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
