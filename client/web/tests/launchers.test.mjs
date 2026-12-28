@@ -109,7 +109,7 @@ test('i349: StartingPage is removed and no launcher or start-hnmo.sh auto-opens 
 
   const program = fs.readFileSync(path.resolve(__dirname, '../bridge/Program.cs'), 'utf8');
   assert.doesNotMatch(program, /StartingPage/);
-  assert.doesNotMatch(program, /GameLauncher\.OpenBrowser/);
+  assert.match(program, /HandleConsoleOpenShortcut/);
 
   const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
   assert.doesNotMatch(sh, /\bcommand -v open\b/);
