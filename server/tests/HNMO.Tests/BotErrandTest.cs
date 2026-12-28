@@ -138,6 +138,49 @@ public class BotErrandTest
         Assert.That(fixture.Bot.Money, Is.Zero);
     }
 
+    /// <summary>
+    /// <see cref="OfflinePlayer.IsOnShoppingTrip"/> stays <c>true</c> after <c>TryShoppingAsync</c> queues
+    /// the trade action until the queued action actually finishes, so neither host-bot logic nor test
+    /// scripts treat the bot as free in between.
+    /// </summary>
+    [Test]
+    public async ValueTask ShoppingTripStaysMarkedUntilQueuedTradeEndsAsync()
+    {
+        var fixture = await CreateAsync(10 * Fare).ConfigureAwait(false);
+        fixture.PutTo(fixture.HomeMap, MerchantPosition);
+
+        Assert.That(await fixture.Navigator.TryShopAsync(fixture.HomeMap).ConfigureAwait(false), Is.True);
+        Assert.That(fixture.Bot.IsOnShoppingTrip, Is.True);
+
+        // Arrives at the merchant and enqueues TradeAndUpgradeAsync without running it yet.
+        Assert.That(await fixture.Navigator.TryShopAsync(fixture.HomeMap).ConfigureAwait(false), Is.True);
+        Assert.That(fixture.Bot.IsOnShoppingTrip, Is.True, "IsOnShoppingTrip must stay true until the queued trade finishes.");
+
+        await fixture.Bot.DrainPendingBotActionsAsync().ConfigureAwait(false);
+        Assert.That(fixture.Bot.IsOnShoppingTrip, Is.False);
+    }
+
+    /// <summary>
+    /// Even when the queued trade cannot open the merchant or fails, <see cref="OfflinePlayer.IsOnShoppingTrip"/>
+    /// is cleared once the queued action ends.
+    /// </summary>
+    [Test]
+    public async ValueTask ShoppingTripClearsFlagEvenWhenQueuedTradeFailsAsync()
+    {
+        var fixture = await CreateAsync(10 * Fare).ConfigureAwait(false);
+        fixture.PutTo(fixture.HomeMap, MerchantPosition);
+
+        Assert.That(await fixture.Navigator.TryShopAsync(fixture.HomeMap).ConfigureAwait(false), Is.True);
+        Assert.That(await fixture.Navigator.TryShopAsync(fixture.HomeMap).ConfigureAwait(false), Is.True);
+        Assert.That(fixture.Bot.IsOnShoppingTrip, Is.True);
+
+        // Move the bot far from the merchant before the queued action executes so TryTradeAsync fails/returns false.
+        fixture.Bot.Position = new Point(0, 0);
+
+        await fixture.Bot.DrainPendingBotActionsAsync().ConfigureAwait(false);
+        Assert.That(fixture.Bot.IsOnShoppingTrip, Is.False);
+    }
+
     private static async ValueTask<Fixture> CreateAsync(int money)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();

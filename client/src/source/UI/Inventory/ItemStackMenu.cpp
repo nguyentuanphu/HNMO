@@ -45,7 +45,12 @@ void AskToUnlock(const ItemStackKind& kind)
         {Wide(Tx("You have: ", "Bạn có: ") + Price(StackLimits().Balance())), false},
     };
     cfg.onPrimary = [key = mu::ui::hnmo::Utf8ToU16(kind.key)]
-    { SocketClient->ToGameServer()->SendHnmoItemStackCommand(UnlockAction, 0, 0, 0, key.c_str()); };
+    {
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            SocketClient->ToGameServer()->SendHnmoItemStackCommand(UnlockAction, 0, 0, 0, key.c_str());
+    };
+    if (g_pGenericConfirmDialog == nullptr)
+        return;
     g_pGenericConfirmDialog->Show(std::move(cfg));
 }
 
@@ -85,6 +90,8 @@ void ShowItemStackMenu()
     close.compact = true;
     close.dismiss = true;
     cfg.buttons.push_back(std::move(close));
+    if (g_pGenericMenuDialog == nullptr)
+        return;
     g_pGenericMenuDialog->Show(std::move(cfg));
 }
 

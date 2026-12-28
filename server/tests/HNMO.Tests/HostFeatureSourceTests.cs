@@ -166,7 +166,7 @@ public class HostFeatureSourceTests
         DeveloperHub.NoteHostRulesStart(Now, wasInUse: true);
         Assert.That(DeveloperHub.HostRulesNoticeEndsUtc(), Is.EqualTo(Now.AddDays(14)));
 
-        File.Delete(DeveloperHub.StateFile!);
+        DeleteFileWithRetry(DeveloperHub.StateFile!);
         LicenceHighWaterStore.ClearReadCache();
         DeveloperHub.NoteHostRulesStart(Now.AddDays(10), wasInUse: true);
 
@@ -182,11 +182,27 @@ public class HostFeatureSourceTests
         DeveloperHub.NoteHostRulesStart(Now, wasInUse: false);
         Assert.That(DeveloperHub.EvaluateHostRules(Now).IsNoticeTime, Is.False);
 
-        File.Delete(DeveloperHub.StateFile!);
+        DeleteFileWithRetry(DeveloperHub.StateFile!);
         LicenceHighWaterStore.ClearReadCache();
         DeveloperHub.NoteHostRulesStart(Now.AddDays(60), wasInUse: true);
 
         Assert.That(DeveloperHub.EvaluateHostRules(Now.AddDays(60)).IsNoticeTime, Is.False);
+    }
+
+    private static void DeleteFileWithRetry(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                break;
+            }
+            catch (Exception ex) when (attempt < 11 && (ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(10 * (attempt + 1));
+            }
+        }
     }
 
     /// <summary>A server counts as in use by the age of its database.</summary>

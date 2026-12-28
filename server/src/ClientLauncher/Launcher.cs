@@ -312,8 +312,8 @@ public class Launcher : ILauncher
         else
         {
             if (MessageBox.Show(
-                    "IP and Port couldn't be set, because the operating system is not windows. Try to launch the game client anyway?",
-                    string.Empty,
+                    LauncherLocalization.Get("LaunchNonWindowsRegistryPrompt", this.Language),
+                    LauncherLocalization.Get("LaunchErrorTitle", this.Language),
                     MessageBoxButtons.YesNo) != DialogResult.Yes)
             {
                 return;

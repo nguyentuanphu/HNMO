@@ -579,7 +579,10 @@ TEST_CASE("Desktop Legacy, Classic, and S9 artwork regression fixes remain intac
     const std::filesystem::path root = MU_RMLUI_DIR;
 
     // 1. Pre-game remember-password & credit overlap fix + game artwork
-    CHECK(UI::Tests::ReadFile(root / "themes/legacy/login.rcss").find("top: -18rem;") != std::string::npos);
+    const std::string legacyLogin = UI::Tests::ReadFile(root / "themes/legacy/login.rcss");
+    CHECK(legacyLogin.find(".login-below") != std::string::npos);
+    CHECK(legacyLogin.find("top: 252rem;") != std::string::npos);
+    CHECK(legacyLogin.find(".developer-credit") != std::string::npos);
     const std::string legacyPrompt = UI::Tests::ReadFile(root / "themes/legacy/remember_password_prompt.rcss");
     CHECK(legacyPrompt.find("../../../newui_item_table01(L).tga") != std::string::npos);
     CHECK(legacyPrompt.find("../../../newui_msgbox_back.jpg") != std::string::npos);

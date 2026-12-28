@@ -162,6 +162,9 @@ public static class LauncherLocalization
         ["LaunchFailedNull"] = (
             "The game did not start. Check the game file or run Repair files from Support.",
             "Game không khởi chạy được. Hãy kiểm tra tệp game hoặc chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["LaunchNonWindowsRegistryPrompt"] = (
+            "IP and Port couldn't be set, because the operating system is not Windows. Try to launch the game client anyway?",
+            "Không thể đặt IP và cổng do hệ điều hành không phải Windows. Bạn vẫn muốn mở game không?"),
         ["RelayConnectFailed"] = ("Could not open a secure relay connection to game port {0}. Check your connection or ask the server host to check HTTPS and Cloudflare Tunnel.", "Không thể mở kết nối an toàn tới cổng game {0}. Hãy kiểm tra lại mạng hoặc nhờ chủ server kiểm tra HTTPS và Cloudflare Tunnel."),
         ["RelayGameStillRunningTitle"] = ("Game is still running", "Game vẫn đang chạy"),
         ["RelayGameStillRunningBody"] = ("The game is connected through this launcher's Cloudflare Tunnel relay. Closing the launcher now will disconnect you. Close anyway? (Choose No to minimize instead.)", "Game đang kết nối qua bộ chuyển tiếp của launcher. Đóng launcher lúc này sẽ làm mất kết nối game. Bạn vẫn muốn đóng? (Chọn Không để thu nhỏ thay vì đóng.)"),

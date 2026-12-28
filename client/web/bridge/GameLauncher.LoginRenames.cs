@@ -91,7 +91,7 @@ internal sealed partial class GameLauncher
         {
             var dumped = await ControlEndpoints.DumpDatabaseAsync(
                 dumpPath,
-                () => ControlEndpoints.RunPgDumpAsync(this.PostgresToolPath("pg_dump"), options.DatabasePort, this.CurrentDatabasePassword(), dumpPath, cancellationToken, stateFixed: files.Take),
+                () => ControlEndpoints.RunPgDumpAsync(this.PostgresToolPath("pg_dump"), options.DatabasePort, this.CurrentDatabasePassword(), dumpPath, cancellationToken, stateFixed: files.Take, baseDatabaseName: this.SharedDatabaseName()),
                 logger).ConfigureAwait(false);
             return dumped ? ControlOperations.CreateBackupZip(this.SaveFullPath, dumpPath, filesDirectory: files.GetDirectory()).FileName : null;
         }

@@ -268,11 +268,14 @@ internal static class ControlV2Endpoints
             return [];
         }
 
+        var sharedDb = databases.FirstOrDefault(db => string.Equals(HnmoSeasonInstance.SharedDatabaseName(db), db, StringComparison.OrdinalIgnoreCase))
+            ?? HnmoSeasonInstance.DefaultDatabaseName;
+        var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, sharedDb, splitSeasonSix: true);
         var result = new List<string>();
         foreach (var season in HnmoSeasonInstance.AllSeasons)
         {
             // With an own database of Season 6.3, the main one only holds what all seasons share.
-            var own = GameLauncher.SeasonDatabaseName(season.Key, separateSeasonSix ?? databases.Contains("hnmo_s6", StringComparer.OrdinalIgnoreCase));
+            var own = HnmoSeasonInstance.ResolveRealmDatabaseName(season.Key, sharedDb, separateSeasonSix ?? databases.Contains(s6Db, StringComparer.OrdinalIgnoreCase));
             if (databases.Contains(own, StringComparer.OrdinalIgnoreCase))
             {
                 result.Add(season.Key);
@@ -2049,7 +2052,7 @@ internal static class ControlV2Endpoints
                 {
                     (dumped, dumpError) = await ControlEndpoints.DumpDatabaseWithErrorAsync(
                         dumpPath,
-                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, cancellationToken, stateFixed: files.Take).ConfigureAwait(false); },
+                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, cancellationToken, stateFixed: files.Take, baseDatabaseName: launcher.SharedDatabaseName()).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else

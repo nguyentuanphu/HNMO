@@ -30,8 +30,18 @@ public static class AccountLanguagePreferences
     private static readonly ConditionalWeakTable<IGameContext, AccountLanguageWriteLimiter> Limiters = new();
 
     /// <summary>
-    /// Resolves a culture supported by <see cref="PlayerMessage"/> from an explicit ISO code or browser locale
-    /// (such as <c>vi</c>, <c>vi-VN</c>, <c>en-US</c>, or <c>zh-CN</c>).
+    /// Returns the cultures supported by the game (<c>en</c> and <c>vi</c> only).
+    /// </summary>
+    /// <returns>The supported <see cref="CultureInfo"/> list.</returns>
+    public static IReadOnlyList<CultureInfo> GetSupportedCultures()
+        => CultureHelper.GetAvailableCultures<PlayerMessage>()
+            .Where(cu => string.Equals(cu.TwoLetterISOLanguageName, "en", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cu.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+    /// <summary>
+    /// Resolves a culture supported by <see cref="PlayerMessage"/> (<c>en</c> or <c>vi</c>) from an explicit ISO code or browser locale
+    /// (such as <c>vi</c>, <c>vi-VN</c>, or <c>en-US</c>).
     /// </summary>
     /// <param name="languageIsoCode">The requested ISO language code or locale tag.</param>
     /// <returns>The matching <see cref="CultureInfo"/>, or <c>null</c> when unsupported.</returns>
@@ -43,7 +53,7 @@ public static class AccountLanguagePreferences
         }
 
         var trimmed = languageIsoCode.Trim();
-        var languages = CultureHelper.GetAvailableCultures<PlayerMessage>();
+        var languages = GetSupportedCultures();
         var exact = languages.FirstOrDefault(cu => string.Equals(cu.Name, trimmed, StringComparison.OrdinalIgnoreCase))
             ?? languages.FirstOrDefault(cu =>
                 string.Equals(cu.TwoLetterISOLanguageName, trimmed, StringComparison.OrdinalIgnoreCase)

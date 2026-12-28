@@ -31,6 +31,15 @@ test('only English and Vietnamese are offered in the language picker', async ({ 
   await expect(picker.locator('select.language-more')).toHaveCount(0);
 });
 
+test('a browser with a removed language stored falls back to English and index.json lists only en and vi', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hnmo.language', 'de'));
+  await page.goto('/index.html');
+  await expect(page.locator('#loginLanguage button[data-lang="en"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('label[for="username"]')).toHaveText('Account');
+  const index = await page.evaluate(async () => (await fetch('/data/lang/index.json')).json());
+  expect(index.languages.map((l: { code: string }) => l.code)).toEqual(['en', 'vi']);
+});
+
 test('game windows show Vietnamese, and players\' chat stays as typed', async ({ page }) => {
   test.setTimeout(4 * 60_000);
   await enterWorld(page, 'test3');

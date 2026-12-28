@@ -12,7 +12,7 @@ using HNMO.Interfaces;
 /// </content>
 internal sealed partial class GameLauncher
 {
-    private static readonly string SeasonSixDatabaseName = SeasonDatabaseName(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true);
+    private string SeasonSixDatabaseName => this.HostSeasonDatabaseName(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true);
 
     /// <summary>Lists the databases which were set aside, the newest first.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -22,14 +22,14 @@ internal sealed partial class GameLauncher
         try
         {
             var rows = await this.AskMaintenanceAsync("SELECT datname || '|' || pg_database_size(oid) FROM pg_database WHERE NOT datistemplate AND datname LIKE '%\\_old\\_%';", cancellationToken).ConfigureAwait(false);
-            var known = new[] { this.SharedDatabaseName(), MainDatabaseName, SeasonSixDatabaseName };
+            var known = new[] { this.SharedDatabaseName(), MainDatabaseName, this.SeasonSixDatabaseName }.Distinct(StringComparer.Ordinal).ToArray();
             var result = new List<OldWorldView>();
             foreach (var row in rows.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var separator = row.LastIndexOf('|');
                 if (separator > 0
                     && long.TryParse(row[(separator + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var size)
-                    && ParseOldWorldName(row[..separator], known) is { } old)
+                    && ParseOldWorldName(row[..separator], known, this.SeasonSixDatabaseName) is { } old)
                 {
                     result.Add(new OldWorldView(row[..separator], old.IsSeasonSixOnly, old.AtUtc, size));
                 }
@@ -73,11 +73,11 @@ internal sealed partial class GameLauncher
     /// <param name="name">The name.</param>
     /// <param name="databases">The databases which are set aside.</param>
     /// <returns>Whether it holds only Season 6.3, and when it was set aside; <c>null</c> for any other database.</returns>
-    internal static (bool IsSeasonSixOnly, DateTime AtUtc)? ParseOldWorldName(string name, IReadOnlyCollection<string> databases)
+    internal static (bool IsSeasonSixOnly, DateTime AtUtc)? ParseOldWorldName(string name, IReadOnlyCollection<string> databases, string? seasonSixDatabase = null)
         => OldWorldNameRegex().Match(name) is { Success: true } match
             && databases.Contains(match.Groups["database"].Value, StringComparer.Ordinal)
             && DateTime.TryParseExact(match.Groups["time"].Value, "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
-                ? (match.Groups["database"].Value == SeasonSixDatabaseName, time)
+                ? (match.Groups["database"].Value == (seasonSixDatabase ?? HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.DefaultDatabaseName, splitSeasonSix: true)), time)
                 : null;
 
     [GeneratedRegex("^(?<database>.+)_old_(?<time>[0-9]{14})$", RegexOptions.CultureInvariant)]

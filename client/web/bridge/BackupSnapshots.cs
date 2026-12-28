@@ -45,7 +45,7 @@ internal sealed class BackupSnapshots : IAsyncDisposable
     /// <param name="limits">The time limits; <c>null</c> for the normal ones.</param>
     /// <param name="cancellationToken">Ends the backup.</param>
     /// <returns>The fixed states; dispose them when the dumps are done.</returns>
-    public static async Task<BackupSnapshots> TakeAsync(int port, string password, IReadOnlyList<string> databases, BackupBarrierLimits? limits, CancellationToken cancellationToken)
+    public static async Task<BackupSnapshots> TakeAsync(int port, string password, IReadOnlyList<string> databases, BackupBarrierLimits? limits, CancellationToken cancellationToken, string? sharedDatabase = null)
     {
         limits ??= new BackupBarrierLimits();
         var connectionString = new NpgsqlConnectionStringBuilder
@@ -62,7 +62,7 @@ internal sealed class BackupSnapshots : IAsyncDisposable
         var watch = Stopwatch.StartNew();
         do
         {
-            if (await TryTakeAsync(connectionString, databases, limits, hold: true, cancellationToken).ConfigureAwait(false) is { } held)
+            if (await TryTakeAsync(connectionString, databases, limits, hold: true, cancellationToken, sharedDatabase).ConfigureAwait(false) is { } held)
             {
                 return held;
             }
@@ -71,7 +71,7 @@ internal sealed class BackupSnapshots : IAsyncDisposable
         }
         while (watch.Elapsed < limits.Total);
 
-        return await TryTakeAsync(connectionString, databases, limits, hold: false, cancellationToken).ConfigureAwait(false)
+        return await TryTakeAsync(connectionString, databases, limits, hold: false, cancellationToken, sharedDatabase).ConfigureAwait(false)
             ?? new BackupSnapshots();
     }
 
@@ -96,7 +96,8 @@ internal sealed class BackupSnapshots : IAsyncDisposable
         IReadOnlyList<string> databases,
         BackupBarrierLimits limits,
         bool hold,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? sharedDatabase = null)
     {
         var result = new BackupSnapshots();
         try
@@ -107,7 +108,10 @@ internal sealed class BackupSnapshots : IAsyncDisposable
                 result._holders.Add(await OpenAsync(connectionString, database, cancellationToken).ConfigureAwait(false));
             }
 
-            await using var gate = hold ? await OpenAsync(connectionString, DatabaseRestoreCoordinator.MainDatabaseName, cancellationToken).ConfigureAwait(false) : null;
+            var gateDb = string.IsNullOrWhiteSpace(sharedDatabase)
+                ? (databases.FirstOrDefault() ?? DatabaseRestoreCoordinator.MainDatabaseName)
+                : sharedDatabase.Trim();
+            await using var gate = hold ? await OpenAsync(connectionString, gateDb, cancellationToken).ConfigureAwait(false) : null;
             if (gate is not null)
             {
                 await LockSharedTablesAsync(gate, limits, cancellationToken).ConfigureAwait(false);

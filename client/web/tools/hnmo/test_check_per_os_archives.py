@@ -364,6 +364,48 @@ class TestRequiredWebMapScriptGuard(unittest.TestCase):
             })
             self.assertEqual(mod.main(["--target", "macos", str(mac_folder_ok)]), 0)
 
+    def test_runtime_state_and_secrets_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clean_client = make_zip(root / "HNMO-client.zip", {
+                "HNMO-client/HNMO.exe": b"mz",
+                "HNMO-client/game/HNMO-game.exe": b"mz",
+                "HNMO-client/Data/hnmo.pak": b"pak",
+            })
+            self.assertEqual(mod.main(["--target", "client", str(clean_client)]), 0)
+
+            planted = [
+                ("HNMO/save/hnmo-settings.json", b"{}"),
+                ("HNMO/save/host-setup.token", b"secret"),
+                ("HNMO/logs/server.log", b"log"),
+                ("HNMO/updates/1.0.9.update", b"upd"),
+                ("HNMO/server/signing.pem", b"key"),
+                ("HNMO/server/api.key", b"key"),
+                ("HNMO/server/auth.token", b"tok"),
+            ]
+            for idx, (entry_name, data) in enumerate(planted):
+                bad_win = make_zip(root / f"bad-win-{idx}.zip", {
+                    "HNMO/server/HNMO.Startup.exe": b"mz",
+                    REQUIRED_MAP_JS: b"System.register([],function(){});",
+                    entry_name: data,
+                })
+                self.assertEqual(mod.main(["--target", "win-x64", str(bad_win)]), 1, entry_name)
+
+                bad_lx = make_targz(root / f"bad-lx-{idx}.tar.gz", {
+                    "HNMO/server/HNMO.Startup": b"elf",
+                    REQUIRED_MAP_JS: b"System.register([],function(){});",
+                    entry_name: data,
+                })
+                self.assertEqual(mod.main(["--target", "linux-x64", str(bad_lx)]), 1, entry_name)
+
+                client_entry = entry_name.replace("HNMO/", "HNMO-client/", 1)
+                bad_cli = make_zip(root / f"bad-cli-{idx}.zip", {
+                    "HNMO-client/HNMO.exe": b"mz",
+                    "HNMO-client/game/HNMO-game.exe": b"mz",
+                    client_entry: data,
+                })
+                self.assertEqual(mod.main(["--target", "client", str(bad_cli)]), 1, client_entry)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -457,6 +457,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                     obj,
                     a =>
                     {
+                        if (this.Context.Model.FindEntityType(a.GetType()) is null)
+                        {
+                            return;
+                        }
+
                         var aggregateEntry = this.Context.Entry(a);
                         aggregates.Add((aggregateEntry, aggregateEntry.State));
                     },

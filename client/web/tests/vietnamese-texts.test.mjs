@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { texts } = JSON.parse(fs.readFileSync(path.join(root, 'public/data/lang/vi.json'), 'utf8'));
 
-// %name, %cost: replaced by their word. %d, %s, %ls: replaced in their order, also right before a unit ("%dseconds").
-const NAMED = /%(?!(?:ls|lu|llu|lld|[dsu](?:seconds|minutes|days|zen)?)(?![a-z]))[a-z]{2,}/g;
+// %name, %cost: replaced by their word. %d, %s, %ls: replaced in their order, also right before a unit ("%dseconds", "%dd").
+const NAMED = /%(?!(?:ls|lu|llu|lld|[dsu](?:seconds|minutes|days|zen|[dhm])?)(?![a-z]))[a-z]{2,}/g;
 const PRINTF = /%(?:%|[-+#0]*\d*(?:\.\d+)?(?:I64|ll|l|h)?[dsfuxXc])/g;
 const INDEXED = /\{[^{}]*\}/g;
 const named = (text) => (text.match(NAMED) ?? []).sort();
@@ -35,6 +35,10 @@ test('the check sees a cut placeholder, a lost word and a changed order', () => 
   assert.notDeepEqual(named('takes %wait'), named('mất %đợi'));
   assert.notDeepEqual(printf('%s of %d'), printf('%d của %s'));
   assert.deepEqual(printf('Duration: %dseconds'), ['%d']);
+  assert.deepEqual(printf('%dd %dh left'), ['%d', '%d']);
+  assert.deepEqual(printf('%dh %dm left'), ['%d', '%d']);
+  assert.deepEqual(printf('%dm left'), ['%d']);
+  assert.notDeepEqual(named('takes %dx'), []);
 });
 
 test('no number of an English text is lost or changed in Vietnamese', () => {

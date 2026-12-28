@@ -298,8 +298,20 @@ internal sealed partial class GameLauncher
         options.StandaloneSharedHostMode = separate;
     }
 
-    private string SharedDatabaseName() =>
-        LoadLiveHostSettings(options)?.SharedHostDatabaseName is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : MainDatabaseName;
+    internal static string ResolveSharedDatabaseName(HostSettings? live)
+    {
+        var shared = live?.SharedHostDatabaseName?.Trim();
+        if (!string.IsNullOrEmpty(shared) && !string.Equals(shared, MainDatabaseName, StringComparison.Ordinal))
+        {
+            return shared;
+        }
+
+        var db = live?.DatabaseName?.Trim();
+        return !string.IsNullOrEmpty(db) ? db : MainDatabaseName;
+    }
+
+    internal string SharedDatabaseName() =>
+        ResolveSharedDatabaseName(LoadLiveHostSettings(options));
 
     /// <summary>
     /// Checks whether Season 6.3's data already resides in its own database while starting in the older mode,
@@ -589,7 +601,7 @@ internal sealed partial class GameLauncher
         }
 
         ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
-        foreach (var pair in BuildRealmProcessEnvironment(HnmoSeasonInstance.SeasonSix, this.SharedHostAdminUrl(), options.HostSetupToken, sharedHostDatabaseName: LoadLiveHostSettings(options)?.SharedHostDatabaseName))
+        foreach (var pair in BuildRealmProcessEnvironment(HnmoSeasonInstance.SeasonSix, this.SharedHostAdminUrl(), options.HostSetupToken, sharedHostDatabaseName: this.SharedDatabaseName()))
         {
             start.Environment[pair.Key] = pair.Value;
         }

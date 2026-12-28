@@ -297,6 +297,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var s9 = live.SeasonNineEnabled && options.SeasonNineDataAvailable;
         var classic = live.ClassicEnabled;
         var arena = live.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
+        var baseDb = string.IsNullOrWhiteSpace(live.DatabaseName) ? MainDatabaseName : live.DatabaseName.Trim();
         var baseConnectPort = live.ConnectServerPort > 0 ? live.ConnectServerPort : options.ConnectServerPort;
 
         if (!standalone)
@@ -304,22 +305,22 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var legacyRealms = new List<PlannedRealmSlot>();
             if (s6)
             {
-                legacyRealms.Add(new(HnmoSeasonInstance.SeasonSix, SeasonDatabaseName(HnmoSeasonInstance.SeasonSix, false), SecondaryAdminUrl(options, 0, live), baseConnectPort, new Dictionary<string, string>()));
+                legacyRealms.Add(new(HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.ResolveRealmDatabaseName(HnmoSeasonInstance.SeasonSix, baseDb, false), SecondaryAdminUrl(options, 0, live), baseConnectPort, new Dictionary<string, string>()));
             }
 
             if (s9)
             {
-                legacyRealms.Add(new(HnmoSeasonInstance.SeasonNine, SeasonDatabaseName(HnmoSeasonInstance.SeasonNine, false), SecondaryAdminUrl(options, 1, live), baseConnectPort + HnmoSeasonInstance.SeasonNinePortOffset, new Dictionary<string, string>()));
+                legacyRealms.Add(new(HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.ResolveRealmDatabaseName(HnmoSeasonInstance.SeasonNine, baseDb, false), SecondaryAdminUrl(options, 1, live), baseConnectPort + HnmoSeasonInstance.SeasonNinePortOffset, new Dictionary<string, string>()));
             }
 
             if (arena)
             {
-                legacyRealms.Add(new(HnmoSeasonInstance.Arena, SeasonDatabaseName(HnmoSeasonInstance.Arena, false), SecondaryAdminUrl(options, 2, live), baseConnectPort + HnmoSeasonInstance.ArenaPortOffset, new Dictionary<string, string>()));
+                legacyRealms.Add(new(HnmoSeasonInstance.Arena, HnmoSeasonInstance.ResolveRealmDatabaseName(HnmoSeasonInstance.Arena, baseDb, false), SecondaryAdminUrl(options, 2, live), baseConnectPort + HnmoSeasonInstance.ArenaPortOffset, new Dictionary<string, string>()));
             }
 
             if (classic)
             {
-                legacyRealms.Add(new(HnmoSeasonInstance.Classic, SeasonDatabaseName(HnmoSeasonInstance.Classic, false), SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), live), baseConnectPort + HnmoSeasonInstance.ClassicPortOffset, new Dictionary<string, string>()));
+                legacyRealms.Add(new(HnmoSeasonInstance.Classic, HnmoSeasonInstance.ResolveRealmDatabaseName(HnmoSeasonInstance.Classic, baseDb, false), SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), live), baseConnectPort + HnmoSeasonInstance.ClassicPortOffset, new Dictionary<string, string>()));
             }
 
             return new LaunchProcessPlan(false, null, null, null, legacyRealms);
@@ -327,7 +328,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         var sharedAdminUrl = ResolveHostAdminUrl(options, live);
         var sharedConnectPort = ResolveHostConnectPort(options, live);
-        var sharedEnv = BuildSharedHostEnvironment(options.HostSetupToken, live.SharedHostDatabaseName);
+        var sharedDb = ResolveSharedDatabaseName(live);
+        var sharedEnv = BuildSharedHostEnvironment(options.HostSetupToken, sharedDb);
         var realms = new List<PlannedRealmSlot>();
 
         void AddRealm(string season, bool enabled)
@@ -339,10 +341,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             realms.Add(new(
                 season,
-                SeasonDatabaseName(season, standaloneSharedHost: true),
+                HnmoSeasonInstance.ResolveRealmDatabaseName(season, sharedDb, standaloneSharedHost: true),
                 SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(season, standaloneSharedHost: true), live),
                 baseConnectPort + HnmoSeasonInstance.PortOffsetFor(season),
-                BuildRealmProcessEnvironment(season, sharedAdminUrl, options.HostSetupToken, splitSeasonSixDatabase: true, sharedHostDatabaseName: live.SharedHostDatabaseName)));
+                BuildRealmProcessEnvironment(season, sharedAdminUrl, options.HostSetupToken, splitSeasonSixDatabase: true, sharedHostDatabaseName: sharedDb)));
         }
 
         AddRealm(HnmoSeasonInstance.SeasonSix, s6);
@@ -880,7 +882,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     internal async Task EnsureSeasonDatabaseExistsForTestAsync(string season, CancellationToken cancellationToken)
     {
-        await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(season), cancellationToken).ConfigureAwait(false);
+        await this.EnsureDatabaseExistsAsync(this.HostSeasonDatabaseName(season), cancellationToken).ConfigureAwait(false);
     }
 
     private HostSettings EffectiveHostSettings()
@@ -1155,7 +1157,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             if (isSharedHost)
             {
                 var liveForShared = LoadLiveHostSettings(options);
-                foreach (var pair in BuildSharedHostEnvironment(options.HostSetupToken, liveForShared?.SharedHostDatabaseName))
+                foreach (var pair in BuildSharedHostEnvironment(options.HostSetupToken, ResolveSharedDatabaseName(liveForShared)))
                 {
                     start.Environment[pair.Key] = pair.Value;
                 }
@@ -4556,7 +4558,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     public async Task RunVacuumAnalyzeAsync(CancellationToken cancellationToken)
     {
         var psql = this.PostgresTool("psql");
-        var databases = await DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), cancellationToken).ConfigureAwait(false);
+        var baseDb = this.SharedDatabaseName();
+        var databases = await DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), cancellationToken, baseDb).ConfigureAwait(false);
         foreach (var db in databases)
         {
             await RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken).ConfigureAwait(false);
@@ -4790,7 +4793,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 logger,
                 CancellationToken.None,
                 allowMissingRealms: allowMissingRealms,
-                allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
+                allowLegacyUnverified: allowLegacyUnverified,
+                baseDatabaseName: this.SharedDatabaseName()).ConfigureAwait(false);
 
             if (dbRestored)
             {
@@ -4894,7 +4898,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     }
 
                     var db = name[..^".sql.gz".Length];
-                    if (IsSafeDatabaseIdentifier(db) && !dbFiles.Any(x => x.Db == db))
+                    if (IsSafeDatabaseIdentifier(db, this.SharedDatabaseName()) && !dbFiles.Any(x => x.Db == db))
                     {
                         dbFiles.Add((db, file));
                     }
@@ -4903,7 +4907,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             var preExisting = new HashSet<string>(manifest?.PreExistingDatabases ?? dbFiles.Select(x => x.Db), StringComparer.Ordinal);
             var newlyCreatedDbs = (manifest?.TargetDatabases ?? [])
-                .Where(db => IsSafeDatabaseIdentifier(db) && !preExisting.Contains(db))
+                .Where(db => IsSafeDatabaseIdentifier(db, this.SharedDatabaseName()) && !preExisting.Contains(db))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
@@ -5000,13 +5004,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     public async Task RestoreDatabaseSqlAsync(Func<Stream> openSqlStream, CancellationToken cancellationToken)
     {
+        var baseDb = this.SharedDatabaseName();
         IReadOnlyList<string>? sectionDatabases;
         await using (var scanStream = openSqlStream())
         {
-            sectionDatabases = await DatabaseRestoreCoordinator.InspectDumpSectionsAsync(scanStream, cancellationToken).ConfigureAwait(false);
+            sectionDatabases = await DatabaseRestoreCoordinator.InspectDumpSectionsAsync(scanStream, cancellationToken, baseDb).ConfigureAwait(false);
         }
 
-        var targets = sectionDatabases ?? [MainDatabaseName];
+        var targets = sectionDatabases ?? [baseDb];
         var isMultiSection = sectionDatabases is not null;
 
         Interlocked.Increment(ref _globalRestoreInProgressCount);
@@ -5025,7 +5030,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var psql = this.PostgresTool("psql");
             var pgDump = this.PostgresTool("pg_dump");
 
-            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), cancellationToken).ConfigureAwait(false);
+            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), cancellationToken, baseDatabaseName: baseDb).ConfigureAwait(false);
             var existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
 
             var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(
@@ -5175,14 +5180,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
-    internal static Task<IReadOnlyList<string>> DiscoverHnmoDatabasesAsync(string psqlPath, int port, string password, CancellationToken cancellationToken) =>
-        DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken);
+    internal static Task<IReadOnlyList<string>> DiscoverHnmoDatabasesAsync(string psqlPath, int port, string password, CancellationToken cancellationToken, string? baseDatabaseName = null) =>
+        DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken, baseDatabaseName: baseDatabaseName);
 
     internal static IReadOnlyList<(string Database, string Sql)>? SplitDatabaseDumpSections(string sqlContent) =>
         DatabaseRestoreCoordinator.SplitDatabaseDumpSections(sqlContent);
 
-    internal static bool IsSafeDatabaseIdentifier(string name) =>
-        DatabaseRestoreCoordinator.IsSafeDatabaseIdentifier(name);
+    internal static bool IsSafeDatabaseIdentifier(string name, string? baseDatabaseName = null) =>
+        DatabaseRestoreCoordinator.IsSafeDatabaseIdentifier(name, baseDatabaseName);
 
     private sealed class LeaveOpenReadStream(Stream inner) : Stream
     {
@@ -8014,7 +8019,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogInformation("The database is still running from an earlier start; using it.");
             this._databaseStarted = true;
             this._databaseMaxConnections = await this.ReadMaxConnectionsAsync(cancellationToken).ConfigureAwait(false);
-            await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+            await this.EnsureDatabaseExistsAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false);
             await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -8076,7 +8081,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
-        await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+        await this.EnsureDatabaseExistsAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false);
         await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -8097,7 +8102,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 owner.Port,
                 owner.Username ?? "postgres",
                 owner.Password ?? string.Empty,
-                owner.Database ?? MainDatabaseName,
+                owner.Database ?? this.SharedDatabaseName(),
                 cancellationToken).ConfigureAwait(false);
             if (settled > 0)
             {
@@ -8422,6 +8427,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         return settings;
     }
+
+    internal string HostSeasonDatabaseName(string season) => HnmoSeasonInstance.DatabaseNameFor(season, this.SharedDatabaseName());
+
+    internal string HostSeasonDatabaseName(string season, bool standaloneSharedHost)
+        => HnmoSeasonInstance.ResolveRealmDatabaseName(season, this.SharedDatabaseName(), standaloneSharedHost);
 
     /// <summary>The database a season's program uses in the launcher's save game database: hnmo (or hnmo_s6 in standalone split mode), hnmo_s9, hnmo_arena, or hnmo_classic.</summary>
     /// <param name="season">The season key (HnmoSeasonInstance).</param>
@@ -9206,7 +9216,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (standalone)
         {
             var liveForShared = LoadLiveHostSettings(options);
-            foreach (var pair in BuildSharedHostEnvironment(options.HostSetupToken, liveForShared?.SharedHostDatabaseName))
+            foreach (var pair in BuildSharedHostEnvironment(options.HostSetupToken, ResolveSharedDatabaseName(liveForShared)))
             {
                 start.Environment[pair.Key] = pair.Value;
             }
@@ -9375,14 +9385,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
 
                 var liveSettingsForSecondary = standalone ? LoadLiveHostSettings(options) : null;
-                var sharedDbName = string.IsNullOrWhiteSpace(liveSettingsForSecondary?.SharedHostDatabaseName)
-                    ? MainDatabaseName
-                    : liveSettingsForSecondary.SharedHostDatabaseName.Trim();
+                var sharedDbName = this.SharedDatabaseName();
                 await this.EnsureDatabaseRunningUnlockedAsync(linked.Token).ConfigureAwait(false);
                 var passInitWorld = false;
                 if (this._databaseStarted)
                 {
-                    var databaseName = SeasonDatabaseName(secondary.Season, standalone);
+                    var databaseName = this.HostSeasonDatabaseName(secondary.Season, standalone);
                     if (standalone
                         && string.Equals(secondary.Season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
                         && await this.DoesDatabaseHaveLegacyWorldAsync(sharedDbName, linked.Token).ConfigureAwait(false))
@@ -9491,7 +9499,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         ResolveHostAdminUrl(options, liveSettingsForSecondary),
                         options.HostSetupToken,
                         splitSeasonSixDatabase: true,
-                        sharedHostDatabaseName: liveSettingsForSecondary?.SharedHostDatabaseName))
+                        sharedHostDatabaseName: sharedDbName))
                     {
                         start.Environment[pair.Key] = pair.Value;
                     }
@@ -9499,7 +9507,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
                 await this.PrepareAndApplySeasonDatabaseLoginAsync(
                     start,
-                    targetDatabase: SeasonDatabaseName(secondary.Season, standalone),
+                    targetDatabase: this.HostSeasonDatabaseName(secondary.Season, standalone),
                     seasonKey: secondary.Season,
                     isSharedHost: false,
                     passInitWorld,

@@ -299,6 +299,8 @@ void CInGameShop::SyncRmlModel()
     for (int i = 0; i < g_InGameShopSystem->GetSizePackageAsDisplayPackage() && i < INGAMESHOP_DISPLAY_ITEMLIST_SIZE; ++i)
     {
         CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(i);
+        if (pPackage == nullptr)
+            continue;
         packages[i] = {Narrow(CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str()),
                        Narrow(g_InGameShopSystem->GetShownPrice(*pPackage).text.c_str()),
                        true};
@@ -434,13 +436,16 @@ void CInGameShop::BuyPackage(int index)
     if (index < 0 || index >= g_InGameShopSystem->GetSizePackageAsDisplayPackage())
         return;
     CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(index);
+    if (pPackage == nullptr)
+        return;
     switch (m_GiftMode.Choose(pPackage->IsGiftable(), pPackage->PriceCount))
     {
     case GameShop::PackageAction::Buy:
     {
         CMsgBoxIGSBuyPackageItem* pMsgBox = NULL;
         CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxBuyPackageItemLayout), &pMsgBox);
-        pMsgBox->Initialize(pPackage);
+        if (pMsgBox != nullptr)
+            pMsgBox->Initialize(pPackage);
         break;
     }
     case GameShop::PackageAction::BuyOption:

@@ -21,6 +21,8 @@
 #include "GameLogic/Quests/DialogStructure.h"
 #include "GameLogic/Items/PersonalShopTitleImp.h"
 #include "GameLogic/Items/ShopRestrictions.h"
+#include "Guild/GuildCache.h"
+#include "Guild/GuildTypes.h"
 #include "Network/Server/WSclient.h"
 #include "Scenes/SceneCore.h"
 #include "UI/Core/WindowSystem.h"
@@ -504,6 +506,12 @@ std::string WorldStateObject()
     }
 
     state["character"] = Core::Text::ToUtf8(CharacterAttribute->Name);
+    std::string guildName;
+    if (Hero->GuildStatus != G_NONE && Hero->GuildMarkIndex >= 0 && Hero->GuildMarkIndex < MAX_MARKS)
+    {
+        guildName = Core::Text::ToUtf8(GuildMark[Hero->GuildMarkIndex].GuildName);
+    }
+    state["guild"] = guildName;
     state["class"] = static_cast<int>(CharacterAttribute->Class);
     state["class_name"] = Core::Text::ToUtf8(gCharacterManager.GetCharacterClassText(CharacterAttribute->Class));
     state["level"] = CharacterAttribute->Level;
