@@ -102,7 +102,7 @@ jobs:
           heavy_classes = {
               "BotTestRunPostgresTests": 1200,
               "Audit109UpdatesTest": 360,
-              "BotTestRunTest": 800,
+              "BotTestRunTest": 1500,
               "IllusionTempleTicketRolesTest": 140,
               "VietnameseNamesTest": 65,
               "SeasonNineTerrainTest": 56,
