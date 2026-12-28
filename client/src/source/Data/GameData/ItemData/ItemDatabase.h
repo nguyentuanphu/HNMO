@@ -289,6 +289,10 @@ private:
     int m_version = 0;
     int m_nameVersion = 0;
 };
+
+// Applies runtime Season 9 item stat overrides (for example, Cape of Lord 13:30
+// level requirement 150 in Season 9 vs 180 in Season 6.3, defense 15).
+void ApplySeasonNineItemOverrides(ItemDatabase& database, bool seasonNine);
 } // namespace Data::Items
 
 #define g_ItemDatabase Data::Items::ItemDatabase::GetInstance()
