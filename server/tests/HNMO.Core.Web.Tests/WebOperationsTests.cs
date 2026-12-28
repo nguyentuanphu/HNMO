@@ -669,6 +669,46 @@ internal sealed class WebOperationsTests
             await castleOps.SetTaxesAsync(-1, 0, 0).ConfigureAwait(false));
     }
 
+    /// <summary>Every [ExposesOperation] attribute in Web.AdminPanel.Mcp resolves to an existing public method on its service type.</summary>
+    [Test]
+    public void McpExposesOperationAttributesMatchBackingMethods()
+    {
+        var mcpAsm = typeof(AdminToolExecution).Assembly;
+        var methods = mcpAsm.GetTypes()
+            .SelectMany(t => t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            .SelectMany(m => m.GetCustomAttributes(typeof(ExposesOperationAttribute), inherit: false).Cast<ExposesOperationAttribute>())
+            .ToList();
+
+        Assert.That(methods, Is.Not.Empty);
+        foreach (var attr in methods)
+        {
+            var target = attr.ServiceType.GetMethod(attr.MethodName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            Assert.That(target, Is.Not.Null, $"Missing {attr.ServiceType.Name}.{attr.MethodName}");
+        }
+    }
+
+    /// <summary>VipReadTools and AdminDiagnosticsOperations enforce Administrator for VIP/logging and Viewer for diagnostics.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task VipReadToolsAndDiagnosticsEnforceRolesAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var viewerExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "v", "mcp", ["Viewer"])),
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var diag = new AdminDiagnosticsOperations(viewerExec);
+        Assert.That(await diag.CheckDiagnosticsAsync().ConfigureAwait(false), Is.Not.Null);
+
+        var vipTools = new VipReadTools(diag, NullLogger<VipReadTools>.Instance);
+        var res = await vipTools.VipListAsync().ConfigureAwait(false);
+        Assert.That(res.IsError, Is.True);
+        Assert.That(res.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");
