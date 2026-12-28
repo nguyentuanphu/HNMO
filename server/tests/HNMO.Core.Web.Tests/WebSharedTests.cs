@@ -399,6 +399,7 @@ internal sealed class WebSharedTests
     [Test]
     public async Task DataTableAndCollectionTablesEnforceRulesAsync()
     {
+#pragma warning disable BL0005
         var dt = new DataTable<string> { Service = new StubDataService(["a", "b"]), PageSize = 2 };
         await dt.LoadItemsAsync(10).ConfigureAwait(false);
         Assert.That(dt.Page, Is.EqualTo(1));
@@ -409,6 +410,7 @@ internal sealed class WebSharedTests
 
         var it = new ItemTable<object> { Items = Enumerable.Range(1, 10).Select(i => (object)i).ToList() };
         Assert.That(it.StartsCollapsed, Is.False);
+#pragma warning restore BL0005
     }
 
     private sealed class StubDataService(IReadOnlyList<string> rows) : IDataService<string>
