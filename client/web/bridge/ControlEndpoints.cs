@@ -972,7 +972,7 @@ internal static class ControlEndpoints
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
-                backupFailure = BackupAlarm.Read(saveDir) is { } failed ? new { at = failed.At, automatic = failed.Automatic } : null,
+                backupFailure = BackupAlarm.Read(saveDir) is { } failed ? new { at = failed.At, automatic = failed.Automatic, reason = failed.Reason.ToString(), messageEn = BackupAlarm.Describe(failed).MessageEn, messageVi = BackupAlarm.Describe(failed).MessageVi } : null,
                 backupTotalBytes = backups.Sum(b => b.SizeBytes),
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
@@ -2171,9 +2171,10 @@ internal static class ControlEndpoints
             {
                 var dumped = false;
                 var coinsAgree = false;
+                Exception? dumpError = null;
                 if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
-                    dumped = await DumpDatabaseAsync(
+                    (dumped, dumpError) = await DumpDatabaseWithErrorAsync(
                         dumpPath,
                         async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
@@ -2193,7 +2194,7 @@ internal static class ControlEndpoints
                 }
                 else if (launcher is not null)
                 {
-                    BackupAlarm.Failed(saveDir, automatic: false);
+                    BackupAlarm.Failed(saveDir, automatic: false, reason: BackupAlarm.Classify(dumpError));
                 }
 
                 var backupKind = isManual ? "Manual backup" : "Backup";
@@ -2208,12 +2209,11 @@ internal static class ControlEndpoints
             catch (Exception ex)
             {
                 logger.LogError(ex, "Backup failed.");
-                if (ex is not OperationCanceledException)
-                {
-                    BackupAlarm.Failed(saveDir, automatic: false);
-                }
+                var reason = BackupAlarm.Classify(ex);
+                BackupAlarm.Failed(saveDir, automatic: false, reason: reason);
+                var described = BackupAlarm.Describe(new BackupFailure(DateTimeOffset.UtcNow, false, reason));
 
-                return Results.BadRequest(new { message = ex.Message, messageKey = "backupFailed" });
+                return Results.BadRequest(new { message = ex.Message, messageKey = "backupFailed", reason = reason.ToString(), messageEn = described.MessageEn, messageVi = described.MessageVi });
             }
             finally
             {
@@ -3648,18 +3648,21 @@ internal static class ControlEndpoints
     /// before it is done, so a file that exists proves nothing (SF1): an old file goes first and a failed run's partial file is deleted.
     /// </summary>
     internal static async Task<bool> DumpDatabaseAsync(string dumpPath, Func<Task> run, ILogger logger)
+        => (await DumpDatabaseWithErrorAsync(dumpPath, run, logger).ConfigureAwait(false)).Dumped;
+
+    internal static async Task<(bool Dumped, Exception? Error)> DumpDatabaseWithErrorAsync(string dumpPath, Func<Task> run, ILogger logger)
     {
         TryDeleteFile(dumpPath);
         try
         {
             await run().ConfigureAwait(false);
-            return File.Exists(dumpPath);
+            return (File.Exists(dumpPath), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Skipping pg_dump during backup.");
             TryDeleteFile(dumpPath);
-            return false;
+            return (false, ex);
         }
     }
 

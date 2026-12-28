@@ -721,15 +721,16 @@ internal static class ControlV2Endpoints
 
         if (backupFailure is not null)
         {
+            var described = BackupAlarm.Describe(backupFailure);
             faults.Add(new ControlV2FaultEntry(
                 "BACKUP_FAILED",
                 "BACKUP_FAILED",
                 "warn",
                 "backup",
-                "The last backup failed.",
-                "Lần sao lưu gần nhất đã thất bại.",
-                "Check disk space and run a manual backup.",
-                "Kiểm tra dung lượng ổ đĩa và chạy sao lưu thủ công."));
+                described.MessageEn,
+                described.MessageVi,
+                described.ActionEn,
+                described.ActionVi));
         }
 
         if (interruptedRestore is not null)
@@ -2043,9 +2044,10 @@ internal static class ControlV2Endpoints
             {
                 var dumped = false;
                 var coinsAgree = false;
+                Exception? dumpError = null;
                 if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, cancellationToken).ConfigureAwait(false))
                 {
-                    dumped = await ControlEndpoints.DumpDatabaseAsync(
+                    (dumped, dumpError) = await ControlEndpoints.DumpDatabaseWithErrorAsync(
                         dumpPath,
                         async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, cancellationToken, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
@@ -2059,6 +2061,15 @@ internal static class ControlV2Endpoints
                 var databaseDump = dumped && File.Exists(dumpPath);
                 var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual, filesDirectory: files.GetDirectory());
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                if (databaseDump)
+                {
+                    BackupAlarm.Worked(saveDir);
+                }
+                else if (launcher is not null)
+                {
+                    BackupAlarm.Failed(saveDir, automatic: false, reason: BackupAlarm.Classify(dumpError));
+                }
+
                 var backupKind = isManual ? "Manual backup" : "Backup";
                 HostRecentEvents.Record(
                     databaseDump
@@ -2072,6 +2083,11 @@ internal static class ControlV2Endpoints
                 }
 
                 return (backup, summary, databaseDump);
+            }
+            catch (Exception ex)
+            {
+                BackupAlarm.Failed(saveDir, automatic: false, reason: BackupAlarm.Classify(ex));
+                throw;
             }
             finally
             {

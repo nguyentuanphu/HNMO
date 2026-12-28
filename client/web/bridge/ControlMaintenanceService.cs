@@ -89,11 +89,13 @@ internal sealed class ControlMaintenanceService(
             using var files = new BackupFilesCopy(saveDir, logger);
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var dumped = false;
                 var coinsAgree = false;
+                Exception? dumpError = null;
                 if (launcher is not null)
                 {
-                    dumped = await ControlEndpoints.DumpDatabaseAsync(
+                    (dumped, dumpError) = await ControlEndpoints.DumpDatabaseWithErrorAsync(
                         dumpPath,
                         async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, cancellationToken, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
@@ -118,12 +120,12 @@ internal sealed class ControlMaintenanceService(
                 else if (launcher is not null)
                 {
                     logger.LogWarning("The automatic backup {File} holds the settings only: the database could not be saved.", createdBackup.FileName);
-                    BackupAlarm.Failed(saveDir, automatic: true, now);
+                    BackupAlarm.Failed(saveDir, automatic: true, now, BackupAlarm.Classify(dumpError));
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
-                BackupAlarm.Failed(saveDir, automatic: true, now);
+                BackupAlarm.Failed(saveDir, automatic: true, now, BackupAlarm.Classify(ex));
                 throw;
             }
             finally
