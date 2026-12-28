@@ -9,11 +9,12 @@ using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
-/// <summary>MCP write tools backed by <see cref="ConfigurationWriteOperations"/>, <see cref="ContentActivationOperations"/>, and <see cref="ConfigurationTaskOperations"/> (§2.4.2).</summary>
+/// <summary>MCP write tools backed by <see cref="ConfigurationWriteOperations"/>, <see cref="ContentActivationOperations"/>, <see cref="ConfigurationTaskOperations"/>, and <see cref="CharacterWriteOperations"/> (§2.4.2).</summary>
 public sealed class ConfigurationWriteTools(
     ConfigurationWriteOperations configOps,
     ContentActivationOperations contentOps,
     ConfigurationTaskOperations taskOps,
+    CharacterWriteOperations characterOps,
     ILogger<ConfigurationWriteTools> logger)
 {
     /// <summary>Updates global normal and master experience rates (<c>Administrator</c>).</summary>
@@ -146,4 +147,20 @@ public sealed class ConfigurationWriteTools(
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.DeleteAsync(parentType, parentId, collection, id, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Adds an item to a character's inventory (<c>Operator</c>).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="group">The item group.</param>
+    /// <param name="number">The item number.</param>
+    /// <param name="level">The item level.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.AddItemAsync))]
+    public Task<CallToolResult> CharactersAddItemAsync(
+        string characterName,
+        byte group,
+        short number,
+        byte level = 0,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => characterOps.AddItemAsync(characterName, group, number, level, cancellationToken).AsTask(), logger);
 }

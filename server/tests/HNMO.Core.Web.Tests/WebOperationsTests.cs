@@ -525,7 +525,14 @@ internal sealed class WebOperationsTests
         var store = new StubAccountMutationStore();
         var accountWrite = new AccountWriteOperations(opExec, store);
         var serverWrite = new ServerWriteOperations(opExec, []);
-        var writeTools = new AdminWriteTools(accountWrite, serverWrite, NullLogger<AdminWriteTools>.Instance);
+        var writeTools = new AdminWriteTools(
+            accountWrite,
+            serverWrite,
+            new CashShopOperations(opExec),
+            new CastleSiegeOperations(opExec),
+            new AdminDiagnosticsOperations(opExec),
+            new CharacterWriteOperations(opExec),
+            NullLogger<AdminWriteTools>.Instance);
 
         var createRes = await writeTools.AccountsCreateAsync("alice", "s3cret!").ConfigureAwait(false);
         Assert.That(createRes.IsError, Is.Not.True);
@@ -615,7 +622,7 @@ internal sealed class WebOperationsTests
         var writeSettings = new AdminWriteSettings { ReadOnly = false };
         var contentOps = new ContentActivationOperations(adminExec, confirmations, writeSettings, cfg);
         var taskOps = new ConfigurationTaskOperations(adminExec, confirmations, writeSettings, cfg);
-        var writeTools = new ConfigurationWriteTools(new ConfigurationWriteOperations(adminExec, cfg), contentOps, taskOps, NullLogger<ConfigurationWriteTools>.Instance);
+        var writeTools = new ConfigurationWriteTools(new ConfigurationWriteOperations(adminExec, cfg), contentOps, taskOps, new CharacterWriteOperations(adminExec), NullLogger<ConfigurationWriteTools>.Instance);
         var readTools = new ConfigurationReadTools(new ConfigurationReadOperations(adminExec, cfg), contentOps, taskOps, NullLogger<ConfigurationReadTools>.Instance);
 
         var invalidRes = await writeTools.RatesSetAsync(-2.0f, 1.0f).ConfigureAwait(false);

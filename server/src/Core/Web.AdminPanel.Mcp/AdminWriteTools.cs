@@ -5,15 +5,20 @@
 namespace HNMO.Web.AdminPanel.Mcp;
 
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
-/// <summary>MCP write tools backed by <see cref="AccountWriteOperations"/> and <see cref="ServerWriteOperations"/> (§2.4.2).</summary>
+/// <summary>MCP write tools for accounts, servers, Cash Shop, Castle Siege, logs, and online player moderation (§2.4.2).</summary>
 public sealed class AdminWriteTools(
     AccountWriteOperations accountOps,
     ServerWriteOperations serverOps,
+    CashShopOperations cashShopOps,
+    CastleSiegeOperations castleSiegeOps,
+    AdminDiagnosticsOperations diagnosticsOps,
+    CharacterWriteOperations characterOps,
     ILogger<AdminWriteTools> logger)
 {
     /// <summary>Creates a new player account.</summary>
@@ -83,4 +88,64 @@ public sealed class AdminWriteTools(
     [ExposesOperation(typeof(ServerWriteOperations), nameof(ServerWriteOperations.StopAsync))]
     public Task<CallToolResult> ServerStopAsync(int serverId, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => serverOps.StopAsync(serverId, cancellationToken).AsTask(), logger);
+
+    /// <summary>Grants Cash Shop coins (<c>CashShop</c>).</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="coinType">The coin type.</param>
+    /// <param name="amount">The positive amount.</param>
+    /// <param name="reason">Optional reason.</param>
+    /// <param name="reference">Optional idempotency reference.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CashShopOperations), nameof(CashShopOperations.GrantAsync))]
+    public Task<CallToolResult> CashShopGrantAsync(
+        string loginName,
+        CashShopCoinType coinType,
+        int amount,
+        string? reason = null,
+        string? reference = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => cashShopOps.GrantAsync(loginName, coinType, amount, reason, reference, cancellationToken).AsTask(), logger);
+
+    /// <summary>Updates Castle Siege tax rates (<c>Operator</c>).</summary>
+    /// <param name="chaosTaxRate">Chaos tax rate.</param>
+    /// <param name="storeTaxRate">Store tax rate.</param>
+    /// <param name="huntZoneFee">Hunt zone fee.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetTaxesAsync))]
+    public Task<CallToolResult> CastleSiegeSetTaxesAsync(int chaosTaxRate, int storeTaxRate, int huntZoneFee, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => castleSiegeOps.SetTaxesAsync(chaosTaxRate, storeTaxRate, huntZoneFee, cancellationToken).AsTask(), logger);
+
+    /// <summary>Clears Castle Siege tribute balance (<c>Operator</c>).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.ClearTributeAsync))]
+    public Task<CallToolResult> CastleSiegeClearTributeAsync(CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => castleSiegeOps.ClearTributeAsync(cancellationToken).AsTask(), logger);
+
+    /// <summary>Updates the default Serilog minimum level (<c>Administrator</c>).</summary>
+    /// <param name="level">Target Serilog level.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(AdminDiagnosticsOperations), nameof(AdminDiagnosticsOperations.SetLoggingLevelAsync))]
+    public Task<CallToolResult> LogsSetLevelAsync(string level, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(async () => (object)await diagnosticsOps.SetLoggingLevelAsync(level, cancellationToken).ConfigureAwait(false), logger);
+
+    /// <summary>Bans a player (<c>Operator</c>).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="reason">The ban reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.BanAsync))]
+    public Task<CallToolResult> PlayersBanAsync(string characterName, string reason, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => characterOps.BanAsync(characterName, reason, cancellationToken).AsTask(), logger);
+
+    /// <summary>Disconnects an online player (<c>Operator</c>).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.DisconnectAsync))]
+    public Task<CallToolResult> PlayersDisconnectAsync(string characterName, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => characterOps.DisconnectAsync(characterName, cancellationToken).AsTask(), logger);
 }
