@@ -1610,9 +1610,16 @@ TEST_CASE("move command column headers separate level and cost cleanly across th
         {
             panel.SetProperty("width", "230px");
             panel.SetProperty("height", "280px");
+            // Runtime SlotPlacement::Apply sets --root-scale dynamically on #panel.
+            panel.SetProperty("--root-scale", "1");
         }
         auto& head = Required(*document, "#head");
         head.SetProperty("font-size", "12px");
+        if (!isS9)
+        {
+            // Non-S9 themes position .col spans absolutely inside #head without an explicit height.
+            head.SetProperty("height", "17px");
+        }
         Child(head, ".col-strife .text-fit.fit-line").SetInnerRML("Xung đột");
         Child(head, ".col-map .text-fit.fit-line").SetInnerRML("Bản đồ");
         auto& levelFit = Child(head, ".col-level .text-fit.fit-line");
@@ -1644,7 +1651,10 @@ TEST_CASE("system log wraps and clips long messages inside its panel and line sp
         CAPTURE(theme);
         auto* document = fixture.Load(theme, "system_log");
         auto& panel = Required(*document, "#panel");
-        auto& line = Child(panel, ".syslog-line");
+        // AssetMarkup strips data-attr-class when unbound; restore the bound row classes.
+        auto& line = Child(panel, "div");
+        line.SetClass("syslog-line", true);
+        line.SetClass("syslog-line--system", true);
         line.SetProperty("font-size", "13px");
         auto& textEl = Child(line, ".syslog-text");
         textEl.SetInnerRML("Chào mừng đến với vùng đất Lorencia - thông báo hệ thống rất dài cần xuống dòng trong khung");

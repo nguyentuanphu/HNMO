@@ -55,6 +55,11 @@ public abstract class DeduplicatePoisonAndIceEffectsUpdatePlugInBase : UpdatePlu
                     item.ConsumeEffect = canonical;
                 }
 
+                foreach (var buff in gameConfiguration.Monsters.SelectMany(m => m.Buffs).Where(b => ReferenceEquals(b.MagicEffectDefinition, duplicate)))
+                {
+                    buff.MagicEffectDefinition = canonical;
+                }
+
                 gameConfiguration.MagicEffects.Remove(duplicate);
                 await context.DeleteAsync(duplicate).ConfigureAwait(false);
             }

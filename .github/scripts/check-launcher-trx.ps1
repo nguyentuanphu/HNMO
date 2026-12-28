@@ -49,6 +49,7 @@ if ($failed -gt 0 -or $errorCount -gt 0 -or $timeout -gt 0 -or $aborted -gt 0) {
 
 # Explicit allowlist of skipped (Outcome="NotExecuted") tests in HNMO.Launcher.Tests on a plain Windows runner.
 $allowedSkipped = [ordered]@{
+    'HNMO.Launcher.Tests.CustomDatabaseNameRealPostgresTests.CustomDatabaseName_FreshAndUpdated_FourRealms_LaunchBackupAndRestore_WorkWithRealPostgres' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered in the job launcher-postgres of server-tests.yml.'
     'HNMO.Launcher.Tests.BackupRestoreMultiDbRealPostgresTests.BackupOfAllFourRealms_ListsThemAndRestoresEveryOneAsync' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered when PostgreSQL binaries are provided.'
     'HNMO.Launcher.Tests.BackupRestoreMultiDbRealPostgresTests.FailedRestoreOnSecondDatabase_ClassicDbIncluded_RollsBackFirstDbSaveFilesAndDropsNewlyCreatedDbAsync' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered when PostgreSQL binaries are provided.'
     'HNMO.Launcher.Tests.BackupRestoreMultiDbRealPostgresTests.OldBackupWithoutSeasonNine_IsRefusedUntilTheHostRestoresAnywayAsync' = 'Requires HNMO_TEST_POSTGRES_BIN (real PostgreSQL binaries); covered when PostgreSQL binaries are provided.'

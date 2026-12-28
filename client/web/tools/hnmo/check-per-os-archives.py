@@ -83,6 +83,7 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         ".ps1",
         ".command",
     ),
+    "client": (),
 }
 
 
@@ -118,6 +119,30 @@ def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> boo
 
 FORBIDDEN_LEGACY_DATA_S9 = "data_s9/"
 
+FORBIDDEN_RUNTIME_DIRS: tuple[str, ...] = ("save", "logs", "updates")
+FORBIDDEN_SECRET_EXTS: tuple[str, ...] = (".token", ".key", ".pem", ".p12", ".pfx", ".jwk")
+FORBIDDEN_SECRET_NAMES: tuple[str, ...] = (
+    "host-setup.token",
+    "host-link.json",
+    "developer-hub.json",
+    "hnmo-settings.json",
+)
+
+
+def _check_runtime_and_secrets(raw_name: str, norm: str, base: str, source: str, bad: list[str]) -> bool:
+    parts = norm.split("/")
+    for d in FORBIDDEN_RUNTIME_DIRS:
+        if d in parts[:-1]:
+            bad.append(f"{source}: {raw_name} (forbidden runtime {d}/ directory)")
+            return True
+    if base.endswith(".update"):
+        bad.append(f"{source}: {raw_name} (forbidden .update package file)")
+        return True
+    if base in FORBIDDEN_SECRET_NAMES or base.endswith(FORBIDDEN_SECRET_EXTS) or base.startswith(("token.", "key.", "private-key", "signing-key")):
+        bad.append(f"{source}: {raw_name} (forbidden token or key file)")
+        return True
+    return False
+
 def _check_name(
     target: str,
     raw_name: str,
@@ -145,9 +170,10 @@ def _check_name(
         if norm.startswith(prefix):
             rel_orig = rel_orig[len(prefix):]
             norm = rel_orig.lower()
-    if norm.startswith("hnmo/"):
-        rel_orig = rel_orig[len("hnmo/"):]
-        norm = rel_orig.lower()
+    for prefix in ("hnmo-client/", "hnmo/"):
+        if norm.startswith(prefix):
+            rel_orig = rel_orig[len(prefix):]
+            norm = rel_orig.lower()
     rel_orig = posixpath.normpath(rel_orig).lstrip("/")
     while rel_orig.startswith("./"):
         rel_orig = rel_orig[2:]
@@ -157,6 +183,9 @@ def _check_name(
 
     if found_required is not None and rel_orig in REQUIRED_ALWAYS and size > 0:
         found_required.add(rel_orig)
+
+    if _check_runtime_and_secrets(raw_name, norm, base, source, bad):
+        return
 
     if norm.startswith(FORBIDDEN_LEGACY_DATA_S9):
         bad.append(f"{source}: {raw_name} (forbidden legacy {FORBIDDEN_LEGACY_DATA_S9} directory; use Data/packs/s9/)")
@@ -257,9 +286,10 @@ def scan_archive(target: str, archive_path: Path) -> tuple[int, int, list[str]]:
         )
     else:
         raise ValueError(f"Unsupported archive format: {archive_path}")
-    for req in REQUIRED_ALWAYS:
-        if req not in found_required:
-            bad.append(f"{archive_path.name}: missing or empty required file {req}")
+    if target != "client":
+        for req in REQUIRED_ALWAYS:
+            if req not in found_required:
+                bad.append(f"{archive_path.name}: missing or empty required file {req}")
     return size_bytes, count, bad
 
 
