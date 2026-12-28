@@ -137,4 +137,75 @@ public sealed class PlayerLimitTruthTests
 
         Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(10));
     }
+
+    /// <summary>Calling NoteHostRulesStart before FolderCode is set must not record a shared empty-code notice timestamp.</summary>
+    [Test]
+    public void NoteHostRulesStart_WithEmptyFolderCode_DoesNotRecordNoticeTimestamp()
+    {
+        var previousFolderCode = DeveloperHub.FolderCode;
+        try
+        {
+            DeveloperHub.FolderCode = string.Empty;
+            DeveloperHub.NoteHostRulesStart(DateTimeOffset.UtcNow, wasInUse: false);
+            Assert.That(DeveloperHub.ReadState().HostRulesNoticeStartedUtc, Is.Null);
+        }
+        finally
+        {
+            DeveloperHub.FolderCode = previousFolderCode;
+        }
+    }
+
+    /// <summary>A linked host starts all four seasons even when offline/without Hub contact at start.</summary>
+    [Test]
+    public void LinkedHost_StartsAllFourSeasons_WithoutHubContact()
+    {
+        var settings = new HNMO.Interfaces.HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, isHubLinked: true), Is.True);
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, isHubLinked: true), Is.True);
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.Classic, isHubLinked: true), Is.True);
+        });
+    }
+
+    /// <summary>An unlinked host admits only one season and refuses secondary seasons cleanly.</summary>
+    [Test]
+    public void UnlinkedHost_GetsOneSeasonOnly_WithClearRefusalForSecondarySeasons()
+    {
+        var settings = new HNMO.Interfaces.HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, isHubLinked: false), Is.True);
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, isHubLinked: false), Is.False);
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.Arena, isHubLinked: false), Is.False);
+            Assert.That(Program.ShouldStartGameServersForCurrentSeason(settings, HNMO.Interfaces.HnmoSeasonInstance.Classic, isHubLinked: false), Is.False);
+        });
+
+        var decision = new HNMO.Integrity.SeasonAdmissionService(this._dir.FullName).EvaluateStart(
+            settings,
+            targetSeason: HNMO.Interfaces.HnmoSeasonInstance.SeasonNine,
+            overrideLinkStatus: new HNMO.Interfaces.HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.Allowed, Is.False);
+            Assert.That(decision.ReasonEn, Is.Not.Null.And.Not.Empty);
+            Assert.That(decision.ReasonVi, Is.Not.Null.And.Not.Empty);
+        });
+    }
 }

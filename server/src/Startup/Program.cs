@@ -701,6 +701,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!isDemo)
         {
             DeveloperHub.BeginHubContact(DateTime.UtcNow);
+            this.StartFolderSeat();
             if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
             {
                 HostRulesStart.Apply(saveDir, DateTimeOffset.UtcNow);
@@ -712,11 +713,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var securityBackend = IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed";
             this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", LicenceMessageAtStart(license, enforced), PlayerLicense.MachineId, securityBackend);
-        }
-
-        if (!isDemo)
-        {
-            this.StartFolderSeat();
         }
     }
 
