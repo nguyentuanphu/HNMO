@@ -298,7 +298,7 @@ export class WorldBossWindow {
     Object.assign(this.line.style, {
       left: '50%',
       right: 'auto',
-      top: narrow ? '28px' : '104px',
+      top: narrow ? '36px' : '104px',
       transform: 'translateX(-50%)',
       maxWidth: 'calc(100vw - 16px)',
       whiteSpace: narrow ? 'normal' : 'nowrap',

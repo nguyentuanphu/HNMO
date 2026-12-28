@@ -261,7 +261,7 @@ for (const vp of [
   { width: 844, height: 390 },
   { width: 1366, height: 768 },
 ]) {
-  test(`world boss HUD countdown banner clears system log at ${vp.width}x${vp.height} (i539)`, async ({ page }) => {
+  test(`world boss HUD countdown banner clears system log at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp);
     await page.goto('/index.html');
     await page.evaluate(async () => {
