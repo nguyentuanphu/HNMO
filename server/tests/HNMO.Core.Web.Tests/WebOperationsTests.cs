@@ -709,6 +709,30 @@ internal sealed class WebOperationsTests
         Assert.That(res.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
     }
 
+    /// <summary>CharacterWriteOperations validates item levels and ban reasons.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CharacterWriteOperationsEnforcesInputRulesAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var opExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "op", "panel", ["Operator"])),
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var ops = new CharacterWriteOperations(opExec);
+
+        var banEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await ops.BanAsync("Bob", string.Empty).ConfigureAwait(false));
+        Assert.That(banEx?.Kind, Is.EqualTo(AdminOperationErrorKind.InvalidInput));
+
+        var itemEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await ops.AddItemAsync("Bob", 0, 1, 16).ConfigureAwait(false));
+        Assert.That(itemEx?.Kind, Is.EqualTo(AdminOperationErrorKind.InvalidInput));
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");

@@ -40,6 +40,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<PluginOperations>();
         services.AddScoped<CastleSiegeOperations>();
         services.AddScoped<AdminDiagnosticsOperations>();
+        services.AddScoped<CharacterWriteOperations>();
         return services;
     }
 }
