@@ -1,4 +1,4 @@
-# Assembles the HNMO desktop client for Windows (owner, 2026-12-09: a download of its own, HNMO-client.zip, next to
+﻿# Assembles the HNMO desktop client for Windows (owner, 2026-12-09: a download of its own, HNMO-client.zip, next to
 # HNMO.zip): Main.exe and what it loads, the game files (Data, and Data_S9 with the files Season 9 adds or changes),
 # and the launcher, which players open. Run by the package workflow on Windows after the player build
 # (cmake --preset windows-x64; cmake --build --preset windows-x64-release) and the launcher publish.
@@ -216,8 +216,26 @@ Settings (window size, sound, language) are in the launcher's Options and in %AP
 Errors are written to HNMO-error.log in this folder; attach it when you report a problem.
 
 You can also play in a web browser on the server's website, without installing anything.
+
+HNMO desktop client $Version (Windows 10/11, 64-bit) — Tiếng Việt
+
+1. Giải nén thư mục này vào nơi bạn có quyền ghi (ví dụ Documents\HNMO-client), không đặt trong Program Files.
+2. Mở "HNMO.exe".
+   - Tải từ trang web của server: server đó đã được chọn sẵn. Bấm Vào game (Play).
+   - Tải từ hnmo.au: mở menu server (...) -> Thêm server và nhập địa chỉ trang web của server
+     (ví dụ https://play.example.com hoặc http://192.168.1.10:8080), rồi bấm Vào game (Play).
+3. Đăng nhập bằng tài khoản bạn đã tạo trên trang web của server.
+
+Cài đặt (kích thước cửa sổ, âm thanh, ngôn ngữ) nằm trong mục Tùy chọn của launcher và tại %APPDATA%\HNMO\client.ini.
+Nhật ký lỗi được ghi vào HNMO-error.log trong thư mục này; hãy gửi kèm tệp này khi báo lỗi.
+
+Bạn cũng có thể chơi ngay trên trình duyệt tại trang web của server mà không cần cài đặt gì thêm.
 "@
 Set-Content -LiteralPath (Join-Path $Out 'README.txt') -Value $readme -Encoding utf8
+$readmeWritten = Get-Content -LiteralPath (Join-Path $Out 'README.txt') -Raw -Encoding UTF8
+if ($readmeWritten -notmatch 'HNMO desktop client' -or $readmeWritten -notmatch 'Tiếng Việt') {
+  throw 'Client README.txt must contain both English and Vietnamese sections.'
+}
 
 # What the client cannot start without.
 $required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.manifest.json', 'README.txt', 'version.txt')

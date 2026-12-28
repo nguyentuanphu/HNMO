@@ -1333,6 +1333,9 @@ contains "build-postgres.sh exports MACOSX_DEPLOYMENT_TARGET" "$(cat "$here/buil
 contains "build-postgres.sh checks otool minos" "$(cat "$here/build-postgres.sh")" "otool -l"
 contains "README.txt has Sequoia Open Anyway guidance" "$(cat "$here/README.txt")" "Sequoia"
 contains "README.txt names HNMO-linux-x64.deb" "$(cat "$here/README.txt")" "HNMO-linux-x64.deb"
+contains "README.txt has both English and Vietnamese" "$(cat "$here/README.txt")" "Tiếng Việt"
+contains "package-client.ps1 README has English" "$(cat "$here/package-client.ps1")" "Extract this folder anywhere you can write to"
+contains "package-client.ps1 README has Vietnamese" "$(cat "$here/package-client.ps1")" "Giải nén thư mục này vào nơi bạn có quyền ghi"
 lacks "README.txt macOS section does not say chủ máy chủ" "$(cat "$here/README.txt")" "chủ máy chủ"
 lacks "start-hnmo.sh does not say chủ máy chủ" "$(cat "$here/start-hnmo.sh")" "chủ máy chủ"
 
