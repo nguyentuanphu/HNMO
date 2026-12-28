@@ -62,14 +62,26 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
 
             if (definition is null)
             {
-                await storage.DeleteAsync(reward).ConfigureAwait(false);
-                if (await storage.SaveChangesAsync().ConfigureAwait(false))
+                if (await player.PersistenceContext.GetByIdAsync<CastleSiegePendingReward>(reward.Id).ConfigureAwait(false) is not { } own)
+                {
+                    continue;
+                }
+
+                await player.PersistenceContext.DeleteAsync(own).ConfigureAwait(false);
+                var missingSaved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                if (missingSaved is true)
                 {
                     logger.LogWarning("A reward of the castle siege was removed, because there is no item definition {Id}.", reward.ItemDefinitionId);
                 }
+                else if (missingSaved is false)
+                {
+                    var restored = player.PersistenceContext.CreateNew<CastleSiegePendingReward>();
+                    restored.CharacterId = own.CharacterId;
+                    restored.ItemDefinitionId = own.ItemDefinitionId;
+                }
                 else
                 {
-                    logger.LogError("Could not remove invalid castle siege pending reward {Id} (missing definition {DefinitionId}).", reward.Id, reward.ItemDefinitionId);
+                    break;
                 }
 
                 continue;

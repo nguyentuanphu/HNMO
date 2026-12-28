@@ -387,7 +387,7 @@ internal sealed class BotMiniGameTests : MiniGameRunTestBase
         for (var i = 0; i < seconds * 10; i++)
         {
             this.World.Clock.Advance(100);
-            await Task.Delay(2).ConfigureAwait(false);
+            await YieldTickAsync(i).ConfigureAwait(false);
         }
     }
 
@@ -396,10 +396,23 @@ internal sealed class BotMiniGameTests : MiniGameRunTestBase
         for (var i = 0; i < seconds * 10 && !isDone(); i++)
         {
             this.World.Clock.Advance(100);
-            await Task.Delay(2).ConfigureAwait(false);
+            await YieldTickAsync(i).ConfigureAwait(false);
         }
 
         Assert.That(isDone(), Is.True, string.Join(", ", this._manager.Bots.Select(x => $"{x.CurrentMap?.Definition.Number}: {x.Position} alive {x.IsAlive} in {x.CurrentMiniGame?.State} origin {x.HuntingOrigin} state {x.PlayerState.CurrentState}")) + " Errors: " + string.Join(", ", this.World.Logger.Errors));
+    }
+
+    private static async Task YieldTickAsync(int tick)
+    {
+        // On Windows, Task.Delay(2) rounds up to the 15.6 ms timer tick; sleeping every virtual second keeps background work drained without turning long mini-game waits into 35s+ wall time.
+        if (tick % 10 == 0)
+        {
+            await Task.Delay(2).ConfigureAwait(false);
+        }
+        else
+        {
+            await Task.Yield();
+        }
     }
 
     private sealed class OpenRules : IMiniGameRules
