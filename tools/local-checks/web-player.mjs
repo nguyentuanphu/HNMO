@@ -946,8 +946,8 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       throw new Error(`Trade item count mismatch: A ${aStart.bagCount}->${aAfterTrade.bagCount}, B ${bStart.bagCount}->${bAfterTrade.bagCount}`);
     }
 
-    // 3. Personal Store: B opens store with the traded item and A buys it (requires level >= 6)
-    if (bAfterTrade.level >= 6) {
+    // 3. Personal Store: B opens store with the traded item and A buys it (both require level >= 6)
+    if (aAfterTrade.level >= 6 && bAfterTrade.level >= 6) {
       await b.keyboard.press('i');
       await b.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
       await b.keyboard.press('s');
@@ -955,8 +955,9 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
       await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot, saleItem));
       await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
-      await b.locator('.confirm-dialog input').fill('500');
+      await b.locator('.confirm-dialog input').fill('50000');
       await b.locator('.confirm-dialog .confirm-ok').click();
+      await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 1_500 }).catch(() => {});
       await b.evaluate((sel) => {
         const root = document.querySelector('.rml-my_shop')?.shadowRoot;
         const title = root?.querySelector(sel);
