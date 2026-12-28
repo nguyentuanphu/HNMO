@@ -3159,6 +3159,7 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>WorldBossesPlugIn_Name</c>.</summary>
     public static string WorldBossesPlugIn_Name => GetText(nameof(WorldBossesPlugIn_Name));
+
     /// <summary>Gets the text <c>BankTopUpAccount_Active_Caption</c>.</summary>
     public static string BankTopUpAccount_Active_Caption => GetText(nameof(BankTopUpAccount_Active_Caption));
 
@@ -3422,6 +3423,7 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>AntiCheatPlugIn_Name</c>.</summary>
     public static string AntiCheatPlugIn_Name => GetText(nameof(AntiCheatPlugIn_Name));
+
     /// <summary>Gets the text <c>ChaosRatesConfiguration_Enabled_Description</c>.</summary>
     public static string ChaosRatesConfiguration_Enabled_Description => GetText(nameof(ChaosRatesConfiguration_Enabled_Description));
 
@@ -3571,6 +3573,7 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>XMasChatCommandPlugIn_Name</c>.</summary>
     public static string XMasChatCommandPlugIn_Name => GetText(nameof(XMasChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>LockChatCommandPlugIn_Description</c>.</summary>
     public static string LockChatCommandPlugIn_Description => GetText(nameof(LockChatCommandPlugIn_Description));
 
