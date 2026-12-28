@@ -307,7 +307,14 @@ internal sealed class WebSharedTests
     {
         var type = typeof(BuilderSampleModel);
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Name))!), Is.TypeOf<TextFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.PasswordHash))!), Is.TypeOf<PasswordHashFieldBuilder>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.TimeZoneId))!), Is.TypeOf<TimeZoneIdFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Gate))!), Is.TypeOf<ExitGateFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Vault))!), Is.TypeOf<ItemStorageFieldBuilder>());
+
+        Assert.That(HNMO.Web.Shared.Components.Form.PasswordHashField.IsValidLength("ab"), Is.False);
+        Assert.That(HNMO.Web.Shared.Components.Form.PasswordHashField.IsValidLength("abc"), Is.True);
+        Assert.That(HNMO.Web.Shared.Components.Form.PasswordHashField.IsValidLength(new string('x', 21)), Is.False);
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Age))!), Is.TypeOf<NumberFieldBuilder<int>>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.OptionalAge))!), Is.TypeOf<NumberFieldBuilder<int>>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.When))!), Is.TypeOf<TimeSpanFieldBuilder>());
@@ -335,7 +342,13 @@ internal sealed class WebSharedTests
     {
         public string Name { get; set; } = string.Empty;
 
+        public string PasswordHash { get; set; } = string.Empty;
+
         public string TimeZoneId { get; set; } = string.Empty;
+
+        public HNMO.DataModel.Configuration.ExitGate? Gate { get; set; }
+
+        public HNMO.DataModel.Entities.ItemStorage? Vault { get; set; }
 
         public int Age { get; set; }
 
