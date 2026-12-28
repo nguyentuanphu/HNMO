@@ -1299,7 +1299,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     private void ForgetTripOnOtherMap(GameMap map)
     {
-        if ((this._shoppingTarget is null && this._buffTarget is null && this._chaosMachineTarget is null) || ReferenceEquals(this._tripMap, map))
+        if ((this._shoppingTarget is null && !this._player.IsOnShoppingTrip && this._buffTarget is null && this._chaosMachineTarget is null) || ReferenceEquals(this._tripMap, map))
         {
             return;
         }
@@ -1753,9 +1753,13 @@ internal sealed class BotNavigator : AsyncDisposable
             this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, errandWarpTicks, fareReserve));
 
             this._shoppingTarget = null;
-            this._player.IsOnShoppingTrip = false;
             this._nextShoppingCheckUtc = this.NextShoppingCheckUtc();
             this._lastMoveUtc = this.UtcNow; // standing at the shop is not "stuck"
+            return true;
+        }
+
+        if (this._player.IsOnShoppingTrip)
+        {
             return true;
         }
 
@@ -1820,13 +1824,19 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <param name="fareReserve">The Zen the potion purchases leave untouched.</param>
     private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long errandWarpTicks, long fareReserve)
     {
-        if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition, fareReserve).ConfigureAwait(false))
+        try
         {
-            await BotJewelHandler.TryUpgradeGearAsync(this._player).ConfigureAwait(false);
-            await this._store.TryOpenAsync().ConfigureAwait(false);
+            if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition, fareReserve).ConfigureAwait(false))
+            {
+                await BotJewelHandler.TryUpgradeGearAsync(this._player).ConfigureAwait(false);
+                await this._store.TryOpenAsync().ConfigureAwait(false);
+            }
         }
-
-        Volatile.Write(ref this._doneErrandWarpTicks, errandWarpTicks);
+        finally
+        {
+            this._player.IsOnShoppingTrip = false;
+            Volatile.Write(ref this._doneErrandWarpTicks, errandWarpTicks);
+        }
     }
 
     /// <summary>
