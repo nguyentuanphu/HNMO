@@ -325,6 +325,18 @@ async function closeOpenWindows(page) {
     if (!hasOpen) break;
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
+    // Close Chaos Goblin / modal dialogs whose Close button ignores Escape.
+    await page.evaluate(() => {
+      for (const btn of document.querySelectorAll('.game-dialog button, .confirm-dialog .confirm-cancel')) {
+        if (/close|cancel|đóng|hủy/i.test(btn.textContent || '')) {
+          btn.click();
+          return;
+        }
+      }
+      const mixClose = document.querySelector('.rml-mix_inventory')?.shadowRoot?.querySelector('#btn_close');
+      if (mixClose) mixClose.click();
+    }).catch(() => {});
+    await page.waitForTimeout(100);
   }
 }
 
@@ -813,7 +825,13 @@ async function stepGuildCreateAndLeave(page, rng) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, [SELECTORS.guild_make.nameField, guildName]);
 
-  const palettePt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.paletteCell);
+  const palettePt = await page.evaluate((sel) => {
+    const cells = document.querySelector('.rml-guild_make')?.shadowRoot?.querySelectorAll(sel);
+    const el = cells?.[1] ?? cells?.[0];
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, SELECTORS.guild_make.paletteCell);
   const emblemPt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.gridCell);
   if (!palettePt || !emblemPt) throw new Error('Guild emblem palette/grid cell not found');
   await clickAt(page, palettePt);
@@ -1044,7 +1062,13 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       if (!bBuyPt) throw new Error('Player B not visible on screen for Personal Store purchase');
       await clickAt(a, buyCmdPt);
       await rightClickAt(a, bBuyPt);
-      await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 15_000 });
+      try {
+        await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 8_000 });
+      } catch {
+        const bRetryPt = await screenPointOfCharacter(a, { kind: 'player', name: bName }, 45);
+        if (bRetryPt) await rightClickAt(a, bRetryPt);
+        await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 10_000 });
+      }
       await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
       await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
       await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
