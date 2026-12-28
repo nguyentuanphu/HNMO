@@ -120,7 +120,6 @@ jobs:
               "SetsQuestsAndMixesDataTest": 120,
               "SeasonNineAncientSetsDataTest": 120,
               "ItemPricesAndSocketDropsDataTest": 120,
-              "ItemStatProfilesDataTest": 120,
               "SkillNamesUpdateTest": 120,
               "CashShopUpdateTest": 120,
               "ConvertFixedItemOptionsUpdateTest": 120,
@@ -435,7 +434,10 @@ jobs:
               "ItemStatProfilesPostgreSqlTest": 29,
               "StorageOverflowPostgresTests": 29,
           }
-          files = sorted(subprocess.check_output(["grep", "-rl", "HNMO_TEST_POSTGRES", "server/tests", "--include=*.cs"], text=True).splitlines())
+          files = sorted(
+              f for f in subprocess.check_output(["grep", "-rl", "HNMO_TEST_POSTGRES", "server/tests", "--include=*.cs"], text=True).splitlines()
+              if not f.endswith("Base.cs")
+          )
           buckets = [[] for _ in range(5)]
           loads = [0] * 5
           for f in sorted(files, key=lambda p: (-weights.get(Path(p).stem, 20), p)):
@@ -499,11 +501,11 @@ jobs:
           pattern: postgres-part-*-results
           path: trx-artifacts
           merge-multiple: false
-      - name: Verify all 3 parts ran every PostgreSQL class once and sum test counts
+      - name: Verify all 5 parts ran every PostgreSQL class once and sum test counts
         shell: bash
         run: |
           set -euo pipefail
-          grep -rl 'HNMO_TEST_POSTGRES' server/tests --include='*.cs' | sort > trx-artifacts/expected-classes.txt
+          grep -rl 'HNMO_TEST_POSTGRES' server/tests --include='*.cs' | grep -v 'Base\.cs$' | sort > trx-artifacts/expected-classes.txt
           python3 - <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -581,13 +583,9 @@ jobs:
               part_totals[p] = p_total
 
           if zero_test_classes:
-              print("Classes with 0 tests:")
+              print("::error::PostgreSQL class(es) ran 0 tests (or missing TRX/Counters):", file=sys.stderr)
               for item in zero_test_classes:
-                  print(f"  - {item}")
-
-          min_classes_with_tests = 85
-          if classes_with_tests < min_classes_with_tests:
-              print(f"::error::Only {classes_with_tests} PostgreSQL classes ran tests (expected at least {min_classes_with_tests} as on main).", file=sys.stderr)
+                  print(f"  - {item}", file=sys.stderr)
               sys.exit(1)
 
           grand_total = sum(part_totals.values())
