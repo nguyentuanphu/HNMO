@@ -22,9 +22,7 @@ Start each realm once and run all its manual rows in one pass:
 ### 3. All Realms (`s6`, `s9`, `arena`, `classic`) — Desktop & Web
 - **`i508` (AE)** — Desktop client: open Merchant NPC or Inventory repair mode and click **Repair / Repair All** on damaged gear; verify durability restores and Zen deducts.
 - **`i506` (AE)** — Game Server lifecycle: tick delete-and-recreate bots, stop and restart Game Server; verify `IsBot=true` accounts recreate without touching `IsBot=false`.
-- **`i367` (AN)** — Live Desktop & Web client: open NPC dialog / Chaos Machine / Cash Shop / trade / party invite, then die (`heroDied`) or change map; verify dialogs/invites close cleanly and crafting items return.
-- **`i362` (AN)** — Live Desktop/Web Escrow contract + coin reward flow (DB plug-in layer already proven by `EscrowPostgreSqlTests` 29/29).
-- **`i368` (AN)** — Storage overflow relocation/recovery (pending `StorageOverflowPostgresTests` run; movement anti-jump check row pending AN's resend).
+- **`i362`, `i367`, `i368` (AN)** — Private items (title-only in this list; see AN's `HNMspare#4` for private trial steps).
 - **`i388` (AD)** — In-game spot-check of configured respawn wait seconds, absent-master succession, and disabled skill/quest blocking.
 
 ### 4. Season 6.3, Season 9, Arena (`s6`, `s9`, `arena`) — Web Game (`:18080`)
@@ -34,7 +32,6 @@ Start each realm once and run all its manual rows in one pass:
 - **AL (`HNMspare#3`):** `i207`, `i343`, `i344`, `i347`, `i495`
 - **AS (`HNMspare#5`):** `i398`, `i409`, `i440`, `i485`, `i486`, `i493`
 - **AB (`HNMspare#8`):** `i455` (full 8-fault / 9-addition bot audit rewrite requested by Main)
-- **AN (`HNMspare#4`):** `i368` (movement anti-jump check requested by Main)
 
 ---
 
@@ -91,9 +88,9 @@ Start each realm once and run all its manual rows in one pass:
 
 | Item | Steps (<= 4) | Expected Result | Seasons | Proved by Test |
 |---|---|---|---|---|
-| **i362** — Escrow payment/payout settlement & unpaid coin grant retry | 1. Enable Escrow in `/escrow`, create contract (seller Zen/item, buyer `WCoinC`/`WCoinP`/`GoblinPoints`/`Zen`).<br>2. Re-login buyer and seller (including after closing/freezing contract or claiming reward coins). | Payment deducts once, goods deliver once, proceeds credit once; interrupted/closed contracts refund or settle once without duplication. | `s6`, `s9`, `arena`, `classic` | Yes (DB/plug-in) — `EscrowPostgreSqlTests` (29/29 passed; end-to-end live client+web UI manual) |
-| **i367** — NPC dialog, crafting grid, party request, trade & Cash Shop lifecycle | 1. Open NPC dialog / Chaos Machine / Cash Shop / trade / party invite -> die or change map.<br>2. Put item in crafting grid -> die/respawn or close & reopen NPC; let party invite sit ~1 min. | Death/map change closes open dialogs, Cash Shop, trades, and invites on Desktop & Web; crafting items return cleanly; stale invites expire. | `s6`, `s9`, `arena`, `classic` | Partial (in-memory only) — `OpenWindowsAtDeathTest`, `OutdatedInteractionsTest`, `PartyTest`, `windows-at-death.test.mjs` (live client manual) |
-| **i368 (storage)** — Non-destructive storage overflow relocation & recovery *(movement check resend pending)* | 1. Load character / open Vault / trigger crafting return with unfitting overflow items (free Vault vs full Vault + expired timed item).<br>2. Check `#host-storage-overflows`, free slots, and relog/reopen Vault. | Login/Vault never blocked; overflow moves to Vault or `StorageOverflowRecoveryStore`, restores once when space frees, and clears notice. | `s6`, `s9`, `arena`, `classic` | Partial — `StorageOverflowRecoveryTests` (18 in-memory passed); `StorageOverflowPostgresTests` pending PG run |
+| **i362** — Private item (title only) | *(Private — see `HNMspare#4`)* | *(Private — see `HNMspare#4`)* | `s6`, `s9`, `arena`, `classic` | Yes (DB/plug-in) — `EscrowPostgreSqlTests` (29/29) |
+| **i367** — Private item (title only) | *(Private — see `HNMspare#4`)* | *(Private — see `HNMspare#4`)* | `s6`, `s9`, `arena`, `classic` | Partial (in-memory) — `OpenWindowsAtDeathTest`, `OutdatedInteractionsTest`, `PartyTest`, `windows-at-death.test.mjs` |
+| **i368** — Private item (title only) | *(Private — see `HNMspare#4`)* | *(Private — see `HNMspare#4`)* | `s6`, `s9`, `arena`, `classic` | Partial — `StorageOverflowRecoveryTests` (18 in-memory); `StorageOverflowPostgresTests` pending |
 
 ---
 
