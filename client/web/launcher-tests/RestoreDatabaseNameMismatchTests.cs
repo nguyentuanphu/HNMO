@@ -92,6 +92,25 @@ public sealed class RestoreDatabaseNameMismatchTests : IDisposable
         Assert.That(mismatch, Is.Null);
     }
 
+    [Test]
+    public async Task CheckBackupDatabaseNameMismatch_AllowsSingleDb108PlainSqlBackupOnCustomDatabaseNameAsync()
+    {
+        var fileName = "hnmo-108-single.zip";
+        var zipPath = Path.Combine(this.tempDir, "backups", fileName);
+        WriteTestBackupZip(
+            zipPath,
+            contentsDatabases: ["hnmo"],
+            sqlText: "CREATE TABLE IF NOT EXISTS legacy_108 (v text);\n");
+
+        var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
+            this.tempDir,
+            fileName,
+            "mycustom",
+            CancellationToken.None);
+
+        Assert.That(mismatch, Is.Null);
+    }
+
     private static void WriteTestBackupZip(string zipPath, string[]? contentsDatabases, string? sqlText)
     {
         using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);

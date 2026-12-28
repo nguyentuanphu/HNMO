@@ -71,7 +71,9 @@ internal static class DatabaseRestoreCoordinator
 
         var zipPath = Path.Combine(saveDir, "backups", fileName);
         var databases = ControlOperations.ReadBackupDatabases(zipPath);
-        if ((databases is null || databases.Count == 0)
+        if ((databases is null
+                || databases.Count == 0
+                || (databases.Count == 1 && string.Equals(databases[0], MainDatabaseName, StringComparison.Ordinal)))
             && ControlOperations.BackupArchiveContainsDatabaseSql(saveDir, fileName))
         {
             var found = new List<string>();
@@ -100,7 +102,7 @@ internal static class DatabaseRestoreCoordinator
             }
             catch (Exception ex) when (ex is InvalidDataException or System.Security.Cryptography.CryptographicException)
             {
-                // Encrypted legacy archive without contents entry: let normal restore path handle key/validation.
+                // Encrypted legacy archive without readable sections: let normal restore path handle key/validation.
                 return null;
             }
         }
@@ -132,7 +134,7 @@ internal static class DatabaseRestoreCoordinator
         var combined =
             $"This backup uses database name '{backupBase}', while this server is configured with DatabaseName '{configuredBase}'. " +
             $"Set DatabaseName to '{backupBase}' or restore a backup created for '{configuredBase}'. / " +
-            $"Bản sao lưu này dùng tên cơ sở dữ liệu '{backupBase}', trong khi máy chủ đang cấu hình DatabaseName '{configuredBase}'. " +
+            $"Bản sao lưu này dùng tên cơ sở dữ liệu '{backupBase}', trong khi server đang cấu hình DatabaseName '{configuredBase}'. " +
             $"Hãy đặt DatabaseName thành '{backupBase}' hoặc khôi phục bản sao lưu của '{configuredBase}'.";
         return new BackupDatabaseNameMismatch(backupBase, configuredBase, combined);
     }

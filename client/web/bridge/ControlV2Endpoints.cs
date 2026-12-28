@@ -2379,7 +2379,7 @@ internal static class ControlV2Endpoints
                             "legacy_backup_unverified" => LegacyBackupTexts,
                             "database_name_mismatch" => (
                                 $"This backup uses database name '{backupDb}', while this server is configured with DatabaseName '{configuredDb}'. Set DatabaseName to '{backupDb}' or restore a backup created for '{configuredDb}'.",
-                                $"Bản sao lưu này dùng tên cơ sở dữ liệu '{backupDb}', trong khi máy chủ đang cấu hình DatabaseName '{configuredDb}'. Hãy đặt DatabaseName thành '{backupDb}' hoặc khôi phục bản sao lưu của '{configuredDb}'."),
+                                $"Bản sao lưu này dùng tên cơ sở dữ liệu '{backupDb}', trong khi server đang cấu hình DatabaseName '{configuredDb}'. Hãy đặt DatabaseName thành '{backupDb}' hoặc khôi phục bản sao lưu của '{configuredDb}'."),
                             _ => ("Backup restore failed.", "Khôi phục bản sao lưu thất bại."),
                         };
                         var details = code switch
