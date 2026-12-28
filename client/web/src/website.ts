@@ -2562,7 +2562,7 @@ function renderAuctions(): void {
 
     const price = entry.bidCount > 0 && entry.currentBid > 0 ? entry.currentBid : entry.startPrice;
     const priceLabel = entry.bidCount > 0 ? t("auctionHighestBid") : t("auctionStartBid");
-    box.append(node("p", `${priceLabel}: ${format(price)} ${entry.currency} (${t("auctionBids")}: ${format(entry.bidCount)})`, "gift-reward"));
+    box.append(node("p", `${priceLabel}: ${format(price)} ${coinName(entry.currency)} (${t("auctionBids")}: ${format(entry.bidCount)})`, "gift-reward"));
     const meta: string[] = [`${t("auctionEnds")}: ${bossClock(entry.endsAt, getHostTimeZone())}`];
     if (data?.showSeller && entry.seller) meta.push(`${t("auctionSeller")}: ${entry.seller}`);
     box.append(node("p", meta.join(" · "), "muted gift-rules"));

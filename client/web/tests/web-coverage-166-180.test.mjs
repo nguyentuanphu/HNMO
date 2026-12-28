@@ -12,6 +12,8 @@ const modUrl = (rel) => pathToFileURL(path.join(jsRoot, rel)).href;
 // Ensure timers from RML / OnboardingWindow do not keep the Node process alive.
 const origSetTimeout = globalThis.setTimeout;
 const origSetInterval = globalThis.setInterval;
+const keepAlive = origSetInterval(() => {}, 60_000);
+test.after(() => clearInterval(keepAlive));
 globalThis.setTimeout = (fn, ms, ...args) => {
   const t = origSetTimeout(fn, ms, ...args);
   t?.unref?.();
