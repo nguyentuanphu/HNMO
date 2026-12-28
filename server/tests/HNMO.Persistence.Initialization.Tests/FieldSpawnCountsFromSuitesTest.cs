@@ -46,17 +46,26 @@ internal class FieldSpawnCountsFromSuitesTest
         (41, 411, 7), // 9 before
     ];
 
-    /// <summary>A new database has the suites' counts.</summary>
+    /// <summary>Duplicate spots added by the suite-counts update and later removed again by #1306.</summary>
+    private static readonly HashSet<(byte Map, short Number)> RemovedByDuplicateSpawnFix =
+    [
+        (33, 919),
+        (33, 920),
+        (34, 1265),
+        (41, 309),
+    ];
+
+    /// <summary>A new database has the suites' counts (less the 4 duplicate spots removed by #1306).</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task NewDatabaseHasTheSuiteCountsAsync()
     {
         var gameConfiguration = await CreateConfigurationAsync(new InMemoryPersistenceContextProvider()).ConfigureAwait(false);
 
-        AssertSuiteCounts(gameConfiguration);
+        AssertSuiteCounts(gameConfiguration, includeRemovedDuplicates: false);
     }
 
-    /// <summary>A new database has no spawn with the number of a removed spot, and every added spot.</summary>
+    /// <summary>A new database has no spawn with the number of a removed spot, and every added spot not removed by #1306.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task NewDatabaseHasTheChangedSpotsAsync()
@@ -64,7 +73,7 @@ internal class FieldSpawnCountsFromSuitesTest
         var gameConfiguration = await CreateConfigurationAsync(new InMemoryPersistenceContextProvider()).ConfigureAwait(false);
 
         var wrong = FieldSpawnCountsFromSuitesUpdatePlugIn.Changes
-            .Where(change => Spawns(gameConfiguration, change.Map).Any(s => s.GetId() == change.Id) != change.Added)
+            .Where(change => Spawns(gameConfiguration, change.Map).Any(s => s.GetId() == change.Id) != (change.Added && !RemovedByDuplicateSpawnFix.Contains((change.Map, change.Number))))
             .Select(change => $"{change.Map}/{change.Number}")
             .ToList();
         Assert.That(wrong, Is.Empty);
@@ -84,7 +93,7 @@ internal class FieldSpawnCountsFromSuitesTest
         await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
         await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
 
-        AssertSuiteCounts(gameConfiguration);
+        AssertSuiteCounts(gameConfiguration, includeRemovedDuplicates: true);
     }
 
     /// <summary>A spot which the host moved stays.</summary>
@@ -171,7 +180,18 @@ internal class FieldSpawnCountsFromSuitesTest
             var map = gameConfiguration.Maps.Single(m => m.Number == change.Map && m.Discriminator == 0);
             if (change.Added)
             {
-                map.MonsterSpawns.Remove(map.MonsterSpawns.Single(s => s.GetId() == change.Id));
+                if (RemovedByDuplicateSpawnFix.Contains((change.Map, change.Number)))
+                {
+                    if (map.MonsterSpawns.SingleOrDefault(s => s.GetId() == change.Id) is { } duplicate)
+                    {
+                        map.MonsterSpawns.Remove(duplicate);
+                    }
+                }
+                else
+                {
+                    map.MonsterSpawns.Remove(map.MonsterSpawns.Single(s => s.GetId() == change.Id));
+                }
+
                 continue;
             }
 
@@ -189,12 +209,20 @@ internal class FieldSpawnCountsFromSuitesTest
         }
     }
 
-    private static void AssertSuiteCounts(GameConfiguration gameConfiguration)
+    private static void AssertSuiteCounts(GameConfiguration gameConfiguration, bool includeRemovedDuplicates)
     {
         var wrong = SuiteCounts
-            .Select(expected => (expected, Count: Spawns(gameConfiguration, expected.Map).Where(s => s.MonsterDefinition?.Number == expected.Monster).Sum(s => s.Quantity)))
-            .Where(x => x.Count != x.expected.Count)
-            .Select(x => $"map {x.expected.Map} monster {x.expected.Monster}: {x.Count} instead of {x.expected.Count}")
+            .Select(expected =>
+            {
+                var target = includeRemovedDuplicates
+                    ? expected.Count
+                    : expected.Count - FieldSpawnCountsFromSuitesUpdatePlugIn.Changes.Count(c =>
+                        c.Added && c.Map == expected.Map && c.Monster == expected.Monster && RemovedByDuplicateSpawnFix.Contains((c.Map, c.Number)));
+                var actual = Spawns(gameConfiguration, expected.Map).Where(s => s.MonsterDefinition?.Number == expected.Monster).Sum(s => s.Quantity);
+                return (expected, Target: target, Count: actual);
+            })
+            .Where(x => x.Count != x.Target)
+            .Select(x => $"map {x.expected.Map} monster {x.expected.Monster}: {x.Count} instead of {x.Target}")
             .ToList();
         Assert.That(wrong, Is.Empty);
     }
