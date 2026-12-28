@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Real-browser human-like test player for HNMO Web (i458).
 // Usage:
-//   node tools/local-checks/web-player.mjs --realm s6|s9|arena|classic --class all|dk|dw|fe|mg|dl|sum|rf --minutes 30 [--seed 12345] [--url http://127.0.0.1:18080] [--out C:/hnmo-work/web-player/run] [--headed]
+//   node tools/local-checks/web-player.mjs --realm s6|s9|arena|classic --class all|dk|dw|fe|mg|dl|sum|rf --minutes 30 [--seed 12345] [--url http://127.0.0.1:18080] [--out <dir>] [--headed]
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -319,7 +320,12 @@ function compareState(prev, next, stepName, allowChanges = {}) {
   if (next.zen < 0) {
     throw new Error(`Invalid negative zen (${next.zen}) after ${stepName}`);
   }
-  if (!allowChanges.zen && next.zen !== prev.zen) {
+  if (typeof allowChanges.exactZenSpend === 'number') {
+    const spent = prev.zen - next.zen;
+    if (spent !== allowChanges.exactZenSpend) {
+      throw new Error(`Unexpected zen spend (${prev.zen} -> ${next.zen}, spent ${spent}, expected ${allowChanges.exactZenSpend}) after ${stepName}`);
+    }
+  } else if (!allowChanges.zen && next.zen !== prev.zen) {
     throw new Error(`Unexpected zen change (${prev.zen} -> ${next.zen}) after ${stepName}`);
   }
   if (next.level < prev.level) {
@@ -922,7 +928,7 @@ async function run() {
   const rng = createRng(opts.seed);
   const startedAt = new Date();
   const runId = `web-${opts.realm}-${startedAt.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z-seed${opts.seed}`;
-  const outDir = opts.out || path.join(process.env.HNMO_WORK || 'C:/hnmo-work', 'web-player', runId);
+  const outDir = opts.out || path.join(process.env.HNMO_WORK || path.join(os.tmpdir(), 'hnmo-work'), 'web-player', runId);
   const shotsDir = path.join(outDir, 'screenshots');
   fs.mkdirSync(shotsDir, { recursive: true });
 
@@ -1069,7 +1075,7 @@ async function run() {
       const savedBeforeLogout = await readState(page).catch(() => null);
 
       const middleSteps = shuffleWithRng([
-        { name: 'warp-walk', allow: {}, fn: () => stepWarpAndWalk(page, rng) },
+        { name: 'warp-walk', allow: { exactZenSpend: 4000 }, fn: () => stepWarpAndWalk(page, rng) },
         { name: 'fight-level', allow: { level: true, bag: true, zen: true }, fn: () => stepFightAndLevelUp(page, rng) },
         { name: 'shop-drop-vault', allow: { bag: true, zen: true }, fn: () => stepShopDropAndVault(page, rng) },
         { name: 'mix', allow: { bag: true, zen: true }, fn: () => stepMixToEnd(page, opts.realm, rng) },
