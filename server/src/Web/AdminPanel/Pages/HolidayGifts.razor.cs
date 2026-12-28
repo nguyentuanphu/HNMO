@@ -69,6 +69,8 @@ public partial class HolidayGifts : ComponentBase
     [Inject]
     private ILogger<HolidayGifts> Logger { get; set; } = null!;
 
+    internal static Func<bool>? ClassicOverrideForTests { get; set; }
+
     private static bool IsVi => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
 
     private static string L(string en, string vi) => IsVi ? vi : en;
@@ -107,7 +109,7 @@ public partial class HolidayGifts : ComponentBase
                 : new HolidayGiftsConfiguration();
             this._edit = PlugInSettingsEdit.Of(typeof(HolidayGiftsPlugIn), savedConfig, isOn, this._holidayConfig);
 
-            var isClassic = HnmoSeasonInstance.IsClassic;
+            var isClassic = ClassicOverrideForTests?.Invoke() ?? HnmoSeasonInstance.IsClassic;
             this._rows.Clear();
             foreach (var item in HolidayGiftsPlugIn.Catalog)
             {
