@@ -9,10 +9,11 @@ using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
-/// <summary>MCP read tools backed by <see cref="ServerReadOperations"/> and <see cref="AccountReadOperations"/> (§2.4.2).</summary>
+/// <summary>MCP read tools backed by <see cref="ServerReadOperations"/>, <see cref="AccountReadOperations"/>, and <see cref="ConfigurationReadOperations"/> (§2.4.2).</summary>
 public sealed class AdminReadTools(
     ServerReadOperations serverOps,
     AccountReadOperations accountOps,
+    ConfigurationReadOperations configOps,
     ILogger<AdminReadTools> logger)
 {
     /// <summary>Returns an overview of all configured servers.</summary>
@@ -55,4 +56,61 @@ public sealed class AdminReadTools(
     [ExposesOperation(typeof(AccountReadOperations), nameof(AccountReadOperations.ListDeletedAsync))]
     public Task<CallToolResult> AccountsDeletedListAsync(int offset = 0, int limit = 25, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.ListDeletedAsync(offset, limit, cancellationToken).AsTask(), logger);
+
+    /// <summary>Lists available configuration entity types (<c>Viewer</c>).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.TypesAsync))]
+    public Task<CallToolResult> ConfigTypesAsync(CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.TypesAsync(cancellationToken).AsTask(), logger);
+
+    /// <summary>Describes public properties of a configuration type (<c>Viewer</c>).</summary>
+    /// <param name="type">The type name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.DescribeAsync))]
+    public Task<CallToolResult> ConfigDescribeAsync(string type, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.DescribeAsync(type, cancellationToken).AsTask(), logger);
+
+    /// <summary>Gets a single configuration entity by type and identifier (<c>Viewer</c>).</summary>
+    /// <param name="type">The type name.</param>
+    /// <param name="id">The entity identifier.</param>
+    /// <param name="depth">Projection depth.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.GetAsync))]
+    public Task<CallToolResult> ConfigGetAsync(string type, Guid id, int depth = 1, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.GetAsync(type, id, depth, cancellationToken).AsTask(), logger);
+
+    /// <summary>Queries configuration entities (<c>Viewer</c>).</summary>
+    /// <param name="type">The type name.</param>
+    /// <param name="field">Optional filter field.</param>
+    /// <param name="op">Filter operator.</param>
+    /// <param name="value">Filter value.</param>
+    /// <param name="fields">Optional comma-separated field list.</param>
+    /// <param name="offset">Zero-based offset.</param>
+    /// <param name="limit">Page size (1..100).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.QueryAsync))]
+    public Task<CallToolResult> ConfigQueryAsync(
+        string type,
+        string? field = null,
+        string op = "eq",
+        string? value = null,
+        string? fields = null,
+        int offset = 0,
+        int limit = 50,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.QueryAsync(type, field, op, value, fields, offset, limit, cancellationToken).AsTask(), logger);
+
+    /// <summary>Searches configuration entities by text (<c>Viewer</c>).</summary>
+    /// <param name="text">Search text.</param>
+    /// <param name="offset">Zero-based offset.</param>
+    /// <param name="limit">Page size (1..100).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.SearchAsync))]
+    public Task<CallToolResult> ConfigSearchAsync(string text, int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => configOps.SearchAsync(text, offset, limit, cancellationToken).AsTask(), logger);
 }

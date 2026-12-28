@@ -488,7 +488,8 @@ internal sealed class WebOperationsTests
             NullLogger<AdminOperationExecutor>.Instance);
         var accountOps = new AccountReadOperations(viewerExec);
         var serverOps = new ServerReadOperations(viewerExec, []);
-        var tools = new AdminReadTools(serverOps, accountOps, NullLogger<AdminReadTools>.Instance);
+        var configOps = new ConfigurationReadOperations(viewerExec);
+        var tools = new AdminReadTools(serverOps, accountOps, configOps, NullLogger<AdminReadTools>.Instance);
 
         var statsRes = await tools.ServerStatisticsAsync().ConfigureAwait(false);
         Assert.That(statsRes.IsError, Is.Not.True);
@@ -837,6 +838,34 @@ internal sealed class WebOperationsTests
         var giveToken = givePreview["confirmationToken"]!.GetValue<string>();
         await liveOps.GiveItemAsync("Hero", itemSpec, apply: true, confirmationToken: giveToken, reason: "Support compensation").ConfigureAwait(false);
         Assert.That(bridge.LastGrantedTo, Is.EqualTo("Hero"));
+    }
+
+    /// <summary>ConfigurationReadOperations Types, Describe, Get, Query, and Search work on GameConfiguration.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
+    [Test]
+    public async Task ConfigurationReadCatalogQueryAndSearchWork()
+    {
+        var audit = new InMemoryAuditRepo();
+        var executor = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("v-1", "viewer", "mcp", ["Viewer"])),
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var mapId = Guid.NewGuid();
+        var config = new HNMO.Persistence.BasicModel.GameConfiguration();
+        config.Maps.Add(new HNMO.Persistence.BasicModel.GameMapDefinition { Id = mapId, Number = 0, Name = "Lorencia" });
+        config.Maps.Add(new HNMO.Persistence.BasicModel.GameMapDefinition { Id = Guid.NewGuid(), Number = 2, Name = "Devias" });
+
+        var ops = new ConfigurationReadOperations(executor, config);
+        var tools = new AdminReadTools(new ServerReadOperations(executor, []), new AccountReadOperations(executor), ops, NullLogger<AdminReadTools>.Instance);
+
+        Assert.That((await tools.ConfigTypesAsync().ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.ConfigDescribeAsync("GameMapDefinition").ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.ConfigGetAsync("Maps", mapId).ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.ConfigQueryAsync("Maps", field: "Number", op: "eq", value: "0", fields: "Number,Name").ConfigureAwait(false)).IsError, Is.Not.True);
+        Assert.That((await tools.ConfigSearchAsync("Loren").ConfigureAwait(false)).IsError, Is.Not.True);
     }
 
     private sealed class FakeLiveBridge : LiveGameOperations.ILiveGameBridge
