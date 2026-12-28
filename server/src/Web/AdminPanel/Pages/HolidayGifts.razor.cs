@@ -431,7 +431,7 @@ public partial class HolidayGifts : ComponentBase
             var reason = $"Holiday gift: {row.DisplayName}";
             var preview = await this.GiftBoxOperations.SendAsync(draft, reason, apply: false, confirmationToken: null, CancellationToken.None).ConfigureAwait(true);
             var token = preview["confirmationToken"]?.GetValue<string>();
-            var recipientCount = preview["count"]?.GetValue<int>() ?? 0;
+            var recipientCount = preview["change"]?["count"]?.GetValue<int>() ?? preview["count"]?.GetValue<int>() ?? 0;
             this._pendingGive = new PendingGiveNow(row.DisplayName, recipientCount, draft, reason, token);
         }
         catch (Exception ex)

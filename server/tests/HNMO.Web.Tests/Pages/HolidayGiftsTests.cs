@@ -245,6 +245,144 @@ public sealed class HolidayGiftsTests
         }
     }
 
+    [Test]
+    public void ValidateRows_RejectsOutOfRangeRatesAndReversedDates_AllowsZeroAndHundred()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var cfgCtx = provider.CreateNewConfigurationContext();
+        var config = cfgCtx.CreateNew<GameConfiguration>();
+        var firecracker = cfgCtx.CreateNew<ItemDefinition>();
+        firecracker.Group = 14;
+        firecracker.Number = 63;
+        firecracker.Name = "Firecracker";
+        var drop = cfgCtx.CreateNew<ItemDropItemGroup>();
+        drop.SourceItemLevel = 0;
+        drop.Chance = 1.0;
+        firecracker.DropItems.Add(drop);
+        config.Items.Add(firecracker);
+
+        var dataSource = new FakeDataSource(config, cfgCtx);
+        var writes = new PluginWriteOperations(
+            provider,
+            dataSource,
+            new HNMO.PlugIns.PlugInManager([], NullLoggerFactory.Instance, null, null),
+            AdminOperationTestServices.CreateExecutor(),
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false });
+
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IDataSource<GameConfiguration>>(dataSource);
+        ctx.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        ctx.Services.AddSingleton<IEnumerable<IGameServer>>([]);
+        ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<HolidayGifts>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<HolidayGifts>.Instance);
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(writes);
+        ctx.Services.AddSingleton((GiftBoxAdminOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GiftBoxAdminOperations)));
+        ctx.Services.AddSingleton((LiveGameOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(LiveGameOperations)));
+
+        var cut = ctx.Render<HolidayGifts>();
+        cut.Find("tr[data-gift-key='firecracker'] input[type='checkbox']").Change(true);
+
+        // Rate > 100 and < 0 are rejected.
+        cut.Find("tr[data-gift-key='firecracker'] input[type='number']").Change("101");
+        cut.Find("#holiday-gifts-save").Click();
+        Assert.That(cut.Find("#holiday-gifts-error").TextContent, Does.Contain("highlighted"));
+        Assert.That(cut.Find("tr[data-gift-key='firecracker']").TextContent, Does.Contain("between 0 and 100"));
+
+        cut.Find("tr[data-gift-key='firecracker'] input[type='number']").Change("-1");
+        cut.Find("#holiday-gifts-save").Click();
+        Assert.That(cut.Find("tr[data-gift-key='firecracker']").TextContent, Does.Contain("between 0 and 100"));
+
+        // LastDay before FirstDay is rejected.
+        cut.Find("tr[data-gift-key='firecracker'] input[type='number']").Change("0");
+        cut.FindAll("tr[data-gift-key='firecracker'] input[type='date']")[0].Change("2026-12-26");
+        cut.FindAll("tr[data-gift-key='firecracker'] input[type='date']")[1].Change("2026-12-25");
+        cut.Find("#holiday-gifts-save").Click();
+        Assert.That(cut.Find("tr[data-gift-key='firecracker']").TextContent, Does.Contain("cannot be before first day"));
+
+        // Valid 100% and valid dates save cleanly.
+        cut.Find("tr[data-gift-key='firecracker'] input[type='number']").Change("100");
+        cut.FindAll("tr[data-gift-key='firecracker'] input[type='date']")[1].Change("2026-12-26");
+        cut.Find("#holiday-gifts-save").Click();
+        Assert.That(cut.Find("#holiday-gifts-status").TextContent, Does.Contain("saved"));
+    }
+
+    [Test]
+    public async Task GiveNow_AsksConfirmationFirst_CancelSendsNothing_ConfirmSendsOnceAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var cfgCtx = provider.CreateNewConfigurationContext();
+        var config = cfgCtx.CreateNew<GameConfiguration>();
+        var firecracker = cfgCtx.CreateNew<ItemDefinition>();
+        firecracker.Group = 14;
+        firecracker.Number = 63;
+        firecracker.Width = 1;
+        firecracker.Height = 1;
+        firecracker.Durability = 1;
+        firecracker.IsActive = true;
+        firecracker.Name = "Firecracker";
+        config.Items.Add(firecracker);
+
+        // Season 9 catalog item appears when its ItemDefinition exists.
+        var s9Box = cfgCtx.CreateNew<ItemDefinition>();
+        s9Box.Group = 14;
+        s9Box.Number = 254;
+        s9Box.Name = "Henchmen Box";
+        config.Items.Add(s9Box);
+
+        using (var accCtx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = accCtx.CreateNew<HNMO.DataModel.Entities.Account>();
+            acc.LoginName = "alice";
+            await accCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var login = new Moq.Mock<ILoginServer>();
+        login.Setup(l => l.GetSnapshotAsync())
+            .Returns(ValueTask.FromResult(new Dictionary<string, byte> { ["alice"] = 1 }));
+
+        var dataSource = new FakeDataSource(config, cfgCtx);
+        var giftOps = new GiftBoxAdminOperations(
+            provider,
+            dataSource,
+            login.Object,
+            AdminOperationTestServices.CreateExecutor(),
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false },
+            TimeProvider.System,
+            new InMemoryHnmoPlayerStateRowBackend());
+
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IDataSource<GameConfiguration>>(dataSource);
+        ctx.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        ctx.Services.AddSingleton<IEnumerable<IGameServer>>([]);
+        ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<HolidayGifts>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<HolidayGifts>.Instance);
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton((PluginWriteOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PluginWriteOperations)));
+        ctx.Services.AddSingleton(giftOps);
+        ctx.Services.AddSingleton((LiveGameOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(LiveGameOperations)));
+
+        var cut = ctx.Render<HolidayGifts>();
+        Assert.That(cut.FindAll("tr[data-gift-key='s9_henchmen']"), Has.Count.EqualTo(1));
+
+        // Clicking Give now opens confirmation box without sending yet.
+        cut.Find("tr[data-gift-key='firecracker'] button.btn-outline-primary").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#holiday-give-confirm-box"), Has.Count.EqualTo(1)));
+        var confirmBox = cut.Find("#holiday-give-confirm-box");
+        Assert.That(confirmBox.TextContent, Does.Contain("1 online player(s)"));
+
+        // Cancel closes box without sending.
+        confirmBox.QuerySelector("button.btn-outline-secondary")!.Click();
+        Assert.That(cut.FindAll("#holiday-give-confirm-box"), Is.Empty);
+
+        // Give now -> Confirm sends once and clears confirmation box.
+        cut.Find("tr[data-gift-key='firecracker'] button.btn-outline-primary").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#holiday-give-confirm-btn"), Has.Count.EqualTo(1)));
+        cut.Find("#holiday-give-confirm-btn").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#holiday-give-confirm-box"), Is.Empty));
+        Assert.That(cut.Find("#holiday-gifts-status").TextContent, Does.Contain("Sent Firecracker to 1 online player(s)"));
+    }
+
     private sealed class FakeDataSource(GameConfiguration config, IContext? sharedContext = null) : IDataSource<GameConfiguration>
     {
         public int DisposedCount { get; private set; }
