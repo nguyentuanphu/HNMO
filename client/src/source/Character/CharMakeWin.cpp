@@ -389,6 +389,8 @@ void CCharMakeWin::RmlClickJob(int nClassIndex)
 
 void CCharMakeWin::SelectJob(int classIndex)
 {
+    if (classIndex < 0 || classIndex >= MAX_CLASS)
+        return;
     if (GameLogic::SeasonNine::ClientState().IsClassicRealm() && classIndex >= CLASS_DARK_LORD)
         return;
 
@@ -462,6 +464,9 @@ void CCharMakeWin::RequestCreateCharacter()
     else
     {
         if (GameLogic::SeasonNine::ClientState().IsClassicRealm() && CharacterView.Class >= CLASS_DARK_LORD)
+            return;
+
+        if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
             return;
 
         const auto classByte = static_cast<CharacterClassNumber>((CharacterView.Class << 2) + CharacterView.Skin);

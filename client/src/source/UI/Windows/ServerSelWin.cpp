@@ -989,9 +989,12 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()) || !cache.BeginServerConnectRequest(pServerInfo->m_iConnectIndex))
     {
-        g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Máy chủ đã chọn chưa được xác thực cho cụm máy chủ này."
-                                                      : L"Selected server is not validated for the active realm.",
-                                 mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        if (g_pSystemLogBox != nullptr)
+        {
+            g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Máy chủ đã chọn chưa được xác thực cho cụm máy chủ này."
+                                                          : L"Selected server is not validated for the active realm.",
+                                     mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        }
         return false;
     }
 
@@ -1006,8 +1009,11 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
         return true;
 
     SocketClient->ToConnectServer()->SendConnectionInfoRequest(static_cast<uint16_t>(pServerInfo->m_iConnectIndex));
-    g_pSystemLogBox->AddText(I18N::Game::ConnectingToTheServer, mu::ui::window::TYPE_SYSTEM_MESSAGE);
-    g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    if (g_pSystemLogBox != nullptr)
+    {
+        g_pSystemLogBox->AddText(I18N::Game::ConnectingToTheServer, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    }
 
     g_ServerListManager->SetSelectServerInfo(m_pSelectServerGroup->m_iServerIndex, m_pSelectServerGroup->m_szName,
                                              pServerInfo->m_iIndex, pServerInfo->m_channel);
