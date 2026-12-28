@@ -1199,7 +1199,10 @@ void CSystem::Show(DWORD dwKey)
     else if (dwKey == INTERFACE_QUEST_PROGRESS_ETC)
     {
         // Only close the quest list that opened it; keep INTERFACE_CHARACTER open beside it.
-        Hide(INTERFACE_MYQUEST);
+        if (IsVisible(INTERFACE_MYQUEST))
+        {
+            Hide(INTERFACE_MYQUEST);
+        }
         g_pQuestProgressByEtc->ProcessOpening();
     }
     else if (dwKey == INTERFACE_EMPIREGUARDIAN_NPC)
