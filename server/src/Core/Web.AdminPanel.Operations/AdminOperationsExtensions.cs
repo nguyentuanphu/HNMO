@@ -29,6 +29,9 @@ public static class AdminOperationsExtensions
         services.AddSingleton(auditSettings);
         services.AddSingleton<AdminChangeConfirmation>();
         services.AddScoped<AdminOperationExecutor>();
+        services.AddScoped<ServerReadOperations>();
+        services.AddScoped<AccountReadOperations>();
+        services.AddScoped<ConfigurationReadOperations>();
         return services;
     }
 }

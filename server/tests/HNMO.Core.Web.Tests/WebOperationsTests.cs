@@ -474,6 +474,34 @@ internal sealed class WebOperationsTests
         Assert.That(sp.GetRequiredService<AdminOperationExecutor>(), Is.Not.Null);
     }
 
+    /// <summary>AccountReadOperations and AdminReadTools enforce role gates and return structured MCP envelopes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountReadOperationsAndMcpToolsEnforceRolesAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var viewerExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "viewer", "mcp", ["Viewer"])),
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var accountOps = new AccountReadOperations(viewerExec);
+        var serverOps = new ServerReadOperations(viewerExec, []);
+        var tools = new AdminReadTools(serverOps, accountOps, NullLogger<AdminReadTools>.Instance);
+
+        var statsRes = await tools.ServerStatisticsAsync().ConfigureAwait(false);
+        Assert.That(statsRes.IsError, Is.Not.True);
+
+        var deletedRes = await tools.AccountsDeletedListAsync().ConfigureAwait(false);
+        Assert.That(deletedRes.IsError, Is.True);
+        Assert.That(deletedRes.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
+
+        var missingRes = await tools.AccountsGetAsync("nobody").ConfigureAwait(false);
+        Assert.That(missingRes.IsError, Is.True);
+        Assert.That(missingRes.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("not_found"));
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");
