@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Gulim" xml:space="preserve">
     <value>Gulim</value>
   </data>
@@ -2849,7 +2857,7 @@
     <value>Error de conexión: Reapertura de la ventana Amigo para volver a conectarse.</value>
   </data>
   <data name="You must be at least level 6 to use the 'My Friend' function." xml:space="preserve">
-    <value>Debes tener al menos el nivel 6 para utilizar la función &quot;Mi amigo&quot;.</value>
+    <value>Debes tener al menos el nivel 6 para utilizar la función "Mi amigo".</value>
   </data>
   <data name="The other character must be over level 6." xml:space="preserve">
     <value>El otro personaje debe tener más del nivel 6.</value>
@@ -4604,7 +4612,7 @@
     <value>Muren es uno de los héroes que selló Secrarium y unió el continente y se convirtió en el primer emperador del imperio.</value>
   </data>
   <data name="ItWasOriginatedFromTheSaint" xml:space="preserve">
-    <value>Se originó en el santo de Muren, Lax Milon, que significa &quot;la persona amada&quot;.</value>
+    <value>Se originó en el santo de Muren, Lax Milon, que significa "la persona amada".</value>
   </data>
   <data name="ItWasOriginatedFromTheGreatest" xml:space="preserve">
     <value>Se originó a partir del gladiador mágico más grande, Gion, que estaba a favor de Muren, pero Gion traiciona a Muren más tarde.</value>
@@ -4613,7 +4621,7 @@
     <value>Rune es uno de los héroes que selló Secrarium y ella es la líder de los elfos y fue reina de Noria.</value>
   </data>
   <data name="SirenIsBeingCalledAsA" xml:space="preserve">
-    <value>Siren recibe el nombre de &quot;estrella guía&quot;, que es la única estrella que no cambia de ubicación y se convirtió en un índice de direcciones.</value>
+    <value>Siren recibe el nombre de "estrella guía", que es la única estrella que no cambia de ubicación y se convirtió en un índice de direcciones.</value>
   </data>
   <data name="ElkaIsAMemberOfThe" xml:space="preserve">
     <value>Elka es miembro de los Dioses de Lugard y es una diosa misericordiosa de la suerte y la paz.</value>
@@ -4628,7 +4636,7 @@
     <value>Se originó en Usera, el clan Hierofante del Garuda. Usera ayudó a Runedil a permitir que Kilian sucediera en el trono.</value>
   </data>
   <data name="ItWasOriginatedFromTarkanThe" xml:space="preserve">
-    <value>Se originó en Tarkan, el desierto de la muerte. Tar significa &quot;arena del desierto&quot; en lengua antigua.</value>
+    <value>Se originó en Tarkan, el desierto de la muerte. Tar significa "arena del desierto" en lengua antigua.</value>
   </data>
   <data name="AtlansIsAnUnderwaterCityCreated" xml:space="preserve">
     <value>Atlans es una ciudad submarina creada por la gente de Kantur y tenía una civilización más gloriosa que la tierra natal de Kantur.</value>
@@ -4643,7 +4651,7 @@
     <value>Se originó en el mago más grande Eturamu y dio su vida para proteger la piedra sellada.</value>
   </data>
   <data name="KaraIsTheFirstQueenOf" xml:space="preserve">
-    <value>Kara es la primera reina de Noria, que significa &quot;el elfo más grande&quot; en lenguaje antiguo.</value>
+    <value>Kara es la primera reina de Noria, que significa "el elfo más grande" en lenguaje antiguo.</value>
   </data>
   <data name="StarOfDestinyThisStarShares" xml:space="preserve">
     <value>'Estrella del destino'. Esta estrella comparte destino con el continente MU y alerta a los espíritus malignos en el continente.</value>
@@ -9105,5 +9113,14 @@
   </data>
   <data name="Critical damage total: +%d" xml:space="preserve">
     <value>Total: +%d</value>
+  </data>
+  <data name="MatchOutcomeWin" xml:space="preserve">
+    <value>Victoria</value>
+  </data>
+  <data name="LoginAccountTooLong" xml:space="preserve">
+    <value>El nombre de cuenta es demasiado largo para enviarlo (máx. 10 bytes UTF-8; desactiva los acentos).</value>
+  </data>
+  <data name="LoginPasswordTooLong" xml:space="preserve">
+    <value>La contraseña es demasiado larga para enviarla (máx. 20 bytes UTF-8; desactiva los acentos).</value>
   </data>
 </root>

@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Gulim" xml:space="preserve">
     <value>Гулім</value>
   </data>
@@ -1973,7 +1981,7 @@
     <value>Райан, покоївка бару в Лоренсії, каже, що Рену можна обміняти на Дзен. Ідіть до Золотого Лучника, якщо у вас є Рена.</value>
   </data>
   <data name="RenaIsATypeOfCoin" xml:space="preserve">
-    <value>&quot;Рена&quot; - це тип монети, який використовувався у світі Неба багато років тому. Його не можна використовувати в цьому світі, але якщо ви підете до «Золотого лучника» в Лоренсії, він обміняє його на Дзен.</value>
+    <value>"Рена" - це тип монети, який використовувався у світі Неба багато років тому. Його не можна використовувати в цьому світі, але якщо ви підете до «Золотого лучника» в Лоренсії, він обміняє його на Дзен.</value>
   </data>
   <data name="Loren (New)" xml:space="preserve">
     <value>Лорен (новий)</value>
@@ -3653,7 +3661,7 @@
     <value>Чи хотіли б ви розпустити гільдію?</value>
   </data>
   <data name="Character '%s'" xml:space="preserve">
-    <value>Персонаж &quot;%s&quot;</value>
+    <value>Персонаж "%s"</value>
   </data>
   <data name="Would you like to cancel the ranking?" xml:space="preserve">
     <value>Хочете скасувати рейтинг?</value>
@@ -5555,7 +5563,7 @@
     <value>Переможете Кошмар, який керує майя, щоб увійти до вежі нафтопереробного заводу.</value>
   </data>
   <data name="EntranceIsRestrictedToEnsureThe" xml:space="preserve">
-    <value>Вхід обмежений для забезпечення безпеки Майї. Потрібен &quot;Підвіска з місячного каменю&quot;.</value>
+    <value>Вхід обмежений для забезпечення безпеки Майї. Потрібен "Підвіска з місячного каменю".</value>
   </data>
   <data name="You will be able to approach Maya shortly." xml:space="preserve">
     <value>Незабаром ви зможете підійти до Майї.</value>
@@ -9102,5 +9110,14 @@
   </data>
   <data name="Critical damage total: +%d" xml:space="preserve">
     <value>Разом: +%d</value>
+  </data>
+  <data name="MatchOutcomeWin" xml:space="preserve">
+    <value>Перемога</value>
+  </data>
+  <data name="LoginAccountTooLong" xml:space="preserve">
+    <value>Назва облікового запису задовга для надсилання (макс. 10 байтів UTF-8; вимкніть введення з діакритикою).</value>
+  </data>
+  <data name="LoginPasswordTooLong" xml:space="preserve">
+    <value>Пароль задовгий для надсилання (макс. 20 байтів UTF-8; вимкніть введення з діакритикою).</value>
   </data>
 </root>

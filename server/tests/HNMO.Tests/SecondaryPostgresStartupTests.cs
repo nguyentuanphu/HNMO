@@ -690,7 +690,8 @@ internal sealed class SecondaryPostgresStartupTests
             Assert.That(scopedOk, Is.True, scopedReason);
             Assert.That(s6Ok, Is.True, s6Reason);
 
-            var sharedAdminPort = FindFreeTcpPort();
+            var reservedPorts = new HashSet<int>();
+            var sharedAdminPort = AllocateDistinctPort(reservedPorts, bridgeOffset: 0);
             var sharedShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
             var sharedPsi = new ProcessStartInfo("dotnet", [startupDll, "--mode:shared", "-resolveIP:loopback"])
             {
@@ -773,7 +774,7 @@ internal sealed class SecondaryPostgresStartupTests
             }
 
             // Also launch Split Season 6.3 strictly under hnmo_s6_<8hex> while dbBase contains config."GameConfiguration" without s6 SELECT rights.
-            var s6AdminPort = FindFreeTcpPort();
+            var s6AdminPort = AllocateDistinctPort(reservedPorts, bridgeOffset: 0);
             var s6ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
             var s6Psi = new ProcessStartInfo("dotnet", [startupDll, "--mode:allinone", "-resolveIP:loopback"])
             {

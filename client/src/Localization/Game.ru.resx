@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Gulim" xml:space="preserve">
     <value>Гулим</value>
   </data>
@@ -9102,5 +9110,14 @@
   </data>
   <data name="Critical damage total: +%d" xml:space="preserve">
     <value>Итого: +%d</value>
+  </data>
+  <data name="MatchOutcomeWin" xml:space="preserve">
+    <value>Победа</value>
+  </data>
+  <data name="LoginAccountTooLong" xml:space="preserve">
+    <value>Имя аккаунта слишком длинное для отправки (макс. 10 байт UTF-8; отключите ввод с диакритикой).</value>
+  </data>
+  <data name="LoginPasswordTooLong" xml:space="preserve">
+    <value>Пароль слишком длинный для отправки (макс. 20 байт UTF-8; отключите ввод с диакритикой).</value>
   </data>
 </root>
