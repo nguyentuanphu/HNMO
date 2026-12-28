@@ -1088,6 +1088,36 @@ internal sealed class WebAdminPanelTests
         }
     }
 
+    /// <summary>AddAdminPanel registers all auth policies, stores, and shared UI services.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
+    [Test]
+    public async Task AddAdminPanelRegistersAuthPoliciesAndSharedServices()
+    {
+        var cfg = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAdminPanel(cfg);
+
+        await using var sp = services.BuildServiceProvider();
+        using var scope = sp.CreateScope();
+        var scoped = scope.ServiceProvider;
+
+        Assert.That(scoped.GetRequiredService<HNMO.Web.AdminPanel.Auth.IAdminUserStore>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<HNMO.Web.AdminPanel.Auth.IApiKeyRegistry>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<IDiscordConfigurationService>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<HNMO.Web.Shared.Services.IModalService>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<HNMO.Web.Shared.Services.IToastService>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<HNMO.Web.Shared.Services.INavigationHistory>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<HNMO.Web.AdminPanel.Operations.IAdminAuditRepository>(), Is.Not.Null);
+
+        var authPolicies = scoped.GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider>();
+        Assert.That(await authPolicies.GetPolicyAsync(HNMO.Web.AdminPanel.Auth.AdminPolicies.Viewer).ConfigureAwait(false), Is.Not.Null);
+        Assert.That(await authPolicies.GetPolicyAsync(HNMO.Web.AdminPanel.Auth.AdminPolicies.Operator).ConfigureAwait(false), Is.Not.Null);
+        Assert.That(await authPolicies.GetPolicyAsync(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator).ConfigureAwait(false), Is.Not.Null);
+        Assert.That(await authPolicies.GetPolicyAsync(HNMO.Web.AdminPanel.Auth.AdminPolicies.CashShop).ConfigureAwait(false), Is.Not.Null);
+        Assert.That(await authPolicies.GetPolicyAsync(HNMO.Web.AdminPanel.Auth.AdminPolicies.ApiKeyViewer).ConfigureAwait(false), Is.Not.Null);
+    }
+
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue => value;

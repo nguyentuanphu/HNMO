@@ -5,15 +5,22 @@
 namespace HNMO.Web.AdminPanel;
 
 using System.Globalization;
+using System.IO;
+using System.Security.Claims;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Mcp;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 /// <summary>Service registration and middleware pipeline for the Admin Panel (§5.6, §6).</summary>
 public static class WebApplicationExtensions
@@ -27,14 +34,62 @@ public static class WebApplicationExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddHttpContextAccessor();
         services.AddAdminOperations(configuration);
         services.AddAdminPanelMcp(configuration);
-        services.AddSingleton<SignInTicketService>();
-        services.AddSingleton<ApiKeyRegistry>();
-        services.AddSingleton<OnlinePlayerHistory>();
-        services.AddSingleton<ConfigurationSearchIndexCache>();
-        services.AddScoped<AdminLoginService>();
-        services.AddScoped<AdminLoginWorkflow>();
+
+        services.TryAddSingleton<SignInTicketService>();
+        services.TryAddSingleton<AdminUserStore>();
+        services.TryAddSingleton<IAdminUserStore>(sp => sp.GetRequiredService<AdminUserStore>());
+        services.TryAddSingleton<ApiKeyRegistry>();
+        services.TryAddSingleton<IApiKeyRegistry>(sp => sp.GetRequiredService<ApiKeyRegistry>());
+        services.TryAddSingleton<OnlinePlayerHistory>();
+        services.TryAddSingleton<ConfigurationSearchIndexCache>();
+        services.TryAddSingleton<IAdminAuditRepository, UnconfiguredAdminAuditRepository>();
+        services.TryAddSingleton<DiscordConfigurationService>(_ => new DiscordConfigurationService(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
+        services.TryAddSingleton<IDiscordConfigurationService>(sp => sp.GetRequiredService<DiscordConfigurationService>());
+        services.TryAddSingleton<IChangeNotificationService, ChangeNotificationService>();
+        services.TryAddSingleton<IGuildMemberEnricher, CharacterGuildMemberEnricher>();
+        services.TryAddSingleton<IGuildService, GuildService>();
+        services.TryAddSingleton(_ => new LoggedInAccountService([]));
+
+        services.TryAddScoped<IAdminOperationContext, AdminOperationContext>();
+        services.TryAddScoped<AdminLoginService>();
+        services.TryAddScoped<AdminLoginWorkflow>();
+        services.TryAddScoped<IModalService, ModalService>();
+        services.TryAddScoped<LoadingOverlayService>();
+        services.TryAddScoped<CreationPanelService>();
+        services.TryAddScoped<INavigationHistory, NavigationHistory>();
+        services.AddToasts();
+
+        services.AddAuthentication(AdminAuthenticationDefaults.AuthenticationScheme)
+            .AddCookie(AdminAuthenticationDefaults.AuthenticationScheme, options =>
+            {
+                options.LoginPath = "/login";
+                options.AccessDeniedPath = "/access-denied";
+            })
+            .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
+                ApiKeyAuthenticationDefaults.AuthenticationScheme,
+                _ => { });
+
+        services.AddSingleton<IAuthorizationHandler>(sp =>
+        {
+            var settings = sp.GetRequiredService<AdminAuditSettings>();
+            var users = sp.GetRequiredService<IAdminUserStore>();
+            return new AdminAccessRequirementHandler(settings, () => users.AnyExistsAsync());
+        });
+
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(AdminPolicies.Viewer, p => p.AddRequirements(new AdminAccessRequirement(nameof(AdminRole.Viewer))));
+            options.AddPolicy(AdminPolicies.Operator, p => p.AddRequirements(new AdminAccessRequirement(nameof(AdminRole.Operator))));
+            options.AddPolicy(AdminPolicies.Administrator, p => p.AddRequirements(new AdminAccessRequirement(nameof(AdminRole.Administrator))));
+            options.AddPolicy(AdminPolicies.CashShop, p => p.AddRequirements(new AdminAccessRequirement(AdminRoles.CashShop)));
+            options.AddPolicy(AdminPolicies.McpAccess, p => p.AddRequirements(new AdminAccessRequirement(nameof(AdminRole.Viewer))));
+            options.AddPolicy(AdminPolicies.AuthenticatedOperator, p => p.RequireAuthenticatedUser().RequireAssertion(ctx => HasRole(ctx.User, nameof(AdminRole.Operator))));
+            options.AddPolicy(AdminPolicies.AuthenticatedCashShop, p => p.RequireAuthenticatedUser().RequireAssertion(ctx => HasRole(ctx.User, AdminRoles.CashShop)));
+            options.AddPolicy(AdminPolicies.ApiKeyViewer, p => p.AddAuthenticationSchemes(ApiKeyAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().RequireAssertion(ctx => HasRole(ctx.User, nameof(AdminRole.Viewer))));
+        });
 
         services.AddControllers(options => options.Filters.Add<AdminOperationExceptionFilter>());
         services.AddRazorComponents().AddInteractiveServerComponents();
@@ -69,4 +124,9 @@ public static class WebApplicationExtensions
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
         return app;
     }
+
+    private static bool HasRole(ClaimsPrincipal user, string requiredRole)
+        => user.FindAll(ClaimTypes.Role)
+            .SelectMany(c => AdminRoles.GetEffectiveRoles(c.Value))
+            .Contains(requiredRole, StringComparer.OrdinalIgnoreCase);
 }
