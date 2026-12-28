@@ -1,7 +1,31 @@
 @page "/account/security"
 @attribute [Authorize]
+@using System.Security.Claims
 
 <PageTitle>Account Security</PageTitle>
 
 <h1>Account Security</h1>
-<p>Manage two-factor authentication (TOTP) and recovery codes.</p>
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        <button class="btn btn-primary mb-3" @onclick="() => BeginSetup(auth.User)">Generate TOTP Setup</button>
+        @if (_setup is not null)
+        {
+            <div class="card">
+                <div class="card-body">
+                    <p>Shared Key: <code>@_setup.SharedKey</code></p>
+                    <div>@((MarkupString)_setup.QrCodeSvg)</div>
+                </div>
+            </div>
+        }
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private AuthenticatorSetup? _setup;
+
+    private void BeginSetup(ClaimsPrincipal user)
+    {
+        _setup = AuthenticatorSetupService.CreateSetup(user.Identity?.Name ?? "admin");
+    }
+}

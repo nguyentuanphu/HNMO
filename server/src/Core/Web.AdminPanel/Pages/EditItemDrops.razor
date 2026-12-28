@@ -1,7 +1,64 @@
 @page "/edit-item-drops"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationTaskOperations TaskOps
 
 <PageTitle>Edit Item Drops</PageTitle>
 
 <h1>Edit Item Drops</h1>
-<p>Configure global, map, and monster drop item groups.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-md-5">
+                <label class="form-label">Drop Group ID</label>
+                <input class="form-control" @bind="_groupIdText" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Chance (0..1)</label>
+                <input type="number" step="0.01" min="0" max="1" class="form-control" @bind="_chance" />
+            </div>
+            <div class="col-md-4 d-flex align-items-end gap-2">
+                <button class="btn btn-warning" @onclick="PreviewAsync">Preview</button>
+                <button class="btn btn-primary" disabled="@string.IsNullOrEmpty(_confirmToken)" @onclick="ApplyAsync">Apply</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _groupIdText = string.Empty;
+    private double _chance = 0.25;
+    private string? _confirmToken;
+    private string? _status;
+
+    private async Task PreviewAsync()
+    {
+        if (!Guid.TryParse(_groupIdText, out var groupId))
+        {
+            _status = "Enter a valid Drop Group GUID.";
+            return;
+        }
+
+        var preview = await TaskOps.DropsUpdateAsync(groupId, _chance, apply: false).ConfigureAwait(false);
+        _confirmToken = preview["confirmationToken"]?.GetValue<string>();
+        _status = "Drop chance preview ready.";
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (!Guid.TryParse(_groupIdText, out var groupId))
+        {
+            return;
+        }
+
+        await TaskOps.DropsUpdateAsync(groupId, _chance, apply: true, confirmationToken: _confirmToken).ConfigureAwait(false);
+        _confirmToken = null;
+        _status = "Drop group updated.";
+    }
+}
