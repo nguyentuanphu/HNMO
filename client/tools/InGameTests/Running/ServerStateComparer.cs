@@ -15,11 +15,12 @@ internal sealed record ServerCheckResult(
     public bool AllMatched => this.Checked && this.BagMatched && this.ZenMatched && this.LevelMatched && this.Error is null;
 }
 
-/// <summary>Snapshot of client-side bag, zen, and level extracted from <c>state</c>.</summary>
+/// <summary>Snapshot of client-side bag, zen, level, and experience extracted from <c>state</c>.</summary>
 internal sealed record ClientVitalSnapshot(
     int Level,
     long Zen,
-    IReadOnlyList<string> BagItems);
+    IReadOnlyList<string> BagItems,
+    long Exp = 0);
 
 /// <summary>Snapshot of server-side bag, zen, and level returned by <c>/api/website/account/live/state</c>.</summary>
 internal sealed record ServerVitalSnapshot(
@@ -77,7 +78,17 @@ internal static class ServerStateComparer
         }
 
         items.Sort(StringComparer.OrdinalIgnoreCase);
-        return new ClientVitalSnapshot(level, zen, items);
+        long exp = 0;
+        if (clientState.TryGetProperty("exp", out var expProp) && expProp.TryGetInt64(out var e))
+        {
+            exp = e;
+        }
+        else if (clientState.TryGetProperty("experience", out var experienceProp) && experienceProp.TryGetInt64(out var ex))
+        {
+            exp = ex;
+        }
+
+        return new ClientVitalSnapshot(level, zen, items, exp);
     }
 
     /// <summary>Extracts level, zen, and sorted bag item names from a <c>/api/website/account/live/state</c> JSON payload.</summary>

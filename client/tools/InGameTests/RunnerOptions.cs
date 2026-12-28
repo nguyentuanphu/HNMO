@@ -52,9 +52,15 @@ internal sealed class RunnerOptions
 
     public string? WebUrl { get; private set; } = Environment.GetEnvironmentVariable("HNMO_WEB_URL")?.Trim();
 
+    public string? ScenariosRealm { get; private set; }
+
     public string Account { get; private set; } = Environment.GetEnvironmentVariable("HNMO_DESKTOP_ACCOUNT")?.Trim() is { Length: > 0 } a ? a : "test6";
 
     public string? Password { get; private set; } = Environment.GetEnvironmentVariable("HNMO_DESKTOP_PASSWORD")?.Trim();
+
+    public string GmAccount { get; private set; } = Environment.GetEnvironmentVariable("HNMO_TEST_ACCOUNT_GM")?.Trim() is { Length: > 0 } gm ? gm : "testgm";
+
+    public string? GmPassword { get; private set; } = Environment.GetEnvironmentVariable("HNMO_TEST_ACCOUNT_GM_PASSWORD")?.Trim();
 
     public List<string> ScenarioNames { get; } = [];
 
@@ -105,6 +111,15 @@ internal sealed class RunnerOptions
                     break;
                 case "--web-url" when value is not null:
                     options.WebUrl = value.Trim();
+                    break;
+                case "--scenarios-realm" when value is not null:
+                    options.ScenariosRealm = value.Trim().ToLowerInvariant();
+                    break;
+                case "--gm-account" when value is not null:
+                    options.GmAccount = value.Trim();
+                    break;
+                case "--gm-password" when value is not null:
+                    options.GmPassword = value;
                     break;
                 case "--account" when value is not null:
                     options.Account = value.Trim();

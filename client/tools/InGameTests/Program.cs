@@ -140,6 +140,7 @@ internal static class Program
             if (options.PlayList)
             {
                 var realms = options.Realms.Count > 0 ? options.Realms : PlayListRunner.DefaultRealms;
+                var scenariosRealm = options.ScenariosRealm ?? realms[0];
                 var playConfig = new PlayListRunConfig(
                     Path.GetFullPath(options.ClientPath!),
                     options.ServerHost,
@@ -147,6 +148,9 @@ internal static class Program
                     options.WebUrl,
                     options.Account,
                     options.Password ?? options.Account,
+                    options.GmAccount,
+                    options.GmPassword ?? options.GmAccount,
+                    scenariosRealm,
                     realms,
                     options.Classes,
                     options.OutputFolder,

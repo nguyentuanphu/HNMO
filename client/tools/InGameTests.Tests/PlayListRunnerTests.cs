@@ -35,12 +35,29 @@ internal class PlayListRunnerTests
                 Assert.That(parsed.WebUrl, Is.EqualTo("http://127.0.0.1:5000"));
                 Assert.That(parsed.Account, Is.EqualTo("test6"));
                 Assert.That(parsed.Password, Is.EqualTo("secret6"));
+                Assert.That(parsed.GmAccount, Is.EqualTo("testgm"));
             });
         }
         finally
         {
             File.Delete(tempClient);
         }
+    }
+
+    [Test]
+    public void PickFreeGroundPoint_AvoidsOpenUiElementRectangles()
+    {
+        using var uiDoc = JsonDocument.Parse("""
+            {
+              "elements": {
+                "inventory.panel": { "x": 300, "y": 240, "width": 120, "height": 120 }
+              }
+            }
+            """);
+
+        var (x, y) = PlayListRunner.PickFreeGroundPoint(uiDoc.RootElement);
+        Assert.That(x == 320 && y == 260, Is.False, "must not click inside blocked UI element");
+        Assert.That((x, y), Is.EqualTo((260d, 240d)));
     }
 
     [Test]
