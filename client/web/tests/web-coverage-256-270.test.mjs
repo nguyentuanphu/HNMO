@@ -506,6 +506,8 @@ async function withBrowserGlobals(opts, fn) {
   const prev = new Map();
   for (const k of keys) prev.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
   const rawSetTimeout = globalThis.setTimeout;
+  const rawSetInterval = globalThis.setInterval;
+  const rawClearInterval = globalThis.clearInterval;
 
   const fetchFn = opts?.fetch ?? (async () => new Response('Not found', { status: 404 }));
   const nav = { language: 'en-US', languages: ['en-US'], maxTouchPoints: 0, userAgent: 'Mozilla/5.0 (NodeTest)' };
@@ -566,9 +568,11 @@ async function withBrowserGlobals(opts, fn) {
   });
   setGlobal('AbortSignal', { timeout: () => new AbortController().signal });
 
+  const keepAlive = rawSetInterval(() => {}, 60_000);
   try {
     return await fn(env);
   } finally {
+    rawClearInterval(keepAlive);
     for (const [k, desc] of prev.entries()) {
       if (desc) Object.defineProperty(globalThis, k, desc);
       else delete globalThis[k];
