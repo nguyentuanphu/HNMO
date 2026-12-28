@@ -17,7 +17,7 @@ internal class ContractTests
     private static readonly Type[] Texts = [typeof(LocalizedString), typeof(LocalizedStringJsonConverter), typeof(LocalizedStringResources), typeof(LocalizedStringResourceExtensions)];
 
     /// <summary>These aren't in the list: they are original parts of HNMO, or stand in for them.</summary>
-    private static readonly string[] Originals = ["DatabaseConnectionLimits", "DatabasePoolProfile", "DeveloperHubAddress", "HnmoSeasonInstance", "HostSettings", "IGameServerAdministration"];
+    private static readonly string[] Originals = ["DatabaseConnectionLimits", "DatabasePoolProfile", "DeveloperHubAddress", "HnmoSeasonInstance", "HostSettings"];
 
     private static readonly Dictionary<string, string[]> Expected = Read();
 
@@ -82,7 +82,7 @@ internal class ContractTests
         var results = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts).Where(type => !Originals.Contains(type.Name))
             .SelectMany(type => type.GetMethods(Declared).Where(method => type.IsInterface && IsOptional(context.Create(method.ReturnParameter))))
             .Select(method => method.Name);
-        Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync" }));
+        Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync", "GetPlayerAsync" }));
         var parameters = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => type.IsInterface && !Originals.Contains(type.Name))
             .SelectMany(type => type.GetMethods(Declared)).SelectMany(method => method.GetParameters())
             .Where(parameter => IsOptional(context.Create(parameter)))

@@ -4,6 +4,8 @@
 
 namespace HNMO.Interfaces.Tests;
 
+using System.Threading;
+
 /// <summary>Tests the little behaviour which the shared types have.</summary>
 [TestFixture]
 internal class ServerContractTests
@@ -48,10 +50,37 @@ internal class ServerContractTests
     public void FailedRestartNamesItsServers()
     {
         var exception = new GameServerRestartException(2, 5, ["one", "two"]);
+        Assert.That(exception, Is.InstanceOf<InvalidOperationException>());
         Assert.That((exception.FailedCount, exception.TotalCount), Is.EqualTo((2, 5)));
         Assert.That(exception.FailedServers, Is.EqualTo(new[] { "one", "two" }));
         Assert.That(exception.Message, Does.Contain("one, two"));
-        Assert.That(new RestartInProgressException().Message, Is.Not.Empty);
+
+        var restartInProgress = new RestartInProgressException();
+        Assert.That(restartInProgress, Is.InstanceOf<InvalidOperationException>());
+        Assert.That(restartInProgress.Message, Is.Not.Empty);
+    }
+
+    [Test]
+    public void StateObserverUsesUnregisterGameServerSpelling()
+    {
+        var method = typeof(IGameServerStateObserver).GetMethod("UnregisterGameServer");
+        Assert.That(method, Is.Not.Null);
+        Assert.That(typeof(IGameServerStateObserver).GetMethod("UnRegisterGameServer"), Is.Null);
+        Assert.That(method!.GetParameters().Select(parameter => parameter.ParameterType), Is.EqualTo(new[] { typeof(ushort) }));
+    }
+
+    [Test]
+    public void InstanceManagersExposeRestartAllAsync()
+    {
+        var connectRestart = typeof(IConnectServerInstanceManager).GetMethod("RestartAllAsync");
+        Assert.That(connectRestart, Is.Not.Null);
+        Assert.That(connectRestart!.ReturnType, Is.EqualTo(typeof(Task)));
+        Assert.That(connectRestart.GetParameters().Select(parameter => parameter.ParameterType), Is.EqualTo(new[] { typeof(CancellationToken) }));
+
+        var gameRestart = typeof(IGameServerInstanceManager).GetMethod("RestartAllAsync");
+        Assert.That(gameRestart, Is.Not.Null);
+        Assert.That(gameRestart!.ReturnType, Is.EqualTo(typeof(ValueTask)));
+        Assert.That(gameRestart.GetParameters().Select(parameter => parameter.ParameterType), Is.EqualTo(new[] { typeof(bool) }));
     }
 
     [Test]

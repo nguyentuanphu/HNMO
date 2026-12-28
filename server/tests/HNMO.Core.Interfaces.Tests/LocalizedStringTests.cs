@@ -100,7 +100,7 @@ internal class LocalizedStringTests
     {
         Assert.That(
             () => JsonSerializer.Deserialize<LocalizedString>(json, Json),
-            Throws.TypeOf<Exception>().With.Message.EqualTo($"Unexpected token parsing binary. Expected String, got {token}."));
+            Throws.TypeOf<JsonException>().With.Message.EqualTo($"Unexpected token parsing LocalizedString. Expected String, got {token}."));
     }
 
     /// <summary>DM-063.</summary>
