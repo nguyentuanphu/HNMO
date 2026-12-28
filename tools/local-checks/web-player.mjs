@@ -649,12 +649,15 @@ async function stepShopDropAndVault(page, rng) {
 
   // 1. Buy smallest item from Hanzo Blacksmith via real mouse clicks
   await clickNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop #panel', rng);
-  const smallest = await page.evaluate(() => {
+  const smallest = await page.evaluate((bagGrid) => {
     const g = window.__game;
     const first = [...g.inventory.shop.entries()].sort(([, a], [, b]) => a.width * a.height - b.width * b.height)[0];
-    return first ? { slot: first[0], width: first[1].width, height: first[1].height } : null;
-  });
+    if (!first) return null;
+    const hasSpace = g.inventory.firstEmptySlot(g.inventory.items, bagGrid, first[1]) !== null;
+    return { slot: first[0], width: first[1].width, height: first[1].height, hasSpace };
+  }, BAG);
   if (!smallest) throw new Error('NPC shop has no items');
+  if (!smallest.hasSpace) throw new SkippedStepError('Inventory full; no room to buy smallest shop item');
   const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, SHOP_GRID_ORIGIN, smallest.slot, smallest);
   await clickAt(page, shopPt);
   await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 3_000 }).catch(() => {});
@@ -958,17 +961,11 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       await b.locator('.confirm-dialog input').fill('50000');
       await b.locator('.confirm-dialog .confirm-ok').click();
       await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 1_500 }).catch(() => {});
-      await b.evaluate((sel) => {
-        const root = document.querySelector('.rml-my_shop')?.shadowRoot;
-        const title = root?.querySelector(sel);
-        if (!title) throw new Error(`Missing ${sel}`);
-        title.value = 'TestSale';
-        title.dispatchEvent(new Event('input', { bubbles: true }));
-      }, SELECTORS.my_shop.titleInput);
+      await b.locator(`.rml-my_shop ${SELECTORS.my_shop.titleInput}`).fill('TestSale');
       const openShopPt = await shadowElementCenter(b, 'my_shop', SELECTORS.my_shop.openBtn);
       if (!openShopPt) throw new Error(`Personal store Open button ${SELECTORS.my_shop.openBtn} not found`);
       await clickAt(b, openShopPt);
-      await humanPause(b, rng, 600, 1000);
+      await humanPause(b, rng, 800, 1200);
 
       await a.keyboard.press('d');
       await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
@@ -980,7 +977,7 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }, SELECTORS.command_window.cmdBtn);
       if (!buyCmdPt) throw new Error('Buy command button not found in command_window');
-      const bBuyPt = await screenPointOfCharacter(a, { kind: 'player', name: bName });
+      const bBuyPt = await screenPointOfCharacter(a, { kind: 'player', name: bName }, 45);
       if (!bBuyPt) throw new Error('Player B not visible on screen for Personal Store purchase');
       await clickAt(a, buyCmdPt);
       await rightClickAt(a, bBuyPt);
