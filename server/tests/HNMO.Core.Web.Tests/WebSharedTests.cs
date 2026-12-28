@@ -419,5 +419,32 @@ internal sealed class WebSharedTests
             => Task.FromResult(rows.Skip(offset).Take(count).ToList());
     }
 
+    /// <summary>GuildNames.ResolveAsync resolves GuildInfo and LocalServerProvider raises PropertyChanged.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GuildNamesAndLocalServerProviderWorkAsync()
+    {
+        var gid = Guid.NewGuid();
+        var info = await GuildNames.ResolveAsync(new StubGuildService(gid), gid).ConfigureAwait(false);
+        Assert.That(info, Is.EqualTo(new GuildInfo("Knights", gid)));
+        Assert.That(await GuildNames.ResolveAsync(new GuildService(), gid).ConfigureAwait(false), Is.Null);
+
+        var provider = new LocalServerProvider([]);
+        var notified = false;
+        provider.PropertyChanged += (_, _) => notified = true;
+        provider.NotifyServersChanged();
+        Assert.That(notified, Is.True);
+    }
+
+    private sealed class StubGuildService(Guid gid) : IGuildService
+    {
+        public Task<IReadOnlyList<HNMO.Web.Shared.Models.GuildListItem>> GetGuildsAsync()
+            => Task.FromResult<IReadOnlyList<HNMO.Web.Shared.Models.GuildListItem>>(
+                [new HNMO.Web.Shared.Models.GuildListItem(gid, "Knights", "Arthur", 10, 5)]);
+
+        public Task<HNMO.Web.Shared.Models.AllianceDetails?> GetAllianceAsync(Guid guildId)
+            => Task.FromResult<HNMO.Web.Shared.Models.AllianceDetails?>(null);
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
