@@ -34,8 +34,11 @@ public static class ComponentBuilderRegistry
         new ItemStorageFieldBuilder(),
         new LookupFieldBuilder(),
         new EmbeddedFormFieldBuilder(),
+        new SkillListFieldBuilder(),
+        new InvasionSpawnTableFieldBuilder(),
         new ObjectCollectionFieldBuilder(),
         new IntCollectionFieldBuilder(),
+        new GameServerSelectionFieldBuilder(),
         new ByteArrayFieldBuilder(),
         new ValueListFieldBuilder(),
     ];

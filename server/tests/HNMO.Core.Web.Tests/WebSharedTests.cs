@@ -314,6 +314,8 @@ internal sealed class WebSharedTests
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.MapRef))!), Is.TypeOf<LookupFieldBuilder>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.EmbeddedMap))!), Is.TypeOf<EmbeddedFormFieldBuilder>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Maps))!), Is.TypeOf<ObjectCollectionFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Skills))!), Is.TypeOf<SkillListFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Spawns))!), Is.TypeOf<InvasionSpawnTableFieldBuilder>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Doubles))!), Is.TypeOf<ValueListFieldBuilder>());
 
         Assert.That(HNMO.Web.Shared.Components.Form.PasswordHashField.IsValidLength("ab"), Is.False);
@@ -329,9 +331,9 @@ internal sealed class WebSharedTests
         Assert.That(HNMO.Web.Shared.Components.Form.ByteArrayField.TryParseHex("0A-FF", out var parsed), Is.True);
         Assert.That(parsed, Is.EqualTo(new byte[] { 0x0A, 0xFF }));
 
-        Assert.That(AutoForm<BuilderSampleModel>.ShouldShowSearchBox(typeof(BuilderSampleModel), null), Is.False);
-        Assert.That(AutoForm<BuilderSampleModel>.ShouldShowSearchBox(typeof(BuilderSampleModel), "age"), Is.True);
-        Assert.That(AutoForm<HNMO.DataModel.Configuration.GameConfiguration>.ShouldShowSearchBox(typeof(HNMO.DataModel.Configuration.GameConfiguration), null), Is.True);
+        Assert.That(AutoForm<SmallFormModel>.ShouldShowSearchBox(typeof(SmallFormModel), null), Is.False);
+        Assert.That(AutoForm<SmallFormModel>.ShouldShowSearchBox(typeof(SmallFormModel), "age"), Is.True);
+        Assert.That(AutoForm<BuilderSampleModel>.ShouldShowSearchBox(typeof(BuilderSampleModel), null), Is.True);
     }
 
     [Flags]
@@ -340,6 +342,13 @@ internal sealed class WebSharedTests
         None = 0,
         Read = 1,
         Write = 2,
+    }
+
+    private sealed class SmallFormModel
+    {
+        public string Name { get; set; } = string.Empty;
+
+        public int Age { get; set; }
     }
 
     private sealed class BuilderSampleModel
@@ -370,6 +379,10 @@ internal sealed class WebSharedTests
         public HNMO.DataModel.Configuration.GameMapDefinition? EmbeddedMap { get; set; }
 
         public List<HNMO.DataModel.Configuration.GameMapDefinition> Maps { get; } = [];
+
+        public List<HNMO.DataModel.Entities.SkillEntry> Skills { get; } = [];
+
+        public List<HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration> Spawns { get; } = [];
 
         public List<double> Doubles { get; } = [];
     }
