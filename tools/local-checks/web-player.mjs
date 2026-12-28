@@ -265,6 +265,38 @@ async function clickAt(page, pt) {
   await page.mouse.click(pt.x, pt.y);
 }
 
+async function rightClickAt(page, pt) {
+  await page.mouse.move(pt.x, pt.y, { steps: 4 });
+  await page.mouse.click(pt.x, pt.y, { button: 'right' });
+}
+
+async function closeOpenWindows(page) {
+  // Close any open confirm-dialog or non-persistent RML window without accidentally opening sys_menu via blind Escape
+  await page.evaluate(() => {
+    const sysClose = document.querySelector('.rml-sys_menu')?.shadowRoot?.querySelector('#btn_close, [data-event-click*="close"]');
+    if (sysClose instanceof HTMLElement) sysClose.click();
+  }).catch(() => {});
+  for (let i = 0; i < 4; i++) {
+    const hasOpen = await page.evaluate(() => {
+      if (document.querySelector('.confirm-dialog, .game-dialog')) return true;
+      for (const el of document.querySelectorAll('.rml-document')) {
+        if (el.classList.contains('rml-sys_menu')) continue;
+        if (el.dataset?.passive === 'true') continue;
+        const cs = getComputedStyle(el);
+        if (!el.hidden && cs.display !== 'none' && cs.visibility !== 'hidden') {
+          if (/rml-(character_info|my_inventory|storage|npc_shop|mix_inventory|npc_dialogue|npc_quest|guild_make|guild_info|blood_castle_enter|command_window|party_info|trade|my_shop|purchase_shop)/.test(el.className)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }).catch(() => false);
+    if (!hasOpen) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+  }
+}
+
 async function shadowElementCenter(page, docName, selector) {
   return page.evaluate(([doc, sel]) => {
     const root = document.querySelector(`.rml-${doc}`)?.shadowRoot;
@@ -501,7 +533,13 @@ async function walkableTapPoint(page) {
 }
 
 async function clickNpc(page, targetCell, npcNumber, expectedSelector, rng) {
-  await walkToCell(page, targetCell.x, targetCell.y, 45_000);
+  await closeOpenWindows(page);
+  const standCell = await page.evaluate(([tx, ty]) => {
+    const g = window.__game?.online;
+    if (!g) return { x: tx, y: ty };
+    return g.cellNextTo({ x: tx, y: ty }) ?? { x: tx, y: ty };
+  }, [targetCell.x, targetCell.y]);
+  await walkToCell(page, standCell.x, standCell.y, 45_000);
   await humanPause(page, rng, 400, 800);
   const pt = await screenPointOfCharacter(page, { kind: 'npc', monsterNumber: npcNumber });
   if (!pt) throw new Error(`NPC ${npcNumber} not visible on screen near (${targetCell.x},${targetCell.y})`);
@@ -705,7 +743,7 @@ async function stepQuestToEnd(page, realm, rng) {
   }
   await humanPause(page, rng, 600, 1000);
   const after = await readState(page);
-  await page.keyboard.press('Escape');
+  await closeOpenWindows(page);
   if (after.questAvailable === before.questAvailable && after.level === before.level && after.zen === before.zen) {
     throw new SkippedStepError('Quest dialogue opened, but quest state, level, and zen did not change');
   }
@@ -802,9 +840,11 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     await Promise.all([moveAndSettle(a, 'lorencia', rng), moveAndSettle(b, 'lorencia', rng)]);
     const bName = await b.evaluate(() => window.__game.hero.name);
     const aCell = await a.evaluate(() => ({ ...window.__game.online.hero.cell }));
-    await walkToCell(b, aCell.x + 1, aCell.y, 40_000);
+    const standB = await b.evaluate(([ax, ay]) => window.__game?.online?.cellNextTo({ x: ax, y: ay }) ?? { x: ax + 1, y: ay }, [aCell.x, aCell.y]);
+    await walkToCell(b, standB.x, standB.y, 40_000);
+    await humanPause(a, rng, 400, 700);
 
-    // 1. Party via Command Window (D) -> click Party -> click player B on screen -> accept on B -> leave
+    // 1. Party via Command Window (D) -> click Party -> right-click player B on screen -> accept on B -> leave
     await a.keyboard.press('d');
     await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
     const bScreenPt = await screenPointOfCharacter(a, { kind: 'player', name: bName });
@@ -818,7 +858,7 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     }, SELECTORS.command_window.cmdBtn);
     if (!partyCmdPt) throw new Error('Party command button not found in command_window');
     await clickAt(a, partyCmdPt);
-    await clickAt(a, bScreenPt);
+    await rightClickAt(a, bScreenPt);
     await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
     await a.waitForFunction(() => (window.__game?.party?.members?.length ?? 0) === 2, null, { timeout: 20_000 });
     await a.keyboard.press('p');
@@ -844,7 +884,7 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     }, SELECTORS.command_window.cmdBtn);
     if (!tradeCmdPt) throw new Error('Trade command button not found in command_window');
     await clickAt(a, tradeCmdPt);
-    await clickAt(a, bScreenPt);
+    await rightClickAt(a, bScreenPt);
     await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
     await Promise.all([
       a.waitForSelector(`.rml-trade ${SELECTORS.trade.panel}`, { timeout: 20_000 }),
