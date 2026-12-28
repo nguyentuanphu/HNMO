@@ -28,9 +28,10 @@ internal static class OpenCoinChanges
     /// <param name="cancellationToken">Ends the work.</param>
     /// <returns>How many were settled.</returns>
     /// <exception cref="InvalidOperationException">The outcome of one can't be read; it stays open and nothing else may be changed.</exception>
-    public static async Task<int> SettleAsync(string host, int port, string username, string password, IReadOnlyCollection<string> existingDatabases, CancellationToken cancellationToken)
+    public static async Task<int> SettleAsync(string host, int port, string username, string password, IReadOnlyCollection<string> existingDatabases, CancellationToken cancellationToken, string? mainDatabase = null)
     {
-        if (!existingDatabases.Contains(DatabaseRestoreCoordinator.MainDatabaseName))
+        var baseName = HnmoSeasonInstance.NormalizeBaseDatabaseName(mainDatabase);
+        if (!existingDatabases.Contains(baseName))
         {
             return 0;
         }
@@ -49,7 +50,7 @@ internal static class OpenCoinChanges
         List<PreparedTransactionRow> open;
         try
         {
-            connected = await OpenAsync(connectionString, DatabaseRestoreCoordinator.MainDatabaseName, cancellationToken).ConfigureAwait(false);
+            connected = await OpenAsync(connectionString, baseName, cancellationToken).ConfigureAwait(false);
             open = await ListAsync(connected, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
@@ -70,7 +71,7 @@ internal static class OpenCoinChanges
             bool hasReceipt;
             try
             {
-                hasReceipt = await HasReceiptAsync(connectionString, item.Gid, existingDatabases, cancellationToken).ConfigureAwait(false);
+                hasReceipt = await HasReceiptAsync(connectionString, item.Gid, existingDatabases, baseName, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
             {

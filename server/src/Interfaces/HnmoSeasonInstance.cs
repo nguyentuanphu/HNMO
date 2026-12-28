@@ -289,6 +289,9 @@ public static class HnmoSeasonInstance
         return list;
     }
 
+    /// <summary>The default shared PostgreSQL database name.</summary>
+    public const string DefaultDatabaseName = "hnmo";
+
     /// <summary>The shared database of a season's database: <c>hnmo_s6</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
     /// <param name="databaseName">A season's database name.</param>
     /// <returns>The shared database name.</returns>
@@ -303,6 +306,31 @@ public static class HnmoSeasonInstance
         }
 
         return databaseName;
+    }
+
+    /// <summary>Normalizes a host base database name, falling back to <see cref="DefaultDatabaseName"/> (<c>hnmo</c>).</summary>
+    /// <param name="databaseName">Configured host database name.</param>
+    /// <returns>Trimmed database name or <see cref="DefaultDatabaseName"/>.</returns>
+    public static string NormalizeBaseDatabaseName(string? databaseName)
+        => string.IsNullOrWhiteSpace(databaseName) ? DefaultDatabaseName : databaseName.Trim();
+
+    /// <summary>Returns all managed PostgreSQL database names for <paramref name="baseDatabaseName"/> (shared base + per-season databases).</summary>
+    /// <param name="baseDatabaseName">Configured host base database name (defaults to <see cref="DefaultDatabaseName"/>).</param>
+    /// <returns>Ordered distinct list starting with the shared base database.</returns>
+    public static IReadOnlyList<string> AllHostDatabaseNames(string? baseDatabaseName = null)
+    {
+        var baseName = NormalizeBaseDatabaseName(baseDatabaseName);
+        var names = new List<string>(1 + AllSeasons.Count) { baseName };
+        foreach (var season in AllSeasons)
+        {
+            var db = DatabaseNameFor(season.Key, baseName, splitSeasonSix: true);
+            if (!names.Contains(db, StringComparer.Ordinal))
+            {
+                names.Add(db);
+            }
+        }
+
+        return names;
     }
 
     /// <summary>How far a season's game/connect ports are from the configured (Season 6.3) ports.</summary>

@@ -23,17 +23,27 @@ namespace HNMO.Web;
 /// </summary>
 internal static class DatabaseRestoreCoordinator
 {
-    public const string MainDatabaseName = "hnmo";
+    public const string MainDatabaseName = HnmoSeasonInstance.DefaultDatabaseName;
 
-    private static readonly HashSet<string> AllowedDatabaseNames = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> AllowedDatabaseNames = BuildAllowedDatabaseNames(MainDatabaseName);
+
+    private static HashSet<string> BuildAllowedDatabaseNames(string? baseDatabaseName)
     {
-        MainDatabaseName,
-        "hnmo_s6",
-        "hnmo_s9",
-        "hnmo_arena",
-        "hnmo_classic",
-        "classic",
-    };
+        var baseName = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
+        var set = new HashSet<string>(HnmoSeasonInstance.AllHostDatabaseNames(baseName), StringComparer.Ordinal);
+        if (string.Equals(baseName, MainDatabaseName, StringComparison.Ordinal))
+        {
+            set.Add("classic");
+        }
+
+        return set;
+    }
+
+    private static bool IsSafeIdentifierSyntax(string name)
+        => !string.IsNullOrEmpty(name)
+           && name.Length <= 63
+           && (char.IsLetter(name[0]) || name[0] == '_')
+           && name.All(c => char.IsLetterOrDigit(c) || c == '_');
 
     private enum LineScanState
     {
@@ -42,8 +52,11 @@ internal static class DatabaseRestoreCoordinator
         Passthrough,
     }
 
-    public static bool IsSafeDatabaseIdentifier(string name) =>
-        !string.IsNullOrEmpty(name) && AllowedDatabaseNames.Contains(name);
+    public static bool IsSafeDatabaseIdentifier(string name, string? baseDatabaseName = null)
+        => IsSafeIdentifierSyntax(name)
+           && (baseDatabaseName is null
+               ? AllowedDatabaseNames.Contains(name)
+               : BuildAllowedDatabaseNames(baseDatabaseName).Contains(name));
 
     public static async Task<IReadOnlyList<string>> DiscoverHnmoDatabasesAsync(
         string psqlPath,
@@ -51,21 +64,23 @@ internal static class DatabaseRestoreCoordinator
         string password,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
+        var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         if (!File.Exists(psqlPath))
         {
-            return [MainDatabaseName];
+            return [mainDb];
         }
 
         try
         {
-            var list = await DiscoverExistingAllowlistedDatabasesAsync(psqlPath, port, password, cancellationToken, host, username).ConfigureAwait(false);
-            return list.Count > 0 ? list : [MainDatabaseName];
+            var list = await DiscoverExistingAllowlistedDatabasesAsync(psqlPath, port, password, cancellationToken, host, username, baseDatabaseName).ConfigureAwait(false);
+            return list.Count > 0 ? list : [mainDb];
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
         {
-            return [MainDatabaseName];
+            return [mainDb];
         }
     }
 
@@ -75,20 +90,25 @@ internal static class DatabaseRestoreCoordinator
         string password,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
+        var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
+        var allowed = BuildAllowedDatabaseNames(mainDb).Where(IsSafeIdentifierSyntax).ToList();
+        var inList = string.Join(", ", allowed.Select(d => $"'{d.Replace("'", "''", StringComparison.Ordinal)}'"));
+        var escapedMain = mainDb.Replace("'", "''", StringComparison.Ordinal);
         var raw = await RunPsqlAsync(
             psqlPath,
             port,
             password,
             "postgres",
-            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ('hnmo', 'hnmo_s6', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic', 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
+            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ({inList}) ORDER BY CASE WHEN datname = '{escapedMain}' THEN 0 ELSE 1 END, datname;"],
             cancellationToken,
             host,
             username).ConfigureAwait(false);
         return raw
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(IsSafeDatabaseIdentifier)
+            .Where(name => IsSafeDatabaseIdentifier(name, baseDatabaseName))
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }
@@ -127,7 +147,7 @@ internal static class DatabaseRestoreCoordinator
         return sections.Count > 0 ? sections : null;
     }
 
-    public static async Task<IReadOnlyList<string>?> InspectDumpSectionsAsync(Stream stream, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<string>?> InspectDumpSectionsAsync(Stream stream, CancellationToken cancellationToken, string? baseDatabaseName = null)
     {
         var targets = new List<string>();
         var seenDatabases = new HashSet<string>(StringComparer.Ordinal);
@@ -142,7 +162,7 @@ internal static class DatabaseRestoreCoordinator
                     throw new InvalidDataException($"Nested database dump header while inside '{currentDb}'.");
                 }
 
-                if (!IsSafeDatabaseIdentifier(db))
+                if (!IsSafeDatabaseIdentifier(db, baseDatabaseName))
                 {
                     throw new InvalidDataException($"Database identifier '{db}' is not in the HNMO allowlist.");
                 }
@@ -158,7 +178,7 @@ internal static class DatabaseRestoreCoordinator
             },
             onEndSection: db =>
             {
-                if (currentDb is null || !IsSafeDatabaseIdentifier(db) || !string.Equals(currentDb, db, StringComparison.Ordinal))
+                if (currentDb is null || !IsSafeDatabaseIdentifier(db, baseDatabaseName) || !string.Equals(currentDb, db, StringComparison.Ordinal))
                 {
                     throw new InvalidDataException($"Mismatched database dump footer '{db}' (expected '{currentDb ?? "<none>"}').");
                 }
@@ -195,8 +215,11 @@ internal static class DatabaseRestoreCoordinator
         string databaseHost = "127.0.0.1",
         string databaseUsername = "postgres",
         bool allowMissingRealms = false,
-        bool allowLegacyUnverified = false)
+        bool allowLegacyUnverified = false,
+        string? baseDatabaseName = null)
     {
+        var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
+        var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, mainDb, splitSeasonSix: true);
         var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(fullSaveDir, out var runId, restrictDirectory);
         onActiveRunChanged?.Invoke(runId);
 
@@ -233,19 +256,20 @@ internal static class DatabaseRestoreCoordinator
                     async open =>
                     {
                         await using var s = open();
-                        sectionDatabases = await InspectDumpSectionsAsync(s, cancellationToken).ConfigureAwait(false);
+                        sectionDatabases = await InspectDumpSectionsAsync(s, cancellationToken, baseDatabaseName).ConfigureAwait(false);
                     },
                     encryptionKey: null,
                     allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
                 isMultiSection = sectionDatabases is not null;
-                targets = sectionDatabases ?? [MainDatabaseName];
+                targets = sectionDatabases ?? [mainDb];
                 existingDbs = await DiscoverExistingAllowlistedDatabasesAsync(
                     psql,
                     databasePort,
                     databasePassword,
                     cancellationToken,
                     databaseHost,
-                    databaseUsername).ConfigureAwait(false);
+                    databaseUsername,
+                    baseDatabaseName).ConfigureAwait(false);
                 existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
                 toSnapshot = targets.Where(existingSet.Contains).Distinct(StringComparer.Ordinal).ToList();
 
@@ -254,10 +278,10 @@ internal static class DatabaseRestoreCoordinator
                 // the host has seen the list and chose to restore anyway.
                 // A backup from before Season 6.3 had its own database holds it in the shared one: it isn't missing. The
                 // next start moves it into its own database again and sets the present one aside (GameLauncher.WorldDataMove).
-                var holdsSeasonSix = targets.Contains(MainDatabaseName, StringComparer.Ordinal)
+                var holdsSeasonSix = targets.Contains(mainDb, StringComparer.Ordinal)
                     && ControlOperations.ReadBackupSeparateSeasonSix(Path.Combine(fullSaveDir, "backups", Path.GetFileName(fileName))) == false;
                 var leftAsTheyAre = existingDbs
-                    .Where(db => !targets.Contains(db, StringComparer.Ordinal) && !(holdsSeasonSix && db == "hnmo_s6"))
+                    .Where(db => !targets.Contains(db, StringComparer.Ordinal) && !(holdsSeasonSix && db == s6Db))
                     .ToList();
                 if (leftAsTheyAre.Count > 0 && !allowMissingRealms)
                 {
@@ -265,8 +289,8 @@ internal static class DatabaseRestoreCoordinator
                 }
 
                 // Before the rescue copies, so that they hold the settled coins too.
-                if (await HasOpenCoinChangesAsync(psql, databasePort, databasePassword, existingSet, cancellationToken, databaseHost, databaseUsername).ConfigureAwait(false)
-                    && await OpenCoinChanges.SettleAsync(databaseHost, databasePort, databaseUsername, databasePassword, existingSet, cancellationToken).ConfigureAwait(false) is var settled and > 0)
+                if (await HasOpenCoinChangesAsync(psql, databasePort, databasePassword, existingSet, cancellationToken, databaseHost, databaseUsername, mainDb).ConfigureAwait(false)
+                    && await OpenCoinChanges.SettleAsync(databaseHost, databasePort, databaseUsername, databasePassword, existingSet, cancellationToken, mainDb).ConfigureAwait(false) is var settled and > 0)
                 {
                     logger?.LogInformation("Restore: settled {Count} open coin change(s) first.", settled);
                 }
@@ -289,7 +313,8 @@ internal static class DatabaseRestoreCoordinator
                             logger,
                             restrictFile,
                             databaseHost,
-                            databaseUsername).ConfigureAwait(false);
+                            databaseUsername,
+                            baseDatabaseName).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
                 }
@@ -334,7 +359,8 @@ internal static class DatabaseRestoreCoordinator
                                 createdNew,
                                 CancellationToken.None,
                                 databaseHost,
-                                databaseUsername).ConfigureAwait(false);
+                                databaseUsername,
+                                baseDatabaseName).ConfigureAwait(false);
                             dbRestored = true;
                         }
                         : null,
@@ -370,7 +396,7 @@ internal static class DatabaseRestoreCoordinator
                     {
                         try
                         {
-                            await DropDatabaseIfExistsAsync(psql, databasePort, databasePassword, createdNew[i], CancellationToken.None, databaseHost, databaseUsername).ConfigureAwait(false);
+                            await DropDatabaseIfExistsAsync(psql, databasePort, databasePassword, createdNew[i], CancellationToken.None, databaseHost, databaseUsername, baseDatabaseName).ConfigureAwait(false);
                         }
                         catch (Exception ex)
                         {
@@ -389,7 +415,7 @@ internal static class DatabaseRestoreCoordinator
 
                         try
                         {
-                            await RestoreSingleDatabaseFromCompressedFileAsync(psql, databasePort, databasePassword, db, snapPath, CancellationToken.None, databaseHost, databaseUsername).ConfigureAwait(false);
+                            await RestoreSingleDatabaseFromCompressedFileAsync(psql, databasePort, databasePassword, db, snapPath, CancellationToken.None, databaseHost, databaseUsername, baseDatabaseName).ConfigureAwait(false);
                         }
                         catch (Exception ex)
                         {
@@ -436,9 +462,10 @@ internal static class DatabaseRestoreCoordinator
         }
     }
 
-    private static async Task<bool> HasOpenCoinChangesAsync(string psql, int port, string password, HashSet<string> existingDatabases, CancellationToken cancellationToken, string host, string username)
+    private static async Task<bool> HasOpenCoinChangesAsync(string psql, int port, string password, HashSet<string> existingDatabases, CancellationToken cancellationToken, string host, string username, string? mainDatabaseName = null)
     {
-        if (!existingDatabases.Contains(MainDatabaseName))
+        var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(mainDatabaseName);
+        if (!existingDatabases.Contains(mainDb))
         {
             return false;
         }
@@ -453,7 +480,7 @@ internal static class DatabaseRestoreCoordinator
                 psql,
                 port,
                 password,
-                MainDatabaseName,
+                mainDb,
                 ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT count(*) FROM pg_prepared_xacts WHERE database = current_database();"],
                 limit.Token,
                 host,
@@ -477,25 +504,27 @@ internal static class DatabaseRestoreCoordinator
         List<string> createdNew,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
+        var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         await using var restoreStream = openSqlStream();
         if (!isMultiSection)
         {
-            if (existingSet.Contains(MainDatabaseName))
+            if (existingSet.Contains(mainDb))
             {
-                mutatedExisting.Add(MainDatabaseName);
+                mutatedExisting.Add(mainDb);
             }
             else
             {
-                createdNew.Add(MainDatabaseName);
+                createdNew.Add(mainDb);
             }
 
             await RestoreSingleDatabaseFromPipeAsync(
                 psql,
                 port,
                 password,
-                MainDatabaseName,
+                mainDb,
                 (stdin, ct) => CopyStreamStrippingBomAsync(restoreStream, stdin, ct),
                 cancellationToken,
                 host,
@@ -513,7 +542,8 @@ internal static class DatabaseRestoreCoordinator
                 createdNew,
                 cancellationToken,
                 host,
-                username).ConfigureAwait(false);
+                username,
+                baseDatabaseName).ConfigureAwait(false);
         }
     }
 
@@ -527,7 +557,8 @@ internal static class DatabaseRestoreCoordinator
         List<string> createdNew,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
         ActivePsqlSession? activeSession = null;
         try
@@ -536,7 +567,7 @@ internal static class DatabaseRestoreCoordinator
                 stream,
                 onBeginSection: async db =>
                 {
-                    if (!IsSafeDatabaseIdentifier(db))
+                    if (!IsSafeDatabaseIdentifier(db, baseDatabaseName))
                     {
                         throw new InvalidOperationException($"Refused non-allowlisted database name '{db}'.");
                     }
@@ -550,7 +581,7 @@ internal static class DatabaseRestoreCoordinator
                         createdNew.Add(db);
                     }
 
-                    await DropDatabaseIfExistsAsync(psqlPath, port, password, db, cancellationToken, host, username).ConfigureAwait(false);
+                    await DropDatabaseIfExistsAsync(psqlPath, port, password, db, cancellationToken, host, username, baseDatabaseName).ConfigureAwait(false);
                     await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{db}\";"], cancellationToken, host, username).ConfigureAwait(false);
                     activeSession = ActivePsqlSession.Start(psqlPath, port, password, db, cancellationToken, host, username);
                 },
@@ -646,7 +677,8 @@ internal static class DatabaseRestoreCoordinator
         string compressedSnapPath,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
         return RestoreSingleDatabaseFromPipeAsync(
             psqlPath,
@@ -661,7 +693,8 @@ internal static class DatabaseRestoreCoordinator
             },
             cancellationToken,
             host,
-            username);
+            username,
+            baseDatabaseName);
     }
 
     public static async Task RestoreSingleDatabaseFromPipeAsync(
@@ -672,14 +705,15 @@ internal static class DatabaseRestoreCoordinator
         Func<Stream, CancellationToken, Task> writeSqlAsync,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
-        if (!IsSafeDatabaseIdentifier(database))
+        if (!IsSafeDatabaseIdentifier(database, baseDatabaseName))
         {
             throw new InvalidOperationException($"Refused non-allowlisted database name '{database}'.");
         }
 
-        await DropDatabaseIfExistsAsync(psqlPath, port, password, database, cancellationToken, host, username).ConfigureAwait(false);
+        await DropDatabaseIfExistsAsync(psqlPath, port, password, database, cancellationToken, host, username, baseDatabaseName).ConfigureAwait(false);
         await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{database}\";"], cancellationToken, host, username).ConfigureAwait(false);
         await RunPsqlWithStdinAsync(psqlPath, port, password, database, writeSqlAsync, cancellationToken, host, username).ConfigureAwait(false);
     }
@@ -691,9 +725,10 @@ internal static class DatabaseRestoreCoordinator
         string database,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
-        if (!IsSafeDatabaseIdentifier(database))
+        if (!IsSafeDatabaseIdentifier(database, baseDatabaseName))
         {
             throw new InvalidOperationException($"Refused non-allowlisted database name '{database}'.");
         }
@@ -719,9 +754,10 @@ internal static class DatabaseRestoreCoordinator
         ILogger? opLogger = null,
         Action<string>? restrictFile = null,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? baseDatabaseName = null)
     {
-        if (!IsSafeDatabaseIdentifier(database))
+        if (!IsSafeDatabaseIdentifier(database, baseDatabaseName))
         {
             throw new InvalidOperationException($"Refused non-allowlisted database name '{database}'.");
         }
