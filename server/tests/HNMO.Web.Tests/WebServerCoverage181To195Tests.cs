@@ -33,8 +33,8 @@ public class WebServerCoverage181To195Tests
         try
         {
             var t0 = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
-            var argsOld = new object?[] { "1.1.1.1", "old_user", "OldHero", t0, 0 };
-            var argsFresh = new object?[] { "2.2.2.2", "fresh_user", "FreshHero", t0.AddSeconds(50), 0 };
+            var argsOld = new object?[] { "198.51.100.1", "old_user", "OldHero", t0, 0 };
+            var argsFresh = new object?[] { "198.51.100.2", "fresh_user", "FreshHero", t0.AddSeconds(50), 0 };
 
             Assert.That((bool)CheckControlRateLimitMethod.Invoke(null, argsOld)!, Is.False);
             Assert.That((bool)CheckControlRateLimitMethod.Invoke(null, argsFresh)!, Is.False);

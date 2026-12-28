@@ -50,7 +50,7 @@ public sealed class Coverage256To270Tests
         Assert.That(mapped.BaseAddress.ToString(), Is.EqualTo("192.168.1.0"));
         Assert.That(mapped.PrefixLength, Is.EqualTo(24));
 
-        Assert.That(HostSettingsValidator.TryParsePrivateNetwork("8.8.8.8", out _), Is.False);
+        Assert.That(HostSettingsValidator.TryParsePrivateNetwork("198.51.100.1", out _), Is.False);
         Assert.That(HostSettingsValidator.TryParsePrivateNetwork("10.0.0.0/7", out _), Is.False);
         Assert.That(HostSettingsValidator.TryParsePrivateNetwork("fc00::/6", out _), Is.False);
         Assert.That(HostSettingsValidator.TryParsePrivateNetwork(null, out _), Is.False);

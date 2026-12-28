@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Real-browser human-like test player for HNMO Web (i458).
 // Usage:
-//   node tools/local-checks/web-player.mjs --realm s6|s9|arena|classic --class all|dk|dw|fe|mg|dl|sum|rf --minutes 30 [--seed 12345] [--url http://127.0.0.1:18080] [--out C:/hnmo-work/web-player/run] [--headed]
+//   node tools/local-checks/web-player.mjs --realm s6|s9|arena|classic --class all|dk|dw|fe|mg|dl|sum|rf --minutes 30 [--seed 12345] [--url http://127.0.0.1:18080] [--out <dir>] [--headed]
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -885,7 +886,7 @@ async function run() {
   const rng = createRng(opts.seed);
   const startedAt = new Date();
   const runId = `web-${opts.realm}-${startedAt.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z-seed${opts.seed}`;
-  const outDir = opts.out || path.join(process.env.HNMO_WORK || 'C:/hnmo-work', 'web-player', runId);
+  const outDir = opts.out || path.join(process.env.HNMO_WORK || path.join(os.tmpdir(), 'hnmo-work'), 'web-player', runId);
   const shotsDir = path.join(outDir, 'screenshots');
   fs.mkdirSync(shotsDir, { recursive: true });
 

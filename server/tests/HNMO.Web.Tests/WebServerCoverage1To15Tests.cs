@@ -92,7 +92,7 @@ public class WebServerCoverage1To15Tests
                 {
                     var ctx = await listener.GetContextAsync().ConfigureAwait(false);
                     var body = i == 0
-                        ? """{"allPassed":true,"hubReachable":true,"observedIp":"1.2.3.4","publicDomainUrl":"https://play.example.com","summaryEn":"All good","summaryVi":"Tot","checks":[{"key":"https","titleEn":"HTTPS","titleVi":"HTTPS","status":"pass","port":443,"detailEn":"OK","detailVi":"OK"}]}"""
+                        ? """{"allPassed":true,"hubReachable":true,"observedIp":"198.51.100.10","publicDomainUrl":"https://play.example.com","summaryEn":"All good","summaryVi":"Tot","checks":[{"key":"https","titleEn":"HTTPS","titleVi":"HTTPS","status":"pass","port":443,"detailEn":"OK","detailVi":"OK"}]}"""
                         : """{"error":"Hub offline"}""";
                     ctx.Response.StatusCode = i == 0 ? 200 : 500;
                     var bytes = Encoding.UTF8.GetBytes(body);
@@ -108,7 +108,7 @@ public class WebServerCoverage1To15Tests
             var okReport = await svc.CheckInternetAsync("https://play.example.com").ConfigureAwait(false);
             Assert.That(okReport.AllPassed, Is.True);
             Assert.That(okReport.HubReachable, Is.True);
-            Assert.That(okReport.ObservedIp, Is.EqualTo("1.2.3.4"));
+            Assert.That(okReport.ObservedIp, Is.EqualTo("198.51.100.10"));
             Assert.That(okReport.Checks.Count, Is.EqualTo(1));
 
             var errReport = await svc.CheckInternetAsync("https://play.example.com").ConfigureAwait(false);
