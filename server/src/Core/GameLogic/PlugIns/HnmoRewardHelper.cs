@@ -381,9 +381,14 @@ internal static class HnmoRewardHelper
             }
         }
 
-        var itemList = items?.Where(i => i.Group >= 0 && i.Number >= 0 && i.Count > 0).ToList() ?? [];
+        var itemList = items?.Where(i => i.Count > 0).ToList() ?? [];
         foreach (var entry in itemList)
         {
+            if (entry.Number < 0)
+            {
+                return (false, builtItems);
+            }
+
             var spec = new ItemSpecification(
                 entry.Group,
                 entry.Number,

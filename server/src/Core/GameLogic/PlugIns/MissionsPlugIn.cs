@@ -302,6 +302,13 @@ public class MissionsPlugIn :
                 var dayKey = this.GetPeriodKey(now, "Daily", settings);
                 var slotKey = $"{periodKey}:{def.Id}";
 
+                if (player.SavesDisabled)
+                {
+                    var disabled = player.GetText("Cannot claim right now; please relogin.", "Không thể nhận thưởng lúc này; vui lòng đăng nhập lại.");
+                    await this.SendStateAsync(player, requested: true, success: false, disabled).ConfigureAwait(false);
+                    return (false, disabled);
+                }
+
                 var cappedCoins = 0;
                 string? preCheckError = null;
                 this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
@@ -381,12 +388,13 @@ public class MissionsPlugIn :
                                 ? entry.StreakCount + 1
                                 : 1;
                             entry.LastStreakDayKey = dayKey;
-                            if (settings.StreakBonusDay > 0 && entry.StreakCount >= settings.StreakBonusDay && !entry.StreakBonusClaimed)
-                            {
-                                streakBonusCoins = this.GetRemainingDailyCoins(entry, now, settings, settings.StreakBonus.Coins);
-                                RecordEarnedCoins(entry, dayKey, streakBonusCoins);
-                                streakBonusReady = true;
-                            }
+                        }
+
+                        if (settings.StreakBonusDay > 0 && entry.StreakCount >= settings.StreakBonusDay && !entry.StreakBonusClaimed)
+                        {
+                            streakBonusCoins = this.GetRemainingDailyCoins(entry, now, settings, settings.StreakBonus.Coins);
+                            RecordEarnedCoins(entry, dayKey, streakBonusCoins);
+                            streakBonusReady = true;
                         }
                     }
 
@@ -678,6 +686,11 @@ public class MissionsPlugIn :
         if (requestedCoins <= 0 || player.Account is not { } account)
         {
             return (CoinGrantOutcome.Granted, 0);
+        }
+
+        if (player.SavesDisabled)
+        {
+            return (CoinGrantOutcome.Failed, 0);
         }
 
         var settings = this.Configuration ??= new();

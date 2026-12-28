@@ -550,6 +550,220 @@ internal sealed class Group2ReviewFixesTests : GameContextTestBase
         Assert.That(player.Money, Is.EqualTo(4000));
     }
 
+    /// <summary>Additional edge-case regressions covering all 8 Group 2 review items.</summary>
+    [Test]
+    public async Task AdditionalGroup2EdgeCasesAsync()
+    {
+        // Item 1: Negative item number rejected; save failure rolls back items, Zen, coins, and pending grant.
+        var rewardDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        this.World.Configuration.Items.Add(rewardDef);
+        var (saveGate, hero, _) = await this.EnterWithFailingPersistenceAsync("EdgeHero", "eh1").ConfigureAwait(false);
+        var codesFile = Path.Combine(this._tempDir, "codes-edge.json");
+        var giftCodes = new GiftCodesPlugIn
+        {
+            Configuration = new() { FileName = codesFile, LogKept = 1, WrongTriesLimit = 0 },
+        };
+        giftCodes.UpsertCode(new GiftCodesPlugIn.GiftCodeDefinition { Code = "NEGNUM", Zen = 100, Coins = 10, Items = [new() { Group = 14, Number = -1, Count = 1 }] });
+        Assert.That((await giftCodes.TryRedeemAsync(hero, "NEGNUM").ConfigureAwait(false)).Success, Is.False);
+        Assert.That((hero.Money, hero.Account!.GoblinPoints), Is.EqualTo((0, 0)));
+
+        giftCodes.UpsertCode(new GiftCodesPlugIn.GiftCodeDefinition { Code = "BUNDLE", Zen = 500, Coins = 20, Items = [new() { Group = 14, Number = 13, Count = 1 }] });
+        saveGate.NextResults.Enqueue(false);
+        Assert.That((await giftCodes.TryRedeemAsync(hero, "BUNDLE").ConfigureAwait(false)).Success, Is.False);
+        Assert.That((hero.Money, hero.Account.GoblinPoints), Is.EqualTo((0, 0)));
+        Assert.That(hero.Inventory!.Items.Any(i => i.Definition == rewardDef), Is.False);
+        Assert.That(await hero.PersistenceContext.GetPendingCashShopCoinGrantsAsync(((Model.Account)hero.Account).Id).ConfigureAwait(false), Is.Empty);
+
+        // Item 2: Website redemption message reports owed status; partial ClaimOwed reports remaining owed.
+        var bigDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 0, Number = 55, Width = 8, Height = 8, Durability = 1 };
+        this.World.Configuration.Items.Add(bigDef);
+        giftCodes.UpsertCode(new GiftCodesPlugIn.GiftCodeDefinition { Code = "W1", Zen = 111, Coins = 5 });
+        giftCodes.UpsertCode(new GiftCodesPlugIn.GiftCodeDefinition { Code = "W2", Items = [new() { Group = 0, Number = 55, Count = 1 }] });
+        var (w1Ok, w1Msg) = await giftCodes.TryRedeemAsync(hero, "W1", source: "website").ConfigureAwait(false);
+        Assert.That(w1Ok, Is.True);
+        Assert.That(w1Msg, Does.Contain("owed"));
+        Assert.That((await giftCodes.TryRedeemAsync(hero, "W2", source: "website").ConfigureAwait(false)).Success, Is.True);
+
+        // Occupy 1 slot so W2 cannot fit -> W1 delivered, W2 remains owed and reported.
+        var blocker = hero.PersistenceContext.CreateNew<Item>();
+        blocker.Definition = rewardDef;
+        blocker.Durability = 1;
+        Assert.That(await hero.Inventory.AddItemAsync(blocker).ConfigureAwait(false), Is.True);
+        var (owedOk, owedMsg) = await giftCodes.ClaimOwedAsync(hero).ConfigureAwait(false);
+        Assert.That(owedOk, Is.True);
+        Assert.That(owedMsg, Does.Contain("1").And.Contain("owed"));
+        Assert.That(hero.Money, Is.EqualTo(111));
+        await hero.Inventory.RemoveItemAsync(blocker).ConfigureAwait(false);
+
+        // Legacy claim-log-only state preserves counter for evicted code when LogKept=1 trims.
+        File.WriteAllText(
+            codesFile,
+            """
+            {"giftCodes":{"Codes":{"OLD":{"Code":"OLD","Enabled":true,"MaxClaimsPerAccount":1,"Coins":1},"NEW":{"Code":"NEW","Enabled":true,"MaxClaimsPerAccount":1,"Coins":1}},"Claims":[{"Code":"OLD","AccountName":"eh1","CharacterName":"EdgeHero","ClaimedAtUtc":"2026-01-01T00:00:00Z","Source":"ingame"}],"TotalClaimsByCode":{},"AccountClaimsByKey":{},"OwedByAccount":{},"WrongAttemptsByAccount":{}}}
+            """);
+        Assert.That((await giftCodes.TryRedeemAsync(hero, "NEW").ConfigureAwait(false)).Success, Is.True);
+        Assert.That((await giftCodes.TryRedeemAsync(hero, "OLD").ConfigureAwait(false)).Success, Is.False);
+
+        // Item 3: Onboarding starter kit with points-only persists and rolls back on save failure.
+        var onbFile = Path.Combine(this._tempDir, "onb-edge.json");
+        var onboarding = new OnboardingPlugIn
+        {
+            Configuration = new()
+            {
+                FileName = onbFile,
+                StarterKit = new()
+                {
+                    Enabled = true,
+                    ItemsEnabled = false,
+                    ZenEnabled = false,
+                    CoinsEnabled = false,
+                    PointsEnabled = true,
+                    LevelUpPoints = 12,
+                },
+            },
+        };
+        var pts0 = hero.SelectedCharacter!.LevelUpPoints;
+        saveGate.NextResults.Enqueue(false);
+        await onboarding.PlayerStateChangedAsync(hero, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        Assert.That(hero.SelectedCharacter.LevelUpPoints, Is.EqualTo(pts0));
+        var savesBefore = saveGate.SaveCalls;
+        await onboarding.PlayerStateChangedAsync(hero, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        Assert.That(hero.SelectedCharacter.LevelUpPoints, Is.EqualTo(pts0 + 12));
+        Assert.That(saveGate.SaveCalls, Is.EqualTo(savesBefore + 1));
+
+        // Item 3b: Missions streak bonus can be retried on the same day if bag was full on first attempt.
+        var missionsFile = Path.Combine(this._tempDir, "missions-streak.json");
+        var missions = new MissionsPlugIn
+        {
+            Configuration = new()
+            {
+                FileName = missionsFile,
+                TimeZone = "UTC",
+                StreakMissionsRequired = 1,
+                StreakBonusDay = 1,
+                StreakBonus = new() { Zen = 777, Items = [new() { Group = 0, Number = 55, Count = 1 }] },
+                Missions =
+                [
+                    new() { Id = "m1", Period = "Daily", Kind = "PickUpZen", Target = 1, TitleEn = "M1", TitleVi = "M1", Reward = new() { Zen = 10 } },
+                    new() { Id = "m2", Period = "Daily", Kind = "PickUpZen", Target = 1, TitleEn = "M2", TitleVi = "M2", Reward = new() { Zen = 20 } },
+                ],
+            },
+        };
+        var (streakHero, _) = await this.EnterWithReviewViewsAsync("StreakHero", "sh1").ConfigureAwait(false);
+        await missions.MoneyPickedUpAsync(streakHero, 5).ConfigureAwait(false);
+        var sBlock = streakHero.PersistenceContext.CreateNew<Item>();
+        sBlock.Definition = rewardDef;
+        sBlock.Durability = 1;
+        Assert.That(await streakHero.Inventory!.AddItemAsync(sBlock).ConfigureAwait(false), Is.True);
+        Assert.That((await missions.ClaimMissionAsync(streakHero, "m1").ConfigureAwait(false)).Success, Is.True);
+        Assert.That(streakHero.Money, Is.EqualTo(10));
+        await streakHero.Inventory.RemoveItemAsync(sBlock).ConfigureAwait(false);
+        Assert.That((await missions.ClaimMissionAsync(streakHero, "m2").ConfigureAwait(false)).Success, Is.True);
+        Assert.That(streakHero.Money, Is.EqualTo(807));
+        Assert.That(streakHero.Inventory.Items.Any(i => i.Definition == bigDef), Is.True);
+
+        // Item 4: Stackable mining reward grants Count=1 (not full default stack), and breaking save failure restores tool + cooldown.
+        var toolDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 13, Number = 98, Width = 1, Height = 1, Durability = 1 };
+        var stackOreDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 3, Width = 1, Height = 1, Durability = 5 };
+        this.World.Configuration.Items.Add(toolDef);
+        this.World.Configuration.Items.Add(stackOreDef);
+        var qol = new QolPlugIn
+        {
+            Configuration = new()
+            {
+                Enabled = true,
+                MiningEnabled = true,
+                MiningCooldownSeconds = 30,
+                MiningRequiredItemGroup = 13,
+                MiningRequiredItemNumber = 98,
+                MiningAllowedMapNumbers = [0],
+                MiningRewards = [new() { Weight = 100, NameEn = "StackOre", NameVi = "Quang", ItemGroup = 14, ItemNumber = 3, Zen = 50 }],
+            },
+        };
+        var tool = hero.PersistenceContext.CreateNew<Item>();
+        tool.Definition = toolDef;
+        tool.ItemSlot = 12;
+        tool.Durability = 1;
+        Assert.That(await hero.Inventory.AddItemAsync(tool).ConfigureAwait(false), Is.True);
+
+        saveGate.NextResults.Enqueue(false);
+        var (mineFail, _) = await qol.TryMineAsync(hero).ConfigureAwait(false);
+        Assert.That(mineFail, Is.False);
+        Assert.That(hero.Inventory.Items.Any(i => i.Definition == toolDef && i.Durability == 1), Is.True);
+        var (mineOk, _) = await qol.TryMineAsync(hero).ConfigureAwait(false);
+        Assert.That(mineOk, Is.True);
+        Assert.That(hero.Inventory.Items.Single(i => i.Definition == stackOreDef).Durability, Is.EqualTo(1));
+
+        // Item 5: Delegated reset rolls back tierCoins, extraCoins, Zen, and items on save failure.
+        var resetFile = Path.Combine(this._tempDir, "reset-edge.json");
+        var resetPlugIn = new ResetOptionsPlugIn
+        {
+            Configuration = new()
+            {
+                FileName = resetFile,
+                Tiers = [new() { FromResets = 0, ToResets = 5, RequiredLevel = 350, LevelAfterReset = 1, Zen = 100, Coins = 5, CoinType = CashShopCoinType.WCoinC, Points = 100, Items = [new() { Group = 14, Number = 13, Count = 1 }] }],
+                Delegated = new() { Enabled = true, ExtraZen = 50, ExtraCoins = 3, ExtraCoinType = CashShopCoinType.WCoinP },
+            },
+        };
+        hero.Attributes![Stats.Level] = 350;
+        hero.TryAddMoney(1000);
+        hero.Account.WCoinC = 20;
+        hero.Account.WCoinP = 10;
+        var reqJewel = hero.PersistenceContext.CreateNew<Item>();
+        reqJewel.Definition = rewardDef;
+        reqJewel.Durability = 1;
+        Assert.That(await hero.Inventory.AddItemAsync(reqJewel).ConfigureAwait(false), Is.True);
+        var moneyBefore = hero.Money;
+        saveGate.NextResults.Enqueue(false);
+        Assert.That(await resetPlugIn.TryResetAsync(hero, npc: null, isDelegated: true).ConfigureAwait(false), Is.False);
+        Assert.That((hero.Account.WCoinC, hero.Account.WCoinP, hero.Money), Is.EqualTo((20, 10, moneyBefore)));
+        Assert.That(hero.Inventory.Items.Any(i => i.Definition == rewardDef), Is.True);
+
+        // Item 6: Marriage unclear save keeps relationship state consistent instead of rolling back.
+        var marriageFile = Path.Combine(this._tempDir, "marriage-edge.json");
+        var marriage = new MarriagePlugIn
+        {
+            Configuration = new() { FileName = marriageFile, MinimumLevel = 50, RequireCeremonyLocation = false, CeremonyZenCost = 500, DivorceZenFee = 200 },
+        };
+        var (groom, _) = await this.EnterWithReviewViewsAsync("GroomU", "mgu1").ConfigureAwait(false);
+        var (bride, _) = await this.EnterWithReviewViewsAsync("BrideU", "mgu2").ConfigureAwait(false);
+        groom.Attributes![Stats.Level] = 100;
+        bride.Attributes![Stats.Level] = 100;
+        groom.TryAddMoney(1000);
+        Assert.That((await marriage.ProposeAsync(groom, "BrideU").ConfigureAwait(false)).Success, Is.True);
+        saveGate.ThrowUnclearOnce = true;
+        var (accOk, _) = await marriage.AcceptAsync(bride).ConfigureAwait(false);
+        Assert.That(accOk, Is.False);
+        Assert.That(groom.SavesDisabled, Is.True);
+        Assert.That(marriage.GetSpouseName("GroomU"), Is.EqualTo("BrideU"));
+
+        // Item 7: Missing-definition Castle Siege pending reward removes record via storage cleanly.
+        var missingReward = hero.PersistenceContext.CreateNew<CastleSiegePendingReward>();
+        missingReward.CharacterId = hero.SelectedCharacter.Id;
+        missingReward.ItemDefinitionId = Guid.NewGuid();
+        await hero.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        await new CastleSiegePendingRewardPlugIn().PlayerStateChangedAsync(hero, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        using var verifyCtx = this.Game.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegePendingReward), false, this.Game.Configuration);
+        Assert.That((await verifyCtx.GetAsync<CastleSiegePendingReward>().ConfigureAwait(false)).Where(r => r.CharacterId == hero.SelectedCharacter.Id), Is.Empty);
+
+        // Item 8: /clearinv refuses cleanly when target.SavesDisabled is true without removing items or Zen.
+        var clearInv = new ClearInventoryChatCommandPlugIn { Configuration = new() { RequireConfirmation = false, MoneyCost = 100 } };
+        var moneyBeforeClear = hero.Money;
+        var gem = hero.PersistenceContext.CreateNew<Item>();
+        gem.Definition = rewardDef;
+        gem.ItemSlot = 12;
+        gem.Durability = 1;
+        Assert.That(await hero.Inventory.AddItemAsync(gem).ConfigureAwait(false), Is.True);
+        var invCountBeforeClear = hero.Inventory.Items.Count;
+        var savesBeforeClear = saveGate.SaveCalls;
+        typeof(Player).GetMethod("BlockSaves", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(hero, null);
+        Assert.That(hero.SavesDisabled, Is.True);
+        await clearInv.HandleCommandAsync(hero, "/clearinv").ConfigureAwait(false);
+        Assert.That(hero.Money, Is.EqualTo(moneyBeforeClear));
+        Assert.That(hero.Inventory.Items.Count, Is.EqualTo(invCountBeforeClear));
+        Assert.That(saveGate.SaveCalls, Is.EqualTo(savesBeforeClear));
+    }
+
     private async Task<(Player Player, ReviewViews Views)> EnterWithReviewViewsAsync(string name, string loginName)
     {
         var inner = new PlayerViews();

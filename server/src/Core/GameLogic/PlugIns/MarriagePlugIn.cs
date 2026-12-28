@@ -188,6 +188,13 @@ public class MarriagePlugIn :
                 }
 
                 var zenFee = Math.Max(0, settings.CeremonyZenCost);
+                if (zenFee > 0 && proposer.SavesDisabled)
+                {
+                    var failMsg = player.GetText("Cannot process marriage fee right now; please relogin.", "Không thể xử lý phí kết hôn lúc này; vui lòng đăng nhập lại.");
+                    await this.SendStateAsync(player, requested: true, success: false, failMsg).ConfigureAwait(false);
+                    return (false, failMsg);
+                }
+
                 if (zenFee > 0 && proposer.Money < zenFee)
                 {
                     var noZen = player.GetText($"{proposerChar.Name} does not have enough Zen ({zenFee:N0}).", $"{proposerChar.Name} không đủ Zen ({zenFee:N0}).");
@@ -226,16 +233,19 @@ public class MarriagePlugIn :
                     }
 
                     var saved = await proposer.LeaveIfUnknownAsync(await proposer.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
-                    if (saved is not true)
+                    if (saved is false)
                     {
                         RollbackAcceptState();
-                        if (saved is false)
-                        {
-                            proposer.TryAddMoney(zenFee);
-                        }
+                        proposer.TryAddMoney(zenFee);
 
                         var failMsg = player.GetText("Could not save marriage fee; marriage cancelled.", "Không thể lưu phí kết hôn; đã hủy kết hôn.");
                         await this.SendStateAsync(player, requested: true, success: false, failMsg).ConfigureAwait(false);
+                        return (false, failMsg);
+                    }
+
+                    if (saved is null)
+                    {
+                        var failMsg = player.GetText("Could not confirm marriage fee save; please relogin.", "Không thể xác nhận lưu phí kết hôn; vui lòng đăng nhập lại.");
                         return (false, failMsg);
                     }
                 }
@@ -342,6 +352,13 @@ public class MarriagePlugIn :
                 }
 
                 var divorceFee = Math.Max(0, settings.DivorceZenFee);
+                if (divorceFee > 0 && player.SavesDisabled)
+                {
+                    var failMsg = player.GetText("Cannot process divorce fee right now; please relogin.", "Không thể xử lý phí ly hôn lúc này; vui lòng đăng nhập lại.");
+                    await this.SendStateAsync(player, requested: true, success: false, failMsg).ConfigureAwait(false);
+                    return (false, failMsg);
+                }
+
                 if (divorceFee > 0 && player.Money < divorceFee)
                 {
                     var noZen = player.GetText($"You need {divorceFee:N0} Zen to divorce.", $"Cần {divorceFee:N0} Zen để ly hôn.");
@@ -379,16 +396,19 @@ public class MarriagePlugIn :
                     }
 
                     var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
-                    if (saved is not true)
+                    if (saved is false)
                     {
                         RollbackDivorceState();
-                        if (saved is false)
-                        {
-                            player.TryAddMoney(divorceFee);
-                        }
+                        player.TryAddMoney(divorceFee);
 
                         var failMsg = player.GetText("Could not save divorce fee; marriage unchanged.", "Không thể lưu phí ly hôn; hôn nhân được giữ nguyên.");
                         await this.SendStateAsync(player, requested: true, success: false, failMsg).ConfigureAwait(false);
+                        return (false, failMsg);
+                    }
+
+                    if (saved is null)
+                    {
+                        var failMsg = player.GetText("Could not confirm divorce fee save; please relogin.", "Không thể xác nhận lưu phí ly hôn; vui lòng đăng nhập lại.");
                         return (false, failMsg);
                     }
                 }

@@ -79,7 +79,7 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
     private ValueTask ClearAsync(Player player, Player target, int price) => target.RunPersistenceExclusiveAsync(async () =>
     {
         var settings = this.Configuration ??= new();
-        if (target.PlayerState.CurrentState != PlayerState.EnteredWorld || target.BackupInventory is not null || target.ShopStorage is { StoreOpen: true } || target.Inventory is not { } inventory)
+        if (target.PlayerState.CurrentState != PlayerState.EnteredWorld || target.SavesDisabled || target.BackupInventory is not null || target.ShopStorage is { StoreOpen: true } || target.Inventory is not { } inventory)
         {
             Refuse();
             return;

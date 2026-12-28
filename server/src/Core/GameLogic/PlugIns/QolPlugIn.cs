@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -129,6 +130,11 @@ public class QolPlugIn :
             return (false, PlayerMessage.NotEnteredTheGame);
         }
 
+        if (player.SavesDisabled)
+        {
+            return (false, player.GetText("Mining is unavailable right now; please relogin.", "Không thể đào khoáng lúc này; vui lòng đăng nhập lại."));
+        }
+
         if (settings.MiningAllowedMapNumbers.Count > 0 && !settings.MiningAllowedMapNumbers.Contains(mapDef.Number))
         {
             return (false, player.GetText("You cannot mine on this map.", "Không thể đào khoáng tại bản đồ này."));
@@ -182,15 +188,26 @@ public class QolPlugIn :
         var brokenRemoved = false;
         if (toolItem is not null)
         {
-            toolItem.Durability = Math.Max(0, toolItem.Durability - 1);
-            if (toolItem.Durability <= 0 && player.Inventory is { } inv)
+            if (player.Inventory is { } inv)
             {
-                brokenToolCopy = new TemporaryItem();
-                brokenToolCopy.AssignValues(toolItem);
-                brokenToolCopy.Durability = prevDurability;
-                await inv.RemoveItemAsync(toolItem).ConfigureAwait(false);
-                await player.PersistenceContext.DeleteAsync(toolItem).ConfigureAwait(false);
-                brokenRemoved = true;
+                lock (inv.ItemStorage)
+                {
+                    toolItem.Durability = Math.Max(0, toolItem.Durability - 1);
+                }
+
+                if (toolItem.Durability <= 0)
+                {
+                    brokenToolCopy = new TemporaryItem();
+                    brokenToolCopy.AssignValues(toolItem);
+                    brokenToolCopy.Durability = prevDurability;
+                    await inv.RemoveItemAsync(toolItem).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(toolItem).ConfigureAwait(false);
+                    brokenRemoved = true;
+                }
+            }
+            else
+            {
+                toolItem.Durability = Math.Max(0, toolItem.Durability - 1);
             }
         }
 
@@ -200,17 +217,25 @@ public class QolPlugIn :
             var entry = items[0];
             var spec = new HNMO.Interfaces.ItemSpecification(entry.Group, entry.Number, entry.Level, entry.Skill, entry.Luck, entry.OptionLevel, 0);
             var def = Administration.GameMasterItemFactory.FindDefinition(player.GameContext, spec);
-            if (def is not null)
+            if (def is null)
             {
-                var sample = Administration.GameMasterItemFactory.CreateNewItem(player.GameContext, def, spec);
-                rewardItem = player.CreateStoredItem(sample);
-                if (!await rewardInv.AddItemAsync(rewardItem).ConfigureAwait(false))
-                {
-                    await player.PersistenceContext.DeleteAsync(rewardItem).ConfigureAwait(false);
-                    rewardItem = null;
-                    await RollbackWearAndCooldownAsync().ConfigureAwait(false);
-                    return (false, player.GetText("Free space in your inventory before mining.", "Hãy dọn trống hành trang trước khi đào khoáng."));
-                }
+                await RollbackWearAndCooldownAsync().ConfigureAwait(false);
+                return (false, player.GetText("Mining reward item is invalid.", "Phần thưởng đào khoáng không hợp lệ."));
+            }
+
+            var sample = Administration.GameMasterItemFactory.CreateNewItem(player.GameContext, def, spec);
+            if (sample.IsStackable())
+            {
+                sample.Durability = 1;
+            }
+
+            rewardItem = player.CreateStoredItem(sample);
+            if (!await rewardInv.AddItemAsync(rewardItem).ConfigureAwait(false))
+            {
+                await player.PersistenceContext.DeleteAsync(rewardItem).ConfigureAwait(false);
+                rewardItem = null;
+                await RollbackWearAndCooldownAsync().ConfigureAwait(false);
+                return (false, player.GetText("Free space in your inventory before mining.", "Hãy dọn trống hành trang trước khi đào khoáng."));
             }
         }
 
@@ -281,6 +306,13 @@ public class QolPlugIn :
                 if (brokenRemoved && brokenToolCopy is not null && player.Inventory is { } inv)
                 {
                     await inv.AddItemAsync(toolSlot, player.CreateStoredItem(brokenToolCopy)).ConfigureAwait(false);
+                }
+                else if (player.Inventory is { } invLock)
+                {
+                    lock (invLock.ItemStorage)
+                    {
+                        toolItem.Durability = prevDurability;
+                    }
                 }
                 else
                 {
