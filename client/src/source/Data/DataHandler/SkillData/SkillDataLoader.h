@@ -12,6 +12,9 @@ public:
     // Returns true on success, false on failure
     static bool Load(wchar_t* fileName);
 
+    // Reload the last loaded skill file for the active season (Season 6.3 vs Season 9).
+    static bool ReloadForActiveSeason();
+
 private:
     // Generic template method for loading any skill format
     template <typename TFileFormat> static bool LoadFormat(FILE* fp, const wchar_t* formatName);
