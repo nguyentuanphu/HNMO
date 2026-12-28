@@ -388,10 +388,9 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.hudWin.SyncDocVisibility(true);
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK_FALSE(scope.hudWin.ShouldShowHud());
     CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
-    // 3. Classic 0.97d (!MuHelperEnabled()) also keeps the HUD suppressed.
+    // 3. Classic 0.97d (!MuHelperEnabled()) and outside MAIN_SCENE also keep the HUD suppressed.
     const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";
     std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
     settingsPkt[0] = 0xC2;
@@ -406,50 +405,14 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.hudWin.SyncDocVisibility(true);
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK_FALSE(scope.hudWin.Document()->IsVisible());
-    CHECK(hudEl->IsClassSet("hidden"));
+    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
-    // Outside MAIN_SCENE also suppresses visibility when re-enabled.
     GameLogic::SeasonNine::ClientState().Reset();
     REQUIRE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
     scope.hudWin.SyncDocVisibility(false);
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK_FALSE(scope.hudWin.Document()->IsVisible());
-
-    scope.hudWin.SyncDocVisibility(true);
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    REQUIRE(scope.hudWin.Document()->IsVisible());
-
-    // 4. Desktop HUD hides unimplemented Town/Kills/EXP metrics while keeping Start/Settings/Minimize.
-    Rml::Element* toggleBtn = scope.hudWin.Document()->GetElementById("uap_btn_toggle");
-    Rml::Element* townBtn = scope.hudWin.Document()->GetElementById("uap_btn_town");
-    Rml::Element* minBtn = scope.hudWin.Document()->GetElementById("uap_btn_minimize");
-    Rml::Element* killsMetric = scope.hudWin.Document()->GetElementById("uap_metric_kills");
-    Rml::Element* expMetric = scope.hudWin.Document()->GetElementById("uap_metric_exp");
-    Rml::Element* vipBadge = scope.hudWin.Document()->GetElementById("uap_vip_badge");
-    REQUIRE(toggleBtn != nullptr);
-    REQUIRE(townBtn != nullptr);
-    REQUIRE(minBtn != nullptr);
-    REQUIRE(killsMetric != nullptr);
-    REQUIRE(expMetric != nullptr);
-    REQUIRE(vipBadge != nullptr);
-    CHECK(toggleBtn->IsVisible(true));
-    CHECK(openBtn->IsVisible(true));
-    CHECK(minBtn->IsVisible(true));
-    CHECK_FALSE(townBtn->IsVisible(true));
-    CHECK_FALSE(killsMetric->IsVisible(true));
-    CHECK_FALSE(expMetric->IsVisible(true));
-    CHECK_FALSE(vipBadge->IsVisible(true));
-
-    // 5. Clicking Open opens INTERFACE_MUHELPER cleanly.
-    REQUIRE_FALSE(scope.manager.IsInterfaceVisible(mu::ui::window::INTERFACE_MUHELPER));
-    openBtn->Click();
-    CHECK(scope.manager.IsInterfaceVisible(mu::ui::window::INTERFACE_MUHELPER));
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    CHECK(configDoc->IsVisible());
+    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 }
 
 TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup stays preserved [ui][muhelper]")
@@ -660,9 +623,7 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
 
         Rml::ElementList showHudRows;
         doc->QuerySelectorAll(showHudRows, "#sec_hud_stats .hnmo-row.clickable");
-        REQUIRE(showHudRows.size() == 1);
-        CHECK_FALSE(showHudRows[0]->IsClassSet("hidden"));
-        CHECK(showHudRows[0]->IsVisible(true));
+        CHECK(showHudRows.empty());
 
         const std::string boundMarkup = UI::Tests::AssetMarkup(theme, "mu_helper_config", true);
         for (const char* action : kHiddenClickActions)
@@ -673,7 +634,7 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
             REQUIRE(foundTag);
             CHECK(isHidden);
         }
-        for (const char* keptAction : {"muhelper_hnmo_toggle('show_hud')", "muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
+        for (const char* keptAction : {"muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
         {
             CAPTURE(std::string(keptAction));
             bool foundTag = false;

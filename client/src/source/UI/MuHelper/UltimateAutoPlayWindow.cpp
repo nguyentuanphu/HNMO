@@ -61,7 +61,7 @@ namespace mu::ui::window
 
     bool CUltimateAutoPlayWindow::ShouldShowHud() const
     {
-        // Unified into the single AutoPlay config window (i542); never show a separate floating HUD bar.
+        // Unified into the single AutoPlay config window; never show a separate floating HUD bar.
         return false;
     }
 

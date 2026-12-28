@@ -51,7 +51,7 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   await page.keyboard.press('Alt');
   expect(await page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.ground.namesShown)).toBe(false);
 
-  // 11. Floating Ultimate HUD bar is removed/always hidden and its toggle is not in Window 1 (i542).
+  // 11. Floating Ultimate HUD bar is removed/always hidden and its toggle is not in Window 1.
   const hud = page.locator('#hnmo-ultimate-hud');
   await expect(hud).toBeHidden({ timeout: 60_000 });
   await page.keyboard.press('Alt+z');

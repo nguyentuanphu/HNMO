@@ -54,7 +54,7 @@ test('UltimateAutoPlayWindow exposes unthrottled refreshPolicy for live VIP upda
 test('PERSISTENT_HUD_DOCS includes rml-ultimate_autoplay_window so Escape still opens SysMenu', () => {
   const mainSource = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
   assert.match(mainSource, /PERSISTENT_HUD_DOCS[\s\S]*?rml-ultimate_autoplay_window/);
-  assert.match(uapWindowSource, /this\.doc\.host\.hidden\s*=\s*!showHud/);
+  assert.match(uapWindowSource, /this\.doc\.host\.hidden\s*=\s*true/);
 });
 
 test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / custom) and 1-page 6-section UI is wired', async () => {

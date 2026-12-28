@@ -131,7 +131,7 @@ export class UltimateAutoPlayWindow {
   }
 
   private updateHudContent(): void {
-    // Unified into the single AutoPlay config window (i542); never show a separate floating HUD bar.
+    // Unified into the single AutoPlay config window; never show a separate floating HUD bar.
     const showHud = false;
     if (this.doc) this.doc.host.hidden = true;
     const active = this.opts.isActive();

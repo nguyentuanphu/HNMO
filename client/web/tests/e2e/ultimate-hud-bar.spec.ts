@@ -1,8 +1,8 @@
-// Floating Ultimate Autoplay HUD bar (#hnmo-ultimate-hud) is removed/unified into Window 1 (i542).
+// Floating Ultimate Autoplay HUD bar (#hnmo-ultimate-hud) is removed/unified into Window 1.
 import { test, expect } from '@playwright/test';
 import { dismissOnboarding, enterWorld, expectNoPageErrors } from './helpers.js';
 
-test('Floating Ultimate HUD bar stays hidden and unified inside Window 1 (i542)', async ({ page }) => {
+test('Floating Ultimate HUD bar stays hidden and unified inside Window 1', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
