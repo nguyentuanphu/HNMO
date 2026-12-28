@@ -990,6 +990,37 @@ internal sealed class WebOperationsTests
         Assert.That(sp.GetRequiredService<AuditWriteTools>(), Is.Not.Null);
     }
 
+    /// <summary>All 70 MCP tool methods in Web.AdminPanel.Mcp reference valid backing Operations methods or audit reads.</summary>
+    [Test]
+    public void EveryMcpToolMethodExposesAValidOperation()
+    {
+        var mcpAsm = typeof(AdminReadTools).Assembly;
+        var toolTypes = mcpAsm.GetTypes().Where(t => t.IsPublic && t.Name.EndsWith("Tools", StringComparison.Ordinal)).ToList();
+        var methods = toolTypes
+            .SelectMany(t => t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
+            .Where(m => m.ReturnType == typeof(Task<ModelContextProtocol.Protocol.CallToolResult>))
+            .ToList();
+
+        Assert.That(methods, Has.Count.EqualTo(70));
+        foreach (var method in methods)
+        {
+            if (method.Name == nameof(AdminOperationReadTools.AuditListAsync))
+            {
+                continue;
+            }
+
+            var attrs = method.GetCustomAttributes(typeof(ExposesOperationAttribute), inherit: false)
+                .Cast<ExposesOperationAttribute>()
+                .ToList();
+            Assert.That(attrs, Is.Not.Empty, $"{method.DeclaringType?.Name}.{method.Name} missing [ExposesOperation]");
+            foreach (var attr in attrs)
+            {
+                var target = attr.ServiceType.GetMethod(attr.MethodName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                Assert.That(target, Is.Not.Null, $"Missing backing method {attr.ServiceType.Name}.{attr.MethodName}");
+            }
+        }
+    }
+
     private sealed class FakeLiveBridge : LiveGameOperations.ILiveGameBridge
     {
         public (int ServerId, string EventType, bool Restart)? LastEvent { get; private set; }

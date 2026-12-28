@@ -1,0 +1,18 @@
+@if (Total > 0)
+{
+    <div class="progress mb-2">
+        <div class="progress-bar" role="progressbar" style="width: @((Current * 100) / Total)%">
+            @Current / @Total
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Gets or sets the completed item count.</summary>
+    [Parameter]
+    public int Current { get; set; }
+
+    /// <summary>Gets or sets the total item count.</summary>
+    [Parameter]
+    public int Total { get; set; }
+}
