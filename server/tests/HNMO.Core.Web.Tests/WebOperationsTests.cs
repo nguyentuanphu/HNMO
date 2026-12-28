@@ -584,6 +584,36 @@ internal sealed class WebOperationsTests
             => Task.FromResult(true);
     }
 
+    /// <summary>ConfigurationWriteOperations validates bounds and updates rates while ConfigurationReadTools reads them.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ConfigurationRatesReadAndWriteEnforceValidationAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var adminExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "admin", "mcp", ["Administrator"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var cfg = new HNMO.Persistence.BasicModel.GameConfiguration { ExperienceRate = 1.0f, MasterExperienceRate = 1.0f };
+        var writeTools = new ConfigurationWriteTools(new ConfigurationWriteOperations(adminExec, cfg), NullLogger<ConfigurationWriteTools>.Instance);
+        var readTools = new ConfigurationReadTools(new ConfigurationReadOperations(adminExec, cfg), NullLogger<ConfigurationReadTools>.Instance);
+
+        var invalidRes = await writeTools.RatesSetAsync(-2.0f, 1.0f).ConfigureAwait(false);
+        Assert.That(invalidRes.IsError, Is.True);
+        Assert.That(invalidRes.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("validation"));
+
+        var okRes = await writeTools.RatesSetAsync(5.0f, 3.0f).ConfigureAwait(false);
+        Assert.That(okRes.IsError, Is.Not.True);
+        Assert.That(cfg.ExperienceRate, Is.EqualTo(5.0f));
+        Assert.That(cfg.MasterExperienceRate, Is.EqualTo(3.0f));
+
+        var getRes = await readTools.RatesGetAsync().ConfigureAwait(false);
+        Assert.That(getRes.IsError, Is.Not.True);
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");
