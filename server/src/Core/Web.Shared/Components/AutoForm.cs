@@ -75,13 +75,15 @@ public sealed class AutoForm<T> : ComponentBase
         builder.OpenComponent<EditForm>(5);
         builder.AddAttribute(6, nameof(EditForm.Model), this.Model);
         builder.AddAttribute(7, nameof(EditForm.OnValidSubmit), this.OnValidSubmit);
-        builder.AddAttribute(8, nameof(EditForm.ChildContent), (RenderFragment<EditContext>)(_ => childBuilder =>
-        {
-            childBuilder.OpenComponent<AutoFields>(9);
-            childBuilder.AddAttribute(10, nameof(AutoFields.HideCollections), this.HideCollections);
-            childBuilder.AddAttribute(11, nameof(AutoFields.SearchTerm), this.SearchTerm);
-            childBuilder.CloseComponent();
-        }));
+        builder.AddAttribute(8, nameof(EditForm.ChildContent), this.RenderFields());
         builder.CloseComponent();
     }
+
+    private RenderFragment<EditContext> RenderFields() => _ => childBuilder =>
+    {
+        childBuilder.OpenComponent<AutoFields>(9);
+        childBuilder.AddAttribute(10, nameof(AutoFields.HideCollections), this.HideCollections);
+        childBuilder.AddAttribute(11, nameof(AutoFields.SearchTerm), this.SearchTerm);
+        childBuilder.CloseComponent();
+    };
 }
