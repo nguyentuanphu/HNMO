@@ -2725,7 +2725,7 @@
     <value>Zen</value>
   </data>
   <data name="SimpleCraftingSettings_Money_Description" xml:space="preserve">
-    <value>Công thức vé Huyết Lâu, Quảng Trường Quỷ và Hỗn Nguyên Lâu (Illusion Temple) dùng bảng giá cố định theo từng cấp, nên giá ở đây không có tác dụng với các vé đó.</value>
+    <value>Công thức vé Huyết Lâu, Quảng Trường Quỷ và Đền Ảo Ảnh (Illusion Temple) dùng bảng giá cố định theo từng cấp, nên giá ở đây không có tác dụng với các vé đó.</value>
   </data>
   <data name="SimpleCraftingSettings_MoneyPerFinalSuccessPercentage_Caption" xml:space="preserve">
     <value>Zen cho mỗi phần trăm thành công cuối</value>
