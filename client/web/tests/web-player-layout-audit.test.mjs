@@ -5,6 +5,7 @@ import {
   detectOffscreen,
   detectOverlaps,
   buildSweepPlan,
+  launchOptionsForEngine,
   DEFAULT_ENGINES,
   DEFAULT_VIEWPORTS,
   AUDIT_WINDOWS,
@@ -59,4 +60,10 @@ test('buildSweepPlan covers both engines, all three viewports, and every audit w
   assert.equal(plan.totalCaptures, 2 * 3 * AUDIT_WINDOWS.length);
   assert.equal(plan.matrix.length, 6);
   assert.equal(plan.matrix[0].windows[0].screenshot, 'screenshots/webkit-844x390-character_info.png');
+});
+
+test('launchOptionsForEngine uses installed Chrome channel for chromium only', () => {
+  assert.deepEqual(launchOptionsForEngine('chromium', false), { headless: true, channel: 'chrome' });
+  assert.deepEqual(launchOptionsForEngine('chromium', true), { headless: false, channel: 'chrome' });
+  assert.deepEqual(launchOptionsForEngine('webkit', false), { headless: true });
 });

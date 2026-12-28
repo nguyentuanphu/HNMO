@@ -8,8 +8,11 @@
 //   node tools/local-checks/web-player-layout-sweep.mjs --dry-run --url http://127.0.0.1:18080
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { SELECTORS } from './web-player.mjs';
+
+const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
 
 export const DEFAULT_ENGINES = ['webkit', 'chromium'];
 
@@ -216,10 +219,20 @@ async function collectVisibleBoxes(page) {
   });
 }
 
+/** Returns Playwright launch options for the chosen engine (uses installed Chrome for chromium). */
+export function launchOptionsForEngine(engine, headed = false) {
+  return engine === 'chromium'
+    ? { headless: !headed, channel: 'chrome' }
+    : { headless: !headed };
+}
+
 async function runLive(opts) {
-  const playwright = await import('playwright').catch(() => {
-    throw new Error('Playwright is required for live browser runs. Run with --dry-run to validate the matrix without a browser.');
-  });
+  let playwright;
+  try {
+    playwright = require('@playwright/test');
+  } catch {
+    throw new Error('@playwright/test is required for live browser runs. Run `npm ci` in client/web or use --dry-run.');
+  }
 
   const findings = [];
   const shotsDir = path.join(opts.out, 'screenshots');
@@ -228,7 +241,7 @@ async function runLive(opts) {
   for (const engine of opts.engines) {
     const browserType = playwright[engine];
     if (!browserType) throw new Error(`Playwright engine "${engine}" is not available.`);
-    const browser = await browserType.launch({ headless: !opts.headed });
+    const browser = await browserType.launch(launchOptionsForEngine(engine, opts.headed));
     try {
       for (const viewport of opts.viewports) {
         const context = await browser.newContext({
