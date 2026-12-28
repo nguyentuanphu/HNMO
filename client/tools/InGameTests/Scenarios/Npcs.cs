@@ -30,6 +30,9 @@ internal static class Npcs
     /// <summary>Guild Master in Devias.</summary>
     public static readonly Npc GuildMaster = new("Guild Master", 241, 215, 45);
 
+    /// <summary>Messenger of Archangel (Blood Castle entry) in Devias.</summary>
+    public static readonly Npc BloodCastleNpc = new("Messenger of Archangel", 232, 209, 27);
+
     private static readonly TimeSpan ServerAnswer = TimeSpan.FromSeconds(10);
 
     // Tiles around an NPC to stand on, nearest first: the NPC's own tile is taken.

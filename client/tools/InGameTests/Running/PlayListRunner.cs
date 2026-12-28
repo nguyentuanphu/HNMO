@@ -326,7 +326,7 @@ internal static class PlayListRunner
         var maxLevel = 0;
         var characterReady = false;
 
-        async Task ExecuteStepAsync(string partName, Func<Task> action, bool requiresCharacter = true)
+        async Task ExecuteStepAsync(string partName, Func<Task<string?>> action, bool requiresCharacter = true)
         {
             var sw = Stopwatch.StartNew();
             var status = PlayListStepStatus.Passed;
@@ -341,7 +341,7 @@ internal static class PlayListRunner
                     throw new PlayListStepSkippedException("Skipped because character login/creation failed");
                 }
 
-                await action().ConfigureAwait(false);
+                reason = await action().ConfigureAwait(false);
 
                 if (string.IsNullOrEmpty(config.WebUrl))
                 {
@@ -427,7 +427,13 @@ internal static class PlayListRunner
                 screenshotPath));
         }
 
-        // 1. Create / select character (read slot from character list) + shared GM preparation
+        static Func<Task<string?>> VoidStep(Func<Task> inner) => async () =>
+        {
+            await inner().ConfigureAwait(false);
+            return null;
+        };
+
+        // 1. Create / select character (read slot from character list) + shared GM preparation & arrival check
         await ExecuteStepAsync("create-char", async () =>
         {
             var login = await client.SendAsync("login", new { account = config.Account, password = config.Password, server = serverLabel }).ConfigureAwait(false);
@@ -477,17 +483,24 @@ internal static class PlayListRunner
 
             // Shared GM preparation (level 160, zen, Jewel of Chaos, Jewel of Bless, Blood Castle Cloak)
             await PrepareCharacterViaGmAsync(config, clientOptions, serverLabel, activeCharName, log, cancellationToken).ConfigureAwait(false);
+            var postPrep = ServerStateComparer.ExtractClientSnapshot(await client.StateAsync().ConfigureAwait(false));
+            var hasChaos = postPrep.BagItems.Any(i => i.Contains("Chaos", StringComparison.OrdinalIgnoreCase));
+            var hasBless = postPrep.BagItems.Any(i => i.Contains("Bless", StringComparison.OrdinalIgnoreCase));
+            var hasCloak = postPrep.BagItems.Any(i => i.Contains("Cloak", StringComparison.OrdinalIgnoreCase));
+            var prepSummary = $"GM prep arrived: level={postPrep.Level}, zen={postPrep.Zen}, chaos={hasChaos}, bless={hasBless}, cloak={hasCloak}";
+            log.WriteLine($"    {prepSummary}");
+            return prepSummary;
         }, requiresCharacter: false).ConfigureAwait(false);
 
         // 2. Warp Lorencia <-> Devias
-        await ExecuteStepAsync("warp", async () =>
+        await ExecuteStepAsync("warp", VoidStep(async () =>
         {
             await client.WarpAsync("Devias", 2).ConfigureAwait(false);
             await client.WarpAsync("Lorencia", 0).ConfigureAwait(false);
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
         // 3. Fight: walk to hunting field if no monster near; kill monster and verify exp/level rises
-        await ExecuteStepAsync("fight", async () =>
+        await ExecuteStepAsync("fight", VoidStep(async () =>
         {
             await client.WarpAsync("Lorencia", 0).ConfigureAwait(false);
             var before = ServerStateComparer.ExtractClientSnapshot(await client.StateAsync().ConfigureAwait(false));
@@ -521,11 +534,17 @@ internal static class PlayListRunner
             {
                 throw new ScenarioFailedException($"Attack did not kill monster or raise experience (exp={before.Exp}, level={before.Level})");
             }
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
-        // 4. Pick up: verify bag count or zen increases
-        await ExecuteStepAsync("pickup", async () =>
+        // 4. Pick up: skip when no drop is on the ground; otherwise verify bag count or zen increases
+        await ExecuteStepAsync("pickup", VoidStep(async () =>
         {
+            var nearby = await client.SendAsync("nearby").ConfigureAwait(false);
+            if (!nearby.TryGetProperty("items", out var drops) || drops.GetArrayLength() == 0)
+            {
+                throw new PlayListStepSkippedException("No dropped item on the ground to pick up");
+            }
+
             var before = ServerStateComparer.ExtractClientSnapshot(await client.StateAsync().ConfigureAwait(false));
             await client.SendAsync("pickup").ConfigureAwait(false);
             var after = ServerStateComparer.ExtractClientSnapshot(await client.StateAsync().ConfigureAwait(false));
@@ -533,10 +552,10 @@ internal static class PlayListRunner
             {
                 throw new ScenarioFailedException($"Pickup did not add item ({before.BagItems.Count} -> {after.BagItems.Count}) or zen ({before.Zen} -> {after.Zen})");
             }
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
         // 5. NPC Shop: BOTH bag item count increases AND zen decreases
-        await ExecuteStepAsync("shop", async () =>
+        await ExecuteStepAsync("shop", VoidStep(async () =>
         {
             await client.WarpAsync("Lorencia", 0).ConfigureAwait(false);
             await Npcs.WalkUpToAsync(client, Npcs.Hanzo).ConfigureAwait(false);
@@ -549,10 +568,10 @@ internal static class PlayListRunner
             {
                 throw new ScenarioFailedException($"NPC shop must both add item ({before.BagItems.Count} -> {after.BagItems.Count}) and spend zen ({before.Zen} -> {after.Zen})");
             }
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
         // 6. Drop: pick a free ground point outside open windows and verify bag count decreases
-        await ExecuteStepAsync("drop", async () =>
+        await ExecuteStepAsync("drop", VoidStep(async () =>
         {
             await client.OpenInventoryAsync().ConfigureAwait(false);
             var beforeState = await client.StateAsync().ConfigureAwait(false);
@@ -572,10 +591,10 @@ internal static class PlayListRunner
             {
                 throw new ScenarioFailedException($"Drop did not reduce bag count ({beforeCount} -> {afterCount})");
             }
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
         // 7. Vault: verify bag loses item AND vault gains it
-        await ExecuteStepAsync("vault", async () =>
+        await ExecuteStepAsync("vault", VoidStep(async () =>
         {
             await client.WarpAsync("Lorencia", 0).ConfigureAwait(false);
             await Npcs.WalkUpToAsync(client, Npcs.VaultKeeper).ConfigureAwait(false);
@@ -599,9 +618,9 @@ internal static class PlayListRunner
             {
                 throw new ScenarioFailedException($"Vault move failed: bag {beforeBagCount}->{afterBagCount}, storage {beforeVaultCount}->{afterVaultCount}");
             }
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
-        // 8. Mix (skipped on Classic): move material into mix, trigger craft, verify materials consumed / result
+        // 8. Mix (skipped on Classic): move material into mix, trigger craft, verify machine empty & result/failure event
         await ExecuteStepAsync("mix", async () =>
         {
             if (string.Equals(realm, "classic", StringComparison.OrdinalIgnoreCase))
@@ -620,25 +639,33 @@ internal static class PlayListRunner
                 throw new PlayListStepSkippedException("No Jewel of Chaos in inventory for mix");
             }
 
-            var beforeCount = ServerStateComparer.ExtractClientSnapshot(beforeState).BagItems.Count;
+            var sinceSeq = await client.LastEventSequenceAsync().ConfigureAwait(false);
             await client.MoveItemAsync("inventory", chaos.Slot, "mix", 0).ConfigureAwait(false);
-            if (await client.HasElementAsync("mix.craft").ConfigureAwait(false))
+            if (!await client.HasElementAsync("mix.craft").ConfigureAwait(false))
             {
-                await client.ClickElementAsync("mix.craft").ConfigureAwait(false);
+                await client.SendAsync("hotkey", new { key = "escape" }).ConfigureAwait(false);
+                throw new ScenarioFailedException("Chaos Goblin mix button (mix.craft) is not visible");
             }
 
-            var afterState = await client.StateAsync().ConfigureAwait(false);
-            var afterCount = ServerStateComparer.ExtractClientSnapshot(afterState).BagItems.Count;
-            var mixItems = ItemSlots.Of(afterState, "mix").Count();
+            await client.ClickElementAsync("mix.craft").ConfigureAwait(false);
+            await Expect.EventuallyAsync(
+                async () => ItemSlots.Of(await client.StateAsync().ConfigureAwait(false), "mix").Count() == 0,
+                TimeSpan.FromSeconds(10),
+                "Chaos Goblin machine did not empty after mix");
+
+            var eventsResp = await client.SendAsync("events", new { since = sinceSeq }).ConfigureAwait(false);
+            var eventCount = eventsResp.TryGetProperty("events", out var evArr) ? evArr.GetArrayLength() : 0;
             await client.SendAsync("hotkey", new { key = "escape" }).ConfigureAwait(false);
-            if (afterCount >= beforeCount && mixItems == 0)
+            if (eventCount == 0)
             {
-                throw new ScenarioFailedException("Chaos Goblin mix did not move or consume material");
+                throw new ScenarioFailedException("No mix result or failure message event recorded after mix");
             }
+
+            return $"Chaos Goblin mix completed (machine empty, {eventCount} event(s))";
         }).ConfigureAwait(false);
 
         // 9. Quest: talk, click accept/complete, verify quest/level/zen changed
-        await ExecuteStepAsync("quest", async () =>
+        await ExecuteStepAsync("quest", VoidStep(async () =>
         {
             var before = ServerStateComparer.ExtractClientSnapshot(await client.StateAsync().ConfigureAwait(false));
             if (string.Equals(realm, "classic", StringComparison.OrdinalIgnoreCase))
@@ -669,39 +696,88 @@ internal static class PlayListRunner
             {
                 throw new ScenarioFailedException("Quest interaction did not change level, zen, or bag");
             }
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
-        // 10. Guild: create guild, verify seen, then leave/disband
+        // 10. Guild: create guild, verify guild name visible, leave guild, verify gone
         await ExecuteStepAsync("guild", async () =>
         {
+            var initialState = await client.StateAsync().ConfigureAwait(false);
+            var level = ServerStateComparer.ExtractClientSnapshot(initialState).Level;
+            if (level < 150)
+            {
+                throw new PlayListStepSkippedException($"Level {level} < 150 required to create a guild");
+            }
+
+            if (initialState.TryGetProperty("guild", out var gProp) && gProp.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(gProp.GetString()))
+            {
+                throw new PlayListStepSkippedException($"Character is already in guild '{gProp.GetString()}'");
+            }
+
             await client.WarpAsync("Devias", 2).ConfigureAwait(false);
             await Npcs.WalkUpToAsync(client, Npcs.GuildMaster).ConfigureAwait(false);
-            await Npcs.TalkAsync(client, Npcs.GuildMaster, "guild_info").ConfigureAwait(false);
-            var windows = await client.OpenWindowsAsync().ConfigureAwait(false);
-            if (!windows.Contains("guild_info"))
-            {
-                throw new ScenarioFailedException("Guild window did not open");
-            }
+            await Npcs.TalkAsync(client, Npcs.GuildMaster, "guild_make").ConfigureAwait(false);
 
-            await client.SendAsync("hotkey", new { key = "escape" }).ConfigureAwait(false);
+            var guildName = $"DP{Random.Shared.Next(10000, 99999)}";
+            await client.ClickElementAsync("guild_make.make").ConfigureAwait(false);
+            await client.ClickElementAsync("guild_make.name").ConfigureAwait(false);
+            await client.SendAsync("type", new { text = guildName }).ConfigureAwait(false);
+            await client.ClickElementAsync("guild_make.palette").ConfigureAwait(false);
+            await client.ClickElementAsync("guild_make.emblem").ConfigureAwait(false);
+            await client.ClickElementAsync("guild_make.next").ConfigureAwait(false);
+            await client.ClickElementAsync("guild_make.next").ConfigureAwait(false);
+
+            await Expect.EventuallyAsync(
+                async () =>
+                {
+                    var st = await client.StateAsync().ConfigureAwait(false);
+                    return st.TryGetProperty("guild", out var gp) && string.Equals(gp.GetString(), guildName, StringComparison.OrdinalIgnoreCase);
+                },
+                TimeSpan.FromSeconds(10),
+                $"Guild '{guildName}' was not visible after creation");
+
+            await client.SendAsync("hotkey", new { key = "g" }).ConfigureAwait(false);
+            await client.ClickElementAsync("guild_info.leave").ConfigureAwait(false);
+            await client.SendAsync("hotkey", new { key = "enter" }).ConfigureAwait(false);
+
+            await Expect.EventuallyAsync(
+                async () =>
+                {
+                    var st = await client.StateAsync().ConfigureAwait(false);
+                    return !st.TryGetProperty("guild", out var gp) || string.IsNullOrEmpty(gp.GetString());
+                },
+                TimeSpan.FromSeconds(10),
+                $"Guild '{guildName}' still present after leaving");
+
+            return $"Guild '{guildName}' created, seen, and left";
         }).ConfigureAwait(false);
 
-        // 11. Event: enter event via ticket/NPC and return
+        // 11. Event: enter Blood Castle via NPC, verify on event map (skip if closed), then return
         await ExecuteStepAsync("event", async () =>
         {
-            var beforeState = await client.StateAsync().ConfigureAwait(false);
-            var cloak = ItemSlots.Of(beforeState, "inventory").FirstOrDefault(i => i.Name.Contains("Invisibility Cloak", StringComparison.OrdinalIgnoreCase));
-            if (cloak is null)
+            await client.WarpAsync("Devias", 2).ConfigureAwait(false);
+            await Npcs.WalkUpToAsync(client, Npcs.BloodCastleNpc).ConfigureAwait(false);
+            await Npcs.TalkAsync(client, Npcs.BloodCastleNpc, "blood_castle").ConfigureAwait(false);
+            if (!await client.HasElementAsync("blood_castle.enter.0").ConfigureAwait(false))
             {
-                throw new PlayListStepSkippedException("No Blood Castle Invisibility Cloak in bag for event entry");
+                await client.SendAsync("hotkey", new { key = "escape" }).ConfigureAwait(false);
+                throw new PlayListStepSkippedException("Blood Castle event is closed right now");
             }
 
-            await client.SendAsync("use", new { slot = cloak.Slot }).ConfigureAwait(false);
+            await client.ClickElementAsync("blood_castle.enter.0").ConfigureAwait(false);
+            var afterEnter = await client.StateAsync().ConfigureAwait(false);
+            var map = afterEnter.TryGetProperty("map", out var mProp) && mProp.TryGetInt32(out var mId) ? mId : 2;
+            if (map == 2 || map == 0)
+            {
+                await client.SendAsync("hotkey", new { key = "escape" }).ConfigureAwait(false);
+                throw new PlayListStepSkippedException("Blood Castle event is closed or entry was not open");
+            }
+
             await client.WarpAsync("Lorencia", 0).ConfigureAwait(false);
+            return $"Entered Blood Castle event map ({map}) and returned to Lorencia";
         }).ConfigureAwait(false);
 
         // 12. Log out & in again using remembered activeSlot and verify bag, zen, level persist
-        await ExecuteStepAsync("logout-login", async () =>
+        await ExecuteStepAsync("logout-login", VoidStep(async () =>
         {
             var before = ServerStateComparer.ExtractClientSnapshot(await client.StateAsync().ConfigureAwait(false));
             await client.SendAsync("logout").ConfigureAwait(false);
@@ -714,7 +790,7 @@ internal static class PlayListRunner
             {
                 throw new ScenarioFailedException($"State changed across logout/login (slot {activeSlot}): {persist.MismatchDetail}");
             }
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false);
 
         return (steps, maxLevel);
     }
