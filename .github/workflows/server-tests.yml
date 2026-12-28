@@ -160,7 +160,11 @@ jobs:
               loads[b] += weight(cls, items)
 
           chosen = sorted(buckets[shard_idx])
-          Path(sys.argv[2]).write_text("\n".join(chosen) + ("\n" if chosen else ""), encoding="utf-8")
+          filter_terms = [
+              f"FullyQualifiedName~{cls}" if any(f.startswith(f"{cls}(") for f in by_class[cls]) else f"FullyQualifiedName~{cls}."
+              for cls in chosen
+          ]
+          Path(sys.argv[2]).write_text("\n".join(filter_terms) + ("\n" if filter_terms else ""), encoding="utf-8")
           chosen_fqns = [fqn for cls in chosen for fqn in by_class[cls]]
           Path(sys.argv[3]).write_text("\n".join(chosen_fqns) + ("\n" if chosen_fqns else ""), encoding="utf-8")
           print(f"Shard {shard_idx + 1}/{shard_count}: {len(chosen)} classes, {len(chosen_fqns)} tests (loads={loads})")
@@ -169,8 +173,8 @@ jobs:
             mapfile -t classes < "$out_dir/shard-classes.txt"
             local batch=0
             local chunk=()
-            for cls in "${classes[@]}"; do
-              chunk+=("FullyQualifiedName~${cls}.|FullyQualifiedName~${cls}\\(")
+            for term in "${classes[@]}"; do
+              chunk+=("$term")
               if [ "${#chunk[@]}" -ge 10 ]; then
                 local filter
                 filter="$(IFS='|'; echo "${chunk[*]}")"
