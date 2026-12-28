@@ -84,6 +84,12 @@ public sealed class SeasonNineEventsConfiguration
     /// <summary>Gets or sets minimum guild members required to register Arca Battle.</summary>
     public int ArcaBattleMinGuildMembers { get; set; } = 10;
 
+    /// <summary>Gets or sets maximum number of guilds allowed in Arca Battle.</summary>
+    public int ArcaBattleMaxGuilds { get; set; } = 6;
+
+    /// <summary>Gets or sets maximum number of members per guild allowed in Arca Battle.</summary>
+    public int ArcaBattleMaxGuildMembers { get; set; } = 30;
+
     /// <summary>Gets or sets guild master registration window in minutes.</summary>
     // Nothing reads it yet, so it is not shown; a saved value stays.
     [System.ComponentModel.Browsable(false)]

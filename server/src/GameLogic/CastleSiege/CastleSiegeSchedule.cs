@@ -173,6 +173,13 @@ internal sealed class CastleSiegeSchedule
     /// <returns>The next configured state.</returns>
     public CastleSiegeState GetNextState(CastleSiegeState state)
     {
+        if (state == CastleSiegeState.Idle1
+            && !this.ContainsState(CastleSiegeState.Idle1)
+            && this.ContainsState(CastleSiegeState.RegisterGuild))
+        {
+            return CastleSiegeState.RegisterGuild;
+        }
+
         var index = this.GetStateIndex(state);
         return this._states[(index + 1) % this._states.Count].State;
     }
