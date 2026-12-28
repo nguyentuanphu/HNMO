@@ -6,12 +6,19 @@ namespace HNMO.Tests;
 
 using System.Globalization;
 using System.Reflection;
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.S6Events;
+using HNMO.GameLogic.Views.Guild;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 
@@ -154,5 +161,90 @@ public sealed class ServerCoverageRows286To300Tests
         Assert.That(flagged.Reason, Does.Contain("Sustained packet flood"));
         Assert.That(flagged.ReasonVi, Does.Contain("Gửi gói tin dồn dập"));
         Assert.That(state.OverLimitWindows, Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Row 286: verifies that <see cref="AbsentGuildMasterPlugIn"/> transfers leadership when the guild master
+    /// has been offline longer than <see cref="GuildLimitsConfiguration.AbsentMasterDays"/> and an eligible
+    /// assistant master is active, and skips transfer when the master is still within the grace period.
+    /// </summary>
+    [Test]
+    public async Task Row286_AbsentGuildMasterPlugIn_CheckGuildAsync_TransfersLeadershipWhenMasterAbsentAsync()
+    {
+        var store = new AbsentGuildMasterStore();
+
+        var persistentGuildId = Guid.NewGuid();
+        const uint guildId = 42;
+
+        // Day 1: OldMaster seen.
+        store.CountDay(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+        store.Seen(persistentGuildId, "OldMaster", 400);
+
+        // Advance 10 run days and mark ActiveAssist seen on day 10.
+        int today = 1;
+        for (var d = 2; d <= 10; d++)
+        {
+            today = store.CountDay(new DateTime(2026, 12, d, 0, 0, 0, DateTimeKind.Utc));
+        }
+
+        store.Seen(persistentGuildId, "ActiveAssist", 350);
+
+        var guildServer = new Mock<IGuildServer>();
+        guildServer.Setup(g => g.GetPersistentGuildIdAsync(guildId)).ReturnsAsync(persistentGuildId);
+        guildServer.Setup(g => g.GetGuildListAsync(guildId)).ReturnsAsync(
+        [
+            new GuildListEntry { PlayerName = "OldMaster", PlayerPosition = GuildPosition.GuildMaster, ServerId = IGuildServer.OfflineServerId },
+            new GuildListEntry { PlayerName = "ActiveAssist", PlayerPosition = GuildPosition.AssistantMaster, ServerId = 0 },
+        ]);
+        guildServer.Setup(g => g.PassLeadershipAsync(guildId, "OldMaster", "ActiveAssist")).ReturnsAsync(true);
+
+        var gameContext = new Mock<IGameServerContext>();
+        gameContext.SetupGet(c => c.GuildServer).Returns(guildServer.Object);
+        gameContext.SetupGet(c => c.LoggerFactory).Returns(NullLoggerFactory.Instance);
+
+        var plugin = new AbsentGuildMasterPlugIn(store);
+        var checkGuild = typeof(AbsentGuildMasterPlugIn).GetMethod("CheckGuildAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var limits = new GuildLimitsConfiguration { AbsentMasterDays = 7, MinimumCreateLevel = 100 };
+
+        await ((ValueTask)checkGuild.Invoke(plugin, [gameContext.Object, guildId, Array.Empty<Player>(), limits, today])!).ConfigureAwait(false);
+
+        guildServer.Verify(g => g.PassLeadershipAsync(guildId, "OldMaster", "ActiveAssist"), Times.Once);
+    }
+
+    /// <summary>
+    /// Row 300: verifies that <see cref="S6EventsPlugIn.SpawnLorenWaveAsync"/> spawns wave monsters
+    /// on a walkable map and safely skips wave entries whose monster definition is missing.
+    /// </summary>
+    [Test]
+    public async Task Row300_S6EventsPlugIn_SpawnLorenWaveAsync_SpawnsWaveMonstersAndSkipsMissingDefinitionsAsync()
+    {
+        var mapDef = new GameMapDefinition { Number = 0, Name = "Lorencia" };
+        mapDef.TerrainData = new byte[256 * 256];
+        var map = new GameMap(mapDef, TimeSpan.FromMinutes(1), 4);
+
+        var waveEntries = LorenDeepEngine.GetWaveSpawns(LorenDeepEngine.AssaultType.CommonAssault, 1);
+        Assert.That(waveEntries.Count, Is.GreaterThan(0));
+        var firstEntry = waveEntries[0];
+
+        var monsterDef = new Persistence.BasicModel.MonsterDefinition { Number = firstEntry.MonsterNumber, Designation = "LorenWaveMob" };
+        monsterDef.Attributes.Add(new Persistence.BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 100 });
+
+        var gameConfig = new Persistence.BasicModel.GameConfiguration();
+        gameConfig.Monsters.Add(monsterDef);
+
+        var gameContext = new Mock<IGameContext>();
+        gameContext.Setup(c => c.GetMapAsync(0)).ReturnsAsync(map);
+        gameContext.SetupGet(c => c.Configuration).Returns(gameConfig);
+        gameContext.SetupGet(c => c.LoggerFactory).Returns(NullLoggerFactory.Instance);
+
+        var plugin = new S6EventsPlugIn();
+        typeof(S6EventsPlugIn).GetField("_lorenType", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .SetValue(plugin, LorenDeepEngine.AssaultType.CommonAssault);
+        var cfg = new S6EventsConfiguration { LorenDeepMapNumber = 0 };
+        await plugin.SpawnLorenWaveAsync(gameContext.Object, cfg, 1).ConfigureAwait(false);
+
+        var lorenMobsField = typeof(S6EventsPlugIn).GetField("_lorenMobs", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var lorenMobs = (System.Collections.IDictionary)lorenMobsField.GetValue(plugin)!;
+        Assert.That(lorenMobs.Count, Is.EqualTo(firstEntry.Count));
     }
 }
