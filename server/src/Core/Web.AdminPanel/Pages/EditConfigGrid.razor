@@ -1,12 +1,29 @@
 @page "/edit-config-grid/{typeString}"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationReadOperations ConfigReadOps
 
 <PageTitle>Edit Configuration Grid</PageTitle>
 
 <h1>Configuration Grid: <code>@TypeString</code></h1>
 
+<button class="btn btn-secondary btn-sm mb-3" @onclick="LoadAsync">Refresh</button>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
 @code {
+    private string? _status;
+
     /// <summary>Gets or sets the configuration type name.</summary>
     [Parameter]
     public string TypeString { get; set; } = string.Empty;
+
+    private async Task LoadAsync()
+    {
+        await ConfigReadOps.QueryAsync(TypeString).ConfigureAwait(false);
+        _status = $"Loaded grid for '{TypeString}'.";
+    }
 }

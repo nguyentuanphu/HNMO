@@ -1,13 +1,40 @@
 @page "/accounts/{LoginName}/links"
 @attribute [Authorize(Policy = AdminPolicies.Operator)]
+@using HNMO.DataModel.Entities
+@using HNMO.Web.AdminPanel.Operations
+@inject AccountWriteOperations AccountWriteOps
 
 <PageTitle>Account Links</PageTitle>
 
-<h1>Account Links</h1>
-<p>Account: <code>@LoginName</code></p>
+<h1>Account Links: <code>@LoginName</code></h1>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="btn-group">
+    <button class="btn btn-outline-success" @onclick="() => SetStateAsync(AccountState.Normal)">Set Normal</button>
+    <button class="btn btn-outline-danger" @onclick="() => SetStateAsync(AccountState.Banned)">Ban Account</button>
+    <button class="btn btn-outline-warning" @onclick="SoftDeleteAsync">Soft Delete</button>
+</div>
 
 @code {
+    private string? _status;
+
     /// <summary>Gets or sets the login name.</summary>
     [Parameter]
     public string LoginName { get; set; } = string.Empty;
+
+    private async Task SetStateAsync(AccountState state)
+    {
+        await AccountWriteOps.SetStateAsync(LoginName, state).ConfigureAwait(false);
+        _status = $"Account '{LoginName}' state set to {state}.";
+    }
+
+    private async Task SoftDeleteAsync()
+    {
+        await AccountWriteOps.SoftDeleteAsync(LoginName).ConfigureAwait(false);
+        _status = $"Account '{LoginName}' soft-deleted.";
+    }
 }
