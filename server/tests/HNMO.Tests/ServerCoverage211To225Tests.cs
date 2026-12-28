@@ -41,7 +41,7 @@ public class ServerCoverage211To225Tests
         var def = context.CreateNew<ItemDefinition>();
         var optSet = context.CreateNew<ItemOptionDefinition>();
         optSet.MaximumOptionsPerItem = 2;
-        optSet.AddChance = 0.5;
+        optSet.AddChance = 0.5f;
         var exc1 = context.CreateNew<IncreasableItemOption>();
         exc1.OptionType = ItemOptionTypes.Excellent;
         exc1.Number = 1;
@@ -117,7 +117,7 @@ public class ServerCoverage211To225Tests
         var args = new object?[] { wrapped, saveDir, null };
         var found = (bool)TryExtractFolderNoRightsMethod.Invoke(null, args)!;
         Assert.That(found, Is.True);
-        Assert.That((string?)args[2], Is.EqualTo("s9"));
+        Assert.That((string?)args[2], Is.EqualTo("hnmo_save_root/s9"));
 
         var otherArgs = new object?[] { new InvalidOperationException("other"), saveDir, null };
         Assert.That((bool)TryExtractFolderNoRightsMethod.Invoke(null, otherArgs)!, Is.False);
@@ -128,7 +128,7 @@ public class ServerCoverage211To225Tests
     [Test]
     public void Row225_NativeSecurityBridge_CheckPackage_ValidatesArgsAndFallsBackToManagedCheck()
     {
-        using var bridge = NativeSecurityBridge.Load(requireNative: false);
+        using var bridge = NativeSecurityBridge.Create(nativeLibraryPath: null, requireNative: false);
         Assert.Throws<ArgumentException>(() => bridge.CheckPackage(string.Empty, "root"));
         Assert.Throws<ArgumentException>(() => bridge.CheckPackage("list", string.Empty));
 
