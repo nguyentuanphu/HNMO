@@ -495,5 +495,26 @@ internal sealed class WebSharedTests
         Assert.That(vm.ToString(), Is.EqualTo("Fire: 3"));
     }
 
+    /// <summary>PlugInController and ChatCommandController filter view items accurately.</summary>
+    [Test]
+    public void PlugInAndChatCommandControllersFilterItems()
+    {
+        var plugins = new[]
+        {
+            new HNMO.Web.Shared.Models.PlugInConfigurationViewItem(Guid.NewGuid(), "ResetPlugIn", "HNMO.Reset", true),
+            new HNMO.Web.Shared.Models.PlugInConfigurationViewItem(Guid.NewGuid(), "DisabledPlugIn", "HNMO.Disabled", false),
+        };
+        Assert.That(PlugInController.Filter(plugins, HNMO.Web.Shared.Models.PlugInActiveFilter.Active), Has.Count.EqualTo(1));
+        Assert.That(PlugInController.Filter(plugins, HNMO.Web.Shared.Models.PlugInActiveFilter.Inactive), Has.Count.EqualTo(1));
+        Assert.That(PlugInController.Filter(plugins, HNMO.Web.Shared.Models.PlugInActiveFilter.All, "reset"), Has.Count.EqualTo(1));
+
+        var cmds = new[]
+        {
+            new HNMO.Web.Shared.Models.ChatCommandViewItem("/reset", "Reset character", "Normal", true),
+            new HNMO.Web.Shared.Models.ChatCommandViewItem("/ban", "Ban player", "GameMaster", true),
+        };
+        Assert.That(ChatCommandController.Filter(cmds, "ban"), Has.Count.EqualTo(1));
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
