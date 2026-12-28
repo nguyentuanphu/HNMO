@@ -97,6 +97,16 @@ public partial class Login : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "error")]
     public string? ErrorQuery { get; set; }
 
+    /// <summary>Gets or sets an optional masked email for <c>google-machine-owned</c> refusals.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "owner")]
+    public string? OwnerQuery { get; set; }
+
+    /// <summary>Gets or sets optional comma-separated sign-in methods for <c>google-machine-owned</c> refusals.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "methods")]
+    public string? MethodsQuery { get; set; }
+
     [Inject]
     private AdminLoginService LoginService { get; set; } = null!;
 
@@ -234,7 +244,7 @@ public partial class Login : IAsyncDisposable
         }
 
         this._sharedHostLoginNote = this.GetSharedHostLoginNote();
-        this._googleErrorMessage = MapGoogleError(this.ErrorQuery);
+        this._googleErrorMessage = MapGoogleError(this.ErrorQuery, this.OwnerQuery, this.MethodsQuery);
         if (string.Equals(this.StepQuery, "2fa", StringComparison.OrdinalIgnoreCase))
         {
             var (valid, _, extReturnUrl) = await this.LoginService
@@ -451,7 +461,7 @@ public partial class Login : IAsyncDisposable
         this._errorMessage = null;
     }
 
-    private static string? MapGoogleError(string? errorCode)
+    private static string? MapGoogleError(string? errorCode, string? ownerQuery = null, string? methodsQuery = null)
         => errorCode switch
         {
             "google-not-linked" => Resources.GoogleSignInErrorNotLinked,
@@ -460,7 +470,12 @@ public partial class Login : IAsyncDisposable
             "google-2fa-setup-required" => Resources.GoogleSignInErrorTwoFactorSetup,
             "google-account-disabled" => Resources.GoogleSignInErrorAccountDisabled,
             "google-hub-account-disabled" => Resources.GoogleSignInErrorHubAccountDisabled,
-            "google-machine-owned" => Resources.GoogleSignInErrorMachineOwned,
+            "google-machine-owned" => AdminGoogleAuthService.NormalizeSafeMaskedEmail(ownerQuery) is { } maskedEmail
+                ? AdminGoogleAuthService.FormatMachineOwnedMessage(
+                    System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase),
+                    maskedEmail,
+                    AdminGoogleAuthService.ParseSignInMethodsQuery(methodsQuery))
+                : Resources.GoogleSignInErrorMachineOwned,
             "google-locked-out" => Resources.GoogleSignInErrorLockedOut,
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
             "google-cookie-missing" => Resources.GoogleSignInErrorCookieMissing,

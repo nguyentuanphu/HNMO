@@ -386,6 +386,40 @@ public sealed class AdminGoogleUiTests
                 viCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("http://127.0.0.1/account/security?error=google-machine-owned");
                 Assert.That(viCtx.Render<AccountSecurity>().Find("#google-security-error").TextContent, Does.Contain("Máy này đã được liên kết với một tài khoản HNMO Hub khác"));
             }
+
+            // i522: Login, AccountSecurity, and FormatMachineOwnedMessage show maskedEmail + signInMethods in EN/VI, falling back when absent.
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using (var enLoginOwned = CreateLoginContext(users, AdminGoogleSignInMode.HubRelay, errorCode: null))
+            {
+                enLoginOwned.Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo("http://127.0.0.1/login?error=google-machine-owned&owner=h***%40gmail.com&methods=google");
+                var msg = enLoginOwned.Render<Login>().Find("#google-login-error").TextContent;
+                Assert.That(msg, Does.Contain("h***@gmail.com").And.Contain("Google sign-in"));
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using (var viSecOwned = new BunitContext())
+            {
+                viSecOwned.JSInterop.Mode = JSRuntimeMode.Loose;
+                viSecOwned.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+                viSecOwned.ComponentFactories.AddStub<PageHelp>();
+                RegisterSecurityServices(viSecOwned, users, ext, dp, hasher, user);
+                viSecOwned.Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo("http://127.0.0.1/account/security?error=google-machine-owned&owner=h***%40gmail.com&methods=password");
+                var msg = viSecOwned.Render<AccountSecurity>().Find("#google-security-error").TextContent;
+                Assert.That(msg, Does.Contain("h***@gmail.com").And.Contain("e-mail và mật khẩu"));
+            }
+
+            Assert.That(
+                AdminGoogleAuthService.FormatMachineOwnedMessage(isVi: false, "h***@gmail.com", ["password"]),
+                Does.Contain("h***@gmail.com").And.Contain("e-mail and password"));
+            Assert.That(
+                AdminGoogleAuthService.FormatMachineOwnedMessage(isVi: false, "plain@gmail.com", ["google"]),
+                Does.Contain("This machine is already linked to a different HNMO Hub account"),
+                "Unmasked emails must never be rendered.");
+            Assert.That(
+                await AdminGoogleAuthService.IsOfflineHostAccountAsync(users, ext, CancellationToken.None).ConfigureAwait(false),
+                Is.True);
         }
         finally
         {

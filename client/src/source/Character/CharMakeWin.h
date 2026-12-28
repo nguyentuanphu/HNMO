@@ -102,6 +102,8 @@ public:
 
 protected:
     void RequestCreateCharacter();
+    void SelectJob(int classIndex);
+    void SetCharNameForTesting(std::string name) { m_RmlView.GetModel().charName = std::move(name); }
 
     void SelectCreateCharacter();
     void UpdateCreateCharacter();
@@ -168,7 +170,6 @@ private:
     UI::RmlBridge::RenderTarget m_PreviewTarget{
         [this](std::uint32_t width, std::uint32_t height) { RenderPreviewInto(width, height); }};
 
-    void SelectJob(int classIndex);
     void SubmitCreateCharacter();
     void CloseDialog();
 

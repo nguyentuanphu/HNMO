@@ -72,6 +72,10 @@ public:
     // A line (0 or 1) of the last message, as the player reads it.
     [[nodiscard]] const wchar_t* MessageLine(int line) const
     {
+        if (line < 0 || line >= MW_MSG_LINE_MAX)
+        {
+            return L"";
+        }
         return m_aszMsg[line];
     }
 

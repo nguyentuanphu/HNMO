@@ -313,7 +313,27 @@ public sealed class AdminGoogleAuthService
         string? redirectUrl;
         if (effective.ActiveMode == AdminGoogleSignInMode.HubRelay)
         {
-            redirectUrl = await this.TryStartHubRelayAsync(effective, tx, cancellationToken).ConfigureAwait(false);
+            var hubStart = await this.TryStartHubRelayCoreAsync(effective, tx, cancellationToken).ConfigureAwait(false);
+            if (hubStart.RefusalErrorCode is { } refusalCode)
+            {
+                this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
+                await this.WriteAuditAsync(
+                    linkUserId?.ToString() ?? "anonymous",
+                    linkUserId is not null ? "link" : "login",
+                    "admin_auth_google_failed",
+                    new { mode = nameof(AdminGoogleSignInMode.HubRelay), flow = flowKind.ToString() },
+                    "Refused",
+                    new { reason = refusalCode },
+                    cancellationToken).ConfigureAwait(false);
+                return Results.Redirect(BuildPageErrorRedirect(
+                    pathBase,
+                    failurePage,
+                    refusalCode,
+                    maskedEmail: hubStart.MachineOwned?.MaskedEmail,
+                    signInMethods: hubStart.MachineOwned?.SignInMethods));
+            }
+
+            redirectUrl = hubStart.RedirectUrl;
             if (string.IsNullOrEmpty(redirectUrl))
             {
                 this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
@@ -375,7 +395,8 @@ public sealed class AdminGoogleAuthService
         var saveDir = HostAccountReadyMarker.ResolveSaveDir(httpContext.RequestServices) ?? Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory;
         if (HostAccountReadyMarker.IsReady(saveDir))
         {
-            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+            var isOffline = await IsOfflineHostAccountAsync(this._users, this._externalLogins, cancellationToken).ConfigureAwait(false);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login", offlineAccount = isOffline }, statusCode: StatusCodes.Status409Conflict);
         }
 
         var headerIsVi = httpContext.Request.Headers.AcceptLanguage.ToString().StartsWith("vi", StringComparison.OrdinalIgnoreCase);
@@ -395,7 +416,8 @@ public sealed class AdminGoogleAuthService
         if (!state.NeedsFirstAccount)
         {
             HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, this._logger);
-            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+            var isOffline = await IsOfflineHostAccountAsync(this._users, this._externalLogins, cancellationToken).ConfigureAwait(false);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login", offlineAccount = isOffline }, statusCode: StatusCodes.Status409Conflict);
         }
 
         FirstHostGoogleStartRequest? request = null;
@@ -545,12 +567,16 @@ public sealed class AdminGoogleAuthService
             var statusCode = string.Equals(refusalCode, "google-machine-owned", StringComparison.Ordinal)
                 ? StatusCodes.Status409Conflict
                 : StatusCodes.Status403Forbidden;
+            var maskedEmail = startResult.MachineOwned?.MaskedEmail;
+            var signInMethods = startResult.MachineOwned?.SignInMethods;
             return Results.Json(
                 new
                 {
                     status = "Refused",
                     error = refusalCode,
-                    message = GetLocalizedHubErrorMessage(refusalCode, isVi),
+                    message = GetLocalizedHubErrorMessage(refusalCode, isVi, reasonCode: null, maskedEmail, signInMethods),
+                    maskedEmail,
+                    signInMethods,
                 },
                 statusCode: statusCode);
         }
@@ -769,7 +795,12 @@ public sealed class AdminGoogleAuthService
                     new { reason = refusalCode },
                     cancellationToken).ConfigureAwait(false);
                 this.LogCallbackRejection(refusalCode, hubResult.FailureReason ?? refusalCode, flowLabel, currentOrigin, callbackPath);
-                return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, refusalCode));
+                return Results.Redirect(BuildPageErrorRedirect(
+                    pathBase,
+                    flowFailurePage,
+                    refusalCode,
+                    maskedEmail: hubResult.MachineOwned?.MaskedEmail,
+                    signInMethods: hubResult.MachineOwned?.SignInMethods));
             }
 
             if (hubResult.Outcome is null && hubResult.UpstreamUnavailable && tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup)
@@ -851,7 +882,12 @@ public sealed class AdminGoogleAuthService
             _ => "claims",
         };
 
-    internal static string GetLocalizedHubErrorMessage(string errorCode, bool isVi, string? reasonCode = null)
+    internal static string GetLocalizedHubErrorMessage(
+        string errorCode,
+        bool isVi,
+        string? reasonCode = null,
+        string? maskedEmail = null,
+        IReadOnlyList<string>? signInMethods = null)
     {
         if (errorCode is "google-verify-failed" or "google-exchange-failed")
         {
@@ -861,14 +897,16 @@ public sealed class AdminGoogleAuthService
                 : $"Google sign-in could not be verified (code: {code}). Try again; if it keeps failing, use the offline sign-up below.";
         }
 
+        if (errorCode is "google-machine-owned" or "machine-owned" or "machine_owned")
+        {
+            return FormatMachineOwnedMessage(isVi, maskedEmail, signInMethods);
+        }
+
         return errorCode switch
         {
             "google-hub-account-disabled" or "google-account-disabled" or "account-disabled" or "account_disabled" => isVi
                 ? "Tài khoản HNMO Hub / Google này đã bị vô hiệu hóa. Hãy liên hệ hỗ trợ HNMO hoặc dùng tài khoản khác."
                 : "This HNMO Hub / Google account is disabled. Contact HNMO support or use another account.",
-            "google-machine-owned" or "machine-owned" or "machine_owned" => isVi
-                ? "Máy này đã được liên kết với một tài khoản HNMO Hub khác. Hãy đăng nhập bằng đúng tài khoản Google đó hoặc liên hệ hỗ trợ HNMO."
-                : "This machine is already linked to a different HNMO Hub account. Sign in with that Google account or contact HNMO support.",
             "agreement-not-saved" => HostAgreementService.NotSavedMessage(isVi),
             "google-cancelled" => isVi
                 ? "Đã hủy đăng nhập Google."
@@ -882,6 +920,124 @@ public sealed class AdminGoogleAuthService
         };
     }
 
+    internal static string FormatMachineOwnedMessage(bool isVi, string? maskedEmail, IReadOnlyList<string>? signInMethods)
+    {
+        var safeMasked = NormalizeSafeMaskedEmail(maskedEmail);
+        if (string.IsNullOrEmpty(safeMasked))
+        {
+            return isVi
+                ? "Máy này đã được liên kết với một tài khoản HNMO Hub khác. Hãy đăng nhập bằng đúng tài khoản Google đó hoặc liên hệ hỗ trợ HNMO."
+                : "This machine is already linked to a different HNMO Hub account. Sign in with that Google account or contact HNMO support.";
+        }
+
+        var methodLabels = FormatSignInMethodLabels(isVi, signInMethods);
+        var suffix = methodLabels.Length > 0 ? $" ({methodLabels})" : string.Empty;
+        return isVi
+            ? $"Máy tính này đã được liên kết với {safeMasked}{suffix}. Hãy đăng nhập bằng tài khoản đó, hoặc hủy liên kết máy tính này trên trang của tài khoản đó trước."
+            : $"This computer is already linked to {safeMasked}{suffix}. Sign in with that account, or unlink this computer first on that account's page.";
+    }
+
+    internal static IReadOnlyList<string> ParseSignInMethodsQuery(string? rawMethods)
+    {
+        if (string.IsNullOrWhiteSpace(rawMethods))
+        {
+            return Array.Empty<string>();
+        }
+
+        var result = new List<string>(2);
+        foreach (var part in rawMethods.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var normalized = NormalizeSignInMethod(part);
+            if (normalized is not null && !result.Contains(normalized, StringComparer.Ordinal))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        return result;
+    }
+
+    internal static string? NormalizeSafeMaskedEmail(string? rawEmail)
+    {
+        if (string.IsNullOrWhiteSpace(rawEmail))
+        {
+            return null;
+        }
+
+        var trimmed = rawEmail.Trim();
+        if (trimmed.Length is < 5 or > 120 || !trimmed.Contains('@') || !trimmed.Contains("***", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch))
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static string FormatSignInMethodLabels(bool isVi, IReadOnlyList<string>? signInMethods)
+    {
+        if (signInMethods is not { Count: > 0 })
+        {
+            return string.Empty;
+        }
+
+        var labels = new List<string>(2);
+        foreach (var raw in signInMethods)
+        {
+            var normalized = NormalizeSignInMethod(raw);
+            var label = normalized switch
+            {
+                "google" => isVi ? "đăng nhập Google" : "Google sign-in",
+                "password" => isVi ? "e-mail và mật khẩu" : "e-mail and password",
+                _ => null,
+            };
+            if (label is not null && !labels.Contains(label, StringComparer.Ordinal))
+            {
+                labels.Add(label);
+            }
+        }
+
+        return string.Join(", ", labels);
+    }
+
+    private static string? NormalizeSignInMethod(string? rawMethod)
+        => rawMethod?.Trim().ToLowerInvariant() switch
+        {
+            "google" => "google",
+            "email" or "password" or "email_password" or "email-password" or "email+password" => "password",
+            _ => null,
+        };
+
+    internal static async Task<bool> IsOfflineHostAccountAsync(
+        IAdminUserRepository users,
+        IAdminUserExternalLoginRepository externalLogins,
+        CancellationToken cancellationToken)
+    {
+        var allUsers = await users.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        if (allUsers.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var user in allUsers)
+        {
+            var googleLink = await externalLogins.GetByUserIdAsync(user.Id, ExternalLoginProviders.Google, cancellationToken).ConfigureAwait(false);
+            if (googleLink is null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string MapUpstreamQueryError(string rawError)
         => rawError.Trim().ToLowerInvariant() switch
         {
@@ -891,11 +1047,11 @@ public sealed class AdminGoogleAuthService
             _ => "google-cancelled",
         };
 
-    private static string? TryMapHubRefusalErrorCode(string? rawBody)
+    private static (string? RefusalCode, HubMachineOwnedDetails? MachineOwned) TryParseHubRefusal(string? rawBody)
     {
         if (string.IsNullOrWhiteSpace(rawBody))
         {
-            return null;
+            return (null, null);
         }
 
         try
@@ -903,9 +1059,10 @@ public sealed class AdminGoogleAuthService
             using var doc = JsonDocument.Parse(rawBody);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return null;
+                return (null, null);
             }
 
+            string? refusalCode = null;
             foreach (var propName in new[] { "error", "code", "reason" })
             {
                 if (TryGetJsonString(doc.RootElement, propName, out var value))
@@ -914,20 +1071,80 @@ public sealed class AdminGoogleAuthService
                     {
                         case "account-disabled":
                         case "account_disabled":
-                            return "google-hub-account-disabled";
+                            refusalCode = "google-hub-account-disabled";
+                            break;
                         case "machine-owned":
                         case "machine_owned":
-                            return "google-machine-owned";
+                            refusalCode = "google-machine-owned";
+                            break;
+                    }
+                }
+
+                if (refusalCode is not null)
+                {
+                    break;
+                }
+            }
+
+            if (refusalCode is null)
+            {
+                return (null, null);
+            }
+
+            if (!string.Equals(refusalCode, "google-machine-owned", StringComparison.Ordinal))
+            {
+                return (refusalCode, null);
+            }
+
+            string? maskedEmail = null;
+            foreach (var propName in new[] { "maskedEmail", "maskEmail" })
+            {
+                if (TryGetJsonString(doc.RootElement, propName, out var rawMasked))
+                {
+                    maskedEmail = NormalizeSafeMaskedEmail(rawMasked);
+                    if (maskedEmail is not null)
+                    {
+                        break;
                     }
                 }
             }
+
+            var methods = new List<string>(2);
+            foreach (var propName in new[] { "signInMethods", "methods" })
+            {
+                if (doc.RootElement.TryGetProperty(propName, out var arr) && arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in arr.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String
+                            && NormalizeSignInMethod(item.GetString()) is { } normalized
+                            && !methods.Contains(normalized, StringComparer.Ordinal))
+                        {
+                            methods.Add(normalized);
+                        }
+                    }
+
+                    break;
+                }
+            }
+
+            if (methods.Count == 0 && TryGetJsonString(doc.RootElement, "signInMethod", out var singleMethod))
+            {
+                if (NormalizeSignInMethod(singleMethod) is { } normalized)
+                {
+                    methods.Add(normalized);
+                }
+            }
+
+            var details = maskedEmail is not null || methods.Count > 0
+                ? new HubMachineOwnedDetails(maskedEmail, methods)
+                : null;
+            return (refusalCode, details);
         }
         catch (JsonException)
         {
-            return null;
+            return (null, null);
         }
-
-        return null;
     }
 
     private static async Task<string> ReadBoundedResponseBodyAsync(HttpResponseMessage response, int maxBytes, CancellationToken cancellationToken)
@@ -996,10 +1213,40 @@ public sealed class AdminGoogleAuthService
             path);
     }
 
-    private static string BuildPageErrorRedirect(string pathBase, string pagePath, string errorCode, string? reasonCode = null)
-        => string.IsNullOrEmpty(reasonCode)
-            ? $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}"
-            : $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}&reason={Uri.EscapeDataString(reasonCode)}";
+    private static string BuildPageErrorRedirect(
+        string pathBase,
+        string pagePath,
+        string errorCode,
+        string? reasonCode = null,
+        string? maskedEmail = null,
+        IReadOnlyList<string>? signInMethods = null)
+    {
+        var query = $"error={Uri.EscapeDataString(errorCode)}";
+        if (!string.IsNullOrEmpty(reasonCode))
+        {
+            query += $"&reason={Uri.EscapeDataString(reasonCode)}";
+        }
+
+        if (string.Equals(errorCode, "google-machine-owned", StringComparison.Ordinal)
+            && NormalizeSafeMaskedEmail(maskedEmail) is { } safeMasked)
+        {
+            query += $"&owner={Uri.EscapeDataString(safeMasked)}";
+            if (signInMethods is { Count: > 0 })
+            {
+                var safeMethods = signInMethods
+                    .Select(NormalizeSignInMethod)
+                    .Where(m => m is not null)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                if (safeMethods.Length > 0)
+                {
+                    query += $"&methods={Uri.EscapeDataString(string.Join(",", safeMethods))}";
+                }
+            }
+        }
+
+        return $"{pathBase}{pagePath}?{query}";
+    }
 
     private static string BuildSuccessRedirect(string pathBase, string safeReturnUrl)
     {
@@ -1640,9 +1887,9 @@ public sealed class AdminGoogleAuthService
             if (!resp.IsSuccessStatusCode)
             {
                 var errorBody = await ReadBoundedResponseBodyAsync(resp, 2048, timeoutCts.Token).ConfigureAwait(false);
-                var refusalCode = TryMapHubRefusalErrorCode(errorBody);
+                var (refusalCode, machineOwned) = TryParseHubRefusal(errorBody);
                 this._logger.LogWarning("Hub admin-auth start returned HTTP {StatusCode}.", (int)resp.StatusCode);
-                return new HubStartResult(null, refusalCode);
+                return new HubStartResult(null, refusalCode, machineOwned);
             }
 
             using var doc = await resp.Content.ReadFromJsonAsync<JsonDocument>(timeoutCts.Token).ConfigureAwait(false);
@@ -1696,10 +1943,10 @@ public sealed class AdminGoogleAuthService
             if (!resp.IsSuccessStatusCode)
             {
                 var errorBody = await ReadBoundedResponseBodyAsync(resp, 2048, timeoutCts.Token).ConfigureAwait(false);
-                var refusalCode = TryMapHubRefusalErrorCode(errorBody);
+                var (refusalCode, machineOwned) = TryParseHubRefusal(errorBody);
                 var isUnavailable = (int)resp.StatusCode is 502 or 503 or 504;
                 this._logger.LogWarning("Hub admin-auth exchange returned HTTP {StatusCode}.", (int)resp.StatusCode);
-                return new HubExchangeResult(null, $"hub_http_error_{(int)resp.StatusCode}", refusalCode, UpstreamUnavailable: isUnavailable);
+                return new HubExchangeResult(null, $"hub_http_error_{(int)resp.StatusCode}", refusalCode, UpstreamUnavailable: isUnavailable, MachineOwned: machineOwned);
             }
 
             var rawBody = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -2735,13 +2982,21 @@ public sealed class AdminGoogleAuthService
         VerifiedExternalIdentity Identity,
         AdminGoogleAuthStateStore.PendingHostLinkReceipt? PendingHostLink);
 
-    private sealed record HubStartResult(string? RedirectUrl, string? RefusalErrorCode);
+    private sealed record HubMachineOwnedDetails(
+        string? MaskedEmail,
+        IReadOnlyList<string> SignInMethods);
+
+    private sealed record HubStartResult(
+        string? RedirectUrl,
+        string? RefusalErrorCode,
+        HubMachineOwnedDetails? MachineOwned = null);
 
     private sealed record HubExchangeResult(
         VerifiedExchangeOutcome? Outcome,
         string? FailureReason,
         string? RefusalErrorCode,
-        bool UpstreamUnavailable);
+        bool UpstreamUnavailable,
+        HubMachineOwnedDetails? MachineOwned = null);
 
     private sealed record ExchangeAttemptResult(
         VerifiedExchangeOutcome? Outcome,

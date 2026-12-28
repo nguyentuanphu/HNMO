@@ -729,8 +729,8 @@ public sealed class BrowserHostAccountSetupTests
             Assert.That(jsText, Does.Not.Contain(HostAgreement.Version), "The version comes from the page that shows the text.");
 
             // Main 14:06 / AN 14:15 / Main 17:42: untrusted-browser card guidance matches EN/VI wording (HNMO window + --create-admin fallback), and zero raw HTTP 4xx/5xx text leaks to users.
-            const string expectedEnRefused = "Open this page from the HNMO window (or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.";
-            const string expectedViRefused = "Hãy mở trang này từ cửa sổ HNMO (hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.";
+            const string expectedEnRefused = "Open this page from the HNMO window (or press O in the HNMO console window, or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.";
+            const string expectedViRefused = "Hãy mở trang này từ cửa sổ HNMO (hoặc nhấn phím O trong cửa sổ console HNMO, hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.";
 
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
             using (var enRefusedCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))

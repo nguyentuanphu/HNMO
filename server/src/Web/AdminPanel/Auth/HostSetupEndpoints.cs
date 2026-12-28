@@ -778,6 +778,18 @@ public static class HostSetupEndpoints
         return Results.Redirect($"http://{context.Request.Host.Host}:{port}{HostPlayerLink.Path}?code={HostPlayerLink.CreateCode(secret, DateTimeOffset.UtcNow)}");
     }
 
+    private static async Task<bool> IsOfflineHostAccountAsync(IServiceProvider services, System.Threading.CancellationToken cancellationToken)
+    {
+        var users = services.GetService(typeof(IAdminUserRepository)) as IAdminUserRepository;
+        var externalLogins = services.GetService(typeof(IAdminUserExternalLoginRepository)) as IAdminUserExternalLoginRepository;
+        if (users is null || externalLogins is null)
+        {
+            return false;
+        }
+
+        return await AdminGoogleAuthService.IsOfflineHostAccountAsync(users, externalLogins, cancellationToken).ConfigureAwait(false);
+    }
+
     internal static async Task<IResult> HandleBrowserFirstAccountAsync(
         HttpContext context,
         FirstHostAccountService service,
@@ -804,7 +816,8 @@ public static class HostSetupEndpoints
         if (HostAccountReadyMarker.IsReady(saveDir))
         {
             // Fail closed when the ready marker already exists, even if the database is empty or swapped.
-            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+            var isOffline = await IsOfflineHostAccountAsync(context.RequestServices, context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login", offlineAccount = isOffline }, statusCode: StatusCodes.Status409Conflict);
         }
 
         using var buffer = new MemoryStream();
@@ -890,7 +903,8 @@ public static class HostSetupEndpoints
         if (created.Status == HostAccountStatus.NotAllowed)
         {
             HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
-            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+            var isOffline = await IsOfflineHostAccountAsync(context.RequestServices, context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login", offlineAccount = isOffline }, statusCode: StatusCodes.Status409Conflict);
         }
 
         if (created.Status != HostAccountStatus.Done)
