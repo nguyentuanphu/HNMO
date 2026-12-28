@@ -128,7 +128,16 @@ public sealed class PlayerCapAndAddonStatusTests
         }
 
         var loginServer = new LoginServer.LoginServer();
-        var gameContext = CreateGameServerContext(persistence, loginServer, gameConfig, maximumPlayers: 100);
+        var botPlugInConfig = new Persistence.BasicModel.PlugInConfiguration
+        {
+            TypeId = typeof(HNMO.GameLogic.Bots.BotFeaturePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new HNMO.GameLogic.Bots.BotConfiguration
+            {
+                IncludeBotsInLoadIndicators = true,
+            }),
+        };
+        var gameContext = LoginTestSetup.CreateGameServerContext(persistence, loginServer, maximumPlayers: 100, gameConfiguration: gameConfig, plugInConfigurations: [botPlugInConfig]);
         this._contexts.Add(gameContext);
 
         // Log in 10 real accounts (cap0..cap9).
@@ -213,7 +222,16 @@ public sealed class PlayerCapAndAddonStatusTests
         await SeedAccountWithCharacterAsync(persistence, gameConfig, "ghost0", "GhostHero").ConfigureAwait(false);
 
         var loginServer = new LoginServer.LoginServer();
-        var gameContext = CreateGameServerContext(persistence, loginServer, gameConfig, maximumPlayers: 100);
+        var botPlugInConfig = new Persistence.BasicModel.PlugInConfiguration
+        {
+            TypeId = typeof(HNMO.GameLogic.Bots.BotFeaturePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new HNMO.GameLogic.Bots.BotConfiguration
+            {
+                IncludeBotsInLoadIndicators = true,
+            }),
+        };
+        var gameContext = LoginTestSetup.CreateGameServerContext(persistence, loginServer, maximumPlayers: 100, gameConfiguration: gameConfig, plugInConfigurations: [botPlugInConfig]);
         this._contexts.Add(gameContext);
 
         var realPlayer = await ConnectAtLoginScreenAsync(gameContext, loginServer).ConfigureAwait(false);
@@ -408,7 +426,16 @@ public sealed class PlayerCapAndAddonStatusTests
         }
 
         var loginServer = new LoginServer.LoginServer();
-        var gameContext = CreateGameServerContext(persistence, loginServer, gameConfig, maximumPlayers: 100);
+        var botPlugInConfig = new Persistence.BasicModel.PlugInConfiguration
+        {
+            TypeId = typeof(HNMO.GameLogic.Bots.BotFeaturePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new HNMO.GameLogic.Bots.BotConfiguration
+            {
+                IncludeBotsInLoadIndicators = true,
+            }),
+        };
+        var gameContext = LoginTestSetup.CreateGameServerContext(persistence, loginServer, maximumPlayers: 100, gameConfiguration: gameConfig, plugInConfigurations: [botPlugInConfig]);
         this._contexts.Add(gameContext);
 
         var csSettings = new Mock<IConnectServerSettings>();

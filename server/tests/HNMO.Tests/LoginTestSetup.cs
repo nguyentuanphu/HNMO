@@ -39,8 +39,9 @@ internal static class LoginTestSetup
     /// <param name="maximumPlayers">The maximum players of the game server.</param>
     /// <param name="serverId">The id of the game server; game servers of one program share the login server.</param>
     /// <param name="gameConfiguration">The game configuration; a new one with one map, when it's <c>null</c>.</param>
+    /// <param name="plugInConfigurations">Optional plug-in configurations for the context.</param>
     /// <returns>The game server context.</returns>
-    public static GameServerContext CreateGameServerContext(IPersistenceContextProvider persistence, ILoginServer loginServer, IEventPublisher? eventPublisher = null, short maximumPlayers = 10, byte serverId = 0, GameConfiguration? gameConfiguration = null)
+    public static GameServerContext CreateGameServerContext(IPersistenceContextProvider persistence, ILoginServer loginServer, IEventPublisher? eventPublisher = null, short maximumPlayers = 10, byte serverId = 0, GameConfiguration? gameConfiguration = null, IEnumerable<PlugInConfiguration>? plugInConfigurations = null)
     {
         if (gameConfiguration is null)
         {
@@ -63,7 +64,7 @@ internal static class LoginTestSetup
             persistence,
             mapInitializer,
             NullLoggerFactory.Instance,
-            new PlugInManager(new List<PlugInConfiguration>(), NullLoggerFactory.Instance, null, null),
+            new PlugInManager(new List<PlugInConfiguration>(plugInConfigurations ?? []), NullLoggerFactory.Instance, null, null),
             NullDropGenerator.Instance,
             new ConfigurationChangeMediator());
         mapInitializer.PlugInManager = gameServerContext.PlugInManager;

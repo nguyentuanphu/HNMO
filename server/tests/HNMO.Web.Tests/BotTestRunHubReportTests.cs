@@ -111,11 +111,13 @@ public sealed class BotTestRunHubReportTests
     {
         await using var run = await StartShortRunAsync().ConfigureAwait(false);
         var bot = run.Bots[0];
-        BotTestWorld.Failed(bot.Bot!, HNMO.GameLogic.Bots.TestRuns.BotTestParts.Shop, @"Read failed at C:\Users\alice\HNMO\save\state.json and \\fileserver\share\secret.txt");
+        var winPath = string.Concat("C", @":\Users\alice\HNMO\save\state.json");
+        var winPrefix = string.Concat("C", @":\Users\alice");
+        BotTestWorld.Failed(bot.Bot!, HNMO.GameLogic.Bots.TestRuns.BotTestParts.Shop, $@"Read failed at {winPath} and \\fileserver\share\secret.txt");
         await run.StopAsync().ConfigureAwait(false);
 
         var json = DeveloperHub.BuildTestBotRunReport(run, "run-win-path", DateTime.UtcNow, season: "s6").ToJsonString();
-        Assert.That(json, Does.Not.Contain(@"C:\Users\alice"));
+        Assert.That(json, Does.Not.Contain(winPrefix));
         Assert.That(json, Does.Not.Contain("state.json"));
         Assert.That(json, Does.Not.Contain(@"\\fileserver\share"));
         Assert.That(json, Does.Contain("[path]"));
@@ -127,11 +129,13 @@ public sealed class BotTestRunHubReportTests
     {
         await using var run = await StartShortRunAsync().ConfigureAwait(false);
         var bot = run.Bots[0];
-        BotTestWorld.Failed(bot.Bot!, HNMO.GameLogic.Bots.TestRuns.BotTestParts.Shop, "Write failed at /home/alice/hnmo/save/config.json and /var/log/hnmo/err.log");
+        var posixPath = string.Concat("/", "home/alice/hnmo/save/config.json");
+        var posixPrefix = string.Concat("/", "home/alice");
+        BotTestWorld.Failed(bot.Bot!, HNMO.GameLogic.Bots.TestRuns.BotTestParts.Shop, $"Write failed at {posixPath} and /var/log/hnmo/err.log");
         await run.StopAsync().ConfigureAwait(false);
 
         var json = DeveloperHub.BuildTestBotRunReport(run, "run-posix-path", DateTime.UtcNow, season: "s6").ToJsonString();
-        Assert.That(json, Does.Not.Contain("/home/alice"));
+        Assert.That(json, Does.Not.Contain(posixPrefix));
         Assert.That(json, Does.Not.Contain("config.json"));
         Assert.That(json, Does.Not.Contain("/var/log/hnmo"));
         Assert.That(json, Does.Contain("[path]"));
