@@ -110,6 +110,18 @@ internal static class DatabaseRestoreCoordinator
             return null;
         }
 
+        var looksLikeHnmoBackup = databases.Any(db =>
+            string.Equals(db, MainDatabaseName, StringComparison.Ordinal)
+            || string.Equals(db, "classic", StringComparison.Ordinal)
+            || db.EndsWith("_s6", StringComparison.Ordinal)
+            || db.EndsWith("_s9", StringComparison.Ordinal)
+            || db.EndsWith("_arena", StringComparison.Ordinal)
+            || db.EndsWith("_classic", StringComparison.Ordinal));
+        if (!looksLikeHnmoBackup)
+        {
+            return null;
+        }
+
         var mismatched = databases.Where(db => !allowed.Contains(db)).ToList();
         if (mismatched.Count == 0)
         {
