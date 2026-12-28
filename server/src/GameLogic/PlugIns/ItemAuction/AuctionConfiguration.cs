@@ -66,7 +66,10 @@ public sealed class AuctionConfiguration
     /// <summary>Gets or sets a value indicating whether the public website shows seller character names.</summary>
     public bool ShowSellerOnWebsite { get; set; }
 
-    /// <summary>Gets or sets how many days a won item waits in the Gremory Case when the bag is full.</summary>
+    /// <summary>
+    /// Gets or sets how many days a won item waited in the Gremory Case. It has no effect any more: without room in the bag,
+    /// the item stays in the auction's own list without an end. Kept for saved settings.
+    /// </summary>
     [Range(1, 365)]
     public int GremoryExpiryDays { get; set; } = 7;
 

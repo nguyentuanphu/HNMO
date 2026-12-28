@@ -2878,7 +2878,7 @@
     <value>HNMO Item Auction</value>
   </data>
   <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
-    <value>Per-season Item Auction with escrow, last-minute extension, and Gremory Case delivery (OFF by default).</value>
+    <value>Per-season Item Auction with escrow, last-minute extension, and items which wait for room in the bag (OFF by default).</value>
   </data>
   <data name="MarketPlugIn_Name" xml:space="preserve">
     <value>HNMO Item Market</value>

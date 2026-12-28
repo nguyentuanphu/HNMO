@@ -3107,7 +3107,7 @@
     <value>Đấu giá vật phẩm HNMO</value>
   </data>
   <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
-    <value>Đấu giá vật phẩm theo từng mùa với ký gửi an toàn, gia hạn phút cuối và giao qua Hộp đồ Gremory (mặc định TẮT).</value>
+    <value>Đấu giá vật phẩm theo từng mùa với ký gửi an toàn, gia hạn phút cuối và giữ đồ đến khi túi có chỗ (mặc định TẮT).</value>
   </data>
   <data name="MarketPlugIn_Name" xml:space="preserve">
     <value>Chợ vật phẩm HNMO</value>

@@ -998,7 +998,10 @@ public sealed class EscrowContractsPlugIn :
     private ValueTask CreateHostVndFromPlayerAsync(Player player, JsonElement? root) =>
         this.CreateContractCoreAsync(player, root, EscrowHostVndEngine.ModeName);
 
-    private async ValueTask CreateContractCoreAsync(Player player, JsonElement? root, string mode)
+    private ValueTask CreateContractCoreAsync(Player player, JsonElement? root, string mode) =>
+        player.RunPersistenceExclusiveAsync(() => this.CreateContractLockedAsync(player, root, mode));
+
+    private async ValueTask CreateContractLockedAsync(Player player, JsonElement? root, string mode)
     {
         var directVnd = string.Equals(mode, EscrowDirectVndEngine.ModeName, StringComparison.Ordinal);
         var hostVnd = string.Equals(mode, EscrowHostVndEngine.ModeName, StringComparison.Ordinal);
