@@ -243,6 +243,34 @@ internal sealed class SecondaryPostgresStartupTests
     }
 
     /// <summary>
+    /// i524: A real Classic <c>HNMO.Startup</c> process in host-login fallback mode (<c>DB_SEASON_USER</c>/<c>DB_SEASON_PW</c>
+    /// set to owner login + <c>HNMO_DB_LOGIN_FALLBACK=1</c>) starts cleanly and stays alive even when <c>PUBLIC</c>
+    /// connect privileges are revoked on both the shared and realm databases.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryClassic_HostLoginFallback_PublicRevoked_StartsAndOpensPortsWithout42501Async()
+    {
+        var dbBase = "hnmo_i524_fb_" + Guid.NewGuid().ToString("N")[..10];
+        var classicDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, dbBase);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(classicDb);
+
+        var sharedConn = this.BuildDatabaseConnectionString(dbBase);
+        PostgresBootstrap.ResetCacheForTests();
+        var sharedStore = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        using var deadlockCts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await sharedStore.EnsureSharedSchemaMigratedAsync(deadlockCts.Token).ConfigureAwait(false);
+
+        await this.RunSecondaryProcessSmokeAsync(
+            dbBase,
+            classicDb,
+            HnmoSeasonInstance.Classic,
+            seasonSixEnabled: false,
+            hostLoginFallback: true).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// N2: When Season 6.3 turns back on after an S9-only run left <c>hnmo</c> migrated with shared accounts
     /// but zero <c>GameConfiguration</c> rows, Season 6.3 must initialize <c>GameConfiguration</c> without
     /// dropping the shared database or losing accounts created while Season 6.3 was off.
@@ -338,7 +366,7 @@ internal sealed class SecondaryPostgresStartupTests
         }
     }
 
-    private async Task RunSecondaryProcessSmokeAsync(string dbBase, string realmDb, string seasonKey, bool seasonSixEnabled)
+    private async Task RunSecondaryProcessSmokeAsync(string dbBase, string realmDb, string seasonKey, bool seasonSixEnabled, bool hostLoginFallback = false)
     {
         var tempDir = Directory.CreateTempSubdirectory("hnmo-sec-proc-");
         var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
@@ -466,6 +494,15 @@ internal sealed class SecondaryPostgresStartupTests
         psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
         psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
         psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+        if (hostLoginFallback)
+        {
+            await ExecuteScalarAsync(
+                this._maintenanceConnString,
+                $"REVOKE ALL ON DATABASE \"{dbBase}\" FROM PUBLIC; REVOKE ALL ON DATABASE \"{realmDb}\" FROM PUBLIC; SELECT 1;").ConfigureAwait(false);
+            psi.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = builder.Username ?? "postgres";
+            psi.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = builder.Password ?? TestPassword;
+            psi.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+        }
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll");
         var stdout = proc.StandardOutput.ReadToEndAsync();
@@ -500,6 +537,13 @@ internal sealed class SecondaryPostgresStartupTests
                 }
 
                 await Task.Delay(500).ConfigureAwait(false);
+            }
+
+            if (opened && hostLoginFallback)
+            {
+                // Verify the realm does not die ~4s after initialization with 42501 on config/account/friend/guild.
+                await Task.Delay(5_000).ConfigureAwait(false);
+                Assert.That(proc.HasExited, Is.False, $"Realm exited unexpectedly after opening ports in host-login fallback mode. Err tail: {Tail(stderr)}");
             }
 
             if (!opened)

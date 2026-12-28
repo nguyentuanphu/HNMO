@@ -239,7 +239,7 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
                 Assert.That(fallbackOk, Is.True, fallbackErr);
 
                 var fallbackEvents = await File.ReadAllLinesAsync(eventsPath).ConfigureAwait(false);
-                Assert.That(fallbackEvents, Has.Some.Match(@"^RUN:s9:realm:<unset>:<unset>:.*:1$"));
+                Assert.That(fallbackEvents, Has.Some.Match(@"^RUN:s9:realm:postgres:has_season_pw:.*:1$"));
                 var notice = SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir);
                 Assert.That(notice, Is.Not.Null);
                 Assert.That(notice!.MessageEn, Is.Not.Empty);
@@ -295,7 +295,7 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
             Assert.That(extOk, Is.True, extErr);
 
             var extEvents = await File.ReadAllLinesAsync(eventsPath).ConfigureAwait(false);
-            Assert.That(extEvents, Has.Some.Match(@"^RUN:s9:realm:<unset>:<unset>:.*:1$"));
+            Assert.That(extEvents, Has.Some.StartsWith($"RUN:s9:realm:{noCreateRole}:has_season_pw:").And.EndsWith(":1"));
             var extNotice = SeasonDatabaseLoginStore.TryReadFallbackNotice(saveDir);
             Assert.That(extNotice, Is.Not.Null);
             Assert.That(extNotice!.MessageEn, Does.Contain("cannot create roles"));
@@ -713,6 +713,123 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    /// <summary>
+    /// i524: <see cref="GameLauncher.RunOwnerPrepareDatabaseStepAsync"/> kills the preparation process
+    /// when the timeout expires instead of leaving it running beside the realm.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task RunOwnerPrepareDatabaseStepAsync_TerminatesChildProcessOnTimeoutAsync()
+    {
+        var folder = NewFolder("prep-timeout");
+        var pidFile = Path.Combine(folder, "prep.pid");
+        var serverDir = Path.Combine(folder, "server");
+        var saveDir = Path.Combine(folder, "save");
+        var webDir = Path.Combine(folder, "web");
+        var pgDir = Path.Combine(folder, "postgres");
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(webDir);
+        Directory.CreateDirectory(pgDir);
+
+        try
+        {
+            var stubSource = $$"""
+using System;
+using System.IO;
+using System.Threading;
+
+class Program
+{
+    static int Main(string[] args)
+    {
+        File.WriteAllText(@"{{pidFile}}", Environment.ProcessId.ToString());
+        Thread.Sleep(30000);
+        return 0;
+    }
+}
+""";
+            var stubCsproj = """
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>HNMO.Startup</AssemblyName>
+  </PropertyGroup>
+</Project>
+""";
+            var stubSrcDir = Path.Combine(folder, "stub-src");
+            Directory.CreateDirectory(stubSrcDir);
+            await File.WriteAllTextAsync(Path.Combine(stubSrcDir, "Program.cs"), stubSource).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(stubSrcDir, "HNMO.Startup.csproj"), stubCsproj).ConfigureAwait(false);
+
+            var build = Process.Start(new ProcessStartInfo("dotnet", ["build", stubSrcDir, "-c", "Release", "-o", serverDir])
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            })!;
+            await build.WaitForExitAsync().ConfigureAwait(false);
+            Assert.That(build.ExitCode, Is.Zero, "Failed to build timeout stub");
+
+            var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                DatabasePort = 5432,
+                DatabaseName = "hnmo",
+                DatabasePassword = TestPassword,
+            });
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                PostgresPath = pgDir,
+                ServerPath = serverDir,
+                SavePath = saveDir,
+                SettingsFilePath = settingsPath,
+                DatabasePort = 5432,
+                DatabasePassword = TestPassword,
+                HostSetupToken = "test-token",
+                WebPort = 18080,
+                AdminUrl = "http://127.0.0.1:18095",
+                ConnectServerPort = 48006,
+                StandaloneSharedHostMode = true,
+                SeasonSixEnabled = true,
+            };
+            var launcher = NewLauncher(options, webDir);
+
+            var prepared = await launcher.RunOwnerPrepareDatabaseStepAsync(
+                HnmoSeasonInstance.Classic,
+                isSharedHost: false,
+                passInitWorld: false,
+                splitSeasonSix: true,
+                gameAddress: null,
+                CancellationToken.None,
+                timeoutOverride: TimeSpan.FromMilliseconds(300)).ConfigureAwait(false);
+
+            Assert.That(prepared, Is.False);
+            Assert.That(File.Exists(pidFile), Is.True, "Stub prepare process should have started before timeout.");
+            var pid = int.Parse((await File.ReadAllTextAsync(pidFile).ConfigureAwait(false)).Trim());
+            await Task.Delay(300).ConfigureAwait(false);
+            var stillAlive = false;
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                stillAlive = !p.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                stillAlive = false;
+            }
+            Assert.That(stillAlive, Is.False, $"Timed-out preparation process PID {pid} should have been terminated.");
+        }
+        finally
+        {
+            DeleteTemp(folder);
+        }
     }
 
     private static int ReserveBlockBase(int startPort, int span)
