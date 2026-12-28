@@ -658,7 +658,7 @@
       "group": 13,
       "number": 30,
       "level": 150,
-      "defense": 0,
+      "defense": 15,
       "requirements": {
         "level": 150
       }
