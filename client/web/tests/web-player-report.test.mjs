@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  buildHubReport,
   buildReport,
   createRng,
   parseArgs,
@@ -70,17 +71,37 @@ test('buildReport and writeReportFiles emit #1295-compatible JSON and EN/VI summ
           consoleErrors: ['TypeError: failed'],
         },
       ],
-      classes: [{ className: 'DarkKnight', levelReached: 150, passed: 9, failed: 1, steps: Array(10).fill({ step: 'x', ok: true }) }],
+      classes: [{
+        className: 'DarkKnight',
+        levelReached: 150,
+        passed: 8,
+        failed: 1,
+        skipped: 1,
+        steps: [
+          ...Array(8).fill({ step: 'x', status: 'passed' }),
+          { step: 'mix', status: 'failed', reason: 'item missing' },
+          { step: 'guild', status: 'skipped', reason: 'Level < 150' },
+        ],
+      }],
     });
 
     const { jsonPath, txtPath } = writeReportFiles(dir, report);
     const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
     assert.equal(parsed.runId, 'web-s6-20261228T030000Z-seed42');
+    assert.ok(parsed.version);
+    assert.ok(parsed.commit);
     assert.equal(parsed.season, 's6');
     assert.equal(parsed.mode, 'web-player');
     assert.equal(parsed.levelReached, 150);
     assert.equal(parsed.findings.length, 1);
     assert.equal(parsed.findings[0].message.includes('http://'), false);
+    assert.match(parsed.summary.en, /1 skipped/);
+    assert.match(parsed.summary.vi, /bỏ qua 1/);
+
+    const hub = buildHubReport(parsed);
+    assert.equal('screenshot' in hub.findings[0], false);
+    assert.equal('consoleErrors' in hub.findings[0], false);
+    assert.equal('classes' in hub, false);
 
     const txt = fs.readFileSync(txtPath, 'utf8');
     assert.match(txt, /\[EN\]/);

@@ -4,10 +4,27 @@
 //   node tools/local-checks/web-player.mjs --realm s6|s9|arena|classic --class all|dk|dw|fe|mg|dl|sum|rf --minutes 30 [--seed 12345] [--url http://127.0.0.1:8081] [--out C:/hnmo-work/web-player/run] [--headed]
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
+const pkg = require('../../client/web/package.json');
+
+export class SkippedStepError extends Error {
+  constructor(reason) {
+    super(reason);
+    this.name = 'SkippedStepError';
+  }
+}
+
+function resolveGitCommit() {
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..'), stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim() || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 const REALMS = ['s6', 's9', 'arena', 'classic'];
 const ALL_CLASSES = [
@@ -119,7 +136,7 @@ export function sanitizeMessage(raw, identifiers = []) {
 }
 
 /** Builds the #1295-compatible report object + short EN/VI text summary. */
-export function buildReport({ runId, realm, characterClass, levelReached, durationSeconds, endedAtUtc, seed, findings, classes }) {
+export function buildReport({ runId, realm, characterClass, levelReached, durationSeconds, endedAtUtc, seed, findings, classes, version = pkg.version || '0.1.0', commit = resolveGitCommit() }) {
   const safeFindings = findings.slice(0, 50).map((f) => ({
     message: sanitizeMessage(f.message, f.identifiers),
     count: Math.max(1, Math.min(1_000_000, Number(f.count) || 1)),
@@ -130,14 +147,17 @@ export function buildReport({ runId, realm, characterClass, levelReached, durati
   }));
 
   const totalSteps = classes.reduce((acc, c) => acc + c.steps.length, 0);
-  const passedSteps = classes.reduce((acc, c) => acc + c.passed, 0);
+  const passedSteps = classes.reduce((acc, c) => acc + (c.passed ?? c.steps.filter((s) => s.status === 'passed').length), 0);
+  const skippedSteps = classes.reduce((acc, c) => acc + (c.skipped ?? c.steps.filter((s) => s.status === 'skipped').length), 0);
   const faultCount = safeFindings.length;
 
-  const en = `Web test player (${realm}, seed ${seed}): ${passedSteps}/${totalSteps} steps passed across ${classes.length} class(es); ${faultCount} fault(s), max level ${levelReached}.`;
-  const vi = `Trình chơi thử web (${realm}, seed ${seed}): đạt ${passedSteps}/${totalSteps} bước qua ${classes.length} lớp nhân vật; ${faultCount} lỗi, cấp cao nhất ${levelReached}.`;
+  const en = `Web test player (${realm}, seed ${seed}): ${passedSteps}/${totalSteps} passed, ${skippedSteps} skipped, ${faultCount} fault(s) across ${classes.length} class(es); max level ${levelReached}.`;
+  const vi = `Trình chơi thử web (${realm}, seed ${seed}): đạt ${passedSteps}/${totalSteps} bước, bỏ qua ${skippedSteps}, ${faultCount} lỗi qua ${classes.length} lớp nhân vật; cấp cao nhất ${levelReached}.`;
 
   return {
     runId,
+    version,
+    commit,
     season: realm,
     mode: 'web-player',
     characterClass,
@@ -148,6 +168,25 @@ export function buildReport({ runId, realm, characterClass, levelReached, durati
     findings: safeFindings,
     summary: { en, vi },
     classes,
+  };
+}
+
+/** Strips local-only fields (screenshots, consoleErrors, steps, classes) so only #1295 fields go to the Hub. */
+export function buildHubReport(localReport) {
+  return {
+    runId: localReport.runId,
+    season: localReport.season,
+    mode: localReport.mode,
+    characterClass: localReport.characterClass,
+    levelReached: localReport.levelReached,
+    durationSeconds: localReport.durationSeconds,
+    at: localReport.at,
+    findings: (localReport.findings ?? []).map((f) => ({
+      message: f.message,
+      count: f.count,
+      firstAt: f.firstAt,
+      lastAt: f.lastAt,
+    })),
   };
 }
 
@@ -375,7 +414,7 @@ async function stepShopDropAndVault(page, rng) {
 }
 
 async function stepMixToEnd(page, realm, rng) {
-  if (realm === 'classic') return; // Chaos Machine disabled on Classic 0.97d
+  if (realm === 'classic') throw new SkippedStepError('Chaos Machine is disabled on Classic 0.97d');
   await moveAndSettle(page, 'noria', rng);
   await clickNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix_inventory #panel, .confirm-dialog', rng);
   await humanPause(page, rng, 500, 900);
@@ -409,7 +448,7 @@ async function stepQuestToEnd(page, realm, rng) {
 async function stepGuildCreateAndLeave(page, rng) {
   await moveAndSettle(page, 'devias', rng);
   const state = await readState(page);
-  if (state.level < 150) return; // Server rule requires level >= 150 to create a guild
+  if (state.level < 150) throw new SkippedStepError(`Level ${state.level} < 150 required to create a guild`);
   await clickNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild_info #panel, .rml-npc_dialogue #panel, .confirm-dialog', rng);
   await humanPause(page, rng, 500, 900);
   await page.keyboard.press('g');
@@ -523,10 +562,15 @@ async function run() {
       const stepReports = [];
       let passed = 0;
       let failed = 0;
+      let skipped = 0;
       let classLevel = 0;
 
       const execStep = async (name, allowChanges, fn) => {
-        if (Date.now() >= deadlineMs) return;
+        if (Date.now() >= deadlineMs) {
+          skipped++;
+          stepReports.push({ step: name, status: 'skipped', reason: 'Time budget reached', durationMs: 0 });
+          return;
+        }
         const stepStart = Date.now();
         const errStart = consoleErrors.length;
         const before = await readState(page).catch(() => null);
@@ -537,8 +581,13 @@ async function run() {
           if (after && after.level > maxLevel) maxLevel = after.level;
           compareState(before, after, name, allowChanges);
           passed++;
-          stepReports.push({ step: name, ok: true, durationMs: Date.now() - stepStart });
+          stepReports.push({ step: name, status: 'passed', durationMs: Date.now() - stepStart });
         } catch (err) {
+          if (err instanceof SkippedStepError) {
+            skipped++;
+            stepReports.push({ step: name, status: 'skipped', reason: err.message, durationMs: Date.now() - stepStart });
+            return;
+          }
           failed++;
           const shotName = `fault-${String(findings.length + 1).padStart(3, '0')}-${name}.png`;
           const shotRel = `screenshots/${shotName}`;
@@ -555,7 +604,7 @@ async function run() {
             consoleErrors: stepErrors,
             identifiers: [before?.name].filter(Boolean),
           });
-          stepReports.push({ step: name, ok: false, durationMs: Date.now() - stepStart, screenshot: shotRel, error: msg });
+          stepReports.push({ step: name, status: 'failed', reason: msg, durationMs: Date.now() - stepStart, screenshot: shotRel });
         }
       };
 
@@ -596,6 +645,7 @@ async function run() {
         levelReached: classLevel || savedBeforeLogout?.level || 0,
         passed,
         failed,
+        skipped,
         steps: stepReports,
       });
 
