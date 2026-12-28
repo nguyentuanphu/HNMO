@@ -1198,6 +1198,7 @@ void CSystem::Show(DWORD dwKey)
     }
     else if (dwKey == INTERFACE_QUEST_PROGRESS_ETC)
     {
+        HideAllGroupA();
         g_pQuestProgressByEtc->ProcessOpening();
     }
     else if (dwKey == INTERFACE_EMPIREGUARDIAN_NPC)
@@ -1721,6 +1722,8 @@ void CSystem::HideAllGroupA()
         INTERFACE_UNITEDMARKETPLACE_NPC_JULIA,
 
         mu::ui::window::INTERFACE_LUCKYITEMWND,
+        INTERFACE_LUCKYCOIN_REGISTRATION,
+        INTERFACE_EXCHANGE_LUCKYCOIN,
 
         0,
     };
@@ -1776,6 +1779,8 @@ void CSystem::HideAllGroupB()
 #endif //PBG_ADD_GENSRANKING
         INTERFACE_UNITEDMARKETPLACE_NPC_JULIA,
         mu::ui::window::INTERFACE_LUCKYITEMWND,
+        INTERFACE_LUCKYCOIN_REGISTRATION,
+        INTERFACE_EXCHANGE_LUCKYCOIN,
 
         0,
     };
