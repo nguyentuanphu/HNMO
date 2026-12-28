@@ -1348,7 +1348,7 @@ internal static class ControlEndpoints
                 {
                     reachable = false,
                     en = "No public address is set. Home PC: friends on Wi-Fi or Tailscale can join (in Tailscale, use \"Share\" on this single game computer only — never invite friends to your whole tailnet). VPS with a public IP/domain: set it in Host Settings and open TCP ports " + options.WebPort + " and " + primaryConnectPort + " — friends connect directly with no Tailscale needed.",
-                    vi = "Chưa đặt địa chỉ công khai. Máy nhà: bạn bè cùng Wi-Fi hoặc qua Tailscale vào được (trên Tailscale chỉ dùng \"Share\" cho riêng máy game này — không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: nhập trong Cài đặt máy chủ và mở cổng TCP " + options.WebPort + ", " + primaryConnectPort + " — bạn bè vào thẳng, không cần Tailscale.",
+                    vi = "Chưa đặt địa chỉ công khai. Máy nhà: bạn bè cùng Wi-Fi hoặc qua Tailscale vào được (trên Tailscale chỉ dùng \"Share\" cho riêng máy game này — không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: nhập trong Cài đặt server và mở cổng TCP " + options.WebPort + ", " + primaryConnectPort + " — bạn bè vào thẳng, không cần Tailscale.",
                 });
             }
 
@@ -1360,7 +1360,7 @@ internal static class ControlEndpoints
                     reachable = false,
                     lanOnly = true,
                     en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {formattedWebEndpoint} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
-                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
+                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt server.",
                 });
             }
 

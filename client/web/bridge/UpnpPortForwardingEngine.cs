@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDisposable
 {
     internal const string NeedsGoogleMessageEn = "Opening ports in the router needs a Google account. Sign in with Google on the Host profile page.";
-    internal const string NeedsGoogleMessageVi = "Cần đăng nhập Google để mở cổng trên router. Hãy đăng nhập ở trang Hồ sơ máy chủ.";
+    internal const string NeedsGoogleMessageVi = "Cần đăng nhập Google để mở cổng trên router. Hãy đăng nhập ở trang Hồ sơ server.";
     internal const string DisabledMessageEn = "Automatic port forwarding (UPnP/NAT-PMP) is disabled.";
     internal const string DisabledMessageVi = "Tự động mở cổng (UPnP/NAT-PMP) đang tắt.";
     internal const string IpWarningMessageEn = "Enabling UPnP/NAT-PMP exposes your real public IP address directly to players. Confirm the IP exposure acknowledgement to continue, or use Cloudflare Tunnel instead.";
