@@ -3,7 +3,7 @@
 import { SpeechBalloons } from './game/speechBalloons.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
-import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
+import { currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -187,15 +187,11 @@ console.log(`HNMO build ${HNMO_BUILD_STAMP} (project ${HNMO_PROJECT_ID})`);
 // The game's name players see (set in the admin panel): wait for /game-name.json before updating title or heading.
 void loadGameName();
 
-// The language (English by default): EN and VN buttons and a list of the other languages, on the
-// login screen and in the top bar.
+// The language (English by default): EN and VN buttons, on the login screen and in the top bar.
 const languagePickers = [...document.querySelectorAll<HTMLElement>('.language-picker')];
-const MAIN_LANGUAGES = ['en', 'vi'];
 const showLanguage = (language: Language) => {
   for (const picker of languagePickers) {
     for (const button of picker.querySelectorAll<HTMLButtonElement>('button[data-lang]')) button.setAttribute('aria-pressed', String(button.dataset.lang === language));
-    const more = picker.querySelector<HTMLSelectElement>('select.language-more');
-    if (more) more.value = MAIN_LANGUAGES.includes(language) ? '' : language;
   }
   const vi = language === 'vi';
   const web = document.getElementById('hnmoStageWebsite');
@@ -214,21 +210,10 @@ const chooseLanguage = (language: Language, from: HTMLElement) => {
     .catch(() => showLanguage(currentLanguage()));
   if (!from.closest('#loginLanguage')) from.blur(); // the game's keys (I, C, …) go back to the game
 };
-// The other languages of public/data/lang/index.json go into the list.
-void availableLanguages().then((languages) => {
-  const others = languages.filter((language) => !MAIN_LANGUAGES.includes(language.code));
-  for (const picker of languagePickers) {
-    const more = picker.querySelector<HTMLSelectElement>('select.language-more');
-    if (more) more.replaceChildren(new Option('More…', ''), ...others.map((language) => new Option(language.name, language.code)));
-  }
-  showLanguage(currentLanguage() === 'en' ? savedLanguage() : currentLanguage());
-});
 for (const picker of languagePickers) {
   for (const button of picker.querySelectorAll<HTMLButtonElement>('button[data-lang]')) {
     button.addEventListener('click', () => chooseLanguage(button.dataset.lang ?? 'en', button));
   }
-  const more = picker.querySelector<HTMLSelectElement>('select.language-more');
-  more?.addEventListener('change', () => { if (more.value) chooseLanguage(more.value, more); });
 }
 onLanguageChange(showLanguage);
 showLanguage(savedLanguage());

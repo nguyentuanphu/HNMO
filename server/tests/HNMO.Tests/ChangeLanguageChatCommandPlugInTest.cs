@@ -109,4 +109,21 @@ public class ChangeLanguageChatCommandPlugInTest
         Assert.That(player.Culture, Is.EqualTo(cultureBefore));
         Assert.That(player.Account.LanguageIsoCode, Is.EqualTo("en"));
     }
+
+    /// <summary>
+    /// Verifies that assigning an account with a removed language (<c>de</c>) falls back to English,
+    /// while <c>vi</c> resolves to Vietnamese.
+    /// </summary>
+    [Test]
+    public async ValueTask AccountAssignmentFallsBackRemovedLanguagesToEnglishAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var germanAccount = new Account { LoginName = "de_user", LanguageIsoCode = "de" };
+        player.Account = germanAccount;
+        Assert.That(player.Culture.TwoLetterISOLanguageName, Is.EqualTo("en"));
+
+        var vietnameseAccount = new Account { LoginName = "vi_user", LanguageIsoCode = "vi" };
+        player.Account = vietnameseAccount;
+        Assert.That(player.Culture.TwoLetterISOLanguageName, Is.EqualTo("vi"));
+    }
 }
