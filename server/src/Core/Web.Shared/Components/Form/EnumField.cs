@@ -21,12 +21,11 @@ public class EnumField<TEnum> : NotifyableInputBase<TEnum>
         builder.AddAttribute(2, "value", this.CurrentValueAsString);
         builder.AddAttribute(3, "onchange", EventCallback.Factory.CreateBinder<string?>(this, v => this.CurrentValueAsString = v, this.CurrentValueAsString));
 
-        var seq = 4;
         foreach (var val in Enum.GetValues<TEnum>())
         {
-            builder.OpenElement(seq++, "option");
-            builder.AddAttribute(seq++, "value", val.ToString());
-            builder.AddContent(seq++, val.ToString());
+            builder.OpenElement(4, "option");
+            builder.AddAttribute(5, "value", val.ToString());
+            builder.AddContent(6, val.ToString());
             builder.CloseElement();
         }
 
