@@ -35,12 +35,6 @@ void HideAll()
     g_pNewUISystem->HideAll();
 }
 
-void HideAllLocally()
-{
-    if (g_pNewUISystem)
-        g_pNewUISystem->HideAllLocally();
-}
-
 Rml::Element* FindElement(WindowId id, const char* selector)
 {
     if (!g_pNewUISystem->IsVisible(id))

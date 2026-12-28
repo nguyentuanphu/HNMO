@@ -1233,7 +1233,6 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Inventory::RestorePickedItem();
 
         MUHelper::g_MuHelper.EndSession();
-        UI::Windows::HideAllLocally();
         mu::ui::hnmo::CloseHnmoWindows();
         ReleaseMainData();
         CryWolfMVPInit();
@@ -1255,7 +1254,6 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
             AllStopSound();
             UI::Inventory::RestorePickedItem();
             MUHelper::g_MuHelper.EndSession();
-            UI::Windows::HideAllLocally();
             ReleaseMainData();
         }
 
@@ -1311,7 +1309,6 @@ void ResetClientToLoginScene()
         AllStopSound();
         UI::Inventory::RestorePickedItem();
         MUHelper::g_MuHelper.EndSession();
-        UI::Windows::HideAllLocally();
         ReleaseMainData();
     }
 

@@ -1677,30 +1677,6 @@ void CSystem::HideAll()
     }
 }
 
-void CSystem::HideAllLocally()
-{
-    if (!m_pNewUIMng)
-    {
-        return;
-    }
-
-    for (int i = INTERFACE_BEGIN + 1; i < INTERFACE_END; i++)
-    {
-        if (IsImpossibleHideInterface(i) == false && IsVisible(i) == true)
-        {
-            m_pNewUIMng->ShowInterface(i, false);
-        }
-    }
-
-    if (g_pMainFrame != nullptr)
-    {
-        g_pMainFrame->SetBtnState(MAINFRAME_BTN_FRIEND, false);
-        g_pMainFrame->SetBtnState(MAINFRAME_BTN_MYINVEN, false);
-        g_pMainFrame->SetBtnState(MAINFRAME_BTN_CHAINFO, false);
-        g_pMainFrame->SetBtnState(MAINFRAME_BTN_WINDOW, false);
-    }
-}
-
 void CSystem::HideAllGroupA()
 {
     Hide(INTERFACE_INVENTORY);
