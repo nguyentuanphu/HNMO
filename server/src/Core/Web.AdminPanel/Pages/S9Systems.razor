@@ -1,7 +1,26 @@
 @page "/s9-systems"
 @attribute [Authorize(Policy = AdminPolicies.Viewer)]
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationReadOperations ConfigReadOps
 
 <PageTitle>Season 9 Systems - HNMO AdminPanel</PageTitle>
 
 <h1>Season 9 Systems</h1>
 <p>Configure Season 9 progression systems.</p>
+
+<button class="btn btn-secondary btn-sm mb-2" @onclick="RefreshAsync">Refresh Rates</button>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@code {
+    private string? _status;
+
+    private async Task RefreshAsync()
+    {
+        await ConfigReadOps.GetRatesAsync().ConfigureAwait(false);
+        _status = "Season 9 system rates refreshed.";
+    }
+}

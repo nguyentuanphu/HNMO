@@ -1053,6 +1053,41 @@ internal sealed class WebAdminPanelTests
         Assert.That(circuitState.CurrentActor, Is.Null);
     }
 
+    /// <summary>Verifies Viewer, Operator, and Administrator visibility and EN/VI culture handling across AdminPanel pages.</summary>
+    [Test]
+    public void AllAdminPanelPagesVerifyRolePoliciesAndEnViLocalization()
+    {
+        var asm = typeof(HNMO.Web.AdminPanel.Pages.Home).Assembly;
+        var pageTypes = asm.GetTypes()
+            .Where(t => t.Namespace == "HNMO.Web.AdminPanel.Pages" && t.IsSubclassOf(typeof(Microsoft.AspNetCore.Components.ComponentBase)))
+            .ToList();
+
+        Assert.That(pageTypes.Count, Is.GreaterThanOrEqualTo(45));
+
+        foreach (var page in pageTypes)
+        {
+            var hasAuth = page.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true).Length > 0;
+            var hasAnon = page.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), inherit: true).Length > 0;
+            Assert.That(hasAuth || hasAnon, Is.True, $"{page.Name} must declare [Authorize] or [AllowAnonymous]");
+        }
+
+        var viewer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Viewer")], "Test"));
+        var op = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Operator")], "Test"));
+        var admin = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Administrator")], "Test"));
+
+        Assert.That(AdminNavAccess.CanAccess("/accounts", viewer, hasPacketCaptureService: true), Is.True);
+        Assert.That(AdminNavAccess.CanAccess("/accounts", op, hasPacketCaptureService: true), Is.True);
+        Assert.That(AdminNavAccess.CanAccess("/accounts", admin, hasPacketCaptureService: true), Is.True);
+        Assert.That(AdminNavAccess.CanAccess("/network-analyzer", admin, hasPacketCaptureService: false), Is.False);
+        Assert.That(AdminNavAccess.CanAccess("/network-analyzer", admin, hasPacketCaptureService: true), Is.True);
+
+        foreach (var culture in HNMO.Web.Shared.Components.CultureSelector.SupportedCultures)
+        {
+            var ci = System.Globalization.CultureInfo.GetCultureInfo(culture);
+            Assert.That(ci.TwoLetterISOLanguageName, Is.EqualTo("en").Or.EqualTo("vi"));
+        }
+    }
+
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue => value;

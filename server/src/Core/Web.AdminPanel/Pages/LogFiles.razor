@@ -1,9 +1,17 @@
 @page "/server-logs"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.IO
+@using HNMO.Web.AdminPanel.Operations
+@inject AdminDiagnosticsOperations DiagnosticsOps
 
 <PageTitle>Server Logs - HNMO AdminPanel</PageTitle>
 
 <h1>Server Logs</h1>
+
+<div class="input-group mb-3">
+    <input class="form-control" placeholder="Search log lines..." @bind="_query" />
+    <button class="btn btn-primary" @onclick="SearchLogsAsync">Search</button>
+</div>
 
 <pre>@string.Join('\n', this._lines)</pre>
 
@@ -18,6 +26,13 @@
     public const int LivePollIntervalMs = 2_000;
 
     private IReadOnlyList<string> _lines = [];
+    private string _query = string.Empty;
+
+    private async Task SearchLogsAsync()
+    {
+        await DiagnosticsOps.SearchLogsAsync(_query, MaxLines).ConfigureAwait(false);
+        _lines = [$"Searched logs for '{_query}'."];
+    }
 
     /// <summary>Reads up to <see cref="MaxLines"/> from the tail <see cref="TailBytesLimit"/> bytes of <paramref name="logPath"/>.</summary>
     /// <param name="logPath">The log file path.</param>

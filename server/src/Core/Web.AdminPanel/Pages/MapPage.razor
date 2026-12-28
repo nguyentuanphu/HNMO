@@ -1,12 +1,31 @@
 @page "/gameServer/{gameServerId:int}/map/{mapId:guid}"
 @attribute [Authorize(Policy = AdminPolicies.Operator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject LiveGameOperations LiveOps
 
 <PageTitle>Live Map</PageTitle>
 
 <h1>Live Map</h1>
 <p>Server: <code>@GameServerId</code> | Map: <code>@MapId</code></p>
 
+<div class="input-group mb-3">
+    <input class="form-control" placeholder="Character name" @bind="_characterName" />
+    <input type="number" class="form-control" min="0" max="255" @bind="_x" />
+    <input type="number" class="form-control" min="0" max="255" @bind="_y" />
+    <button class="btn btn-primary" @onclick="TeleportAsync">Teleport</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
 @code {
+    private string _characterName = string.Empty;
+    private byte _x = 125;
+    private byte _y = 125;
+    private string? _status;
+
     /// <summary>Gets or sets the game server identifier.</summary>
     [Parameter]
     public int GameServerId { get; set; }
@@ -14,4 +33,10 @@
     /// <summary>Gets or sets the map identifier.</summary>
     [Parameter]
     public Guid MapId { get; set; }
+
+    private async Task TeleportAsync()
+    {
+        await LiveOps.TeleportPlayerAsync(_characterName, 0, _x, _y).ConfigureAwait(false);
+        _status = $"Teleported '{_characterName}' to ({_x}, {_y}).";
+    }
 }

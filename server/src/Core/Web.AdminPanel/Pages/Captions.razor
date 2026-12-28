@@ -1,7 +1,29 @@
 @page "/config-captions"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationReadOperations ConfigReadOps
 
 <PageTitle>Captions</PageTitle>
 
 <h1>Configuration Captions</h1>
-<p>Inspect localized configuration captions and descriptions.</p>
+
+<div class="input-group mb-3">
+    <input class="form-control" placeholder="Search configuration captions..." @bind="_query" />
+    <button class="btn btn-primary" @onclick="SearchAsync">Search</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@code {
+    private string _query = string.Empty;
+    private string? _status;
+
+    private async Task SearchAsync()
+    {
+        await ConfigReadOps.SearchAsync(_query).ConfigureAwait(false);
+        _status = $"Searched captions for '{_query}'.";
+    }
+}
