@@ -474,7 +474,7 @@ test('MobileBridge enforces https-only external scheme allowlist, requires confi
 test('main.ts readTicketFromHash and initLogin preselect Classic on #season=classic and ?season=classic without ticket', async () => {
   const mainSrc = fs.readFileSync(path.join(webRoot, 'src/main.ts'), 'utf8');
   assert.match(mainSrc, /readTicketFromHash[\s\S]{0,600}season/);
-  assert.match(mainSrc, /initLogin[\s\S]{0,3000}preferredSeason/);
+  assert.match(mainSrc, /function initLogin\b[\s\S]{0,4000}preferredSeason/);
   assert.match(mainSrc, /dataset\.preferredSeason/);
 
   const { parseLaunchSeason, readLaunchParamsFromUrl, appendSeasonToUrl } = await import('../public/js/launchSeason.js');

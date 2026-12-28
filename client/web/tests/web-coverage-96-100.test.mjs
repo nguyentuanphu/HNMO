@@ -8,6 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const origSetTimeout = globalThis.setTimeout;
+const keepAlive = setInterval(() => {}, 60_000);
+test.after(() => clearInterval(keepAlive));
 globalThis.setTimeout = (fn, ms, ...args) => {
   const t = origSetTimeout(fn, ms, ...args);
   t?.unref?.();
