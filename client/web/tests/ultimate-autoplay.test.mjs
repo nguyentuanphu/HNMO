@@ -359,7 +359,7 @@ test('i505: muHelperPolicy (F5 59) gates Classic MU Helper features, Ultimate st
     assert.match(onePageSrc, /this\.badge\('autoPickSkills'\)/);
     assert.match(onePageSrc, /this\.badge\('alerts'\)/);
     assert.match(onePageSrc, /this\.badge\('stopTimer'\)/);
-    assert.match(onePageSrc, /this\.badge\('hudBar'\)/);
+    assert.doesNotMatch(onePageSrc, /showUltimateHud/);
     assert.match(winSrc, /onRealmFeaturesChange\([\s\S]*refreshPolicy\(\)/);
 
     // Extras defaults hydration preserves saved characters and applies defaults only when unsaved.

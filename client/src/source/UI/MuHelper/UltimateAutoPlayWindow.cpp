@@ -61,11 +61,8 @@ namespace mu::ui::window
 
     bool CUltimateAutoPlayWindow::ShouldShowHud() const
     {
-        const auto& state = MUHelper::HnmoState();
-        return IsVisible()
-            && GameLogic::SeasonNine::ClientState().MuHelperEnabled()
-            && state.Policy().enabled
-            && state.Settings().showUltimateHud;
+        // Unified into the single AutoPlay config window (i542); never show a separate floating HUD bar.
+        return false;
     }
 
     void CUltimateAutoPlayWindow::OpenSettings() const

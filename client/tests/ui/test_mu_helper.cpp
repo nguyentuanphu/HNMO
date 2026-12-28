@@ -328,7 +328,8 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.fixture.Refresh();
     CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
-    // 2. Toggling "Show floating HUD" in Window 1 shows CUltimateAutoPlayWindow with consistent 'Z' labels.
+    // 2. Floating HUD checkbox is removed from Window 1, and even if showUltimateHud=true in legacy settings,
+    // CUltimateAutoPlayWindow stays hidden (i542: unified into 1 single AutoPlay window).
     scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, true);
     scope.manager.Update();
     scope.fixture.Refresh();
@@ -345,7 +346,7 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
             break;
         }
     }
-    REQUIRE(showHudRow != nullptr);
+    CHECK(showHudRow == nullptr);
     Rml::ElementList hiddenLiveEls;
     configDoc->QuerySelectorAll(hiddenLiveEls, ".hnmo-row.hidden, .hnmo-preset.hidden");
     REQUIRE(hiddenLiveEls.size() >= 24);
@@ -381,29 +382,16 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
         REQUIRE(found != nullptr);
         CHECK_FALSE(found->IsVisible(true));
     }
-    showHudRow->Click();
-    REQUIRE(MUHelper::HnmoState().Settings().showUltimateHud);
 
+    MUHelper::HnmoState().Settings().showUltimateHud = true;
     scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, false);
     scope.hudWin.SyncDocVisibility(true);
     scope.manager.Update();
     scope.fixture.Refresh();
-    REQUIRE(scope.hudWin.Document() != nullptr);
-    CHECK(scope.hudWin.Document()->IsVisible());
-    Rml::Element* hudEl = scope.hudWin.Document()->GetElementById("hnmo-ultimate-hud");
-    REQUIRE(hudEl != nullptr);
-    CHECK_FALSE(hudEl->IsClassSet("hidden"));
-    Rml::Element* openBtn = scope.hudWin.Document()->GetElementById("uap_btn_open");
-    REQUIRE(openBtn != nullptr);
-    CHECK(openBtn->GetInnerRML() == "Settings (Z)");
+    CHECK_FALSE(scope.hudWin.ShouldShowHud());
+    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
-    GameConfig::GetInstance().SetUILocale(L"vi");
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    CHECK(openBtn->GetInnerRML() == "C\xC3\xA0i \xC4\x91\xE1\xBA\xB7t (Z)");
-    GameConfig::GetInstance().SetUILocale(L"en");
-
-    // 3. Classic 0.97d (!MuHelperEnabled()) suppresses the HUD even while showUltimateHud is true.
+    // 3. Classic 0.97d (!MuHelperEnabled()) also keeps the HUD suppressed.
     const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";
     std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
     settingsPkt[0] = 0xC2;

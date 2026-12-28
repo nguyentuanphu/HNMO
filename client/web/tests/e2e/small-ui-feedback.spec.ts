@@ -51,23 +51,15 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   await page.keyboard.press('Alt');
   expect(await page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.ground.namesShown)).toBe(false);
 
-  // 11. Floating Ultimate HUD is hidden by default and, once opted in, can be minimized and expanded.
+  // 11. Floating Ultimate HUD bar is removed/always hidden and its toggle is not in Window 1 (i542).
   const hud = page.locator('#hnmo-ultimate-hud');
   await expect(hud).toBeHidden({ timeout: 60_000 });
   await page.keyboard.press('Alt+z');
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible({ timeout: 90_000 });
-  await helperCfg.locator('#hnmo_autoplay_onepage input[data-uap-key="showUltimateHud"]').click();
-  await helperCfg.locator('#btn_save').click();
+  await expect(helperCfg.locator('#hnmo_autoplay_onepage input[data-uap-key="showUltimateHud"]')).toHaveCount(0);
+  await helperCfg.locator('#btn_exit').click();
   await expect(helperCfg).toHaveCount(0);
-  await expect(hud).toBeVisible({ timeout: 60_000 });
-  const minBtn = hud.locator('[data-uap-hud="minimize"]');
-  await minBtn.click();
-  await expect(hud).toHaveClass(/\bminimized\b/);
-  await expect(hud.locator('[data-uap-hud="open"]')).toBeHidden();
-  await minBtn.click();
-  await expect(hud).not.toHaveClass(/\bminimized\b/);
-  await expect(hud.locator('[data-uap-hud="open"]')).toBeVisible();
 
   await expectNoPageErrors(errors);
 });

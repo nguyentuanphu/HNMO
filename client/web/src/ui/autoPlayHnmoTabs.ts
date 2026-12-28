@@ -796,10 +796,7 @@ export class AutoPlayHnmoTabs {
   }
 
   private renderStatsSection(): string {
-    const d = this.draft;
-    const hud = this.badge('hudBar');
     return `<div class="hnmo-col">
-      ${uapCheckboxRow('showUltimateHud', tx('Show floating Ultimate HUD bar', 'Hiện thanh Ultimate nổi') + hud.tag, d.showUltimateHud, hud.disabled)}
       <div id="uap-stats-body" class="hnmo-stats-grid">${this.renderStatsHtml()}</div>
       <button type="button" id="uap-reset-stats" class="hnmo-btn">${tx('Reset Stats', 'Đặt lại thống kê')}</button>
     </div>`;
