@@ -516,6 +516,78 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         }
     }
 
+    [Test]
+    public async Task CancelAuction_EnforcesSellerBidsAndIdempotency_AndExposesPeeksAndPendingDeliveriesAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            Assert.Ignore("PostgreSQL test database is not configured.");
+            return;
+        }
+
+        var store = new PostgresItemAuctionStore(this.DatabaseConnection);
+        await store.EnsureSchemaAsync().ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+
+        // 1. Missing auction -> NotFound
+        Assert.That(await store.CancelAuctionAsync("pg_missing", "pg_seller", now).ConfigureAwait(false), Is.EqualTo(AuctionCancelStatus.NotFound));
+
+        // 2. Auction with zero bids: wrong seller -> NotSeller; seller -> Success + 1 delivery; second cancel -> NotActive
+        var noBidId = "pg_cancel_" + Guid.NewGuid().ToString("N")[..8];
+        var createNoBid = await store.CreateAuctionAsync(
+            new AuctionRecord
+            {
+                Id = noBidId,
+                SellerLogin = "pg_seller",
+                SellerCharacter = "PgSeller",
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngọc Ước Nguyện" },
+                Currency = AuctionCurrency.Zen,
+                StartPrice = 1000,
+                CreatedAtUtc = now,
+                EndsAtUtc = now.AddMinutes(30),
+                Status = AuctionStatus.Active,
+            },
+            maxPerAccount: 10).ConfigureAwait(false);
+        Assert.That(createNoBid, Is.EqualTo(AuctionCreateStatus.Success));
+
+        Assert.That(await store.CancelAuctionAsync(noBidId, "pg_other", now).ConfigureAwait(false), Is.EqualTo(AuctionCancelStatus.NotSeller));
+        Assert.That(await store.CancelAuctionAsync(noBidId, "pg_seller", now).ConfigureAwait(false), Is.EqualTo(AuctionCancelStatus.Success));
+        Assert.That(await store.CancelAuctionAsync(noBidId, "pg_seller", now).ConfigureAwait(false), Is.EqualTo(AuctionCancelStatus.NotActive));
+
+        var deliveries = await store.PeekDeliveriesAsync("pg_seller").ConfigureAwait(false);
+        Assert.That(deliveries.Where(d => d.AuctionId == noBidId).ToList(), Has.Count.EqualTo(1));
+        Assert.That(deliveries.Single(d => d.AuctionId == noBidId).Reason, Is.EqualTo("Cancelled"));
+
+        var pending = await store.ListPendingDeliveriesAsync(limit: 10).ConfigureAwait(false);
+        Assert.That(pending.Any(d => d.AuctionId == noBidId && d.Reason == "Cancelled"), Is.True);
+
+        // 3. Auction with a bid: cancel -> HasBids; outbid refund visible via PeekPayoutsAsync
+        var withBidId = "pg_cancel_bid_" + Guid.NewGuid().ToString("N")[..8];
+        await store.CreateAuctionAsync(
+            new AuctionRecord
+            {
+                Id = withBidId,
+                SellerLogin = "pg_seller",
+                SellerCharacter = "PgSeller",
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Group = 14, Number = 14, NameEn = "Jewel of Soul", NameVi = "Ngọc Tâm Linh" },
+                Currency = AuctionCurrency.Zen,
+                StartPrice = 1000,
+                CreatedAtUtc = now,
+                EndsAtUtc = now.AddMinutes(30),
+                Status = AuctionStatus.Active,
+            },
+            maxPerAccount: 10).ConfigureAwait(false);
+
+        Assert.That((await store.PlaceBidAsync(withBidId, "pg_bid1", "Bid1", 1000, 100, 5, 120, now).ConfigureAwait(false)).Status, Is.EqualTo(AuctionBidStatus.Success));
+        Assert.That(await store.CancelAuctionAsync(withBidId, "pg_seller", now).ConfigureAwait(false), Is.EqualTo(AuctionCancelStatus.HasBids));
+        Assert.That((await store.PeekDeliveriesAsync("pg_seller").ConfigureAwait(false)).Any(d => d.AuctionId == withBidId), Is.False);
+
+        Assert.That((await store.PlaceBidAsync(withBidId, "pg_bid2", "Bid2", 1500, 100, 5, 120, now).ConfigureAwait(false)).Status, Is.EqualTo(AuctionBidStatus.Success));
+        var refunds = await store.PeekPayoutsAsync("pg_bid1").ConfigureAwait(false);
+        Assert.That(refunds.Where(p => p.AuctionId == withBidId).ToList(), Has.Count.EqualTo(1));
+        Assert.That(refunds.Single(p => p.AuctionId == withBidId).Amount, Is.EqualTo(1000));
+    }
+
     // Like LoadAsync, but with the Zen and the items as they were saved.
     private async Task<Player> LoadAgainAsync(string login)
     {
