@@ -1,0 +1,112 @@
+// <copyright file="RestoreDatabaseNameMismatchTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using HNMO.Interfaces;
+using HNMO.Web;
+using NUnit.Framework;
+
+namespace HNMO.Launcher.Tests;
+
+public sealed class RestoreDatabaseNameMismatchTests : IDisposable
+{
+    private readonly string tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-restore-mismatch-{Guid.NewGuid():N}");
+
+    public RestoreDatabaseNameMismatchTests()
+    {
+        Directory.CreateDirectory(Path.Combine(this.tempDir, "backups"));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(this.tempDir))
+        {
+            Directory.Delete(this.tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task CheckBackupDatabaseNameMismatch_RefusesBackupForDifferentDatabaseName_FromContentsEntryAsync()
+    {
+        var fileName = "hnmo-backup-other.zip";
+        var zipPath = Path.Combine(this.tempDir, "backups", fileName);
+        WriteTestBackupZip(
+            zipPath,
+            contentsDatabases: ["hnmo", "hnmo_arena", "hnmo_classic", "hnmo_s9"],
+            sqlText: null);
+
+        var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
+            this.tempDir,
+            fileName,
+            "mycustom",
+            CancellationToken.None);
+
+        Assert.That(mismatch, Is.Not.Null);
+        Assert.That(mismatch!.BackupDatabaseName, Is.EqualTo("hnmo"));
+        Assert.That(mismatch.ConfiguredDatabaseName, Is.EqualTo("mycustom"));
+        Assert.That(mismatch.CombinedMessage, Does.Contain("hnmo"));
+        Assert.That(mismatch.CombinedMessage, Does.Contain("mycustom"));
+        Assert.That(mismatch.CombinedMessage, Does.Contain("DatabaseName"));
+    }
+
+    [Test]
+    public async Task CheckBackupDatabaseNameMismatch_RefusesBackupForDifferentDatabaseName_FromSqlMarkersFallbackAsync()
+    {
+        var fileName = "hnmo-backup-sql-only.zip";
+        var zipPath = Path.Combine(this.tempDir, "backups", fileName);
+        WriteTestBackupZip(
+            zipPath,
+            contentsDatabases: null,
+            sqlText: "-- HNMO_DB_BEGIN hnmo_s9\nSELECT 1;\n-- HNMO_DB_END hnmo_s9\n");
+
+        var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
+            this.tempDir,
+            fileName,
+            "mycustom",
+            CancellationToken.None);
+
+        Assert.That(mismatch, Is.Not.Null);
+        Assert.That(mismatch!.BackupDatabaseName, Is.EqualTo("hnmo"));
+        Assert.That(mismatch.ConfiguredDatabaseName, Is.EqualTo("mycustom"));
+    }
+
+    [Test]
+    public async Task CheckBackupDatabaseNameMismatch_AllowsMatchingCustomDatabaseNameAsync()
+    {
+        var fileName = "mycustom-backup.zip";
+        var zipPath = Path.Combine(this.tempDir, "backups", fileName);
+        WriteTestBackupZip(
+            zipPath,
+            contentsDatabases: ["mycustom", "mycustom_s6", "mycustom_s9", "mycustom_arena", "mycustom_classic"],
+            sqlText: null);
+
+        var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
+            this.tempDir,
+            fileName,
+            "mycustom",
+            CancellationToken.None);
+
+        Assert.That(mismatch, Is.Null);
+    }
+
+    private static void WriteTestBackupZip(string zipPath, string[]? contentsDatabases, string? sqlText)
+    {
+        using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+        if (contentsDatabases is not null)
+        {
+            var entry = zip.CreateEntry(ControlOperations.BackupContentsEntryName);
+            using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
+            writer.Write(JsonSerializer.Serialize(new { Databases = contentsDatabases }));
+        }
+
+        if (sqlText is not null)
+        {
+            var sqlEntry = zip.CreateEntry("database.sql");
+            using var writer = new StreamWriter(sqlEntry.Open(), new UTF8Encoding(false));
+            writer.Write(sqlText);
+        }
+    }
+}
