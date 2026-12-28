@@ -21,11 +21,11 @@ env:
 jobs:
   test-part:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -42,6 +42,8 @@ jobs:
           mkdir -p "$out_dir"
           : > "$out_dir/projects.txt"
           : > "$out_dir/sln-test-projects.txt"
+          : > "$out_dir/shard-fqns.txt"
+          : > "$out_dir/expected-fqns.txt"
 
           # Discover every test project in HNMO.sln so no new test project can be silently missed.
           mapfile -t sln_projects < <(grep -oE '\.\.\\tests\\[^"]+\.csproj' server/src/HNMO.sln | sed 's|\\|/|g; s|^\.\./|server/|' | sort -u)
@@ -65,35 +67,120 @@ jobs:
             fi
           }
 
-          if [ "$part" = "1" ]; then
-            run_proj "server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj"
-          elif [ "$part" = "2" ]; then
-            run_proj "server/tests/HNMO.Tests/HNMO.Tests.csproj"
-          else
-            while IFS= read -r proj; do
-              case "$proj" in
-                server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj|server/tests/HNMO.Tests/HNMO.Tests.csproj)
-                  continue
-                  ;;
-              esac
-              run_proj "$proj"
-            done < "$out_dir/sln-test-projects.txt"
+          run_sharded_proj() {
+            local proj="$1"
+            local dll="$2"
+            local shard_idx="$3"
+            local shard_count="$4"
+            local name
+            name="$(basename "$proj" .csproj)"
+            printf '%s\n' "$proj" >> "$out_dir/projects.txt"
 
-            printf '%s\n' "client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj" >> "$out_dir/projects.txt"
-            if ! dotnet test client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj -c Release \
-              --results-directory "$out_dir" \
-              --logger "trx;LogFileName=HNMO.HostWindow.Tests.trx"; then
-              failed+=("client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj")
+            local fqn_file="$out_dir/expected-fqns.txt"
+            if ! dotnet vstest "$dll" /ListFullyQualifiedTests "/ListTestsTargetPath:$fqn_file"; then
+              failed+=("$proj(list)")
+              return
             fi
 
-            printf '%s\n' "client/web/launcher-tests/HNMO.Launcher.Tests.csproj" >> "$out_dir/projects.txt"
-            if ! dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true -p:EnableLinuxLauncherTests=true \
-              --filter "FullyQualifiedName~LocalPortProbeTests|FullyQualifiedName~PortReservationTests" \
-              --results-directory "$out_dir" \
-              --logger "trx;LogFileName=HNMO.Launcher.Tests.trx"; then
-              failed+=("client/web/launcher-tests/HNMO.Launcher.Tests.csproj")
+            python3 - "$fqn_file" "$out_dir/shard-classes.txt" "$out_dir/shard-fqns.txt" "$shard_idx" "$shard_count" <<'PY'
+          import sys
+          from collections import defaultdict
+          from pathlib import Path
+
+          fqns = [l.strip() for l in Path(sys.argv[1]).read_text(encoding="utf-8-sig").splitlines() if l.strip()]
+          shard_idx = int(sys.argv[4])
+          shard_count = int(sys.argv[5])
+
+          # Group by Namespace.Class (strip trailing method and any (...) parameters).
+          by_class = defaultdict(list)
+          for fqn in fqns:
+              base = fqn.split("(", 1)[0]
+              cls = base.rsplit(".", 1)[0] if "." in base else base
+              by_class[cls].append(fqn)
+
+          # Deterministic LPT by test count per class so late parts never shift assignments.
+          buckets = [[] for _ in range(shard_count)]
+          loads = [0] * shard_count
+          for cls, items in sorted(by_class.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+              b = min(range(shard_count), key=lambda i: (loads[i], i))
+              buckets[b].append(cls)
+              loads[b] += len(items)
+
+          chosen = sorted(buckets[shard_idx])
+          Path(sys.argv[2]).write_text("\n".join(chosen) + ("\n" if chosen else ""), encoding="utf-8")
+          chosen_fqns = [fqn for cls in chosen for fqn in by_class[cls]]
+          Path(sys.argv[3]).write_text("\n".join(chosen_fqns) + ("\n" if chosen_fqns else ""), encoding="utf-8")
+          print(f"Shard {shard_idx + 1}/{shard_count}: {len(chosen)} classes, {len(chosen_fqns)} tests (loads={loads})")
+          PY
+
+            mapfile -t classes < "$out_dir/shard-classes.txt"
+            local batch=0
+            local chunk=()
+            for cls in "${classes[@]}"; do
+              chunk+=("FullyQualifiedName~${cls}.")
+              if [ "${#chunk[@]}" -ge 25 ]; then
+                local filter
+                filter="$(IFS='|'; echo "${chunk[*]}")"
+                batch=$((batch + 1))
+                if ! dotnet test "$proj" -c Release --no-build --filter "$filter" \
+                  --results-directory "$out_dir" \
+                  --logger "trx;LogFileName=${name}.shard${shard_idx}.b${batch}.trx"; then
+                  failed+=("${proj}#b${batch}")
+                fi
+                chunk=()
+              fi
+            done
+            if [ "${#chunk[@]}" -gt 0 ]; then
+              local filter
+              filter="$(IFS='|'; echo "${chunk[*]}")"
+              batch=$((batch + 1))
+              if ! dotnet test "$proj" -c Release --no-build --filter "$filter" \
+                --results-directory "$out_dir" \
+                --logger "trx;LogFileName=${name}.shard${shard_idx}.b${batch}.trx"; then
+                failed+=("${proj}#b${batch}")
+              fi
             fi
-          fi
+          }
+
+          case "$part" in
+            1|2|3)
+              run_sharded_proj \
+                "server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj" \
+                "server/tests/HNMO.Persistence.Initialization.Tests/bin/Release/HNMO.Persistence.Initialization.Tests.dll" \
+                "$((part - 1))" 3
+              ;;
+            4|5|6)
+              run_sharded_proj \
+                "server/tests/HNMO.Tests/HNMO.Tests.csproj" \
+                "server/tests/HNMO.Tests/bin/Release/HNMO.Tests.dll" \
+                "$((part - 4))" 3
+              ;;
+            7)
+              while IFS= read -r proj; do
+                case "$proj" in
+                  server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj|server/tests/HNMO.Tests/HNMO.Tests.csproj)
+                    continue
+                    ;;
+                esac
+                run_proj "$proj"
+              done < "$out_dir/sln-test-projects.txt"
+
+              printf '%s\n' "client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj" >> "$out_dir/projects.txt"
+              if ! dotnet test client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj -c Release \
+                --results-directory "$out_dir" \
+                --logger "trx;LogFileName=HNMO.HostWindow.Tests.trx"; then
+                failed+=("client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj")
+              fi
+
+              printf '%s\n' "client/web/launcher-tests/HNMO.Launcher.Tests.csproj" >> "$out_dir/projects.txt"
+              if ! dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true -p:EnableLinuxLauncherTests=true \
+                --filter "FullyQualifiedName~LocalPortProbeTests|FullyQualifiedName~PortReservationTests" \
+                --results-directory "$out_dir" \
+                --logger "trx;LogFileName=HNMO.Launcher.Tests.trx"; then
+                failed+=("client/web/launcher-tests/HNMO.Launcher.Tests.csproj")
+              fi
+              ;;
+          esac
 
           if [ "${#failed[@]}" -gt 0 ]; then
             echo "::error::Test projects that failed in part ${part}: ${failed[*]}"
@@ -128,7 +215,7 @@ jobs:
           pattern: test-part-*-results
           path: trx-artifacts
           merge-multiple: false
-      - name: Verify all 3 parts ran every project once and sum test counts
+      - name: Verify all 7 parts ran every project and class once and sum test counts
         shell: bash
         run: |
           set -euo pipefail
@@ -142,7 +229,7 @@ jobs:
           part_projects = {}
           all_projects = []
 
-          for p in (1, 2, 3):
+          for p in range(1, 8):
               pdir = root_dir / f"test-part-{p}-results"
               sln_list = [l.strip() for l in (pdir / "sln-test-projects.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
               if expected_sln is None:
@@ -161,25 +248,35 @@ jobs:
               "client/web/hostwindow-tests/HNMO.HostWindow.Tests.csproj",
               "client/web/launcher-tests/HNMO.Launcher.Tests.csproj",
           }
-          if len(all_projects) != len(set(all_projects)):
-              print("::error::Overlap of test projects between test parts.", file=sys.stderr)
-              sys.exit(1)
-          missing_proj = sorted(expected_all - set(all_projects))
-          extra_proj = sorted(set(all_projects) - expected_all)
+          unique_projects = set(all_projects)
+          missing_proj = sorted(expected_all - unique_projects)
+          extra_proj = sorted(unique_projects - expected_all)
           if missing_proj or extra_proj:
               print(f"::error::Project coverage mismatch: missing={missing_proj} extra={extra_proj}", file=sys.stderr)
               sys.exit(1)
+
+          # Verify sharded projects (parts 1..3 and 4..6) covered every FQN once with 0 overlap.
+          for label, parts in (("HNMO.Persistence.Initialization.Tests", (1, 2, 3)), ("HNMO.Tests", (4, 5, 6))):
+              exp = set((root_dir / f"test-part-{parts[0]}-results" / "expected-fqns.txt").read_text(encoding="utf-8-sig").splitlines())
+              exp.discard("")
+              seen = []
+              for p in parts:
+                  fqns = [l.strip() for l in (root_dir / f"test-part-{p}-results" / "shard-fqns.txt").read_text(encoding="utf-8-sig").splitlines() if l.strip()]
+                  seen.extend(fqns)
+              if len(seen) != len(set(seen)) or set(seen) != exp:
+                  print(f"::error::Shard mismatch for {label}: seen={len(seen)} unique={len(set(seen))} expected={len(exp)}", file=sys.stderr)
+                  sys.exit(1)
 
           ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
           part_totals = {}
           total_passed = 0
           total_skipped = 0
 
-          for p in (1, 2, 3):
+          for p in range(1, 8):
               pdir = root_dir / f"test-part-{p}-results"
               trxs = sorted(pdir.glob("*.trx"))
-              if len(trxs) != len(part_projects[p]):
-                  print(f"::error::Part {p} TRX count ({len(trxs)}) != project count ({len(part_projects[p])})", file=sys.stderr)
+              if not trxs:
+                  print(f"::error::Part {p} has 0 TRX files", file=sys.stderr)
                   sys.exit(1)
               p_total = 0
               for trx in trxs:
@@ -201,16 +298,16 @@ jobs:
                   if t <= 0 or failed > 0 or err > 0 or timeout > 0 or aborted > 0 or inconclusive > 0 or not_runnable > 0 or passed != executed:
                       print(f"::error::Invalid TRX counters in {trx.name}: total={t} executed={executed} passed={passed} skipped={skipped} failed={failed} err={err} timeout={timeout} aborted={aborted}", file=sys.stderr)
                       sys.exit(1)
-                  print(f"  part {p}: {trx.name}: total={t}, passed={passed}, skipped={skipped}")
                   p_total += t
                   total_passed += passed
                   total_skipped += skipped
               part_totals[p] = p_total
 
           grand_total = sum(part_totals.values())
+          summary = "+".join(str(part_totals[p]) for p in range(1, 8))
           print(
-              f"Test 3-way proof passed: projects={len(part_projects[1])}+{len(part_projects[2])}+{len(part_projects[3])}={len(expected_all)} (0 missing, 0 overlap); "
-              f"tests=part1({part_totals[1]})+part2({part_totals[2]})+part3({part_totals[3]})={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
+              f"Test 7-way proof passed: projects={len(unique_projects)} (0 missing); "
+              f"tests={summary}={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
           )
           PY
 
@@ -220,11 +317,11 @@ jobs:
   # database, so every class runs on its own, after every non-system database of the previous class was dropped.
   postgres-part:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16
@@ -258,15 +355,50 @@ jobs:
           out_dir="$PWD/TestResults/pg-part-${part}"
           mkdir -p "$out_dir"
           : > "$out_dir/classes.txt"
+          python3 - "$part" "$out_dir/classes.txt" <<'PY'
+          import subprocess, sys
+          from pathlib import Path
+
+          part = int(sys.argv[1])
+          weights = {
+              "RunningGameSettingsPostgresTests": 310,
+              "SplitSeasonSixReturnPostgresTests": 298,
+              "BotTestRunPostgresTests": 235,
+              "EscrowAuditT01ToT26PostgresTests": 198,
+              "SeasonAccountContentsPostgresTests": 182,
+              "LoginNameRunPostgresTests": 124,
+              "SecondaryPostgresStartupTests": 122,
+              "SharedAccountAuthorityPostgresTests": 101,
+              "DatabaseSnapshotSwapRecoveryPostgresTests": 99,
+              "VipTransactionIntegrityPostgresTests": 99,
+              "SharedCoinCoordinatorPostgresTests": 82,
+              "CashShopCatalogPostgresTests": 67,
+              "SharedAccountWriteAuthorityPostgresTests": 67,
+              "EventExtraPrizePostgreSqlTests": 66,
+              "SharedSettingsTwoSeasonsPostgresTests": 65,
+              "RealmWorldBuildPostgresTests": 59,
+              "PandoraPickRepairMaxDurabilityPostgresTests": 58,
+              "AdminPanelSavesPostgreSqlTests": 58,
+              "SeededTestAccountsK0Tests": 56,
+              "SharedAccountLoginAuthorityPostgresTests": 54,
+              "TimedBuffRelogPostgreSqlTests": 52,
+              "IllusionTempleTicketRolesPostgresTests": 52,
+              "QuestProgressPostgreSqlTests": 51,
+              "AssetOperationPostgresTests": 48,
+              "LuckyNumberLatePaymentTest": 46,
+          }
+          files = sorted(subprocess.check_output(["grep", "-rl", "HNMO_TEST_POSTGRES", "server/tests", "--include=*.cs"], text=True).splitlines())
+          buckets = [[] for _ in range(4)]
+          loads = [0] * 4
+          for f in sorted(files, key=lambda p: (-weights.get(Path(p).stem, 35), p)):
+              b = min(range(4), key=lambda i: (loads[i], i))
+              buckets[b].append(f)
+              loads[b] += weights.get(Path(f).stem, 35)
+          Path(sys.argv[2]).write_text("\n".join(sorted(buckets[part - 1])) + "\n", encoding="utf-8")
+          print(f"Postgres part {part}/4: {len(buckets[part - 1])} files, est={loads[part - 1]}s (loads={loads})")
+          PY
           failed=()
-          idx=0
-          for file in $(grep -rl 'HNMO_TEST_POSTGRES' server/tests --include='*.cs' | sort); do
-            assigned=$(( (idx % 3) + 1 ))
-            idx=$((idx + 1))
-            if [ "$assigned" != "$part" ]; then
-              continue
-            fi
-            printf '%s\n' "$file" >> "$out_dir/classes.txt"
+          for file in $(cat "$out_dir/classes.txt"); do
             class="$(basename "$file" .cs)"
             project="$(dirname "$file")"
             while [ ! -f "$project"/*.csproj ] && [ "$project" != server/tests ]; do project="$(dirname "$project")"; done
@@ -335,7 +467,7 @@ jobs:
 
           part_classes = {}
           all_classes = []
-          for p in (1, 2, 3):
+          for p in (1, 2, 3, 4):
               pdir = root_dir / f"postgres-part-{p}-results"
               cls = [l.strip() for l in (pdir / "classes.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
               if len(cls) != len(set(cls)):
@@ -361,7 +493,7 @@ jobs:
           classes_with_tests = 0
           zero_test_classes = []
 
-          for p in (1, 2, 3):
+          for p in (1, 2, 3, 4):
               pdir = root_dir / f"postgres-part-{p}-results"
               p_total = 0
               for file_path in part_classes[p]:
@@ -412,8 +544,8 @@ jobs:
 
           grand_total = sum(part_totals.values())
           print(
-              f"Postgres 3-way proof passed: files={len(part_classes[1])}+{len(part_classes[2])}+{len(part_classes[3])}={len(expected_set)} (0 missing, 0 overlap, {classes_with_tests} with tests, {len(zero_test_classes)} with 0 tests); "
-              f"tests=part1({part_totals[1]})+part2({part_totals[2]})+part3({part_totals[3]})={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
+              f"Postgres 4-way proof passed: files={len(part_classes[1])}+{len(part_classes[2])}+{len(part_classes[3])}+{len(part_classes[4])}={len(expected_set)} (0 missing, 0 overlap, {classes_with_tests} with tests, {len(zero_test_classes)} with 0 tests); "
+              f"tests=part1({part_totals[1]})+part2({part_totals[2]})+part3({part_totals[3]})+part4({part_totals[4]})={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
           )
           PY
 
