@@ -317,6 +317,10 @@ internal sealed class WebSharedTests
         Assert.That(HNMO.Web.Shared.Components.Form.ByteArrayField.FormatHex([0x0A, 0xFF]), Is.EqualTo("0aff"));
         Assert.That(HNMO.Web.Shared.Components.Form.ByteArrayField.TryParseHex("0A-FF", out var parsed), Is.True);
         Assert.That(parsed, Is.EqualTo(new byte[] { 0x0A, 0xFF }));
+
+        Assert.That(AutoForm<BuilderSampleModel>.ShouldShowSearchBox(typeof(BuilderSampleModel), null), Is.False);
+        Assert.That(AutoForm<BuilderSampleModel>.ShouldShowSearchBox(typeof(BuilderSampleModel), "age"), Is.True);
+        Assert.That(AutoForm<HNMO.DataModel.Configuration.GameConfiguration>.ShouldShowSearchBox(typeof(HNMO.DataModel.Configuration.GameConfiguration), null), Is.True);
     }
 
     [Flags]
