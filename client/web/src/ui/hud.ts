@@ -213,7 +213,7 @@ export class Hud {
   // The root stands for the 640 x 480 reference screen, scaled to the window; the HUD docks to its bottom centre.
   private place(): void {
     if (!this.doc) return;
-    const scale = hudScale();
+    const scale = this.doc.seasonNine ? hudScale() : Math.min(hudScale(), window.innerWidth / 640);
     Object.assign(this.doc.root.style, {
       width: `${window.innerWidth / scale}px`, height: `${window.innerHeight / scale}px`,
       transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'none',

@@ -9,7 +9,8 @@
 
 import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { DUEL_ENEMY, DUEL_HERO, DuelText, fill, type Duel } from '../game/duel.js';
-import { fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
+import { translate } from '../i18n.js';
+import { fitTextPx, fittedDockTop, fittedPanelScale, measureText, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190; // the docked windows' width
@@ -288,7 +289,9 @@ export class DuelWatchWindow {
     this.doc.setScale(scale);
     Object.assign(panel.style, { left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });
     const px = nativeTextPx();
-    Object.assign(this.model, { text_px: px, bold_text_px: px, subtitle_px: px, label_line_px: nativeLineHeightPx() });
+    const subText = translate(DuelText.SelectColosseum) ?? DuelText.SelectColosseum;
+    const subtitlePx = fitTextPx(px, measureText(subText, px) * 1.15, 172 * scale, 5);
+    Object.assign(this.model, { text_px: px, bold_text_px: px, subtitle_px: subtitlePx, label_line_px: nativeLineHeightPx() });
     this.sync();
   }
 }
