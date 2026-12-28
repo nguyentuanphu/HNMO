@@ -22,14 +22,21 @@ public static partial class DeveloperHub
     /// <param name="wasInUse">Whether the server was in use before this start.</param>
     public static void NoteHostRulesStart(DateTimeOffset nowUtc, bool wasInUse)
     {
-        if (string.IsNullOrEmpty(FolderCode) || ReadState().HostRulesNoticeStartedUtc is not null)
+        if (ReadState().HostRulesNoticeStartedUtc is not null)
         {
+            return;
+        }
+
+        DateTimeOffset started;
+        if (string.IsNullOrEmpty(FolderCode))
+        {
+            started = wasInUse ? nowUtc : nowUtc.AddDays(-HostFeatureRules.NoticeDays);
+            ChangeState(s => s.HostRulesNoticeStartedUtc ??= started.UtcDateTime);
             return;
         }
 
         var id = HostRulesRecordId();
         var machine = MachineId.Length > 0 ? MachineId : PlayerLicense.MachineId;
-        DateTimeOffset started;
         if (LicenceHighWaterStore.Read(id, machine) is { IsValid: true, Record: { } record })
         {
             started = record.LastHubUtc < nowUtc ? record.LastHubUtc : nowUtc;
