@@ -135,37 +135,26 @@ public sealed class ArenaRulesTest
         giftBoxView.VerifyNoOtherCalls();
     }
 
-    /// <summary>Season 6.3 publishes a player's guild membership to the shared lookup table on change and skips duplicate writes.</summary>
-    /// <returns>The task.</returns>
+    /// <summary>Season 6.3 syncs the authoritative guild membership snapshot to the shared table and survives transient failures.</summary>
     [Test]
-    public async Task GuildsPlugInPublishesGuildMemberOnlyOnChangeAsync()
+    public void GuildsPlugInSyncsArenaGuildSnapshot()
     {
-        var previous = HNMO.Persistence.ArenaShared.Current;
-        var calls = new List<(string Login, Guid? GuildId, string? GuildName)>();
-        var shared = new Mock<HNMO.Persistence.IArenaShared>();
-        shared.Setup(s => s.PublishGuildMember(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<string?>()))
-            .Callback<string, Guid?, string?>((l, id, name) => calls.Add((l, id, name)));
-        HNMO.Persistence.ArenaShared.Current = shared.Object;
+        var previous = HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers;
+        var calls = 0;
         try
         {
-            var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-            player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "Alice" };
             var plugIn = new HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn();
-            var guildA = Guid.NewGuid();
+            HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers = () => ++calls;
 
-            plugIn.PublishArenaGuildMember(player, new HNMO.GameLogic.PlugIns.Guilds.GuildKey(guildA, "Legends"));
-            plugIn.PublishArenaGuildMember(player, new HNMO.GameLogic.PlugIns.Guilds.GuildKey(guildA, "Legends"));
-            plugIn.PublishArenaGuildMember(player, null);
+            plugIn.SyncArenaGuildSnapshot(NullLogger.Instance);
+            Assert.That(calls, Is.EqualTo(1));
 
-            Assert.That(calls, Is.EqualTo(new (string, Guid?, string?)[]
-            {
-                ("Alice", guildA, "Legends"),
-                ("Alice", null, null),
-            }));
+            HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers = () => throw new InvalidOperationException("transient");
+            Assert.DoesNotThrow(() => plugIn.SyncArenaGuildSnapshot(NullLogger.Instance));
         }
         finally
         {
-            HNMO.Persistence.ArenaShared.Current = previous;
+            HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers = previous;
         }
     }
 }

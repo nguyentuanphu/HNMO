@@ -93,4 +93,79 @@ internal sealed class ArenaGuildMemberPostgreSqlTests : PlayerPostgreSqlTestBase
             await drop.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Verifies <see cref="PostgresArenaShared.SyncGuildMembersFromSeasonSix"/> picks the highest-rank guild across all
+    /// characters of an account (never wiped by a guildless 2nd character) and clears offline kicks and deleted guilds.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task SyncGuildMembersFromSeasonSix_MultiCharacterAndOfflineRemovalAsync()
+    {
+        await PostgresBootstrap.EnsureSharedSchemaAsync(this.DatabaseConnection).ConfigureAwait(false);
+        var owner = new PostgresArenaShared(this.DatabaseConnection);
+        var guildAlpha = Guid.NewGuid();
+        var guildLegends = Guid.NewGuid();
+
+        await using (var conn = new NpgsqlConnection(this.DatabaseConnection))
+        {
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var seed = new NpgsqlCommand(
+                """
+                CREATE TEMP TABLE t0 AS SELECT c."Id", row_number() OVER (ORDER BY c."Id") AS nr FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId" WHERE a."LoginName" = 'test0';
+                CREATE TEMP TABLE t1 AS SELECT c."Id", row_number() OVER (ORDER BY c."Id") AS nr FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId" WHERE a."LoginName" <> 'test0';
+                INSERT INTO guild."Guild" ("Id", "Name", "Score")
+                VALUES (@guildAlpha, 'Alpha', 0), (@guildLegends, 'Legends', 0)
+                ON CONFLICT DO NOTHING;
+                INSERT INTO guild."GuildMember" ("Id", "GuildId", "Status")
+                SELECT "Id", @guildLegends, 2 FROM t0 WHERE nr = 1;
+                INSERT INTO guild."GuildMember" ("Id", "GuildId", "Status")
+                SELECT "Id", @guildAlpha, 0 FROM t1 WHERE nr = 1;
+                """,
+                conn);
+            seed.Parameters.AddWithValue("guildAlpha", guildAlpha);
+            seed.Parameters.AddWithValue("guildLegends", guildLegends);
+            await seed.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        string secondLogin;
+        await using (var conn = new NpgsqlConnection(this.DatabaseConnection))
+        {
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var q = new NpgsqlCommand(
+                """
+                SELECT lower(a."LoginName") FROM data."Character" c
+                JOIN data."Account" a ON a."Id" = c."AccountId"
+                WHERE a."LoginName" <> 'test0'
+                ORDER BY c."Id"
+                LIMIT 1
+                """,
+                conn);
+            secondLogin = (string)(await q.ExecuteScalarAsync().ConfigureAwait(false))!;
+        }
+
+        // Initial snapshot: test0 has multiple characters (only nr=1 is in Legends) and still keeps Legends!
+        var count = PostgresArenaShared.SyncGuildMembersFromSeasonSix(this.DatabaseConnection, owner);
+        Assert.That(count, Is.EqualTo(2));
+        Assert.That(owner.GuildOf("test0"), Is.EqualTo((guildLegends, "Legends")));
+        Assert.That(owner.GuildOf(secondLogin), Is.EqualTo((guildAlpha, "Alpha")));
+
+        // Offline deletion of guild Legends clears test0's stale snapshot row on next sync while keeping secondLogin's row.
+        await using (var conn = new NpgsqlConnection(this.DatabaseConnection))
+        {
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var cleanup = new NpgsqlCommand(
+                """
+                DELETE FROM guild."GuildMember" WHERE "GuildId" = @guildLegends;
+                DELETE FROM guild."Guild" WHERE "Id" = @guildLegends;
+                """,
+                conn);
+            cleanup.Parameters.AddWithValue("guildLegends", guildLegends);
+            await cleanup.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(PostgresArenaShared.SyncGuildMembersFromSeasonSix(this.DatabaseConnection, owner), Is.EqualTo(1));
+        Assert.That(owner.GuildOf("test0"), Is.Null);
+        Assert.That(owner.GuildOf(secondLogin), Is.EqualTo((guildAlpha, "Alpha")));
+    }
 }

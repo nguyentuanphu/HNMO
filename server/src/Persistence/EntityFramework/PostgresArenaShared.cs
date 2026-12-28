@@ -528,6 +528,44 @@ public sealed class PostgresArenaShared : IArenaShared
         transaction.Commit();
     }
 
+    /// <summary>
+    /// Reads every Season 6.3 account's highest-rank guild membership across all characters from <paramref name="seasonSixConnectionString"/>
+    /// and replaces the shared <c>data."HnmoArenaGuildMember"</c> snapshot on <paramref name="shared"/>.
+    /// Works identically in both old shared mode and separate <c>..._s6</c> mode because it reads from Season 6.3's own database.
+    /// </summary>
+    /// <param name="seasonSixConnectionString">Season 6.3's own database connection string.</param>
+    /// <param name="shared">The shared store to write the snapshot to.</param>
+    /// <returns>The number of account-to-guild rows published.</returns>
+    public static int SyncGuildMembersFromSeasonSix(string seasonSixConnectionString, IArenaShared shared)
+    {
+        var members = new List<(string Login, Guid GuildId, string GuildName)>();
+        using (var connection = new NpgsqlConnection(seasonSixConnectionString))
+        {
+            connection.Open();
+            using var command = new NpgsqlCommand(
+                """
+                SELECT DISTINCT ON (lower(a."LoginName"))
+                    lower(a."LoginName"),
+                    g."Id",
+                    g."Name"
+                FROM guild."GuildMember" m
+                JOIN guild."Guild" g ON g."Id" = m."GuildId"
+                JOIN data."Character" c ON c."Id" = m."Id"
+                JOIN data."Account" a ON a."Id" = c."AccountId"
+                ORDER BY lower(a."LoginName"), m."Status" DESC, g."Name"
+                """,
+                connection);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                members.Add((reader.GetString(0), reader.GetGuid(1), reader.GetString(2)));
+            }
+        }
+
+        shared.ReplaceGuildMembers(members);
+        return members.Count;
+    }
+
     /// <inheritdoc />
     public SeasonLoginClaimResult TryClaimSeasonLogin(string login, string season, string holder, TimeSpan ttl)
     {

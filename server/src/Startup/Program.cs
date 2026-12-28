@@ -2015,6 +2015,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // The HNMO Arena's points and ratings, in the shared database: earned in the Arena, spent and shown at home.
         ArenaShared.Current = new PostgresArenaShared(initialShared, ResolveShared);
 
+        // Season 6.3 owns the guilds Arena Guild War fights for: publish the authoritative account->guild snapshot at startup and periodically.
+        if (!HnmoSeasonInstance.IsSecondary && HostMode != HnmoHostMode.Shared)
+        {
+            string ResolveSeasonSix() => PersistenceContextProvider.ResolveConnectionString() ?? connectionString;
+            HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers = () =>
+                PostgresArenaShared.SyncGuildMembersFromSeasonSix(ResolveSeasonSix(), ArenaShared.Current!);
+            try
+            {
+                var synced = HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.SyncArenaGuildMembers();
+                loggerFactory.CreateLogger<Program>().LogInformation("Arena guild snapshot synced from Season 6.3 ({Count} accounts).", synced);
+            }
+            catch (Exception ex)
+            {
+                loggerFactory.CreateLogger<Program>().LogWarning(ex, "Arena guild snapshot couldn't be synced at startup; the first guild tick will retry.");
+            }
+        }
+
         // The maintenance page asks every season's database before it calls a shared account empty.
         SeasonAccountContents.Current = new PostgresSeasonAccountContents(connectionString);
 

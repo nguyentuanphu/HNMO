@@ -415,6 +415,13 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        if (allowLoginCleanup && await HasTableAsync(connection, "data.\"HnmoArenaGuildMember\"", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoArenaGuildMember\" WHERE lower(\"Login\") = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         if (allowLoginCleanup && await HasTableAsync(connection, "data.\"HnmoLicensedLogin\"", cancellationToken).ConfigureAwait(false))
         {
             await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoLicensedLogin\" WHERE lower(\"Login\") = lower(@login);", connection);

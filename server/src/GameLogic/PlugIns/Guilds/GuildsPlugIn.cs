@@ -61,9 +61,10 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         SendDuration = false,
     };
 
-    private readonly ConcurrentDictionary<string, int> _onlineMinutes = new(StringComparer.Ordinal);
+    /// <summary>Gets or sets the Season 6.3 callback that publishes the full authoritative guild membership snapshot to the shared table.</summary>
+    public static Func<int>? SyncArenaGuildMembers { get; set; }
 
-    private readonly ConcurrentDictionary<string, (Guid? Id, string? Name)> _publishedGuilds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, int> _onlineMinutes = new(StringComparer.Ordinal);
 
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
     private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(20));
@@ -277,7 +278,9 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
             if (serverId == Contexts.Keys.Min())
             {
                 await this.PayWeeksAsync(gameContext, now).ConfigureAwait(false);
-                this.TakeArenaGuildXp(engine, now, gameContext.LoggerFactory.CreateLogger<GuildsPlugIn>());
+                var guildsLogger = gameContext.LoggerFactory.CreateLogger<GuildsPlugIn>();
+                this.TakeArenaGuildXp(engine, now, guildsLogger);
+                this.SyncArenaGuildSnapshot(guildsLogger);
             }
 
             this.Save();
@@ -555,32 +558,22 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         return null;
     }
 
-    /// <summary>Publishes one Season 6.3 account's guild membership to the shared lookup table when it changes.</summary>
-    /// <param name="player">The player.</param>
-    /// <param name="key">The player's guild, or <c>null</c> without one.</param>
-    internal void PublishArenaGuildMember(Player player, GuildKey? key)
+    /// <summary>Publishes the full authoritative Season 6.3 guild membership snapshot to the shared Arena lookup table.</summary>
+    /// <param name="logger">The logger.</param>
+    internal void SyncArenaGuildSnapshot(ILogger logger)
     {
-        if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
-            || Persistence.ArenaShared.Current is not { } shared
-            || player.Account?.LoginName is not { Length: > 0 } login)
-        {
-            return;
-        }
-
-        var next = (key?.GuildId, key?.Name);
-        if (this._publishedGuilds.TryGetValue(login, out var previous) && previous == next)
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary || SyncArenaGuildMembers is not { } sync)
         {
             return;
         }
 
         try
         {
-            shared.PublishGuildMember(login, key?.GuildId, key?.Name);
-            this._publishedGuilds[login] = next;
+            sync();
         }
         catch (Exception ex)
         {
-            player.Logger.LogWarning(ex, "Guilds: couldn't publish the guild of {Player} for the Arena.", player);
+            logger.LogWarning(ex, "Guilds: couldn't sync the Arena's guild membership snapshot; the next tick tries again.");
         }
     }
 
@@ -592,7 +585,6 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         }
 
         var key = await GuildOfAsync(player).ConfigureAwait(false);
-        this.PublishArenaGuildMember(player, key);
         if (key is not null)
         {
             var minutes = this._onlineMinutes.AddOrUpdate(characterId, 1, (_, m) => m + 1);
