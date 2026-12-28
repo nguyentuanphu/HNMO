@@ -1,0 +1,91 @@
+// Unit tests for tools/local-checks/web-player.mjs CLI parsing, repeatability, sanitization, and #1295 report shape.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  buildReport,
+  createRng,
+  parseArgs,
+  resolveClasses,
+  sanitizeMessage,
+  shuffleWithRng,
+  writeReportFiles,
+} from '../../../tools/local-checks/web-player.mjs';
+
+test('parseArgs parses realm, class, minutes, seed, url, out, and headed flags', () => {
+  const opts = parseArgs(['--realm', 's9', '--class', 'all', '--minutes', '15', '--seed', '42', '--url', 'http://127.0.0.1:8081/', '--headed']);
+  assert.equal(opts.realm, 's9');
+  assert.equal(opts.classArg, 'all');
+  assert.equal(opts.minutes, 15);
+  assert.equal(opts.seed, 42);
+  assert.equal(opts.url, 'http://127.0.0.1:8081');
+  assert.equal(opts.headed, true);
+  assert.throws(() => parseArgs(['--realm', 'invalid']));
+});
+
+test('resolveClasses returns 4 classes for classic and 7 for s6/s9/arena', () => {
+  assert.equal(resolveClasses('classic', 'all').length, 4);
+  assert.equal(resolveClasses('s6', 'all').length, 7);
+  assert.deepEqual(resolveClasses('s9', 'dk').map((c) => c.name), ['DarkKnight']);
+  assert.throws(() => resolveClasses('classic', 'dl'));
+});
+
+test('createRng and shuffleWithRng are deterministic for a fixed seed', () => {
+  const items = ['warp-walk', 'fight-level', 'shop-drop-vault', 'mix', 'quest', 'guild'];
+  const orderA = shuffleWithRng(items, createRng(777));
+  const orderB = shuffleWithRng(items, createRng(777));
+  assert.deepEqual(orderA, orderB);
+});
+
+test('sanitizeMessage redacts URLs, IPs, secrets, player names, and caps length at 200', () => {
+  const msg = sanitizeMessage('Player TestChar hit http://127.0.0.1:8081/secret?token=abc on 192.168.1.5:7000', ['TestChar']);
+  assert.equal(msg.includes('TestChar'), false);
+  assert.equal(msg.includes('127.0.0.1'), false);
+  assert.equal(msg.includes('192.168.1.5'), false);
+  assert.equal(msg.includes('http://'), false);
+  const long = sanitizeMessage('x'.repeat(300));
+  assert.equal(long.length, 200);
+});
+
+test('buildReport and writeReportFiles emit #1295-compatible JSON and EN/VI summary.txt', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-web-player-'));
+  try {
+    const report = buildReport({
+      runId: 'web-s6-20261228T030000Z-seed42',
+      realm: 's6',
+      characterClass: 'DarkKnight',
+      levelReached: 150,
+      durationSeconds: 120,
+      endedAtUtc: '2026-12-28T03:02:00Z',
+      seed: 42,
+      findings: [
+        {
+          message: 'step:mix: item missing after http://10.0.0.1/fail',
+          count: 1,
+          firstAt: '2026-12-28T03:01:00Z',
+          lastAt: '2026-12-28T03:01:00Z',
+          screenshot: 'screenshots/fault-001-mix.png',
+          consoleErrors: ['TypeError: failed'],
+        },
+      ],
+      classes: [{ className: 'DarkKnight', levelReached: 150, passed: 9, failed: 1, steps: Array(10).fill({ step: 'x', ok: true }) }],
+    });
+
+    const { jsonPath, txtPath } = writeReportFiles(dir, report);
+    const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    assert.equal(parsed.runId, 'web-s6-20261228T030000Z-seed42');
+    assert.equal(parsed.season, 's6');
+    assert.equal(parsed.mode, 'web-player');
+    assert.equal(parsed.levelReached, 150);
+    assert.equal(parsed.findings.length, 1);
+    assert.equal(parsed.findings[0].message.includes('http://'), false);
+
+    const txt = fs.readFileSync(txtPath, 'utf8');
+    assert.match(txt, /\[EN\]/);
+    assert.match(txt, /\[VI\]/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
