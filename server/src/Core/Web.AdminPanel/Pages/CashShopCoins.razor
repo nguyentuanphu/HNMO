@@ -1,0 +1,13 @@
+@page "/accounts/{LoginName}/cash-shop"
+@attribute [Authorize(Policy = AdminPolicies.CashShop)]
+
+<PageTitle>Cash Shop Coins</PageTitle>
+
+<h1>Cash Shop Coins</h1>
+<p>Account: <code>@LoginName</code></p>
+
+@code {
+    /// <summary>Gets or sets the login name.</summary>
+    [Parameter]
+    public string LoginName { get; set; } = string.Empty;
+}

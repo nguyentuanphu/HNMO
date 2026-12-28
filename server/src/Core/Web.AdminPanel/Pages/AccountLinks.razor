@@ -1,0 +1,13 @@
+@page "/accounts/{LoginName}/links"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+
+<PageTitle>Account Links</PageTitle>
+
+<h1>Account Links</h1>
+<p>Account: <code>@LoginName</code></p>
+
+@code {
+    /// <summary>Gets or sets the login name.</summary>
+    [Parameter]
+    public string LoginName { get; set; } = string.Empty;
+}

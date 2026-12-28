@@ -1,0 +1,13 @@
+@page "/edit-connectionServer/{id:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<PageTitle>Edit Connect Server</PageTitle>
+
+<h1>Edit Connect Server</h1>
+<p>ID: <code>@Id</code></p>
+
+@code {
+    /// <summary>Gets or sets the connect server configuration identifier.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+}

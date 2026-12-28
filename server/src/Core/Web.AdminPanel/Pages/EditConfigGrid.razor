@@ -1,0 +1,12 @@
+@page "/edit-config-grid/{typeString}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<PageTitle>Edit Configuration Grid</PageTitle>
+
+<h1>Configuration Grid: <code>@TypeString</code></h1>
+
+@code {
+    /// <summary>Gets or sets the configuration type name.</summary>
+    [Parameter]
+    public string TypeString { get; set; } = string.Empty;
+}

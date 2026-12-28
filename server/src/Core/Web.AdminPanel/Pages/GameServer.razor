@@ -1,0 +1,12 @@
+@page "/gameServer/{gameServerId:int}/"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<PageTitle>Game Server @GameServerId</PageTitle>
+
+<h1>Game Server @GameServerId</h1>
+
+@code {
+    /// <summary>Gets or sets the game server identifier.</summary>
+    [Parameter]
+    public int GameServerId { get; set; }
+}
