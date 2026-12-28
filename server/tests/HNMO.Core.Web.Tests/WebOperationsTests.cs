@@ -733,6 +733,31 @@ internal sealed class WebOperationsTests
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
+    /// <summary>AuditRevertOperations and AuditWriteTools enforce Administrator, NotFound, and Succeeded-only state.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AuditRevertOperationsEnforcesStateAndNotFoundAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var adminExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "admin", "mcp", ["Administrator"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var tools = new AuditWriteTools(new AuditRevertOperations(adminExec), NullLogger<AuditWriteTools>.Instance);
+
+        var missing = await tools.AuditRevertAsync(Guid.NewGuid()).ConfigureAwait(false);
+        Assert.That(missing.IsError, Is.True);
+        Assert.That(missing.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("not_found"));
+
+        var failedEntry = new AdminAuditEntry { Id = Guid.NewGuid(), Status = "Failed", Operation = "test" };
+        await audit.AddAsync(failedEntry, CancellationToken.None).ConfigureAwait(false);
+        var conflict = await tools.AuditRevertAsync(failedEntry.Id).ConfigureAwait(false);
+        Assert.That(conflict.IsError, Is.True);
+        Assert.That(conflict.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("conflict"));
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");

@@ -446,5 +446,15 @@ internal sealed class WebSharedTests
             => Task.FromResult<HNMO.Web.Shared.Models.AllianceDetails?>(null);
     }
 
+    /// <summary>SocketOptionViewModel formats display label from ItemOptionDefinition and IncreasableItemOption.</summary>
+    [Test]
+    public void SocketOptionViewModelFormatsDisplayText()
+    {
+        var def = new HNMO.Persistence.BasicModel.ItemOptionDefinition { Name = "Fire" };
+        var opt = new HNMO.Persistence.BasicModel.IncreasableItemOption { Number = 3 };
+        var vm = new HNMO.Web.Shared.Components.ItemEdit.SocketOptionViewModel(def, opt);
+        Assert.That(vm.ToString(), Is.EqualTo("Fire: 3"));
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
