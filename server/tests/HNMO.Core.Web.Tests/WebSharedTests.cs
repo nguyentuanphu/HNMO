@@ -539,6 +539,11 @@ internal sealed class WebSharedTests
         Assert.That(d2.Outcome, Is.EqualTo(DisconnectAccountOutcome.AlreadyOffline));
 
         Assert.That(PlugInPointCaption.Format(typeof(IGuildService)), Is.EqualTo("Guild Service"));
+
+        var item = new HNMO.Persistence.BasicModel.Item { Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Name = "Kris" } };
+        var ivm = new HNMO.Web.Shared.Components.ItemEdit.ItemViewModel(item);
+        Assert.That(ivm.DisplayName, Is.EqualTo("Kris"));
+        Assert.That(new HNMO.Web.Shared.Components.ItemEdit.ItemOptionList(item).Options, Is.Empty);
     }
 
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;

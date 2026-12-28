@@ -901,6 +901,36 @@ internal sealed class WebAdminPanelTests
         Assert.That(await store.AnyExistsAsync().ConfigureAwait(false), Is.False);
     }
 
+    /// <summary>AdminNavAccess hides /network-analyzer when IPacketCaptureService is absent and ItemExchangeController returns 429 on overlap.</summary>
+    [Test]
+    public void AdminNavAccessAndItemExchangeConcurrencyGuardWork()
+    {
+        var viewer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, nameof(AdminRole.Viewer))], "cookie"));
+        Assert.That(AdminNavAccess.CanAccess("/network-analyzer", viewer, hasPacketCaptureService: false), Is.False);
+        Assert.That(AdminNavAccess.CanAccess("/network-analyzer", viewer, hasPacketCaptureService: true), Is.True);
+        Assert.That(AdminNavAccess.CanAccess("/cash-shop-catalog", viewer, hasPacketCaptureService: true), Is.False);
+
+        using var gate = new ManualResetEventSlim(false);
+        using var entered = new ManualResetEventSlim(false);
+        var ctrl = new ItemExchangeController(() =>
+        {
+            entered.Set();
+            gate.Wait();
+            return [];
+        });
+        ctrl.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        var t1 = Task.Run(() => ctrl.Export());
+        entered.Wait();
+        var ctrl2 = ctrl;
+        var res2 = ctrl2.Export() as StatusCodeResult;
+        Assert.That(res2?.StatusCode, Is.EqualTo(StatusCodes.Status429TooManyRequests));
+        Assert.That(ctrl.Response.Headers.RetryAfter.ToString(), Is.EqualTo("1"));
+
+        gate.Set();
+        Assert.That(t1.GetAwaiter().GetResult(), Is.TypeOf<FileContentResult>());
+    }
+
     private sealed class StubServer(int id, ServerType type, ServerState state, int current, int max) : IManageableServer
     {
         event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
