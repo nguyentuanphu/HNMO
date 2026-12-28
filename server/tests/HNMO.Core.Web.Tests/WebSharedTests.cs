@@ -546,5 +546,40 @@ internal sealed class WebSharedTests
         Assert.That(new HNMO.Web.Shared.Components.ItemEdit.ItemOptionList(item).Options, Is.Empty);
     }
 
+    /// <summary>Guild member enricher and lightweight UI primitives expose expected behavior.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
+    [Test]
+    public async Task GuildMemberEnricherAndUiPrimitivesWork()
+    {
+        var onlineId = Guid.NewGuid();
+        var offlineId = Guid.NewGuid();
+        IGuildMemberEnricher enricher = new CharacterGuildMemberEnricher(() => new HashSet<Guid> { onlineId });
+        var enriched = await enricher.EnrichAsync(
+        [
+            new HNMO.Web.Shared.Models.GuildMemberViewItem(onlineId, "Alice", "GuildMaster", false),
+            new HNMO.Web.Shared.Models.GuildMemberViewItem(offlineId, "Bob", "Normal", false),
+        ]).ConfigureAwait(false);
+        Assert.That(enriched[0].IsOnline, Is.True);
+        Assert.That(enriched[1].IsOnline, Is.False);
+
+        var socket = new HNMO.Web.Shared.Components.ItemEdit.SocketViewModel(
+            0,
+            new HNMO.Web.Shared.Components.ItemEdit.SocketOptionViewModel(
+                new HNMO.DataModel.Configuration.Items.ItemOptionDefinition { Name = "Fire" },
+                new HNMO.DataModel.Configuration.Items.IncreasableItemOption { Number = 7 }));
+        Assert.That(socket.SlotIndex, Is.EqualTo(0));
+        Assert.That(socket.SelectedOption!.ToString(), Is.EqualTo("Fire: 7"));
+
+#pragma warning disable BL0005
+        var crumb = new Breadcrumb { Caption = "Accounts", IsFirstFromRoot = true };
+        var marked = new MarkedText { Text = "Dark Knight", Marked = "knight" };
+#pragma warning restore BL0005
+        Assert.That(crumb.Caption, Is.EqualTo("Accounts"));
+        Assert.That(crumb.IsFirstFromRoot, Is.True);
+        Assert.That(marked.Text, Is.EqualTo("Dark Knight"));
+        Assert.That(marked.Marked, Is.EqualTo("knight"));
+        Assert.That(CultureSelector.SupportedCultures, Is.EqualTo(new[] { "en", "vi" }));
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
