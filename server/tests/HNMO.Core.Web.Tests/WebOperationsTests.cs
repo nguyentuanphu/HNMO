@@ -545,6 +545,45 @@ internal sealed class WebOperationsTests
         public Task<bool> PermanentDeleteAsync(string loginName, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
+    /// <summary>CashShopOperations enforces CashShop role and input bounds, and AdminOperationReadTools checks Administrator.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CashShopOperationsAndAuditListEnforceRulesAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var cashShopExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "cash", "mcp", ["CashShop"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var cashOps = new CashShopOperations(cashShopExec, new StubCashShopStore());
+
+        Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await cashOps.GrantAsync("alice", CashShopCoinType.WCoinC, 0).ConfigureAwait(false));
+        Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await cashOps.GrantAsync("alice", CashShopCoinType.WCoinC, 10, new string('r', 201)).ConfigureAwait(false));
+        Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await cashOps.GrantAsync("alice", CashShopCoinType.WCoinC, 10, "ok", new string('x', 101)).ConfigureAwait(false));
+
+        await cashOps.GrantAsync("alice", CashShopCoinType.WCoinC, 50, "bonus", "ref-1").ConfigureAwait(false);
+        Assert.That(audit.Entries.Last().Status, Is.EqualTo("Succeeded"));
+
+        var opTools = new AdminOperationReadTools(cashShopExec, cashOps, NullLogger<AdminOperationReadTools>.Instance);
+        var auditRes = await opTools.AuditListAsync().ConfigureAwait(false);
+        Assert.That(auditRes.IsError, Is.True);
+        Assert.That(auditRes.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("forbidden"));
+    }
+
+    private sealed class StubCashShopStore : CashShopOperations.ICashShopStore
+    {
+        public Task<(int WCoinC, int WCoinP, int GoblinPoints)?> GetBalanceAsync(string loginName, CancellationToken cancellationToken)
+            => Task.FromResult<(int, int, int)?>((100, 20, 5));
+
+        public Task<bool> GrantAsync(string loginName, CashShopCoinType coinType, int amount, string? reason, string? reference, CancellationToken cancellationToken)
+            => Task.FromResult(true);
+    }
+
     private sealed class ThrowingAuditRepo : IAdminAuditRepository
     {
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");

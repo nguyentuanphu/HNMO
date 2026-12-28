@@ -33,6 +33,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<ServerWriteOperations>();
         services.AddScoped<AccountReadOperations>();
         services.AddScoped<AccountWriteOperations>();
+        services.AddScoped<CashShopOperations>();
         services.AddScoped<ConfigurationReadOperations>();
         return services;
     }
