@@ -15,6 +15,7 @@
             <th>Type</th>
             <th>State</th>
             <th>Connections</th>
+            <th>Actions</th>
         </tr>
     </thead>
     <tbody>
@@ -26,6 +27,16 @@
                 <td>@server.Type</td>
                 <td>@server.ServerState</td>
                 <td>@server.CurrentConnections / @server.MaximumConnections</td>
+                <td>
+                    @if (server.ServerState == ServerState.Started)
+                    {
+                        <button class="btn btn-sm btn-warning" @onclick="() => server.ShutdownAsync()">Stop</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-success" @onclick="() => server.StartAsync()">Start</button>
+                    }
+                </td>
             </tr>
         }
     </tbody>

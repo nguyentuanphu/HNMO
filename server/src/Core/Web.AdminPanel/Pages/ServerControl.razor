@@ -1,6 +1,63 @@
 @page "/server-control"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Operations
+@inject IEnumerable<IManageableServer> ManageableServers
+@inject ServerWriteOperations ServerWriteOps
 
 <PageTitle>Server Control - HNMO AdminPanel</PageTitle>
 
 <h1>Server Control</h1>
-<p>Manage running game and connect servers.</p>
+<div class="mb-3">
+    <HNMO.Web.AdminPanel.Components.TotalOnlineCounter />
+</div>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="mb-4">
+    <HNMO.Web.AdminPanel.Components.GlobalMessageForm OnSend="SendGlobalMessageAsync" />
+</div>
+
+@foreach (var server in ManageableServers)
+{
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <div class="flex-grow-1 me-2">
+            <HNMO.Web.AdminPanel.Components.ServerItem Server="server" />
+        </div>
+        <div>
+            @if (server.ServerState == ServerState.Started)
+            {
+                <button class="btn btn-sm btn-warning" @onclick="() => StopServerAsync(server.Id)">Stop</button>
+            }
+            else
+            {
+                <button class="btn btn-sm btn-success" @onclick="() => StartServerAsync(server.Id)">Start</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private string? _status;
+
+    private async Task StartServerAsync(int serverId)
+    {
+        await ServerWriteOps.StartAsync(serverId).ConfigureAwait(false);
+        _status = $"Server {serverId} start requested.";
+    }
+
+    private async Task StopServerAsync(int serverId)
+    {
+        await ServerWriteOps.StopAsync(serverId).ConfigureAwait(false);
+        _status = $"Server {serverId} stop requested.";
+    }
+
+    private async Task SendGlobalMessageAsync(string message)
+    {
+        await ServerWriteOps.SendMessageAsync(message).ConfigureAwait(false);
+        _status = "Global message sent.";
+    }
+}

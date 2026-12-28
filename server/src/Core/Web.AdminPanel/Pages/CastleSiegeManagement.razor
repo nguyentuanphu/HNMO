@@ -1,7 +1,56 @@
 @page "/castle-siege"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject CastleSiegeOperations CastleSiegeOps
 
 <PageTitle>Castle Siege Management</PageTitle>
 
 <h1>Castle Siege Management</h1>
-<p>Manage Castle Siege owner, tax rates, tribute, and cycle state.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Tax Rates &amp; Hunt Zone Fee</h5>
+        <div class="row g-2">
+            <div class="col-md-3">
+                <label class="form-label">Chaos Tax (%)</label>
+                <input type="number" class="form-control" min="0" @bind="_chaosTax" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Store Tax (%)</label>
+                <input type="number" class="form-control" min="0" @bind="_storeTax" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Hunt Zone Fee</label>
+                <input type="number" class="form-control" min="0" @bind="_huntFee" />
+            </div>
+            <div class="col-md-3 d-flex align-items-end gap-2">
+                <button class="btn btn-primary" @onclick="SaveTaxesAsync">Save Taxes</button>
+                <button class="btn btn-warning" @onclick="ClearTributeAsync">Clear Tribute</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int _chaosTax;
+    private int _storeTax;
+    private int _huntFee;
+    private string? _status;
+
+    private async Task SaveTaxesAsync()
+    {
+        await CastleSiegeOps.SetTaxesAsync(_chaosTax, _storeTax, _huntFee).ConfigureAwait(false);
+        _status = "Castle Siege taxes updated.";
+    }
+
+    private async Task ClearTributeAsync()
+    {
+        await CastleSiegeOps.ClearTributeAsync().ConfigureAwait(false);
+        _status = "Castle Siege tribute cleared.";
+    }
+}

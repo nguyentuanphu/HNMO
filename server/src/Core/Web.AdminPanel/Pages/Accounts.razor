@@ -1,7 +1,49 @@
 @page "/accounts"
 @attribute [Authorize(Policy = AdminPolicies.Operator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject AccountWriteOperations AccountWriteOps
 
 <PageTitle>Accounts - HNMO AdminPanel</PageTitle>
 
 <h1>Accounts</h1>
-<p>Search, inspect, and manage player accounts.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Create Account</h5>
+        <div class="row g-2">
+            <div class="col-md-4">
+                <input class="form-control" placeholder="Login Name" @bind="_newLogin" />
+            </div>
+            <div class="col-md-4">
+                <input type="password" class="form-control" placeholder="Password" @bind="_newPassword" />
+            </div>
+            <div class="col-md-3">
+                <input class="form-control" placeholder="Email (optional)" @bind="_newEmail" />
+            </div>
+            <div class="col-md-1">
+                <button class="btn btn-primary w-100" @onclick="CreateAsync">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _newLogin = string.Empty;
+    private string _newPassword = string.Empty;
+    private string? _newEmail;
+    private string? _status;
+
+    private async Task CreateAsync()
+    {
+        await AccountWriteOps.CreateAsync(_newLogin, _newPassword, _newEmail).ConfigureAwait(false);
+        _status = $"Account '{_newLogin}' created.";
+        _newLogin = string.Empty;
+        _newPassword = string.Empty;
+        _newEmail = null;
+    }
+}
