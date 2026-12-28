@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  SELECTORS,
   buildHubReport,
   buildReport,
   createRng,
@@ -108,5 +109,34 @@ test('buildReport and writeReportFiles emit #1295-compatible JSON and EN/VI summ
     assert.match(txt, /\[VI\]/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('all SELECTORS used by web-player exist in each window RML across all 4 season themes', () => {
+  const rmlRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../../../client/src/bin/Data/Interface/RmlUi');
+  const themes = ['classic', 'legacy', 'modern', 's9'];
+
+  for (const [docName, sels] of Object.entries(SELECTORS)) {
+    for (const theme of themes) {
+      const themedPath = path.join(rmlRoot, 'themes', theme, `${docName}.rml`);
+      const legacyPath = path.join(rmlRoot, 'themes', 'legacy', `${docName}.rml`);
+      const basePath = path.join(rmlRoot, `${docName}.rml`);
+      const rmlPath = fs.existsSync(themedPath) ? themedPath : fs.existsSync(legacyPath) ? legacyPath : basePath;
+      assert.ok(fs.existsSync(rmlPath), `Missing RML for ${docName} (theme ${theme})`);
+      const rml = fs.readFileSync(rmlPath, 'utf8');
+
+      for (const [key, sel] of Object.entries(sels)) {
+        if (sel.startsWith('#')) {
+          assert.ok(rml.includes(`id="${sel.slice(1)}"`), `Missing ${sel} (${key}) in ${docName}.rml [${theme}]`);
+        } else if (sel.startsWith('[data-event-click')) {
+          const m = sel.match(/="([^"]+)"/);
+          assert.ok(m && rml.includes(`data-event-click="${m[1]}`), `Missing ${sel} (${key}) in ${docName}.rml [${theme}]`);
+        } else {
+          for (const cls of sel.split(/\s+/).filter((s) => s.startsWith('.'))) {
+            assert.ok(rml.includes(cls.slice(1)), `Missing class ${cls} (${key}) in ${docName}.rml [${theme}]`);
+          }
+        }
+      }
+    }
   }
 });

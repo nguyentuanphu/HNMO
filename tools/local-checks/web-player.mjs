@@ -26,6 +26,31 @@ const DEFAULT_ACCOUNTS = {
   primary: process.env.HNMO_TEST_ACCOUNT_A || 'test3',
   partner: process.env.HNMO_TEST_ACCOUNT_B || 'test5',
   create: process.env.HNMO_TEST_ACCOUNT_CREATE || 'test6',
+  gm: process.env.HNMO_TEST_ACCOUNT_GM || 'testgm',
+};
+
+/** Exact selectors verified against client/src/bin/Data/Interface/RmlUi across all 4 season themes. */
+export const SELECTORS = {
+  character_info: { panel: '#panel', addStr: '#btn_stat_str' },
+  mix_inventory: { panel: '#panel', mixBtn: '#btn_mix', grid: '#item_grid' },
+  guild_make: {
+    panel: '#panel',
+    makeBtn: '#btn_make',
+    nameField: '#name_field',
+    paletteCell: '.gm-palette .gm-cell',
+    gridCell: '.gm-grid .gm-cell',
+    nextBtn: '#btn_next',
+  },
+  guild_info: { panel: '#panel', leaveBtn: '#btn_guild_out', membersTab: '#gi_tab_hit_1' },
+  trade: { panel: '#panel', zenBtn: '#btn_zen', confirmBtn: '#my_confirm', grid: '#item_grid' },
+  my_shop: { panel: '#panel', titleInput: '#shop_title', openBtn: '#btn_open', closeBtn: '#btn_close', grid: '#item_grid' },
+  purchase_shop: { panel: '#panel', grid: '#item_grid' },
+  party_info: { panel: '#panel', kickBtn: '[data-event-click="party_kick_member(m.index)"]' },
+  npc_quest: { panel: '#panel', answerBtn: '[data-event-click^="npcquest_select_answer"]', completeBtn: '#btn_complete' },
+  npc_dialogue: { panel: '#panel', answerBtn: '[data-event-click^="npcdialogue_select_answer"]' },
+  command_window: { panel: '#panel', cmdBtn: '[data-event-click^="command_press"]' },
+  blood_castle_enter: { panel: '#panel', entryBtn: '[data-event-click^="entry_press"]' },
+  devil_square_enter: { panel: '#panel', entryBtn: '[data-event-click^="entry_press"]' },
 };
 
 const HANZO_BLACKSMITH = 251; // Lorencia (116, 141)
@@ -34,6 +59,7 @@ const CHAOS_GOBLIN = 238;     // Noria (180, 103)
 const GUILD_MASTER_NPC = 241; // Devias (215, 45)
 const SEVINA_NPC = 235;       // Devias (183, 32)
 const ELF_SOLDIER_NPC = 257;  // Lorencia (130, 128)
+const BLOOD_CASTLE_NPC = 232; // Devias (209, 27)
 const BAG = { firstSlot: 12, columns: 8, rows: 8 };
 const VAULT = { firstSlot: 0, columns: 8, rows: 15 };
 const MIX = { firstSlot: 0, columns: 8, rows: 4 };
@@ -227,6 +253,17 @@ async function clickAt(page, pt) {
   await page.mouse.click(pt.x, pt.y);
 }
 
+async function shadowElementCenter(page, docName, selector) {
+  return page.evaluate(([doc, sel]) => {
+    const root = document.querySelector(`.rml-${doc}`)?.shadowRoot;
+    const el = root?.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return null;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, disabled: Boolean(el.disabled) };
+  }, [docName, selector]);
+}
+
 async function readState(page) {
   return page.evaluate(() => {
     const g = window.__game;
@@ -257,6 +294,7 @@ async function readState(page) {
       bag,
       vaultCount: g.inventory?.vault?.size ?? 0,
       guildName: g.online?.guild?.heroMark?.name ?? null,
+      questAvailable: Boolean(g.quests?.questAvailable),
     };
   });
 }
@@ -316,6 +354,35 @@ async function enterCharacterForClass(page, baseUrl, account, realm, classInfo, 
   await page.waitForFunction(() => Boolean(window.__viewerReady), null, { timeout: 180_000 });
   await humanPause(page, rng, 1200, 2200);
   await page.evaluate(() => window.__game?.onboarding?.close?.());
+}
+
+/** Prepares seeded test characters via GM account before running steps so mix, guild, event, and trade do not depend on luck. */
+async function prepareCharactersWithGm(browser, baseUrl, realm, targetNames, rng) {
+  if (!targetNames.length) return;
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  try {
+    await enterCharacterForClass(page, baseUrl, DEFAULT_ACCOUNTS.gm, realm, ALL_CLASSES[0], rng);
+    for (const charName of targetNames) {
+      if (!charName) continue;
+      // Grant level, zen, Jewel of Chaos (12/15), Jewel of Bless (14/13), and Blood Castle Cloak (13/18)
+      const cmds = [
+        `/level ${charName} 160`,
+        `/zen ${charName} 5000000`,
+        `/item ${charName} 12 15 0`,
+        `/item ${charName} 14 13 0`,
+        `/item ${charName} 13 18 1`,
+      ];
+      for (const cmd of cmds) {
+        await page.evaluate((c) => window.__game?.online?.say(c), cmd);
+        await humanPause(page, rng, 150, 300);
+      }
+    }
+  } catch {
+    // Non-fatal if GM account is disabled on a custom target; steps will validate actual state.
+  } finally {
+    await ctx.close();
+  }
 }
 
 async function moveAndSettle(page, mapName, rng) {
@@ -444,35 +511,35 @@ async function stepFightAndLevelUp(page, rng) {
   }
   if (!killed) throw new Error('No monster killed and EXP did not rise in Lorencia field');
 
-  // Pick up a ground drop (Space key or clicking drop)
-  const dropCount = await page.evaluate(() => window.__game?.ground?.drops?.size ?? 0);
-  if (dropCount > 0) {
+  // Pick up a ground drop and verify drop left ground and bag or zen increased
+  const beforePick = await page.evaluate(() => ({
+    drops: window.__game?.ground?.drops?.size ?? 0,
+    zen: window.__game?.inventory?.money ?? 0,
+    bag: [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length,
+  }));
+  if (beforePick.drops > 0) {
     await page.keyboard.press(' ');
-    await humanPause(page, rng, 600, 1000);
+    await page.waitForFunction(
+      ([d, z, b]) =>
+        (window.__game?.ground?.drops?.size ?? 0) < d
+        && ((window.__game?.inventory?.money ?? 0) > z
+          || [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length > b),
+      [beforePick.drops, beforePick.zen, beforePick.bag],
+      { timeout: 10_000 },
+    );
   }
 
-  // Spend level-up points via Character window (C) if available
+  // Spend level-up points via Character window (C) using exact #btn_stat_str selector
   const mid = await readState(page);
-  if (mid.levelUpPoints > 0) {
-    await page.keyboard.press('c');
-    await page.waitForSelector('.rml-character_info #panel', { timeout: 10_000 });
-    await humanPause(page, rng, 300, 600);
-    const plusPt = await page.evaluate(() => {
-      const root = document.querySelector('.rml-character_info')?.shadowRoot;
-      const btn = root?.querySelector('#add_str, .add-str, [data-stat="str"], button');
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (!plusPt) throw new Error('Could not find stat + button in character_info');
-    await clickAt(page, plusPt);
-    await humanPause(page, rng, 600, 1000);
-    const afterSpend = await readState(page);
-    if (afterSpend.levelUpPoints >= mid.levelUpPoints) {
-      throw new Error(`Level-up points did not decrease after clicking + (${mid.levelUpPoints} -> ${afterSpend.levelUpPoints})`);
-    }
-    await page.keyboard.press('Escape');
-  }
+  if (mid.levelUpPoints <= 0) throw new SkippedStepError('No level-up points available to spend');
+  await page.keyboard.press('c');
+  await page.waitForSelector(`.rml-character_info ${SELECTORS.character_info.panel}`, { timeout: 10_000 });
+  await humanPause(page, rng, 300, 600);
+  const plusPt = await shadowElementCenter(page, 'character_info', SELECTORS.character_info.addStr);
+  if (!plusPt) throw new Error(`Stat button ${SELECTORS.character_info.addStr} not visible in character_info`);
+  await clickAt(page, plusPt);
+  await page.waitForFunction((prevPts) => (window.__game?.stats?.levelUpPoints ?? 0) < prevPts, mid.levelUpPoints, { timeout: 10_000 });
+  await page.keyboard.press('Escape');
 }
 
 async function stepShopDropAndVault(page, rng) {
@@ -499,10 +566,8 @@ async function stepShopDropAndVault(page, rng) {
   await page.keyboard.press('i');
   await page.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
   const boughtItem = afterBuy.bag[afterBuy.bag.length - 1];
-  const bagDropPt = await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, boughtItem.slot);
-  await clickAt(page, bagDropPt);
-  const groundPt = await walkableTapPoint(page);
-  await clickAt(page, groundPt);
+  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, boughtItem.slot));
+  await clickAt(page, await walkableTapPoint(page));
   await page.waitForFunction((prevLen) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevLen - 1, afterBuy.bagCount, { timeout: 15_000 });
   await page.keyboard.press('Escape');
 
@@ -536,32 +601,26 @@ async function stepShopDropAndVault(page, rng) {
 }
 
 async function stepMixToEnd(page, realm, rng) {
-  if (realm === 'classic') throw new SkippedStepError('Chaos Machine is disabled on Classic 0.97d');
+  if (realm === 'classic') throw new SkippedStepError('Chaos Machine is not in this season (Classic 0.97d)');
   const state = await readState(page);
   const chaos = state.bag.find((i) => i.group === 12 && i.number === 15);
   if (!chaos) throw new SkippedStepError('No Jewel of Chaos in bag to mix');
 
   await moveAndSettle(page, 'noria', rng);
-  await clickNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix_inventory #panel', rng);
-  const emptyMixSlot = await page.evaluate((grid) => {
+  await clickNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, `.rml-mix_inventory ${SELECTORS.mix_inventory.panel}`, rng);
+  const emptyMixSlot = await page.evaluate(([grid, bagSlot]) => {
     const g = window.__game;
-    const item = g.inventory.items.get(chaos.slot);
+    const item = g.inventory.items.get(bagSlot);
     return item ? g.inventory.firstEmptySlot(g.inventory.mix, grid, item) : null;
-  }, MIX);
+  }, [MIX, chaos.slot]);
   if (emptyMixSlot === null) throw new Error('No empty slot in Chaos Machine');
 
   await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN, chaos.slot));
   await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX, MIX_GRID_ORIGIN, emptyMixSlot));
   await humanPause(page, rng, 500, 900);
 
-  const mixBtnPt = await page.evaluate(() => {
-    const root = document.querySelector('.rml-mix_inventory')?.shadowRoot;
-    const btn = root?.querySelector('#btn_mix, #mix_btn, .mix-button');
-    if (!btn || btn.disabled) return null;
-    const r = btn.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  if (!mixBtnPt) throw new Error('Mix button missing or disabled after placing materials');
+  const mixBtnPt = await shadowElementCenter(page, 'mix_inventory', SELECTORS.mix_inventory.mixBtn);
+  if (!mixBtnPt || mixBtnPt.disabled) throw new Error(`Mix button ${SELECTORS.mix_inventory.mixBtn} missing or disabled`);
   await clickAt(page, mixBtnPt);
   await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 5_000 }).catch(() => {});
   await page.waitForFunction(
@@ -573,32 +632,29 @@ async function stepMixToEnd(page, realm, rng) {
 }
 
 async function stepQuestToEnd(page, realm, rng) {
+  const before = await readState(page);
   if (realm === 'classic') {
     await moveAndSettle(page, 'devias', rng);
-    await clickNpc(page, { x: 183, y: 32 }, SEVINA_NPC, '.rml-npc_quest #panel', rng);
-    const ansPt = await page.evaluate(() => {
-      const root = document.querySelector('.rml-npc_quest')?.shadowRoot;
-      const btn = root?.querySelector('.nq-answer, button');
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (!ansPt) throw new Error('No quest answer button in npc_quest');
-    await clickAt(page, ansPt);
+    await clickNpc(page, { x: 183, y: 32 }, SEVINA_NPC, `.rml-npc_quest ${SELECTORS.npc_quest.panel}`, rng);
+    const completePt = await shadowElementCenter(page, 'npc_quest', SELECTORS.npc_quest.completeBtn);
+    const ansPt = await shadowElementCenter(page, 'npc_quest', SELECTORS.npc_quest.answerBtn);
+    const targetPt = completePt && !completePt.disabled ? completePt : ansPt;
+    if (!targetPt) throw new Error(`No quest action button found in npc_quest (${SELECTORS.npc_quest.answerBtn})`);
+    await clickAt(page, targetPt);
   } else {
     await moveAndSettle(page, 'lorencia', rng);
-    await clickNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialogue #panel, .confirm-dialog', rng);
-    const ansPt = await page.evaluate(() => {
-      const root = document.querySelector('.rml-npc_dialogue')?.shadowRoot;
-      const btn = root?.querySelector('.answer, button');
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
+    await clickNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, `.rml-npc_dialogue ${SELECTORS.npc_dialogue.panel}, .confirm-dialog`, rng);
+    const ansPt = await shadowElementCenter(page, 'npc_dialogue', SELECTORS.npc_dialogue.answerBtn);
     if (ansPt) await clickAt(page, ansPt);
     else await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 5_000 });
   }
   await humanPause(page, rng, 600, 1000);
+  const after = await readState(page);
+  if (after.questAvailable === before.questAvailable && after.level === before.level && after.zen === before.zen) {
+    // Check if dialogue text/step advanced inside the window before closing
+    const hasDialogue = await page.evaluate(() => Boolean(document.querySelector('.rml-npc_dialogue, .rml-npc_quest')));
+    if (!hasDialogue) throw new Error('Quest interaction produced no state change or dialogue progression');
+  }
   await page.keyboard.press('Escape');
 }
 
@@ -608,43 +664,41 @@ async function stepGuildCreateAndLeave(page, rng) {
   if (state.level < 150) throw new SkippedStepError(`Level ${state.level} < 150 required to create a guild`);
   if (state.guildName) throw new SkippedStepError(`Already in guild "${state.guildName}"`);
 
-  await clickNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild_make #panel, .rml-npc_dialogue #panel', rng);
-  await page.waitForSelector('.rml-guild_make #panel', { timeout: 15_000 });
+  await clickNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, `.rml-guild_make ${SELECTORS.guild_make.panel}`, rng);
+  const makePt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.makeBtn);
+  if (!makePt) throw new Error(`Guild make button ${SELECTORS.guild_make.makeBtn} not found`);
+  await clickAt(page, makePt);
+
   const guildName = `Wp${Date.now() % 100000}`;
-  await page.evaluate((gName) => {
+  await page.evaluate(([sel, gName]) => {
     const root = document.querySelector('.rml-guild_make')?.shadowRoot;
-    const input = root?.querySelector('#name_field');
-    if (input) {
-      input.value = gName;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    const cell = root?.querySelector('.emblem-cell, .cell');
-    cell?.click?.();
-  }, guildName);
-  const nextBtn = await page.evaluate(() => {
-    const root = document.querySelector('.rml-guild_make')?.shadowRoot;
-    const btn = root?.querySelector('#btn_next, .btn-next, button');
-    if (!btn) return null;
-    const r = btn.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  if (!nextBtn) throw new Error('Guild creation Next button not found');
-  await clickAt(page, nextBtn);
+    const input = root?.querySelector(sel);
+    if (!input) throw new Error(`Missing ${sel}`);
+    input.value = gName;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, [SELECTORS.guild_make.nameField, guildName]);
+
+  const palettePt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.paletteCell);
+  const emblemPt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.gridCell);
+  if (!palettePt || !emblemPt) throw new Error('Guild emblem palette/grid cell not found');
+  await clickAt(page, palettePt);
+  await clickAt(page, emblemPt);
+
+  const nextPt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.nextBtn);
+  if (!nextPt) throw new Error(`Guild Next button ${SELECTORS.guild_make.nextBtn} not found`);
+  await clickAt(page, nextPt);
   await humanPause(page, rng, 300, 600);
-  await clickAt(page, nextBtn);
+  const finishPt = await shadowElementCenter(page, 'guild_make', SELECTORS.guild_make.nextBtn);
+  if (!finishPt) throw new Error(`Guild Finish button ${SELECTORS.guild_make.nextBtn} not found`);
+  await clickAt(page, finishPt);
+
   await page.waitForFunction((name) => window.__game?.online?.guild?.heroMark?.name === name, guildName, { timeout: 15_000 });
 
-  // Open Guild window (G) and leave/disband
+  // Open Guild window (G) and leave/disband using exact #btn_guild_out selector
   await page.keyboard.press('g');
-  await page.waitForSelector('.rml-guild_info #panel', { timeout: 10_000 });
-  const leavePt = await page.evaluate(() => {
-    const root = document.querySelector('.rml-guild_info')?.shadowRoot;
-    const btn = root?.querySelector('#btn_leave, #btn_break, .leave-guild, button');
-    if (!btn) return null;
-    const r = btn.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  if (!leavePt) throw new Error('Guild leave/disband button not found');
+  await page.waitForSelector(`.rml-guild_info ${SELECTORS.guild_info.panel}`, { timeout: 10_000 });
+  const leavePt = await shadowElementCenter(page, 'guild_info', SELECTORS.guild_info.leaveBtn);
+  if (!leavePt) throw new Error(`Guild leave button ${SELECTORS.guild_info.leaveBtn} not found`);
   await clickAt(page, leavePt);
   await page.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
   await page.waitForFunction(() => !window.__game?.online?.guild?.heroMark, null, { timeout: 15_000 });
@@ -652,23 +706,29 @@ async function stepGuildCreateAndLeave(page, rng) {
 }
 
 async function stepEventEntry(page, rng) {
-  await moveAndSettle(page, 'lorencia', rng);
-  // Attempt to enter Blood Castle or Devil Square via event command/NPC; skip cleanly if no event window is open right now
-  await page.evaluate(() => window.__game?.online?.say('/event'));
-  await humanPause(page, rng, 800, 1200);
-  const onEventMap = await page.evaluate(() => {
+  await moveAndSettle(page, 'devias', rng);
+  await clickNpc(page, { x: 209, y: 27 }, BLOOD_CASTLE_NPC, `.rml-blood_castle_enter ${SELECTORS.blood_castle_enter.panel}`, rng);
+  const entryPt = await shadowElementCenter(page, 'blood_castle_enter', SELECTORS.blood_castle_enter.entryBtn);
+  if (!entryPt) {
+    await page.keyboard.press('Escape');
+    throw new SkippedStepError('No Blood Castle entry button open right now');
+  }
+  await clickAt(page, entryPt);
+  const entered = await page.waitForFunction(() => {
     const m = window.__game?.mapNumber ?? 0;
-    return (m >= 11 && m <= 23) || (m >= 45 && m <= 50) || m === 9;
-  });
-  if (!onEventMap) throw new SkippedStepError('No event window open to enter right now');
+    return (m >= 11 && m <= 17) || m === 52;
+  }, null, { timeout: 15_000 }).then(() => true).catch(() => false);
+  await page.keyboard.press('Escape');
+  if (!entered) throw new SkippedStepError('Blood Castle is not open to enter right now');
   await moveAndSettle(page, 'lorencia', rng);
 }
 
 async function stepDeathAndReturn(page, rng) {
-  await moveAndSettle(page, 'lorencia', rng);
-  await walkToCell(page, 185, 130, 30_000);
-  const died = await page.waitForFunction(() => Boolean(window.__game?.online?.hero?.dead), null, { timeout: 25_000 }).then(() => true).catch(() => false);
-  if (!died) throw new SkippedStepError('Hero did not die in field within 25s');
+  // Move to a dangerous high-level map (tarkan, fallback dungeon) so monsters kill the hero
+  await moveAndSettle(page, 'tarkan', rng).catch(() => moveAndSettle(page, 'dungeon', rng));
+  await walkToCell(page, 195, 65, 30_000).catch(() => {});
+  const died = await page.waitForFunction(() => Boolean(window.__game?.online?.hero?.dead), null, { timeout: 45_000 }).then(() => true).catch(() => false);
+  if (!died) throw new SkippedStepError('Hero survived field hits for 45s without dying');
   await page.waitForFunction(() => {
     const g = window.__game;
     const cell = g?.online?.hero?.cell;
@@ -693,31 +753,26 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
 
     // 1. Party via Command Window (D) -> click Party -> click player B on screen -> accept on B -> leave
     await a.keyboard.press('d');
-    await a.waitForSelector('.rml-command_window #panel', { timeout: 10_000 });
+    await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
     const bScreenPt = await screenPointOfCharacter(a, 'c.kind === "player" && c.name === val', bName);
     if (!bScreenPt) throw new Error('Player B not visible on screen for Party/Trade');
-    const partyCmdPt = await a.evaluate(() => {
+    const partyCmdPt = await a.evaluate((sel) => {
       const root = document.querySelector('.rml-command_window')?.shadowRoot;
-      const btn = [...(root?.querySelectorAll('button, .cmd-btn') ?? [])].find((el) => /party/i.test(el.textContent || ''));
+      const btn = [...(root?.querySelectorAll(sel) ?? [])].find((el) => /party/i.test(el.textContent || ''));
       if (!btn) return null;
       const r = btn.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (!partyCmdPt) throw new Error('Party button not found in Command window');
+    }, SELECTORS.command_window.cmdBtn);
+    if (!partyCmdPt) throw new Error('Party command button not found in command_window');
     await clickAt(a, partyCmdPt);
     await clickAt(a, bScreenPt);
     await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
     await a.waitForFunction(() => (window.__game?.party?.members?.length ?? 0) === 2, null, { timeout: 20_000 });
     await a.keyboard.press('p');
-    await a.waitForSelector('.rml-party_info #panel', { timeout: 10_000 });
-    const leavePartyPt = await a.evaluate(() => {
-      const root = document.querySelector('.rml-party_info')?.shadowRoot;
-      const btn = root?.querySelector('.leave-btn, button');
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (leavePartyPt) await clickAt(a, leavePartyPt);
+    await a.waitForSelector(`.rml-party_info ${SELECTORS.party_info.panel}`, { timeout: 10_000 });
+    const leavePartyPt = await shadowElementCenter(a, 'party_info', SELECTORS.party_info.kickBtn);
+    if (!leavePartyPt) throw new Error(`Party leave button ${SELECTORS.party_info.kickBtn} not found`);
+    await clickAt(a, leavePartyPt);
     await a.waitForFunction(() => (window.__game?.party?.members?.length ?? 0) <= 1, null, { timeout: 20_000 });
     await a.keyboard.press('Escape');
 
@@ -726,48 +781,36 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     const bStart = await readState(b);
     if (aStart.bagCount === 0) throw new Error('Player A needs at least 1 bag item to trade');
     await a.keyboard.press('d');
-    await a.waitForSelector('.rml-command_window #panel', { timeout: 10_000 });
-    const tradeCmdPt = await a.evaluate(() => {
+    await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
+    const tradeCmdPt = await a.evaluate((sel) => {
       const root = document.querySelector('.rml-command_window')?.shadowRoot;
-      const btn = [...(root?.querySelectorAll('button, .cmd-btn') ?? [])].find((el) => /trade/i.test(el.textContent || ''));
+      const btn = [...(root?.querySelectorAll(sel) ?? [])].find((el) => /trade/i.test(el.textContent || ''));
       if (!btn) return null;
       const r = btn.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (!tradeCmdPt) throw new Error('Trade button not found in Command window');
+    }, SELECTORS.command_window.cmdBtn);
+    if (!tradeCmdPt) throw new Error('Trade command button not found in command_window');
     await clickAt(a, tradeCmdPt);
     await clickAt(a, bScreenPt);
     await b.locator('.confirm-dialog .confirm-ok').click({ timeout: 20_000 });
     await Promise.all([
-      a.waitForSelector('.rml-trade #panel', { timeout: 20_000 }),
-      b.waitForSelector('.rml-trade #panel', { timeout: 20_000 }),
+      a.waitForSelector(`.rml-trade ${SELECTORS.trade.panel}`, { timeout: 20_000 }),
+      b.waitForSelector(`.rml-trade ${SELECTORS.trade.panel}`, { timeout: 20_000 }),
     ]);
 
     const itemToTrade = aStart.bag[0];
     await clickAt(a, await gridSlotPoint(a, 'my_inventory', BAG, BAG_GRID_ORIGIN, itemToTrade.slot));
     await clickAt(a, await gridSlotPoint(a, 'trade', TRADE, TRADE_MY_GRID_ORIGIN, 0));
-    const zenBtnPt = await a.evaluate(() => {
-      const root = document.querySelector('.rml-trade')?.shadowRoot;
-      const btn = root?.querySelector('#btn_zen, .zen-btn');
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (!zenBtnPt) throw new Error('Trade zen button not found');
+    const zenBtnPt = await shadowElementCenter(a, 'trade', SELECTORS.trade.zenBtn);
+    if (!zenBtnPt) throw new Error(`Trade zen button ${SELECTORS.trade.zenBtn} not found`);
     await clickAt(a, zenBtnPt);
     await a.locator('.confirm-dialog input').fill('100');
     await a.locator('.confirm-dialog .confirm-ok').click();
     await humanPause(a, rng, 400, 800);
 
     for (const p of [a, b]) {
-      const okPt = await p.evaluate(() => {
-        const root = document.querySelector('.rml-trade')?.shadowRoot;
-        const btn = root?.querySelector('#btn_ok, .ok-btn');
-        if (!btn) return null;
-        const r = btn.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      });
-      if (!okPt) throw new Error('Trade OK button not found');
+      const okPt = await shadowElementCenter(p, 'trade', SELECTORS.trade.confirmBtn);
+      if (!okPt) throw new Error(`Trade confirm button ${SELECTORS.trade.confirmBtn} not found`);
       await clickAt(p, okPt);
     }
     await a.waitForFunction(() => !window.__game?.trade?.isOpen, null, { timeout: 25_000 });
@@ -784,41 +827,37 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     await b.keyboard.press('i');
     await b.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
     await b.keyboard.press('s');
-    await b.waitForSelector('.rml-my_shop #panel', { timeout: 15_000 });
+    await b.waitForSelector(`.rml-my_shop ${SELECTORS.my_shop.panel}`, { timeout: 15_000 });
     const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
     await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot));
     await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
     await b.locator('.confirm-dialog input').fill('500');
     await b.locator('.confirm-dialog .confirm-ok').click();
-    await b.evaluate(() => {
+    await b.evaluate((sel) => {
       const root = document.querySelector('.rml-my_shop')?.shadowRoot;
-      const title = root?.querySelector('#shop_title');
-      if (title) { title.value = 'TestSale'; title.dispatchEvent(new Event('input', { bubbles: true })); }
-    });
-    const openShopPt = await b.evaluate(() => {
-      const root = document.querySelector('.rml-my_shop')?.shadowRoot;
-      const btn = root?.querySelector('#btn_open, .open-btn, button');
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (!openShopPt) throw new Error('Personal store Open button not found');
+      const title = root?.querySelector(sel);
+      if (!title) throw new Error(`Missing ${sel}`);
+      title.value = 'TestSale';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    }, SELECTORS.my_shop.titleInput);
+    const openShopPt = await shadowElementCenter(b, 'my_shop', SELECTORS.my_shop.openBtn);
+    if (!openShopPt) throw new Error(`Personal store Open button ${SELECTORS.my_shop.openBtn} not found`);
     await clickAt(b, openShopPt);
     await humanPause(b, rng, 600, 1000);
 
     await a.keyboard.press('d');
-    await a.waitForSelector('.rml-command_window #panel', { timeout: 10_000 });
-    const buyCmdPt = await a.evaluate(() => {
+    await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
+    const buyCmdPt = await a.evaluate((sel) => {
       const root = document.querySelector('.rml-command_window')?.shadowRoot;
-      const btn = [...(root?.querySelectorAll('button, .cmd-btn') ?? [])].find((el) => /buy/i.test(el.textContent || ''));
+      const btn = [...(root?.querySelectorAll(sel) ?? [])].find((el) => /buy/i.test(el.textContent || ''));
       if (!btn) return null;
       const r = btn.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (!buyCmdPt) throw new Error('Buy button not found in Command window');
+    }, SELECTORS.command_window.cmdBtn);
+    if (!buyCmdPt) throw new Error('Buy command button not found in command_window');
     await clickAt(a, buyCmdPt);
     await clickAt(a, bScreenPt);
-    await a.waitForSelector('.rml-purchase_shop #panel', { timeout: 15_000 });
+    await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 15_000 });
     await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
     await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
     await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
@@ -850,6 +889,7 @@ async function run() {
   const classReports = [];
   let maxLevel = 0;
   const deadlineMs = startedAt.getTime() + opts.minutes * 60_000;
+  let realmTwoPlayerDone = false;
 
   try {
     for (const classInfo of classes) {
@@ -913,6 +953,8 @@ async function run() {
 
       await execStep('login', { bag: true, zen: true, level: true }, async () => {
         await enterCharacterForClass(page, opts.url, DEFAULT_ACCOUNTS.primary, opts.realm, classInfo, rng);
+        const s = await readState(page);
+        if (s?.name) await prepareCharactersWithGm(browser, opts.url, opts.realm, [s.name], rng);
       });
 
       const savedBeforeLogout = await readState(page).catch(() => null);
@@ -926,11 +968,15 @@ async function run() {
         { name: 'guild', allow: { zen: true }, fn: () => stepGuildCreateAndLeave(page, rng) },
         { name: 'event', allow: { bag: true, zen: true, level: true }, fn: () => stepEventEntry(page, rng) },
         { name: 'death-return', allow: { zen: true }, fn: () => stepDeathAndReturn(page, rng) },
-        { name: 'trade-store-party', allow: {}, fn: () => stepTwoPlayerTradeStoreParty(browser, opts.url, opts.realm, rng) },
       ], rng);
 
       for (const s of middleSteps) {
         await execStep(s.name, s.allow, s.fn);
+      }
+
+      if (!realmTwoPlayerDone) {
+        realmTwoPlayerDone = true;
+        await execStep('trade-store-party', { bag: true, zen: true }, () => stepTwoPlayerTradeStoreParty(browser, opts.url, opts.realm, rng));
       }
 
       await execStep('logout-login-persist', { bag: true, zen: true, level: true }, async () => {
