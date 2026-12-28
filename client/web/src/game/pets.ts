@@ -519,7 +519,7 @@ export function setZenCollector(collector: ZenCollector | null): void { zenColle
 
 type CollectState = 'stand' | 'move' | 'get' | 'return';
 
-class Pet extends Companion {
+export class Pet extends Companion {
   private readonly info: PetInfo | undefined;
   private baseVelocity = 0.5;
   // PetActionCollecter's state: the zen it goes for and when it got there.

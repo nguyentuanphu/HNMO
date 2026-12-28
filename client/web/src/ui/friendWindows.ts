@@ -20,7 +20,7 @@ import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 const workspaceBottom = () => window.innerHeight * (1 - 0.10625);
 let topLayer = 70;
 /** The windows are laid out in dp, which grow with the screen (the dp ratio, TypographyScale). */
-const shellScale = () => typographyScale();
+export const shellScale = () => typographyScale();
 // The themes size the text in rem: in RmlUi that is the native text size ("native-text"), set on #panel
 // in its own units (--rml-rem, rml.ts).
 const SHELL_CSS = `
@@ -288,7 +288,7 @@ const LABELS: Record<string, string> = {
 /** HNMO: a friend playing in another HNMO program (friends across seasons) comes with one of these "servers". */
 const OTHER_SEASONS: Record<number, string> = { 0xe0: 'Season 6.3', 0xe1: 'Season 9', 0xe2: 'Arena' };
 
-function serverLabel(server: number): string {
+export function serverLabel(server: number): string {
   const elsewhere = OTHER_SEASONS[server];
   if (elsewhere) return ` ${elsewhere}`;
   if (server === UNAVAILABLE_SERVER) return 'Cannot Use';
