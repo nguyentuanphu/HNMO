@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Real-browser human-like test player for HNMO Web (i458).
 // Usage:
-//   node tools/local-checks/web-player.mjs --realm s6|s9|arena|classic --class all|dk|dw|fe|mg|dl|sum|rf --minutes 30 [--seed 12345] [--url http://127.0.0.1:8081] [--out C:/hnmo-work/web-player/run] [--headed]
+//   node tools/local-checks/web-player.mjs --realm s6|s9|arena|classic --class all|dk|dw|fe|mg|dl|sum|rf --minutes 30 [--seed 12345] [--url http://127.0.0.1:18080] [--out C:/hnmo-work/web-player/run] [--headed]
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -117,7 +117,7 @@ export function parseArgs(argv) {
     classArg: 'all',
     minutes: 30,
     seed: Math.floor(Date.now() % 1_000_000),
-    url: process.env.HNMO_URL || 'http://127.0.0.1:8081',
+    url: process.env.HNMO_URL || 'http://127.0.0.1:18080',
     out: '',
     headed: false,
   };
