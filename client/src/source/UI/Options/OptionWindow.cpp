@@ -7,6 +7,7 @@
 #include "Render/Textures/ZzzTexture.h"
 #include "Audio/DSPlaySound.h"
 #include "Data/DataHandler/ItemData/ItemDataHandler.h"
+#include "Data/DataHandler/SkillData/SkillDataHandler.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Data/GameConfig/GameConfigConstants.h"
 #include "Render/Look/LookPresetSetting.h"
@@ -1553,6 +1554,7 @@ void mu::ui::window::COptionWindow::ApplyLanguage()
     I18N::SetLocale(code);
     GameConfig::GetInstance().SetUILocale(wide);
     GameConfig::GetInstance().Save();
+    g_SkillDataHandler.ReloadForActiveSeason();
     if (LogIn != 0)
     {
         SyncAccountLanguageToGameServer();

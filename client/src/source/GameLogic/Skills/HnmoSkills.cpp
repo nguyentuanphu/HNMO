@@ -47,13 +47,10 @@ void PopulateGlobalSkillAttributes(bool isSeasonNine, bool isVietnamese)
 
         SKILL_ATTRIBUTE& dst = table[def.number];
         const wchar_t* localized = isVietnamese ? def.nameVi : def.nameEn;
-        if (dst.Name[0] == L'\0' || isVietnamese)
+        for (size_t i = 0; i < 31 && localized[i] != L'\0'; ++i)
         {
-            for (size_t i = 0; i < 31 && localized[i] != L'\0'; ++i)
-            {
-                dst.Name[i] = localized[i];
-                dst.Name[i + 1] = L'\0';
-            }
+            dst.Name[i] = localized[i];
+            dst.Name[i + 1] = L'\0';
         }
         if (dst.Level == 0)
             dst.Level = static_cast<WORD>(def.level);

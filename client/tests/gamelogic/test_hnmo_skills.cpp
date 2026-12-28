@@ -68,17 +68,21 @@ TEST_CASE("Season 9 skills 618-621 are Season 9-only and localized EN/VI [gamelo
         CHECK(table[id].Name[0] == L'\0');
     }
 
-    // Season 9 (English) populates 618-621 names and attributes without overwriting BMD Name if already present.
+    // Season 9 (English) populates 618-621 names (fixing Data_S9's "Shied-Burn" typo at 621) and delays.
     table[619].Magic_Icon = 123;
-    std::wcsncpy(table[618].Name, L"Custom Protection", 31);
+    std::wcsncpy(table[621].Name, L"Shied-Burn", 31);
     PopulateGlobalSkillAttributes(true, false);
-    CHECK(std::wcscmp(table[618].Name, L"Custom Protection") == 0);
+    CHECK(std::wcscmp(table[618].Name, L"Spell of Protection") == 0);
     CHECK(std::wcscmp(table[619].Name, L"Spell of Restriction") == 0);
     CHECK(std::wcscmp(table[620].Name, L"Spell of Pursuit") == 0);
     CHECK(std::wcscmp(table[621].Name, L"Shield-Burn") == 0);
     CHECK(table[619].Magic_Icon == 123);
     CHECK(table[619].Mana == 30);
     CHECK(table[619].Distance == 3);
+    CHECK(table[618].Delay == 60000);
+    CHECK(table[619].Delay == 60000);
+    CHECK(table[620].Delay == 120000);
+    CHECK(table[621].Delay == 60000);
     CHECK(table[619].RequireClass[1] == 1);
     CHECK(table[619].RequireClass[6] == 0);
 

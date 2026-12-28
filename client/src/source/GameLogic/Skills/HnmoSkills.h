@@ -115,10 +115,10 @@ struct SeasonNineSkillDef
 // Season 9-only skills (618-621): Season 6.3 Skill_<lang>.bmd leaves their names blank, so
 // PopulateGlobalSkillAttributes(true, ...) fills localized names and attributes on Season 9 only.
 inline constexpr std::array<SeasonNineSkillDef, 4> kSeasonNineSkills = {{
-    {618, L"Spell of Protection",  L"Phép thuật bảo vệ",    1, 0, 30, 0, 0, 0},
-    {619, L"Spell of Restriction", L"Phép thuật hạn chế",   1, 0, 30, 0, 3, 0},
-    {620, L"Spell of Pursuit",     L"Phép thuật truy đuổi", 1, 0, 30, 0, 0, 0},
-    {621, L"Shield-Burn",          L"Thiêu Khiên",          1, 0, 30, 0, 3, 0},
+    {618, L"Spell of Protection",  L"Phép thuật bảo vệ",    1, 0, 30, 0, 0,  60000},
+    {619, L"Spell of Restriction", L"Phép thuật hạn chế",   1, 0, 30, 0, 3,  60000},
+    {620, L"Spell of Pursuit",     L"Phép thuật truy đuổi", 1, 0, 30, 0, 0, 120000},
+    {621, L"Shield-Burn",          L"Thiêu Khiên",          1, 0, 30, 0, 3,  60000},
 }};
 
 void PopulateGlobalSkillAttributes(bool isSeasonNine = false, bool isVietnamese = false);

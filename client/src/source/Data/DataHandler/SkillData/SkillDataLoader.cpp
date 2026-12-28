@@ -5,6 +5,7 @@
 #include "Data/DataHandler/DataFileIO.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Data/GameData/SkillData/SkillStructs.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Core/Globals/_struct.h"
 #include "Core/Globals/_define.h"
 #include "Engine/Object/ZzzInfomation.h"
@@ -27,20 +28,6 @@ namespace
 {
 std::wstring s_lastSkillFile;
 constexpr long kSeasonNineSkillRecordSize = 112;
-
-bool EndsWithCaseInsensitive(const std::wstring& text, const wchar_t* suffix)
-{
-    const size_t suffixLen = wcslen(suffix);
-    if (text.size() < suffixLen)
-        return false;
-    const size_t offset = text.size() - suffixLen;
-    for (size_t i = 0; i < suffixLen; ++i)
-    {
-        if (std::towlower(text[offset + i]) != std::towlower(suffix[i]))
-            return false;
-    }
-    return true;
-}
 
 void OverlaySeasonNineSkillBmd(const std::wstring& baseFileName)
 {
@@ -174,7 +161,7 @@ bool SkillDataLoader::Load(wchar_t* fileName)
     if (success)
     {
         const bool isSeasonNine = (Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine);
-        const bool isVietnamese = EndsWithCaseInsensitive(s_lastSkillFile, L"_vtm.bmd");
+        const bool isVietnamese = GameConfig::GetInstance().IsVietnamese();
         if (isSeasonNine && !isVietnamese)
         {
             OverlaySeasonNineSkillBmd(s_lastSkillFile);
