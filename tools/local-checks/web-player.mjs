@@ -59,7 +59,18 @@ const CHAOS_GOBLIN = 238;     // Noria (180, 103)
 const GUILD_MASTER_NPC = 241; // Devias (215, 45)
 const SEVINA_NPC = 235;       // Devias (183, 32)
 const ELF_SOLDIER_NPC = 257;  // Lorencia (130, 128)
-const BLOOD_CASTLE_NPC = 233; // Messenger of Archangel in Devias (217, 29)
+function resolveServerNpcCoords(npcNumber, mapFile, fallback) {
+  try {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..');
+    const src = fs.readFileSync(path.join(repoRoot, 'server/src/Persistence/Initialization/VersionSeasonSix/Maps', mapFile), 'utf8');
+    const re = new RegExp(`CreateMonsterSpawn\\(\\s*\\d+\\s*,\\s*this\\.NpcDictionary\\[${npcNumber}\\]\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)`);
+    const m = src.match(re);
+    if (m) return { x: Number(m[1]), y: Number(m[2]) };
+  } catch { /* fallback if run outside repo */ }
+  return fallback;
+}
+const BLOOD_CASTLE_NPC = 233;
+const BLOOD_CASTLE_POS = resolveServerNpcCoords(BLOOD_CASTLE_NPC, 'Devias.cs', { x: 217, y: 29 });
 const BAG = { firstSlot: 12, columns: 8, rows: 8 };
 const VAULT = { firstSlot: 0, columns: 8, rows: 15 };
 const MIX = { firstSlot: 0, columns: 8, rows: 4 };
@@ -561,7 +572,7 @@ async function stepFightAndLevelUp(page, rng) {
             || [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length > b),
         [beforePick.drops, beforePick.zen, beforePick.bag],
         { timeout: 10_000 },
-      ).catch(() => {});
+      );
     }
   }
 
@@ -614,9 +625,11 @@ async function stepShopDropAndVault(page, rng) {
   await page.waitForFunction((prevLen) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prevLen + 1, startState.bagCount, { timeout: 15_000 });
   await page.keyboard.press('Escape');
 
+  await clickNpc(page, { x: 144, y: 113 }, VAULT_KEEPER, '.rml-storage #panel', rng);
+  await humanPause(page, rng, 300, 500);
   const beforeVault = await readState(page);
   const itemToVault = beforeVault.bag[0];
-  await clickNpc(page, { x: 144, y: 113 }, VAULT_KEEPER, '.rml-storage #panel', rng);
+  if (!itemToVault) throw new Error('No bag item available to move to vault');
   const targetVaultSlot = await page.evaluate(([vaultGrid, bagSlot]) => {
     const g = window.__game;
     const bagItem = g.inventory.items.get(bagSlot);
@@ -741,7 +754,7 @@ async function stepGuildCreateAndLeave(page, rng) {
 
 async function stepEventEntry(page, rng) {
   await moveAndSettle(page, 'devias', rng);
-  await clickNpc(page, { x: 217, y: 29 }, BLOOD_CASTLE_NPC, `.rml-blood_castle_enter ${SELECTORS.blood_castle_enter.panel}`, rng);
+  await clickNpc(page, BLOOD_CASTLE_POS, BLOOD_CASTLE_NPC, `.rml-blood_castle_enter ${SELECTORS.blood_castle_enter.panel}`, rng);
   const entryPt = await shadowElementCenter(page, 'blood_castle_enter', SELECTORS.blood_castle_enter.entryBtn);
   if (!entryPt) {
     await page.keyboard.press('Escape');
