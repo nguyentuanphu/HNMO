@@ -11,6 +11,7 @@ using HNMO.ChatServer;
 using HNMO.ConnectServer;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.Discord;
 using HNMO.FriendServer;
 using HNMO.GameLogic;
 using HNMO.GameServer;
@@ -47,6 +48,7 @@ public static class RealmServices
         AddPersistence(services, realm, args, configuration, extensions);
         AddSmallServers(services);
         AddGameServers(services, realm, configuration);
+        services.AddDiscordIntegration(configuration, realm.Season);
         extensions.AddServicesBeforeContainers(services, configuration, realm, options);
 
         // They start in this order and end in the opposite one, so that the game servers can still tell the others that players leave.
