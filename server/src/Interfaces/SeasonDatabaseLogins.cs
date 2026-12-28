@@ -227,10 +227,15 @@ public static class SeasonDatabaseLogins
         return "Season 6.3";
     }
 
-    /// <summary>Returns whether a season login override (<c>DB_SEASON_USER</c> + <c>DB_SEASON_PW</c>) is currently set.</summary>
-    /// <returns><see langword="true"/> when both variables are populated.</returns>
+    /// <summary>
+    /// Returns whether a limited per-season login override (<c>DB_SEASON_USER</c> + <c>DB_SEASON_PW</c>) is active.
+    /// Returns <see langword="false"/> during host-login fallback (<c>HNMO_DB_LOGIN_FALLBACK=1</c>), where
+    /// <c>DB_SEASON_USER</c>/<c>DB_SEASON_PW</c> carry the owner login so schema creation and migrations remain allowed.
+    /// </summary>
+    /// <returns><see langword="true"/> when a limited per-season login override is active.</returns>
     public static bool HasActiveProcessLoginOverride()
-        => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SeasonUserVariableName))
+        => !string.Equals(Environment.GetEnvironmentVariable(FallbackNoticeVariableName)?.Trim(), "1", StringComparison.Ordinal)
+           && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SeasonUserVariableName))
            && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(SeasonPasswordVariableName));
 
     /// <summary>Generates a 256-bit cryptographically random password containing only PostgreSQL-safe URL-safe characters.</summary>
