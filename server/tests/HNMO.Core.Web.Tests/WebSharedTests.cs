@@ -617,6 +617,21 @@ internal sealed class WebSharedTests
         using var toastContainer = new HNMO.Web.Shared.Components.Toast.ToastContainer();
         Assert.That(modalStack, Is.Not.Null);
         Assert.That(toastContainer, Is.Not.Null);
+
+        using var loading = new LoadingOverlay();
+        var resizers = new Resizers();
+        var extSelect = new PlugInExtensionPointSelection
+        {
+#pragma warning disable BL0005
+            ExtensionPoints = [typeof(IGuildService)],
+            SelectedExtensionPoint = typeof(IGuildService),
+#pragma warning restore BL0005
+        };
+        using var enumSelect = new HNMO.Web.Shared.Components.Form.EnumSelect<DayOfWeek>();
+        Assert.That(loading, Is.Not.Null);
+        Assert.That(resizers, Is.Not.Null);
+        Assert.That(extSelect.SelectedExtensionPoint, Is.EqualTo(typeof(IGuildService)));
+        Assert.That(enumSelect, Is.Not.Null);
     }
 
     private sealed class TestRemovableList(IEnumerable<string> items) : List<string>(items), HNMO.Web.Shared.Components.Form.IAsyncRemovableList<string>
