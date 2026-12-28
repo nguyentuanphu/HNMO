@@ -3342,4 +3342,10 @@
   <data name="AbsentGuildMasterPlugIn_Description" xml:space="preserve">
     <value>Chuyển bang cho thành viên khác khi chủ bang vắng mặt đủ số ngày đặt ở trang quy tắc chơi. Tắt cho đến khi đặt số ngày ở đó.</value>
   </data>
+  <data name="RateTuning_ZenTableEnabled_Name" xml:space="preserve">
+    <value>Bật bảng Zen theo bản đồ</value>
+  </data>
+  <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
+    <value>Trang quản trị chưa có bảng nhập Zen theo từng bản đồ; công tắc này chỉ dùng bảng được nhập từ tệp server.</value>
+  </data>
 </root>
