@@ -497,13 +497,18 @@ async function gridSlotPoint(page, docName, grid, _origin, slot, size = { width:
 async function screenPointOfCharacter(page, filter, zOffset = 80) {
   return page.evaluate(([f, zOff]) => {
     const g = window.__game;
-    const target = [...g.online.characters.values()].find((c) => {
+    const heroCell = g.online?.hero?.cell;
+    const matches = [...g.online.characters.values()].filter((c) => {
       if (f.kind && c.kind !== f.kind) return false;
       if (f.alive && c.dead) return false;
       if (f.monsterNumber !== undefined && c.monsterNumber !== f.monsterNumber) return false;
       if (f.name !== undefined && c.name !== f.name) return false;
       return true;
     });
+    if (heroCell && matches.length > 1) {
+      matches.sort((a, b) => Math.hypot(a.cell.x - heroCell.x, a.cell.y - heroCell.y) - Math.hypot(b.cell.x - heroCell.x, b.cell.y - heroCell.y));
+    }
+    const target = matches[0];
     if (!target) return null;
     const V = g.camera.position.constructor;
     const p = target.group.position;
@@ -580,7 +585,7 @@ async function stepFightAndLevelUp(page, rng) {
   for (const pt of fields) {
     await walkToCell(page, pt.x, pt.y, 45_000);
     for (let attempt = 0; attempt < 6; attempt++) {
-      const mobPt = await screenPointOfCharacter(page, { kind: 'monster', alive: true });
+      const mobPt = await screenPointOfCharacter(page, { kind: 'monster', alive: true }, 35);
       if (!mobPt) break;
       await clickAt(page, mobPt);
       await humanPause(page, rng, 1200, 2000);
@@ -922,7 +927,11 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       if (!okPt) throw new Error(`Trade confirm button ${SELECTORS.trade.confirmBtn} not found`);
       await clickAt(p, okPt);
     }
-    await a.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 });
+    await Promise.all([
+      a.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 }),
+      b.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 }),
+      b.waitForFunction((prevZen) => (window.__game?.inventory?.money ?? 0) > prevZen, bStart.zen, { timeout: 25_000 }),
+    ]);
     const aAfterTrade = await readState(a);
     const bAfterTrade = await readState(b);
     if (aAfterTrade.zen !== aStart.zen - 100 || bAfterTrade.zen !== bStart.zen + 100) {
