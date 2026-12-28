@@ -1,7 +1,7 @@
 @page "/admin-users"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Persistence.AdminAuth
-@inject AdminUserStore UserStore
+@inject IAdminUserStore UserStore
 
 <PageTitle>Admin Users</PageTitle>
 

@@ -1,6 +1,6 @@
 @page "/api-keys"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
-@inject ApiKeyRegistry Registry
+@inject IApiKeyRegistry Registry
 
 <PageTitle>API Keys</PageTitle>
 
