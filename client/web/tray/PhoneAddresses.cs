@@ -12,7 +12,7 @@ using System.Text.Json;
 /// <param name="TailscaleUrl">The address of Tailscale; <c>null</c> without Tailscale.</param>
 /// <param name="TailscaleQr">The picture of its QR code.</param>
 /// <param name="ShownToPlayers">Whether players are told the Tailscale address; <c>null</c>, if HNMO doesn't know the switch.</param>
-internal sealed record PhoneAddresses(string? HomeUrl, byte[]? HomeQr, string? TailscaleUrl, byte[]? TailscaleQr, bool? ShownToPlayers)
+internal sealed record PhoneAddresses(string? HomeUrl, byte[]? HomeQr, string? TailscaleUrl, byte[]? TailscaleQr, bool? ShownToPlayers, bool? PhonePlayAllowed = null, bool? TailscaleAllowed = null)
 {
     /// <summary>No address.</summary>
     public static readonly PhoneAddresses None = new(null, null, null, null, null);
@@ -26,6 +26,16 @@ internal sealed record PhoneAddresses(string? HomeUrl, byte[]? HomeQr, string? T
         if (summary.ValueKind != JsonValueKind.Object)
         {
             return result;
+        }
+
+        if (summary.TryGetProperty("phonePlayAllowed", out var phoneAllowed) && phoneAllowed.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            result = result with { PhonePlayAllowed = phoneAllowed.GetBoolean() };
+        }
+
+        if (summary.TryGetProperty("tailscaleAllowed", out var tsAllowed) && tsAllowed.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            result = result with { TailscaleAllowed = tsAllowed.GetBoolean() };
         }
 
         if (summary.TryGetProperty("showTailscaleToPlayers", out var shown) && shown.ValueKind is JsonValueKind.True or JsonValueKind.False)

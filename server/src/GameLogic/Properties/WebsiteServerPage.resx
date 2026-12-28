@@ -31,4 +31,6 @@
   <data name="ContentDescription" xml:space="preserve"><value>Published as plain text. Use a blank line between paragraphs. Leave blank to keep this language unpublished.</value></data>
   <data name="BannedCharacters" xml:space="preserve"><value>Publish character bans</value></data>
   <data name="BannedCharactersDescription" xml:space="preserve"><value>Show only active character bans when character names are permitted. Player visibility choices still apply.</value></data>
+  <data name="AuctionEnabled" xml:space="preserve"><value>Public item auctions</value></data>
+  <data name="AuctionEnabledDescription" xml:space="preserve"><value>Show running item auctions on the public website (read-only; bidding stays in the game).</value></data>
 </root>

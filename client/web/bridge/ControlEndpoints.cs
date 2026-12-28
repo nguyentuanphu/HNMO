@@ -972,11 +972,13 @@ internal static class ControlEndpoints
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
-                backupFailure = BackupAlarm.Read(saveDir) is { } failed ? new { at = failed.At, automatic = failed.Automatic } : null,
+                backupFailure = BackupAlarm.Read(saveDir) is { } failed ? new { at = failed.At, automatic = failed.Automatic, reason = failed.Reason.ToString(), messageEn = BackupAlarm.Describe(failed).MessageEn, messageVi = BackupAlarm.Describe(failed).MessageVi } : null,
                 backupTotalBytes = backups.Sum(b => b.SizeBytes),
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
                 phonePlay = PhonePlay.ForHost(options.WebPort, saveDir).Select(address => new { kind = address.Kind, url = address.Url, qrPng = address.QrPng }).ToArray(),
+                phonePlayAllowed = HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.PhonePlay, saveDir),
+                tailscaleAllowed = HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.Tailscale, saveDir),
                 showTailscaleToPlayers = hostSettings?.ShowTailscaleToPlayers is true,
                 scheduledRestart = HostRestartCountdown.Status(),
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
@@ -1348,7 +1350,7 @@ internal static class ControlEndpoints
                 {
                     reachable = false,
                     en = "No public address is set. Home PC: friends on Wi-Fi or Tailscale can join (in Tailscale, use \"Share\" on this single game computer only — never invite friends to your whole tailnet). VPS with a public IP/domain: set it in Host Settings and open TCP ports " + options.WebPort + " and " + primaryConnectPort + " — friends connect directly with no Tailscale needed.",
-                    vi = "Chưa đặt địa chỉ công khai. Máy nhà: bạn bè cùng Wi-Fi hoặc qua Tailscale vào được (trên Tailscale chỉ dùng \"Share\" cho riêng máy game này — không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: nhập trong Cài đặt máy chủ và mở cổng TCP " + options.WebPort + ", " + primaryConnectPort + " — bạn bè vào thẳng, không cần Tailscale.",
+                    vi = "Chưa đặt địa chỉ công khai. Máy nhà: bạn bè cùng Wi-Fi hoặc qua Tailscale vào được (trên Tailscale chỉ dùng \"Share\" cho riêng máy game này — không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: nhập trong Cài đặt server và mở cổng TCP " + options.WebPort + ", " + primaryConnectPort + " — bạn bè vào thẳng, không cần Tailscale.",
                 });
             }
 
@@ -1360,7 +1362,18 @@ internal static class ControlEndpoints
                     reachable = false,
                     lanOnly = true,
                     en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {formattedWebEndpoint} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
-                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
+                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt server.",
+                });
+            }
+
+            if (!HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.OpenPorts, saveDir))
+            {
+                return Results.Ok(new
+                {
+                    reachable = false,
+                    locked = true,
+                    en = "Checking ports from the internet is off for this server until opening ports in the router is enabled.",
+                    vi = "Kiểm tra cổng từ Internet đang tắt cho server này cho đến khi bật mở cổng trên router.",
                 });
             }
 
@@ -2171,9 +2184,10 @@ internal static class ControlEndpoints
             {
                 var dumped = false;
                 var coinsAgree = false;
+                Exception? dumpError = null;
                 if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
-                    dumped = await DumpDatabaseAsync(
+                    (dumped, dumpError) = await DumpDatabaseWithErrorAsync(
                         dumpPath,
                         async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, launcher.CurrentDatabasePassword(), dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
@@ -2193,7 +2207,7 @@ internal static class ControlEndpoints
                 }
                 else if (launcher is not null)
                 {
-                    BackupAlarm.Failed(saveDir, automatic: false);
+                    BackupAlarm.Failed(saveDir, automatic: false, reason: BackupAlarm.Classify(dumpError));
                 }
 
                 var backupKind = isManual ? "Manual backup" : "Backup";
@@ -2208,12 +2222,11 @@ internal static class ControlEndpoints
             catch (Exception ex)
             {
                 logger.LogError(ex, "Backup failed.");
-                if (ex is not OperationCanceledException)
-                {
-                    BackupAlarm.Failed(saveDir, automatic: false);
-                }
+                var reason = BackupAlarm.Classify(ex);
+                BackupAlarm.Failed(saveDir, automatic: false, reason: reason);
+                var described = BackupAlarm.Describe(new BackupFailure(DateTimeOffset.UtcNow, false, reason));
 
-                return Results.BadRequest(new { message = ex.Message, messageKey = "backupFailed" });
+                return Results.BadRequest(new { message = ex.Message, messageKey = "backupFailed", reason = reason.ToString(), messageEn = described.MessageEn, messageVi = described.MessageVi });
             }
             finally
             {
@@ -3648,18 +3661,21 @@ internal static class ControlEndpoints
     /// before it is done, so a file that exists proves nothing (SF1): an old file goes first and a failed run's partial file is deleted.
     /// </summary>
     internal static async Task<bool> DumpDatabaseAsync(string dumpPath, Func<Task> run, ILogger logger)
+        => (await DumpDatabaseWithErrorAsync(dumpPath, run, logger).ConfigureAwait(false)).Dumped;
+
+    internal static async Task<(bool Dumped, Exception? Error)> DumpDatabaseWithErrorAsync(string dumpPath, Func<Task> run, ILogger logger)
     {
         TryDeleteFile(dumpPath);
         try
         {
             await run().ConfigureAwait(false);
-            return File.Exists(dumpPath);
+            return (File.Exists(dumpPath), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Skipping pg_dump during backup.");
             TryDeleteFile(dumpPath);
-            return false;
+            return (false, ex);
         }
     }
 

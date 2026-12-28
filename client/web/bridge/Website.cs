@@ -112,6 +112,7 @@ internal static class Website
         Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/market", "api/website/market", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/auction", "api/website/auction", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/escrow", "api/website/escrow", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/combat-guide", "api/website/combat-guide", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);

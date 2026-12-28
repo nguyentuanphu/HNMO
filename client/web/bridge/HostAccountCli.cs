@@ -107,7 +107,7 @@ internal static class HostAccountCli
                     && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
                 {
                     await output.WriteLineAsync(isVi
-                        ? "Chưa đồng ý bản cam kết của chủ máy chủ, nên chưa tạo tài khoản (trả lời y, hoặc thêm --accept-disclaimer)."
+                        ? "Chưa đồng ý bản cam kết của chủ server, nên chưa tạo tài khoản (trả lời y, hoặc thêm --accept-disclaimer)."
                         : "The host agreement was not accepted, so no account was made (answer y, or add --accept-disclaimer).").ConfigureAwait(false);
                     return 2;
                 }
@@ -194,7 +194,7 @@ internal static class HostAccountCli
                 "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
                 _ => " The website still needs a key: finish first-run setup or open the admin panel and use API keys to create an Operator key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.",
             },
-        "DisclaimerRequired" => "You must accept the host agreement before the account is made. / Bạn phải đồng ý bản cam kết của chủ máy chủ trước khi tạo tài khoản.",
+        "DisclaimerRequired" => "You must accept the host agreement before the account is made. / Bạn phải đồng ý bản cam kết của chủ server trước khi tạo tài khoản.",
         "DisclaimerOutdated" => "The running HNMO has another text of the host agreement than this command. Restart HNMO, then run the command again. / HNMO đang chạy có nội dung bản cam kết khác với lệnh này. Hãy khởi động lại HNMO rồi chạy lại lệnh.",
         "AgreementNotSaved" => "Your acceptance could not be saved in the save folder, so no account was made. Check the free disk space and that HNMO may write there, then try again. / Chưa lưu được sự đồng ý vào thư mục save nên chưa tạo tài khoản. Hãy kiểm tra ổ đĩa còn trống và quyền ghi, rồi thử lại.",
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",

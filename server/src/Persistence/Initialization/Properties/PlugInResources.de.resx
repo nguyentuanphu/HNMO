@@ -280,6 +280,8 @@
   </data>
   <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bots tragen Gegenstände bis +15</value></data>
   <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bots tragen Gegenstände bis +15 und werten sie damit auch von +10 bis +15 auf. Jede andere vom Betreiber eingestellte Stufe bleibt erhalten.</value></data>
+  <data name="BotIncludeBotsInLoadUpdatePlugIn_Name" xml:space="preserve"><value>Bots standardmäßig nicht als Spieler zählen</value></data>
+  <data name="BotIncludeBotsInLoadUpdatePlugIn_Description" xml:space="preserve"><value>Schaltet das Mitzählen von Bots in gespeicherten Bot-Einstellungen einmalig aus. Wer es danach wieder einschaltet, behält es an.</value></data>
   <data name="AddKanturuMapContentUpdatePlugIn_Name" xml:space="preserve">
     <value>Karteninhalte von Kanturu hinzufügen</value>
   </data>

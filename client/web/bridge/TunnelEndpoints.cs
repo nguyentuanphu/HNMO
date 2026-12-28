@@ -889,7 +889,7 @@ internal static class TunnelEndpoints
         {
             return (
                 $"This host is not linked to an HNMO Hub account yet ({statusCode}: not-linked). Link your Hub account in AdminPanel first.",
-                $"Máy chủ này chưa liên kết tài khoản HNMO Hub ({statusCode}: not-linked). Hãy liên kết tài khoản Hub trong AdminPanel trước.");
+                $"Server này chưa liên kết tài khoản HNMO Hub ({statusCode}: not-linked). Hãy liên kết tài khoản Hub trong AdminPanel trước.");
         }
 
         return statusCode switch

@@ -1172,7 +1172,7 @@ internal static class ClientDownloadPage
       macNeeds: 'Cần máy Mac chip Intel hoặc Apple (M1 trở lên) chạy macOS 15 trở lên.',
       backHome: '← Quay lại trang chủ',
       devCredit: 'Vận hành bởi HNMO, phát triển bởi HenryN',
-      seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm server tương ứng trong launcher.'
+      seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng server tương ứng trong launcher.'
     }
   };
   let lang = 'en';

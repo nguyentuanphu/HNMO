@@ -1,4 +1,4 @@
-﻿// <copyright file="GameServer.cs" company="HNMO">
+// <copyright file="GameServer.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -13,6 +13,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Discord;
 using HNMO.GameLogic.ItemFormulas;
 using HNMO.GameLogic.Offline;
@@ -319,6 +320,11 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         // Npgsql "Can't close, connection is in state Connecting" or ObjectDisposedException errors.
         this._gameContext.StopPeriodicTasks();
         await Task.Run(() => LiveViewPlugIn.Get(this._gameContext)?.SaveHistoryNow(this._gameContext)).ConfigureAwait(false);
+
+        if (this._gameContext is GameContext gc && gc.FeaturePlugIns.GetPlugIn<BotFeaturePlugIn>() is { } botPlugIn)
+        {
+            await botPlugIn.StopForServerShutdownAsync(gc).ConfigureAwait(false);
+        }
 
         this._logger.LogInformation("Saving all open sessions...");
 
@@ -661,7 +667,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     /// Creates an instance of <see cref="ServerInfo"/> with the data of this instance.
     /// </summary>
     /// <returns>The created <see cref="ServerInfo"/>.</returns>
-    public ServerInfo CreateServerInfo() => new(this.Id, this.Description, this.CurrentConnections, this.MaximumConnections);
+    public ServerInfo CreateServerInfo() => new(this.Id, this.Description, this.CurrentConnections, this.MaximumConnections, this._gameContext.HumanLoggedInPlayerCount);
 
     /// <inheritdoc/>
     public override string ToString()

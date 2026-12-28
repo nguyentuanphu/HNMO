@@ -748,8 +748,16 @@ internal sealed partial class HostWindow
 
     private void ShowPhone(PhoneAddresses phone)
     {
-        this._homeCode.Set(this.T("Same Wi-Fi", "Cùng Wi-Fi"), phone.HomeUrl, phone.HomeQr, this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào."));
-        this._tailscaleCode.Set("Tailscale", phone.TailscaleUrl, phone.TailscaleQr, this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này."));
+        var homeMissing = phone.PhonePlayAllowed == false
+            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho server này.")
+            : this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào.");
+        var tailscaleMissing = phone.PhonePlayAllowed == false
+            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho server này.")
+            : phone.TailscaleAllowed == false
+                ? this.T("Tailscale is off for this server.", "Tailscale đang tắt cho server này.")
+                : this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này.");
+        this._homeCode.Set(this.T("Same Wi-Fi", "Cùng Wi-Fi"), phone.HomeUrl, phone.HomeQr, homeMissing);
+        this._tailscaleCode.Set("Tailscale", phone.TailscaleUrl, phone.TailscaleQr, tailscaleMissing);
         this.ShowSwitch("show-tailscale", this._showTailscalePill, phone.ShownToPlayers, Ui.GreenBackFor(this._theme), Ui.GreenFor(this._theme));
         this._showTailscaleText.Text = phone switch
         {

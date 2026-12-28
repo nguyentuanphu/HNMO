@@ -42,6 +42,12 @@ internal static class TestAccounts
     public static readonly TestCharacter Repairer = new("test9", "test9", "test9Dk");
 
     /// <summary>
+    /// <c>repair</c>: level 41 Dark Wizard in Lorencia, below the inventory repair level requirement
+    /// (50) and free to open a trade without touching <see cref="PartyLeader"/> or <see cref="PartyMembers"/>.
+    /// </summary>
+    public static readonly TestCharacter RepairPartner = new("test4", "test4", "test4Dw");
+
+    /// <summary>
     /// <c>equip-all-slots</c>: level 400 Dimension Master in Lorencia that wears something in all
     /// twelve equipment slots and has room in the inventory for each of them.
     /// </summary>

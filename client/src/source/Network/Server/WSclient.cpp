@@ -1190,6 +1190,7 @@ void InitGame()
     InitPartyList();
 
     g_csQuest.clearQuest();
+    g_QuestMng.ResetSession();
 
     g_DuelMgr.Reset();
     UI::Windows::Hide(mu::ui::window::INTERFACE_DUEL_WINDOW);
@@ -1233,7 +1234,9 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Inventory::RestorePickedItem();
 
         MUHelper::g_MuHelper.EndSession();
+        UI::Windows::HideAllForLogout();
         mu::ui::hnmo::CloseHnmoWindows();
+        g_GuildCache.Reset();
         ReleaseMainData();
         CryWolfMVPInit();
 
@@ -1254,7 +1257,12 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
             AllStopSound();
             UI::Inventory::RestorePickedItem();
             MUHelper::g_MuHelper.EndSession();
+            UI::Windows::HideAllForLogout();
             ReleaseMainData();
+        }
+        else
+        {
+            UI::Windows::HideAllForLogout();
         }
 
         g_GuildCache.Reset();
@@ -1308,7 +1316,12 @@ void ResetClientToLoginScene()
         AllStopSound();
         UI::Inventory::RestorePickedItem();
         MUHelper::g_MuHelper.EndSession();
+        UI::Windows::HideAllForLogout();
         ReleaseMainData();
+    }
+    else
+    {
+        UI::Windows::HideAllForLogout();
     }
 
     g_GuildCache.Reset();
@@ -2662,6 +2675,7 @@ BOOL ReceiveTeleport(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         }
 
         UI::Windows::HideAll();
+        mu::ui::hnmo::CloseHnmoWindows();
 
         CreatePetDarkSpirit_Now(Hero);
         CreateEffect(BITMAP_MAGIC + 2, o->Position, o->Angle, o->Light, 0, o);

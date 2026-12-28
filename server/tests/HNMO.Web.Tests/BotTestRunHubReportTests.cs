@@ -105,6 +105,57 @@ public sealed class BotTestRunHubReportTests
         });
     }
 
+    /// <summary>Verifies that Windows file paths (drive and UNC) are stripped from fault messages.</summary>
+    [Test]
+    public async Task BuildReportStripsWindowsFilePathsAsync()
+    {
+        await using var run = await StartShortRunAsync().ConfigureAwait(false);
+        var bot = run.Bots[0];
+        var winPath = string.Concat("C", @":\Users\alice\HNMO\save\state.json");
+        var winPrefix = string.Concat("C", @":\Users\alice");
+        BotTestWorld.Failed(bot.Bot!, HNMO.GameLogic.Bots.TestRuns.BotTestParts.Shop, $@"Read failed at {winPath} and \\fileserver\share\secret.txt");
+        await run.StopAsync().ConfigureAwait(false);
+
+        var json = DeveloperHub.BuildTestBotRunReport(run, "run-win-path", DateTime.UtcNow, season: "s6").ToJsonString();
+        Assert.That(json, Does.Not.Contain(winPrefix));
+        Assert.That(json, Does.Not.Contain("state.json"));
+        Assert.That(json, Does.Not.Contain(@"\\fileserver\share"));
+        Assert.That(json, Does.Contain("[path]"));
+    }
+
+    /// <summary>Verifies that POSIX file paths are stripped from fault messages.</summary>
+    [Test]
+    public async Task BuildReportStripsPosixFilePathsAsync()
+    {
+        await using var run = await StartShortRunAsync().ConfigureAwait(false);
+        var bot = run.Bots[0];
+        var posixPath = string.Concat("/", "home/alice/hnmo/save/config.json");
+        var posixPrefix = string.Concat("/", "home/alice");
+        BotTestWorld.Failed(bot.Bot!, HNMO.GameLogic.Bots.TestRuns.BotTestParts.Shop, $"Write failed at {posixPath} and /var/log/hnmo/err.log");
+        await run.StopAsync().ConfigureAwait(false);
+
+        var json = DeveloperHub.BuildTestBotRunReport(run, "run-posix-path", DateTime.UtcNow, season: "s6").ToJsonString();
+        Assert.That(json, Does.Not.Contain(posixPrefix));
+        Assert.That(json, Does.Not.Contain("config.json"));
+        Assert.That(json, Does.Not.Contain("/var/log/hnmo"));
+        Assert.That(json, Does.Contain("[path]"));
+    }
+
+    /// <summary>Verifies that e-mail addresses are stripped from fault messages.</summary>
+    [Test]
+    public async Task BuildReportStripsEmailAddressesAsync()
+    {
+        await using var run = await StartShortRunAsync().ConfigureAwait(false);
+        var bot = run.Bots[0];
+        BotTestWorld.Failed(bot.Bot!, HNMO.GameLogic.Bots.TestRuns.BotTestParts.Shop, "Owner alice.owner+dev@example.com reported a shop error");
+        await run.StopAsync().ConfigureAwait(false);
+
+        var json = DeveloperHub.BuildTestBotRunReport(run, "run-email", DateTime.UtcNow, season: "s6").ToJsonString();
+        Assert.That(json, Does.Not.Contain("alice.owner+dev@example.com"));
+        Assert.That(json, Does.Not.Contain("@example.com"));
+        Assert.That(json, Does.Contain("[email]"));
+    }
+
     /// <summary>
     /// Verifies that <see cref="DeveloperHub.SendTestBotRunAsync"/> sends one <c>POST /api/test-bots</c>
     /// when granted and proof is present, and sends nothing when not granted or hub is off.

@@ -203,9 +203,12 @@ public abstract class SetsQuestsAndMixesUpdatePlugInBase : UpdatePlugInBase
             }
         }
 
-        if (GetMasterDefinition(gameConfiguration, SkillNumber.IncchanceofignoreDef) is { Rank: 8 } ignoreDefense)
+        foreach (var skill in new[] { SkillNumber.IncchanceofignoreDef, SkillNumber.IncreaseIgnoreDefChance })
         {
-            ignoreDefense.Rank = 9;
+            if (GetMasterDefinition(gameConfiguration, skill) is { Rank: 9 } definition)
+            {
+                definition.Rank = 8;
+            }
         }
     }
 

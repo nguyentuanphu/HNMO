@@ -146,6 +146,25 @@ public class AdminGatewaySplitSeasonSixTests
         });
     }
 
+    [Test]
+    public async Task AdminGateway_DisabledSeason_ReturnsBilingual503()
+    {
+        var forwarder = new RecordingForwarder();
+        var pipeline = BuildPipeline(forwarder, seasonSixUrl: () => null, mainUrl: () => "http://127.0.0.1:8095");
+        var context = CreateContext("/adminpanel/s6/");
+
+        await pipeline(context).ConfigureAwait(false);
+        var body = ReadBody(context);
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+            Assert.That(body, Is.EqualTo(AdminGateway.SeasonDisabledText));
+            Assert.That(body, Does.Contain("This season is disabled on this host."));
+            Assert.That(body, Does.Contain("Season này đang tắt trên server này."));
+            Assert.That(forwarder.Calls, Is.Empty);
+        });
+    }
+
     private static RequestDelegate BuildPipeline(RecordingForwarder forwarder, Func<string?>? seasonSixUrl, Func<string> mainUrl, Func<WorldDataMoveView?>? worldDataMove = null)
     {
         var app = WebApplication.CreateBuilder().Build();

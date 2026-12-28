@@ -182,7 +182,7 @@ Number,Name,SkillType,DamageType,Range,MovesToTarget,Classes,ReqLevel,ReqEnergy,
 368,Restores all HP,PassiveBoost,None,0,0,3;7;11;13;17;23,,,,,,,0,7,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 369,Increases excellent damage rate,PassiveBoost,None,0,0,3;7;11;13;17;23,,,,,,,0,7,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 370,Increases double damage rate,PassiveBoost,None,0,0,3;7;11;13;17;23,,,,,,,0,8,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
-371,Increases chance of ignore Def,PassiveBoost,None,0,0,3;7;11;13;17;23,,,,,,,0,9,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
+371,Increases chance of ignore Def,PassiveBoost,None,0,0,3;7;11;13;17;23,,,,,,,0,8,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 372,Restores all SD,PassiveBoost,None,0,0,3;7;11;13;17;23,,,,,,,0,8,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 375,Eternal Wings Defense PowUp,PassiveBoost,None,0,0,3,,,,,,,0,8,20,(1 + (((((((level - 30) ^ 3) + 25000) / 499) / 6)))) * 10
 377,Eternal Wings Attack PowUp,PassiveBoost,None,0,0,3,,,,,,,0,9,20,(1 + (((((((level - 30) ^ 3) + 25000) / 499) / 6)))) * 10
@@ -389,7 +389,7 @@ Number,Name,SkillType,DamageType,Range,MovesToTarget,Classes,ReqLevel,ReqEnergy,
 612,Restores all HP,PassiveBoost,None,0,0,25,,,,,,,0,7,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 613,Increases excellent damage rate,PassiveBoost,None,0,0,25,,,,,,,0,7,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 614,Increases double damage rate,PassiveBoost,None,0,0,25,,,,,,,0,8,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
-615,Increases chance of ignore Def,PassiveBoost,None,0,0,25,,,,,,,0,9,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
+615,Increases chance of ignore Def,PassiveBoost,None,0,0,25,,,,,,,0,8,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 616,Restores all SD,PassiveBoost,None,0,0,25,,,,,,,0,8,20,(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01
 700,Earth Splitter,AreaSkillAutomaticHits,Physical,3,0,4;6;7,80,,,,30,10,0,,,
 701,Blood Slash,AreaSkillExplicitTarget,Physical,2,0,4;6;7,150,,,,25,12,0,,,

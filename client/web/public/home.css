@@ -732,3 +732,23 @@ footer {
     min-width: 44px;
   }
 }
+
+.auction-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auction-icon {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.auction-title-wrap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

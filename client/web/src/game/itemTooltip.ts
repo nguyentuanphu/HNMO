@@ -1472,7 +1472,7 @@ function setLines(item: Item, lines: TooltipLine[]): void {
 
 /** A socket's option as the lists show it (CreateSocketOptionText), "No item application" for an empty one. */
 export function socketOptionText(byte: number, character: TooltipCharacter | null): string {
-  if (byte === SOCKET_EMPTY) return T.noItemApplication;
+  if (byte === SOCKET_EMPTY || byte === 0xff) return T.noItemApplication;
   const info = socketOption(byte % MAX_SOCKET_OPTION);
   if (!info) return T.noItemApplication;
   const value = socketValueText(info.type, info.values[Math.floor(byte / MAX_SOCKET_OPTION)] ?? 0, character);

@@ -191,6 +191,18 @@ void CLuckyItemWnd::GetResult(BYTE _byResult, int _nIndex, std::span<const BYTE>
     m_eWndAction = eLuckyItem_None;
 }
 
+void CLuckyItemWnd::ResetForLogout()
+{
+    if (m_pNewInventoryCtrl)
+        m_pNewInventoryCtrl->RemoveAllItems();
+    m_eType = eLuckyItemType_None;
+    m_eWndAction = eLuckyItem_None;
+    m_eEnd = eLuckyItem_None;
+    m_nMixEffectTimer = 0;
+    m_nTextMaxLine = 0;
+    m_szSubject[0] = L'\0';
+}
+
 bool CLuckyItemWnd::Create(CManager* pNewUIMng)
 {
     if (NULL == pNewUIMng || NULL == g_pNewItemMng)

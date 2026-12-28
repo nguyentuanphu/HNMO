@@ -532,7 +532,6 @@ internal class LostTower : BaseMapInitializer
         yield return this.CreateMonsterSpawn(579, this.NpcDictionary[103], 22, 243, Direction.SouthEast);
         yield return this.CreateMonsterSpawn(580, this.NpcDictionary[103], 23, 243, Direction.SouthEast);
         yield return this.CreateMonsterSpawn(581, this.NpcDictionary[103], 45, 110, Direction.SouthWest);
-        yield return this.CreateMonsterSpawn(582, this.NpcDictionary[103], 45, 110, Direction.SouthWest);
         yield return this.CreateMonsterSpawn(583, this.NpcDictionary[103], 45, 110, Direction.NorthEast);
         yield return this.CreateMonsterSpawn(584, this.NpcDictionary[103], 45, 109, Direction.NorthEast);
         yield return this.CreateMonsterSpawn(585, this.NpcDictionary[103], 45, 108, Direction.NorthEast);

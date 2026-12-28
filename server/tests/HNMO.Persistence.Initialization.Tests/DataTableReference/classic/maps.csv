@@ -3,7 +3,7 @@ Number,Discriminator,Name,ExpMultiplier,IsActive,SafezoneCount,EnterGates,ExitGa
 1,0,Dungeon,1,1,0,7,7,313
 2,0,Devias,1,1,2,4,8,304
 3,0,Noria,1,1,3,3,4,413
-4,0,Lost Tower,1,1,4,8,9,592
+4,0,Lost Tower,1,1,4,8,9,591
 5,0,Exile,1,1,0,0,0,0
 6,0,Arena,1,1,6,0,3,3
 7,0,Atlans,1,1,7,3,6,339
@@ -32,19 +32,19 @@ Number,Discriminator,Name,ExpMultiplier,IsActive,SafezoneCount,EnterGates,ExitGa
 27,0,Kalima 4,1,0,0,0,1,62
 28,0,Kalima 5,1,0,0,0,1,62
 29,0,Kalima 6,1,0,0,0,1,68
-30,0,Valley of Loren,1,0,30,4,11,10
+30,0,Valley of Loren,1,0,30,4,11,9
 31,0,Land of Trials,1,0,0,1,1,203
 32,5,Devil Square 5,1,0,3,0,1,215
 32,6,Devil Square 6,1,0,3,0,1,215
 32,7,Devil Square 7,1,0,3,0,1,215
-33,0,Aida,1,0,33,2,4,253
-34,0,Crywolf Fortress,1,0,34,1,3,264
+33,0,Aida,1,0,33,2,4,251
+34,0,Crywolf Fortress,1,0,34,1,3,262
 36,0,Kalima 7,1,0,0,0,1,68
 37,0,Kanturu I,1,0,37,2,5,210
 38,0,Kanturu III,1,0,38,1,4,90
 39,0,Kanturu Event,1,0,38,0,3,211
 40,0,Silent Map,1,0,0,0,0,0
-41,0,Barracks of Balgass,1,0,41,0,1,29
+41,0,Barracks of Balgass,1,0,41,0,1,28
 42,0,Balgass Refuge,1,0,0,0,1,9
 45,0,Illusion Temple 1,1,0,2,8,11,38
 46,0,Illusion Temple 2,1,0,2,8,11,38
@@ -52,7 +52,7 @@ Number,Discriminator,Name,ExpMultiplier,IsActive,SafezoneCount,EnterGates,ExitGa
 48,0,Illusion Temple 4,1,0,2,8,11,38
 49,0,Illusion Temple 5,1,0,2,8,11,38
 50,0,Illusion Temple 6,1,0,2,8,11,38
-51,0,Elvenland,1,0,51,2,5,259
+51,0,Elvenland,1,0,51,2,5,243
 52,0,Blood Castle 8,1,0,2,0,1,97
 53,0,Chaos Castle 7,1,0,2,0,1,99
 56,0,Swamp Of Calmness,1,0,56,8,5,283

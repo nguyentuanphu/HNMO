@@ -48,6 +48,10 @@ else
                         <input class="form-check-input" type="checkbox" role="switch" id="auc-safezone" @bind="c.SafeZoneOnly" />
                         <span class="form-check-label">@L("Safe zone required", "Yêu cầu đứng ở vùng an toàn")</span>
                     </label>
+                    <label class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="auc-show-seller" @bind="c.ShowSellerOnWebsite" />
+                        <span class="form-check-label">@L("Show seller character name on website", "Hiện tên nhân vật người bán trên website")</span>
+                    </label>
                 </div>
                 <div class="event-fields__wide">
                     <label class="form-label" for="auction-banned">@L("Banned items (group:number, one per line)", "Vật phẩm cấm (group:number, mỗi dòng một mã)")</label>

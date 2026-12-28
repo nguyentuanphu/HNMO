@@ -410,7 +410,7 @@ function localStorageGroup(): keyof Labels['groups'] {
   try { return (localStorage.getItem(MENU_GROUP_KEY) ?? 'character') as keyof Labels['groups']; } catch { return 'character'; }
 }
 
-function pressKey(name: string): void {
+export function pressKey(name: string): void {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: name, code: /^[0-9]$/.test(name) ? `Digit${name}` : name.length === 1 ? `Key${name.toUpperCase()}` : name, bubbles: true }));
 }
 

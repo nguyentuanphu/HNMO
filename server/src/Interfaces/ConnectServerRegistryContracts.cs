@@ -26,7 +26,8 @@ public sealed record ConnectServerRegisterRequest(
     string PublicAddress,
     int PublicPort,
     string? Realm = null,
-    string? ClientKey = null);
+    string? ClientKey = null,
+    int? HumanConnections = null);
 
 /// <summary>
 /// Response payload returned by a shared ConnectServer after processing a registration request.
@@ -51,12 +52,14 @@ public sealed record ConnectServerRegisterResponse(
 /// <param name="MaximumConnections">Optional updated maximum player count.</param>
 /// <param name="Realm">Optional originating realm key matching the registration.</param>
 /// <param name="ClientKey">Optional client definition key matching the registration.</param>
+/// <param name="HumanConnections">Optional count of logged-in human connections excluding bots.</param>
 public sealed record ConnectServerHeartbeatRequest(
     ushort ServerId,
     int CurrentConnections,
     int? MaximumConnections = null,
     string? Realm = null,
-    string? ClientKey = null);
+    string? ClientKey = null,
+    int? HumanConnections = null);
 
 /// <summary>
 /// Request payload for removing a game server from a shared ConnectServer.
@@ -199,6 +202,12 @@ public static class ConnectServerRegistryValidator
             return false;
         }
 
+        if (request.HumanConnections is < 0)
+        {
+            error = "HumanConnections must be zero or greater when provided.";
+            return false;
+        }
+
         if (request.MaximumConnections <= 0)
         {
             error = "MaximumConnections must be greater than zero.";
@@ -243,6 +252,12 @@ public static class ConnectServerRegistryValidator
         if (request.CurrentConnections < 0)
         {
             error = "CurrentConnections must be zero or greater.";
+            return false;
+        }
+
+        if (request.HumanConnections is < 0)
+        {
+            error = "HumanConnections must be zero or greater when provided.";
             return false;
         }
 

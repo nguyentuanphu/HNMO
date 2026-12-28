@@ -35,6 +35,12 @@ void HideAll()
     g_pNewUISystem->HideAll();
 }
 
+void HideAllForLogout()
+{
+    if (g_pNewUISystem)
+        g_pNewUISystem->HideAllForLogout();
+}
+
 Rml::Element* FindElement(WindowId id, const char* selector)
 {
     if (!g_pNewUISystem->IsVisible(id))

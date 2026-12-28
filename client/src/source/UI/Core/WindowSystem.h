@@ -116,6 +116,7 @@ namespace mu::ui::window
         void Hide(DWORD dwKey);
         void Toggle(DWORD dwKey);	//. Show <-> Hide
         void HideAll();
+        void HideAllForLogout();
 
         void Enable(DWORD dwKey);
         void Disable(DWORD dwKey);

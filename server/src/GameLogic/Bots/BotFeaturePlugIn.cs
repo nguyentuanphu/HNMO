@@ -109,6 +109,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         }
 
         var state = this._states.GetOrAdd(gameContext, _ => new ServerState());
+        if (state.ShutdownRequested)
+        {
+            return;
+        }
+
         var configuration = this.Configuration ??= CreateDefaultConfiguration();
 
         if (configuration.PurgeBots)
@@ -138,10 +143,19 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             return;
         }
 
+        var startupTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref state.StartupCompletedTcs, startupTcs);
         var isDeferred = false;
         try
         {
-            isDeferred = !await this.SpawnPopulationAsync(gameContext, state, configuration).ConfigureAwait(false);
+            if (state.ShutdownRequested || IsServerShuttingDown(gameContext))
+            {
+                isDeferred = true;
+            }
+            else
+            {
+                isDeferred = !await this.SpawnPopulationAsync(gameContext, state, configuration).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -149,6 +163,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             // logged); the maintenance pass takes over from here. Only a startup which waits for the
             // reset of another server runs again, at the NextRunUtc it set.
             Interlocked.Exchange(ref state.StartupState, isDeferred ? (int)StartupPhase.NotStarted : (int)StartupPhase.Done);
+            Volatile.Write(ref state.StartupCompletedTcs, null);
+            startupTcs.TrySetResult();
         }
     }
 
@@ -158,6 +174,40 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         foreach (var state in this._states.Values)
         {
             state.NextRunUtc = DateTime.UtcNow;
+        }
+    }
+
+    /// <summary>
+    /// Stops all active bots cleanly before the hosting <see cref="GameContext"/> shuts down and resets
+    /// the startup phase so the next start from the Admin Panel runs <see cref="BotConfiguration.ResetBots"/>
+    /// and spawns the population cleanly.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask StopForServerShutdownAsync(GameContext gameContext)
+    {
+        ArgumentNullException.ThrowIfNull(gameContext);
+        if (!this._states.TryGetValue(gameContext, out var state))
+        {
+            return;
+        }
+
+        state.ShutdownRequested = true;
+        try
+        {
+            if (Volatile.Read(ref state.StartupCompletedTcs) is { } activeStartup)
+            {
+                await activeStartup.Task.ConfigureAwait(false);
+            }
+
+            await this.StopBotsAsync(gameContext, state, "the server is shutting down").ConfigureAwait(false);
+            state.NextRunUtc = DateTime.UtcNow + StartupDelay;
+            state.NextMaintenanceUtc = DateTime.UtcNow + StartupDelay + StartupDelay;
+            state.ResetWaitStartUtc = null;
+        }
+        finally
+        {
+            state.ShutdownRequested = false;
         }
     }
 
@@ -428,9 +478,19 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var total = 0;
         for (var i = partition.FirstAccount; i < partition.FirstAccount + partition.AccountCount; i++)
         {
+            if (state.ShutdownRequested || IsServerShuttingDown(gameContext))
+            {
+                return false;
+            }
+
             var loginName = BotGenerator.GetLoginName(i);
             for (byte slot = 0; slot < charactersPerAccount; slot++)
             {
+                if (state.ShutdownRequested || IsServerShuttingDown(gameContext))
+                {
+                    return false;
+                }
+
                 total++;
                 try
                 {
@@ -542,6 +602,20 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             if (configuration?.Enabled != true)
             {
                 return;
+            }
+
+            if (BotLimit.Maximum is { } maxBots && state.Manager.BotCount > maxBots)
+            {
+                var excess = state.Manager.Bots.Skip(Math.Max(0, maxBots)).ToList();
+                foreach (var bot in excess)
+                {
+                    await bot.DisconnectAsync().ConfigureAwait(false);
+                }
+
+                if (excess.Count > 0)
+                {
+                    logger.LogInformation("Disconnected {Count} bot(s) to match the active bot limit ({MaxBots}).", excess.Count, maxBots);
+                }
             }
 
             if (BotHourReport.Of(gameContext).TakeIfDue(state.Manager.BotCount) is { } hour)
@@ -957,5 +1031,16 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// Gets a reference to the maintenance flag, for the interlocked guard of the maintenance pass.
         /// </summary>
         public ref int MaintenanceRunning => ref this._maintenanceRunning;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether server shutdown has been requested and any active
+        /// startup pass must stop spawning bots.
+        /// </summary>
+        public volatile bool ShutdownRequested;
+
+        /// <summary>
+        /// Gets or sets the completion source for an in-flight <see cref="SpawnPopulationAsync"/> pass.
+        /// </summary>
+        public TaskCompletionSource? StartupCompletedTcs;
     }
 }

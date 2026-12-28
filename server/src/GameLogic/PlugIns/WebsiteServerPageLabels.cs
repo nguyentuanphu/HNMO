@@ -73,6 +73,12 @@ public static class WebsiteServerPageLabels
 
     /// <summary>Gets the public character bans description.</summary>
     public static string BannedCharactersDescription => Resources.GetString(nameof(BannedCharactersDescription), CultureInfo.CurrentUICulture) ?? nameof(BannedCharactersDescription);
+
+    /// <summary>Gets the public website auctions switch caption.</summary>
+    public static string AuctionEnabled => Get(nameof(AuctionEnabled));
+
+    /// <summary>Gets the public website auctions switch description.</summary>
+    public static string AuctionEnabledDescription => Get(nameof(AuctionEnabledDescription));
     /// <summary>Gets the localized caption for the English roadmap field.</summary>
     public static string ContentRoadmapEn => Resources.GetString(nameof(ContentRoadmapEn), CultureInfo.CurrentUICulture) ?? nameof(ContentRoadmapEn);
 

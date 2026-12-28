@@ -117,6 +117,8 @@ public:
     virtual ~CQuestMng();
 
     void LoadQuestScript();
+    // Clears per-character runtime quest state on logout/change-server while keeping loaded scripts.
+    void ResetSession();
     void SetQuestRequestReward(const BYTE* pbyRequestRewardPacket);
     const SQuestRequestReward* GetRequestReward(DWORD dwQuestIndex);
 

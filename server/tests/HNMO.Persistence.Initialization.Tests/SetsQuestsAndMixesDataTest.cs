@@ -211,7 +211,8 @@ internal class SetsQuestsAndMixesDataTest
             definition.DisplayValueFormula = definition.ValueFormula;
         }
 
-        GetMaster(gameConfiguration, SkillNumber.IncchanceofignoreDef).Rank = 8;
+        GetMaster(gameConfiguration, SkillNumber.IncchanceofignoreDef).Rank = 9;
+        GetMaster(gameConfiguration, SkillNumber.IncreaseIgnoreDefChance).Rank = 9;
         if (GetThirdWingsSettings(gameConfiguration) is { } settings)
         {
             settings.ResultItemExcellentOptionChance = 0;
@@ -264,8 +265,8 @@ internal class SetsQuestsAndMixesDataTest
                 Assert.That(definition.ValueFormula, Is.Not.EqualTo(expected), number + ": the effect itself stays");
             }
 
-            Assert.That(GetMaster(gameConfiguration, SkillNumber.IncchanceofignoreDef).Rank, Is.EqualTo(9));
-            Assert.That(GetMaster(gameConfiguration, SkillNumber.IncreaseIgnoreDefChance).Rank, Is.EqualTo(9), "the twin of the Rage Fighter");
+            Assert.That(GetMaster(gameConfiguration, SkillNumber.IncchanceofignoreDef).Rank, Is.EqualTo(8));
+            Assert.That(GetMaster(gameConfiguration, SkillNumber.IncreaseIgnoreDefChance).Rank, Is.EqualTo(8), "the twin of the Rage Fighter");
         });
         AssertLuckySets(gameConfiguration);
         AncientSetAsserts.AssertUnique(gameConfiguration);

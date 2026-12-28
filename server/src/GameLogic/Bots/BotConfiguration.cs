@@ -176,7 +176,7 @@ public class BotConfiguration
     /// Gets or sets a value indicating whether bots are counted in public server load indicators and connection counts.
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public bool IncludeBotsInLoadIndicators { get; set; } = true;
+    public bool IncludeBotsInLoadIndicators { get; set; } = false;
 
     /// <summary>
     /// Gets or sets a value indicating whether bots answer private messages and requests for a trade, a duel or a

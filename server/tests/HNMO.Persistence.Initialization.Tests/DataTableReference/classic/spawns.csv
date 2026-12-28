@@ -957,7 +957,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 4,0,Lost Tower,103,Meteorite Trap,1,45,108,45,108,NorthEast,Automatic
 4,0,Lost Tower,103,Meteorite Trap,1,45,109,45,109,NorthEast,Automatic
 4,0,Lost Tower,103,Meteorite Trap,1,45,110,45,110,SouthWest,Automatic
-4,0,Lost Tower,103,Meteorite Trap,1,45,110,45,110,SouthWest,Automatic
 4,0,Lost Tower,103,Meteorite Trap,1,45,110,45,110,NorthEast,Automatic
 4,0,Lost Tower,103,Meteorite Trap,1,46,169,46,169,SouthEast,Automatic
 4,0,Lost Tower,103,Meteorite Trap,1,46,170,46,170,SouthEast,Automatic
@@ -3374,7 +3373,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 29,0,Kalima 6,274,Schriker 6,1,53,93,53,93,Undefined,Automatic
 29,0,Kalima 6,338,Illusion of Kundun 6,1,26,76,26,76,Undefined,Automatic
 30,0,Valley of Loren,216,Crown,1,176,212,176,212,SouthWest,Automatic
-30,0,Valley of Loren,216,Crown,1,176,212,176,212,SouthWest,Automatic
 30,0,Valley of Loren,217,Crown Switch1,1,167,194,167,194,NorthWest,Automatic
 30,0,Valley of Loren,218,Crown Switch2,1,184,195,184,195,NorthWest,Automatic
 30,0,Valley of Loren,220,Guard,1,139,101,139,101,SouthEast,Automatic
@@ -3620,7 +3618,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 33,0,Aida,305,Blue Golem,1,92,45,92,45,Undefined,Automatic
 33,0,Aida,305,Blue Golem,1,92,86,92,86,Undefined,Automatic
 33,0,Aida,305,Blue Golem,1,94,158,94,158,Undefined,Automatic
-33,0,Aida,305,Blue Golem,1,94,158,94,158,Undefined,Automatic
 33,0,Aida,305,Blue Golem,1,95,150,95,150,Undefined,Automatic
 33,0,Aida,305,Blue Golem,1,102,175,102,175,Undefined,Automatic
 33,0,Aida,305,Blue Golem,1,104,42,104,42,Undefined,Automatic
@@ -3659,7 +3656,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 33,0,Aida,306,Death Rider,1,93,173,93,173,Undefined,Automatic
 33,0,Aida,306,Death Rider,1,100,58,100,58,Undefined,Automatic
 33,0,Aida,306,Death Rider,1,119,56,119,56,Undefined,Automatic
-33,0,Aida,306,Death Rider,1,126,156,126,156,Undefined,Automatic
 33,0,Aida,306,Death Rider,1,126,156,126,156,Undefined,Automatic
 33,0,Aida,306,Death Rider,1,136,144,136,144,Undefined,Automatic
 33,0,Aida,306,Death Rider,1,145,87,145,87,Undefined,Automatic
@@ -3976,7 +3972,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 34,0,Crywolf Fortress,313,Werewolf,1,164,144,164,144,Undefined,Automatic
 34,0,Crywolf Fortress,313,Werewolf,1,197,145,197,145,Undefined,Automatic
 34,0,Crywolf Fortress,313,Werewolf,1,204,130,204,130,Undefined,Automatic
-34,0,Crywolf Fortress,313,Werewolf,1,204,130,204,130,Undefined,Automatic
 34,0,Crywolf Fortress,313,Werewolf,1,206,110,206,110,Undefined,Automatic
 34,0,Crywolf Fortress,313,Werewolf,1,218,110,218,110,Undefined,Automatic
 34,0,Crywolf Fortress,313,Werewolf,1,226,130,226,130,Undefined,Automatic
@@ -3991,7 +3986,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 34,0,Crywolf Fortress,314,Scout(Hero),1,159,156,159,156,Undefined,Automatic
 34,0,Crywolf Fortress,314,Scout(Hero),1,171,148,171,148,Undefined,Automatic
 34,0,Crywolf Fortress,314,Scout(Hero),1,177,156,177,156,Undefined,Automatic
-34,0,Crywolf Fortress,314,Scout(Hero),1,236,156,236,156,Undefined,Automatic
 34,0,Crywolf Fortress,314,Scout(Hero),1,236,156,236,156,Undefined,Automatic
 34,0,Crywolf Fortress,315,Werewolf(Hero),1,30,172,30,172,Undefined,Automatic
 34,0,Crywolf Fortress,315,Werewolf(Hero),1,49,194,49,194,Undefined,Automatic
@@ -4556,7 +4550,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 41,0,Barracks of Balgass,409,Balram (Trainee Soldier),1,64,132,64,132,Undefined,Automatic
 41,0,Barracks of Balgass,409,Balram (Trainee Soldier),1,67,112,67,112,Undefined,Automatic
 41,0,Barracks of Balgass,409,Balram (Trainee Soldier),1,71,101,71,101,Undefined,Automatic
-41,0,Barracks of Balgass,409,Balram (Trainee Soldier),1,71,101,71,101,Undefined,Automatic
 41,0,Barracks of Balgass,409,Balram (Trainee Soldier),1,87,90,87,90,Undefined,Automatic
 41,0,Barracks of Balgass,409,Balram (Trainee Soldier),1,90,67,90,67,Undefined,Automatic
 41,0,Barracks of Balgass,409,Balram (Trainee Soldier),1,90,78,90,78,Undefined,Automatic
@@ -4827,12 +4820,8 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,416,Rhea,1,29,237,29,237,South,Automatic
 51,0,Elvenland,417,Marce,1,37,218,37,218,SouthWest,Automatic
 51,0,Elvenland,418,Strange Rabbit,1,24,144,24,144,Undefined,Automatic
-51,0,Elvenland,418,Strange Rabbit,1,24,144,24,144,Undefined,Automatic
-51,0,Elvenland,418,Strange Rabbit,1,31,157,31,157,Undefined,Automatic
 51,0,Elvenland,418,Strange Rabbit,1,31,157,31,157,Undefined,Automatic
 51,0,Elvenland,418,Strange Rabbit,1,45,160,45,160,Undefined,Automatic
-51,0,Elvenland,418,Strange Rabbit,1,45,160,45,160,Undefined,Automatic
-51,0,Elvenland,418,Strange Rabbit,1,50,149,50,149,Undefined,Automatic
 51,0,Elvenland,418,Strange Rabbit,1,50,149,50,149,Undefined,Automatic
 51,0,Elvenland,418,Strange Rabbit,10,54,131,88,180,Undefined,Automatic
 51,0,Elvenland,418,Strange Rabbit,1,75,173,75,173,Undefined,Automatic
@@ -4850,12 +4839,9 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,419,Hideous Rabbit,20,118,87,160,141,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,128,169,128,169,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,129,119,129,119,Undefined,Automatic
-51,0,Elvenland,419,Hideous Rabbit,1,129,119,129,119,Undefined,Automatic
-51,0,Elvenland,419,Hideous Rabbit,1,130,132,130,132,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,130,132,130,132,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,135,89,135,89,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,137,103,137,103,Undefined,Automatic
-51,0,Elvenland,419,Hideous Rabbit,1,139,141,139,141,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,139,141,139,141,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,150,110,150,110,Undefined,Automatic
 51,0,Elvenland,419,Hideous Rabbit,1,150,129,150,129,Undefined,Automatic
@@ -4875,13 +4861,11 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,420,Werewolf,1,72,60,72,60,Undefined,Automatic
 51,0,Elvenland,420,Werewolf,1,73,84,73,84,Undefined,Automatic
 51,0,Elvenland,420,Werewolf,1,74,81,74,81,Undefined,Automatic
-51,0,Elvenland,420,Werewolf,1,74,81,74,81,Undefined,Automatic
 51,0,Elvenland,420,Werewolf,1,83,57,83,57,Undefined,Automatic
 51,0,Elvenland,420,Werewolf,1,84,42,84,42,Undefined,Automatic
 51,0,Elvenland,420,Werewolf,1,92,58,92,58,Undefined,Automatic
 51,0,Elvenland,420,Werewolf,1,102,106,102,106,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,33,130,33,130,Undefined,Automatic
-51,0,Elvenland,421,Polluted Butterfly,1,68,137,68,137,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,68,137,68,137,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,75,154,75,154,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,82,138,82,138,Undefined,Automatic
@@ -4891,7 +4875,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,421,Polluted Butterfly,10,118,130,164,172,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,118,155,118,155,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,119,139,119,139,Undefined,Automatic
-51,0,Elvenland,421,Polluted Butterfly,1,122,189,122,189,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,122,189,122,189,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,132,209,132,209,Undefined,Automatic
 51,0,Elvenland,421,Polluted Butterfly,1,133,213,133,213,Undefined,Automatic
@@ -4917,14 +4900,11 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,423,Totem Golem,1,174,180,174,180,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,177,175,177,175,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,184,194,184,194,Undefined,Automatic
-51,0,Elvenland,423,Totem Golem,1,184,194,184,194,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,190,150,190,150,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,192,144,192,144,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,195,149,195,149,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,196,171,196,171,Undefined,Automatic
-51,0,Elvenland,423,Totem Golem,1,196,171,196,171,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,200,157,200,157,Undefined,Automatic
-51,0,Elvenland,423,Totem Golem,1,202,193,202,193,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,202,193,202,193,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,208,125,208,125,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,212,150,212,150,Undefined,Automatic
@@ -4933,7 +4913,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,423,Totem Golem,1,226,149,226,149,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,227,118,227,118,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,228,130,228,130,Undefined,Automatic
-51,0,Elvenland,423,Totem Golem,1,230,143,230,143,Undefined,Automatic
 51,0,Elvenland,423,Totem Golem,1,230,143,230,143,Undefined,Automatic
 51,0,Elvenland,424,Grizzly,1,150,55,150,55,Undefined,Automatic
 51,0,Elvenland,424,Grizzly,1,152,51,152,51,Undefined,Automatic
@@ -4971,7 +4950,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,425,Captain Grizzly,1,202,19,202,19,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,202,57,202,57,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,205,16,205,16,Undefined,Automatic
-51,0,Elvenland,425,Captain Grizzly,1,205,16,205,16,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,205,53,205,53,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,207,20,207,20,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,207,38,207,38,Undefined,Automatic
@@ -4979,7 +4957,6 @@ MapNumber,Discriminator,MapName,MonsterNumber,MonsterName,Quantity,X1,Y1,X2,Y2,D
 51,0,Elvenland,425,Captain Grizzly,1,212,24,212,24,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,214,52,214,52,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,218,38,218,38,Undefined,Automatic
-51,0,Elvenland,425,Captain Grizzly,1,219,74,219,74,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,219,74,219,74,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,226,45,226,45,Undefined,Automatic
 51,0,Elvenland,425,Captain Grizzly,1,226,51,226,51,Undefined,Automatic

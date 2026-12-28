@@ -17,6 +17,7 @@ using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -91,7 +92,7 @@ public sealed class HolidayGiftsPlugIn : IAttackableGotKilledPlugIn, ISupportCus
     /// <inheritdoc />
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (killed is not Monster monster || killer is not Player player || player is BotPlayer || monster.CurrentMap is not { } map)
+        if (killed is not Monster monster || monster.Definition.ObjectKind != NpcObjectKind.Monster || killer is not Player player || player is BotPlayer || monster.CurrentMap is not { } map)
         {
             return;
         }
@@ -125,6 +126,11 @@ public sealed class HolidayGiftsPlugIn : IAttackableGotKilledPlugIn, ISupportCus
 
             var catalogItem = Catalog.FirstOrDefault(c => string.Equals(c.Key, rule.Key, StringComparison.Ordinal));
             if (catalogItem is null)
+            {
+                continue;
+            }
+
+            if (HnmoSeasonInstance.IsClassic && !catalogItem.InClassic)
             {
                 continue;
             }
