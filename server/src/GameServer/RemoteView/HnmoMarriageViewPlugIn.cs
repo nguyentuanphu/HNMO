@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Sends <see cref="HnmoMarriageState"/> packets (<c>F5 37</c>) to clients supporting HNMO Marriage.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Marriage view", Description = "Sends marriage status and couple list packets to the client.")]
+[Display(Name = nameof(PlugInResources.HnmoMarriageViewPlugIn_Name), Description = nameof(PlugInResources.HnmoMarriageViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3C7E9B2A-15F4-48D6-A09E-5E21B7C4D8F6")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoMarriageViewPlugIn : IHnmoMarriageViewPlugIn

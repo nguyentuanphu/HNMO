@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Gulim" xml:space="preserve">
     <value>古林</value>
   </data>
@@ -9102,5 +9110,14 @@
   </data>
   <data name="Critical damage total: +%d" xml:space="preserve">
     <value>合計：+%d</value>
+  </data>
+  <data name="MatchOutcomeWin" xml:space="preserve">
+    <value>勝利</value>
+  </data>
+  <data name="LoginAccountTooLong" xml:space="preserve">
+    <value>帳號名稱過長無法傳送（最多 10 個 UTF-8 位元組；請關閉重音輸入）。</value>
+  </data>
+  <data name="LoginPasswordTooLong" xml:space="preserve">
+    <value>密碼過長無法傳送（最多 20 個 UTF-8 位元組；請關閉重音輸入）。</value>
   </data>
 </root>

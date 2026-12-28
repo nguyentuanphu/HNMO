@@ -152,6 +152,57 @@ public class QolTests
         Assert.That(QolStore.Open(this._statePath).Snapshot().TotalMinesCompleted, Is.EqualTo(2));
     }
 
+    /// <summary>Verifies /qolmine sets cooldown and skips granting an item when Zen cannot be added (Q028).</summary>
+    [Test]
+    public async ValueTask MiningWithFullZenSetsCooldownAndDoesNotGrantItemAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = 100_000;
+        Assert.That(player.TryAddMoney(95_000), Is.True);
+
+        var jewelDef = new ItemDefinition { Group = 14, Number = 13, Durability = 1, Width = 1, Height = 1 };
+        player.GameContext.Configuration.Items.Add(jewelDef);
+
+        var fakeClock = new ManualClock(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
+        var qol = new QolPlugIn(fakeClock)
+        {
+            Configuration = new QolConfiguration
+            {
+                Enabled = true,
+                FileName = this._statePath,
+                MiningEnabled = true,
+                MiningCooldownSeconds = 10,
+                MiningAllowedMapNumbers = [0],
+                MiningRequiredItemGroup = 14,
+                MiningRequiredItemNumber = 199,
+                MiningRewards =
+                [
+                    new MiningRewardEntry { Weight = 100, NameEn = "Bless + Zen", NameVi = "Bless + Zen", ItemGroup = 14, ItemNumber = 13, Zen = 10_000 },
+                ],
+            },
+        };
+
+        var pick = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        pick.Definition = new ItemDefinition { Group = 14, Number = 199, Durability = 10, Width = 1, Height = 2 };
+        pick.Durability = 10;
+        await player.Inventory!.AddItemAsync(12, pick).ConfigureAwait(false);
+
+        Assert.That(await qol.HandleMineCommandAsync(player).ConfigureAwait(false), Is.False);
+        Assert.That(player.Inventory.Items.Count(i => i.Definition == jewelDef), Is.EqualTo(0));
+        Assert.That(player.Money, Is.EqualTo(95_000));
+
+        // Cooldown is still enforced even though Zen was full; freeing Zen within cooldown still waits.
+        fakeClock.Advance(TimeSpan.FromSeconds(1));
+        player.Money = 75_000;
+        Assert.That(await qol.HandleMineCommandAsync(player).ConfigureAwait(false), Is.False);
+        Assert.That(player.Money, Is.EqualTo(75_000));
+
+        fakeClock.Advance(TimeSpan.FromSeconds(10));
+        Assert.That(await qol.HandleMineCommandAsync(player).ConfigureAwait(false), Is.True);
+        Assert.That(player.Inventory.Items.Count(i => i.Definition == jewelDef), Is.EqualTo(1));
+        Assert.That(player.Money, Is.EqualTo(85_000));
+    }
+
     /// <summary>Verifies AccountSafetyPlugIn.LockPinAsync revokes unlocked PIN session state immediately.</summary>
     [Test]
     public async ValueTask LockPinRevokesUnlockedSessionAsync()

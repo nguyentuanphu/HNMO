@@ -28,8 +28,10 @@ internal class MonsterResistancesFromSuitesTest : MonsterValuesUpdateTestBase<Mo
 
         Assert.Multiple(() =>
         {
-            Assert.That(Resistance(20, MonsterValue.IceResistance), Is.EqualTo(1), "Elite Yeti ice");
-            Assert.That(Resistance(20, MonsterValue.PoisonResistance), Is.EqualTo(4), "Elite Yeti poison");
+            Assert.That(Resistance(20, MonsterValue.IceResistance), Is.EqualTo(4), "Elite Yeti ice");
+            Assert.That(Resistance(20, MonsterValue.PoisonResistance), Is.EqualTo(1), "Elite Yeti poison");
+            Assert.That(Resistance(8, MonsterValue.PoisonResistance), Is.EqualTo(6), "Poison Bull poison");
+            Assert.That(Resistance(8, MonsterValue.IceResistance), Is.EqualTo(2), "Poison Bull ice");
             Assert.That(Resistance(38, MonsterValue.LightningResistance), Is.EqualTo(10), "Balrog lightning");
             Assert.That(Resistance(434, MonsterValue.LightningResistance), Is.EqualTo(25), "Gigantis lightning");
 

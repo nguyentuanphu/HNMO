@@ -302,6 +302,7 @@ namespace mu::ui::window
         void CloseMessageBoxes(const std::function<bool(const CMessageBoxBase&)>& which);
 
         bool IsEmpty();
+        bool HasPendingEvents() const { return !m_queueEvents.empty(); }
 
         void SendEvent(CMessageBoxBase* pOwner, DWORD dwEvent);
         void SendEvent(CMessageBoxBase* pOwner, DWORD dwEvent, const leaf::xstreambuf& xParam);

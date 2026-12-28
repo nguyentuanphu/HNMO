@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler.Items;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.Network.Packets.ClientToServer;
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 /// Handler for unencrypted item repair packets (client versions &lt; 1.0, <c>C1</c> framed).
 /// </summary>
 [PlugIn]
-[Display(Name = "Item repair handler (0.75 / 0.97d)", Description = "Handles unencrypted C1 item repair requests for client versions < 1.0.")]
+[Display(Name = nameof(PlugInResources.ItemRepairHandlerPlugIn075_Name), Description = nameof(PlugInResources.ItemRepairHandlerPlugIn075_Description), ResourceType = typeof(PlugInResources))]
 [Guid("a7f3c8e2-4b19-4d6e-9c01-2f5e8a3b7d41")]
 [MinimumClient(0, 75, ClientLanguage.Invariant)]
 internal class ItemRepairHandlerPlugIn075 : IPacketHandlerPlugIn

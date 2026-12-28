@@ -42,6 +42,41 @@ inline bool HasDisallowedPasswordByte(std::string_view input)
     return false;
 }
 
+inline constexpr std::size_t kMaxAccountUtf8Bytes = 10;
+inline constexpr std::size_t kMaxPasswordUtf8Bytes = 20;
+
+enum class CredentialWarningKind
+{
+    None,
+    AsciiOnly,
+    AccountTooLong,
+    PasswordTooLong,
+};
+
+inline bool ExceedsAccountByteLimit(std::string_view utf8Input, std::size_t maxBytes = kMaxAccountUtf8Bytes)
+{
+    return utf8Input.size() > maxBytes;
+}
+
+inline bool ExceedsPasswordByteLimit(std::string_view utf8Input, std::size_t maxBytes = kMaxPasswordUtf8Bytes)
+{
+    return utf8Input.size() > maxBytes;
+}
+
+inline CredentialWarningKind ClassifyCredentialWarning(std::string_view utf8Username,
+                                                       std::string_view utf8Password,
+                                                       std::size_t maxAccountBytes = kMaxAccountUtf8Bytes,
+                                                       std::size_t maxPasswordBytes = kMaxPasswordUtf8Bytes)
+{
+    if (ExceedsAccountByteLimit(utf8Username, maxAccountBytes))
+        return CredentialWarningKind::AccountTooLong;
+    if (ExceedsPasswordByteLimit(utf8Password, maxPasswordBytes))
+        return CredentialWarningKind::PasswordTooLong;
+    if (HasDisallowedAccountByte(utf8Username) || HasDisallowedPasswordByte(utf8Password))
+        return CredentialWarningKind::AsciiOnly;
+    return CredentialWarningKind::None;
+}
+
 inline std::string FilterAccountNameUtf8(std::string_view input, std::size_t maxLength, bool& strippedInvalid)
 {
     strippedInvalid = false;

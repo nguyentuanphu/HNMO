@@ -1,0 +1,30 @@
+/* Season 9 theme for the notices, matching legacy's rgba(0, 0, 0, 128) text readability band. */
+
+body { pointer-events: none; }
+#board { pointer-events: none; font-family: "token(font-body)"; }
+
+#notice_lines {
+	position: absolute;
+	left: 0;
+	top: 300px;
+	--flow-w: 640px;
+	text-align: center;
+}
+.notice-row {
+	display: block;
+	height: calc(13px * var(--root-scale));
+	line-height: var(--line-px, 0px);
+	white-space: nowrap;
+}
+
+.notice-text {
+	display: inline-block;
+	vertical-align: top;
+	font-weight: bold;
+	white-space: nowrap;
+	background-color: rgba(0, 0, 0, 128);
+}
+
+.notice-text--gold { color: rgb(255, 200, 80); }
+.notice-text--gold-dim { color: rgba(255, 200, 80, 128); }
+.notice-text--green { color: rgb(100, 255, 200); }

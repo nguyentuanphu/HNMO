@@ -134,7 +134,11 @@ public sealed class WorldsOperations(
             {
                 if (request.Mode == WorldTemplateMode.CopiedCharacters && !worldRegistry.IsCharacterTransferAvailable)
                 {
-                    throw new AdminOperationException("Copying characters to another world isn't available yet. All characters stay where they are.", AdminOperationErrorKind.Conflict);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "Copying characters to another world isn't available yet. All characters stay where they are.",
+                            "Chức năng sao chép nhân vật sang thế giới khác chưa sẵn sàng. Mọi nhân vật vẫn giữ nguyên."),
+                        AdminOperationErrorKind.Conflict);
                 }
 
                 if (worldRegistry.GetWorldContextProvider(request.SourceWorldId) is null && string.Equals(request.SourceWorldId, "main", StringComparison.OrdinalIgnoreCase))
@@ -177,7 +181,11 @@ public sealed class WorldsOperations(
             {
                 if (!worldRegistry.IsCharacterTransferAvailable)
                 {
-                    throw new AdminOperationException("Moving a character to another world isn't available yet. The character stays where it is.", AdminOperationErrorKind.Conflict);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "Moving a character to another world isn't available yet. The character stays where it is.",
+                            "Chức năng chuyển nhân vật sang thế giới khác chưa sẵn sàng. Nhân vật vẫn giữ nguyên."),
+                        AdminOperationErrorKind.Conflict);
                 }
 
                 // The account must be offline, and stays unable to log in while its character moves: a character

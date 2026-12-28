@@ -123,8 +123,10 @@ void mu::ui::window::EventItemEntryView::SyncTexts()
         const UI::Scaling::FontRole role = text.bold ? UI::Scaling::FontRole::Bold : UI::Scaling::FontRole::Normal;
         g_pRenderText->SetFont(text.bold ? g_hFontBold : g_hFont);
         const int width = g_pRenderText->MeasureText(text.text.c_str(), static_cast<int>(text.text.size())).cx;
-        texts.push_back({StringUtils::WideToNarrow(text.text.c_str()),
-                         UI::RmlBridge::NativeTextPxInBox(role, static_cast<float>(width), text.width)});
+        const float px = text.width > 0.f
+            ? UI::RmlBridge::NativeTextPxInBox(role, static_cast<float>(width), text.width)
+            : UI::RmlBridge::NativeTextPx(role);
+        texts.push_back({StringUtils::WideToNarrow(text.text.c_str()), px});
     }
     if (model.texts == texts)
         return;

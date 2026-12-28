@@ -141,7 +141,7 @@ public sealed class TeleportNpcPlugIn :
         if (mapDef is null)
         {
             const string missingEn = "Target map is not configured on this server.";
-            const string missingVi = "Bản đồ đích chưa được cấu hình trên máy chủ này.";
+            const string missingVi = "Bản đồ đích chưa được cấu hình trên server này.";
             await player.ShowBlueMessageAsync(isVi ? missingVi : missingEn).ConfigureAwait(false);
             await this.SendStateAsync(player, requested: true, openDialog: false, actionResult: (false, missingEn, missingVi)).ConfigureAwait(false);
             return;

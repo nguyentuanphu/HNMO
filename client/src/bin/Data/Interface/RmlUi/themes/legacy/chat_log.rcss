@@ -116,6 +116,8 @@
 .chat-line {
 	display: block;
 	white-space: nowrap;
+	max-width: 100%;
+	overflow: hidden;
 	flex-shrink: 0;
 	height: var(--line-px, 0px);
 	line-height: var(--line-px, 0px);

@@ -112,20 +112,27 @@ TEST_CASE("the chat's lines are not drawn over an HNMO window [ui][stacking]")
 
 TEST_CASE("documents stack as the original's windows did [ui][stacking]")
 {
-    // The original's order: the logs over the friends windows; friends over character and
-    // inventory. The family is one document per window now -- the shell, each chat room, and each
-    // letter -- where friend_window.rml used to transcribe all of them at one depth.
+    // Background HUD and status strips sit underneath the logs, while open windows (friends,
+    // right-docked panels, character sheet, pet, quest journal) draw cleanly over both logs.
+    for (const char* hud : {"world_labels.rml", "buff_strip.rml", "main_frame_top.rml", "slide_notice.rml", "kanturu_info.rml"})
+    {
+        CHECK_MESSAGE(Depth("system_log.rml") > Depth(hud), hud);
+        CHECK_MESSAGE(Depth("chat_log.rml") > Depth(hud), hud);
+    }
     for (const char* name : {"friend_shell.rml", "chat_room.rml", "letter_read.rml", "letter_write.rml"})
     {
-        CHECK_MESSAGE(Depth("chat_log.rml") > Depth(name), name);
-        CHECK_MESSAGE(Depth("system_log.rml") > Depth(name), name);
+        CHECK_MESSAGE(Depth(name) > Depth("chat_log.rml"), name);
+        CHECK_MESSAGE(Depth(name) > Depth("system_log.rml"), name);
         CHECK_MESSAGE(Depth(name) > Depth("character_info.rml"), name);
         CHECK_MESSAGE(Depth(name) > Depth("my_inventory.rml"), name);
     }
-    // A letter's chrome sits with the letter it frames; it is only in another context.
-    // TODO 34: chat over the pet window and the quest journal.
-    CHECK(Depth("chat_log.rml") > Depth("pet_info.rml"));
-    CHECK(Depth("chat_log.rml") > Depth("my_quest_info.rml"));
+    for (const char* window : {"castle_window.rml", "guard_window.rml", "gate_switch.rml",
+                               "united_market_place.rml", "catapult.rml", "character_info.rml",
+                               "pet_info.rml", "my_quest_info.rml"})
+    {
+        CHECK_MESSAGE(Depth(window) > Depth("chat_log.rml"), window);
+        CHECK_MESSAGE(Depth(window) > Depth("system_log.rml"), window);
+    }
     // TODO 33: help, move list and full map over the location bar.
     CHECK(Depth("help_window.rml") > Depth("mu_helper_bar.rml"));
     CHECK(Depth("move_command.rml") > Depth("mu_helper_bar.rml"));

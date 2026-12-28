@@ -51,7 +51,25 @@ public static class AdminRbacMigration
     {
         if (context.Database.IsNpgsql())
         {
-            await context.Database.ExecuteSqlRawAsync(SchemaSql, cancellationToken).ConfigureAwait(false);
+            var connString = context.Database.GetConnectionString();
+            var tablesReady = false;
+            if (!string.IsNullOrWhiteSpace(connString))
+            {
+                await using var probeConn = new Npgsql.NpgsqlConnection(connString);
+                await probeConn.OpenAsync(cancellationToken).ConfigureAwait(false);
+                tablesReady = await PostgresBootstrap.AreTablesPresentAsync(
+                    probeConn,
+                    cancellationToken,
+                    "admin.\"Role\"",
+                    "admin.\"RoleGrant\"",
+                    "admin.\"UserRole\"",
+                    "admin.\"KeyRole\"").ConfigureAwait(false);
+            }
+
+            if (!tablesReady)
+            {
+                await context.Database.ExecuteSqlRawAsync(SchemaSql, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         await SeedAndMigrateDataAsync(context, cancellationToken).ConfigureAwait(false);

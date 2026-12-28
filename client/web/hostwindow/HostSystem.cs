@@ -57,9 +57,18 @@ internal static class HostSystem
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         var ended = process.WaitForExitAsync();
-        if (await Task.WhenAny(ended, Task.Delay(TimeSpan.FromSeconds(4))).ConfigureAwait(true) == ended && process.ExitCode != 0)
+        if (await Task.WhenAny(ended, Task.Delay(TimeSpan.FromSeconds(4))).ConfigureAwait(true) == ended)
         {
-            throw new InvalidOperationException(target.Split('#')[0]);
+            var exitCode = process.ExitCode;
+            process.Dispose();
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException(target.Split('#')[0]);
+            }
+        }
+        else
+        {
+            _ = ended.ContinueWith(static (_, state) => ((Process)state!).Dispose(), process, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
     }
 

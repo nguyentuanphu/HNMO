@@ -556,6 +556,26 @@ void CTrade::ProcessClosing()
         InitYourInvenBackUp();
 }
 
+void CTrade::ResetForLogout()
+{
+    if (m_pYourInvenCtrl && m_pMyInvenCtrl)
+    {
+        ProcessClosing();
+    }
+    else
+    {
+        if (m_pYourInvenCtrl)
+            m_pYourInvenCtrl->RemoveAllItems();
+        if (m_pMyInvenCtrl)
+            m_pMyInvenCtrl->RemoveAllItems();
+    }
+    InitTradeInfo();
+    InitYourInvenBackUp();
+    m_szYourID[0] = L'\0';
+    m_bTradeAlert = false;
+    m_nTempMyTradeGold = 0;
+}
+
 void CTrade::ProcessMyInvenCtrl()
 {
     // A held item is put down when the button is released, like in every other

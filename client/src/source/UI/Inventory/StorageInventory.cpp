@@ -766,6 +766,15 @@ void CStorageInventory::InitBackupItemInfo()
     m_nBackupSourceInvenIndex = -1;
 }
 
+void CStorageInventory::ResetForLogout()
+{
+    LockStorage(false);
+    SetCorrectPassword(false);
+    SetItemAutoMove(false);
+    DeleteAllItems();
+    InitBackupItemInfo();
+}
+
 void CStorageInventory::SetBackupTakeZen(int nZen)
 {
     m_bTakeZen = true;

@@ -129,13 +129,14 @@
 	padding-left: 12dp;
 }
 
-/* A heading over a group of rows. */
+/* A heading over a group of rows, separated by Classic's Message_box2_440.jpg strip. */
 .option-section {
 	flex-shrink: 0;
 	margin: 6dp 0 6dp;
-	padding-bottom: 2dp;
-	border-bottom: 1dp #5a4a2a;
-	color: token(text-primary);
+	padding-bottom: 6dp;
+	border-width: 0;
+	color: #ffffff;
+	decorator: image(classic-opt-edge repeat-x left bottom);
 }
 .option-section:first-child {
 	margin-top: 0;
@@ -212,16 +213,16 @@
 	box-sizing: border-box;
 	width: 100%;
 	height: 100%;
-	padding: 0 4dp;
+	padding: 0 6dp;
 	line-height: 18dp;
 	white-space: nowrap;
 	overflow: hidden;
 	cursor: pointer;
 	pointer-events: auto;
-	background-color: token(surface-control);
-	border-width: 1dp;
-	border-color: token(border-control);
-	color: token(text-input);
+	background-color: transparent;
+	border-width: 0;
+	color: rgb(230, 220, 200);
+	decorator: ninepatch(classic-opt-dd, classic-opt-dd-inner);
 }
 /* Floating popup -- top:100% (not a hardcoded dp offset) so it always sits flush under the value
    box regardless of that row's own height. max-height+overflow-y:auto caps a long list
@@ -247,39 +248,39 @@
 	max-height: 90dp;
 	overflow-y: auto;
 	z-index: 1;
-	background-color: token(surface-control);
-	border-width: 1dp;
-	border-color: token(border-control);
+	padding: 4dp 5dp;
+	background-color: transparent;
+	border-width: 0;
+	decorator: ninepatch(classic-opt-stone, classic-opt-stone-inner);
 	pointer-events: auto;
 }
 .option-dropdown-list.hidden {
 	display: none;
 }
-/* Explicit scrollbar sizing, same reasoning generic_confirm_dialog.rcss's own .gcd-text-col
-   comment already gives for its own overflow:auto well -- an unstyled scrollbarvertical isn't
-   just visually wrong, its own (also unstyled) hit-test area can cover most/all of the option
-   row's width instead of a slim strip at the edge, silently swallowing clicks meant for the
-   option text beneath it as a scrollbar drag instead. Arrow buttons collapsed to 0, same
-   drag/click-only affordance as every other scrollbar in this codebase. */
 .option-dropdown-list scrollbarvertical {
-	width: 6dp;
+	width: 13dp;
 	margin: 0;
 }
 .option-dropdown-list scrollbarvertical slidertrack {
-	background-color: token(surface-recessed);
+	decorator: none;
+	box-sizing: border-box;
+	border-left: 1dp rgb(106, 97, 88);
+	border-right: 1dp rgb(106, 97, 88);
 }
 .option-dropdown-list scrollbarvertical sliderbar {
-	background-color: token(control-thumb);
-}
-.option-dropdown-list scrollbarvertical sliderbar:hover,
-.option-dropdown-list scrollbarvertical sliderbar:active {
-	background-color: token(control-thumb-hover);
+	height: auto;
+	min-height: 6dp;
+	margin: 0 1dp;
+	decorator: image(classic-opt-scroll-thumb fill);
 }
 .option-dropdown-list scrollbarvertical sliderarrowdec,
 .option-dropdown-list scrollbarvertical sliderarrowinc {
-	width: 0;
-	height: 0;
+	width: 100%;
+	height: 13dp;
+	pointer-events: auto;
 }
+.option-dropdown-list scrollbarvertical sliderarrowdec { decorator: image(classic-opt-scroll-up); }
+.option-dropdown-list scrollbarvertical sliderarrowinc { decorator: image(classic-opt-scroll-down); }
 .option-dropdown-option {
 	display: block;
 	width: 100%;
@@ -287,15 +288,19 @@
 	white-space: nowrap;
 	cursor: pointer;
 	pointer-events: auto;
-	color: token(text-input);
+	color: rgb(230, 220, 200);
 }
 .option-dropdown-option:hover {
-	color: token(text-primary);
-	background-color: token(border-control);
+	color: #ffffff;
+	background-color: transparent;
+	decorator: image(classic-opt-plate fill);
+	image-color: #ffe3c6;
 }
 .option-dropdown-option.selected {
-	color: token(text-primary);
-	background-color: #8f6922;
+	color: #ffffff;
+	background-color: transparent;
+	decorator: image(classic-opt-plate fill);
+	filter: brightness(1.6);
 }
 
 /* A row with a hint (data-hint) takes the pointer itself, so the hint shows anywhere on the row:
@@ -362,18 +367,19 @@
 .option-tuning-group-label:hover {
 	color: token(text-primary);
 }
-/* A small arrow before the label: pointing right while collapsed, down while expanded. */
+/* A small arrow before the label: Classic/Nis_btnarrow.jpg rotated right while collapsed, down while expanded. */
 .option-tuning-chevron {
 	display: inline-block;
-	width: 5dp;
-	height: 5dp;
-	margin: 0 6dp 1dp -10dp;
-	border-right: 1dp token(text-secondary);
-	border-bottom: 1dp token(text-secondary);
-	transform: rotate(-45deg);
+	width: 11dp;
+	height: 11dp;
+	margin: 0 5dp 1dp -11dp;
+	vertical-align: middle;
+	border-width: 0;
+	transform: rotate(90deg);
+	decorator: image(classic-opt-chevron fill);
 }
 .option-tuning-chevron.expanded {
-	transform: rotate(45deg);
+	transform: rotate(180deg);
 }
 /* .hidden ties with these rules' display at equal specificity, so it is restated. */
 .option-tuning-group,
@@ -383,9 +389,9 @@
 	flex-shrink: 0;
 }
 .option-tuning-group {
-	margin: -2dp 0 8dp 12dp;
+	margin: -2dp 0 8dp 14dp;
 	padding-left: 6dp;
-	border-left: 1dp #5a4a2a;
+	border-width: 0;
 }
 .option-tuning-group.hidden,
 .option-tuning-more.hidden,
@@ -429,13 +435,15 @@
 .option-tuning-reset {
 	flex: 0 0 auto;
 	margin-left: 6dp;
-	padding: 0 4dp;
+	height: 16dp;
+	line-height: 16dp;
+	padding: 0 8dp;
 	cursor: pointer;
 	pointer-events: auto;
-	color: token(text-muted);
-	border-width: 1dp;
-	border-color: token(border-control);
-	background-color: token(surface-control);
+	color: rgb(230, 220, 200);
+	border-width: 0;
+	background-color: transparent;
+	decorator: image(classic-opt-plate fill);
 }
 .option-tuning-reset:hover {
 	color: token(text-primary);
@@ -509,9 +517,11 @@
 
 /* ---- Classic (0.97) parts ------------------------------------------------------------------- */
 
-@spritesheet classic-opt-stone-sheet { src: ../../../Classic/Message_box1_440x300.jpg; classic-opt-stone: 0px 0px 440px 300px; }
+@spritesheet classic-opt-stone-sheet { src: ../../../Classic/Message_box1_440x300.jpg; classic-opt-stone: 0px 0px 440px 300px; classic-opt-stone-inner: 8px 6px 424px 288px; }
 @spritesheet classic-opt-edge-sheet  { src: ../../../Classic/Message_box2_440.jpg;     classic-opt-edge: 0px 0px 440px 5px; }
 @spritesheet classic-opt-plate-sheet { src: ../../../Classic/Message_box.jpg;  classic-opt-plate: 0px 0px 213px 64px; }
+@spritesheet classic-opt-dd-sheet    { src: ../../../Classic/Level_box.jpg;    classic-opt-dd: 0px 0px 75px 21px; classic-opt-dd-inner: 5px 4px 65px 13px; }
+@spritesheet classic-opt-chevron-sheet { src: ../../../Classic/Nis_btnarrow.jpg; classic-opt-chevron: 0px 0px 13px 13px; }
 @spritesheet classic-opt-check-sheet { src: "../../../win_check.tga";           classic-opt-check: 0px 0px 5px 5px; }
 @spritesheet classic-opt-scroll-sheet
 {
@@ -563,18 +573,17 @@
 .option-tab-btn:hover,
 .option-tab-btn.active-tab { color: #ffffff; image-color: #ffe3c6; filter: brightness(1.7); decorator: image(classic-opt-plate fill); }
 
-/* Text on 0.97's colours; headings and the tuning's guide line on the classic line colour. */
+/* Text on 0.97's colours; headings separated by Message_box2_440. */
 .option-row-label,
 .option-tuning-label { color: rgb(230, 220, 200); }
-.option-section { color: #ffffff; border-bottom-color: rgb(106, 97, 88); }
-.option-tuning-group { border-left-color: rgb(106, 97, 88); }
+.option-section { color: #ffffff; border-width: 0; }
+.option-tuning-group { border-width: 0; }
 .option-tuning-value { color: #ffffff; }
 .option-tuning-group-label:hover,
 .option-tuning-more-head:hover { color: #ffffff; }
 .option-tuning-more-head { color: rgb(200, 190, 170); }
-.option-tuning-chevron { border-right-color: rgb(146, 134, 121); border-bottom-color: rgb(146, 134, 121); }
 .option-tuning-group-label:hover .option-tuning-chevron,
-.option-tuning-more-head:hover .option-tuning-chevron { border-right-color: #ffffff; border-bottom-color: #ffffff; }
+.option-tuning-more-head:hover .option-tuning-chevron { image-color: #ffe3c6; filter: brightness(1.4); }
 
 /* The classic social windows' check box: 106,97,88 inside a 146,134,121 line, the win_check mark
    when set (themes/classic/friend_shell.rcss). */
@@ -589,23 +598,7 @@
 .option-checkbox-row .checkbox-box.checked { decorator: image(classic-opt-check fill); background-color: rgb(106, 97, 88); }
 .option-checkbox-row:hover .option-row-label { color: #ffffff; }
 
-/* The lists on 0.97's text colours, on black with the classic line colour. */
-.option-dropdown-value, .option-dropdown-list { background-color: rgba(0, 0, 0, 200); border-color: rgb(146, 134, 121); color: rgb(230, 220, 200); }
-.option-dropdown-option { color: rgb(230, 220, 200); }
-.option-dropdown-option:hover { color: #ffffff; background-color: rgb(106, 97, 88); }
-.option-dropdown-option.selected { color: #000000; background-color: rgb(146, 134, 121); }
-
-/* Reset (a setting, or a whole feature): small 0.97 text plates, lit under the mouse. */
-.option-tuning-reset {
-	height: 16dp;
-	line-height: 16dp;
-	padding: 0 8dp;
-	border-width: 0;
-	background-color: transparent;
-	color: rgb(230, 220, 200);
-	decorator: image(classic-opt-plate fill);
-}
-.option-tuning-reset:hover { color: #ffffff; image-color: #ffe3c6; filter: brightness(1.7); }
+/* The lists on 0.97's text colours, drawn on Classic's Level_box and Message_box1 stone with Message_box plates (set on the base rules above). */
 .option-tuning-hit:focus { border-color: rgb(146, 134, 121); }
 
 /* The settings area scrolls with the Season 1 client's win_scrollbar (as the classic social windows

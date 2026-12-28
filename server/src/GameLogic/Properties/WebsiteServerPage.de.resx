@@ -31,4 +31,6 @@
   <data name="ContentDescription" xml:space="preserve"><value>Wird als Klartext veröffentlicht. Leerzeilen trennen Absätze. Leer lassen, um diese Sprache unveröffentlicht zu lassen.</value></data>
   <data name="BannedCharacters" xml:space="preserve"><value>Charaktersperren veröffentlichen</value></data>
   <data name="BannedCharactersDescription" xml:space="preserve"><value>Zeigt aktive Charaktersperren, wenn Charakternamen freigegeben sind. Die Datenschutzeinstellungen der Spieler gelten weiterhin.</value></data>
+  <data name="AuctionEnabled" xml:space="preserve"><value>Öffentliche Item-Auktionen</value></data>
+  <data name="AuctionEnabledDescription" xml:space="preserve"><value>Laufende Item-Auktionen auf der öffentlichen Website anzeigen (nur Ansicht; Gebote bleiben im Spiel).</value></data>
 </root>

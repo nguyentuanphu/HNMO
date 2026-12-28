@@ -57,6 +57,10 @@ constexpr DocumentPlacement Placements[] = {
     {"siege_warfare.rml", 1.6f, MainScene},
     {"battle_soccer_score.rml", 1.8f, MainScene},
     {"kanturu_info.rml", 1.92f, MainScene},
+    // Background logs sit above HUD strips/world labels and strictly below every open window
+    // (including right-docked, character and social windows) so notices never draw over windows.
+    {"system_log.rml", 1.95f, MainScene},
+    {"chat_log.rml", 1.96f, MainScene},
     {"quick_command.rml", 2.0f, MainScene},
     {"trade.rml", 2.1f, MainScene},
     {"storage.rml", 2.2f, MainScene},
@@ -106,8 +110,6 @@ constexpr DocumentPlacement Placements[] = {
     {"chat_room.rml", 6.0f, MainScene},
     {"letter_read.rml", 6.0f, MainScene},
     {"letter_write.rml", 6.0f, MainScene},
-    {"system_log.rml", 6.05f, MainScene},
-    {"chat_log.rml", 6.1f, MainScene},
     {"chat_input.rml", 6.2f, MainScene},
     // HNMO's own windows open in the middle of the screen: over the chat's lines, which reach there.
     {"hnmo_onboarding.rml", 6.3f, MainScene},

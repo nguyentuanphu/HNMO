@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler.Character;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Properties;
@@ -17,7 +18,7 @@ using HNMO.PlugIns;
 /// triggered from the <see cref="NpcWindow.StatReInitializer"/> NPC dialog.
 /// </summary>
 [PlugIn]
-[Display(Name = "Reset Character Point Handler", Description = "Handles stat reinitialization requests from the Stat ReInitializer NPC (0xF2 0x00).")]
+[Display(Name = nameof(HNMO.GameServer.Properties.PlugInResources.ResetCharacterPointHandlerPlugIn_Name), Description = nameof(HNMO.GameServer.Properties.PlugInResources.ResetCharacterPointHandlerPlugIn_Description), ResourceType = typeof(HNMO.GameServer.Properties.PlugInResources))]
 [Guid("9F3A7B12-4C81-4E5D-9A20-6B1D8C4E5F02")]
 internal class ResetCharacterPointHandlerPlugIn : IPacketHandlerPlugIn
 {

@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Gulim" xml:space="preserve">
     <value>Gulim</value>
   </data>
@@ -9242,5 +9250,14 @@
   </data>
   <data name="Tormented Square" xml:space="preserve">
     <value>Platz der Qualen</value>
+  </data>
+  <data name="MatchOutcomeWin" xml:space="preserve">
+    <value>Sieg</value>
+  </data>
+  <data name="LoginAccountTooLong" xml:space="preserve">
+    <value>Der Kontoname ist zum Senden zu lang (max. 10 UTF-8-Bytes; Akzenteingabe ausschalten).</value>
+  </data>
+  <data name="LoginPasswordTooLong" xml:space="preserve">
+    <value>Das Passwort ist zum Senden zu lang (max. 20 UTF-8-Bytes; Akzenteingabe ausschalten).</value>
   </data>
 </root>

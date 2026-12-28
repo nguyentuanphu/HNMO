@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.Network.Packets.ClientToServer;
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoUltimateAutoPlayRequest"/> (<c>F5 56</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Ultimate Autoplay Request Handler", Description = "Replies with the player's Ultimate Autoplay Free vs VIP policy.")]
+[Display(Name = nameof(PlugInResources.HnmoUltimateAutoPlayRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoUltimateAutoPlayRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B8D3C901-4E7A-41F5-8C62-3A9E5B1D7F22")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

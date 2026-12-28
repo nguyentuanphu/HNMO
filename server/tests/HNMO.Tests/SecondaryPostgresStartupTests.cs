@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.Model;
@@ -78,7 +79,8 @@ internal sealed class SecondaryPostgresStartupTests
         }
 
         this._pgBinDir = bin;
-        this._pgPort = FindFreeTcpPort();
+        var pgReserved = new HashSet<int>();
+        this._pgPort = AllocateDistinctPort(pgReserved, bridgeOffset: 0);
         this._pgTempDir = Path.Combine(Path.GetTempPath(), $"hnmo-sec-pg-{Guid.NewGuid():N}");
         var dataDir = Path.Combine(this._pgTempDir, "data");
         Directory.CreateDirectory(this._pgTempDir);
@@ -340,12 +342,18 @@ internal sealed class SecondaryPostgresStartupTests
     {
         var tempDir = Directory.CreateTempSubdirectory("hnmo-sec-proc-");
         var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
-        var adminBasePort = FindFreeTcpPort();
-        var realmAdminPort = adminBasePort + HnmoSeasonInstance.AdminPortOffsetFor(seasonKey);
-        var connectPortClassic = FindFreeTcpPort();
-        var connectPortWeb = FindFreeTcpPort();
-        var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
+        var reservedPorts = new HashSet<int>();
+        if (builder.Port > 0)
+        {
+            reservedPorts.Add(builder.Port);
+        }
+
+        var bridgeOffset = ProxyHeader.BridgePortOffset;
+        var (adminBasePort, realmAdminPort) = AllocateAdminPorts(seasonKey, reservedPorts);
+        var connectPortClassic = AllocateDistinctPort(reservedPorts, bridgeOffset);
+        var connectPortWeb = AllocateDistinctPort(reservedPorts, bridgeOffset);
+        var chatPort = AllocateDistinctPort(reservedPorts, bridgeOffset);
         if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
             // Under i312 H2, settings JSON shape alone never grants grandfathering. Seed the OS-protected
@@ -369,7 +377,7 @@ internal sealed class SecondaryPostgresStartupTests
             DatabaseUser = builder.Username ?? "postgres",
             DatabasePassword = builder.Password ?? TestPassword,
             AdminPort = adminBasePort,
-            ConnectServerPort = 44406,
+            ConnectServerPort = connectPortWeb,
             SeasonSixEnabled = seasonSixEnabled,
             SeasonNineEnabled = seasonKey == HnmoSeasonInstance.SeasonNine,
             ArenaEnabled = false,
@@ -425,7 +433,7 @@ internal sealed class SecondaryPostgresStartupTests
 
                 foreach (var gsId in gsIds)
                 {
-                    var freeGsPort = FindFreeTcpPort();
+                    var freeGsPort = AllocateDistinctPort(reservedPorts, bridgeOffset);
                     await using var updateGs = remapConn.CreateCommand();
                     updateGs.CommandText = """UPDATE config."GameServerEndpoint" SET "NetworkPort" = @port WHERE "Id" = @id;""";
                     updateGs.Parameters.AddWithValue("port", freeGsPort);
@@ -541,6 +549,519 @@ internal sealed class SecondaryPostgresStartupTests
         }
     }
 
+    /// <summary>
+    /// Verifies that <c>HNMO.Startup --prepare-db</c> initializes database connection settings
+    /// before preparing either Shared Host or Split Season 6.3 against real PostgreSQL.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PrepareDatabaseOnly_RealPostgresProcess_SucceedsForSharedHostAndSplitSeasonSixAsync()
+    {
+        var dbBase = "hnmo_prep_" + Guid.NewGuid().ToString("N")[..10];
+        var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, dbBase, splitSeasonSix: true);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(s6Db);
+
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbBase}\"; SELECT 1;").ConfigureAwait(false);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s6Db}\"; SELECT 1;").ConfigureAwait(false);
+
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-prep-db-");
+        try
+        {
+            var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
+            var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                DatabaseHost = builder.Host ?? "127.0.0.1",
+                DatabasePort = builder.Port,
+                DatabaseName = dbBase,
+                DatabaseUser = builder.Username ?? "postgres",
+                DatabasePassword = builder.Password ?? TestPassword,
+                SeasonSixEnabled = true,
+            });
+
+            var startupDll = Path.Combine(AppContext.BaseDirectory, "HNMO.Startup.dll");
+            Assert.That(File.Exists(startupDll), $"HNMO.Startup.dll not found at {startupDll}");
+
+            async Task RunPrepareAsync(string extraArg, string seasonKey)
+            {
+                var psi = new ProcessStartInfo("dotnet", [startupDll, SeasonDatabaseLogins.PrepareDatabaseArgument, extraArg, "-resolveIP:loopback"])
+                {
+                    WorkingDirectory = AppContext.BaseDirectory,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+                psi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = seasonKey;
+                psi.Environment[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar] = "1";
+                psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
+                psi.Environment["DB_ADMIN_USER"] = builder.Username ?? "postgres";
+                psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
+                psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+
+                using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll --prepare-db");
+                var stdout = proc.StandardOutput.ReadToEndAsync();
+                var stderr = proc.StandardError.ReadToEndAsync();
+                if (!proc.WaitForExit(120_000))
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+                    catch
+                    {
+                    }
+
+                    Assert.Fail($"HNMO.Startup.dll --prepare-db timed out.\nSTDOUT:\n{await stdout.ConfigureAwait(false)}\nSTDERR:\n{await stderr.ConfigureAwait(false)}");
+                }
+
+                var outText = await stdout.ConfigureAwait(false);
+                var errText = await stderr.ConfigureAwait(false);
+                Assert.That(proc.ExitCode, Is.EqualTo(0), $"--prepare-db ({extraArg}, {seasonKey}) exited with {proc.ExitCode}.\nSTDOUT:\n{outText}\nSTDERR:\n{errText}");
+            }
+
+            await RunPrepareAsync("--mode:shared", HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
+            await RunPrepareAsync("--mode:allinone", HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
+
+            var sharedLoginTableCount = await ExecuteScalarAsync(
+                this.BuildDatabaseConnectionString(dbBase),
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'data' AND table_name = 'HnmoSeasonLogin';").ConfigureAwait(false);
+            var s6AccountTableCount = await ExecuteScalarAsync(
+                this.BuildDatabaseConnectionString(s6Db),
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'data' AND table_name = 'Account';").ConfigureAwait(false);
+            Assert.That(sharedLoginTableCount, Is.EqualTo(1));
+            Assert.That(s6AccountTableCount, Is.EqualTo(1));
+
+            // Prepare scoped folder login for Shared Host, then launch Shared Host strictly under DB_SEASON_USER/DB_SEASON_PW.
+            var oldKeyDir = SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests;
+            var oldMachine = SeasonDatabaseLoginStore.MachineEntropyOverrideForTests;
+            var oldForceUnix = SeasonDatabaseLoginStore.ForceUnixFormatForTests;
+            bool scopedOk;
+            string? scopedRole;
+            string? scopedPassword;
+            string? scopedReason;
+            bool s6Ok;
+            string? s6Role;
+            string? s6Password;
+            string? s6Reason;
+            try
+            {
+                SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = Path.Combine(tempDir.FullName, "unix-keys");
+                SeasonDatabaseLoginStore.MachineEntropyOverrideForTests = "prep-db-test-machine";
+                SeasonDatabaseLoginStore.ForceUnixFormatForTests = true;
+                var sharedOutcome = await HNMO.Persistence.EntityFramework.PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                    this.BuildDatabaseConnectionString(dbBase),
+                    dbBase,
+                    tempDir.FullName,
+                    SeasonDatabaseLogins.SharedHostRoleFor(tempDir.FullName),
+                    dbBase,
+                    splitSeasonSix: true,
+                    NullLogger.Instance,
+                    CancellationToken.None).ConfigureAwait(false);
+                scopedOk = sharedOutcome.UseScopedLogin;
+                scopedRole = sharedOutcome.RoleName;
+                scopedPassword = sharedOutcome.Password;
+                scopedReason = sharedOutcome.FallbackReasonEn;
+
+                var s6Outcome = await HNMO.Persistence.EntityFramework.PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                    this.BuildDatabaseConnectionString(dbBase),
+                    dbBase,
+                    tempDir.FullName,
+                    SeasonDatabaseLogins.SeasonSixRoleFor(tempDir.FullName),
+                    s6Db,
+                    splitSeasonSix: true,
+                    NullLogger.Instance,
+                    CancellationToken.None).ConfigureAwait(false);
+                s6Ok = s6Outcome.UseScopedLogin;
+                s6Role = s6Outcome.RoleName;
+                s6Password = s6Outcome.Password;
+                s6Reason = s6Outcome.FallbackReasonEn;
+            }
+            finally
+            {
+                SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = oldKeyDir;
+                SeasonDatabaseLoginStore.MachineEntropyOverrideForTests = oldMachine;
+                SeasonDatabaseLoginStore.ForceUnixFormatForTests = oldForceUnix;
+            }
+
+            Assert.That(scopedOk, Is.True, scopedReason);
+            Assert.That(s6Ok, Is.True, s6Reason);
+
+            var reservedPorts = new HashSet<int>();
+            var sharedAdminPort = AllocateDistinctPort(reservedPorts, bridgeOffset: 0);
+            var sharedShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            var sharedPsi = new ProcessStartInfo("dotnet", [startupDll, "--mode:shared", "-resolveIP:loopback"])
+            {
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            sharedPsi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+            sharedPsi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = HnmoSeasonInstance.SeasonSix;
+            sharedPsi.Environment[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar] = "1";
+            sharedPsi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{sharedAdminPort}";
+            sharedPsi.Environment["HNMO_SHUTDOWN_TOKEN"] = sharedShutdownToken;
+            sharedPsi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
+            sharedPsi.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = scopedRole!;
+            sharedPsi.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = scopedPassword!;
+            sharedPsi.Environment["DB_ADMIN_USER"] = null;
+            sharedPsi.Environment["DB_ADMIN_PW"] = null;
+            sharedPsi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+
+            using var sharedProc = Process.Start(sharedPsi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll --mode:shared");
+            var sharedOut = sharedProc.StandardOutput.ReadToEndAsync();
+            var sharedErr = sharedProc.StandardError.ReadToEndAsync();
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                var deadline = DateTime.UtcNow.AddSeconds(60);
+                var sharedReady = false;
+                while (DateTime.UtcNow < deadline && !sharedProc.HasExited)
+                {
+                    try
+                    {
+                        using var resp = await http.GetAsync($"http://127.0.0.1:{sharedAdminPort}/api/internal/endpoints").ConfigureAwait(false);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            sharedReady = true;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    await Task.Delay(300).ConfigureAwait(false);
+                }
+
+                Assert.That(
+                    sharedReady,
+                    Is.True,
+                    $"Shared Host failed to open admin port {sharedAdminPort} under scoped login '{scopedRole}' (HasExited={sharedProc.HasExited}).\nOUT:\n{Tail(sharedOut)}\nERR:\n{Tail(sharedErr)}");
+            }
+            finally
+            {
+                if (!sharedProc.HasExited)
+                {
+                    try
+                    {
+                        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{sharedAdminPort}/api/internal/shutdown");
+                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", sharedShutdownToken);
+                        using var _ = await http.SendAsync(req).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                    }
+
+                    if (!sharedProc.WaitForExit(15_000))
+                    {
+                        try
+                        {
+                            sharedProc.Kill(entireProcessTree: true);
+                            sharedProc.WaitForExit(5000);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
+
+            // Also launch Split Season 6.3 strictly under hnmo_s6_<8hex> while dbBase contains config."GameConfiguration" without s6 SELECT rights.
+            var s6AdminPort = AllocateDistinctPort(reservedPorts, bridgeOffset: 0);
+            var s6ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            var s6Psi = new ProcessStartInfo("dotnet", [startupDll, "--mode:allinone", "-resolveIP:loopback"])
+            {
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            s6Psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+            s6Psi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = HnmoSeasonInstance.SeasonSix;
+            s6Psi.Environment[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar] = "1";
+            s6Psi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{s6AdminPort}";
+            s6Psi.Environment["HNMO_SHUTDOWN_TOKEN"] = s6ShutdownToken;
+            s6Psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
+            s6Psi.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = s6Role!;
+            s6Psi.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = s6Password!;
+            s6Psi.Environment["DB_ADMIN_USER"] = null;
+            s6Psi.Environment["DB_ADMIN_PW"] = null;
+            s6Psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+
+            using var s6Proc = Process.Start(s6Psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll --mode:allinone (s6)");
+            var s6Out = s6Proc.StandardOutput.ReadToEndAsync();
+            var s6Err = s6Proc.StandardError.ReadToEndAsync();
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                var deadline = DateTime.UtcNow.AddSeconds(120);
+                var s6Ready = false;
+                while (DateTime.UtcNow < deadline && !s6Proc.HasExited)
+                {
+                    try
+                    {
+                        using var resp = await http.GetAsync($"http://127.0.0.1:{s6AdminPort}/api/internal/endpoints").ConfigureAwait(false);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            s6Ready = true;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    await Task.Delay(300).ConfigureAwait(false);
+                }
+
+                Assert.That(
+                    s6Ready,
+                    Is.True,
+                    $"Split Season 6.3 failed to open admin port {s6AdminPort} under scoped login '{s6Role}' (HasExited={s6Proc.HasExited}).\nOUT:\n{Tail(s6Out)}\nERR:\n{Tail(s6Err)}");
+            }
+            finally
+            {
+                if (!s6Proc.HasExited)
+                {
+                    try
+                    {
+                        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{s6AdminPort}/api/internal/shutdown");
+                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", s6ShutdownToken);
+                        using var _ = await http.SendAsync(req).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                    }
+
+                    if (!s6Proc.WaitForExit(15_000))
+                    {
+                        try
+                        {
+                            s6Proc.Kill(entireProcessTree: true);
+                            s6Proc.WaitForExit(5000);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            foreach (var dropDb in new[] { s6Db, dbBase })
+            {
+                try
+                {
+                    await ExecuteScalarAsync(
+                        this._maintenanceConnString,
+                        $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{dropDb}' AND pid <> pg_backend_pid();").ConfigureAwait(false);
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"DROP DATABASE IF EXISTS \"{dropDb}\"; SELECT 1;").ConfigureAwait(false);
+                    this._createdDatabases.Remove(dropDb);
+                }
+                catch
+                {
+                }
+            }
+
+            foreach (var role in SeasonDatabaseLogins.AllRolesFor(tempDir.FullName))
+            {
+                try
+                {
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"DROP ROLE IF EXISTS \"{role}\"; SELECT 1;").ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
+            DeleteSeals(tempDir.FullName);
+            try
+            {
+                tempDir.Delete(recursive: true);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that under a non-owner <c>DB_SEASON_USER</c> login:
+    /// <list type="bullet">
+    /// <item><description><see cref="SplitSeasonSixMigrator.TryReadMarkerStatusAsync"/> reads <c>hnmo.hnmo_split_migration</c> without touching <c>config."GameConfiguration"</c>, and <see cref="SplitSeasonSixMigrator.MigrateIfNeededAsync"/> short-circuits on <c>completed</c>.</description></item>
+    /// <item><description><see cref="PersistenceContextProvider.ReCreateDatabaseAsync(bool)"/> skips redundant <c>MigrateAsync</c> DDL when up to date (<c>dropExistingDatabase: false</c>) and refuses dropping (<c>dropExistingDatabase: true</c>).</description></item>
+    /// </list>
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SplitSeasonSix_And_ReCreateDatabase_UnderScopedLogin_MatchesPolicyAsync()
+    {
+        var dbBase = "hnmo_pol_" + Guid.NewGuid().ToString("N")[..10];
+        var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, dbBase, splitSeasonSix: true);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(s6Db);
+
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbBase}\"; SELECT 1;").ConfigureAwait(false);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s6Db}\"; SELECT 1;").ConfigureAwait(false);
+
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-scoped-policy-");
+        var prevUser = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName);
+        var prevPw = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName);
+        var oldKeyDir = SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests;
+        var oldMachine = SeasonDatabaseLoginStore.MachineEntropyOverrideForTests;
+        var oldForceUnix = SeasonDatabaseLoginStore.ForceUnixFormatForTests;
+        try
+        {
+            var sharedOwnerConn = this.BuildDatabaseConnectionString(dbBase);
+            var s6OwnerConn = this.BuildDatabaseConnectionString(s6Db);
+
+            // Prepare both shared (hnmo with config."GameConfiguration") and s6 schemas using owner credentials.
+            foreach (var targetConn in new[] { sharedOwnerConn, s6OwnerConn })
+            {
+                await using (var ef = new EntityDataContext { ConnectionStringOverride = targetConn })
+                {
+                    await ef.Database.MigrateAsync().ConfigureAwait(false);
+                }
+
+                await using (var admin = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext { ConnectionStringOverride = targetConn })
+                {
+                    await admin.Database.MigrateAsync().ConfigureAwait(false);
+                    await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(admin).ConfigureAwait(false);
+                }
+
+                await PostgresBootstrap.EnsureSharedSchemaAsync(targetConn).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(targetConn).ConfigureAwait(false);
+            }
+
+            // Seed config."GameConfiguration" in hnmo (not readable by hnmo_s6) and ledger marker rows.
+            await using (var seed = new NpgsqlConnection(sharedOwnerConn))
+            {
+                await seed.OpenAsync().ConfigureAwait(false);
+                await using var cmd = seed.CreateCommand();
+                cmd.CommandText = SplitSeasonSixMigrator.LedgerSchemaSql + """
+                    INSERT INTO hnmo.hnmo_split_migration (
+                        migration_id, status, source_database, target_database,
+                        source_last_migration, started_at_utc, completed_at_utc,
+                        tables_copied, rows_copied, state_file_copied, updated_at_utc)
+                    VALUES (@id, @status, @src, @dst, 'm1', now(), now(), 1, 1, false, now());
+                    """;
+                cmd.Parameters.AddWithValue("id", SplitSeasonSixMigrator.MigrationId);
+                cmd.Parameters.AddWithValue("status", SplitSeasonSixMigrator.StatusCompleted);
+                cmd.Parameters.AddWithValue("src", dbBase);
+                cmd.Parameters.AddWithValue("dst", s6Db);
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = Path.Combine(tempDir.FullName, "unix-keys");
+            SeasonDatabaseLoginStore.MachineEntropyOverrideForTests = "scoped-policy-machine";
+            SeasonDatabaseLoginStore.ForceUnixFormatForTests = true;
+            var s6Outcome = await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                sharedOwnerConn,
+                dbBase,
+                tempDir.FullName,
+                SeasonDatabaseLogins.SeasonSixRoleFor(tempDir.FullName),
+                s6Db,
+                splitSeasonSix: true,
+                NullLogger.Instance,
+                CancellationToken.None).ConfigureAwait(false);
+            Assert.That(s6Outcome.UseScopedLogin, Is.True, s6Outcome.FallbackReasonEn);
+
+            var scopedSharedConn = new NpgsqlConnectionStringBuilder(sharedOwnerConn)
+            {
+                Username = s6Outcome.RoleName,
+                Password = s6Outcome.Password,
+                Pooling = false,
+            }.ConnectionString;
+            var scopedS6Conn = new NpgsqlConnectionStringBuilder(s6OwnerConn)
+            {
+                Username = s6Outcome.RoleName,
+                Password = s6Outcome.Password,
+                Pooling = false,
+            }.ConnectionString;
+
+            // 1) TryReadMarkerStatusAsync and StatusCompleted short-circuit never query config."GameConfiguration".
+            Assert.That(
+                await SplitSeasonSixMigrator.TryReadMarkerStatusAsync(scopedSharedConn).ConfigureAwait(false),
+                Is.EqualTo(SplitSeasonSixMigrator.StatusCompleted));
+            var completedSkip = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
+                new SplitSeasonSixMigrationOptions(
+                    SourceConnectionString: scopedSharedConn,
+                    TargetConnectionString: scopedS6Conn,
+                    SplitEnabled: true,
+                    IsSeasonSixRealm: true)).ConfigureAwait(false);
+            Assert.That(completedSkip.Outcome, Is.EqualTo(SplitMigrationOutcome.Skipped));
+            Assert.That(completedSkip.SkipReason, Is.EqualTo(SplitSkipReason.AlreadyCompleted));
+
+            // 2) ReCreateDatabaseAsync(false) succeeds without redundant MigrateAsync DDL when DB_SEASON_USER is set,
+            //    while ReCreateDatabaseAsync(true) fails closed against dropping the DB.
+            Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName, s6Outcome.RoleName);
+            Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName, s6Outcome.Password);
+            using var connScope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(scopedS6Conn));
+            PostgresBootstrap.ResetCacheForTests();
+            var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, new NullChangeListener());
+            using (var handle = await provider.ReCreateDatabaseAsync(dropExistingDatabase: false).ConfigureAwait(false))
+            {
+                Assert.That(handle, Is.Not.Null);
+            }
+
+            Assert.ThrowsAsync<InvalidOperationException>(() => provider.ReCreateDatabaseAsync(dropExistingDatabase: true));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName, prevUser);
+            Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName, prevPw);
+            SeasonDatabaseLoginStore.UnixKeyDirectoryOverrideForTests = oldKeyDir;
+            SeasonDatabaseLoginStore.MachineEntropyOverrideForTests = oldMachine;
+            SeasonDatabaseLoginStore.ForceUnixFormatForTests = oldForceUnix;
+            NpgsqlConnection.ClearAllPools();
+            foreach (var dropDb in new[] { s6Db, dbBase })
+            {
+                try
+                {
+                    await ExecuteScalarAsync(
+                        this._maintenanceConnString,
+                        $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{dropDb}' AND pid <> pg_backend_pid();").ConfigureAwait(false);
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"DROP DATABASE IF EXISTS \"{dropDb}\"; SELECT 1;").ConfigureAwait(false);
+                    this._createdDatabases.Remove(dropDb);
+                }
+                catch
+                {
+                }
+            }
+
+            foreach (var role in SeasonDatabaseLogins.AllRolesFor(tempDir.FullName))
+            {
+                try
+                {
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"DROP ROLE IF EXISTS \"{role}\"; SELECT 1;").ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
+            DeleteSeals(tempDir.FullName);
+            try
+            {
+                tempDir.Delete(recursive: true);
+            }
+            catch
+            {
+            }
+        }
+    }
+
     /// <summary>What is in the directories of the seal: names and permissions only, never the content.</summary>
     private static string DescribeSealDirectories()
         => string.Join(
@@ -625,13 +1146,106 @@ internal sealed class SecondaryPostgresStartupTests
         return result is null or DBNull ? 0 : Convert.ToInt64(result, System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static int FindFreeTcpPort()
+    internal static (int AdminBasePort, int RealmAdminPort) AllocateAdminPorts(
+        string seasonKey,
+        HashSet<int> reservedPorts,
+        Func<int, bool>? isPortFree = null,
+        int? startSeed = null)
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
+        const int rangeStart = 21000;
+        const int rangeEnd = 29999;
+        var check = isPortFree ?? IsLoopbackPortFree;
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(seasonKey);
+        var span = rangeEnd - rangeStart + 1;
+        var seed = ((startSeed ?? Random.Shared.Next(span)) % span + span) % span;
+
+        for (var i = 0; i < span; i++)
+        {
+            var adminBasePort = rangeStart + ((seed + i) % span);
+            var realmAdminPort = adminBasePort + offset;
+            if (realmAdminPort < rangeStart || realmAdminPort > rangeEnd)
+            {
+                continue;
+            }
+
+            if (reservedPorts.Contains(adminBasePort) || reservedPorts.Contains(realmAdminPort))
+            {
+                continue;
+            }
+
+            if (!check(realmAdminPort) || (adminBasePort != realmAdminPort && !check(adminBasePort)))
+            {
+                continue;
+            }
+
+            reservedPorts.Add(adminBasePort);
+            reservedPorts.Add(realmAdminPort);
+            return (adminBasePort, realmAdminPort);
+        }
+
+        throw new InvalidOperationException($"Could not find a free non-ephemeral admin port pair for season '{seasonKey}'.");
+    }
+
+    internal static int AllocateDistinctPort(
+        HashSet<int> reservedPorts,
+        int bridgeOffset,
+        Func<int, bool>? isPortFree = null,
+        int? startSeed = null)
+    {
+        const int rangeStart = 21000;
+        const int rangeEnd = 29999;
+        var check = isPortFree ?? IsLoopbackPortFree;
+        var span = rangeEnd - rangeStart + 1;
+        var seed = ((startSeed ?? Random.Shared.Next(span)) % span + span) % span;
+
+        for (var i = 0; i < span; i++)
+        {
+            var port = rangeStart + ((seed + i) % span);
+            if (reservedPorts.Contains(port))
+            {
+                continue;
+            }
+
+            var bridgePort = ProxyHeader.BridgePortFor(port, bridgeOffset);
+            if (bridgeOffset != 0 && bridgePort is null)
+            {
+                continue;
+            }
+
+            if (bridgePort is { } bp && (bp == port || reservedPorts.Contains(bp)))
+            {
+                continue;
+            }
+
+            if (!check(port) || (bridgePort is { } bridgeToCheck && !check(bridgeToCheck)))
+            {
+                continue;
+            }
+
+            reservedPorts.Add(port);
+            if (bridgePort is { } reservedBridge)
+            {
+                reservedPorts.Add(reservedBridge);
+            }
+
+            return port;
+        }
+
+        throw new InvalidOperationException("Could not find a free non-ephemeral loopback TCP port and bridge sibling.");
+    }
+
+    private static bool IsLoopbackPortFree(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+            listener.Start();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 
     private static void RunTool(string bin, string tool, params string[] arguments)

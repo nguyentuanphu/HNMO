@@ -232,7 +232,7 @@ public sealed class MultiVaultPlugIn :
 
         if (cfg.PurchaseExtraVaultCost <= 0)
         {
-            return (false, isVi ? "Máy chủ không bật mua thêm rương bằng xu." : "Purchasing extra vaults is disabled.");
+            return (false, isVi ? "Server không bật mua thêm rương bằng xu." : "Purchasing extra vaults is disabled.");
         }
 
         if (player.SavesDisabled || UnconfirmedPurchases.TryGetValue(player, out _))

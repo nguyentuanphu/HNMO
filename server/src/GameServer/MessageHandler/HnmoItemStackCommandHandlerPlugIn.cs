@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ItemStacks;
 using HNMO.GameLogic.Views;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 
 /// <summary>Handles <see cref="HnmoItemStackCommand"/> (<c>F5 50</c>): the stack kinds, splitting a stack, unlocking a kind.</summary>
 [PlugIn]
-[Display(Name = "HNMO item stacks handler", Description = "Answers the stack kinds, splits stacks and unlocks stack kinds with coins.")]
+[Display(Name = nameof(PlugInResources.HnmoItemStackCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoItemStackCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9B26E4A1-7C3D-4E58-A0F9-2D6B8C1E5A47")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

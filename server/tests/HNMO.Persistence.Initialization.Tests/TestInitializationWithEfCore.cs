@@ -293,8 +293,7 @@ internal class TestInitializationWithEfCore
 
         var expectedSchedule = new (CastleSiegeState State, DayOfWeek Day, byte Hour, byte Minute)[]
         {
-            (CastleSiegeState.Idle1, DayOfWeek.Sunday, 0, 0),
-            (CastleSiegeState.RegisterGuild, DayOfWeek.Monday, 0, 0),
+            (CastleSiegeState.RegisterGuild, DayOfWeek.Sunday, 0, 0),
             (CastleSiegeState.Idle2, DayOfWeek.Tuesday, 0, 0),
             (CastleSiegeState.RegisterMark, DayOfWeek.Wednesday, 0, 0),
             (CastleSiegeState.Idle3, DayOfWeek.Thursday, 0, 0),

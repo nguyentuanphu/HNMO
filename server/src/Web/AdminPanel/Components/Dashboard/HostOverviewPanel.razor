@@ -41,6 +41,12 @@ else
             <div class="mt-1 small"><strong>@HNMO.Web.AdminPanel.Properties.Resources.AccountCaseConflictAccountsLabel</strong> <code>@string.Join(", ", caseConflicts.ClashingLogins)</code> · <a href="accounts">@L("Open Accounts", "Mở trang Tài khoản")</a></div>
         </div>
     }
+    @if (o.DatabaseLoginFallback is { } loginFallback)
+    {
+        <div class="alert alert-warning" role="alert" id="host-db-login-fallback">
+            @L(loginFallback.MessageEn, loginFallback.MessageVi)
+        </div>
+    }
     @if (o.DomainTunnel is { Configured: true } dt)
     {
         var dtAlertClass = !string.IsNullOrWhiteSpace(dt.Error)

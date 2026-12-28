@@ -489,15 +489,8 @@ void CreateLogInScene()
         const ConnectionKind kind = ClassifyEndpointKind(g_ServerPort, g_ServerRole);
         if (kind == ConnectionKind::ConnectServer && !cache.Discovery().ok && szServerIpAddress[0] != L'\0')
         {
-            const auto& config = GameConfig::GetInstance();
-            GameLogic::SeasonNine::MetadataEndpointSettings settings;
-            settings.host = StringUtils::WideToNarrow(szServerIpAddress);
-            settings.webHost = config.GetEffectiveWebHostUtf8();
-            settings.scheme = config.GetEffectiveWebSchemeUtf8();
-            settings.localWebHttp = config.GetLocalWebHttp();
-            settings.port = config.GetEffectiveWebPort();
-            settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
-            const auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+            const auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(
+                GameLogic::SeasonNine::BuildMetadataEndpointSettings(szServerIpAddress, GameConfig::GetInstance()));
             if (endpoint.ok)
             {
                 const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint);

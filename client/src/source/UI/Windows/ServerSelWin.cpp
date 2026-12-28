@@ -55,15 +55,8 @@ namespace
 // A refused setting is logged once per distinct reason; nothing is requested then, and never over plain HTTP.
 GameLogic::SeasonNine::MetadataEndpoint CurrentMetadataEndpoint()
 {
-    const auto& config = GameConfig::GetInstance();
-    GameLogic::SeasonNine::MetadataEndpointSettings settings;
-    settings.host = StringUtils::WideToNarrow(szServerIpAddress);
-    settings.webHost = config.GetEffectiveWebHostUtf8();
-    settings.scheme = config.GetEffectiveWebSchemeUtf8();
-    settings.localWebHttp = config.GetLocalWebHttp();
-    settings.port = config.GetEffectiveWebPort();
-    settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
-    auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+    auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(
+        GameLogic::SeasonNine::BuildMetadataEndpointSettings(szServerIpAddress, GameConfig::GetInstance()));
     static GameLogic::SeasonNine::MetadataEndpointError lastLogged = GameLogic::SeasonNine::MetadataEndpointError::None;
     if (!endpoint.ok && endpoint.error != lastLogged)
     {

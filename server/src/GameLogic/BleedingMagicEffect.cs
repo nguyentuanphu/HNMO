@@ -49,6 +49,11 @@ public sealed class BleedingMagicEffect : MagicEffect
     /// </summary>
     public IAttacker Attacker { get; }
 
+    /// <summary>
+    /// Gets the damage applied per bleeding tick.
+    /// </summary>
+    internal float DamagePerTick => this._damage;
+
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {

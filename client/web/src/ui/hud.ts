@@ -213,7 +213,7 @@ export class Hud {
   // The root stands for the 640 x 480 reference screen, scaled to the window; the HUD docks to its bottom centre.
   private place(): void {
     if (!this.doc) return;
-    const scale = hudScale();
+    const scale = this.doc.seasonNine ? hudScale() : Math.min(hudScale(), window.innerWidth / 640);
     Object.assign(this.doc.root.style, {
       width: `${window.innerWidth / scale}px`, height: `${window.innerHeight / scale}px`,
       transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'none',
@@ -222,9 +222,10 @@ export class Hud {
     // The Season 9 bar is laid out in its frame's units, at its own height above the canvas's lower edge.
     const layout = this.doc.$('#hud_layout'), frame = this.doc.seasonNine;
     if (layout && frame) {
+      const s9Scale = Math.min(SEASON_NINE_UNIT, window.innerWidth / Math.max(1, frame.width * scale));
       Object.assign(layout.style, {
-        position: 'absolute', left: '50%', right: 'auto', top: 'auto', bottom: `${(SEASON_NINE_CANVAS_HEIGHT - frame.top - frame.height) * SEASON_NINE_UNIT}px`,
-        marginLeft: `${-frame.width / 2}px`, transform: `scale(${SEASON_NINE_UNIT})`, transformOrigin: '50% 100%',
+        position: 'absolute', left: '50%', right: 'auto', top: 'auto', bottom: `${Math.max(0, (SEASON_NINE_CANVAS_HEIGHT - frame.top - frame.height) * SEASON_NINE_UNIT)}px`,
+        marginLeft: `${-frame.width / 2}px`, transform: `scale(${s9Scale})`, transformOrigin: '50% 100%',
       });
     }
     const strip = this.doc.$('#hud_strip');

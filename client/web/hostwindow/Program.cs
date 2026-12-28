@@ -67,6 +67,7 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
 
     public override void Initialize()
     {
+        this.Name = "HNMO";
         Ui.ApplyVietnameseTypography();
 
         // Follow system light/dark appearance by default; HostWindow aligns its own theme variant with the rendered palette.

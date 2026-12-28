@@ -611,7 +611,7 @@ public sealed class ItemAuctionPlugIn :
                     await NotifyPlayerAsync(
                         player,
                         $"Delivery {d.Id} could not be found in storage; the server team will look into it.",
-                        $"Không tìm thấy vật phẩm giao dịch {d.Id} trong kho giữ; đội ngũ máy chủ sẽ kiểm tra.").ConfigureAwait(false);
+                        $"Không tìm thấy vật phẩm giao dịch {d.Id} trong kho giữ; đội ngũ server sẽ kiểm tra.").ConfigureAwait(false);
                 }
                 else if (giveResult == HeldItems.GiveResult.Bound)
                 {

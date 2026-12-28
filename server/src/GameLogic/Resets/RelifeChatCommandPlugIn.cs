@@ -31,7 +31,7 @@ public class RelifeChatCommandPlugIn : IChatCommandPlugIn
     {
         if (ResetOptionsPlugIn.Get(player.GameContext) is not { } options)
         {
-            await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi" ? "Máy chủ này chưa bật relife." : "Relifes aren't on for this server.").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi" ? "Server này chưa bật relife." : "Relifes aren't on for this server.").ConfigureAwait(false);
             return;
         }
 

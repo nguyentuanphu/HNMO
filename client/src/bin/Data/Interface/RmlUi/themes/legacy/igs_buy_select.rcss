@@ -17,6 +17,11 @@
 }
 
 @spritesheet igs-select-back-sheet { src: "../../../InGameShop/Ingame_pack_back03.tga"; igs-select-back: 0px 0px 215px 346px; }
+@spritesheet igs-radio-sheet {
+	src: "../../../InGameShop/ingame_pack_check.tga";
+	igs-radio-off: 0px  0px 15px 15px;
+	igs-radio-on:  0px 15px 15px 15px;
+}
 .igs-dialog-frame { position: absolute; left: 0; top: 0; width: 215px; height: 346px; decorator: image(igs-select-back); }
 #igs_item { position: absolute; left: 0; top: 0; width: 215px; height: 346px; pointer-events: none; }
 /* Where C++ draws the live 3D item (the original's 96x60 at 60,33). */
@@ -48,13 +53,14 @@
 .igs-option-radio {
 	position: absolute;
 	left: 1px;
-	top: 7px;
-	width: 13px;
-	height: 13px;
-	border: 1px rgb(120, 110, 96);
-	background-color: rgb(32, 30, 26);
+	top: 6px;
+	width: 15px;
+	height: 15px;
+	border-width: 0;
+	background-color: transparent;
+	decorator: image(igs-radio-off);
 }
-.igs-option.selected .igs-option-radio { background-color: rgb(255, 196, 0); }
+.igs-option.selected .igs-option-radio { decorator: image(igs-radio-on); }
 
 .igs-option-label {
 	position: absolute;

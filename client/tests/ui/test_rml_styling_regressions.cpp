@@ -3,16 +3,24 @@
 
 #include "RmlLayoutFixture.h"
 #include "Data/GameData/ServerListData/LoadBar.h"
+#include "UI/HUD/ChatLogWindow.h"
 #include "UI/RmlBridge/RmlElementBox.h"
+#include "UI/RmlBridge/RmlNativeTextFit.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
+#include "UI/RmlBridge/RmlTheme.h"
+#include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
 #include "UI/Windows/LoginMainWin.h"
 #include "../../src/ThirdParty/RmlUi/Source/Core/DecoratorTiled.h"
+#include <RmlUi/Core/ComputedValues.h>
+#include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/Mesh.h>
 #include <RmlUi/Core/StyleSheetTypes.h>
 #include <RmlUi/Core/TextShapingContext.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -1272,4 +1280,469 @@ TEST_CASE("AL-10 original sprites cover legacy, s9, classic, and modern pre-game
     CHECK((panelBox.bottom - panelBox.top) == doctest::Approx(245.f * dp).epsilon(0.5f));
     loginDoc->Close();
     fixture.Refresh();
+}
+
+TEST_CASE("gift dialog recipient label fits left of the recipient field in every theme and language [ui][styling]")
+{
+    const std::filesystem::path root = MU_RMLUI_DIR;
+    // ThemeForDocument checks ThemeFilesExist("legacy") relative to current_path() == client/src/bin.
+    {
+        struct ScopedCurrentPath
+        {
+            std::filesystem::path previous;
+            explicit ScopedCurrentPath(const std::filesystem::path& target)
+                : previous(std::filesystem::current_path())
+            {
+                std::filesystem::current_path(target);
+            }
+            ~ScopedCurrentPath()
+            {
+                std::error_code ec;
+                std::filesystem::current_path(previous, ec);
+            }
+        };
+
+        const ScopedCurrentPath cwdGuard(root.parent_path().parent_path().parent_path());
+        const UI::RmlBridge::ThemeInheritance s9Chain(root / "themes" / "s9");
+        const auto s9GiftSetting = s9Chain.GetSetting("Looks", "igs_send_gift.rml");
+        REQUIRE(s9GiftSetting.has_value());
+        CHECK(s9GiftSetting->value == "legacy");
+        // Season 9 intentionally keeps igs_send_gift.rml on legacy artwork.
+        CHECK(UI::RmlBridge::ThemeForDocument(s9Chain, "igs_send_gift.rml", "s9") == "legacy");
+    }
+
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const std::string theme : {"legacy", "classic", "modern"})
+    {
+        CAPTURE(theme);
+        for (const Rml::Vector2i viewport : {Rml::Vector2i{800, 600}, Rml::Vector2i{1024, 768},
+                                            Rml::Vector2i{1280, 720}, Rml::Vector2i{1920, 1080}})
+        {
+            CAPTURE(viewport.x);
+            fixture.Configure(viewport, 100);
+            Rml::ElementDocument* doc = fixture.LoadMarkup(UI::Tests::AssetMarkup(theme, "igs_send_gift", false));
+            REQUIRE(doc != nullptr);
+
+            const int textPx = UI::Scaling::NativeTextPixelSize(UI::Scaling::FontRole::Normal, viewport.x, viewport.y);
+            Rml::Element& label = Required(*doc, "#igs_recipient_label");
+            label.SetProperty("font-size", std::to_string(textPx) + "px");
+            Rml::Element* fit = label.QuerySelector(".text-fit");
+            CHECK(fit != nullptr);
+            Rml::Element& measured = fit != nullptr ? *fit : label;
+
+            for (const char* rawText : {
+                     "Recipient's Character Name:",
+                     "T\xC3\xAAn nh\xC3\xA2n v\xE1\xBA\xADt nh\xE1\xBA\xADn qu\xC3\xA0:",
+                     "T\xC3\xAAn nh\xC3\xA2n v\xE1\xBA\xADt nh\xE1\xBA\xADn",
+                 })
+            {
+                const Rml::String text(rawText);
+                CAPTURE(text);
+                measured.SetInnerRML(text);
+                fixture.Refresh();
+                UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+                fixture.Refresh();
+
+                const auto& values = measured.GetComputedValues();
+                REQUIRE(values.font_face_handle() != 0);
+                const Rml::TextShapingContext shaping{values.language(), values.direction(),
+                                                      values.font_kerning(), values.letter_spacing()};
+                const float textWidth = static_cast<float>(
+                    Rml::GetFontEngineInterface()->GetStringWidth(values.font_face_handle(), text, shaping));
+                const float glyphRight = Drawn(measured).left + textWidth * UI::RmlBridge::DrawnScale(measured);
+                const float targetLeft = theme == "modern" ? Drawn(Required(*doc, "#igs_gift_id")).left
+                                                           : Drawn(Required(*doc, ".igs-gift-namebox")).left;
+                CHECK(glyphRight <= targetLeft - 1.f);
+                CHECK(Drawn(label).bottom <= Drawn(Required(*doc, "#igs_message_label")).top);
+                CHECK(values.font_size() >= 6.f);
+            }
+
+            doc->Close();
+            fixture.Refresh();
+        }
+    }
+}
+
+namespace
+{
+float RenderedLineWidth(Rml::Element& element)
+{
+    Rml::String text;
+    std::vector<Rml::Element*> stack{&element};
+    while (!stack.empty())
+    {
+        Rml::Element* cur = stack.back();
+        stack.pop_back();
+        for (int i = cur->GetNumChildren() - 1; i >= 0; --i)
+        {
+            Rml::Element* child = cur->GetChild(i);
+            if (auto* textNode = rmlui_dynamic_cast<Rml::ElementText*>(child))
+                text += textNode->GetText();
+            else
+                stack.push_back(child);
+        }
+    }
+    const auto& values = element.GetComputedValues();
+    if (values.font_face_handle() == 0 || text.empty())
+        return 0.f;
+    const Rml::TextShapingContext shaping{values.language(), values.direction(), values.font_kerning(),
+                                          values.letter_spacing()};
+    return static_cast<float>(Rml::GetFontEngineInterface()->GetStringWidth(values.font_face_handle(), text, shaping));
+}
+
+std::string LoadWithS9Sheets(const std::string& name)
+{
+    std::string markup = UI::Tests::AssetMarkup("s9", name);
+    const size_t head = markup.find("</head>");
+    REQUIRE(head != std::string::npos);
+    const std::filesystem::path s9Dir = std::filesystem::path(MU_RMLUI_DIR) / "themes" / "s9";
+    std::string links;
+    for (const char* sheet : {"s9_frames.rcss", "s9_windows.rcss"})
+        links += "<link type=\"text/rcss\" href=\"" + (s9Dir / sheet).generic_string() + "\"/>";
+    markup.insert(head, links);
+    return markup;
+}
+
+std::string ResxValue(const std::string& resxXml, const std::string& key)
+{
+    const std::string marker = "<data name=\"" + key + "\"";
+    const size_t at = resxXml.find(marker);
+    REQUIRE_MESSAGE(at != std::string::npos, key);
+    const size_t valStart = resxXml.find("<value>", at);
+    REQUIRE(valStart != std::string::npos);
+    const size_t contentStart = valStart + 7;
+    const size_t valEnd = resxXml.find("</value>", contentStart);
+    REQUIRE(valEnd != std::string::npos);
+    return resxXml.substr(contentStart, valEnd - contentStart);
+}
+} // namespace
+
+TEST_CASE("lucky coin registration lines fit within the panel across themes [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::array<const char*, 7> viLines = {
+        "Đăng ký Đồng Xu May Mắn",
+        "Đăng ký 255 Xu May Mắn trong thời gian diễn ra sự kiện",
+        "Để có cơ hội nhận",
+        "Vũ khí Tuyệt Thế",
+        "Vui lòng kiểm tra trang web để biết chi tiết sự kiện.",
+        "Đã đăng ký",
+        "Số Coin đã đăng ký: 999",
+    };
+
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "lucky_coin_registration");
+        auto& container = Required(*document, ".entry-texts");
+        Rml::Element& templateRow = Child(container, ".entry-text");
+        while (container.GetNumChildren() < static_cast<int>(viLines.size()))
+            container.InsertBefore(templateRow.Clone(), nullptr);
+
+        for (size_t i = 0; i < viLines.size(); ++i)
+        {
+            Rml::Element* row = container.GetChild(static_cast<int>(i));
+            REQUIRE(row != nullptr);
+            auto& sharp = Child(*row, ".sharp-text");
+            sharp.SetProperty("font-size", "14px");
+            auto& fit = Child(sharp, ".text-fit.fit-line");
+            fit.SetInnerRML(viLines[i]);
+        }
+        fixture.Refresh();
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        fixture.Refresh();
+
+        const DrawnRect panel = Drawn(Required(*document, "#panel"));
+        for (size_t i = 0; i < viLines.size(); ++i)
+        {
+            Rml::Element* row = container.GetChild(static_cast<int>(i));
+            auto& fit = Child(*row, ".text-fit.fit-line");
+            const DrawnRect box = Drawn(fit);
+            CHECK(box.left >= panel.left + 4.f);
+            CHECK(box.right <= panel.right - 4.f);
+            if (!fit.IsClassSet("fit-wrap"))
+                CHECK(RenderedLineWidth(fit) <= fit.GetBox().GetSize(Rml::BoxArea::Content).x + 1.5f);
+        }
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("igs send gift item info fits inside the panel without right overflow [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern", "s9"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "igs_send_gift");
+        auto& info = Required(*document, "#igs_item_info");
+        auto& line = Child(info, ".igs-item-info-line");
+        auto& sharp = Child(line, ".sharp-text");
+        sharp.SetProperty("font-size", "13px");
+        auto& fit = Child(sharp, ".text-fit.fit-line");
+        fit.SetInnerRML("Vật phẩm: [Thường] Nhẫn Gấu Trúc Bất Tử Vĩnh Viễn +15");
+        fixture.Refresh();
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        fixture.Refresh();
+
+        const DrawnRect panel = Drawn(Required(*document, "#panel"));
+        const DrawnRect fitRect = Drawn(fit);
+        CHECK(fitRect.left >= panel.left + 20.f);
+        CHECK(fitRect.right <= panel.right - 10.f);
+        if (!fit.IsClassSet("fit-wrap"))
+            CHECK(RenderedLineWidth(fit) <= fit.GetBox().GetSize(Rml::BoxArea::Content).x + 1.5f);
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("gate switch notice and red warning stay inside the panel across themes [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "gate_switch");
+        for (const char* id : {"#gs_line_1", "#gs_line_2"})
+        {
+            auto& line = Required(*document, id);
+            line.SetProperty("font-size", "14px");
+            Child(line, ".text-fit.fit-line").SetInnerRML("Trạng thái cổng thành hiện tại đang đóng");
+        }
+        auto& line3 = Required(*document, "#gs_line_3");
+        line3.SetProperty("font-size", "14px");
+        Child(line3, ".gs-warning").SetInnerRML("Nếu mở cổng thành, quân địch có thể tấn công vào trong.");
+        fixture.Refresh();
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        fixture.Refresh();
+
+        const DrawnRect panel = Drawn(Required(*document, "#panel"));
+        for (const char* id : {"#gs_line_1", "#gs_line_2", "#gs_line_3"})
+        {
+            auto& fit = Child(Required(*document, id), ".text-fit.fit-line");
+            const DrawnRect fitRect = Drawn(fit);
+            CHECK(fitRect.left >= panel.left + 8.f);
+            CHECK(fitRect.right <= panel.right - 8.f);
+        }
+        const DrawnRect warningRect = Drawn(Child(line3, ".gs-warning"));
+        CHECK(warningRect.left >= panel.left + 8.f);
+        CHECK(warningRect.right <= panel.right - 8.f);
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("castle window tab labels stay within each tab without colliding [ui][styling]")
+{
+    const std::string rml = UI::Tests::ReadFile(std::filesystem::path(MU_RMLUI_DIR) / "castle_window.rml");
+    const size_t tabPos = rml.find("cw-tab-label");
+    REQUIRE(tabPos != std::string::npos);
+    const size_t tabClose = rml.find("</span>", tabPos);
+    REQUIRE(tabClose != std::string::npos);
+    CHECK(rml.substr(tabPos, tabClose - tabPos).find("line_height_px") == std::string::npos);
+
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::array<const char*, 4> labels = {
+        "Cổng thành",
+        "Tượng hộ vệ",
+        "Thuế",
+        "Cửa hàng",
+    };
+
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "castle_window");
+        auto& tabs = Required(*document, ".cw-tabs");
+        Rml::Element& templateTab = Child(tabs, ".cw-tab");
+        while (tabs.GetNumChildren() < 4)
+            tabs.InsertBefore(templateTab.Clone(), nullptr);
+
+        std::vector<DrawnRect> tabBoxes;
+        std::vector<DrawnRect> fitBoxes;
+        for (size_t i = 0; i < 4; ++i)
+        {
+            Rml::Element* tab = tabs.GetChild(static_cast<int>(i));
+            REQUIRE(tab != nullptr);
+            auto& label = Child(*tab, ".cw-tab-label");
+            label.SetProperty("font-size", "13px");
+            auto& fit = Child(label, ".text-fit.fit-line");
+            fit.SetInnerRML(labels[i]);
+        }
+        fixture.Refresh();
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        fixture.Refresh();
+
+        for (size_t i = 0; i < 4; ++i)
+        {
+            Rml::Element* tab = tabs.GetChild(static_cast<int>(i));
+            auto& fit = Child(*tab, ".text-fit.fit-line");
+            const DrawnRect tabRect = Drawn(*tab);
+            const DrawnRect fitRect = Drawn(fit);
+            CHECK(fitRect.left >= tabRect.left + 1.f);
+            CHECK(fitRect.right <= tabRect.right - 1.f);
+            tabBoxes.push_back(tabRect);
+            fitBoxes.push_back(fitRect);
+        }
+        for (size_t i = 0; i + 1 < fitBoxes.size(); ++i)
+            CHECK(fitBoxes[i].right <= fitBoxes[i + 1].left - 1.f);
+
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("move command column headers separate level and cost cleanly across themes [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        const bool isS9 = std::string(theme) == "s9";
+        auto* document = isS9 ? fixture.LoadMarkup(LoadWithS9Sheets("move_command")) : fixture.Load(theme, "move_command");
+        auto& panel = Required(*document, "#panel");
+        if (isS9)
+        {
+            panel.SetClass("s9w-move_command", true);
+            document->SetClass("s9-canvas-text", true);
+        }
+        else
+        {
+            panel.SetProperty("width", "230px");
+            panel.SetProperty("height", "280px");
+        }
+        auto& head = Required(*document, "#head");
+        head.SetProperty("font-size", "12px");
+        Child(head, ".col-strife .text-fit.fit-line").SetInnerRML("Xung đột");
+        Child(head, ".col-map .text-fit.fit-line").SetInnerRML("Bản đồ");
+        auto& levelFit = Child(head, ".col-level .text-fit.fit-line");
+        auto& zenFit = Child(head, ".col-zen .text-fit.fit-line");
+        levelFit.SetInnerRML("Cấp tối thiểu");
+        zenFit.SetInnerRML("Chi phí");
+        fixture.Refresh();
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        fixture.Refresh();
+
+        const DrawnRect headRect = Drawn(head);
+        const DrawnRect levelRect = Drawn(levelFit);
+        const DrawnRect zenRect = Drawn(zenFit);
+        CHECK(levelRect.right - levelRect.left > 20.f);
+        CHECK(zenRect.right - zenRect.left > 20.f);
+        CHECK(levelRect.right <= zenRect.left + 0.5f);
+        CHECK(zenRect.right <= headRect.right + 1.f);
+
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("system log wraps and clips long messages inside its panel and line splitter bounds [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "system_log");
+        auto& panel = Required(*document, "#panel");
+        auto& line = Child(panel, ".syslog-line");
+        line.SetProperty("font-size", "13px");
+        auto& textEl = Child(line, ".syslog-text");
+        textEl.SetInnerRML("Chào mừng đến với vùng đất Lorencia - thông báo hệ thống rất dài cần xuống dòng trong khung");
+        fixture.Refresh();
+
+        const DrawnRect panelRect = Drawn(panel);
+        const DrawnRect lineRect = Drawn(line);
+        CHECK(line.GetComputedValues().white_space() == Rml::Style::WhiteSpace::Normal);
+        CHECK(line.GetComputedValues().overflow_x() == Rml::Style::Overflow::Hidden);
+        CHECK(lineRect.right <= panelRect.right + 1.f);
+
+        textEl.SetInnerRML(std::string(80, 'W'));
+        fixture.Refresh();
+        CHECK(Drawn(line).right <= Drawn(panel).right + 1.f);
+
+        document->Close();
+        fixture.Refresh();
+    }
+
+    const auto monoMeasure = [](std::wstring_view slice) { return static_cast<int>(slice.size()) * 10; };
+    const auto wrapped = mu::ui::window::SplitLogTextToWidth(
+        L"Welcome to Lorencia castle siege notice that exceeds 273 pixels", 273, monoMeasure);
+    REQUIRE(wrapped.size() >= 2);
+    for (const auto& segment : wrapped)
+    {
+        CHECK_FALSE(segment.empty());
+        CHECK(monoMeasure(segment) <= 273);
+    }
+
+    const auto broken = mu::ui::window::SplitLogTextToWidth(std::wstring(60, L'A'), 273, monoMeasure);
+    REQUIRE(broken.size() == 3);
+    CHECK(broken[0].size() == 27);
+    CHECK(broken[1].size() == 27);
+    CHECK(broken[2].size() == 6);
+}
+
+TEST_CASE("match status, credit win and reconnect dialog use localized non-baked buttons [ui][styling]")
+{
+    const auto root = std::filesystem::path(MU_RMLUI_DIR);
+    const auto locDir = root.parent_path().parent_path().parent_path().parent_path() / "Localization";
+    const std::string enResx = UI::Tests::ReadFile(locDir / "Game.en.resx");
+    const std::string viResx = UI::Tests::ReadFile(locDir / "Game.vi.resx");
+    CHECK(ResxValue(enResx, "Win") == "Win");
+    CHECK(ResxValue(enResx, "MatchOutcomeWin") == "Win");
+    CHECK(ResxValue(viResx, "MatchOutcomeWin") == "Thắng");
+    CHECK(ResxValue(viResx, "Lose") == "Thua");
+    CHECK(ResxValue(viResx, "Cancel") == "Hủy");
+    CHECK(ResxValue(viResx, "Close388") == "Đóng");
+
+    const std::string legacyCreditRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "credit_win.rcss");
+    CHECK(legacyCreditRcss.find("message_close_b_all.tga") == std::string::npos);
+    CHECK(legacyCreditRcss.find("newui_btn_empty_small.tga") != std::string::npos);
+
+    for (const char* theme : {"legacy", "classic", "modern"})
+    {
+        const std::string rcss = UI::Tests::ReadFile(root / "themes" / theme / "reconnect_dialog.rcss");
+        CHECK(rcss.find("newui_button_cancel.tga") == std::string::npos);
+        CHECK(rcss.find("Cancel.jpg") == std::string::npos);
+        CHECK(rcss.find("Cancel2.jpg") == std::string::npos);
+        if (std::string(theme) == "classic")
+            CHECK(rcss.find("Bar.jpg") != std::string::npos);
+        else if (std::string(theme) == "legacy")
+            CHECK(rcss.find("newui_btn_empty_small.tga") != std::string::npos);
+    }
+
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        auto* creditDoc = fixture.Load(theme, "credit_win");
+        auto& closeBtn = Required(*creditDoc, "#btn_close");
+        auto& closeLabel = Child(closeBtn, ".btn-close-label.text-fit");
+        CHECK(closeLabel.GetComputedValues().display() != Rml::Style::Display::None);
+        closeLabel.SetInnerRML("Đóng");
+        fixture.Refresh();
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        fixture.Refresh();
+        const DrawnRect closeBtnRect = Drawn(closeBtn);
+        const DrawnRect closeLblRect = Drawn(closeLabel);
+        CHECK(closeLblRect.left >= closeBtnRect.left - 0.5f);
+        CHECK(closeLblRect.right <= closeBtnRect.right + 0.5f);
+        creditDoc->Close();
+        fixture.Refresh();
+
+        auto* rcDoc = fixture.Load(theme, "reconnect_dialog");
+        auto& cancelBtn = Required(*rcDoc, "#cancel");
+        auto& cancelSpan = Child(cancelBtn, "#cancel_label");
+        cancelSpan.SetProperty("font-size", "13px");
+        auto& cancelFit = Child(cancelSpan, ".text-fit.fit-line");
+        cancelFit.SetInnerRML("Hủy");
+        fixture.Refresh();
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        fixture.Refresh();
+        const DrawnRect cancelRect = Drawn(cancelBtn);
+        const DrawnRect cancelLblRect = Drawn(cancelFit);
+        CHECK(cancelLblRect.left >= cancelRect.left - 0.5f);
+        CHECK(cancelLblRect.right <= cancelRect.right + 0.5f);
+        rcDoc->Close();
+        fixture.Refresh();
+    }
 }

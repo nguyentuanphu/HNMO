@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoLeftoversCommand"/> (<c>F5 40</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Leftovers Command Handler", Description = "Handles leftover upgrade combines and surplus material exchanges.")]
+[Display(Name = nameof(PlugInResources.HnmoLeftoversCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoLeftoversCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2F4B8A91-3C12-47D0-95E8-1A7C6D4E2B03")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

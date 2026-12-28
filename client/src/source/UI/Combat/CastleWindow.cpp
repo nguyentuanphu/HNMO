@@ -627,19 +627,15 @@ void CCastleWindow::SyncContent()
     // RenderFrame(): the title, in the bold font.
     CastleLine title = line(I18N::Game::SeniorNPC, true, 160.f);
 
-    // The tabs: a label wider than its tab is shrunk towards the tab's 40 px down to the minimum
-    // font size and overflows both its sides, as in the original client.
+    // The tabs: each label fits inside its tab via .text-fit.fit-line (castle_window.rml),
+    // shrinking or wrapping cleanly without running into its neighbours.
     const wchar_t* tabLabels[] = {I18N::Game::CastleGate, I18N::Game::GuardianStatue, I18N::Game::Tax,
                                   I18N::Game::Store1640};
     std::vector<CastleTabEntry> tabs;
-    g_pRenderText->SetFont(g_hFont);
+    const float tabTextPx = UI::RmlBridge::NativeTextPx(UI::Scaling::FontRole::Normal);
     for (int i = 0; i < 4; ++i)
     {
-        const SIZE size = g_pRenderText->MeasureText(tabLabels[i], static_cast<int>(wcslen(tabLabels[i])));
-        tabs.push_back(
-            {StringUtils::WideToNarrow(tabLabels[i]),
-             UI::RmlBridge::NativeTextPxInBox(UI::Scaling::FontRole::Normal, static_cast<float>(size.cx), 40.f),
-             i == m_iNumCurOpenTab});
+        tabs.push_back({StringUtils::WideToNarrow(tabLabels[i]), tabTextPx, i == m_iNumCurOpenTab});
     }
 
     std::vector<CastleMapItem> mapItems;

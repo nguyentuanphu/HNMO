@@ -438,4 +438,103 @@ public class BackupRestoreEndpointTests
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }
+
+    /// <summary>Every way a backup can fail maps to a clear EN/VI message, and the next working backup clears it.</summary>
+    [Test]
+    public void EveryBackupFailureKindGivesEnAndViMessagesAndWorkedClearsIt()
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-alarm-reasons-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(save);
+        try
+        {
+            var diskFull = new IOException("There is not enough space on the disk.") { HResult = unchecked((int)0x80070070) };
+            Assert.That(BackupAlarm.Classify(diskFull), Is.EqualTo(BackupFailureReason.DiskFull));
+            Assert.That(BackupAlarm.Classify(new InvalidOperationException("pg_dump failed: No space left on device")), Is.EqualTo(BackupFailureReason.DiskFull));
+            Assert.That(BackupAlarm.Classify(new UnauthorizedAccessException("Access denied")), Is.EqualTo(BackupFailureReason.PermissionDenied));
+            Assert.That(BackupAlarm.Classify(new DirectoryNotFoundException("Backup folder missing")), Is.EqualTo(BackupFailureReason.FolderMissing));
+            Assert.That(BackupAlarm.Classify(null), Is.EqualTo(BackupFailureReason.DatabaseBusy));
+            Assert.That(BackupAlarm.Classify(new InvalidOperationException("pg_dump failed (hnmo): could not obtain lock")), Is.EqualTo(BackupFailureReason.DatabaseBusy));
+            Assert.That(BackupAlarm.Classify(new OperationCanceledException()), Is.EqualTo(BackupFailureReason.Cancelled));
+
+            var at = new DateTimeOffset(2026, 12, 28, 1, 0, 0, TimeSpan.Zero);
+            var reasons = new[]
+            {
+                BackupFailureReason.DiskFull,
+                BackupFailureReason.PermissionDenied,
+                BackupFailureReason.FolderMissing,
+                BackupFailureReason.DatabaseBusy,
+                BackupFailureReason.Cancelled,
+            };
+
+            var seenEn = new HashSet<string>(StringComparer.Ordinal);
+            var seenVi = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var reason in reasons)
+            {
+                BackupAlarm.Failed(save, automatic: false, at, reason);
+                var recorded = BackupAlarm.Read(save);
+                Assert.That(recorded, Is.Not.Null);
+                Assert.That(recorded!.Reason, Is.EqualTo(reason));
+
+                var msg = BackupAlarm.Describe(recorded);
+                Assert.That(msg.MessageEn, Is.Not.Empty);
+                Assert.That(msg.MessageVi, Is.Not.Empty);
+                Assert.That(msg.ActionEn, Is.Not.Empty);
+                Assert.That(msg.ActionVi, Is.Not.Empty);
+                Assert.That(seenEn.Add(msg.MessageEn), Is.True, $"Duplicate EN message for {reason}");
+                Assert.That(seenVi.Add(msg.MessageVi), Is.True, $"Duplicate VI message for {reason}");
+
+                var payload = JsonSerializer.Serialize(new
+                {
+                    backupFailure = new { at = recorded.At.ToString("O"), automatic = recorded.Automatic, messageEn = msg.MessageEn, messageVi = msg.MessageVi },
+                });
+                using var doc = JsonDocument.Parse(payload);
+                string? toldEn = null;
+                string? toldVi = null;
+                var rootEn = Path.Combine(save, "tray-en-" + reason);
+                var rootVi = Path.Combine(save, "tray-vi-" + reason);
+                Assert.That(HNMO.Tray.TrayState.NewBackupAlert(rootEn, doc.RootElement, ref toldEn, "en"), Is.EqualTo(msg.MessageEn));
+                Assert.That(HNMO.Tray.TrayState.NewBackupAlert(rootVi, doc.RootElement, ref toldVi, "vi"), Is.EqualTo(msg.MessageVi));
+            }
+
+            BackupAlarm.Worked(save);
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(save, true);
+        }
+    }
+
+    /// <summary>A cancelled automatic backup records <see cref="BackupFailureReason.Cancelled"/> and clears on the next good backup.</summary>
+    [Test]
+    public async Task CancelledAutomaticBackupRecordsCancelledReasonAndClearsOnWorkedAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-cancel-alarm-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save };
+            var launcher = new GameLauncher(options, root, new NoLifetime(), NullLogger<GameLauncher>.Instance);
+            using var maintenance = new ControlMaintenanceService(launcher, options, root, NullLogger<ControlMaintenanceService>.Instance);
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await maintenance.RunMaintenanceCycleAsync(forceBackup: true, forceVacuum: false, cts.Token));
+
+            var recorded = BackupAlarm.Read(save);
+            Assert.That(recorded, Is.Not.Null);
+            Assert.That(recorded!.Reason, Is.EqualTo(BackupFailureReason.Cancelled));
+            Assert.That(BackupAlarm.Describe(recorded).MessageEn, Does.Contain("cancelled"));
+            Assert.That(BackupAlarm.Describe(recorded).MessageVi, Does.Contain("hủy"));
+
+            BackupAlarm.Worked(save);
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
 }

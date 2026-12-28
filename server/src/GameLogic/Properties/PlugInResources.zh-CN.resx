@@ -1379,7 +1379,7 @@
     <value>禁止机器人前往的地图</value>
   </data>
   <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
-    <value>机器人从不传送到这些地图：不在那里狩猎、不跟随队长前往、不参加在那里举行的活动；在这些地图上登录的机器人会离开。玩家不受影响。</value>
+    <value>机器人从不传送到这些地图：不在那里狩猎、不跟随队长前往；在这些地图上登录的机器人会离开。玩家不受影响。</value>
   </data>
   <data name="BotConfiguration_PotionStockCharges_Name" xml:space="preserve">
     <value>药水储备量（使用次数）</value>
@@ -1440,10 +1440,10 @@
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>机器人战盟</value></data>
   <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>机器人会自行创建小型战盟（最多10名成员），并在数小时内陆续加入。这些战盟不参加战盟战、联盟或攻城战，玩家无法加入。关闭此项后，已有的战盟会保留。</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
-    <value>负载指示计入机器人</value>
+    <value>将机器人计入玩家数</value>
   </data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
-    <value>启用后，在线机器人会计入服务器负载和连接人数。</value>
+    <value>更改服务器列表、管理后台总数和 Discord 中的玩家人数。</value>
   </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>机器人自卫</value>

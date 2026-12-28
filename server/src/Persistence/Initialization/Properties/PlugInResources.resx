@@ -228,6 +228,8 @@
   <data name="FinishSummonerMasterTreePlugIn_Description" xml:space="preserve"><value>This update completes the summoner master tree and fixes some of its skill values.</value></data>
   <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bots wear items up to +15</value></data>
   <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bots wear items up to +15, so they also upgrade their items from +10 to +15. Any other level which the host set is kept.</value></data>
+  <data name="BotIncludeBotsInLoadUpdatePlugIn_Name" xml:space="preserve"><value>Bots not counted as players by default</value></data>
+  <data name="BotIncludeBotsInLoadUpdatePlugIn_Description" xml:space="preserve"><value>Turns off counting bots as players once in saved bot settings. Any host who switches it on again afterwards keeps it on.</value></data>
   <data name="AddMaximumAllianceSizeUpdatePlugInSeason6_Name" xml:space="preserve"><value>Add Maximum Alliance Size Attribute (Season 6)</value></data>
   <data name="AddMaximumAllianceSizeUpdatePlugInSeason6_Description" xml:space="preserve"><value>Adds the MaximumAllianceSize global base attribute with a default value of 5 to the Season 6 game configuration.</value></data>
   <data name="FixAncientDiscriminatorsUpdatePlugIn_Name" xml:space="preserve"><value>Fix Ancient Discriminators</value></data>
@@ -637,4 +639,8 @@
   </data>
   <data name="AttackRhythmWindowUpdatePlugIn_Name" xml:space="preserve"><value>Attack rhythm check looks at 60 attacks</value></data>
   <data name="AttackRhythmWindowUpdatePlugIn_Description" xml:space="preserve"><value>Raises the earlier default of 12 attacks to 60 once, because ordinary players were marked. Another number stays as it is.</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Name" xml:space="preserve"><value>Fix Classic chat server client encryption</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Updates existing Classic 0.97d chat server endpoints to use the open-source client definition (106.3 English) so packet decryption uses DefaultKeys.Xor32Key.</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Restore classic Windows client connect server (44405)</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Description" xml:space="preserve"><value>Adds the classic Windows client connect server on port 44405 when missing and updates connect server labels.</value></data>
 </root>

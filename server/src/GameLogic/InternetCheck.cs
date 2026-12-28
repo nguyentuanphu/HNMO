@@ -168,10 +168,10 @@ public sealed record InternetCheckPlan(JsonObject? Request, IReadOnlySet<int> Li
     public static InternetCheckResult OpenPortsLockedResult(bool isLinked) => isLinked
         ? new([],
             "Checking from the internet is off for this server because opening ports in the router is turned off.",
-            "Kiểm tra từ Internet đang tắt cho máy chủ này vì chức năng mở cổng trên router đang tắt.")
+            "Kiểm tra từ Internet đang tắt cho server này vì chức năng mở cổng trên router đang tắt.")
         : new([],
             "Checking ports from the internet needs a Google account. Sign in with Google on the Host profile page.",
-            "Cần đăng nhập Google để kiểm tra cổng từ Internet. Hãy đăng nhập ở trang Hồ sơ máy chủ.");
+            "Cần đăng nhập Google để kiểm tra cổng từ Internet. Hãy đăng nhập ở trang Hồ sơ server.");
 
     /// <summary>Reads the hub's answer.</summary>
     /// <param name="answer">The answer.</param>

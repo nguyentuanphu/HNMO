@@ -11,6 +11,7 @@
 #include "UI/Dialogs/CommonMessageBox.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "InGameShopSystem.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/Inventory/ItemCameraTarget.h"
 #include "UI/RmlBridge/RmlThemedView.h"
@@ -70,6 +71,7 @@ public:
 
     void OpeningProcess();
     void ClosingProcess();
+    void ResetForLogout();
 
     void Release();
 
@@ -96,6 +98,8 @@ public:
     void EndGiftMode();
     // The server told new prices: the windows which show an old one close.
     void OnPricesChanged();
+    // The host website endpoint resolved from the current server host and GameConfig / HNMO_WEB_* overrides.
+    static GameLogic::SeasonNine::MetadataEndpoint ResolveHostWebsiteEndpoint();
 
 private:
     void Init();

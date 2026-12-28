@@ -1,4 +1,4 @@
-﻿// <copyright file="GameServerStatePublisher.cs" company="HNMO">
+// <copyright file="GameServerStatePublisher.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -33,6 +33,7 @@ public sealed class GameServerStatePublisher : IDisposable
     private readonly Stopwatch _upTime = Stopwatch.StartNew();
 
     private int _currentConnections;
+    private int _humanConnections;
     private ServerInfo? _serverInfo;
 
     private CancellationTokenSource? _heartbeatCancellationTokenSource;
@@ -139,6 +140,7 @@ public sealed class GameServerStatePublisher : IDisposable
                 if (this._serverInfo is { } serverInfo && this._endPoints.Count > 0)
                 {
                     serverInfo.CurrentConnections = this._currentConnections;
+                    serverInfo.HumanConnections = this._humanConnections;
                     arguments = new GameServerHeartbeatArguments(serverInfo, this._endPoints.Values.ToList(), this._upTime.Elapsed);
                 }
             }
@@ -180,6 +182,15 @@ public sealed class GameServerStatePublisher : IDisposable
             => this._publisher.UnregisterEndPoint(this._endpoint);
 
         public void CurrentConnectionsChanged(ushort serverId, int currentConnections)
-            => this._publisher._currentConnections = currentConnections;
+        {
+            this._publisher._currentConnections = currentConnections;
+            this._publisher._humanConnections = currentConnections;
+        }
+
+        public void CurrentConnectionsChanged(ushort serverId, int currentConnections, int humanConnections)
+        {
+            this._publisher._currentConnections = currentConnections;
+            this._publisher._humanConnections = humanConnections;
+        }
     }
 }

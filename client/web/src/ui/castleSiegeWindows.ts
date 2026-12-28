@@ -366,7 +366,7 @@ export class SeniorWindow {
     m.line_height_px = nativeLineHeightPx();
     m.active_tab = this.tab;
     m.title = sizedLine(T.SeniorNPC, true, 160);
-    m.tabs = [T.CastleGate, T.GuardianStatue, T.Tax, T.Store1640].map((label, i) => ({ label, text_px: sizedLine(label, false, 40).text_px, selected: i === this.tab }));
+    m.tabs = [T.CastleGate, T.GuardianStatue, T.Tax, T.Store1640].map((label, i) => ({ label, text_px: sizedLine(label, false, 36).text_px, selected: i === this.tab }));
     for (const name of SENIOR_LINES.slice(1)) m[name] = empty();
     for (const name of SENIOR_BUTTONS) m[name] = hidden();
     m.map_items = []; m.statue_page = false; m.item_live = false;

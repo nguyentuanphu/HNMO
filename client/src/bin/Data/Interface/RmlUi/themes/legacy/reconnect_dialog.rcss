@@ -2,9 +2,9 @@
    over the whole screen (its alpha bound), then a 230 x 122 message-box panel -- newui_msgbox_back
    (222 x 112 from y 2), newui_msgbox_top (67), one newui_msgbox_middle strip stretched to 5,
    newui_msgbox_bottom (50) --, the newui_Bar_switch01 gauge (160 x 18 at 35, 66) with its
-   newui_Bar_switch02 fill (inset 5, up to 150 x 8), the newui_button_cancel button (54 x 30 at
-   88, 86; its hover row 30 below) and the lines in (230, 220, 200). Above every other document,
-   the tooltip included: the original drew it after the whole frame. Reference px inside #panel. */
+   newui_Bar_switch02 fill (inset 5, up to 150 x 8), the newui_btn_empty_small button (64 x 29 at
+   83, 86; its up/hover/down rows 29 apart) with localized Cancel text, and the lines in (230, 220, 200).
+   Above every other document, the tooltip included: the original drew it after the whole frame. Reference px inside #panel. */
 
 @spritesheet rc-back-sheet { src: "../../../newui_msgbox_back.jpg"; rc-back: 0px 0px 222px 242px; }
 @spritesheet rc-top-sheet { src: "../../../newui_msgbox_top.tga"; rc-top: 0px 0px 230px 67px; }
@@ -14,9 +14,10 @@
 @spritesheet rc-progress-bar-sheet { src: "../../../newui_Bar_switch02.jpg"; rc-progress-bar: 0px 0px 150px 8px; }
 @spritesheet rc-cancel-sheet
 {
-	src: "../../../newui_button_cancel.tga";
-	rc-cancel: 0px 0px 54px 30px;
-	rc-cancel-over: 0px 30px 54px 30px;
+	src: "../../../newui_btn_empty_small.tga";
+	rc-cancel: 0px 0px 64px 29px;
+	rc-cancel-over: 0px 29px 64px 29px;
+	rc-cancel-down: 0px 58px 64px 29px;
 }
 
 body { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; font-family: "token(font-body)"; }
@@ -28,8 +29,10 @@ body { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-e
 #box_bottom { position: absolute; left: 0; top: 72px; width: 230px; height: 50px; decorator: image(rc-bottom); }
 #progress_back { position: absolute; left: 35px; top: 66px; width: 160px; height: 18px; decorator: image(rc-progress-back); }
 #progress_bar { position: absolute; left: 40px; top: 71px; height: 8px; decorator: image(rc-progress-bar); }
-#cancel { position: absolute; left: 88px; top: 86px; width: 54px; height: 30px; decorator: image(rc-cancel); pointer-events: auto; }
+#cancel { position: absolute; left: 83px; top: 86px; width: 64px; height: 29px; decorator: image(rc-cancel); pointer-events: auto; cursor: pointer; }
 #cancel:hover { decorator: image(rc-cancel-over); }
+#cancel:active { decorator: image(rc-cancel-down); }
+#cancel_label { left: 0; text-align: center; font-weight: bold; color: #ffffff; }
 
 .sharp-text { display: block; position: absolute; white-space: nowrap; pointer-events: none; }
 .line { color: rgb(230, 220, 200); }
@@ -44,3 +47,4 @@ body { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-e
 #rc_title { width: calc(230px * var(--root-scale)); }
 #rc_step { width: calc(230px * var(--root-scale)); }
 #rc_countdown { width: calc(230px * var(--root-scale)); }
+#cancel_label { width: calc(64px * var(--root-scale)); --fit-w: 58px; }

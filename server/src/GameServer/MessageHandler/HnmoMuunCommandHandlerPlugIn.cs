@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.Views;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 
 /// <summary>Handles the Season 9 Muun commands (F5 2B) of the web client.</summary>
 [PlugIn]
-[Display(Name = "HNMO Muun Handler", Description = "Handles the Season 9 Muun commands from the client.")]
+[Display(Name = nameof(PlugInResources.HnmoMuunCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoMuunCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A41D6E3B-2C87-4F09-9B5D-7E18C3A0F652")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

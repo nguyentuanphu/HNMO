@@ -246,7 +246,7 @@ public static class TestModeGameSpeed
     /// <returns>The task.</returns>
     public static ValueTask ShowExchangeRefusedAsync(Player player)
         => player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
-            ? "Tài khoản thử không thể trao đổi vật phẩm với người chơi thật sau khi máy chủ này đã dùng tăng tốc."
+            ? "Tài khoản thử không thể trao đổi vật phẩm với người chơi thật sau khi server này đã dùng tăng tốc."
             : "Test accounts can't exchange items with real players after the speed-up was used on this server.");
 
     private static bool IsOnHostComputer(Player player) => (player as IHasHostComputerOrigin)?.IsOnHostComputer is true;

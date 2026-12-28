@@ -1,4 +1,4 @@
-﻿// <copyright file="ItemChatCommandPlugIn.cs" company="HNMO">
+// <copyright file="ItemChatCommandPlugIn.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -151,7 +151,7 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             await gameMaster.ShowBlueMessageAsync(
                 LocalizedString.WithVietnamese(
                     $"Item {arguments.Group}:{arguments.Number} is inactive in this realm and cannot be created.",
-                    $"Vật phẩm {arguments.Group}:{arguments.Number} đang tắt ở máy chủ này nên không thể tạo.")
+                    $"Vật phẩm {arguments.Group}:{arguments.Number} đang tắt ở server này nên không thể tạo.")
                     .GetTranslation(gameMaster.Culture)!).ConfigureAwait(false);
             return (false, null);
         }

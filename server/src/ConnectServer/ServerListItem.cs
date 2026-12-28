@@ -1,4 +1,4 @@
-﻿// <copyright file="ServerListItem.cs" company="HNMO">
+// <copyright file="ServerListItem.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -103,6 +103,8 @@ internal class ServerListItem : IGameServerEntry
         }
     }
 
+    private int _humanConnections;
+
     /// <summary>
     /// Gets or sets the current connection count.
     /// </summary>
@@ -112,6 +114,7 @@ internal class ServerListItem : IGameServerEntry
         set
         {
             this._currentConnections = value;
+            this._humanConnections = value;
             this.UpdateServerLoad();
         }
     }
@@ -140,13 +143,33 @@ internal class ServerListItem : IGameServerEntry
     }
 
     /// <summary>
+    /// Updates both total and human connection counts before recomputing <see cref="ServerLoadPercentage"/>.
+    /// </summary>
+    internal void UpdateConnections(int currentConnections, int humanConnections)
+    {
+        this._currentConnections = currentConnections;
+        this._humanConnections = humanConnections;
+        this.UpdateServerLoad();
+    }
+
+    /// <summary>
     /// Recomputes <see cref="ServerLoadPercentage"/> from <see cref="CurrentConnections"/> and <see cref="EffectiveMaximumConnections"/>.
     /// </summary>
     internal void UpdateServerLoad()
     {
         var effectiveMaximum = this.EffectiveMaximumConnections;
-        this.ServerLoadPercentage = effectiveMaximum > 0
-            ? (byte)Math.Clamp(this._currentConnections * 100f / effectiveMaximum, 0f, 100f)
-            : (byte)0;
+        if (effectiveMaximum <= 0)
+        {
+            this.ServerLoadPercentage = 0;
+            return;
+        }
+
+        var load = (byte)Math.Clamp(this._currentConnections * 100f / effectiveMaximum, 0f, 100f);
+        if (load >= 100 && this._humanConnections < effectiveMaximum)
+        {
+            load = 99;
+        }
+
+        this.ServerLoadPercentage = load;
     }
 }

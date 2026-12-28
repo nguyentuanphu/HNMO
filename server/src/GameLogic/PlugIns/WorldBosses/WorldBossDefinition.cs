@@ -176,4 +176,9 @@ public class WorldBossDefinition
     /// </summary>
     [Range(0, 100_000)]
     public int HuntPoints { get; set; } = 10;
+
+    /// <summary>
+    /// Gets or sets the optional extra prize (items or zen) granted when this world boss is killed.
+    /// </summary>
+    public HNMO.GameLogic.PlugIns.EventRewards.ExtraEventPrize ExtraPrize { get; set; } = new();
 }

@@ -540,11 +540,11 @@ export class CastleSiege {
     if (sub === 0x00) {
       const p = this.r<{ Result: number; MachineType: number; NpcIndex: number }>('CastleSiegeMachineInterface', bytes);
       if (p.Result === 1) { this.catapult = { key: p.NpcIndex, type: p.MachineType, area: -1, fireLocked: true }; this.actions.open('catapult'); }
-      else if (p.Result === 0) this.actions.message('ReceiveCatapultState');
+      else if (p.Result === 0) this.actions.message(SiegeText.RequestHasFailed);
     } else if (sub === 0x01) {
       const p = this.r<{ Result: number; NpcIndex: number; MachineType: number; TargetX: number; TargetY: number }>('CastleSiegeMachineUseResult', bytes);
       if (p.Result) this.actions.catapultFired(p.NpcIndex & 0x7fff, p.MachineType, p.TargetX, p.TargetY);
-      else this.actions.message('ReceiveCatapultFire');
+      else this.actions.message(SiegeText.RequestHasFailed);
     } else if (sub === 0x02) {
       const p = this.r<{ MachineType: number; TargetX: number; TargetY: number }>('CastleSiegeMachineRegionNotify', bytes);
       this.actions.catapultFired(null, p.MachineType, p.TargetX, p.TargetY);

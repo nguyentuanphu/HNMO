@@ -1380,8 +1380,8 @@ export class EscrowWindow {
 
   private lapsedReservationCard(r: EscrowLapsedReservationDto): HTMLElement {
     const card = document.createElement('div');
-    card.className = 'hnmo-escrow-lapsed';
-    card.style.cssText = 'border:1px solid #c97a2b;border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#121622;font-size:12px;';
+    card.className = 'hnmo-box hnmo-escrow-lapsed';
+    card.style.cssText = 'padding:8px 10px;margin-bottom:8px;font-size:12px;';
     const text = document.createElement('div');
     text.style.marginBottom = '4px';
     const price = r.priceAmount.toLocaleString();

@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Default remote view implementation for <see cref="IHnmoJewelBankViewPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Jewel Bank View", Description = "Sends HNMO Jewel Bank state to web game clients.")]
+[Display(Name = nameof(PlugInResources.HnmoJewelBankViewPlugIn_Name), Description = nameof(PlugInResources.HnmoJewelBankViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D7E41F82-6B29-4C1E-A895-3C01E6D2F940")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoJewelBankViewPlugIn : IHnmoJewelBankViewPlugIn

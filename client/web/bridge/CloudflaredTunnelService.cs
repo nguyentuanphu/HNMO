@@ -982,7 +982,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
                     "disabled",
                     null,
                     "Realm is turned off in host settings.",
-                    "Cụm máy chủ này đang tắt trong cài đặt host.",
+                    "Server này đang tắt trong cài đặt host.",
                     null,
                     null));
                 continue;
@@ -1079,7 +1079,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
                 "fail",
                 null,
                 "Tunnel cannot reach Cloudflare edge (offline or blocked outbound connection).",
-                "Tunnel không kết nối được tới máy chủ Cloudflare (mất mạng hoặc bị chặn kết nối ra).",
+                "Tunnel không kết nối được tới server Cloudflare (mất mạng hoặc bị chặn kết nối ra).",
                 "Check Internet access and allow outbound HTTPS/QUIC (UDP/TCP 7844) for cloudflared.",
                 "Kiểm tra kết nối Internet và cho phép cloudflared kết nối ra ngoài (cổng 7844 / HTTPS).");
         }

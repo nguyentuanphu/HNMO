@@ -16,6 +16,7 @@
 #include "UI/Scaling/UITransform.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -69,6 +70,29 @@ const std::vector<S9Window>& Windows()
                               ".mhc-mini-chip", ".hnmo-num", ".hnmo-btn", ".mh-btn-plus", ".mh-btn-minus", "#btn_save", "#btn_init"}},
         {"friend_shell", {"#btn_close", "#btn_minimize", "#tabs .btn", "#reject .check", ".headers", ".row .check",
                           ".row .read_state", ".actions .btn"}},
+        {"storage_ext", {"#btn_exit", "#frame_corner_close"}},
+        {"message_box_view", {"#buttons .box-btn"}},
+        {"generic_menu_dialog", {".gmd-btn"}},
+        {"window_menu", {}},
+        {"mu_helper_bar", {"#btn_config", "#btn_start", "#btn_stop"}},
+        {"mu_helper_detail", {"#btn_init", "#btn_save", "#btn_exit"}},
+        {"cursed_temple_enter", {"#btn_enter", "#btn_close"}},
+        {"cursed_temple_result", {"#btn_close"}},
+        {"devil_square_enter", {"#btn_exit", ".entry-btn-art"}},
+        {"doppelganger_enter", {"#frame_corner_close", ".entry-btn"}},
+        {"doppelganger_frame", {}},
+        {"blood_castle_time", {}},
+        {"chaos_castle_time", {}},
+        {"empire_guardian_timer", {}},
+        {"duel_watch_frame", {"#exit"}},
+        {"duel_watch_spectators", {}},
+        {"gold_bowman_lena", {"#frame_corner_close", ".entry-btn"}},
+        {"npc_quest", {"#btn_exit", "#btn_complete"}},
+        {"quest_progress_etc", {"#btn_exit", "#btn_prev", "#btn_next"}},
+        {"item_endurance", {}},
+        {"tooltip", {"#tooltip_panel"}},
+        {"party_list", {".card-back", ".card-health", ".card-leave"}},
+        {"buff_strip", {}},
     };
     return windows;
 }
@@ -458,6 +482,332 @@ TEST_CASE("an S9 window's texts leave the native size where theme.ini says so [u
           R"(<p my-data-style-x="n"/>)");
 }
 
+TEST_CASE("Season 9 devil_square_enter, doppelganger_enter, gold_bowman_lena, and npc_quest keep S9 art and layout [ui][styling][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+
+    const auto hasArtRect = [](Rml::ElementDocument& doc, const Rml::Vector2f& panelCorner, float expectedWidth,
+                               float expectedHeight) {
+        Rml::ElementList art;
+        doc.QuerySelectorAll(art, ".s9-art");
+        for (Rml::Element* piece : art)
+        {
+            const Rml::Vector2f size = piece->GetBox().GetSize(Rml::BoxArea::Border);
+            if (std::abs(size.x - expectedWidth) < 1.f && std::abs(size.y - expectedHeight) < 1.f)
+            {
+                const Rml::Vector2f rel = piece->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+                if (rel.x >= -1.f && rel.y >= -1.f)
+                    return true;
+            }
+        }
+        return false;
+    };
+
+    const auto appendEntryTexts = [](Rml::ElementDocument& doc, size_t totalCount) {
+        Rml::Element* container = doc.QuerySelector(".entry-texts");
+        REQUIRE(container != nullptr);
+        Rml::ElementList existing;
+        doc.QuerySelectorAll(existing, ".entry-text");
+        for (size_t i = existing.size(); i < totalCount; ++i)
+        {
+            Rml::ElementPtr row = doc.CreateElement("div");
+            row->SetClass("entry-text", true);
+            row->SetInnerRML(R"(<span class="sharp-text sharp-centre">Line</span>)");
+            container->AppendChild(std::move(row));
+        }
+        Rml::ElementList populated;
+        doc.QuerySelectorAll(populated, ".entry-text");
+        REQUIRE(populated.size() == totalCount);
+        return populated;
+    };
+
+    // 1. devil_square_enter description lines stay visible, tournament widgets stay hidden, and 7 bands fit @6.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "devil_square_enter");
+        Rml::Element* panel = doc->QuerySelector("#panel.s9-frame.s9w-devil_square_enter");
+        REQUIRE(panel != nullptr);
+        const Rml::Vector2f panelCorner = panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 70.f, 30.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 281.f, 52.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 125.f, 35.f));
+
+        Rml::Element* line = doc->QuerySelector("#entry_description .entry-line");
+        REQUIRE(line != nullptr);
+        line->SetInnerRML("Enter Devil Square");
+        Rml::Element* descPane = doc->QuerySelector("#entry_description");
+        Rml::Element* levelsPane = doc->QuerySelector("#entry_levels");
+        REQUIRE(descPane != nullptr);
+        REQUIRE(levelsPane != nullptr);
+        for (int i = 1; i < 7; ++i)
+        {
+            Rml::ElementPtr btn = doc->CreateElement("div");
+            btn->SetClass("entry-btn", true);
+            btn->SetInnerRML(R"(<div class="entry-btn-art"></div><span class="entry-label">Devil Square</span>)");
+            levelsPane->AppendChild(std::move(btn));
+        }
+        fixture.Refresh();
+        CHECK(PropertyText(*line, "display") != "none");
+        CHECK(line->IsVisible(true));
+        CHECK(line->GetBox().GetSize().y > 0.f);
+        const float descBottom =
+            (descPane->GetAbsoluteOffset(Rml::BoxArea::Border).y - panelCorner.y) + descPane->GetBox().GetSize().y;
+        const float levelsTop = levelsPane->GetAbsoluteOffset(Rml::BoxArea::Border).y - panelCorner.y;
+        CHECK(descBottom <= levelsTop);
+        Rml::ElementList levelButtons;
+        doc->QuerySelectorAll(levelButtons, "#entry_levels .entry-btn");
+        REQUIRE(levelButtons.size() == 7);
+        Rml::Element* lastLevel = levelButtons.back();
+        const float lastBottom =
+            (lastLevel->GetAbsoluteOffset(Rml::BoxArea::Border).y - panelCorner.y) + lastLevel->GetBox().GetSize().y;
+        CHECK(lastBottom <= 541.f);
+        doc->Close();
+        fixture.Refresh();
+    }
+
+    // 2. doppelganger_enter hides OrdealSquare tournament widgets, lays out 9 lines + 3D preview inside 327x639,
+    //    hides legacy second Close button, and styles locked state.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "doppelganger_enter");
+        Rml::Element* panel = doc->QuerySelector("#panel.s9-frame.s9w-doppelganger_enter");
+        REQUIRE(panel != nullptr);
+        const Rml::Vector2f panelCorner = panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 70.f, 30.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 281.f, 52.f));
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 125.f, 35.f));
+
+        const Rml::ElementList texts = appendEntryTexts(*doc, 9);
+        Rml::Element* itemImg = doc->QuerySelector("#entry_item");
+        Rml::Element* itemBox = doc->QuerySelector("#entry_item_box");
+        REQUIRE(itemImg != nullptr);
+        REQUIRE(itemBox != nullptr);
+        Rml::Element* first = doc->QuerySelector(".entry-btn");
+        REQUIRE(first != nullptr);
+        CHECK(first->IsVisible(true));
+        CHECK(PropertyText(*first, "decorator").find("btn_l01.png") != std::string::npos);
+
+        first->SetClass("locked", true);
+        fixture.Refresh();
+        CHECK(PropertyText(*first, "decorator").find("btn_l04.png") != std::string::npos);
+
+        Rml::ElementPtr second = doc->CreateElement("div");
+        second->SetClass("entry-btn", true);
+        first->GetParentNode()->AppendChild(std::move(second));
+        fixture.Refresh();
+
+        const Rml::Vector2f titleAt = texts[0]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(titleAt.x == doctest::Approx(63.f));
+        CHECK(titleAt.y == doctest::Approx(43.f));
+        CHECK(texts[0]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(200.f));
+        for (size_t i = 1; i <= 5; ++i)
+        {
+            const Rml::Vector2f pos = texts[i]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+            CHECK(pos.x == doctest::Approx(35.f));
+            CHECK(pos.y >= 102.f);
+            CHECK(pos.y < 214.f);
+            CHECK(texts[i]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(254.f));
+        }
+        const Rml::Vector2f itemImgSize = itemImg->GetBox().GetSize(Rml::BoxArea::Border);
+        CHECK(itemImgSize.x == doctest::Approx(327.f));
+        CHECK(itemImgSize.y == doctest::Approx(639.f));
+        const Rml::Vector2f boxAt = itemBox->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(boxAt.x == doctest::Approx(143.f));
+        CHECK(boxAt.y == doctest::Approx(214.f));
+        CHECK((texts[6]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(282.f));
+        CHECK((texts[7]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(410.f));
+        CHECK((texts[8]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(432.f));
+
+        Rml::ElementList buttons;
+        doc->QuerySelectorAll(buttons, ".entry-btn");
+        REQUIRE(buttons.size() == 2);
+        CHECK(buttons[0]->IsVisible(true));
+        CHECK((buttons[0]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(578.f));
+        CHECK_FALSE(buttons[1]->IsVisible(true));
+        CHECK(PropertyText(*buttons[1], "display") == "none");
+        doc->Close();
+        fixture.Refresh();
+    }
+
+    // 3. gold_bowman_lena hides baked btnCertify, lays out 10 texts + 2 Rena previews inside 327x639,
+    //    and aligns normal and locked sprites cleanly without 125px vs 155px conflict.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "gold_bowman_lena");
+        Rml::Element* panel = doc->QuerySelector("#panel.s9-frame.s9w-gold_bowman_lena");
+        REQUIRE(panel != nullptr);
+        const Rml::Vector2f panelCorner = panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+        CHECK_FALSE(hasArtRect(*doc, panelCorner, 95.f, 35.f));
+
+        const Rml::ElementList texts = appendEntryTexts(*doc, 10);
+        Rml::Element* itemImg = doc->QuerySelector("#entry_item");
+        Rml::Element* box1 = doc->QuerySelector("#entry_item_box_1");
+        Rml::Element* box2 = doc->QuerySelector("#entry_item_box_2");
+        REQUIRE(itemImg != nullptr);
+        REQUIRE(box1 != nullptr);
+        REQUIRE(box2 != nullptr);
+
+        Rml::Element* first = doc->QuerySelector(".entry-btn");
+        REQUIRE(first != nullptr);
+        CHECK(PropertyText(*first, "decorator").find("btn_l01.png") != std::string::npos);
+        CHECK(first->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(155.f));
+        first->SetClass("locked", true);
+        fixture.Refresh();
+        CHECK(PropertyText(*first, "decorator").find("btn_l04.png") != std::string::npos);
+        CHECK(first->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(155.f));
+
+        const Rml::Vector2f titleAt = texts[0]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(titleAt.x == doctest::Approx(73.f));
+        CHECK(titleAt.y == doctest::Approx(43.f));
+        CHECK(texts[0]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(180.f));
+        for (size_t i = 1; i <= 3; ++i)
+        {
+            const Rml::Vector2f pos = texts[i]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+            CHECK(pos.x == doctest::Approx(35.f));
+            CHECK(pos.y >= 110.f);
+            CHECK(pos.y <= 200.f);
+            CHECK(texts[i]->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(254.f));
+        }
+        const Rml::Vector2f itemImgSize = itemImg->GetBox().GetSize(Rml::BoxArea::Border);
+        CHECK(itemImgSize.x == doctest::Approx(327.f));
+        CHECK(itemImgSize.y == doctest::Approx(639.f));
+        const Rml::Vector2f box1At = box1->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        const Rml::Vector2f box2At = box2->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner;
+        CHECK(box1At.x == doctest::Approx(108.f));
+        CHECK(box1At.y == doctest::Approx(358.f));
+        CHECK(box2At.x == doctest::Approx(108.f));
+        CHECK(box2At.y == doctest::Approx(426.f));
+        CHECK((texts[4]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(334.f));
+        CHECK((texts[5]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(364.f));
+        CHECK((texts[6]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(402.f));
+        CHECK((texts[7]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(432.f));
+        CHECK((texts[8]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(492.f));
+        CHECK((texts[9]->GetAbsoluteOffset(Rml::BoxArea::Border) - panelCorner).y == doctest::Approx(512.f));
+        doc->Close();
+        fixture.Refresh();
+    }
+
+    // 4. npc_quest roots S9 frame on #content_root, hides modern #panel, shows S9 #btn_exit, and lays out 327x639 controls.
+    {
+        Rml::ElementDocument* doc = LoadWindow(fixture, "npc_quest");
+        Rml::Element* frame = doc->QuerySelector("#content_root.s9-frame.s9w-npc_quest");
+        REQUIRE(frame != nullptr);
+        const Rml::Vector2f frameCorner = frame->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const Rml::Vector2f frameSize = frame->GetBox().GetSize(Rml::BoxArea::Border);
+        CHECK(frameSize.x == doctest::Approx(327.f));
+        CHECK(frameSize.y == doctest::Approx(639.f));
+
+        Rml::Element* modernPanel = doc->QuerySelector("#panel");
+        REQUIRE(modernPanel != nullptr);
+        CHECK_FALSE(modernPanel->IsVisible(true));
+
+        Rml::Element* exitBtn = doc->QuerySelector("#btn_exit");
+        REQUIRE(exitBtn != nullptr);
+        CHECK(exitBtn->IsVisible(true));
+        CHECK(exitBtn->IsClassSet("s9-button"));
+        CHECK(HasPicture(*exitBtn));
+        CHECK(PropertyText(*exitBtn, "decorator").find("gradient") == std::string::npos);
+
+        Rml::Element* completeBtn = doc->QuerySelector("#btn_complete");
+        REQUIRE(completeBtn != nullptr);
+        completeBtn->SetClass("hidden", false);
+        fixture.Refresh();
+        CHECK(completeBtn->IsVisible(true));
+        CHECK(PropertyText(*completeBtn, "decorator").find("btn_l01.png") != std::string::npos);
+        const Rml::Vector2f completeAt = completeBtn->GetAbsoluteOffset(Rml::BoxArea::Border) - frameCorner;
+        CHECK(completeAt.x == doctest::Approx(116.f));
+        CHECK(completeAt.y == doctest::Approx(578.f));
+        completeBtn->SetClass("disabled", true);
+        fixture.Refresh();
+        CHECK(PropertyText(*completeBtn, "decorator").find("btn_l04.png") != std::string::npos);
+
+        Rml::Element* cost = doc->QuerySelector(".nq-cost");
+        REQUIRE(cost != nullptr);
+        cost->SetClass("hidden", false);
+        fixture.Refresh();
+        CHECK(PropertyText(*cost, "decorator").find("textfield01.png") != std::string::npos);
+        CHECK((cost->GetAbsoluteOffset(Rml::BoxArea::Border) - frameCorner).y >= 500.f);
+
+        Rml::Element* dialogue = doc->QuerySelector("#nq_dialogue");
+        REQUIRE(dialogue != nullptr);
+        CHECK(dialogue->GetBox().GetSize(Rml::BoxArea::Border).x >= 260.f);
+
+        Rml::Element* conditions = doc->QuerySelector("#conditions_anchor");
+        REQUIRE(conditions != nullptr);
+        conditions->SetClass("hidden", false);
+        fixture.Refresh();
+        const Rml::Vector2f condAt = conditions->GetAbsoluteOffset(Rml::BoxArea::Border) - frameCorner;
+        CHECK(condAt.x == doctest::Approx(72.f));
+        CHECK(condAt.y == doctest::Approx(325.f));
+
+        doc->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("Season 9 docked windows register in S9Slots and size to their S9 frames across resolutions [ui][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+
+    const auto toMap = [](const std::vector<std::pair<std::string, std::string>>& entries) {
+        return std::map<std::string, std::string>(entries.begin(), entries.end());
+    };
+    const auto docs = toMap(Bridge::GetActiveThemeSection("S9Documents"));
+    const auto slots = toMap(Bridge::GetActiveThemeSection("S9Slots"));
+    const std::string windowSystem = UI::Tests::ReadFile(std::filesystem::path(MU_CLIENT_SOURCE_DIR) / "UI/Core/WindowSystem.cpp");
+    const std::regex slotReg(R"cpp(slot\([^,]+,\s*"([^"]+)",\s*[^,]+,\s*"([^"]+)")cpp");
+
+    std::map<std::string, std::string> expectedSlots;
+    for (auto it = std::sregex_iterator(windowSystem.begin(), windowSystem.end(), slotReg); it != std::sregex_iterator(); ++it)
+    {
+        const std::string slotName = (*it)[1].str();
+        const std::string docName = (*it)[2].str();
+        if (docs.contains(docName))
+            expectedSlots.emplace(slotName, docName);
+    }
+    REQUIRE(expectedSlots.size() >= 39);
+
+    for (const auto& [slotName, docName] : expectedSlots)
+    {
+        CAPTURE(slotName);
+        CAPTURE(docName);
+        const auto found = slots.find(slotName);
+        REQUIRE(found != slots.end());
+        CHECK(found->second == docName);
+
+        for (const auto& viewport : std::vector<std::pair<float, float>>{
+                 {800.f, 600.f}, {1024.f, 768.f}, {1280.f, 720.f}, {1920.f, 1080.f}})
+        {
+            CAPTURE(viewport.first);
+            CAPTURE(viewport.second);
+            const auto box = Bridge::S9SlotBox(slotName, viewport.first, viewport.second);
+            REQUIRE(box.has_value());
+            CHECK(box->width > 0.f);
+            CHECK(box->height > 0.f);
+            CHECK(box->scale > 0.f);
+        }
+    }
+
+    for (const char* largeDock : {
+             "storage_extension",
+             "mu_helper_detail",
+             "cursed_temple_entry",
+             "cursed_temple_result",
+             "devil_square_entry",
+             "doppelganger_entry",
+             "gold_bowman_lena",
+             "npc_quest",
+             "quest_progress_etc",
+         })
+    {
+        CAPTURE(largeDock);
+        const auto box = Bridge::S9SlotBox(largeDock, 1024.f, 768.f);
+        REQUIRE(box.has_value());
+        CHECK(box->width >= 306.f);
+    }
+}
+
 TEST_CASE("storage #btn_stacks label counter-scales and centers inside #btn_stacks across all four themes in EN and VI [ui][styling][season]")
 {
     struct TestCell
@@ -617,4 +967,173 @@ TEST_CASE("storage #btn_stacks label counter-scales and centers inside #btn_stac
         verifyTheme(theme, false);
     }
     verifyTheme("s9", true);
+}
+
+TEST_CASE("Season 9 mu_helper_config hides unimplemented Ultimate controls while keeping working actions visible [ui][muhelper][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+    Rml::ElementDocument* document = LoadWindow(fixture, "mu_helper_config");
+    REQUIRE(document != nullptr);
+
+    auto tagWithClickActionHasHiddenClass = [](const std::string& rml, const std::string& action, bool& foundTag) -> bool
+    {
+        foundTag = false;
+        const std::string needle = "data-event-click=\"" + action + "\"";
+        const size_t pos = rml.find(needle);
+        if (pos == std::string::npos)
+            return false;
+        const size_t openTag = rml.rfind('<', pos);
+        const size_t closeTag = rml.find('>', pos);
+        if (openTag == std::string::npos || closeTag == std::string::npos || openTag > pos)
+            return false;
+        foundTag = true;
+        const std::string tag = rml.substr(openTag, closeTag - openTag + 1);
+        const size_t clsAttr = tag.find("class=\"");
+        if (clsAttr == std::string::npos)
+            return false;
+        const size_t clsStart = clsAttr + 7;
+        const size_t clsEnd = tag.find('"', clsStart);
+        if (clsEnd == std::string::npos)
+            return false;
+        const std::string classes = " " + tag.substr(clsStart, clsEnd - clsStart) + " ";
+        return classes.find(" hidden ") != std::string::npos;
+    };
+
+    for (const char* hiddenId : {
+             "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+             "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
+             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats"})
+    {
+        CAPTURE(std::string(hiddenId));
+        Rml::Element* el = document->GetElementById(hiddenId);
+        REQUIRE(el != nullptr);
+        CHECK_FALSE(el->IsVisible(true));
+    }
+
+    Rml::ElementList presets;
+    document->QuerySelectorAll(presets, ".hnmo-preset");
+    REQUIRE(presets.size() == 4);
+    int visiblePresets = 0;
+    for (Rml::Element* preset : presets)
+    {
+        if (preset->GetId() == "btn_reset_off")
+        {
+            CHECK(preset->IsVisible(true));
+            ++visiblePresets;
+        }
+        else
+        {
+            CHECK(preset->IsClassSet("hidden"));
+            CHECK_FALSE(preset->IsVisible(true));
+        }
+    }
+    CHECK(visiblePresets == 1);
+
+    Rml::ElementList hiddenRows;
+    document->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
+    REQUIRE(hiddenRows.size() == 21);
+    for (Rml::Element* row : hiddenRows)
+        CHECK_FALSE(row->IsVisible(true));
+
+    for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
+    {
+        CAPTURE(std::string(clsSelector));
+        Rml::ElementList els;
+        document->QuerySelectorAll(els, clsSelector);
+        REQUIRE_FALSE(els.empty());
+        for (Rml::Element* el : els)
+            CHECK_FALSE(el->IsVisible(true));
+    }
+    for (const char* keptId : {"btn_helper_toggle", "btn_reset_off", "uap-autopick-skills", "cb_pick_all", "cb_auto_friend", "cb_auto_guild", "btn_save", "btn_init"})
+    {
+        CAPTURE(std::string(keptId));
+        Rml::Element* el = document->GetElementById(keptId);
+        REQUIRE(el != nullptr);
+        CHECK(el->IsVisible(true));
+    }
+    Rml::ElementList showHudRows;
+    document->QuerySelectorAll(showHudRows, "#sec_hud_stats .hnmo-row.clickable");
+    REQUIRE(showHudRows.size() == 1);
+    CHECK_FALSE(showHudRows[0]->IsClassSet("hidden"));
+    CHECK(showHudRows[0]->IsVisible(true));
+
+    const std::string boundMarkup = UI::Tests::AssetMarkup("s9", "mu_helper_config", true);
+    for (const char* action : {
+             "muhelper_hnmo_preset(0)",
+             "muhelper_hnmo_preset(1)",
+             "muhelper_hnmo_preset(2)",
+             "muhelper_hnmo_action('cycle_target_priority')",
+             "muhelper_hnmo_toggle('boss_focus')",
+             "muhelper_hnmo_toggle('sparkle_guide')",
+             "muhelper_hnmo_toggle('use_mana')",
+             "muhelper_hnmo_toggle('use_sd')",
+             "muhelper_hnmo_toggle('auto_return_death')",
+             "muhelper_hnmo_toggle('alert_death')",
+             "muhelper_hnmo_toggle('alert_bag_full')",
+             "muhelper_hnmo_toggle('auto_deposit_jewels')",
+             "muhelper_hnmo_toggle('prioritize_rare')",
+             "muhelper_hnmo_toggle('return_bag_full')",
+             "muhelper_hnmo_toggle('return_out_potions')",
+             "muhelper_hnmo_toggle('sell_junk')",
+             "muhelper_hnmo_toggle('patrol_enabled')"})
+    {
+        CAPTURE(std::string(action));
+        bool foundTag = false;
+        const bool isHidden = tagWithClickActionHasHiddenClass(boundMarkup, action, foundTag);
+        REQUIRE(foundTag);
+        CHECK(isHidden);
+    }
+    for (const char* keptAction : {"muhelper_hnmo_toggle('show_hud')", "muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
+    {
+        CAPTURE(std::string(keptAction));
+        bool foundTag = false;
+        const bool isHidden = tagWithClickActionHasHiddenClass(boundMarkup, keptAction, foundTag);
+        REQUIRE(foundTag);
+        CHECK_FALSE(isHidden);
+    }
+
+    document->Close();
+    fixture.Refresh();
+}
+
+TEST_CASE("Gremory Case row switches to gremory_itembtn01 on hover in Season 9 [ui][styling][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+
+    const auto docs = Bridge::GetActiveThemeSection("S9Documents");
+    REQUIRE(std::any_of(docs.begin(), docs.end(), [](const auto& entry) { return entry.first == "gremory_case.rml"; }));
+
+    const auto bundle = Bridge::ActiveS9BundleDir();
+    REQUIRE(bundle);
+    const auto idleTex = GameLogic::SeasonNine::ResolveS9BundleTexture(*bundle, "gremory_itembtn00.png");
+    const auto hoverTex = GameLogic::SeasonNine::ResolveS9BundleTexture(*bundle, "gremory_itembtn01.png");
+    REQUIRE(idleTex);
+    REQUIRE(hoverTex);
+    CHECK(std::filesystem::exists(*idleTex));
+    CHECK(std::filesystem::exists(*hoverTex));
+
+    Rml::ElementDocument* document = LoadWindow(fixture, "gremory_case");
+    REQUIRE(document != nullptr);
+    Rml::Element* row = document->QuerySelector(".s9-list .s9-row");
+    REQUIRE(row != nullptr);
+
+    const std::string idle = PropertyText(*row, "decorator");
+    CHECK(idle.find("s9tex://gremory_itembtn00.png") != std::string::npos);
+    CHECK(idle.find("s9tex://gremory_itembtn01.png") == std::string::npos);
+
+    row->SetPseudoClass("hover", true);
+    fixture.Refresh();
+    const std::string hovered = PropertyText(*row, "decorator");
+    CHECK(hovered.find("s9tex://gremory_itembtn01.png") != std::string::npos);
+
+    row->SetPseudoClass("hover", false);
+    fixture.Refresh();
+    CHECK(PropertyText(*row, "decorator") == idle);
+
+    document->Close();
+    fixture.Refresh();
 }

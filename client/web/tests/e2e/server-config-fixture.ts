@@ -88,9 +88,12 @@ export async function openRow(row: Locator): Promise<Locator> {
   return row;
 }
 
-export async function saveAdmin(page: Page, button: string, confirmation: RegExp): Promise<void> {
+export async function saveAdmin(page: Page, button: string, confirmation: RegExp, confirmationSelector?: string): Promise<void> {
   await page.locator(button).click();
-  await expect(page.getByText(confirmation, { exact: false })).toBeVisible({ timeout: 15_000 });
+  const status = confirmationSelector
+    ? page.locator(confirmationSelector).filter({ hasText: confirmation })
+    : page.getByText(confirmation, { exact: false });
+  await expect(status).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(button)).toBeEnabled({ timeout: 15_000 });
   await expect(page.locator('#blazor-error-ui')).toBeHidden();
 }

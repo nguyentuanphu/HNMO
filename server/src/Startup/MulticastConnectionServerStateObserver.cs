@@ -1,4 +1,4 @@
-﻿// <copyright file="MulticastConnectionServerStateObserver.cs" company="HNMO">
+// <copyright file="MulticastConnectionServerStateObserver.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -81,6 +81,15 @@ internal class MulticastConnectionServerStateObserver : IGameServerStateObserver
         }
     }
 
+    /// <inheritdoc />
+    public void CurrentConnectionsChanged(ushort serverId, int currentConnections, int humanConnections)
+    {
+        foreach (var observer in this.SnapshotObservers())
+        {
+            observer.CurrentConnectionsChanged(serverId, currentConnections, humanConnections);
+        }
+    }
+
     private IGameServerStateObserver[] SnapshotObservers()
     {
         lock (this._syncRoot)
@@ -120,6 +129,16 @@ internal class MulticastConnectionServerStateObserver : IGameServerStateObserver
             if (this.ServerInfos.TryGetValue(serverId, out var tuple))
             {
                 tuple.ServerInfo.CurrentConnections = currentConnections;
+                tuple.ServerInfo.HumanConnections = currentConnections;
+            }
+        }
+
+        public void CurrentConnectionsChanged(ushort serverId, int currentConnections, int humanConnections)
+        {
+            if (this.ServerInfos.TryGetValue(serverId, out var tuple))
+            {
+                tuple.ServerInfo.CurrentConnections = currentConnections;
+                tuple.ServerInfo.HumanConnections = humanConnections;
             }
         }
     }

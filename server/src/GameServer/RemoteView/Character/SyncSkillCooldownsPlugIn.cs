@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView.Character;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using System.Text;
 using System.Text.Json;
 using HNMO.GameLogic.PlayerActions.Skills;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Sends active Realm skill cooldowns (<c>C2 F5 62</c>) to Web and Desktop clients when entering the world.
 /// </summary>
 [PlugIn]
-[Display(Name = "Sync Skill Cooldowns", Description = "Sends active Realm-scoped skill cooldowns to clients on world entry (F5 62).")]
+[Display(Name = nameof(PlugInResources.SyncSkillCooldownsPlugIn_Name), Description = nameof(PlugInResources.SyncSkillCooldownsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("4C73E1C8-52B4-4F0F-9D9E-3D8E6E470062")]
 public class SyncSkillCooldownsPlugIn : ISyncSkillCooldownsPlugIn
 {

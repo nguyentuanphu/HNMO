@@ -146,6 +146,8 @@ namespace mu::ui::window
         bool IsPending(DialogId id) const;
         bool IsActive(DialogId id) const { return id != 0 && m_bActive && id == m_ActiveId; }
         void Cancel(DialogId id);
+        // Clears the active dialog and queued dialogs locally without invoking callbacks.
+        void ClearAll();
         void SetInputText(DialogId id, const std::wstring& text);
         // Answers the dialog tagged `tag`, open or queued, as its accept or cancel button does;
         // false when there is none.

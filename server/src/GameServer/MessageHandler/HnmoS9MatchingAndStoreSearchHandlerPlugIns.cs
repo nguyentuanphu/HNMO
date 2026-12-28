@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.PlugIns.S9Matching;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 
 /// <summary>Handles <see cref="HnmoMatchingCommand"/> (<c>F5 67</c>): Season 9 Party and Guild matching.</summary>
 [PlugIn]
-[Display(Name = "HNMO Season 9 matching handler", Description = "Party and Guild matching: list, post, remove, join, cancel, accept, reject.")]
+[Display(Name = nameof(PlugInResources.HnmoMatchingCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoMatchingCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C2E85A17-4B90-4F3D-A6C1-9D0E7B52F481")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
@@ -46,7 +47,7 @@ internal sealed class HnmoMatchingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
 /// <summary>Handles <see cref="HnmoStoreSearchRequest"/> (<c>F5 6A</c>): searches the open personal stores.</summary>
 [PlugIn]
-[Display(Name = "HNMO Season 9 personal store search handler", Description = "Finds items by name in the open personal stores of this game server.")]
+[Display(Name = nameof(PlugInResources.HnmoStoreSearchRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoStoreSearchRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8D4B6E21-7A35-4C90-B1F8-2E6A0C9D5B73")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
@@ -73,7 +74,7 @@ internal sealed class HnmoStoreSearchRequestHandlerPlugIn : ISubPacketHandlerPlu
 
 /// <summary>Handles <see cref="HnmoMuRummyCommand"/> (<c>F5 6C</c>): server-authoritative MU Rummy actions.</summary>
 [PlugIn]
-[Display(Name = "HNMO MU Rummy command handler", Description = "Handles status, combine, start, match and finish for MU Rummy.")]
+[Display(Name = nameof(PlugInResources.HnmoMuRummyCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoMuRummyCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5F1B9D3A-8C42-4E70-9A14-3D2C6E8B1052")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

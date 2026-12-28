@@ -192,7 +192,7 @@ void CHnmoRankingWindow::RefreshLabels()
     auto& b = m_View.Binder();
     SyncField(b, &RankingRmlModel::title, "title", Tx("Rankings", "Bảng xếp hạng"));
     SyncField(b, &RankingRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &RankingRmlModel::offLabel, "off_label", Tx("The rankings are off on this server.", "Bảng xếp hạng đang tắt trên máy chủ này."));
+    SyncField(b, &RankingRmlModel::offLabel, "off_label", Tx("The rankings are off on this server.", "Bảng xếp hạng đang tắt trên server này."));
     SyncField(b, &RankingRmlModel::charactersTab, "characters_tab", Tx("Characters", "Nhân vật"));
     SyncField(b, &RankingRmlModel::byClassTab, "by_class_tab", Tx("By Class", "Chủng tộc"));
     SyncField(b, &RankingRmlModel::defeatedTab, "defeated_tab", Tx("Defeated", "Hạ gục"));

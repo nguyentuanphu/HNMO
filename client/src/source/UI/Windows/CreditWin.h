@@ -106,6 +106,7 @@ private:
 		// pushed every frame while fading.
 		Rml::String illustLeftDecorator, illustRightDecorator;
 		float illustOpacity = 0.f;
+		Rml::String closeLabel;
 	};
 	UI::RmlBridge::ThemedView<CreditWinRmlModel> m_RmlView{"credit_win",
 		[this](Rml::DataModelConstructor& c, CreditWinRmlModel& model) { BindRmlModel(c, model); },

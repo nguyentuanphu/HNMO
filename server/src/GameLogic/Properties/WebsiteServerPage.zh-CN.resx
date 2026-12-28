@@ -31,4 +31,6 @@
   <data name="ContentDescription" xml:space="preserve"><value>以纯文本发布。用空行分隔段落。留空则不发布此语言版本。</value></data>
   <data name="BannedCharacters" xml:space="preserve"><value>公开角色封禁</value></data>
   <data name="BannedCharactersDescription" xml:space="preserve"><value>仅当允许公开角色名时显示生效的角色封禁，并继续遵循玩家的隐私设置。</value></data>
+  <data name="AuctionEnabled" xml:space="preserve"><value>公开物品拍卖</value></data>
+  <data name="AuctionEnabledDescription" xml:space="preserve"><value>在公开网站上显示正在进行的物品拍卖（只读；出价仍在游戏内进行）。</value></data>
 </root>

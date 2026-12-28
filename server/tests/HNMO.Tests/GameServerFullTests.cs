@@ -457,6 +457,9 @@ public class GameServerFullTests
         observer
             .Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>()))
             .Callback((ushort _, int count) => reports.Add(count));
+        observer
+            .Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Callback((ushort _, int count, int _) => reports.Add(count));
         var listener = CreateListener(gameContext, 0, observer.Object);
 
         await listener.StartAsync().ConfigureAwait(false);
@@ -553,6 +556,9 @@ public class GameServerFullTests
         observer
             .Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>()))
             .Callback((ushort _, int count) => reports.Add(count));
+        observer
+            .Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Callback((ushort _, int count, int _) => reports.Add(count));
         // The port is taken by another listener first, so nobody else can take it in between.
         var portUser = new System.Net.Sockets.TcpListener(IPAddress.Any, 0);
         portUser.Start();

@@ -164,23 +164,32 @@ body {
 .btn-ok { click-sound: confirm; }
 .btn-cancel { click-sound: cancel; }
 
-#classic_box .developer-credit {
+/* Positioned above #classic_box (bottom-anchored so the warning stacks above #developer_credit
+   without ever colliding with #classic_box or .btn-cancel). */
+#classic_box .classic-above {
 	position: absolute;
 	left: calc(-40 * var(--px));
 	right: calc(-40 * var(--px));
-	top: calc(-18 * var(--px));
+	bottom: calc(220 * var(--px));
+	text-align: center;
+}
+
+#classic_box .credential-warning {
+	display: block;
+	margin-bottom: calc(4 * var(--px));
+	text-align: center;
+	font-size: calc(8 * var(--px));
+	color: #ff9b7a;
+}
+
+#classic_box .credential-warning.hidden {
+	display: none;
+}
+
+#classic_box .developer-credit {
+	display: block;
 	text-align: center;
 	font-size: calc(8 * var(--px));
 	color: #b8b0a0;
 	white-space: nowrap;
-}
-
-#classic_box .credential-warning {
-	position: absolute;
-	left: calc(-20 * var(--px));
-	right: calc(-20 * var(--px));
-	top: calc(176 * var(--px));
-	text-align: center;
-	font-size: calc(8 * var(--px));
-	color: #ff9b7a;
 }

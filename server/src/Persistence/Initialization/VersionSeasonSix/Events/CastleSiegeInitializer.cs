@@ -214,8 +214,7 @@ internal sealed class CastleSiegeInitializer : InitializerBase
 
     private void InitializeStateSchedule(CastleSiegeConfiguration configuration)
     {
-        configuration.StateSchedule.Add(this.CreateScheduleEntry(CastleSiegeState.Idle1, DayOfWeek.Sunday, 0, 0));
-        configuration.StateSchedule.Add(this.CreateScheduleEntry(CastleSiegeState.RegisterGuild, DayOfWeek.Monday, 0, 0));
+        configuration.StateSchedule.Add(this.CreateScheduleEntry(CastleSiegeState.RegisterGuild, DayOfWeek.Sunday, 0, 0));
         configuration.StateSchedule.Add(this.CreateScheduleEntry(CastleSiegeState.Idle2, DayOfWeek.Tuesday, 0, 0));
         configuration.StateSchedule.Add(this.CreateScheduleEntry(CastleSiegeState.RegisterMark, DayOfWeek.Wednesday, 0, 0));
         configuration.StateSchedule.Add(this.CreateScheduleEntry(CastleSiegeState.Idle3, DayOfWeek.Thursday, 0, 0));

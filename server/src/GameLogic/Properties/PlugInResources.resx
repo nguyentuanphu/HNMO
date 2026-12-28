@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -181,7 +181,7 @@
     <value>Periodic Save Progress</value>
   </data>
   <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
-    <value>Saves the progress of players periodically when their status is 'EnteredWorld'.</value>
+    <value>Saves the progress of players periodically. Players in a trade or with items in a crafting machine are saved once they are done.</value>
   </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
     <value>Player exp loss after death</value>
@@ -1636,8 +1636,8 @@
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots answer private messages and requests for a trade, a duel or a friendship with a short private message.</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Guilds of bots</value></data>
   <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bots found small guilds of their own (up to 10 members) and join them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and players can't join them. Guilds which exist already stay when this is switched off.</value></data>
-  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve"><value>Include bots in load indicators</value></data>
-  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve"><value>When enabled, active bots are included in server load gauges and connection counts.</value></data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve"><value>Count bots as players</value></data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve"><value>Changes the player count in the server list, admin totals, and Discord.</value></data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve"><value>Bot self defense</value></data>
   <data name="BotSelfDefensePlugIn_Description" xml:space="preserve"><value>Makes server-side bots fight back when a player attacks them.</value></data>
   <data name="BotRevengePlugIn_Name" xml:space="preserve"><value>Bot revenge</value></data>
@@ -2149,7 +2149,7 @@
     <value>Maps forbidden for bots</value>
   </data>
   <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
-    <value>Maps bots never warp to: no hunting, following or events there, and a bot which logs in on one leaves it. Players are not affected.</value>
+    <value>Maps bots never warp to: no hunting or following there, and a bot which logs in on one leaves it. Players are not affected.</value>
   </data>
   <data name="LearnSkillsByLevelPlugIn_Name" xml:space="preserve">
     <value>Learn skills by level</value>

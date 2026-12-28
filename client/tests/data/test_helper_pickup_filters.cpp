@@ -34,6 +34,8 @@ ITEM MakeItem(int type, int level = 0)
 MUHelper::ConfigData ExtraFilter(const wchar_t* keyword)
 {
     MUHelper::ConfigData config;
+    // ConfigData defaults bPickAllItems=true for new characters; ExtraFilter models selective pickup.
+    config.bPickAllItems = false;
     config.bPickSelectItems = true;
     config.bPickExtraItems = true;
     config.aExtraItems.insert(keyword);

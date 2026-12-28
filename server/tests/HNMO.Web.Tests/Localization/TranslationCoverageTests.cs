@@ -276,6 +276,64 @@ public class TranslationCoverageTests
         Assert.That(missing, Is.Empty, "Plug-ins or chat commands missing Vietnamese resources:\n" + string.Join("\n", missing));
     }
 
+    /// <summary>Verifies that GameServer HNMO plug-ins and localized update plug-ins have Vietnamese names/descriptions in PlugInResources.</summary>
+    [Test]
+    public void AllGameServerHnmoPlugInsHaveVietnameseText()
+    {
+        var vi = CultureInfo.GetCultureInfo("vi");
+        var missing = new List<string>();
+        var requiredNamedTypes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ResetCharacterPointHandlerPlugIn",
+            "ItemRepairHandlerPlugIn075",
+            "SyncSkillCooldownsPlugIn",
+            "FixClassicChatServerClientUpdatePlugIn",
+            "RestoreClassicConnectServerUpdatePlugIn",
+        };
+
+        var plugInTypes = new[]
+            {
+                typeof(HNMO.GameServer.GameServer).Assembly,
+                typeof(HNMO.Persistence.Initialization.DataInitializationBase).Assembly,
+            }
+            .SelectMany(a => a.GetTypes())
+            .Where(t => !t.IsAbstract && t.GetCustomAttributes(inherit: false).Any(a => a.GetType().Name == "PlugInAttribute"));
+
+        foreach (var type in plugInTypes)
+        {
+            var display = type.GetCustomAttribute<DisplayAttribute>();
+            if (display is null)
+            {
+                continue;
+            }
+
+            var mustHaveResource = type.Name.StartsWith("Hnmo", StringComparison.Ordinal) || requiredNamedTypes.Contains(type.Name);
+            if (display.ResourceType is null)
+            {
+                if (mustHaveResource)
+                {
+                    missing.Add($"{type.Name}: DisplayAttribute is missing ResourceType");
+                }
+
+                continue;
+            }
+
+            var manager = new ResourceManager(display.ResourceType);
+            using var viSet = manager.GetResourceSet(vi, true, false);
+            if (!string.IsNullOrWhiteSpace(display.Name) && string.IsNullOrWhiteSpace(viSet?.GetString(display.Name)))
+            {
+                missing.Add($"{type.Name}: missing vi resource for Name '{display.Name}'");
+            }
+
+            if (!string.IsNullOrWhiteSpace(display.Description) && string.IsNullOrWhiteSpace(viSet?.GetString(display.Description)))
+            {
+                missing.Add($"{type.Name}: missing vi resource for Description '{display.Description}'");
+            }
+        }
+
+        Assert.That(missing, Is.Empty, "GameServer or Initialization plug-ins missing Vietnamese resources:\n" + string.Join("\n", missing));
+    }
+
     /// <summary>Verifies that every chat command argument parameter has a Vietnamese label in ChatCommands.</summary>
     [Test]
     public void AllChatCommandParametersHaveVietnameseLabel()

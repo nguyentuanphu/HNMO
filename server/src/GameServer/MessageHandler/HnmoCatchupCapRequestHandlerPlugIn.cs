@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.CatchupCap;
 using HNMO.Network.Packets.ClientToServer;
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 /// Packet handler for <see cref="HnmoCatchupCapRequest"/> (<c>F5 3C</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Catch-up Cap Request Handler", Description = "Replies with today's Catch-up Level/Reset Cap state.")]
+[Display(Name = nameof(PlugInResources.HnmoCatchupCapRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoCatchupCapRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9A4B2E5C-1D6F-43A8-B7E2-5F0C1A3D9E41")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

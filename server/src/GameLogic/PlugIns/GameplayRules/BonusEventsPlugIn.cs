@@ -239,7 +239,7 @@ public sealed class BonusEventsPlugIn :
             foreach (var ev in started)
             {
                 var scopeEn = ev.MapNumber is { } m ? $"Map {m}" : "All maps";
-                var scopeVi = ev.MapNumber is { } m2 ? $"Bản đồ {m2}" : "Toàn máy chủ";
+                var scopeVi = ev.MapNumber is { } m2 ? $"Bản đồ {m2}" : "Toàn server";
                 var msg = isVi
                     ? $"[Sự kiện] {ev.NameVi} ({scopeVi}) đã bắt đầu: +{ev.ExpBonusPercent}% EXP, +{ev.ItemDropBonusPercent}% Rớt đồ, +{ev.ZenDropBonusPercent}% Zen!"
                     : $"[Bonus Event] {ev.NameEn} ({scopeEn}) has started: +{ev.ExpBonusPercent}% EXP, +{ev.ItemDropBonusPercent}% Item Drop, +{ev.ZenDropBonusPercent}% Zen!";

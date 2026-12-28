@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -12,7 +13,7 @@ using HNMO.PlugIns;
 
 /// <summary>Sends <see cref="HnmoItemStackState"/> (<c>F5 51</c>) packets to web clients.</summary>
 [PlugIn]
-[Display(Name = "HNMO item stacks view", Description = "Sends the item stack kinds and unlocks to web clients.")]
+[Display(Name = nameof(PlugInResources.HnmoItemStackViewPlugIn_Name), Description = nameof(PlugInResources.HnmoItemStackViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5E81C2D7-3A94-4B6F-8C05-9D2A7E4B1F63")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoItemStackViewPlugIn : IHnmoItemStackViewPlugIn

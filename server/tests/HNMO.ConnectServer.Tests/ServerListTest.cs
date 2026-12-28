@@ -193,6 +193,43 @@ internal class ServerListTest
         AssertLoadPercentage(serverList.Cache, 1, 10);
     }
 
+    /// <summary>
+    /// Ensures bot-only load at maximum or licensed capacity stays at 99% instead of 100% (Full)
+    /// across both modern and Classic server list packets until human players fill effective capacity.
+    /// </summary>
+    [TestCase((byte)6)]
+    [TestCase((byte)0)]
+    public void BotsOnlyAtCapacityCappedAtNinetyNineUntilHumansFillCap(byte season)
+    {
+        var serverList = CreateServerList(season);
+        serverList.EffectiveMaximumConnectionsProvider = () => 10;
+        var item = AddServer(serverList, serverId: 1, maximumConnections: 50);
+
+        item.UpdateConnections(currentConnections: 10, humanConnections: 0);
+        Assert.That(item.ServerLoadPercentage, Is.EqualTo((byte)99));
+        var botPacket = serverList.Serialize();
+        if (season == 0)
+        {
+            AssertLoadPercentageOld(botPacket, 1, 99);
+        }
+        else
+        {
+            AssertLoadPercentage(botPacket, 1, 99);
+        }
+
+        item.UpdateConnections(currentConnections: 10, humanConnections: 10);
+        Assert.That(item.ServerLoadPercentage, Is.EqualTo((byte)100));
+        var humanFullPacket = serverList.Serialize();
+        if (season == 0)
+        {
+            AssertLoadPercentageOld(humanFullPacket, 1, 100);
+        }
+        else
+        {
+            AssertLoadPercentage(humanFullPacket, 1, 100);
+        }
+    }
+
     private static ServerList CreateServerList(byte season)
     {
         return new ServerList(new ClientVersion(season, season == 0 ? (byte)97 : (byte)6, ClientLanguage.Invariant));

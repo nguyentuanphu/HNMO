@@ -150,7 +150,7 @@ public static class S9MatchingService
         (S9MatchingError.Busy, false) => "You or the other player is busy right now.",
         (S9MatchingError.Busy, true) => "Bạn hoặc người kia đang bận.",
         (S9MatchingError.Denied, false) => "The server's rules don't allow it (e.g. different Gens).",
-        (S9MatchingError.Denied, true) => "Luật của máy chủ không cho phép (ví dụ khác Gens).",
+        (S9MatchingError.Denied, true) => "Luật của server không cho phép (ví dụ khác Gens).",
         (S9MatchingError.Own, false) => "That's your own listing.",
         (S9MatchingError.Own, true) => "Đó là tin đăng của bạn.",
         (S9MatchingError.BoardFull, false) => "The board is full. Try again later.",

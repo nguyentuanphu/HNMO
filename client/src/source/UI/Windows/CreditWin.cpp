@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "UI/Windows/CreditWin.h"
+#include "I18N/All.h"
 #include "Core/Utilities/FileHandle.h"
 #include "Core/Input/Input.h"
 #include "UI/Core/SceneUICoordinator.h"
@@ -127,6 +128,7 @@ void CCreditWin::BindRmlModel(Rml::DataModelConstructor& c, CreditWinRmlModel& m
 	c.Bind("illust_left_decorator", &model.illustLeftDecorator);
 	c.Bind("illust_right_decorator", &model.illustRightDecorator);
 	c.Bind("illust_opacity", &model.illustOpacity);
+	c.Bind("close_label", &model.closeLabel);
 }
 
 void CCreditWin::Release()
@@ -436,4 +438,5 @@ void CCreditWin::SyncRmlModel()
 		m_RmlView.MarkDirty("illust_right_decorator");
 	}
 	syncFloat(&CreditWinRmlModel::illustOpacity, "illust_opacity", m_nIllustAlpha / 255.0f);
+	syncText(&CreditWinRmlModel::closeLabel, "close_label", I18N::Game::Close388);
 }

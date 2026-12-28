@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Dark Wizard" xml:space="preserve">
     <value>魔法师</value>
   </data>
@@ -1271,5 +1279,14 @@
   </data>
   <data name="Tormented Square" xml:space="preserve">
     <value>苦痛广场</value>
+  </data>
+  <data name="MatchOutcomeWin" xml:space="preserve">
+    <value>胜利</value>
+  </data>
+  <data name="LoginAccountTooLong" xml:space="preserve">
+    <value>账号名称过长无法发送（最多 10 个 UTF-8 字节；请关闭重音输入）。</value>
+  </data>
+  <data name="LoginPasswordTooLong" xml:space="preserve">
+    <value>密码过长无法发送（最多 20 个 UTF-8 字节；请关闭重音输入）。</value>
   </data>
 </root>

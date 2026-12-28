@@ -8614,5 +8614,555 @@ namespace HNMO.GameServer.Properties {
         ///   Looks up a localized string similar to Updates the session culture and account message language when the game client sends its active UI language..
         /// </summary>
         public static string HnmoAccountLanguageHandlerPlugIn_Description => ResourceManager.GetString("HnmoAccountLanguageHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reset Character Point Handler.
+        /// </summary>
+        public static string ResetCharacterPointHandlerPlugIn_Name => ResourceManager.GetString("ResetCharacterPointHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles stat reinitialization requests from the Stat ReInitializer NPC (0xF2 0x00)..
+        /// </summary>
+        public static string ResetCharacterPointHandlerPlugIn_Description => ResourceManager.GetString("ResetCharacterPointHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Arena travel handler.
+        /// </summary>
+        public static string HnmoArenaTravelRequestHandlerPlugIn_Name => ResourceManager.GetString("HnmoArenaTravelRequestHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gives one-time tickets to travel to the HNMO Arena and back home..
+        /// </summary>
+        public static string HnmoArenaTravelRequestHandlerPlugIn_Description => ResourceManager.GetString("HnmoArenaTravelRequestHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO automatic error report handler.
+        /// </summary>
+        public static string HnmoAutoErrorReportHandlerPlugIn_Name => ResourceManager.GetString("HnmoAutoErrorReportHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Keeps the web client&apos;s automatic error reports for the server&apos;s owner..
+        /// </summary>
+        public static string HnmoAutoErrorReportHandlerPlugIn_Description => ResourceManager.GetString("HnmoAutoErrorReportHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO bug report handler.
+        /// </summary>
+        public static string HnmoBugReportCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoBugReportCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Takes the players&apos; bug reports for the server&apos;s owner..
+        /// </summary>
+        public static string HnmoBugReportCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoBugReportCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Catch-up Cap Request Handler.
+        /// </summary>
+        public static string HnmoCatchupCapRequestHandlerPlugIn_Name => ResourceManager.GetString("HnmoCatchupCapRequestHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Replies with today&apos;s Catch-up Level/Reset Cap state..
+        /// </summary>
+        public static string HnmoCatchupCapRequestHandlerPlugIn_Description => ResourceManager.GetString("HnmoCatchupCapRequestHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Custom Ranks Command Handler.
+        /// </summary>
+        public static string HnmoCustomRanksCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoCustomRanksCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles custom title state requests and active title selection..
+        /// </summary>
+        public static string HnmoCustomRanksCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoCustomRanksCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Escrow Contracts handler.
+        /// </summary>
+        public static string HnmoEscrowCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoEscrowCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Processes escrow contract queries, creations, acceptances, cancellations, and claims..
+        /// </summary>
+        public static string HnmoEscrowCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoEscrowCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Gremory Case list handler.
+        /// </summary>
+        public static string HnmoGremoryCaseRequestHandlerPlugIn_Name => ResourceManager.GetString("HnmoGremoryCaseRequestHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the Gremory Case rewards of the character and the account..
+        /// </summary>
+        public static string HnmoGremoryCaseRequestHandlerPlugIn_Description => ResourceManager.GetString("HnmoGremoryCaseRequestHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Gremory Case claim handler.
+        /// </summary>
+        public static string HnmoGremoryCaseClaimHandlerPlugIn_Name => ResourceManager.GetString("HnmoGremoryCaseClaimHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Claims a Gremory Case reward into the bag (server-checked, one transaction)..
+        /// </summary>
+        public static string HnmoGremoryCaseClaimHandlerPlugIn_Description => ResourceManager.GetString("HnmoGremoryCaseClaimHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO item stacks handler.
+        /// </summary>
+        public static string HnmoItemStackCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoItemStackCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Answers the stack kinds, splits stacks and unlocks stack kinds with coins..
+        /// </summary>
+        public static string HnmoItemStackCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoItemStackCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Jewel Bank Handler.
+        /// </summary>
+        public static string HnmoJewelBankCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoJewelBankCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles Jewel Bank deposit, withdraw, and master skill clear packets from the client..
+        /// </summary>
+        public static string HnmoJewelBankCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoJewelBankCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Leftovers Command Handler.
+        /// </summary>
+        public static string HnmoLeftoversCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoLeftoversCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles leftover upgrade combines and surplus material exchanges..
+        /// </summary>
+        public static string HnmoLeftoversCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoLeftoversCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Lucky number handler.
+        /// </summary>
+        public static string HnmoLuckyNumberCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoLuckyNumberCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles daily lucky number requests, picks, and prize claims..
+        /// </summary>
+        public static string HnmoLuckyNumberCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoLuckyNumberCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Item Market handler.
+        /// </summary>
+        public static string HnmoMarketCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoMarketCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles item market requests, escrow listing, atomic purchases, cancellations, and claims..
+        /// </summary>
+        public static string HnmoMarketCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoMarketCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Marriage handler.
+        /// </summary>
+        public static string HnmoMarriageCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoMarriageCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles marriage proposals, Devias ceremonies, couple titles, spouse warp, and divorces..
+        /// </summary>
+        public static string HnmoMarriageCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoMarriageCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Mount Chain Command Handler.
+        /// </summary>
+        public static string HnmoMountChainCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoMountChainCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles Mount Chain craft/upgrade, duplicate salvage, and summon selection..
+        /// </summary>
+        public static string HnmoMountChainCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoMountChainCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Muun Handler.
+        /// </summary>
+        public static string HnmoMuunCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoMuunCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles the Season 9 Muun commands from the client..
+        /// </summary>
+        public static string HnmoMuunCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoMuunCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Party Options Command Handler.
+        /// </summary>
+        public static string HnmoPartyOptionsCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoPartyOptionsCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles party password &amp; auto-party hunting spot actions..
+        /// </summary>
+        public static string HnmoPartyOptionsCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoPartyOptionsCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Pentagram Handler.
+        /// </summary>
+        public static string HnmoPentagramCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoPentagramCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles the Season 9 pentagram and errtel packets from the client..
+        /// </summary>
+        public static string HnmoPentagramCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoPentagramCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Ranking Command Handler.
+        /// </summary>
+        public static string HnmoRankingCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoRankingCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles in-game ranking snapshot requests and bulk add-stats submissions..
+        /// </summary>
+        public static string HnmoRankingCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoRankingCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Season 9 matching handler.
+        /// </summary>
+        public static string HnmoMatchingCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoMatchingCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Party and Guild matching: list, post, remove, join, cancel, accept, reject..
+        /// </summary>
+        public static string HnmoMatchingCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoMatchingCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Season 9 personal store search handler.
+        /// </summary>
+        public static string HnmoStoreSearchRequestHandlerPlugIn_Name => ResourceManager.GetString("HnmoStoreSearchRequestHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Finds items by name in the open personal stores of this game server..
+        /// </summary>
+        public static string HnmoStoreSearchRequestHandlerPlugIn_Description => ResourceManager.GetString("HnmoStoreSearchRequestHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO MU Rummy command handler.
+        /// </summary>
+        public static string HnmoMuRummyCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoMuRummyCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles status, combine, start, match and finish for MU Rummy..
+        /// </summary>
+        public static string HnmoMuRummyCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoMuRummyCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Season Plan Request Handler.
+        /// </summary>
+        public static string HnmoSeasonPlanRequestHandlerPlugIn_Name => ResourceManager.GetString("HnmoSeasonPlanRequestHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Replies with the current Season Plan timeline state..
+        /// </summary>
+        public static string HnmoSeasonPlanRequestHandlerPlugIn_Description => ResourceManager.GetString("HnmoSeasonPlanRequestHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Teleport NPC Command Handler.
+        /// </summary>
+        public static string HnmoTeleportNpcCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoTeleportNpcCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles Teleport NPC destination list requests and warp actions..
+        /// </summary>
+        public static string HnmoTeleportNpcCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoTeleportNpcCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Timetable handler.
+        /// </summary>
+        public static string HnmoTimetableCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoTimetableCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles HNMO event and boss timetable requests..
+        /// </summary>
+        public static string HnmoTimetableCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoTimetableCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Top-up milestones handler.
+        /// </summary>
+        public static string HnmoTopUpMilestonesCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoTopUpMilestonesCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles HNMO top-up milestone requests, claims, and owed item deliveries..
+        /// </summary>
+        public static string HnmoTopUpMilestonesCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoTopUpMilestonesCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Ultimate Autoplay Request Handler.
+        /// </summary>
+        public static string HnmoUltimateAutoPlayRequestHandlerPlugIn_Name => ResourceManager.GetString("HnmoUltimateAutoPlayRequestHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Replies with the player&apos;s Ultimate Autoplay Free vs VIP policy..
+        /// </summary>
+        public static string HnmoUltimateAutoPlayRequestHandlerPlugIn_Description => ResourceManager.GetString("HnmoUltimateAutoPlayRequestHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO vault pages handler.
+        /// </summary>
+        public static string HnmoVaultPageCommandHandlerPlugIn_Name => ResourceManager.GetString("HnmoVaultPageCommandHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Switches vault pages and buys extra pages from the vault window..
+        /// </summary>
+        public static string HnmoVaultPageCommandHandlerPlugIn_Description => ResourceManager.GetString("HnmoVaultPageCommandHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Item repair handler (0.75 / 0.97d).
+        /// </summary>
+        public static string ItemRepairHandlerPlugIn075_Name => ResourceManager.GetString("ItemRepairHandlerPlugIn075_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles unencrypted C1 item repair requests for client versions &lt; 1.0..
+        /// </summary>
+        public static string ItemRepairHandlerPlugIn075_Description => ResourceManager.GetString("ItemRepairHandlerPlugIn075_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sync Skill Cooldowns.
+        /// </summary>
+        public static string SyncSkillCooldownsPlugIn_Name => ResourceManager.GetString("SyncSkillCooldownsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends active Realm-scoped skill cooldowns to clients on world entry (F5 62)..
+        /// </summary>
+        public static string SyncSkillCooldownsPlugIn_Description => ResourceManager.GetString("SyncSkillCooldownsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Arena travel view.
+        /// </summary>
+        public static string HnmoArenaTravelViewPlugIn_Name => ResourceManager.GetString("HnmoArenaTravelViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the Arena&apos;s travel state and travel tickets to web clients..
+        /// </summary>
+        public static string HnmoArenaTravelViewPlugIn_Description => ResourceManager.GetString("HnmoArenaTravelViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO bug report view.
+        /// </summary>
+        public static string HnmoBugReportViewPlugIn_Name => ResourceManager.GetString("HnmoBugReportViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the bug report window&apos;s state to web clients..
+        /// </summary>
+        public static string HnmoBugReportViewPlugIn_Description => ResourceManager.GetString("HnmoBugReportViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Catch-up Cap View.
+        /// </summary>
+        public static string HnmoCatchupCapViewPlugIn_Name => ResourceManager.GetString("HnmoCatchupCapViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends today&apos;s Catch-up Level/Reset Cap state to web game clients..
+        /// </summary>
+        public static string HnmoCatchupCapViewPlugIn_Description => ResourceManager.GetString("HnmoCatchupCapViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Custom Ranks View.
+        /// </summary>
+        public static string HnmoCustomRanksViewPlugIn_Name => ResourceManager.GetString("HnmoCustomRanksViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends custom rank definitions and active player title snapshots to web game clients..
+        /// </summary>
+        public static string HnmoCustomRanksViewPlugIn_Description => ResourceManager.GetString("HnmoCustomRanksViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Escrow Contracts view.
+        /// </summary>
+        public static string HnmoEscrowViewPlugIn_Name => ResourceManager.GetString("HnmoEscrowViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Pushes escrow contracts and owed delivery state to web clients..
+        /// </summary>
+        public static string HnmoEscrowViewPlugIn_Description => ResourceManager.GetString("HnmoEscrowViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO item stacks view.
+        /// </summary>
+        public static string HnmoItemStackViewPlugIn_Name => ResourceManager.GetString("HnmoItemStackViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the item stack kinds and unlocks to web clients..
+        /// </summary>
+        public static string HnmoItemStackViewPlugIn_Description => ResourceManager.GetString("HnmoItemStackViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Jewel Bank View.
+        /// </summary>
+        public static string HnmoJewelBankViewPlugIn_Name => ResourceManager.GetString("HnmoJewelBankViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends HNMO Jewel Bank state to web game clients..
+        /// </summary>
+        public static string HnmoJewelBankViewPlugIn_Description => ResourceManager.GetString("HnmoJewelBankViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Leftovers View.
+        /// </summary>
+        public static string HnmoLeftoversViewPlugIn_Name => ResourceManager.GetString("HnmoLeftoversViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends Combining Leftovers &amp; Surplus Material Exchange state to web game clients..
+        /// </summary>
+        public static string HnmoLeftoversViewPlugIn_Description => ResourceManager.GetString("HnmoLeftoversViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Lucky number view.
+        /// </summary>
+        public static string HnmoLuckyNumberViewPlugIn_Name => ResourceManager.GetString("HnmoLuckyNumberViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends daily lucky number state packets to the client..
+        /// </summary>
+        public static string HnmoLuckyNumberViewPlugIn_Description => ResourceManager.GetString("HnmoLuckyNumberViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Item Market view.
+        /// </summary>
+        public static string HnmoMarketViewPlugIn_Name => ResourceManager.GetString("HnmoMarketViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends escrow item market listings and state packets to the client..
+        /// </summary>
+        public static string HnmoMarketViewPlugIn_Description => ResourceManager.GetString("HnmoMarketViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Marriage view.
+        /// </summary>
+        public static string HnmoMarriageViewPlugIn_Name => ResourceManager.GetString("HnmoMarriageViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends marriage status and couple list packets to the client..
+        /// </summary>
+        public static string HnmoMarriageViewPlugIn_Description => ResourceManager.GetString("HnmoMarriageViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Mount Chain View.
+        /// </summary>
+        public static string HnmoMountChainViewPlugIn_Name => ResourceManager.GetString("HnmoMountChainViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends Mount Chain collection and upgrade progress to web game clients..
+        /// </summary>
+        public static string HnmoMountChainViewPlugIn_Description => ResourceManager.GetString("HnmoMountChainViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Muun View.
+        /// </summary>
+        public static string HnmoMuunViewPlugIn_Name => ResourceManager.GetString("HnmoMuunViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the Season 9 Muun state to web game clients..
+        /// </summary>
+        public static string HnmoMuunViewPlugIn_Description => ResourceManager.GetString("HnmoMuunViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO News Notice View.
+        /// </summary>
+        public static string HnmoNewsViewPlugIn_Name => ResourceManager.GetString("HnmoNewsViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends HNMO news notices to web game clients..
+        /// </summary>
+        public static string HnmoNewsViewPlugIn_Description => ResourceManager.GetString("HnmoNewsViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Party Options View.
+        /// </summary>
+        public static string HnmoPartyOptionsViewPlugIn_Name => ResourceManager.GetString("HnmoPartyOptionsViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends Party password &amp; auto-party spot finder listings to web game clients..
+        /// </summary>
+        public static string HnmoPartyOptionsViewPlugIn_Description => ResourceManager.GetString("HnmoPartyOptionsViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Pentagram View.
+        /// </summary>
+        public static string HnmoPentagramViewPlugIn_Name => ResourceManager.GetString("HnmoPentagramViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the Season 9 pentagram state and elemental hits to web game clients..
+        /// </summary>
+        public static string HnmoPentagramViewPlugIn_Description => ResourceManager.GetString("HnmoPentagramViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Ranking View.
+        /// </summary>
+        public static string HnmoRankingViewPlugIn_Name => ResourceManager.GetString("HnmoRankingViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends in-game player ranking and bulk add-stats status snapshots to web game clients..
+        /// </summary>
+        public static string HnmoRankingViewPlugIn_Description => ResourceManager.GetString("HnmoRankingViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO S9 server features view.
+        /// </summary>
+        public static string HnmoS9ServerFeaturesViewPlugIn_Name => ResourceManager.GetString("HnmoS9ServerFeaturesViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the Gremory Case, Party / Guild Matching and Personal Store Search packets..
+        /// </summary>
+        public static string HnmoS9ServerFeaturesViewPlugIn_Description => ResourceManager.GetString("HnmoS9ServerFeaturesViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Season Plan View.
+        /// </summary>
+        public static string HnmoSeasonPlanViewPlugIn_Name => ResourceManager.GetString("HnmoSeasonPlanViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends Season Plan stage timeline state to web game clients..
+        /// </summary>
+        public static string HnmoSeasonPlanViewPlugIn_Description => ResourceManager.GetString("HnmoSeasonPlanViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Teleport NPC View.
+        /// </summary>
+        public static string HnmoTeleportNpcViewPlugIn_Name => ResourceManager.GetString("HnmoTeleportNpcViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Delivers Teleport NPC destination options and warp status to web clients..
+        /// </summary>
+        public static string HnmoTeleportNpcViewPlugIn_Description => ResourceManager.GetString("HnmoTeleportNpcViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Timetable view.
+        /// </summary>
+        public static string HnmoTimetableViewPlugIn_Name => ResourceManager.GetString("HnmoTimetableViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends event and boss timetable state packets to the client..
+        /// </summary>
+        public static string HnmoTimetableViewPlugIn_Description => ResourceManager.GetString("HnmoTimetableViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Top-up milestones view.
+        /// </summary>
+        public static string HnmoTopUpMilestonesViewPlugIn_Name => ResourceManager.GetString("HnmoTopUpMilestonesViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends HNMO top-up milestones state packets to the client..
+        /// </summary>
+        public static string HnmoTopUpMilestonesViewPlugIn_Description => ResourceManager.GetString("HnmoTopUpMilestonesViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO Ultimate Autoplay View.
+        /// </summary>
+        public static string HnmoUltimateAutoPlayViewPlugIn_Name => ResourceManager.GetString("HnmoUltimateAutoPlayViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends Ultimate Autoplay Free vs VIP policy to web clients..
+        /// </summary>
+        public static string HnmoUltimateAutoPlayViewPlugIn_Description => ResourceManager.GetString("HnmoUltimateAutoPlayViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO vault pages view.
+        /// </summary>
+        public static string HnmoVaultPageViewPlugIn_Name => ResourceManager.GetString("HnmoVaultPageViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sends the vault pages (page in use, unlocked pages, price) to web clients..
+        /// </summary>
+        public static string HnmoVaultPageViewPlugIn_Description => ResourceManager.GetString("HnmoVaultPageViewPlugIn_Description", resourceCulture)!;
     }
 }

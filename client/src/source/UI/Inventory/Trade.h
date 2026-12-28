@@ -159,6 +159,7 @@ namespace mu::ui::window
 
         void ProcessCloseBtn();
         void ProcessClosing();
+        void ResetForLogout();
 
         void GetYourID(wchar_t* pszYourID);
         int GetYourLevel() const { return m_nYourLevel; }

@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -14,7 +15,7 @@ using HNMO.PlugIns;
 /// Sends <see cref="HnmoEscrowState"/> (<c>F5 4D</c>) packets to connected web clients.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Escrow Contracts view", Description = "Pushes escrow contracts and owed delivery state to web clients.")]
+[Display(Name = nameof(PlugInResources.HnmoEscrowViewPlugIn_Name), Description = nameof(PlugInResources.HnmoEscrowViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2B4C6D8E-1F3A-4B5C-9D0E-2A4B6C8D0E1F")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public sealed class HnmoEscrowViewPlugIn : IHnmoEscrowViewPlugIn

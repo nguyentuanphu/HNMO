@@ -332,6 +332,10 @@ public partial class Licence : ComponentBase, IDisposable
             {
                 this.Say(L(en, vi), error: true);
             }
+            else if (!DeveloperHub.MayReplace(DeveloperHub.LicenceFile, licence))
+            {
+                this.Say(L("This server already has an active plan that covers this trial.", "Server này đã có gói đang hoạt động bao gồm gói dùng thử này."), error: false);
+            }
             else
             {
                 await this.UseAsync(licence).ConfigureAwait(true);

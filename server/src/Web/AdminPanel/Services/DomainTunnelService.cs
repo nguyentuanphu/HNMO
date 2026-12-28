@@ -291,7 +291,10 @@ public sealed class DomainTunnelService : IDomainTunnelService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new DomainTunnelActionResult(false, ex.Message, null);
+            return new DomainTunnelActionResult(
+                false,
+                L("Could not reach the launcher bridge to save the tunnel token.", "Không thể kết nối tới trình khởi chạy để lưu tunnel token."),
+                null);
         }
     }
 
@@ -322,7 +325,10 @@ public sealed class DomainTunnelService : IDomainTunnelService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return new DomainTunnelActionResult(false, ex.Message, null);
+            return new DomainTunnelActionResult(
+                false,
+                L("Could not reach the launcher bridge to clear the tunnel token.", "Không thể kết nối tới trình khởi chạy để xóa tunnel token."),
+                null);
         }
     }
 
@@ -395,7 +401,12 @@ public sealed class DomainTunnelService : IDomainTunnelService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new DomainTunnelCheckReportSnapshot(false, publicDomainUrl, DateTimeOffset.UtcNow, [], ex.Message);
+            return new DomainTunnelCheckReportSnapshot(
+                false,
+                publicDomainUrl,
+                DateTimeOffset.UtcNow,
+                [],
+                L("Could not reach the launcher bridge to run domain checks.", "Không thể kết nối tới trình khởi chạy để kiểm tra tên miền."));
         }
     }
 
@@ -498,7 +509,14 @@ public sealed class DomainTunnelService : IDomainTunnelService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return new R2ActionResult(false, false, 0, 0, 0, null, ex.Message);
+            return new R2ActionResult(
+                false,
+                false,
+                0,
+                0,
+                0,
+                null,
+                L("Could not reach the launcher bridge to save the R2 Secret Access Key.", "Không thể kết nối tới trình khởi chạy để lưu R2 Secret Access Key."));
         }
     }
 
@@ -539,7 +557,14 @@ public sealed class DomainTunnelService : IDomainTunnelService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return new R2ActionResult(false, false, 0, 0, 0, null, ex.Message);
+            return new R2ActionResult(
+                false,
+                false,
+                0,
+                0,
+                0,
+                null,
+                L("Could not reach the launcher bridge to clear the R2 Secret Access Key.", "Không thể kết nối tới trình khởi chạy để xóa R2 Secret Access Key."));
         }
     }
 
@@ -665,7 +690,14 @@ public sealed class DomainTunnelService : IDomainTunnelService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new R2ActionResult(false, false, 0, 0, 0, null, ex.Message);
+            return new R2ActionResult(
+                false,
+                false,
+                0,
+                0,
+                0,
+                null,
+                L("Could not reach the launcher bridge for the R2 action.", "Không thể kết nối tới trình khởi chạy để thực hiện thao tác R2."));
         }
     }
 
@@ -702,7 +734,10 @@ public sealed class DomainTunnelService : IDomainTunnelService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new DomainTunnelActionResult(false, ex.Message, null);
+            return new DomainTunnelActionResult(
+                false,
+                L("Could not reach the launcher bridge for the tunnel action.", "Không thể kết nối tới trình khởi chạy để thực hiện thao tác tunnel."),
+                null);
         }
     }
 

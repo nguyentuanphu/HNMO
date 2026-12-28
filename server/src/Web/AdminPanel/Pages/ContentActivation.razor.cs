@@ -200,6 +200,10 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
             this._selectedContentType = ContentActivationType.Items;
             this._targetVersion = GameVersion.Version097d;
         }
+        else if (HnmoSeasonInstance.IsSeasonNine)
+        {
+            this._targetVersion = GameVersion.Season9;
+        }
 
         this._navigationLockDisposable = this.NavigationManager.RegisterLocationChangingHandler(this.OnBeforeInternalNavigationAsync);
         this._disposeCts = new CancellationTokenSource();

@@ -212,7 +212,7 @@ public class InternalConnectServerController : ControllerBase
                 effectiveServerId = this._registered.TryGetValue(key, out var existing)
                     ? existing.EffectiveServerId
                     : this.AllocateEffectiveServerIdUnlocked(key);
-                serverInfo = new ServerInfo(effectiveServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+                serverInfo = new ServerInfo(effectiveServerId, request.Description, request.CurrentConnections, request.MaximumConnections, request.HumanConnections);
                 this._connectServer.RegisterGameServer(serverInfo, endPoint);
                 this._registered[key] = (effectiveServerId, serverInfo, endPoint);
             }
@@ -237,13 +237,16 @@ public class InternalConnectServerController : ControllerBase
 
                 if (request.MaximumConnections is > 0 && request.MaximumConnections.Value != entry.Info.MaximumConnections)
                 {
-                    var updated = new ServerInfo(entry.EffectiveServerId, entry.Info.Description, request.CurrentConnections, request.MaximumConnections.Value);
+                    var updated = new ServerInfo(entry.EffectiveServerId, entry.Info.Description, request.CurrentConnections, request.MaximumConnections.Value, request.HumanConnections);
                     this._connectServer.RegisterGameServer(updated, entry.EndPoint);
                     this._registered[key] = (entry.EffectiveServerId, updated, entry.EndPoint);
                 }
                 else
                 {
-                    this._connectServer.CurrentConnectionsChanged(entry.EffectiveServerId, request.CurrentConnections);
+                    this._connectServer.CurrentConnectionsChanged(
+                        entry.EffectiveServerId,
+                        request.CurrentConnections,
+                        request.HumanConnections ?? request.CurrentConnections);
                 }
 
                 return true;

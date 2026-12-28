@@ -120,9 +120,9 @@ void MatchStatus::Sync(bool visible)
         SyncField(binder, &MatchStatusRmlModel::team1Won, "team1_won", score1 > score2);
         SyncField(binder, &MatchStatusRmlModel::tieText, "tie_text", Narrow(I18N::Game::Tie));
         SyncField(binder, &MatchStatusRmlModel::outcome1, "outcome1",
-                  Narrow(score1 > score2 ? I18N::Game::Win : I18N::Game::Lose));
+                  Narrow(score1 > score2 ? I18N::Game::MatchOutcomeWin : I18N::Game::Lose));
         SyncField(binder, &MatchStatusRmlModel::outcome2, "outcome2",
-                  Narrow(score1 > score2 ? I18N::Game::Lose : I18N::Game::Win));
+                  Narrow(score1 > score2 ? I18N::Game::Lose : I18N::Game::MatchOutcomeWin));
     }
 
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), resultShown || !countdown.empty());

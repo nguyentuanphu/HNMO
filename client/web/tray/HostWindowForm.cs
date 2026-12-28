@@ -1671,8 +1671,16 @@ internal sealed class HostWindowForm : Form
 
     private void ShowPhone()
     {
-        ShowPhoneCode(this._homeCode, this.T("Same Wi-Fi", "Cùng Wi-Fi"), this._phone.HomeUrl, this._phone.HomeQr, this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào."));
-        ShowPhoneCode(this._tailscaleCode, "Tailscale", this._phone.TailscaleUrl, this._phone.TailscaleQr, this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này."));
+        var homeMissing = this._phone.PhonePlayAllowed == false
+            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho server này.")
+            : this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào.");
+        var tailscaleMissing = this._phone.PhonePlayAllowed == false
+            ? this.T("Phone play is off for this server.", "Chơi trên điện thoại đang tắt cho server này.")
+            : this._phone.TailscaleAllowed == false
+                ? this.T("Tailscale is off for this server.", "Tailscale đang tắt cho server này.")
+                : this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này.");
+        ShowPhoneCode(this._homeCode, this.T("Same Wi-Fi", "Cùng Wi-Fi"), this._phone.HomeUrl, this._phone.HomeQr, homeMissing);
+        ShowPhoneCode(this._tailscaleCode, "Tailscale", this._phone.TailscaleUrl, this._phone.TailscaleQr, tailscaleMissing);
         this.ShowSwitch("show-tailscale", this._showTailscalePill, this._phone.ShownToPlayers, GreenBadgeBg, GreenAccent);
         this._showTailscaleLabel.Text = this._phone switch
         {
@@ -3471,8 +3479,6 @@ internal sealed class HostWindowForm : Form
         }
     }
 
-    // TODO(#765 follow-up): the restore answer can ask for a confirm/retry (legacyBackupUnverified, restoreMissingRealms);
-    // that flow is not handled here yet and stays a separate PR (#753 review item 7).
     private async Task ConfirmAndRestoreBackupAsync(HostBackupEntry backup)
     {
         // One restore question at a time, and none while a restore runs.

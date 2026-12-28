@@ -73,7 +73,6 @@ internal class BarracksOfBalgass : BaseMapInitializer
         yield return this.CreateMonsterSpawn(107, this.NpcDictionary[409], 071, 101); // Balram (Trainee Soldier)
         yield return this.CreateMonsterSpawn(108, this.NpcDictionary[409], 064, 132); // Balram (Trainee Soldier)
         yield return this.CreateMonsterSpawn(109, this.NpcDictionary[409], 109, 101); // Balram (Trainee Soldier)
-        yield return this.CreateMonsterSpawn(309, this.NpcDictionary[409], 071, 101); // Balram (Trainee Soldier)
 
         yield return this.CreateMonsterSpawn(200, this.NpcDictionary[410], 098, 096); // Death Spirit (Trainee Soldier)
         yield return this.CreateMonsterSpawn(201, this.NpcDictionary[410], 122, 090); // Death Spirit (Trainee Soldier)

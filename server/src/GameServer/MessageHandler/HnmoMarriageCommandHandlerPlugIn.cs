@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Marriage;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Handles <see cref="HnmoMarriageCommand"/> packets (<c>F5 36</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Marriage handler", Description = "Handles marriage proposals, Devias ceremonies, couple titles, spouse warp, and divorces.")]
+[Display(Name = nameof(PlugInResources.HnmoMarriageCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoMarriageCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("69A8D3C2-4E71-40B5-9C64-28F5E0D9B7A1")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

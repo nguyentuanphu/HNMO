@@ -172,7 +172,7 @@
     <value>Fortschritt periodisch speichern</value>
   </data>
   <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
-    <value>Speichert den Fortschritt von Spielern periodisch, wenn ihr Status 'EnteredWorld' ist.</value>
+    <value>Speichert den Fortschritt von Spielern periodisch. Spieler in einem Handel oder mit Gegenständen in einer Kombinationsmaschine werden danach gespeichert.</value>
   </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
     <value>Erfahrungsverlust des Spielers nach dem Tod</value>
@@ -1441,7 +1441,7 @@
     <value>Für Bots gesperrte Karten</value>
   </data>
   <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
-    <value>Karten, auf die sich Bots nie teleportieren: dort jagen sie nicht, folgen keinem Gruppenleiter und nehmen an keinen Events teil; ein Bot, der sich dort anmeldet, verlässt sie. Spieler sind nicht betroffen.</value>
+    <value>Karten, auf die sich Bots nie teleportieren: dort jagen sie nicht und folgen keinem Gruppenleiter; ein Bot, der sich dort anmeldet, verlässt sie. Spieler sind nicht betroffen.</value>
   </data>
   <data name="BotConfiguration_PotionStockCharges_Name" xml:space="preserve">
     <value>Trankvorrat (Ladungen)</value>
@@ -1502,10 +1502,10 @@
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Gilden der Bots</value></data>
   <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bots gründen kleine eigene Gilden (bis zu 10 Mitglieder) und treten ihnen im Lauf der Stunden bei. Diese Gilden nehmen nicht an Gildenkriegen, Allianzen oder der Burgbelagerung teil, und Spieler können ihnen nicht beitreten. Bestehende Gilden bleiben, wenn dies ausgeschaltet wird.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
-    <value>Bots in Auslastungsanzeigen zählen</value>
+    <value>Bots als Spieler zählen</value>
   </data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
-    <value>Wenn aktiviert, zählen aktive Bots bei Serverauslastung und Verbindungszahlen mit.</value>
+    <value>Ändert die Spielerzahl in der Serverliste, den Admin-Summen und auf Discord.</value>
   </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>Selbstverteidigung der Bots</value>

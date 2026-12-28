@@ -1190,6 +1190,7 @@ void InitGame()
     InitPartyList();
 
     g_csQuest.clearQuest();
+    g_QuestMng.ResetSession();
 
     g_DuelMgr.Reset();
     UI::Windows::Hide(mu::ui::window::INTERFACE_DUEL_WINDOW);
@@ -1233,7 +1234,9 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Inventory::RestorePickedItem();
 
         MUHelper::g_MuHelper.EndSession();
+        UI::Windows::HideAllForLogout();
         mu::ui::hnmo::CloseHnmoWindows();
+        g_GuildCache.Reset();
         ReleaseMainData();
         CryWolfMVPInit();
 
@@ -1254,7 +1257,12 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
             AllStopSound();
             UI::Inventory::RestorePickedItem();
             MUHelper::g_MuHelper.EndSession();
+            UI::Windows::HideAllForLogout();
             ReleaseMainData();
+        }
+        else
+        {
+            UI::Windows::HideAllForLogout();
         }
 
         g_GuildCache.Reset();
@@ -1280,8 +1288,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
         GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
         mu::ui::hnmo::CloseHnmoWindows();
-        mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
-        mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().ResetSession();
+        mu::ui::hnmo::ResetHnmoSessions();
         g_csMapServer.Init();
         InitGame();
         break;
@@ -1309,7 +1316,12 @@ void ResetClientToLoginScene()
         AllStopSound();
         UI::Inventory::RestorePickedItem();
         MUHelper::g_MuHelper.EndSession();
+        UI::Windows::HideAllForLogout();
         ReleaseMainData();
+    }
+    else
+    {
+        UI::Windows::HideAllForLogout();
     }
 
     g_GuildCache.Reset();
@@ -1343,8 +1355,7 @@ void ResetClientToLoginScene()
     GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
     GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
     mu::ui::hnmo::CloseHnmoWindows();
-    mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
-    mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().ResetSession();
+    mu::ui::hnmo::ResetHnmoSessions();
     g_csMapServer.Init();
     InitGame();
 
@@ -2664,6 +2675,7 @@ BOOL ReceiveTeleport(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         }
 
         UI::Windows::HideAll();
+        mu::ui::hnmo::CloseHnmoWindows();
 
         CreatePetDarkSpirit_Now(Hero);
         CreateEffect(BITMAP_MAGIC + 2, o->Position, o->Angle, o->Light, 0, o);

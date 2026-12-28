@@ -396,7 +396,7 @@ public sealed class MarriagePlugIn :
         var engine = this.GetEngine();
         if (!engine.Configuration.AllowSpouseWarp)
         {
-            await this.NotifyPlayerAsync(player, "WarpDisabled", "Spouse warp is disabled on this server.", "Dịch chuyển tới phu thê đang tắt trên máy chủ này.").ConfigureAwait(false);
+            await this.NotifyPlayerAsync(player, "WarpDisabled", "Spouse warp is disabled on this server.", "Dịch chuyển tới phu thê đang tắt trên server này.").ConfigureAwait(false);
             return;
         }
 

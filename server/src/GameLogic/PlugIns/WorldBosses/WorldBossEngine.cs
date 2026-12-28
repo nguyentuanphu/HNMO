@@ -434,7 +434,10 @@ public sealed class WorldBossEngine
 
             this.Keep(record);
             this.Store.Changed();
-            return new WorldBossKillOutcome(record, rewards);
+            var participants = ranked
+                .Select(r => new WorldBossKillParticipant(r.Entry.CharacterId, r.Entry.Login, r.Entry.Name, r.Rank))
+                .ToList();
+            return new WorldBossKillOutcome(record, rewards, participants);
         }
     }
 

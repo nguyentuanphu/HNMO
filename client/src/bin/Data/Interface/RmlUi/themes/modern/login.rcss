@@ -260,12 +260,16 @@ body {
 }
 
 /* Intentionally external to the forged dialog shell. top:257dp = 245dp window height + 12dp
-   below it. */
-.trust-warning {
+   below it; stacked in block flow so wrapped warnings never overlap #developer_credit. */
+.login-below {
 	position: absolute;
-	left: 30dp;
+	left: 12dp;
+	right: 12dp;
 	top: 257dp;
-	width: 280dp;
+}
+
+.trust-warning {
+	display: block;
 	font-size: 10dp;
 	font-effect: shadow(0dp 1dp #000000);
 	color: token(semantic-warning);
@@ -273,14 +277,16 @@ body {
 }
 
 .credential-warning {
-	position: absolute;
-	left: 30dp;
-	top: 278dp;
-	width: 280dp;
+	display: block;
+	margin-top: 4dp;
 	font-size: 10dp;
 	font-effect: shadow(0dp 1dp #000000);
 	color: #ff9b7a;
 	font-family: "token(font-body)";
+}
+
+.credential-warning.hidden {
+	display: none;
 }
 
 /* The buttons' click kinds (click-sound, UI/RmlBridge/RmlClickSounds.h): the Sound
@@ -289,10 +295,8 @@ body {
 .btn-cancel { click-sound: cancel; }
 
 .developer-credit {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 291dp;
+	display: block;
+	margin-top: 6dp;
 	text-align: center;
 	font-size: 10dp;
 	font-effect: shadow(0dp 1dp #000000);

@@ -3,6 +3,7 @@
 // (CInventoryActionController: use it, else wear it, else put it on the ground) and the one-at-a-time
 // use request (SendRequestUse / ConsumeItemRequest, EnableUse).
 
+import { read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import { BAG, VAULT, Equipment, Inventory, NpcWindow, Storage, type Item } from './inventory.js';
 import { allItemDefinitions, itemDefinition, type ItemDefinition } from './items.js';
@@ -217,6 +218,7 @@ const between = (type: number, first: number, last: number) => type >= first && 
 export function consumeDecision(item: Item, context: UseContext): UseDecision {
   const type = typeOf(item);
   if (type === ItemKind.TOWN_PORTAL_SCROLL || type === ItemKind.MAGIC_BACKPACK || type === ItemKind.VAULT_EXPANSION_CERTIFICATE) return 'use';
+  if (type === HELPER + 15 || between(type, HELPER + 54, HELPER + 58) || type === HELPER + 66) return 'handled';
   const isPotion = between(type, ItemKind.APPLE, ItemKind.ALE) || between(type, ItemKind.SMALL_SHIELD_POTION, ItemKind.LARGE_COMPLEX_POTION);
   if (isPotion || (type === ItemKind.REMEDY_OF_LOVE && item.level === 0)
     || between(type, ItemKind.JACK_OLANTERN_BLESSINGS, ItemKind.JACK_OLANTERN_DRINK)
@@ -246,17 +248,15 @@ export function consumeDecision(item: Item, context: UseContext): UseDecision {
   return 'continue';
 }
 
-// Items the desktop answers with a dialog or an event window first (fruits, reset fruits, tickets,
+// Items the desktop answers with a dialog or an event window first (tickets,
 // talismans of resurrection and mobility, armor of guardsman, …): not dropped or worn by a right click.
 function isKnownWithDialog(type: number): boolean {
   return [
-    HELPER + 15, // fruits
     HELPER + 18, // invisibility cloak
     HELPER + 29, // armor of guardsman
     HELPER + 46, HELPER + 47, HELPER + 51, HELPER + 61, HELPER + 121, POTION + 19, // tickets and invitations
-    HELPER + 66, // invitation to the Santa village
     HELPER + 69, HELPER + 70, // talismans of resurrection and mobility
-  ].includes(type) || between(type, HELPER + 54, HELPER + 58); // reset fruits
+  ].includes(type);
 }
 
 // GameLogic::Items::IsHighValueItem: what the game won't put on the ground.
@@ -286,6 +286,35 @@ export function equipSlotFor(item: Item, equipped: ReadonlyMap<number, Item>, cl
   return alternate !== null && !equipped.has(alternate) ? alternate : null;
 }
 
+const FRUIT_STAT_NAMES: Record<number, string> = {
+  0: 'Energy',
+  1: 'Vitality',
+  2: 'Agility',
+  3: 'Strength',
+  4: 'Command',
+};
+
+/** Maps server FruitConsumptionResponse (C1 2C) to a player-facing status message. */
+export function fruitConsumptionResponseText(result: number, statPoints: number, statType: number): string | null {
+  const statName = FRUIT_STAT_NAMES[statType] ?? 'Stat';
+  switch (result) {
+    case 0x00: return `Fruit stat increased: +${statPoints} ${statName}.`;
+    case 0x01: return 'Stat creation failed from fruit combination.';
+    case 0x02: return 'Fruit stat cannot increase.';
+    case 0x03:
+    case 0x06: return `Fruit stat decreased: -${statPoints} ${statName}.`;
+    case 0x04:
+    case 0x07: return 'Fruit decrease failed.';
+    case 0x05:
+    case 0x08: return 'Fruit stat cannot decrease.';
+    case 0x10: return 'To decrease the fruit, weapons, armors and others must be removed.';
+    case 0x21:
+    case 0x25: return 'Impossible since the usable fruit points are at maximum.';
+    case 0x26: return 'Cannot be decreased under the default stat value.';
+    default: return null;
+  }
+}
+
 /** Sends use requests one at a time, like the desktop's EnableUse. */
 export class ItemUser {
   /** Told when an item is used on its own (the potion and apple sounds). */
@@ -295,9 +324,17 @@ export class ItemUser {
 
   constructor(private readonly connection: Connection, private readonly inventory: Inventory, private readonly message: (text: string) => void) {
     // The answers that free the next use: item removed (C1 28), durability (C1 2A), life/mana (C1 26),
-    // a server message (C1 0D).
+    // fruit consumption result (C1 2C), a server message (C1 0D).
     connection.onPacket((bytes) => {
-      if (bytes[0] === 0xc1 && [0x26, 0x28, 0x2a, 0x0d].includes(bytes[2])) this.free();
+      if (bytes[0] !== 0xc1) return;
+      if (bytes[2] === 0x2c) {
+        this.free();
+        const pkt = read<{ Result: number; StatPoints: number; StatType: number }>('ServerToClient', 'FruitConsumptionResponse', bytes);
+        const text = fruitConsumptionResponseText(pkt.Result, pkt.StatPoints, pkt.StatType);
+        if (text) this.message(text);
+        return;
+      }
+      if ([0x26, 0x28, 0x2a, 0x0d].includes(bytes[2])) this.free();
     });
   }
 
@@ -307,7 +344,7 @@ export class ItemUser {
   }
 
   /** ConsumeItemRequest for a bag slot; false when not sent. */
-  use(slot: number, target = 0): boolean {
+  use(slot: number, target = 0, fruitConsumption: 0 | 1 = 0): boolean {
     // IsCanUseItem: not while the vault (or a trade) is open.
     if (this.inventory.openWindow === NpcWindow.VAULT) {
       this.message('You cannot use your items while using the vault or while trading.');
@@ -317,7 +354,7 @@ export class ItemUser {
     this.busy = true;
     // The desktop waits for the answer only; a lost answer would block items for good, so give up after a while.
     this.busyTimer = setTimeout(() => { this.busy = false; }, 1500);
-    this.connection.send('ClientToServer', 'ConsumeItemRequest', { ItemSlot: slot, TargetSlot: target, FruitConsumption: 1 });
+    this.connection.send('ClientToServer', 'ConsumeItemRequest', { ItemSlot: slot, TargetSlot: target, FruitConsumption: fruitConsumption });
     const item = this.inventory.items.get(slot);
     if (item && target === 0) this.onUsed?.(item);
     return true;
@@ -333,6 +370,10 @@ export interface RightClickContext extends UseContext {
   sell?: (slot: number, item: Item) => void;
   /** Asks before a Talisman of Resurrection or Mobility is used; false for other items. */
   talisman?: (slot: number, item: Item) => boolean;
+  /** Confirms Reset Fruit / Santa Village Invitation before sending ConsumeItemRequest. */
+  confirm?: (text: string) => Promise<boolean>;
+  /** Chooses Add vs Decrease before using a Fruit (13:15). */
+  choose?: (title: string, options: { label: string; lines: string[] }[], cancelLabel?: string) => Promise<number | null>;
 }
 
 // CInventoryActionController::HandleRightClick for a bag item: into the vault while it's open; else
@@ -352,6 +393,39 @@ export function rightClickBagItem(slot: number, item: Item, context: RightClickC
   }
   if (slot < BAG.firstSlot) return; // worn items are taken off by dragging
   if (context.talisman?.(slot, item)) return;
+  const type = typeOf(item);
+  if (type === HELPER + 15) {
+    if (context.choose) {
+      void context.choose('Fruit', [
+        { label: 'Increase stat points', lines: ['Add 1~3 stat points using this Fruit.'] },
+        { label: 'Decrease stat points', lines: ['Remove 1~9 stat points using this Fruit.'] },
+      ], 'Cancel').then((picked) => {
+        if (picked === 0) context.user.use(slot, 0, 0);
+        else if (picked === 1) context.user.use(slot, 0, 1);
+      });
+    } else if (context.confirm) {
+      void context.confirm('Do you want to use the Fruit to increase stat points?').then((yes) => {
+        if (yes) context.user.use(slot, 0, 0);
+      });
+    }
+    return;
+  }
+  if (between(type, HELPER + 54, HELPER + 58)) {
+    if (context.confirm) {
+      void context.confirm('Do you want to use this Reset Fruit?').then((yes) => {
+        if (yes) context.user.use(slot, 0, 0);
+      });
+    }
+    return;
+  }
+  if (type === HELPER + 66) {
+    if (context.confirm) {
+      void context.confirm("Would you like to move to Santa's Village?").then((yes) => {
+        if (yes) context.user.use(slot, 0, 0);
+      });
+    }
+    return;
+  }
   const decision = consumeDecision(item, context);
   if (decision === 'use') { context.user.use(slot); return; }
   if (decision === 'handled') return;

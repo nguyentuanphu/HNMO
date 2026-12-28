@@ -148,8 +148,11 @@
    105 and 155 of 190), as fractions of the row. */
 .col-strife { display: none; }
 .col-map    { left: 23.7%; }
+#head .col-map    { --fit-w: 56px; }
 .col-level  { left: 55.3%; }
+#head .col-level  { --fit-w: 48px; }
 .col-zen    { left: 81.6%; }
+#head .col-zen    { --fit-w: 40px; }
 
 /* win_scrollbar: the arrows at both ends, the track between two 106,97,88 lines, the grey thumb. */
 @spritesheet mc-scroll-sheet

@@ -5,6 +5,7 @@
 import { REALM_KEYS, realmTexts, type RealmKey } from '../net/realmDiscovery.js';
 import type { RealmColumnView } from '../net/realmServers.js';
 import { realmNote } from './seasonColumns.js';
+import { ensureGameArt, gameArtStyle, gameButtonLook } from './gameArt.js';
 
 export interface RealmBarSource {
   realm(key: RealmKey): RealmColumnView;
@@ -22,17 +23,25 @@ export function realmName(key: RealmKey, vi: boolean): string {
 export function mountRealmBar(source: RealmBarSource, vi: boolean, parent: HTMLElement = document.body): () => void {
   const bar = document.createElement('div');
   bar.id = 'realmStatus';
+  bar.className = 'hnmo-realm-status';
   bar.setAttribute('role', 'status');
   bar.setAttribute('aria-live', 'polite');
   Object.assign(bar.style, {
     position: 'fixed', top: '10px', left: '50%', transform: 'translateX(-50%)', zIndex: '40', display: 'grid', gap: '4px',
-    maxWidth: 'min(92vw, 560px)', padding: '6px 10px', borderRadius: '8px', background: 'rgba(10,13,20,.82)', color: '#e6e8ef',
+    maxWidth: 'min(92vw, 560px)', padding: '8px 12px', color: '#e6e8ef',
     font: '13px system-ui, sans-serif', textAlign: 'center',
   });
+  ensureGameArt();
+  const barArt = gameArtStyle(`
+    .hnmo-realm-status { background: transparent; decorator: tiled-box(hnmo-frame-tl, hnmo-frame-t, hnmo-frame-tr, hnmo-frame-l, hnmo-frame-c, hnmo-frame-r, hnmo-frame-bl, hnmo-frame-b, hnmo-frame-br) padding-box, image(hnmo-back cover left top) content-box; }
+    ${gameButtonLook('#realmRetry')}
+  `);
+  bar.append(barArt);
   const lines = new Map<RealmKey, { line: HTMLElement; text: HTMLElement }>();
   const retry = document.createElement('button');
   retry.type = 'button';
   retry.id = 'realmRetry';
+  retry.className = 'hnmo-btn';
   retry.textContent = realmTexts(vi).retry;
   let stopped = false;
   retry.addEventListener('click', () => { if (!stopped) source.retry(); });

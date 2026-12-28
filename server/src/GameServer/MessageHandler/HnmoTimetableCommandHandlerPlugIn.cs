@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
+using HNMO.GameServer.Properties;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Timetable;
 using HNMO.GameLogic.Views;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// Handles <see cref="HnmoTimetableCommand"/> packets (<c>F5 32</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Timetable handler", Description = "Handles HNMO event and boss timetable requests.")]
+[Display(Name = nameof(PlugInResources.HnmoTimetableCommandHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoTimetableCommandHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C4A3195B-7D28-4C0E-92F1-4E6B81A3901D")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

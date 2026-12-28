@@ -209,4 +209,9 @@ public enum GameVersion
     /// The Season 6 Episode 3.
     /// </summary>
     Season6Episode3 = 603000,
+
+    /// <summary>
+    /// The Season 9.
+    /// </summary>
+    Season9 = 900000,
 }
