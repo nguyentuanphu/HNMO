@@ -134,4 +134,38 @@ public sealed class ArenaRulesTest
         Assert.That(await ChatCommandGroupHandlerPlugIn.TryReplyGiftBoxUnavailableAsync(player, packet).ConfigureAwait(false), Is.False);
         giftBoxView.VerifyNoOtherCalls();
     }
+
+    /// <summary>Season 6.3 publishes a player's guild membership to the shared lookup table on change and skips duplicate writes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GuildsPlugInPublishesGuildMemberOnlyOnChangeAsync()
+    {
+        var previous = HNMO.Persistence.ArenaShared.Current;
+        var calls = new List<(string Login, Guid? GuildId, string? GuildName)>();
+        var shared = new Mock<HNMO.Persistence.IArenaShared>();
+        shared.Setup(s => s.PublishGuildMember(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<string?>()))
+            .Callback<string, Guid?, string?>((l, id, name) => calls.Add((l, id, name)));
+        HNMO.Persistence.ArenaShared.Current = shared.Object;
+        try
+        {
+            var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+            player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "Alice" };
+            var plugIn = new HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn();
+            var guildA = Guid.NewGuid();
+
+            plugIn.PublishArenaGuildMember(player, new HNMO.GameLogic.PlugIns.Guilds.GuildKey(guildA, "Legends"));
+            plugIn.PublishArenaGuildMember(player, new HNMO.GameLogic.PlugIns.Guilds.GuildKey(guildA, "Legends"));
+            plugIn.PublishArenaGuildMember(player, null);
+
+            Assert.That(calls, Is.EqualTo(new (string, Guid?, string?)[]
+            {
+                ("Alice", guildA, "Legends"),
+                ("Alice", null, null),
+            }));
+        }
+        finally
+        {
+            HNMO.Persistence.ArenaShared.Current = previous;
+        }
+    }
 }

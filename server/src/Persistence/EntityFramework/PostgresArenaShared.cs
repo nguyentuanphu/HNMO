@@ -46,6 +46,11 @@ public sealed class PostgresArenaShared : IArenaShared
             "Reason" text NOT NULL DEFAULT '',
             "CreatedUtc" timestamp with time zone NOT NULL,
             "ClaimedUtc" timestamp with time zone NULL);
+        CREATE TABLE IF NOT EXISTS data."HnmoArenaGuildMember" (
+            "Login" text PRIMARY KEY,
+            "GuildId" uuid NOT NULL,
+            "GuildName" text NOT NULL,
+            "UpdatedUtc" timestamp with time zone NOT NULL);
         CREATE TABLE IF NOT EXISTS data."HnmoOnlinePlayer" (
             "Login" text PRIMARY KEY,
             "Character" text NOT NULL,
@@ -437,21 +442,90 @@ public sealed class PostgresArenaShared : IArenaShared
     /// <inheritdoc />
     public (Guid Id, string Name)? GuildOf(string login)
     {
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return null;
+        }
+
         using var connection = this.Open();
         using var command = new NpgsqlCommand(
-            """
-            SELECT g."Id", g."Name" FROM guild."GuildMember" m
-            JOIN guild."Guild" g ON g."Id" = m."GuildId"
-            JOIN data."Character" c ON c."Id" = m."Id"
-            JOIN data."Account" a ON a."Id" = c."AccountId"
-            WHERE lower(a."LoginName") = lower(@login)
-            ORDER BY m."Status" DESC, g."Name"
-            LIMIT 1
-            """,
+            """SELECT "GuildId", "GuildName" FROM data."HnmoArenaGuildMember" WHERE "Login" = @login LIMIT 1""",
             connection);
-        command.Parameters.AddWithValue("login", login.Trim());
+        command.Parameters.AddWithValue("login", Key(login));
         using var reader = command.ExecuteReader();
         return reader.Read() ? (reader.GetGuid(0), reader.GetString(1)) : null;
+    }
+
+    /// <inheritdoc />
+    public void PublishGuildMember(string login, Guid? guildId, string? guildName)
+    {
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return;
+        }
+
+        var key = Key(login);
+        using var connection = this.Open();
+        if (guildId is not { } id || string.IsNullOrWhiteSpace(guildName))
+        {
+            using var delete = new NpgsqlCommand("""DELETE FROM data."HnmoArenaGuildMember" WHERE "Login" = @login""", connection);
+            delete.Parameters.AddWithValue("login", key);
+            delete.ExecuteNonQuery();
+            return;
+        }
+
+        using var upsert = new NpgsqlCommand(
+            """
+            INSERT INTO data."HnmoArenaGuildMember" ("Login", "GuildId", "GuildName", "UpdatedUtc")
+            VALUES (@login, @guildId, @guildName, @now)
+            ON CONFLICT ("Login") DO UPDATE SET
+                "GuildId" = EXCLUDED."GuildId",
+                "GuildName" = EXCLUDED."GuildName",
+                "UpdatedUtc" = EXCLUDED."UpdatedUtc"
+            """,
+            connection);
+        upsert.Parameters.AddWithValue("login", key);
+        upsert.Parameters.AddWithValue("guildId", id);
+        upsert.Parameters.AddWithValue("guildName", guildName.Trim());
+        upsert.Parameters.AddWithValue("now", DateTime.UtcNow);
+        upsert.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
+    public void ReplaceGuildMembers(IReadOnlyList<(string Login, Guid GuildId, string GuildName)> members)
+    {
+        var now = DateTime.UtcNow;
+        using var connection = this.Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var (login, guildId, guildName) in members)
+        {
+            if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(guildName))
+            {
+                continue;
+            }
+
+            using var upsert = new NpgsqlCommand(
+                """
+                INSERT INTO data."HnmoArenaGuildMember" ("Login", "GuildId", "GuildName", "UpdatedUtc")
+                VALUES (@login, @guildId, @guildName, @now)
+                ON CONFLICT ("Login") DO UPDATE SET
+                    "GuildId" = EXCLUDED."GuildId",
+                    "GuildName" = EXCLUDED."GuildName",
+                    "UpdatedUtc" = EXCLUDED."UpdatedUtc"
+                """,
+                connection,
+                transaction);
+            upsert.Parameters.AddWithValue("login", Key(login));
+            upsert.Parameters.AddWithValue("guildId", guildId);
+            upsert.Parameters.AddWithValue("guildName", guildName.Trim());
+            upsert.Parameters.AddWithValue("now", now);
+            upsert.ExecuteNonQuery();
+        }
+
+        using var remove = new NpgsqlCommand("""DELETE FROM data."HnmoArenaGuildMember" WHERE "UpdatedUtc" < @now""", connection, transaction);
+        remove.Parameters.AddWithValue("now", now);
+        remove.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     /// <inheritdoc />
@@ -615,6 +689,7 @@ public sealed class PostgresArenaShared : IArenaShared
                             "data.\"HnmoArenaAccount\"",
                             "data.\"HnmoArenaSchedule\"",
                             "data.\"HnmoArenaGuildXp\"",
+                            "data.\"HnmoArenaGuildMember\"",
                             "data.\"HnmoOnlinePlayer\"",
                             "data.\"HnmoLicensedLogin\"",
                             "data.\"HnmoCrossWhisper\"",

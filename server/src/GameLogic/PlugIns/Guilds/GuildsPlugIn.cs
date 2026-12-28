@@ -63,6 +63,8 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
 
     private readonly ConcurrentDictionary<string, int> _onlineMinutes = new(StringComparer.Ordinal);
 
+    private readonly ConcurrentDictionary<string, (Guid? Id, string? Name)> _publishedGuilds = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
     private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(20));
 
@@ -553,6 +555,35 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         return null;
     }
 
+    /// <summary>Publishes one Season 6.3 account's guild membership to the shared lookup table when it changes.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="key">The player's guild, or <c>null</c> without one.</param>
+    internal void PublishArenaGuildMember(Player player, GuildKey? key)
+    {
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
+            || Persistence.ArenaShared.Current is not { } shared
+            || player.Account?.LoginName is not { Length: > 0 } login)
+        {
+            return;
+        }
+
+        var next = (key?.GuildId, key?.Name);
+        if (this._publishedGuilds.TryGetValue(login, out var previous) && previous == next)
+        {
+            return;
+        }
+
+        try
+        {
+            shared.PublishGuildMember(login, key?.GuildId, key?.Name);
+            this._publishedGuilds[login] = next;
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogWarning(ex, "Guilds: couldn't publish the guild of {Player} for the Arena.", player);
+        }
+    }
+
     private async ValueTask TickPlayerAsync(Player player, GuildEngine engine, DateTime now)
     {
         if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _) || player.PlayerState.CurrentState != PlayerState.EnteredWorld)
@@ -561,6 +592,7 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         }
 
         var key = await GuildOfAsync(player).ConfigureAwait(false);
+        this.PublishArenaGuildMember(player, key);
         if (key is not null)
         {
             var minutes = this._onlineMinutes.AddOrUpdate(characterId, 1, (_, m) => m + 1);
