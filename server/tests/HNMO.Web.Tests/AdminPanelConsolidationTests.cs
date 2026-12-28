@@ -185,6 +185,93 @@ public sealed class AdminPanelConsolidationTests
     }
 
     /// <summary>
+    /// Verifies that maps sharing a <see cref="GameMapDefinition.Number"/> (such as Devil Square 1..4 and 5..7)
+    /// receive distinct checkbox IDs and <c>for</c> labels and toggle independently.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BotsSettingsGivesUniqueLabelsAndIdsToDevilSquareMapsAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+            void AddMap(short number, int discriminator, string name)
+            {
+                var map = setup.CreateNew<GameMapDefinition>();
+                map.Number = number;
+                map.Discriminator = discriminator;
+                map.Name = name;
+                config.Maps.Add(map);
+            }
+
+            AddMap(0, 0, "Lorencia");
+            AddMap(9, 1, "Devil Square 1");
+            AddMap(9, 2, "Devil Square 2");
+            AddMap(9, 3, "Devil Square 3");
+            AddMap(9, 4, "Devil Square 4");
+            AddMap(32, 5, "Devil Square 5");
+            AddMap(32, 6, "Devil Square 6");
+            AddMap(32, 7, "Devil Square 7");
+
+            var botPlugin = setup.CreateNew<PlugInConfiguration>();
+            botPlugin.TypeId = typeof(BotFeaturePlugIn).GUID;
+            botPlugin.IsActive = false;
+            botPlugin.CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { NumberOfAccounts = 12 });
+            config.PlugInConfigurations.Add(botPlugin);
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var bunit = CreateBunitContext(provider, config, m => m.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BotFeaturePlugIn>());
+        var page = bunit.Render<BotsSettings>();
+        page.WaitForElement("#bots-forbidden-maps", LoadTimeout);
+
+        var inputs = page.FindAll("#bots-forbidden-maps input[type=checkbox]");
+        var ids = inputs.Select(i => i.GetAttribute("id")).ToList();
+        Assert.That(ids, Is.Unique);
+        Assert.That(ids, Is.EquivalentTo(new[]
+        {
+            "bots-map-0",
+            "bots-map-9-1",
+            "bots-map-9-2",
+            "bots-map-9-3",
+            "bots-map-9-4",
+            "bots-map-32-5",
+            "bots-map-32-6",
+            "bots-map-32-7",
+        }));
+
+        foreach (var (id, expectedLabel) in new[]
+        {
+            ("bots-map-9-1", "Devil Square 1"),
+            ("bots-map-9-2", "Devil Square 2"),
+            ("bots-map-9-3", "Devil Square 3"),
+            ("bots-map-9-4", "Devil Square 4"),
+            ("bots-map-32-5", "Devil Square 5"),
+            ("bots-map-32-6", "Devil Square 6"),
+            ("bots-map-32-7", "Devil Square 7"),
+        })
+        {
+            Assert.That(page.Find($"label[for='{id}']").TextContent.Trim(), Is.EqualTo(expectedLabel));
+        }
+
+        await page.Find("#bots-plugin-active").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
+        await page.Find("#bots-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
+        page.Find("#bots-map-9-2").Change(true);
+        page.Find("#bots-save").Click();
+        page.WaitForAssertion(() => Assert.That(page.Find("#bots-status-badge").TextContent.Trim(), Is.EqualTo("On now")), LoadTimeout);
+
+        using var verifyContext = provider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        var storedRow = (await verifyContext.GetAsync<PlugInConfiguration>().ConfigureAwait(false))
+            .Single(p => p.TypeId == typeof(BotFeaturePlugIn).GUID);
+        var source = bunit.Services.GetRequiredService<IDataSource<GameConfiguration>>();
+        var saved = storedRow.GetConfiguration<BotConfiguration>(new ByDataSourceReferenceHandler(source));
+        Assert.That(saved!.MapsForbiddenForBots.Select(m => (m.Number, m.Discriminator)), Is.EqualTo(new[] { ((short)9, 2) }));
+    }
+
+    /// <summary>
     /// Next to the starter-gear switch, the Bots page must tell hosts in EN and VI that existing bots
     /// do not change until they reset and regenerate.
     /// </summary>

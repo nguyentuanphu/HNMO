@@ -12,8 +12,8 @@ const COPY: Record<string, [string, string]> = {
   ],
   haRefusedTitle: ['Host verification required', 'Cần xác minh từ server'],
   haRefusedBody: [
-    'Open this page from the HNMO window (or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.',
-    'Hãy mở trang này từ cửa sổ HNMO (hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.',
+    'Open this page from the HNMO window (or press O in the HNMO console window, or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.',
+    'Hãy mở trang này từ cửa sổ HNMO (hoặc nhấn phím O trong cửa sổ console HNMO, hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.',
   ],
   haWait: [
     'The database is starting. This takes a few minutes the first time; the form appears when it is ready.',

@@ -404,14 +404,22 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
+        var adminBase = ResolvePrimaryAdminUrl().TrimEnd('/');
         var targetUrl = !hostAccountReady
-            ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
+            ? $"{adminBase}/create-host-account"
             : adminControl;
         Console.WriteLine($"HNMO is already running: {targetUrl} / HNMO đang chạy rồi: {targetUrl}");
-        if (!hostAccountReady)
+        if (!headlessNoBrowser && !noBrowser && !Console.IsOutputRedirected)
+        {
+            var token = !hostAccountReady ? HostSetupSecret.TryRead(resolvedSaveDir) : null;
+            var openUrl = GameLauncher.BuildConsoleAdminUrl(adminBase, !hostAccountReady, token);
+            GameLauncher.OpenBrowser(openUrl);
+        }
+        else if (!hostAccountReady && !OperatingSystem.IsWindows())
         {
             Console.WriteLine("Run ./start-hnmo.sh to print the sign-up URL with the host token on your terminal.");
         }
+
         Console.WriteLine($"Open {targetUrl}");
         return;
     }
@@ -635,6 +643,16 @@ if (!isToolCommand)
             saveFolder,
             () => ResolvePrimarySeason(LoadLiveSettings()),
             ConfirmAdminPort,
+            app.Logger,
+            app.Lifetime.ApplicationStopping)));
+    }
+
+    if (launcherOptions.Enabled && !headlessNoBrowser && !noBrowser && !Console.IsInputRedirected)
+    {
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => RunConsoleOpenKeyLoopAsync(
+            ResolvePrimaryAdminUrl,
+            resolvedSaveDir,
+            launcherOptions.HostSetupToken,
             app.Logger,
             app.Lifetime.ApplicationStopping)));
     }
@@ -1813,6 +1831,50 @@ internal partial class Program
                 ?? resolveSeasonUrl(HnmoSeasonInstance.Classic)
                 ?? resolveHostUrl();
         };
+
+    internal static void HandleConsoleOpenShortcut(
+        string primaryAdminUrl,
+        string saveDir,
+        string? hostSetupToken,
+        Func<string?, ILogger?, bool> openBrowser,
+        ILogger? logger)
+    {
+        var firstRun = !File.Exists(Path.Combine(saveDir, HostAccountEndpoints.HostAccountReadyFileName));
+        var token = firstRun
+            ? (string.IsNullOrWhiteSpace(hostSetupToken) ? HostSetupSecret.TryRead(saveDir) : hostSetupToken)
+            : null;
+        var url = GameLauncher.BuildConsoleAdminUrl(primaryAdminUrl, firstRun, token);
+        openBrowser(url, logger);
+    }
+
+    private static async Task RunConsoleOpenKeyLoopAsync(
+        Func<string> resolvePrimaryAdminUrl,
+        string saveDir,
+        string? hostSetupToken,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                if (Console.KeyAvailable)
+                {
+                    var key = Console.ReadKey(intercept: true);
+                    if (key.Key == ConsoleKey.O)
+                    {
+                        HandleConsoleOpenShortcut(resolvePrimaryAdminUrl(), saveDir, hostSetupToken, GameLauncher.OpenBrowser, logger);
+                    }
+                }
+
+                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException)
+        {
+            // Redirected/closed console or shutdown.
+        }
+    }
 
     internal static void MapTopUpRoutes(
         WebApplication app,

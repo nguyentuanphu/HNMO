@@ -279,4 +279,68 @@ public class NoBrowserOnStartTests
             CleanupDir(tempDir);
         }
     }
+
+    [Test]
+    public void ConsoleWindow_FirstRunAndSecondStart_BuildsCorrectUrls_AndReadyLinesNeverContainToken()
+    {
+        Assert.That(
+            GameLauncher.BuildConsoleAdminUrl("http://127.0.0.1:8096", firstRun: true, hostToken: " secret-tok "),
+            Is.EqualTo("http://127.0.0.1:8096/create-host-account#host=secret-tok"));
+        Assert.That(
+            GameLauncher.BuildConsoleAdminUrl("http://127.0.0.1:8096", firstRun: false, hostToken: "secret-tok"),
+            Is.EqualTo("http://127.0.0.1:8096/server-control"));
+
+        var lines = GameLauncher.ReadyLines(
+            firstRun: true,
+            controlUrl: "http://127.0.0.1:8096/create-host-account",
+            playUrl: "http://localhost:8080/",
+            adminUrl: "http://127.0.0.1:8096",
+            browserOpened: true,
+            consoleShortcutAvailable: true);
+        var joined = string.Join("\n", lines);
+        Assert.That(joined, Does.Contain("Press O"));
+        Assert.That(joined, Does.Contain("Nhấn phím O"));
+        Assert.That(joined, Does.Not.Contain("#host="));
+    }
+
+    [Test]
+    public void HandleConsoleOpenShortcut_OpensFirstRunWithToken_AndSecondStartWithoutToken()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-console-open-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            var opened = new List<string?>();
+            Program.HandleConsoleOpenShortcut(
+                "http://127.0.0.1:8097",
+                saveDir,
+                "console-host-secret",
+                (url, _) =>
+                {
+                    opened.Add(url);
+                    return true;
+                },
+                NullLogger.Instance);
+            Assert.That(opened, Is.EqualTo(new[] { "http://127.0.0.1:8097/create-host-account#host=console-host-secret" }));
+
+            File.WriteAllText(Path.Combine(saveDir, HostAccountEndpoints.HostAccountReadyFileName), "{}");
+            opened.Clear();
+            Program.HandleConsoleOpenShortcut(
+                "http://127.0.0.1:8097",
+                saveDir,
+                "console-host-secret",
+                (url, _) =>
+                {
+                    opened.Add(url);
+                    return true;
+                },
+                NullLogger.Instance);
+            Assert.That(opened, Is.EqualTo(new[] { "http://127.0.0.1:8097/server-control" }));
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
 }
