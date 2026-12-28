@@ -50,6 +50,10 @@ public sealed class RateTuningConfiguration
     /// Gets or sets a value indicating whether the zen of a kill comes from <see cref="ZenTable"/> on the maps it lists
     /// (as the servers' ZenDrop.xml) instead of from the gained experience. The multipliers still apply.
     /// </summary>
+    [Display(
+        Name = nameof(HNMO.GameLogic.Properties.PlugInResources.RateTuning_ZenTableEnabled_Name),
+        Description = nameof(HNMO.GameLogic.Properties.PlugInResources.RateTuning_ZenTableEnabled_Description),
+        ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public bool ZenTableEnabled { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the table's zen is multiplied by the monster's level.</summary>

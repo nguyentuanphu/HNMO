@@ -1487,7 +1487,7 @@
     <value>Maximum Master Level</value>
   </data>
   <data name="GameConfiguration_MaximumMasterLevel_Description" xml:space="preserve">
-    <value></value>
+    <value>On Season 9, this value is overwritten by Season 9 Systems (/s9-systems, Highest master level).</value>
   </data>
   <data name="GameConfiguration_ExperienceRate_Caption" xml:space="preserve">
     <value>Experience Rate</value>
@@ -1595,7 +1595,7 @@
     <value>Maximum Party Size</value>
   </data>
   <data name="GameConfiguration_MaximumPartySize_Description" xml:space="preserve">
-    <value></value>
+    <value>Takes effect after the next server restart.</value>
   </data>
   <data name="GameConfiguration_ShouldDropMoney_Caption" xml:space="preserve">
     <value>Should Drop Money</value>
@@ -1607,13 +1607,13 @@
     <value>Item Drop Duration</value>
   </data>
   <data name="GameConfiguration_ItemDropDuration_Description" xml:space="preserve">
-    <value></value>
+    <value>Takes effect after the next server restart.</value>
   </data>
   <data name="GameConfiguration_MaximumItemOptionLevelDrop_Caption" xml:space="preserve">
     <value>Maximum Item Option Level Drop</value>
   </data>
   <data name="GameConfiguration_MaximumItemOptionLevelDrop_Description" xml:space="preserve">
-    <value></value>
+    <value>Takes effect after the next server restart.</value>
   </data>
   <data name="GameConfiguration_DamagePerOneItemDurability_Caption" xml:space="preserve">
     <value>Damage Per One Item Durability</value>
@@ -5360,7 +5360,7 @@
     <value>Money</value>
   </data>
   <data name="SimpleCraftingSettings_Money_Description" xml:space="preserve">
-    <value></value>
+    <value>Blood Castle, Devil Square and Illusion Temple ticket recipes use their own fixed per-level prices, so this value has no effect on them.</value>
   </data>
   <data name="SimpleCraftingSettings_MoneyPerFinalSuccessPercentage_Caption" xml:space="preserve">
     <value>Money Per Final Success Percentage</value>

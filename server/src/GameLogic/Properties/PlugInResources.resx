@@ -3113,4 +3113,10 @@
   <data name="AbsentGuildMasterPlugIn_Description" xml:space="preserve">
     <value>Passes a guild to another member when its master was away for the days set on the page of gameplay rules. Off until days are set there.</value>
   </data>
+  <data name="RateTuning_ZenTableEnabled_Name" xml:space="preserve">
+    <value>Zen per map table enabled</value>
+  </data>
+  <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
+    <value>There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files.</value>
+  </data>
 </root>
