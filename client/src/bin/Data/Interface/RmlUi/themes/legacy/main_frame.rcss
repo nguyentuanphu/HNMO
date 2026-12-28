@@ -316,8 +316,10 @@
 }
 #exp_digit {
 	position: absolute;
-	right: 1dp;
-	top: -1dp;
+	right: 4dp;
+	top: auto;
+	bottom: 3dp;
+	line-height: 1;
 	color: token(text-primary);
 	font-weight: bold;
 	font-effect: outline(1px #000000);

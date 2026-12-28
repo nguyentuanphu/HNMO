@@ -173,7 +173,7 @@
 #exp_digit {
 	position: absolute;
 	left: 196dp;
-	top: -5dp;
+	top: 0dp;
 	width: 20dp;
 	font-size: 10dp;
 	line-height: 10dp;

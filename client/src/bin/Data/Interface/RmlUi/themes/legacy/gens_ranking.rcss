@@ -122,8 +122,8 @@
 #gr_title { left: 0; top: 15px; text-align: center; font-weight: bold; }
 #gr_gens_label { left: 102px; top: 90px; font-weight: bold; }
 #gr_gens_name { left: 102px; top: 110px; }
-#gr_level_label { left: 100px; top: 134px; }
-#gr_title_name { left: 66px; top: 134px; text-align: center; }
+#gr_level_label { left: 13px; top: 134px; text-align: center; font-weight: bold; }
+#gr_title_name { left: 88px; top: 134px; text-align: right; }
 #gr_rank_label { left: 13px; top: 157px; text-align: center; font-weight: bold; }
 #gr_rank_value { left: 0; top: 157px; text-align: right; }
 #gr_contrib_label { left: 13px; top: 180px; text-align: center; font-weight: bold; }
@@ -155,8 +155,8 @@
 #gr_title { width: calc(190px * var(--root-scale)); }
 #gr_gens_label { width: calc(190px * var(--root-scale)); }
 #gr_gens_name { width: calc(190px * var(--root-scale)); }
-#gr_level_label { width: calc(190px * var(--root-scale)); }
-#gr_title_name { width: calc(174px * var(--root-scale)); }
+#gr_level_label { width: calc(74px * var(--root-scale)); }
+#gr_title_name { width: calc(82px * var(--root-scale)); }
 #gr_rank_label { width: calc(74px * var(--root-scale)); }
 #gr_rank_value { width: calc(170px * var(--root-scale)); }
 #gr_contrib_label { width: calc(74px * var(--root-scale)); }

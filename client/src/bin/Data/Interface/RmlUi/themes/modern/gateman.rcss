@@ -66,13 +66,13 @@
 #guest_pay_prompt { top: 60px; font-weight: bold; }
 #guest_question { top: 70px; font-weight: bold; }
 #denied_1 { top: 50px; font-weight: bold; }
-#denied_2 { top: 60px; font-weight: bold; }
-#denied_3 { top: 70px; font-weight: bold; }
-#denied_4 { top: 80px; font-weight: bold; }
+#denied_2 { top: 68px; font-weight: bold; }
+#denied_3 { top: 86px; font-weight: bold; }
+#denied_4 { top: 104px; font-weight: bold; }
 
 /* The master's page pushes Enter below the fee controls. */
 #btn_confirm { left: 68px; top: 220px; }
-#btn_enter { left: 68px; top: 100px; }
+#btn_enter { left: 68px; top: 130px; }
 #panel.master #btn_enter { top: 320px; }
 
 .gk-heading { color: token(text-primary); }
