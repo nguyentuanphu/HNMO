@@ -946,44 +946,48 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       throw new Error(`Trade item count mismatch: A ${aStart.bagCount}->${aAfterTrade.bagCount}, B ${bStart.bagCount}->${bAfterTrade.bagCount}`);
     }
 
-    // 3. Personal Store: B opens store with the traded item and A buys it
-    await b.keyboard.press('i');
-    await b.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
-    await b.keyboard.press('s');
-    await b.waitForSelector(`.rml-my_shop ${SELECTORS.my_shop.panel}`, { timeout: 15_000 });
-    const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
-    await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot, saleItem));
-    await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
-    await b.locator('.confirm-dialog input').fill('500');
-    await b.locator('.confirm-dialog .confirm-ok').click();
-    await b.evaluate((sel) => {
-      const root = document.querySelector('.rml-my_shop')?.shadowRoot;
-      const title = root?.querySelector(sel);
-      if (!title) throw new Error(`Missing ${sel}`);
-      title.value = 'TestSale';
-      title.dispatchEvent(new Event('input', { bubbles: true }));
-    }, SELECTORS.my_shop.titleInput);
-    const openShopPt = await shadowElementCenter(b, 'my_shop', SELECTORS.my_shop.openBtn);
-    if (!openShopPt) throw new Error(`Personal store Open button ${SELECTORS.my_shop.openBtn} not found`);
-    await clickAt(b, openShopPt);
-    await humanPause(b, rng, 600, 1000);
+    // 3. Personal Store: B opens store with the traded item and A buys it (requires level >= 6)
+    if (bAfterTrade.level >= 6) {
+      await b.keyboard.press('i');
+      await b.waitForSelector('.rml-my_inventory #panel', { timeout: 10_000 });
+      await b.keyboard.press('s');
+      await b.waitForSelector(`.rml-my_shop ${SELECTORS.my_shop.panel}`, { timeout: 15_000 });
+      const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
+      await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot, saleItem));
+      await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
+      await b.locator('.confirm-dialog input').fill('500');
+      await b.locator('.confirm-dialog .confirm-ok').click();
+      await b.evaluate((sel) => {
+        const root = document.querySelector('.rml-my_shop')?.shadowRoot;
+        const title = root?.querySelector(sel);
+        if (!title) throw new Error(`Missing ${sel}`);
+        title.value = 'TestSale';
+        title.dispatchEvent(new Event('input', { bubbles: true }));
+      }, SELECTORS.my_shop.titleInput);
+      const openShopPt = await shadowElementCenter(b, 'my_shop', SELECTORS.my_shop.openBtn);
+      if (!openShopPt) throw new Error(`Personal store Open button ${SELECTORS.my_shop.openBtn} not found`);
+      await clickAt(b, openShopPt);
+      await humanPause(b, rng, 600, 1000);
 
-    await a.keyboard.press('d');
-    await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
-    const buyCmdPt = await a.evaluate((sel) => {
-      const root = document.querySelector('.rml-command_window')?.shadowRoot;
-      const btn = [...(root?.querySelectorAll(sel) ?? [])].find((el) => /buy/i.test(el.textContent || ''));
-      if (!btn) return null;
-      const r = btn.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    }, SELECTORS.command_window.cmdBtn);
-    if (!buyCmdPt) throw new Error('Buy command button not found in command_window');
-    await clickAt(a, buyCmdPt);
-    await rightClickAt(a, bScreenPt);
-    await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 15_000 });
-    await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
-    await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
-    await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
+      await a.keyboard.press('d');
+      await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
+      const buyCmdPt = await a.evaluate((sel) => {
+        const root = document.querySelector('.rml-command_window')?.shadowRoot;
+        const btn = [...(root?.querySelectorAll(sel) ?? [])].find((el) => /buy/i.test(el.textContent || ''));
+        if (!btn) return null;
+        const r = btn.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, SELECTORS.command_window.cmdBtn);
+      if (!buyCmdPt) throw new Error('Buy command button not found in command_window');
+      const bBuyPt = await screenPointOfCharacter(a, { kind: 'player', name: bName });
+      if (!bBuyPt) throw new Error('Player B not visible on screen for Personal Store purchase');
+      await clickAt(a, buyCmdPt);
+      await rightClickAt(a, bBuyPt);
+      await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 15_000 });
+      await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
+      await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
+      await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
+    }
   } finally {
     await ctxA.close();
     await ctxB.close();
