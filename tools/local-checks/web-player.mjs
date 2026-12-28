@@ -433,11 +433,16 @@ async function gridSlotPoint(page, docName, grid, origin, slot, size = { width: 
   return panelPoint(page, docName, x, y);
 }
 
-async function screenPointOfCharacter(page, predicateExpr, arg) {
-  return page.evaluate(([expr, val]) => {
+async function screenPointOfCharacter(page, filter) {
+  return page.evaluate((f) => {
     const g = window.__game;
-    const fn = new Function('c', 'val', `return (${expr})(c, val);`);
-    const target = [...g.online.characters.values()].find((c) => fn(c, val));
+    const target = [...g.online.characters.values()].find((c) => {
+      if (f.kind && c.kind !== f.kind) return false;
+      if (f.alive && c.dead) return false;
+      if (f.monsterNumber !== undefined && c.monsterNumber !== f.monsterNumber) return false;
+      if (f.name !== undefined && c.name !== f.name) return false;
+      return true;
+    });
     if (!target) return null;
     const V = g.camera.position.constructor;
     const p = target.group.position;
@@ -446,7 +451,7 @@ async function screenPointOfCharacter(page, predicateExpr, arg) {
     const s = w.project(g.camera);
     const r = document.querySelector('#view').getBoundingClientRect();
     return { id: target.id, name: target.name, x: r.left + ((s.x + 1) / 2) * r.width, y: r.top + ((1 - s.y) / 2) * r.height };
-  }, [predicateExpr, arg]);
+  }, filter);
 }
 
 async function walkableTapPoint(page) {
@@ -469,7 +474,7 @@ async function walkableTapPoint(page) {
 async function clickNpc(page, targetCell, npcNumber, expectedSelector, rng) {
   await walkToCell(page, targetCell.x, targetCell.y, 45_000);
   await humanPause(page, rng, 400, 800);
-  const pt = await screenPointOfCharacter(page, 'c.kind === "npc" && c.monsterNumber === val', npcNumber);
+  const pt = await screenPointOfCharacter(page, { kind: 'npc', monsterNumber: npcNumber });
   if (!pt) throw new Error(`NPC ${npcNumber} not visible on screen near (${targetCell.x},${targetCell.y})`);
   await clickAt(page, pt);
   await page.waitForSelector(expectedSelector, { timeout: 20_000 });
@@ -503,7 +508,7 @@ async function stepFightAndLevelUp(page, rng) {
   for (const pt of fields) {
     await walkToCell(page, pt.x, pt.y, 45_000);
     for (let attempt = 0; attempt < 6; attempt++) {
-      const mobPt = await screenPointOfCharacter(page, 'c.kind === "monster" && !c.dead', null);
+      const mobPt = await screenPointOfCharacter(page, { kind: 'monster', alive: true });
       if (!mobPt) break;
       await clickAt(page, mobPt);
       await humanPause(page, rng, 1200, 2000);
@@ -759,7 +764,7 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     // 1. Party via Command Window (D) -> click Party -> click player B on screen -> accept on B -> leave
     await a.keyboard.press('d');
     await a.waitForSelector(`.rml-command_window ${SELECTORS.command_window.panel}`, { timeout: 10_000 });
-    const bScreenPt = await screenPointOfCharacter(a, 'c.kind === "player" && c.name === val', bName);
+    const bScreenPt = await screenPointOfCharacter(a, { kind: 'player', name: bName });
     if (!bScreenPt) throw new Error('Player B not visible on screen for Party/Trade');
     const partyCmdPt = await a.evaluate((sel) => {
       const root = document.querySelector('.rml-command_window')?.shadowRoot;
