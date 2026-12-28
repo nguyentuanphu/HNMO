@@ -56,6 +56,9 @@
                     <td>@u.Role</td>
                     <td>@(u.IsDisabled ? "Disabled" : "Active")</td>
                     <td>
+                        <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => ToggleDisableAsync(u)">
+                            @(u.IsDisabled ? "Enable" : "Disable")
+                        </button>
                         <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteUserAsync(u.Id)">Delete</button>
                     </td>
                 </tr>
@@ -98,6 +101,14 @@
         _status = $"Admin user '{user.LoginName}' saved.";
         _loginName = string.Empty;
         _password = string.Empty;
+    }
+
+    private async Task ToggleDisableAsync(AdminUser user)
+    {
+        user.IsDisabled = !user.IsDisabled;
+        await UserStore.SaveAsync(user).ConfigureAwait(false);
+        _users = await UserStore.ListAsync().ConfigureAwait(false);
+        _status = $"Admin user '{user.LoginName}' {(user.IsDisabled ? "disabled" : "enabled")}.";
     }
 
     private async Task DeleteUserAsync(Guid userId)

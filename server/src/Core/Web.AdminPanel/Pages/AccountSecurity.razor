@@ -11,10 +11,18 @@
         <button class="btn btn-primary mb-3" @onclick="() => BeginSetup(auth.User)">Generate TOTP Setup</button>
         @if (_setup is not null)
         {
-            <div class="card">
+            <div class="card mb-3">
                 <div class="card-body">
                     <p>Shared Key: <code>@_setup.SharedKey</code></p>
-                    <div>@((MarkupString)_setup.QrCodeSvg)</div>
+                    <div class="mb-3">@((MarkupString)_setup.QrCodeSvg)</div>
+                    <div class="input-group mb-2">
+                        <input class="form-control" placeholder="Enter 6-digit TOTP code" @bind="_verifyCode" />
+                        <button class="btn btn-success" @onclick="VerifyCode">Verify &amp; Enable 2FA</button>
+                    </div>
+                    @if (!string.IsNullOrEmpty(_verifyStatus))
+                    {
+                        <div class="alert alert-info mb-0">@_verifyStatus</div>
+                    }
                 </div>
             </div>
         }
@@ -23,9 +31,23 @@
 
 @code {
     private AuthenticatorSetup? _setup;
+    private string _verifyCode = string.Empty;
+    private string? _verifyStatus;
 
     private void BeginSetup(ClaimsPrincipal user)
     {
         _setup = AuthenticatorSetupService.CreateSetup(user.Identity?.Name ?? "admin");
+        _verifyStatus = null;
+    }
+
+    private void VerifyCode()
+    {
+        if (_setup is null)
+        {
+            return;
+        }
+
+        var ok = AuthenticatorSetupService.VerifyTotpCode(_setup.SharedKey, _verifyCode, DateTimeOffset.UtcNow, out _);
+        _verifyStatus = ok ? "TOTP verified and enabled." : "Invalid TOTP code.";
     }
 }

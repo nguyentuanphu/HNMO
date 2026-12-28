@@ -1,6 +1,83 @@
 @page "/login"
+@attribute [AllowAnonymous]
+@inject AdminUserStore UserStore
+@inject AdminLoginService LoginService
 
 <PageTitle>Sign in - HNMO AdminPanel</PageTitle>
 
-<h1>Sign in</h1>
-<p>Sign in with your administrator credentials.</p>
+<div class="card">
+    <div class="card-body">
+        <h3 class="card-title mb-3">Sign in</h3>
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label">Login Name</label>
+            <input class="form-control" @bind="_loginName" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control" @bind="_password" />
+        </div>
+        @if (_requiresTotp)
+        {
+            <div class="mb-3">
+                <label class="form-label">TOTP or Recovery Code</label>
+                <input class="form-control" @bind="_totpCode" />
+            </div>
+            <div class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" id="trustBrowser" @bind="_trustBrowser" />
+                <label class="form-check-label" for="trustBrowser">Trust this browser (30 days)</label>
+            </div>
+        }
+
+        <button class="btn btn-primary w-100 mb-2" @onclick="SubmitAsync">Sign in</button>
+        @if (!string.IsNullOrEmpty(_ticket))
+        {
+            <form method="post" action="/auth/complete">
+                <input type="hidden" name="ticket" value="@_ticket" />
+                <button type="submit" class="btn btn-success w-100">Complete Sign-in</button>
+            </form>
+        }
+    </div>
+</div>
+
+@code {
+    private string _loginName = string.Empty;
+    private string _password = string.Empty;
+    private string _totpCode = string.Empty;
+    private bool _requiresTotp;
+    private bool _trustBrowser;
+    private string? _ticket;
+    private string? _error;
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_loginName) || string.IsNullOrWhiteSpace(_password))
+        {
+            _error = "Login name and password are required.";
+            return;
+        }
+
+        var user = await UserStore.FindByLoginNameAsync(_loginName).ConfigureAwait(false);
+        if (user is null || user.IsDisabled || !BCryptPasswordHasher.VerifyHashedPassword(_password, user.PasswordHash))
+        {
+            _error = "Invalid credentials.";
+            return;
+        }
+
+        if (user.IsTwoFactorEnabled && string.IsNullOrWhiteSpace(_totpCode))
+        {
+            _requiresTotp = true;
+            return;
+        }
+
+        var claims = user.IsTwoFactorEnabled
+            ? AdminLoginService.CreateClaims(user, "pwd", "mfa")
+            : AdminLoginService.CreateClaims(user, "pwd");
+        _ticket = LoginService.IssueSessionTicket(claims, _trustBrowser);
+    }
+}

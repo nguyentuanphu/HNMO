@@ -13,20 +13,28 @@
     </div>
 }
 
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
 <div class="card mb-3">
     <div class="card-body">
         <h5 class="card-title">Create API Key</h5>
         <div class="row g-2">
-            <div class="col-md-5">
+            <div class="col-md-4">
                 <input class="form-control" placeholder="Key label" @bind="_label" />
             </div>
-            <div class="col-md-5">
+            <div class="col-md-4">
                 <select class="form-select" @bind="_role">
                     @foreach (var r in ApiKeyRole.All)
                     {
                         <option value="@r.RoleName">@r.RoleName — @r.Description</option>
                     }
                 </select>
+            </div>
+            <div class="col-md-2">
+                <input class="form-control" placeholder="Tool groups (optional)" @bind="_toolGroups" />
             </div>
             <div class="col-md-2">
                 <button class="btn btn-primary w-100" @onclick="CreateKey">Create</button>
@@ -38,17 +46,21 @@
 @code {
     private string _label = string.Empty;
     private string _role = "Viewer";
+    private string _toolGroups = string.Empty;
     private string? _createdSecret;
+    private string? _error;
 
     private void CreateKey()
     {
+        _error = null;
         if (string.IsNullOrWhiteSpace(_label))
         {
+            _error = "Key label is required.";
             return;
         }
 
         var (plaintext, hash, _) = ApiKeyRegistry.GenerateKey();
-        Registry.Register(Guid.NewGuid(), _label, hash, [_role]);
+        Registry.Register(Guid.NewGuid(), _label.Trim(), hash, [_role], _toolGroups.Trim());
         _createdSecret = plaintext;
         _label = string.Empty;
     }
