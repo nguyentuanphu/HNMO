@@ -377,10 +377,10 @@ public class I301Al4ConnectServerRegistryTests
     public void SameDatabaseSharedProvider_SkipsTwoPhaseSeparation()
     {
         var persistence = new InMemoryPersistenceContextProvider();
-        var sameDb = new Mock<ISharedPersistenceContextProvider>();
+        var sameDb = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         sameDb.SetupGet(s => s.IsSeparateDatabase).Returns(false);
 
-        var separateDb = new Mock<ISharedPersistenceContextProvider>();
+        var separateDb = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         separateDb.SetupGet(s => s.IsSeparateDatabase).Returns(true);
 
         Assert.Multiple(() =>

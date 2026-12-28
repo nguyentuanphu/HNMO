@@ -372,7 +372,7 @@ public sealed class SharedHostPanelTests
     public async Task CoinsCanBeGrantedAsync()
     {
         var provider = await CreateAccountAsync().ConfigureAwait(false);
-        var shared = new Mock<ISharedPersistenceContextProvider>();
+        var shared = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         shared.Setup(s => s.CreateSharedPlayerContext(null)).Returns(() => provider.CreateNewPlayerContext(null!));
         var coins = new CashShopCoinService(provider, MissingConfiguration(), shared.Object);
         var (status, _) = await coins.GrantAsync("ann", CashShopCoinType.WCoinC, 50, "Test", "test:1", "admin", default).ConfigureAwait(false);
@@ -393,7 +393,7 @@ public sealed class SharedHostPanelTests
             await players.SaveChangesAsync().ConfigureAwait(false);
         }
 
-        var shared = new Mock<ISharedPersistenceContextProvider>();
+        var shared = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         shared.Setup(s => s.CreateSharedPlayerContext(null)).Returns(() => provider.CreateNewPlayerContext(null!));
         var login = new Mock<ILoginServer>();
         login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
