@@ -1,7 +1,37 @@
 @page "/leaderboards"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject MiniGameReadOperations MiniGameOps
 
 <PageTitle>Leaderboards</PageTitle>
 
 <h1>Leaderboards</h1>
-<p>Mini-game rankings and seasonal event standings.</p>
+
+<div class="row g-2 mb-3">
+    <div class="col-md-5">
+        <input class="form-control" placeholder="Mini-game type (optional)" @bind="_miniGameType" />
+    </div>
+    <div class="col-md-3">
+        <input type="number" class="form-control" min="1" placeholder="Days (optional)" @bind="_days" />
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-primary w-100" @onclick="LoadAsync">Load</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@code {
+    private string? _miniGameType;
+    private int? _days;
+    private string? _status;
+
+    private async Task LoadAsync()
+    {
+        await MiniGameOps.LeaderboardAsync(string.IsNullOrWhiteSpace(_miniGameType) ? null : _miniGameType, _days).ConfigureAwait(false);
+        _status = "Leaderboard loaded.";
+    }
+}

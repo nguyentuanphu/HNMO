@@ -1,7 +1,109 @@
 @page "/admin-users"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Persistence.AdminAuth
+@inject AdminUserStore UserStore
 
 <PageTitle>Admin Users</PageTitle>
 
 <h1>Admin Users</h1>
-<p>Manage administrator accounts, roles, and two-factor authentication.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Create Admin User</h5>
+        <div class="row g-2">
+            <div class="col-md-4">
+                <input class="form-control" placeholder="Login Name" @bind="_loginName" />
+            </div>
+            <div class="col-md-4">
+                <input type="password" class="form-control" placeholder="Password" @bind="_password" />
+            </div>
+            <div class="col-md-3">
+                <select class="form-select" @bind="_role">
+                    @foreach (var r in ApiKeyRole.All)
+                    {
+                        <option value="@r.RoleName">@r.RoleName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-1">
+                <button class="btn btn-primary w-100" @onclick="CreateUserAsync">Add</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (_users is not null)
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Login</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in _users)
+            {
+                <tr>
+                    <td>@u.LoginName</td>
+                    <td>@u.Role</td>
+                    <td>@(u.IsDisabled ? "Disabled" : "Active")</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteUserAsync(u.Id)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<AdminUser>? _users;
+    private string _loginName = string.Empty;
+    private string _password = string.Empty;
+    private string _role = nameof(AdminRole.Viewer);
+    private string? _status;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _users = await UserStore.ListAsync().ConfigureAwait(false);
+    }
+
+    private async Task CreateUserAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_loginName) || string.IsNullOrWhiteSpace(_password))
+        {
+            _status = "Login name and password are required.";
+            return;
+        }
+
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = _loginName.Trim(),
+            NormalizedLoginName = _loginName.Trim().ToUpperInvariant(),
+            PasswordHash = BCryptPasswordHasher.HashPassword(_password),
+            Role = _role,
+        };
+        await UserStore.SaveAsync(user).ConfigureAwait(false);
+        _users = await UserStore.ListAsync().ConfigureAwait(false);
+        _status = $"Admin user '{user.LoginName}' saved.";
+        _loginName = string.Empty;
+        _password = string.Empty;
+    }
+
+    private async Task DeleteUserAsync(Guid userId)
+    {
+        await UserStore.DeleteAsync(userId).ConfigureAwait(false);
+        _users = await UserStore.ListAsync().ConfigureAwait(false);
+        _status = "Admin user removed.";
+    }
+}
