@@ -40,7 +40,9 @@ public class TradeButtonAction : BaseTradeAction
     {
         using var loggerScope = (trader as Player)?.Logger.BeginScope(this.GetType());
         var success = (tradeButtonState == TradeButtonState.Checked && await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeButtonPressed).ConfigureAwait(false))
-                      || (tradeButtonState == TradeButtonState.Unchecked && await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false));
+                      || (tradeButtonState == TradeButtonState.Unchecked
+                          && trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed // not from a request which isn't accepted yet
+                          && await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false));
         if (!success)
         {
             return;
@@ -59,6 +61,12 @@ public class TradeButtonAction : BaseTradeAction
             var (first, second) = InLockOrder(trader, tradingPartner);
             if (await this.InternalFinishTradeAsync(first, second, operationId).ConfigureAwait(false) is not { } result)
             {
+                if (trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed && ReferenceEquals(trader.TradingPartner, tradingPartner))
+                {
+                    // The partner took back the confirmation meanwhile: the trade stays open, and this one still counts.
+                    await tradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
+                }
+
                 return;
             }
 
@@ -84,6 +92,39 @@ public class TradeButtonAction : BaseTradeAction
         else
         {
             // nothing to do.
+        }
+    }
+
+    /// <summary>
+    /// Takes back the confirmations of both traders and resets the button of both, as a changed offer does.
+    /// It's used when a button change of a trader isn't applied: the client has changed its own button already.
+    /// </summary>
+    /// <param name="trader">The trader whose button change isn't applied.</param>
+    public async ValueTask WithdrawConfirmationsAsync(ITrader trader)
+    {
+        if (trader.TradingPartner is not { } tradingPartner
+            || trader.TradeSession is not { } session
+            || !ReferenceEquals(tradingPartner.TradeSession, session))
+        {
+            return;
+        }
+
+        foreach (var side in new[] { trader, tradingPartner })
+        {
+            if (side.PlayerState.CurrentState == PlayerState.TradeButtonPressed)
+            {
+                await side.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var side in new[] { trader, tradingPartner })
+        {
+            // The trade may have ended meanwhile, or it isn't accepted yet.
+            if (ReferenceEquals(side.TradeSession, session)
+                && (side.PlayerState.CurrentState == PlayerState.TradeOpened || side.PlayerState.CurrentState == PlayerState.TradeButtonPressed))
+            {
+                await side.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red)).ConfigureAwait(false);
+            }
         }
     }
 
