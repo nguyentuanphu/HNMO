@@ -931,6 +931,11 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
       a.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 }),
       b.waitForFunction(() => !document.querySelector('.rml-trade #panel'), null, { timeout: 25_000 }),
       b.waitForFunction((prevZen) => (window.__game?.inventory?.money ?? 0) > prevZen, bStart.zen, { timeout: 25_000 }),
+      b.waitForFunction(
+        (prevBag) => [...(window.__game?.inventory?.items?.keys() ?? [])].filter((s) => s >= 12).length >= prevBag + 1,
+        bStart.bagCount,
+        { timeout: 25_000 },
+      ),
     ]);
     const aAfterTrade = await readState(a);
     const bAfterTrade = await readState(b);
@@ -947,8 +952,8 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     await b.keyboard.press('s');
     await b.waitForSelector(`.rml-my_shop ${SELECTORS.my_shop.panel}`, { timeout: 15_000 });
     const saleItem = bAfterTrade.bag[bAfterTrade.bag.length - 1];
-    await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot));
-    await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
+    await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN, saleItem.slot, saleItem));
+    await clickAt(b, await gridSlotPoint(b, 'my_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
     await b.locator('.confirm-dialog input').fill('500');
     await b.locator('.confirm-dialog .confirm-ok').click();
     await b.evaluate((sel) => {
@@ -974,9 +979,9 @@ async function stepTwoPlayerTradeStoreParty(browser, baseUrl, realm, rng) {
     }, SELECTORS.command_window.cmdBtn);
     if (!buyCmdPt) throw new Error('Buy command button not found in command_window');
     await clickAt(a, buyCmdPt);
-    await clickAt(a, bScreenPt);
+    await rightClickAt(a, bScreenPt);
     await a.waitForSelector(`.rml-purchase_shop ${SELECTORS.purchase_shop.panel}`, { timeout: 15_000 });
-    await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0));
+    await clickAt(a, await gridSlotPoint(a, 'purchase_shop', SHOP_STORAGE, MY_SHOP_GRID_ORIGIN, 0, saleItem));
     await a.locator('.confirm-dialog .confirm-ok').click({ timeout: 10_000 });
     await a.waitForFunction((prev) => [...window.__game.inventory.items.keys()].filter((s) => s >= 12).length === prev + 1, aAfterTrade.bagCount, { timeout: 15_000 });
   } finally {
