@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -101,8 +101,8 @@ jobs:
           # Deterministic LPT by weighted test count per class so late parts never shift assignments.
           heavy_classes = {
               "BotTestRunPostgresTests": 1200,
-              "Audit109UpdatesTest": 600,
-              "BotTestRunTest": 550,
+              "Audit109UpdatesTest": 1500,
+              "BotTestRunTest": 1500,
               "IllusionTempleTicketRolesTest": 140,
               "VietnameseNamesTest": 65,
               "SeasonNineTerrainTest": 56,
@@ -187,19 +187,19 @@ jobs:
           }
 
           case "$part" in
-            1|2|3|4|5)
+            1|2|3|4|5|6)
               run_sharded_proj \
                 "server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj" \
                 "server/tests/HNMO.Persistence.Initialization.Tests/bin/Release/HNMO.Persistence.Initialization.Tests.dll" \
-                "$((part - 1))" 5
+                "$((part - 1))" 6
               ;;
-            6|7)
+            7|8)
               run_sharded_proj \
                 "server/tests/HNMO.Tests/HNMO.Tests.csproj" \
                 "server/tests/HNMO.Tests/bin/Release/HNMO.Tests.dll" \
-                "$((part - 6))" 2
+                "$((part - 7))" 2
               ;;
-            8)
+            9)
               while IFS= read -r proj; do
                 case "$proj" in
                   server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj|server/tests/HNMO.Tests/HNMO.Tests.csproj)
@@ -259,7 +259,7 @@ jobs:
           pattern: test-part-*-results
           path: trx-artifacts
           merge-multiple: false
-      - name: Verify all 8 parts ran every project and class once and sum test counts
+      - name: Verify all 9 parts ran every project and class once and sum test counts
         shell: bash
         run: |
           set -euo pipefail
@@ -273,7 +273,7 @@ jobs:
           part_projects = {}
           all_projects = []
 
-          for p in range(1, 9):
+          for p in range(1, 10):
               pdir = root_dir / f"test-part-{p}-results"
               sln_list = [l.strip() for l in (pdir / "sln-test-projects.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
               if expected_sln is None:
@@ -299,8 +299,8 @@ jobs:
               print(f"::error::Project coverage mismatch: missing={missing_proj} extra={extra_proj}", file=sys.stderr)
               sys.exit(1)
 
-          # Verify sharded projects (parts 1..5 and 6..7) covered every FQN once with 0 overlap.
-          for label, parts in (("HNMO.Persistence.Initialization.Tests", (1, 2, 3, 4, 5)), ("HNMO.Tests", (6, 7))):
+          # Verify sharded projects (parts 1..6 and 7..8) covered every FQN once with 0 overlap.
+          for label, parts in (("HNMO.Persistence.Initialization.Tests", (1, 2, 3, 4, 5, 6)), ("HNMO.Tests", (7, 8))):
               exp = set((root_dir / f"test-part-{parts[0]}-results" / "expected-fqns.txt").read_text(encoding="utf-8-sig").splitlines())
               exp.discard("")
               seen = []
@@ -316,7 +316,7 @@ jobs:
           total_passed = 0
           total_skipped = 0
 
-          for p in range(1, 9):
+          for p in range(1, 10):
               pdir = root_dir / f"test-part-{p}-results"
               trxs = sorted(pdir.glob("*.trx"))
               if not trxs:
@@ -348,9 +348,9 @@ jobs:
               part_totals[p] = p_total
 
           grand_total = sum(part_totals.values())
-          summary = "+".join(str(part_totals[p]) for p in range(1, 9))
+          summary = "+".join(str(part_totals[p]) for p in range(1, 10))
           print(
-              f"Test 8-way proof passed: projects={len(unique_projects)} (0 missing); "
+              f"Test 9-way proof passed: projects={len(unique_projects)} (0 missing); "
               f"tests={summary}={grand_total} (passed={total_passed}, skipped={total_skipped}, failed=0)."
           )
           PY
