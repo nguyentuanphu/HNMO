@@ -51,6 +51,16 @@ public partial class CreateHostAccount : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "offline")]
     public string? OfflineQuery { get; set; }
 
+    /// <summary>Gets or sets an optional masked email for <c>google-machine-owned</c> refusals.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "owner")]
+    public string? OwnerQuery { get; set; }
+
+    /// <summary>Gets or sets optional comma-separated sign-in methods for <c>google-machine-owned</c> refusals.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "methods")]
+    public string? MethodsQuery { get; set; }
+
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
@@ -92,7 +102,9 @@ public partial class CreateHostAccount : IAsyncDisposable
             this._initialStatusMessage = AdminGoogleAuthService.GetLocalizedHubErrorMessage(
                 this._initialErrorCode,
                 IsVi,
-                this._initialReasonCode);
+                this._initialReasonCode,
+                this.OwnerQuery,
+                AdminGoogleAuthService.ParseSignInMethodsQuery(this.MethodsQuery));
             if (isVerifyError
                 || string.Equals(this._initialErrorCode, "google-unavailable", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(this._initialErrorCode, "unavailable", StringComparison.OrdinalIgnoreCase))

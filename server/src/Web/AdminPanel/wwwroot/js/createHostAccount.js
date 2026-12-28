@@ -104,6 +104,10 @@ const COPY = {
         'Tạo tài khoản quản trị viên đầu tiên trên máy bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập server khác sẽ được hỏi trong trình hướng dẫn sau bước này.',
     ],
     haExists: ['An admin account already exists. Redirecting to sign in…', 'Đã có tài khoản quản trị. Đang chuyển về trang đăng nhập…'],
+    haExistsOffline: [
+        'This server already has a host account made with a name and password (offline). Redirecting to sign in…',
+        'Server này đã có tài khoản chủ máy được tạo bằng tên đăng nhập và mật khẩu (ngoại tuyến). Đang chuyển về trang đăng nhập…',
+    ],
     haNotReady: ['The database is not ready yet. Wait a moment and try again.', 'Cơ sở dữ liệu chưa sẵn sàng. Hãy chờ một chút rồi thử lại.'],
     haRate: ['Too many attempts. Wait a minute.', 'Quá nhiều lần thử. Vui lòng đợi một phút.'],
     haWebsiteCreated: [
@@ -471,7 +475,8 @@ async function handleGoogleStart(event) {
             return;
         }
         if (res.status === 409 && !data.error) {
-            showMsg(text('haExists'), true, 'haExists');
+            const existsKey = data.offlineAccount ? 'haExistsOffline' : 'haExists';
+            showMsg(text(existsKey), true, existsKey);
             window.setTimeout(() => location.replace('/login'), 1000);
             return;
         }
@@ -480,7 +485,7 @@ async function handleGoogleStart(event) {
             if (isAutoOfflineError(data.error) || res.status === 502 || res.status === 503 || res.status === 504) {
                 setOfflineExpanded(true);
             }
-            showMsg(data.message || formatStatusText(key, null), true, key, null);
+            showMsg(data.message || formatStatusText(key, null), true, data.message ? null : key, null);
             return;
         }
         const map = {
@@ -573,7 +578,8 @@ async function handleSubmit(event) {
             return;
         }
         if (res.status === 409 || data.status === 'NotAllowed') {
-            showMsg(text('haExists'), true, 'haExists');
+            const existsKey = data.offlineAccount ? 'haExistsOffline' : 'haExists';
+            showMsg(text(existsKey), true, existsKey);
             window.setTimeout(() => location.replace('/login'), 1000);
             return;
         }

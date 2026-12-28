@@ -47,6 +47,16 @@ public partial class AccountSecurity : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "error")]
     public string? ErrorQuery { get; set; }
 
+    /// <summary>Gets or sets an optional masked email for <c>google-machine-owned</c> refusals.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "owner")]
+    public string? OwnerQuery { get; set; }
+
+    /// <summary>Gets or sets optional comma-separated sign-in methods for <c>google-machine-owned</c> refusals.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "methods")]
+    public string? MethodsQuery { get; set; }
+
     [Inject]
     private CurrentAdminUserService CurrentUserService { get; set; } = null!;
 
@@ -116,7 +126,12 @@ public partial class AccountSecurity : IAsyncDisposable
         {
             "google-conflict" => Resources.GoogleSignInErrorConflict,
             "google-hub-account-disabled" => Resources.GoogleSignInErrorHubAccountDisabled,
-            "google-machine-owned" => Resources.GoogleSignInErrorMachineOwned,
+            "google-machine-owned" => AdminGoogleAuthService.NormalizeSafeMaskedEmail(this.OwnerQuery) is { } maskedEmail
+                ? AdminGoogleAuthService.FormatMachineOwnedMessage(
+                    CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase),
+                    maskedEmail,
+                    AdminGoogleAuthService.ParseSignInMethodsQuery(this.MethodsQuery))
+                : Resources.GoogleSignInErrorMachineOwned,
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
             "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
             "google-unavailable" => Resources.GoogleSignInErrorUnavailable,
