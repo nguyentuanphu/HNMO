@@ -167,6 +167,13 @@ namespace mu::ui::window
         SocketClient->ToGameServer()->SendCraftingDialogCloseRequest();
     }
 
+    void CRegistrationLuckyCoin::ResetForLogout()
+    {
+        SAFE_DELETE(m_CoinItem);
+        UnLockLuckyCoinRegBtn();
+        m_RegistCount = 0;
+    }
+
     void CRegistrationLuckyCoin::Release()
     {
         m_View.Release();

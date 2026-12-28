@@ -237,6 +237,12 @@ void CStorageInventoryExt::DeleteAllItems() const
         m_pNewInventoryCtrl->RemoveAllItems();
 }
 
+void CStorageInventoryExt::ResetForLogout()
+{
+    SetItemAutoMove(false);
+    DeleteAllItems();
+}
+
 void CStorageInventoryExt::ProcessInventoryCtrl()
 {
     if (nullptr == m_pNewInventoryCtrl)

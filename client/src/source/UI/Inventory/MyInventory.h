@@ -214,6 +214,7 @@ namespace mu::ui::window
         void ChangeMyShopButtonStateClose();
         void LockMyShopButtonOpen();
         void UnlockMyShopButtonOpen();
+        void ResetForLogout();
 
         void CreateEquippingEffect(ITEM* pItem);
 

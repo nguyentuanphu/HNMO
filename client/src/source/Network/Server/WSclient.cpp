@@ -1258,6 +1258,10 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
             UI::Windows::HideAllForLogout();
             ReleaseMainData();
         }
+        else
+        {
+            UI::Windows::HideAllForLogout();
+        }
 
         g_GuildCache.Reset();
         memset(GuildMark[MARK_EDIT].Mark, 0, sizeof(GuildMark[MARK_EDIT].Mark));
@@ -1313,6 +1317,10 @@ void ResetClientToLoginScene()
         MUHelper::g_MuHelper.EndSession();
         UI::Windows::HideAllForLogout();
         ReleaseMainData();
+    }
+    else
+    {
+        UI::Windows::HideAllForLogout();
     }
 
     g_GuildCache.Reset();

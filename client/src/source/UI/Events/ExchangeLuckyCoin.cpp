@@ -145,6 +145,11 @@ void CExchangeLuckyCoin::ClosingProcess()
     SocketClient->ToGameServer()->SendCraftingDialogCloseRequest();
 }
 
+void CExchangeLuckyCoin::ResetForLogout()
+{
+    UnLockExchangeBtn();
+}
+
 void CExchangeLuckyCoin::LockExchangeBtn()
 {
     m_ExchangeLocked = true;

@@ -133,6 +133,7 @@ namespace mu::ui::window
         bool InsertItem(int iIndex, std::span<const BYTE> pbyItemPacket);
         void DeleteItem(int iIndex);
         void DeleteAllItems();
+        void ResetForLogout();
 
     private:
         // The pointer over the drawn panel.

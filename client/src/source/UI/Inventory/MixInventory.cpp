@@ -242,6 +242,19 @@ void CMixInventory::DeleteAllItems()
         m_pNewInventoryCtrl->RemoveAllItems();
 }
 
+void CMixInventory::ResetForLogout()
+{
+    m_iMixState = MIX_READY;
+    m_iMixEffectTimer = 0;
+    if (m_pNewInventoryCtrl)
+        m_pNewInventoryCtrl->UnlockInventory();
+    m_SocketSelection.ClearSelection();
+    m_SocketItemKeys.clear();
+    m_SocketTextDirty = true;
+    DeleteAllItems();
+    g_MixRecipeMgr.ClearCheckRecipeResult();
+}
+
 void CMixInventory::OpeningProcess()
 {
     g_MixRecipeMgr.SetPlusChaosRate(0);

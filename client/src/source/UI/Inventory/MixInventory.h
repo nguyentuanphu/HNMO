@@ -141,6 +141,7 @@ namespace mu::ui::window
 
         void OpeningProcess();
         bool ClosingProcess();
+        void ResetForLogout();
 
         void SetMixState(int iMixState);
         int GetMixState() { return m_iMixState; }

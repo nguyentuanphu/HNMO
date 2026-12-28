@@ -1690,17 +1690,22 @@ void CSystem::HideAllForLogout()
             }
         }
 
-        // 2. MU Helper bar.
-        m_pNewUIMng->ShowInterface(INTERFACE_MU_HELPER_BAR, false);
+        // Explicitly hide interfaces marked impossible to hide on normal HideAll().
+        if (IsVisible(INTERFACE_GOLD_BOWMAN))
+            m_pNewUIMng->ShowInterface(INTERFACE_GOLD_BOWMAN, false);
+        if (IsVisible(INTERFACE_GOLD_BOWMAN_LENA))
+            m_pNewUIMng->ShowInterface(INTERFACE_GOLD_BOWMAN_LENA, false);
+        if (IsVisible(INTERFACE_OPTION))
+            m_pNewUIMng->ShowInterface(INTERFACE_OPTION, false);
+
+        // 2. Sync MU Helper bar visibility so it is not left stuck hidden for the next character.
+        SyncMuHelperBarVisibility();
     }
 
-    // 3. Locked bag / repair mode / storage lock and item buffers (pure local clears).
+    // 3. Locked bag / repair mode / storage lock and item buffers (pure local resets, zero packets/audio).
     if (m_pNewMyInventory)
     {
-        m_pNewMyInventory->SetRepairMode(false);
-        m_pNewMyInventory->UnlockMyShopButtonOpen();
-        m_pNewMyInventory->ChangeMyShopButtonStateOpen();
-        m_pNewMyInventory->DeleteAllItems();
+        m_pNewMyInventory->ResetForLogout();
     }
     if (m_pNewMyInventoryExt)
     {
@@ -1708,16 +1713,15 @@ void CSystem::HideAllForLogout()
     }
     if (m_pNewStorageInventory)
     {
-        m_pNewStorageInventory->LockStorage(false);
-        m_pNewStorageInventory->DeleteAllItems();
+        m_pNewStorageInventory->ResetForLogout();
     }
     if (m_pNewStorageInventoryExt)
     {
-        m_pNewStorageInventoryExt->DeleteAllItems();
+        m_pNewStorageInventoryExt->ResetForLogout();
     }
     if (m_pNewMixInventory)
     {
-        m_pNewMixInventory->DeleteAllItems();
+        m_pNewMixInventory->ResetForLogout();
     }
     if (m_pNewNPCShop)
     {
@@ -1725,7 +1729,7 @@ void CSystem::HideAllForLogout()
     }
     if (m_pNewMyShopInventory)
     {
-        m_pNewMyShopInventory->DeleteAllItems();
+        m_pNewMyShopInventory->ResetForLogout();
     }
     if (m_pNewPurchaseShopInventory)
     {
@@ -1733,26 +1737,37 @@ void CSystem::HideAllForLogout()
     }
     if (m_pNewTrade)
     {
-        m_pNewTrade->InitTradeInfo();
-        m_pNewTrade->InitYourInvenBackUp();
+        m_pNewTrade->ResetForLogout();
     }
     if (m_pNewUILuckyItemWnd)
     {
-        m_pNewUILuckyItemWnd->Reset();
+        m_pNewUILuckyItemWnd->ResetForLogout();
+    }
+    if (m_pNewLuckyCoinRegistration)
+    {
+        m_pNewLuckyCoinRegistration->ResetForLogout();
+    }
+    if (m_pNewExchangeLuckyCoinWindow)
+    {
+        m_pNewExchangeLuckyCoinWindow->ResetForLogout();
     }
 
-    // 4. Charge button and local In-Game Shop state (ClosingProcess sends no packets).
+    // 4. Charge button and local In-Game Shop state (silent reset, no audio or packets).
+#ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
     if (m_pNewInGameShop)
     {
-        m_pNewInGameShop->ClosingProcess();
+        m_pNewInGameShop->ResetForLogout();
     }
+#endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
     if (g_pMainFrame != nullptr)
     {
         g_pMainFrame->SetBtnState(MAINFRAME_BTN_FRIEND, false);
         g_pMainFrame->SetBtnState(MAINFRAME_BTN_MYINVEN, false);
         g_pMainFrame->SetBtnState(MAINFRAME_BTN_CHAINFO, false);
         g_pMainFrame->SetBtnState(MAINFRAME_BTN_WINDOW, false);
+#ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
         g_pMainFrame->SetBtnState(MAINFRAME_BTN_PARTCHARGE, false);
+#endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
     }
 
     // 5. Modal dialogs and queued boxes that would otherwise reappear for the next character.
