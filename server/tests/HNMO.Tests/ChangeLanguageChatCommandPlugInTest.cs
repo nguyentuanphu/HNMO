@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.Persistence;
 using Moq;
@@ -34,13 +35,38 @@ public class ChangeLanguageChatCommandPlugInTest
     public async ValueTask ChosenLanguageIsStoredInTheAccountAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        player.Account!.LanguageIsoCode = "en";
+        player.Account!.LanguageIsoCode = "vi";
         var plugin = new ChangeLanguageChatCommandPlugIn();
 
-        await plugin.HandleCommandAsync(player, "/language de").ConfigureAwait(false);
+        await plugin.HandleCommandAsync(player, "/language en").ConfigureAwait(false);
 
-        Assert.That(player.Culture.TwoLetterISOLanguageName, Is.EqualTo("de"));
-        Assert.That(player.Account.LanguageIsoCode, Is.EqualTo("de"));
+        Assert.That(player.Culture.TwoLetterISOLanguageName, Is.EqualTo("en"));
+        Assert.That(player.Account.LanguageIsoCode, Is.EqualTo("en"));
+    }
+
+    /// <summary>
+    /// Verifies that removed languages (<c>de</c>, <c>pt</c>, <c>zh-CN</c>) are rejected by <c>/language</c>
+    /// and that <see cref="AccountLanguagePreferences.GetSupportedCultures"/> returns only <c>en</c> and <c>vi</c>.
+    /// </summary>
+    /// <param name="iso">The unsupported language code.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase("de")]
+    [TestCase("pt")]
+    [TestCase("zh-CN")]
+    public async ValueTask RemovedLanguagesAreRejectedAsync(string iso)
+    {
+        var supported = AccountLanguagePreferences.GetSupportedCultures().Select(c => c.TwoLetterISOLanguageName).OrderBy(x => x).ToArray();
+        Assert.That(supported, Is.EqualTo(new[] { "en", "vi" }));
+
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Account!.LanguageIsoCode = "en";
+        var cultureBefore = player.Culture;
+        var plugin = new ChangeLanguageChatCommandPlugIn();
+
+        await plugin.HandleCommandAsync(player, $"/language {iso}").ConfigureAwait(false);
+
+        Assert.That(player.Culture, Is.EqualTo(cultureBefore));
+        Assert.That(player.Account.LanguageIsoCode, Is.EqualTo("en"));
     }
 
     /// <summary>
@@ -82,5 +108,22 @@ public class ChangeLanguageChatCommandPlugInTest
 
         Assert.That(player.Culture, Is.EqualTo(cultureBefore));
         Assert.That(player.Account.LanguageIsoCode, Is.EqualTo("en"));
+    }
+
+    /// <summary>
+    /// Verifies that assigning an account with a removed language (<c>de</c>) falls back to English,
+    /// while <c>vi</c> resolves to Vietnamese.
+    /// </summary>
+    [Test]
+    public async ValueTask AccountAssignmentFallsBackRemovedLanguagesToEnglishAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var germanAccount = new Account { LoginName = "de_user", LanguageIsoCode = "de" };
+        player.Account = germanAccount;
+        Assert.That(player.Culture.TwoLetterISOLanguageName, Is.EqualTo("en"));
+
+        var vietnameseAccount = new Account { LoginName = "vi_user", LanguageIsoCode = "vi" };
+        player.Account = vietnameseAccount;
+        Assert.That(player.Culture.TwoLetterISOLanguageName, Is.EqualTo("vi"));
     }
 }

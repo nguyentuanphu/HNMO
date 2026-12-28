@@ -238,34 +238,35 @@ function translateAll(): void {
 }
 
 export async function setLanguage(next: Language): Promise<void> {
-  if (next !== 'en') await loadTexts(next);
+  const resolved: Language = next === 'vi' ? 'vi' : 'en';
+  if (resolved !== 'en') await loadTexts(resolved);
   busy = true;
   try {
     // From one translation to another: the English comes back first, then the new language.
-    if (language !== 'en' && next !== language) { language = 'en'; cache.clear(); translateAll(); }
-    language = next;
+    if (language !== 'en' && resolved !== language) { language = 'en'; cache.clear(); translateAll(); }
+    language = resolved;
     cache.clear();
     translateAll();
   } finally { busy = false; }
-  try { localStorage.setItem(STORAGE_KEY, next); } catch { /* private mode: only for now */ }
-  document.documentElement.lang = next;
+  try { localStorage.setItem(STORAGE_KEY, resolved); } catch { /* private mode: only for now */ }
+  document.documentElement.lang = resolved;
   observe();
-  for (const listener of listeners) listener(next);
+  for (const listener of listeners) listener(resolved);
 }
 
-/** The language this browser chose last time (English when none). */
+/** The language this browser chose last time (English when none or unsupported). */
 export function savedLanguage(): Language {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved && /^[a-z]{2}(-[A-Z]{2})?$/.test(saved) ? saved : 'en';
+    return saved === 'en' || saved === 'vi' ? saved : 'en';
   } catch { return 'en'; }
 }
 
-/** True when this browser explicitly picked and persisted a UI language earlier. */
+/** True when this browser explicitly picked and persisted a supported UI language earlier. */
 export function hasSavedLanguage(): boolean {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return Boolean(saved && /^[a-z]{2}(-[A-Z]{2})?$/.test(saved));
+    return saved === 'en' || saved === 'vi';
   } catch { return false; }
 }
 
