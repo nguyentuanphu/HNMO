@@ -1233,6 +1233,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Inventory::RestorePickedItem();
 
         MUHelper::g_MuHelper.EndSession();
+        UI::Windows::HideAll();
         mu::ui::hnmo::CloseHnmoWindows();
         ReleaseMainData();
         CryWolfMVPInit();
@@ -1279,6 +1280,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         LogInID[0] = L'\0';
         GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
         GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
+        UI::Windows::HideAll();
         mu::ui::hnmo::CloseHnmoWindows();
         mu::ui::hnmo::ResetHnmoSessions();
         g_csMapServer.Init();
@@ -1341,6 +1343,7 @@ void ResetClientToLoginScene()
     LogInID[0] = L'\0';
     GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
     GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
+    UI::Windows::HideAll();
     mu::ui::hnmo::CloseHnmoWindows();
     mu::ui::hnmo::ResetHnmoSessions();
     g_csMapServer.Init();
@@ -2662,6 +2665,7 @@ BOOL ReceiveTeleport(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         }
 
         UI::Windows::HideAll();
+        mu::ui::hnmo::CloseHnmoWindows();
 
         CreatePetDarkSpirit_Now(Hero);
         CreateEffect(BITMAP_MAGIC + 2, o->Position, o->Angle, o->Light, 0, o);
