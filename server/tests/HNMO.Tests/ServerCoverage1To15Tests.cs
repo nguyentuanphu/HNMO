@@ -243,7 +243,7 @@ public class ServerCoverage1To15Tests
         Assert.That(player.Money, Is.EqualTo(2500));
     }
 
-    /// <summary>Row 9:
+    /// <summary>Row 9: <see cref="DeveloperHub.SendLicenceHeartbeatAsync"/> skips cleanly when hub is off.</summary>
     [Test]
     public async Task Row09_DeveloperHub_SendLicenceHeartbeatAsync_SkipsWhenHubOffAsync()
     {
@@ -266,35 +266,57 @@ public class ServerCoverage1To15Tests
     public async Task Row14_AuctionChatCommandPlugIn_DoHandleCommandAsync_HandlesSubcommandsAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var messages = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(m => m.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Callback<string, MessageType>((msg, _) => messages.Add(msg))
+            .Returns(ValueTask.CompletedTask);
+
         var plugIn = new AuctionChatCommandPlugIn();
 
         await plugIn.HandleCommandAsync(player, "/auction list").ConfigureAwait(false);
+        Assert.That(messages[^1], Does.Contain("disabled"));
 
         var auctionPlugIn = new ItemAuctionPlugIn { Configuration = new AuctionConfiguration() };
         var store = new InMemoryAuctionStore();
         auctionPlugIn.StoreOverride = store;
         player.GameContext.FeaturePlugIns.AddPlugIn(auctionPlugIn, isActive: true);
 
-        await plugIn.HandleCommandAsync(player, "/auction list").ConfigureAwait(false);
-        await plugIn.HandleCommandAsync(player, "/auction sell bad").ConfigureAwait(false);
-        await plugIn.HandleCommandAsync(player, "/auction bid").ConfigureAwait(false);
-        await plugIn.HandleCommandAsync(player, "/auction cancel").ConfigureAwait(false);
-
-        await store.CreateAuctionAsync(new AuctionRecord
+        HostFeatureSource.Use(_ => new HostFeatureRules(isLinked: true, noticeEndsUtc: null, nowUtc: DateTime.UtcNow, kindSwitches: null, hostSwitches: null));
+        try
         {
-            Id = "a1",
-            SellerLogin = "s1",
-            SellerCharacter = "Seller",
-            Currency = AuctionCurrency.Zen,
-            StartPrice = 100,
-            CreatedAtUtc = DateTime.UtcNow,
-            EndsAtUtc = DateTime.UtcNow.AddHours(1),
-            Status = AuctionStatus.Active,
-            Item = new AuctionItemDto { Group = 0, Number = 1, NameEn = "Sword", NameVi = "Kiem" },
-        }, maxPerAccount: 5).ConfigureAwait(false);
+            await plugIn.HandleCommandAsync(player, "/auction list").ConfigureAwait(false);
+            Assert.That(messages[^1], Does.Contain("No active auctions"));
 
-        await plugIn.HandleCommandAsync(player, "/auction list").ConfigureAwait(false);
-        Assert.Pass();
+            await plugIn.HandleCommandAsync(player, "/auction sell bad").ConfigureAwait(false);
+            Assert.That(messages[^1], Does.Contain("Usage: /auction sell"));
+
+            await plugIn.HandleCommandAsync(player, "/auction bid").ConfigureAwait(false);
+            Assert.That(messages[^1], Does.Contain("Usage: /auction bid"));
+
+            await plugIn.HandleCommandAsync(player, "/auction cancel").ConfigureAwait(false);
+            Assert.That(messages[^1], Does.Contain("Usage: /auction cancel"));
+
+            await store.CreateAuctionAsync(new AuctionRecord
+            {
+                Id = "a1",
+                SellerLogin = "s1",
+                SellerCharacter = "Seller",
+                Currency = AuctionCurrency.Zen,
+                StartPrice = 100,
+                CreatedAtUtc = DateTime.UtcNow,
+                EndsAtUtc = DateTime.UtcNow.AddHours(1),
+                Status = AuctionStatus.Active,
+                Item = new AuctionItemDto { Group = 0, Number = 1, NameEn = "Sword", NameVi = "Kiem", StorageId = Guid.NewGuid() },
+            }, maxPerAccount: 5).ConfigureAwait(false);
+
+            await plugIn.HandleCommandAsync(player, "/auction list").ConfigureAwait(false);
+            Assert.That(messages[^1], Does.Contain("[a1] Sword"));
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
     }
 
     /// <summary>Row 15: <see cref="CastleSiegeAdministration.SetRewardsAsync"/> validates bounds, item pairs, and initialization state.</summary>
