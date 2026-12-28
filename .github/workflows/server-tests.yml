@@ -105,6 +105,17 @@ jobs:
               "IllusionTempleDataTest": 120,
               "TestInitializationWithEfCore": 120,
               "BotTestRunTest": 120,
+              "SetsQuestsAndMixesDataTest": 120,
+              "SeasonNineAncientSetsDataTest": 120,
+              "ItemPricesAndSocketDropsDataTest": 120,
+              "ItemStatProfilesDataTest": 120,
+              "SkillNamesUpdateTest": 120,
+              "CashShopUpdateTest": 120,
+              "ConvertFixedItemOptionsUpdateTest": 120,
+              "LocalizedUpdatePlugInNameTest": 120,
+              "BossDropsDataTest": 120,
+              "IllusionTempleTicketRolesTest": 120,
+              "IllusionTemplePrizeTest": 120,
               "BotMapZonesDataTest": 100,
               "ClassicChatServerClientUpdateTest": 80,
               "ConfigurationNameResourcesTests": 80,
@@ -157,17 +168,17 @@ jobs:
           }
 
           case "$part" in
-            1|2|3|4)
+            1|2|3|4|5)
               run_sharded_proj \
                 "server/tests/HNMO.Persistence.Initialization.Tests/HNMO.Persistence.Initialization.Tests.csproj" \
                 "server/tests/HNMO.Persistence.Initialization.Tests/bin/Release/HNMO.Persistence.Initialization.Tests.dll" \
-                "$((part - 1))" 4
+                "$((part - 1))" 5
               ;;
-            5|6|7)
+            6|7)
               run_sharded_proj \
                 "server/tests/HNMO.Tests/HNMO.Tests.csproj" \
                 "server/tests/HNMO.Tests/bin/Release/HNMO.Tests.dll" \
-                "$((part - 5))" 3
+                "$((part - 6))" 2
               ;;
             8)
               while IFS= read -r proj; do
