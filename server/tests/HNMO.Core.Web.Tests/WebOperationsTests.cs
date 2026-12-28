@@ -598,8 +598,12 @@ internal sealed class WebOperationsTests
             NullLogger<AdminOperationExecutor>.Instance);
 
         var cfg = new HNMO.Persistence.BasicModel.GameConfiguration { ExperienceRate = 1.0f, MasterExperienceRate = 1.0f };
-        var writeTools = new ConfigurationWriteTools(new ConfigurationWriteOperations(adminExec, cfg), NullLogger<ConfigurationWriteTools>.Instance);
-        var readTools = new ConfigurationReadTools(new ConfigurationReadOperations(adminExec, cfg), NullLogger<ConfigurationReadTools>.Instance);
+        var confirmations = new AdminChangeConfirmation();
+        var writeSettings = new AdminWriteSettings { ReadOnly = false };
+        var contentOps = new ContentActivationOperations(adminExec, confirmations, writeSettings, cfg);
+        var taskOps = new ConfigurationTaskOperations(adminExec, confirmations, writeSettings, cfg);
+        var writeTools = new ConfigurationWriteTools(new ConfigurationWriteOperations(adminExec, cfg), contentOps, taskOps, NullLogger<ConfigurationWriteTools>.Instance);
+        var readTools = new ConfigurationReadTools(new ConfigurationReadOperations(adminExec, cfg), contentOps, taskOps, NullLogger<ConfigurationReadTools>.Instance);
 
         var invalidRes = await writeTools.RatesSetAsync(-2.0f, 1.0f).ConfigureAwait(false);
         Assert.That(invalidRes.IsError, Is.True);
@@ -756,6 +760,110 @@ internal sealed class WebOperationsTests
         var conflict = await tools.AuditRevertAsync(failedEntry.Id).ConfigureAwait(false);
         Assert.That(conflict.IsError, Is.True);
         Assert.That(conflict.Meta?["hnmo/errorKind"]?.GetValue<string>(), Is.EqualTo("conflict"));
+    }
+
+    /// <summary>ContentActivationOperations, ConfigurationTaskOperations, and LiveGameOperations event/item tools support two-phase preview/apply.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
+    [Test]
+    public async Task ContentActivationTasksAndLiveEventToolsWork()
+    {
+        var audit = new InMemoryAuditRepo();
+        var confirmations = new AdminChangeConfirmation();
+        var writeSettings = new AdminWriteSettings { ReadOnly = false };
+        var actor = new AdminActor("admin-1", "admin", "panel", ["Administrator"]);
+        var executor = new AdminOperationExecutor(
+            new StaticActorContext(actor),
+            audit,
+            writeSettings,
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var mapId = Guid.NewGuid();
+        var spawnId = Guid.NewGuid();
+        var groupId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+
+        var itemDef = new HNMO.Persistence.BasicModel.ItemDefinition { Id = itemId, Group = 0, Number = 1, Name = "Short Sword", IsActive = true, IntroducedIn = GameVersion.Season6Episode3 };
+        var monster = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 0, Designation = "Bull Fighter", IsActive = true, IntroducedIn = GameVersion.Version097d };
+        var spawn = new HNMO.Persistence.BasicModel.MonsterSpawnArea { Id = spawnId, MonsterDefinition = monster, X1 = 10, Y1 = 20, X2 = 15, Y2 = 25, Quantity = 3 };
+        var map = new HNMO.Persistence.BasicModel.GameMapDefinition { Id = mapId, Number = 0, Name = "Lorencia", IsActive = true, IntroducedIn = GameVersion.Version097d };
+        map.MonsterSpawns.Add(spawn);
+        var dropGroup = new HNMO.Persistence.BasicModel.DropItemGroup { Id = groupId, Description = "Low drops", Chance = 0.25 };
+        map.DropItemGroups.Add(dropGroup);
+
+        var config = new HNMO.Persistence.BasicModel.GameConfiguration();
+        config.Maps.Add(map);
+        config.Monsters.Add(monster);
+        config.Items.Add(itemDef);
+
+        var contentOps = new ContentActivationOperations(executor, confirmations, writeSettings, config);
+        var listed = await contentOps.ListAsync("Maps", text: "loren").ConfigureAwait(false);
+        Assert.That(listed, Is.Not.Null);
+
+        var deactPreview = await contentOps.SetActiveAsync(deactivateIds: [mapId], apply: false).ConfigureAwait(false);
+        var deactToken = deactPreview["confirmationToken"]!.GetValue<string>();
+        await contentOps.SetActiveAsync(deactivateIds: [mapId], apply: true, confirmationToken: deactToken).ConfigureAwait(false);
+        Assert.That(map.IsActive, Is.False);
+
+        var restrictPreview = await contentOps.RestrictToGameVersionAsync("Version097d", apply: false).ConfigureAwait(false);
+        var restrictToken = restrictPreview["confirmationToken"]!.GetValue<string>();
+        await contentOps.RestrictToGameVersionAsync("Version097d", apply: true, confirmationToken: restrictToken).ConfigureAwait(false);
+        Assert.That(map.IsActive, Is.True);
+        Assert.That(itemDef.IsActive, Is.False);
+
+        var taskOps = new ConfigurationTaskOperations(executor, confirmations, writeSettings, config);
+        Assert.That(await taskOps.SpawnsListAsync(0).ConfigureAwait(false), Is.Not.Null);
+        var spawnPreview = await taskOps.SpawnsUpdateAsync(spawnId, "{\"Quantity\":9}", apply: false).ConfigureAwait(false);
+        var spawnToken = spawnPreview["confirmationToken"]!.GetValue<string>();
+        await taskOps.SpawnsUpdateAsync(spawnId, "{\"Quantity\":9}", apply: true, confirmationToken: spawnToken).ConfigureAwait(false);
+        Assert.That(spawn.Quantity, Is.EqualTo(9));
+
+        Assert.That(await taskOps.DropsExplainAsync(0, 0).ConfigureAwait(false), Is.Not.Null);
+        var dropPreview = await taskOps.DropsUpdateAsync(groupId, 0.5, addItemId: itemId, apply: false).ConfigureAwait(false);
+        var dropToken = dropPreview["confirmationToken"]!.GetValue<string>();
+        await taskOps.DropsUpdateAsync(groupId, 0.5, addItemId: itemId, apply: true, confirmationToken: dropToken).ConfigureAwait(false);
+        Assert.That(dropGroup.Chance, Is.EqualTo(0.5));
+        Assert.That(dropGroup.PossibleItems, Contains.Item(itemDef));
+
+        var bridge = new FakeLiveBridge();
+        var liveOps = new LiveGameOperations(executor, bridge, confirmations, writeSettings);
+        var evtPreview = await liveOps.StartEventAsync(1, "BloodCastle", restart: true, apply: false).ConfigureAwait(false);
+        var evtToken = evtPreview["confirmationToken"]!.GetValue<string>();
+        await liveOps.StartEventAsync(1, "BloodCastle", restart: true, apply: true, confirmationToken: evtToken).ConfigureAwait(false);
+        Assert.That(bridge.LastEvent, Is.EqualTo((1, "BloodCastle", true)));
+
+        var itemSpec = new AdminItemGrantSpec(12, 15, Level: 0);
+        var givePreview = await liveOps.GiveItemAsync("Hero", itemSpec, apply: false, reason: "Support compensation").ConfigureAwait(false);
+        var giveToken = givePreview["confirmationToken"]!.GetValue<string>();
+        await liveOps.GiveItemAsync("Hero", itemSpec, apply: true, confirmationToken: giveToken, reason: "Support compensation").ConfigureAwait(false);
+        Assert.That(bridge.LastGrantedTo, Is.EqualTo("Hero"));
+    }
+
+    private sealed class FakeLiveBridge : LiveGameOperations.ILiveGameBridge
+    {
+        public (int ServerId, string EventType, bool Restart)? LastEvent { get; private set; }
+
+        public string? LastGrantedTo { get; private set; }
+
+        public Task<object?> GetPlayerAsync(string characterName, CancellationToken cancellationToken) => Task.FromResult<object?>(null);
+
+        public Task<IReadOnlyList<object>> GetEventScheduleAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<object>>([]);
+
+        public Task<bool> TeleportPlayerAsync(string characterName, short mapNumber, byte x, byte y, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<bool> SetPlayerLevelAsync(string characterName, int level, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<bool> StartEventAsync(int serverId, string eventType, bool restart, CancellationToken cancellationToken)
+        {
+            this.LastEvent = (serverId, eventType, restart);
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> GiveItemAsync(string characterName, AdminItemGrantSpec item, string? reason, CancellationToken cancellationToken)
+        {
+            this.LastGrantedTo = characterName;
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class ThrowingAuditRepo : IAdminAuditRepository

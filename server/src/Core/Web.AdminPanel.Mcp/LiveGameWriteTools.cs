@@ -33,4 +33,40 @@ public sealed class LiveGameWriteTools(
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.SetPlayerLevelAsync))]
     public Task<CallToolResult> PlayersSetLevelAsync(string characterName, int level, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => liveOps.SetPlayerLevelAsync(characterName, level, cancellationToken).AsTask(), logger);
+
+    /// <summary>Triggers an eligible mini-game or world event start immediately (<c>Operator</c>).</summary>
+    /// <param name="serverId">Actual game server identifier.</param>
+    /// <param name="eventType">Invariant type from <c>events_schedule</c>.</param>
+    /// <param name="restart">Explicitly allow removal of a running event before restarting it.</param>
+    /// <param name="apply">Apply only after approving the event preview.</param>
+    /// <param name="confirmationToken">Single-use token from the identical preview.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.StartEventAsync))]
+    public Task<CallToolResult> EventsStartAsync(
+        int serverId,
+        string eventType,
+        bool restart = false,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => liveOps.StartEventAsync(serverId, eventType, restart, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Delivers an item to an online player (<c>Operator</c>).</summary>
+    /// <param name="characterName">Exact online character name.</param>
+    /// <param name="item">Item specification.</param>
+    /// <param name="apply">Apply only after approving the preview.</param>
+    /// <param name="confirmationToken">Single-use token from the identical preview.</param>
+    /// <param name="reason">Why the item is given.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.GiveItemAsync))]
+    public Task<CallToolResult> PlayersGiveItemAsync(
+        string characterName,
+        AdminItemGrantSpec item,
+        bool apply = false,
+        string? confirmationToken = null,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => liveOps.GiveItemAsync(characterName, item, apply, confirmationToken, reason, cancellationToken).AsTask(), logger);
 }

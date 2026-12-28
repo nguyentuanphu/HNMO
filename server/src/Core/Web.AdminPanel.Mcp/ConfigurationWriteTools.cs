@@ -9,9 +9,11 @@ using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
-/// <summary>MCP write tools backed by <see cref="ConfigurationWriteOperations"/> (§2.4.2).</summary>
+/// <summary>MCP write tools backed by <see cref="ConfigurationWriteOperations"/>, <see cref="ContentActivationOperations"/>, and <see cref="ConfigurationTaskOperations"/> (§2.4.2).</summary>
 public sealed class ConfigurationWriteTools(
     ConfigurationWriteOperations configOps,
+    ContentActivationOperations contentOps,
+    ConfigurationTaskOperations taskOps,
     ILogger<ConfigurationWriteTools> logger)
 {
     /// <summary>Updates global normal and master experience rates (<c>Administrator</c>).</summary>
@@ -22,4 +24,68 @@ public sealed class ConfigurationWriteTools(
     [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.SetRatesAsync))]
     public Task<CallToolResult> RatesSetAsync(float experienceRate, float masterExperienceRate, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.SetRatesAsync(experienceRate, masterExperienceRate, cancellationToken).AsTask(), logger);
+
+    /// <summary>Activates or deactivates content definitions by identifier (<c>Administrator</c>).</summary>
+    /// <param name="activateIds">Identifiers to activate.</param>
+    /// <param name="deactivateIds">Identifiers to deactivate.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ContentActivationOperations), nameof(ContentActivationOperations.SetActiveAsync))]
+    public Task<CallToolResult> ContentSetActiveAsync(
+        IReadOnlyList<Guid>? activateIds = null,
+        IReadOnlyList<Guid>? deactivateIds = null,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => contentOps.SetActiveAsync(activateIds, deactivateIds, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Restricts content definitions to a target <c>GameVersion</c> (<c>Administrator</c>).</summary>
+    /// <param name="target">Target game version name.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ContentActivationOperations), nameof(ContentActivationOperations.RestrictToGameVersionAsync))]
+    public Task<CallToolResult> ContentRestrictToVersionAsync(
+        string target,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => contentOps.RestrictToGameVersionAsync(target, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Updates a monster spawn definition with validation and audit logging (<c>Administrator</c>).</summary>
+    /// <param name="spawnId">Spawn identifier from <c>spawns_list</c>.</param>
+    /// <param name="patch">JSON merge patch.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationTaskOperations), nameof(ConfigurationTaskOperations.SpawnsUpdateAsync))]
+    public Task<CallToolResult> SpawnsUpdateAsync(
+        Guid spawnId,
+        string patch,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => taskOps.SpawnsUpdateAsync(spawnId, patch, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Updates a drop item group's chance and optionally appends an item (<c>Administrator</c>).</summary>
+    /// <param name="groupId">Drop group identifier.</param>
+    /// <param name="chance">Probability in <c>[0, 1]</c>.</param>
+    /// <param name="addItemId">Optional item definition identifier to add.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ConfigurationTaskOperations), nameof(ConfigurationTaskOperations.DropsUpdateAsync))]
+    public Task<CallToolResult> DropsUpdateAsync(
+        Guid groupId,
+        double chance,
+        Guid? addItemId = null,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => taskOps.DropsUpdateAsync(groupId, chance, addItemId, apply, confirmationToken, cancellationToken).AsTask(), logger);
 }

@@ -4,14 +4,20 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
 
 /// <summary>Live game read and write operations (§2.4.2).</summary>
 public sealed class LiveGameOperations(
     AdminOperationExecutor executor,
-    LiveGameOperations.ILiveGameBridge? bridge = null)
+    LiveGameOperations.ILiveGameBridge? bridge = null,
+    AdminChangeConfirmation? confirmations = null,
+    AdminWriteSettings? writeSettings = null)
 {
+    private readonly AdminChangeConfirmation _confirmations = confirmations ?? new AdminChangeConfirmation();
+    private readonly AdminWriteSettings _writeSettings = writeSettings ?? new AdminWriteSettings();
+
     /// <summary>Abstraction over live game server player/event operations.</summary>
     public interface ILiveGameBridge
     {
@@ -41,6 +47,24 @@ public sealed class LiveGameOperations(
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns><c>true</c> if updated.</returns>
         Task<bool> SetPlayerLevelAsync(string characterName, int level, CancellationToken cancellationToken);
+
+        /// <summary>Starts or restarts a scheduled mini-game or world event on a server.</summary>
+        /// <param name="serverId">The target server identifier.</param>
+        /// <param name="eventType">The invariant event type name.</param>
+        /// <param name="restart">Whether to restart an already-running event.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> if started.</returns>
+        Task<bool> StartEventAsync(int serverId, string eventType, bool restart, CancellationToken cancellationToken)
+            => Task.FromResult(false);
+
+        /// <summary>Delivers an item to an online player.</summary>
+        /// <param name="characterName">The exact online character name.</param>
+        /// <param name="item">The item specification.</param>
+        /// <param name="reason">Optional grant reason.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> if delivered.</returns>
+        Task<bool> GiveItemAsync(string characterName, AdminItemGrantSpec item, string? reason, CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 
     /// <summary>Gets live player details (<c>Viewer</c>).</summary>
@@ -132,4 +156,124 @@ public sealed class LiveGameOperations(
                 return new { characterName, level };
             },
             cancellationToken);
+
+    /// <summary>Triggers an eligible mini-game or world event start (<c>Operator</c>).</summary>
+    /// <param name="serverId">The target game server identifier.</param>
+    /// <param name="eventType">The invariant event type.</param>
+    /// <param name="restart">Whether to restart a running event.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">The single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The preview or applied outcome JSON.</returns>
+    public async ValueTask<JsonObject> StartEventAsync(
+        int serverId,
+        string eventType,
+        bool restart = false,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken).ConfigureAwait(false);
+        if (serverId < 0 || string.IsNullOrWhiteSpace(eventType))
+        {
+            throw new AdminOperationException("ServerId and eventType are required.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        var args = new { serverId, eventType, restart };
+        var change = new JsonObject
+        {
+            ["serverId"] = serverId,
+            ["eventType"] = eventType,
+            ["restart"] = restart,
+        };
+
+        if (!apply)
+        {
+            return this._confirmations.Preview(actor, "events_start", args, change);
+        }
+
+        return await AdminChangeExecution.RunAsync(
+            executor,
+            this._confirmations,
+            actor,
+            nameof(AdminRole.Operator),
+            "events_start",
+            args,
+            change,
+            confirmationToken,
+            async () =>
+            {
+                if (bridge is null)
+                {
+                    throw new AdminOperationException("Live game bridge is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                if (!await bridge.StartEventAsync(serverId, eventType, restart, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new AdminResourceNotFoundException($"Event '{eventType}' on server {serverId} could not be started.", nameof(eventType));
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Delivers an item to an online player (<c>Operator</c>).</summary>
+    /// <param name="characterName">The exact online character name.</param>
+    /// <param name="item">The item specification.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">The single-use confirmation token.</param>
+    /// <param name="reason">Optional grant reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The preview or applied outcome JSON.</returns>
+    public async ValueTask<JsonObject> GiveItemAsync(
+        string characterName,
+        AdminItemGrantSpec item,
+        bool apply = false,
+        string? confirmationToken = null,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(characterName) || item is null)
+        {
+            throw new AdminOperationException("CharacterName and item are required.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        var args = new { characterName, item, reason };
+        var change = new JsonObject
+        {
+            ["characterName"] = characterName,
+            ["group"] = item.Group,
+            ["number"] = item.Number,
+            ["level"] = item.Level,
+            ["reason"] = reason,
+        };
+
+        if (!apply)
+        {
+            return this._confirmations.Preview(actor, "players_give_item", args, change);
+        }
+
+        return await AdminChangeExecution.RunAsync(
+            executor,
+            this._confirmations,
+            actor,
+            nameof(AdminRole.Operator),
+            "players_give_item",
+            args,
+            change,
+            confirmationToken,
+            async () =>
+            {
+                if (bridge is null)
+                {
+                    throw new AdminOperationException("Live game bridge is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                if (!await bridge.GiveItemAsync(characterName, item, reason, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new AdminResourceNotFoundException($"Player '{characterName}' is not online.", nameof(characterName));
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
 }

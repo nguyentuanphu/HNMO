@@ -581,5 +581,54 @@ internal sealed class WebSharedTests
         Assert.That(CultureSelector.SupportedCultures, Is.EqualTo(new[] { "en", "vi" }));
     }
 
+    /// <summary>Typeahead, MultiLookupField, ModalContainer, and ToastContainer behave as specified.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
+    [Test]
+    public async Task TypeaheadMultiLookupAndContainersWork()
+    {
+        using var typeahead = new HNMO.Web.Shared.Components.Form.Typeahead<string, string>
+        {
+#pragma warning disable BL0005
+            DebounceTime = 0,
+            MaximumSuggestions = 2,
+            SearchMethod = q => Task.FromResult<IEnumerable<string>>(new[] { "Lorencia", "LostTower", "Lorencia2" }.Where(s => s.Contains(q, StringComparison.OrdinalIgnoreCase))),
+#pragma warning restore BL0005
+        };
+
+        await typeahead.SearchAsync("Lor").ConfigureAwait(false);
+        Assert.That(typeahead.Suggestions, Is.EqualTo(new[] { "Lorencia", "Lorencia2" }));
+
+        var asyncList = new TestRemovableList(["A", "B"]);
+#pragma warning disable BL0005
+        var multiLookup = new HNMO.Web.Shared.Components.Form.MultiLookupField<string>
+        {
+            Value = asyncList,
+        };
+#pragma warning restore BL0005
+        await multiLookup.RemoveItemAsync("A").ConfigureAwait(false);
+        Assert.That(asyncList.Removed, Is.EqualTo(new[] { "A" }));
+        Assert.That(asyncList, Is.EqualTo(new[] { "B" }));
+
+#pragma warning disable BL0005
+        var modalContainer = new HNMO.Web.Shared.Components.Modal.ModalContainer { ChildContent = _ => { } };
+#pragma warning restore BL0005
+        Assert.That(modalContainer.ChildContent, Is.Not.Null);
+        using var modalStack = new HNMO.Web.Shared.Components.Modal.ModalStack();
+        using var toastContainer = new HNMO.Web.Shared.Components.Toast.ToastContainer();
+        Assert.That(modalStack, Is.Not.Null);
+        Assert.That(toastContainer, Is.Not.Null);
+    }
+
+    private sealed class TestRemovableList(IEnumerable<string> items) : List<string>(items), HNMO.Web.Shared.Components.Form.IAsyncRemovableList<string>
+    {
+        public List<string> Removed { get; } = [];
+
+        public ValueTask<bool> RemoveAsync(string item)
+        {
+            this.Removed.Add(item);
+            return new(this.Remove(item));
+        }
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
