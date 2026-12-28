@@ -1,0 +1,14 @@
+<div class="d-flex align-items-center gap-2">
+    <AuthorizeView>
+        <Authorized Context="auth">
+            <span class="text-muted">@(auth.User.Identity?.Name ?? "Admin")</span>
+            <a class="btn btn-sm btn-outline-secondary" href="/account/security">Security</a>
+            <form method="post" action="/auth/logout" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Sign out</button>
+            </form>
+        </Authorized>
+        <NotAuthorized>
+            <a class="btn btn-sm btn-primary" href="/login">Sign in</a>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>

@@ -1,0 +1,15 @@
+@if (!string.IsNullOrEmpty(PartyMaster))
+{
+    var color = PartyColorHelper.GetColor(PartyMaster);
+    <span class="badge" style="background-color: @color; color: #fff;">@PartyMaster (@PartySize)</span>
+}
+
+@code {
+    /// <summary>Gets or sets the party master character name.</summary>
+    [Parameter]
+    public string? PartyMaster { get; set; }
+
+    /// <summary>Gets or sets the party member count.</summary>
+    [Parameter]
+    public int PartySize { get; set; }
+}

@@ -1,0 +1,15 @@
+@using HNMO.Web.Shared.Services
+@inject CreationPanelService CreationService
+
+@if (CreationService.CurrentSession is { } session)
+{
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>@session.Title</strong>
+            <button type="button" class="btn-close" aria-label="Close" @onclick="CreationService.Close"></button>
+        </div>
+        <div class="card-body">
+            <p>Creating <code>@session.ItemType.Name</code></p>
+        </div>
+    </div>
+}

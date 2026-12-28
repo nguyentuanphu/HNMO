@@ -1,0 +1,4 @@
+@using HNMO.Interfaces
+@inject IEnumerable<IManageableServer> Servers
+
+<span class="badge bg-info text-dark">Online: @Servers.Where(s => s.Type == ServerType.GameServer).Sum(s => s.CurrentConnections)</span>
