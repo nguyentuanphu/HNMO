@@ -527,6 +527,33 @@ test('the five mobile targets and open account menu survive delayed host brandin
   }
 });
 
+test('the five mobile targets do not wrap mid-word at 390x844 in English', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockAccount(page, 'en');
+  await signIn(page);
+  const targets = page.locator('#accountMobileNav').getByRole('button');
+  await expect(targets).toHaveCount(5);
+  await expect(targets.nth(1)).toHaveText(/Characters/);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const results = await targets.evaluateAll(elements => elements.map(element => {
+    const label = element.lastElementChild as HTMLElement;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return {
+      text: (label.textContent ?? '').trim(),
+      lines: range.getClientRects().length,
+      overflow: label.scrollWidth > element.clientWidth,
+    };
+  }));
+  expect(results).toEqual([
+    { text: 'Home', lines: 1, overflow: false },
+    { text: 'Characters', lines: 1, overflow: false },
+    { text: 'Items', lines: 1, overflow: false },
+    { text: 'Wallet', lines: 1, overflow: false },
+    { text: 'More', lines: 1, overflow: false },
+  ]);
+});
+
 test('an owned saved item displays and filters captured activity when requested', async ({ page }) => {
   await mockAccount(page, 'en');
   let requests = 0;
