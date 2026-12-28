@@ -119,8 +119,8 @@ test('desktop login box, web login form, website sign-up, and website sign-in sh
   assert.ok(mainTs.includes('if (showingCredentialWarning) showCredentialWarning();'));
   assert.ok(loginFilterH.includes('HasDisallowedAccountByte'));
   assert.ok(loginFilterH.includes('HasDisallowedPasswordByte'));
-  assert.ok(loginWinCpp.includes('HasDisallowedAccountByte'));
-  assert.ok(loginWinCpp.includes('HasDisallowedPasswordByte'));
+  assert.ok(loginFilterH.includes('ClassifyCredentialWarning'));
+  assert.ok(loginWinCpp.includes('ClassifyCredentialWarning'));
   assert.ok(loginWinCpp.includes('LoginCredentialAsciiOnly'));
 });
 
