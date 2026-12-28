@@ -34,15 +34,21 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
     /// <returns>The task.</returns>
     internal static async ValueTask GiveAsync(Player player)
     {
-        if (player.SelectedCharacter is not { } character)
+        if (player.SelectedCharacter is not { } character || player.SavesDisabled)
         {
             return;
         }
 
         var game = player.GameContext;
+        var logger = game.LoggerFactory.CreateLogger<CastleSiegePendingRewardPlugIn>();
         using var storage = game.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegePendingReward), false, game.Configuration);
         foreach (var reward in (await storage.GetAsync<CastleSiegePendingReward>().ConfigureAwait(false)).Where(x => x.CharacterId == character.Id).ToList())
         {
+            if (player.SavesDisabled)
+            {
+                break;
+            }
+
             var definition = game.Configuration.Items.FirstOrDefault(x => x.GetId() == reward.ItemDefinitionId);
             var template = new TemporaryItem { Definition = definition };
             if (definition is not null)
@@ -65,7 +71,7 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
                 var missingSaved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
                 if (missingSaved is true)
                 {
-                    game.LoggerFactory.CreateLogger<CastleSiegePendingRewardPlugIn>().LogWarning("A reward of the castle siege was removed, because there is no item definition {Id}.", reward.ItemDefinitionId);
+                    logger.LogWarning("A reward of the castle siege was removed, because there is no item definition {Id}.", reward.ItemDefinitionId);
                 }
                 else if (missingSaved is false)
                 {
@@ -97,7 +103,11 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
             if (saved is true)
             {
                 await storage.DeleteAsync(reward).ConfigureAwait(false);
-                await storage.SaveChangesAsync().ConfigureAwait(false);
+                if (!await storage.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    logger.LogError("Delivered castle siege pending reward {Id} for character {CharacterId}, but failed to delete pending record.", reward.Id, character.Id);
+                }
+
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
             }
             else if (saved is false)

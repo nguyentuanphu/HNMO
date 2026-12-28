@@ -476,12 +476,12 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
         return selected;
     }
 
-    private static async ValueTask<List<TakenItemSnapshot>> TakeRequiredItemsUncommittedAsync(Player player, IList<ResetItemRequirementConfig> requirements)
+    private static async ValueTask<(bool Success, List<TakenItemSnapshot> Snapshots)> TakeRequiredItemsUncommittedAsync(Player player, IList<ResetItemRequirementConfig> requirements)
     {
         var snapshots = new List<TakenItemSnapshot>();
         if (requirements.Count == 0 || player.Inventory is not { } inventory)
         {
-            return snapshots;
+            return (true, snapshots);
         }
 
         var bag = inventory.Items.Where(x => x.ItemSlot >= StorageLayout.Inventory.SingleSlotCount).OrderBy(x => x.ItemSlot).ToList();
@@ -523,14 +523,25 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
                     var copy = new TemporaryItem();
                     copy.AssignValues(item);
                     bag.Remove(item);
-                    await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+                    if (!await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+                    {
+                        await RestoreTakenItemsAsync(player, snapshots).ConfigureAwait(false);
+                        return (false, []);
+                    }
+
                     await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
                     snapshots.Add(new TakenItemSnapshot(item, slot, copy, 0));
                 }
             }
+
+            if (remaining > 0)
+            {
+                await RestoreTakenItemsAsync(player, snapshots).ConfigureAwait(false);
+                return (false, []);
+            }
         }
 
-        return snapshots;
+        return (true, snapshots);
     }
 
     private static async ValueTask RestoreTakenItemsAsync(Player player, IReadOnlyList<TakenItemSnapshot> snapshots)
@@ -637,6 +648,11 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
         if (player is not { SelectedCharacter: { } character, Attributes: { } attributes, Account: { } account })
         {
             return Refuse(player, npc, isDelegated, () => PlayerMessage.NotEnteredTheGame);
+        }
+
+        if (player.SavesDisabled)
+        {
+            return false;
         }
 
         if (CatchupLevelCapPlugIn.ShouldBlockReset(player))
@@ -767,7 +783,28 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
             return false;
         }
 
-        var takenItems = await TakeRequiredItemsUncommittedAsync(player, tier.Items).ConfigureAwait(false);
+        var (itemsTaken, takenItems) = await TakeRequiredItemsUncommittedAsync(player, tier.Items).ConfigureAwait(false);
+        if (!itemsTaken)
+        {
+            if (totalZen > 0)
+            {
+                player.TryAddMoney(totalZen);
+            }
+
+            if (extraReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, extraReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(settings.Delegated.ExtraCoinType, -extraCoinChange, CashShopBalanceReason.Reset);
+            }
+
+            if (tierReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, tierReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(tier.CoinType, -tierCoinChange, CashShopBalanceReason.Reset);
+            }
+
+            return Refuse(player, npc, isDelegated, () => player.GetText("You do not have the required items to reset.", "Bạn không đủ vật phẩm cần thiết để reset."));
+        }
 
         var prevStats = SnapshotStats(character, attributes);
         var prevPoints = character.LevelUpPoints;
@@ -877,6 +914,11 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
             return (false, PlayerMessage.NotEnteredTheGame);
         }
 
+        if (player.SavesDisabled)
+        {
+            return (false, player.GetText("Cannot relife right now; please relogin.", "Không thể relife lúc này; vui lòng đăng nhập lại."));
+        }
+
         var relife = settings.Relife;
         var relifes = this.GetRelifes(settings, character.Name);
         if (relife.MaximumRelifes > 0 && relifes >= relife.MaximumRelifes)
@@ -954,7 +996,22 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
             return (false, player.GetText($"You need {zen:N0} Zen to relife.", $"Bạn cần {zen:N0} Zen để relife."));
         }
 
-        var takenItems = await TakeRequiredItemsUncommittedAsync(player, relife.Items).ConfigureAwait(false);
+        var (itemsTaken, takenItems) = await TakeRequiredItemsUncommittedAsync(player, relife.Items).ConfigureAwait(false);
+        if (!itemsTaken)
+        {
+            if (zen > 0)
+            {
+                player.TryAddMoney(zen);
+            }
+
+            if (coinReceipt is not null)
+            {
+                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                player.GiveCoinsBack(relife.CoinType, -coinChange, CashShopBalanceReason.Relife);
+            }
+
+            return (false, player.GetText("You do not have the required items to relife.", "Bạn không đủ vật phẩm cần thiết để relife."));
+        }
 
         var prevStats = SnapshotStats(character, attributes);
         var prevPoints = character.LevelUpPoints;

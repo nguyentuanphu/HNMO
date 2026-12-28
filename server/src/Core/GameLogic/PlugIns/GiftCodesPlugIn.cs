@@ -139,7 +139,9 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                 }
 
                 var accountKey = BuildAccountClaimKey(codeKey, account.LoginName);
+                var deferParcel = isWebsite && (entry.Zen > 0 || entry.Items.Count > 0);
                 var reservedSeq = 0;
+                var owedId = string.Empty;
                 string? capError = null;
                 this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
                 {
@@ -160,8 +162,27 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                     }
 
                     reservedSeq = accountClaims + 1;
+                    owedId = $"{codeKey}:{reservedSeq}";
                     next.TotalClaimsByCode[codeKey] = totalClaims + 1;
                     next.AccountClaimsByKey[accountKey] = reservedSeq;
+
+                    if (deferParcel)
+                    {
+                        if (!next.OwedByAccount.TryGetValue(account.LoginName, out var owedList))
+                        {
+                            owedList = [];
+                            next.OwedByAccount[account.LoginName] = owedList;
+                        }
+
+                        owedList.Add(new OwedGiftCodeReward
+                        {
+                            Id = owedId,
+                            Code = codeKey,
+                            Zen = entry.Zen,
+                            Items = [.. entry.Items],
+                        });
+                    }
+
                     return next;
                 });
 
@@ -172,7 +193,6 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                 }
 
                 var coinRef = $"giftcode:{codeKey}:{account.LoginName}:{reservedSeq}";
-                var deferParcel = isWebsite && (entry.Zen > 0 || entry.Items.Count > 0);
                 var granted = deferParcel
                     ? (entry.Coins <= 0 || await HnmoRewardHelper.TryGrantRewardsAsync(player, 0, entry.Coins, entry.CoinType, null, coinRef, $"Gift code {codeKey}").ConfigureAwait(false))
                     : await HnmoRewardHelper.TryGrantRewardsAsync(player, entry.Zen, entry.Coins, entry.CoinType, entry.Items, coinRef, $"Gift code {codeKey}").ConfigureAwait(false);
@@ -194,6 +214,15 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                                 next.AccountClaimsByKey[accountKey] = a - 1;
                             }
 
+                            if (deferParcel && next.OwedByAccount.TryGetValue(account.LoginName, out var owedList))
+                            {
+                                owedList.RemoveAll(x => string.Equals(x.Id, owedId, StringComparison.Ordinal));
+                                if (owedList.Count == 0)
+                                {
+                                    next.OwedByAccount.Remove(account.LoginName);
+                                }
+                            }
+
                             return next;
                         });
                     }
@@ -207,22 +236,6 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                 {
                     var next = current ?? new();
                     next.WrongAttemptsByAccount.Remove(account.LoginName);
-                    if (deferParcel)
-                    {
-                        if (!next.OwedByAccount.TryGetValue(account.LoginName, out var owedList))
-                        {
-                            owedList = [];
-                            next.OwedByAccount[account.LoginName] = owedList;
-                        }
-
-                        owedList.Add(new OwedGiftCodeReward
-                        {
-                            Id = $"{codeKey}:{reservedSeq}",
-                            Code = codeKey,
-                            Zen = entry.Zen,
-                            Items = [.. entry.Items],
-                        });
-                    }
 
                     next.Claims.Add(new GiftCodeClaimRecord
                     {
@@ -236,13 +249,18 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                     var keep = Math.Max(1, settings.LogKept);
                     if (next.Claims.Count > keep)
                     {
+                        PreserveCountersBeforeTrim(next);
                         next.Claims.RemoveRange(0, next.Claims.Count - keep);
                     }
 
                     return next;
                 });
 
-                var ok = player.GetText($"Redeemed gift code '{codeKey}'!", $"Đã nhận thành công gift code '{codeKey}'!");
+                var ok = deferParcel
+                    ? player.GetText(
+                        $"Redeemed gift code '{codeKey}'! Pending Zen/items are owed and can be claimed in-game.",
+                        $"Đã nhận gift code '{codeKey}'! Zen/vật phẩm đang chờ nhận trong game.")
+                    : player.GetText($"Redeemed gift code '{codeKey}'!", $"Đã nhận thành công gift code '{codeKey}'!");
                 await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
                 return (true, ok);
             }).ConfigureAwait(false);
@@ -270,16 +288,41 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
         {
             return await player.RunPersistenceExclusiveAsync(async () =>
             {
-                var state = this.StateStore.Read<GiftCodesState>(settings.FileName, SectionKey) ?? new();
-                if (!state.OwedByAccount.TryGetValue(account.LoginName, out var owedList) || owedList.Count == 0)
+                var codeFilter = string.IsNullOrWhiteSpace(code) ? null : NormalizeCode(code);
+                var targets = new List<OwedGiftCodeReward>();
+                var hadAnyOwed = false;
+                this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    if (!next.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
+                    {
+                        return next;
+                    }
+
+                    hadAnyOwed = true;
+                    targets = list.Where(o => codeFilter is null || string.Equals(o.Code, codeFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (targets.Count == 0)
+                    {
+                        return next;
+                    }
+
+                    var targetIds = targets.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+                    list.RemoveAll(x => targetIds.Contains(x.Id));
+                    if (list.Count == 0)
+                    {
+                        next.OwedByAccount.Remove(account.LoginName);
+                    }
+
+                    return next;
+                });
+
+                if (!hadAnyOwed)
                 {
                     var none = player.GetText("You have no pending gift code items or Zen to claim.", "Bạn không có vật phẩm hoặc Zen từ gift code đang chờ nhận.");
                     await this.SendStateAsync(player, requested: true, success: false, none).ConfigureAwait(false);
                     return (false, none);
                 }
 
-                var codeFilter = string.IsNullOrWhiteSpace(code) ? null : NormalizeCode(code);
-                var targets = owedList.Where(o => codeFilter is null || string.Equals(o.Code, codeFilter, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (targets.Count == 0)
                 {
                     var none = player.GetText("No matching pending gift code rewards found.", "Không tìm thấy phần thưởng gift code đang chờ phù hợp.");
@@ -287,40 +330,55 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                     return (false, none);
                 }
 
-                var deliveredIds = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var owed in targets)
+                var deliveredCount = 0;
+                var restoreOwed = new List<OwedGiftCodeReward>();
+                for (var i = 0; i < targets.Count; i++)
                 {
+                    var owed = targets[i];
                     if (!await HnmoRewardHelper.TryGrantRewardsAsync(player, owed.Zen, 0, CashShopCoinType.GoblinPoints, owed.Items).ConfigureAwait(false))
                     {
+                        if (!player.SavesDisabled)
+                        {
+                            for (var j = i; j < targets.Count; j++)
+                            {
+                                restoreOwed.Add(targets[j]);
+                            }
+                        }
+
                         break;
                     }
 
-                    deliveredIds.Add(owed.Id);
+                    deliveredCount++;
                 }
 
-                if (deliveredIds.Count == 0)
+                if (restoreOwed.Count > 0)
+                {
+                    this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
+                    {
+                        var next = current ?? new();
+                        if (!next.OwedByAccount.TryGetValue(account.LoginName, out var list))
+                        {
+                            list = [];
+                            next.OwedByAccount[account.LoginName] = list;
+                        }
+
+                        list.AddRange(restoreOwed);
+                        return next;
+                    });
+                }
+
+                if (deliveredCount == 0)
                 {
                     var full = player.GetText("Make space in your inventory before claiming pending rewards.", "Hãy dọn trống hành trang trước khi nhận phần thưởng đang chờ.");
                     await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
                     return (false, full);
                 }
 
-                this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
-                {
-                    var next = current ?? new();
-                    if (next.OwedByAccount.TryGetValue(account.LoginName, out var list))
-                    {
-                        list.RemoveAll(x => deliveredIds.Contains(x.Id));
-                        if (list.Count == 0)
-                        {
-                            next.OwedByAccount.Remove(account.LoginName);
-                        }
-                    }
-
-                    return next;
-                });
-
-                var ok = player.GetText($"Claimed {deliveredIds.Count} pending gift code reward(s)!", $"Đã nhận {deliveredIds.Count} phần thưởng gift code!");
+                var ok = restoreOwed.Count > 0
+                    ? player.GetText(
+                        $"Claimed {deliveredCount} pending gift code reward(s); {restoreOwed.Count} reward(s) remain owed.",
+                        $"Đã nhận {deliveredCount} phần thưởng gift code; còn {restoreOwed.Count} phần thưởng đang chờ nhận.")
+                    : player.GetText($"Claimed {deliveredCount} pending gift code reward(s)!", $"Đã nhận {deliveredCount} phần thưởng gift code!");
                 await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
                 return (true, ok);
             }).ConfigureAwait(false);
@@ -418,6 +476,22 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
         => Math.Max(
             state.AccountClaimsByKey.TryGetValue(BuildAccountClaimKey(codeKey, accountName), out var count) ? count : 0,
             state.Claims.Count(c => string.Equals(c.Code, codeKey, StringComparison.OrdinalIgnoreCase) && string.Equals(c.AccountName, accountName, StringComparison.OrdinalIgnoreCase)));
+
+    private static void PreserveCountersBeforeTrim(GiftCodesState state)
+    {
+        foreach (var group in state.Claims.GroupBy(c => c.Code, StringComparer.OrdinalIgnoreCase))
+        {
+            var codeKey = NormalizeCode(group.Key);
+            var existing = state.TotalClaimsByCode.TryGetValue(codeKey, out var count) ? count : 0;
+            state.TotalClaimsByCode[codeKey] = Math.Max(existing, group.Count());
+        }
+
+        foreach (var group in state.Claims.GroupBy(c => BuildAccountClaimKey(NormalizeCode(c.Code), c.AccountName), StringComparer.OrdinalIgnoreCase))
+        {
+            var existing = state.AccountClaimsByKey.TryGetValue(group.Key, out var count) ? count : 0;
+            state.AccountClaimsByKey[group.Key] = Math.Max(existing, group.Count());
+        }
+    }
 
     private bool IsRateLimited(GiftCodesState state, string accountName, DateTime now, GiftCodesConfiguration settings)
     {

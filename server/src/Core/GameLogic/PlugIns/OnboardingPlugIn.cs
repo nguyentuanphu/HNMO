@@ -13,6 +13,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
@@ -553,6 +554,11 @@ public class OnboardingPlugIn :
                 var starterPoints = needMoney && starter.PointsEnabled && starter.LevelUpPoints > 0 ? starter.LevelUpPoints : 0;
                 var coinRef = $"onboarding:kit:{moneyScopeKey}";
 
+                if (player.SavesDisabled)
+                {
+                    return;
+                }
+
                 // Validate starter item space, Zen capacity, and coin eligibility BEFORE granting LevelUpPoints, Zen, or Coins.
                 if (!await HnmoRewardHelper.CanGrantRewardsAsync(player, starterZen, starterCoins, starter.CoinType, matching, coinRef).ConfigureAwait(false))
                 {
@@ -562,17 +568,27 @@ public class OnboardingPlugIn :
                 var prevPoints = character.LevelUpPoints;
                 if (starterPoints > 0)
                 {
-                    character.LevelUpPoints += starterPoints;
+                    character.LevelUpPoints = (int)Math.Min((long)character.LevelUpPoints + starterPoints, int.MaxValue);
                 }
 
-                var granted = await HnmoRewardHelper.TryGrantRewardsAsync(
-                    player,
-                    starterZen,
-                    starterCoins,
-                    starter.CoinType,
-                    matching,
-                    coinReference: coinRef,
-                    coinReason: "Starter kit reward").ConfigureAwait(false);
+                bool granted;
+                if (starterZen == 0 && starterCoins == 0 && matching.Count == 0)
+                {
+                    var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                    granted = saved is true;
+                }
+                else
+                {
+                    granted = await HnmoRewardHelper.TryGrantRewardsAsync(
+                        player,
+                        starterZen,
+                        starterCoins,
+                        starter.CoinType,
+                        matching,
+                        coinReference: coinRef,
+                        coinReason: "Starter kit reward").ConfigureAwait(false);
+                }
+
                 if (!granted)
                 {
                     if (!player.SavesDisabled)
