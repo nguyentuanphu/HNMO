@@ -955,6 +955,41 @@ internal sealed class WebOperationsTests
         Assert.That(pCfgPreview["confirmationToken"]?.GetValue<string>(), Is.Not.Null.And.Not.Empty);
     }
 
+    /// <summary>AddAdminOperations and AddAdminPanelMcp register and resolve all MCP tool classes.</summary>
+    [Test]
+    public void AddAdminPanelMcpResolvesAllToolClassesFromDi()
+    {
+        var cfg = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Mcp:Enabled"] = "true",
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IAdminOperationContext>(new StaticActorContext(new AdminActor("a-1", "admin", "mcp", ["Administrator"])));
+        services.AddSingleton<IAdminAuditRepository, InMemoryAuditRepo>();
+        services.AddAdminOperations(cfg);
+        services.AddAdminPanelMcp(cfg);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.That(sp.GetRequiredService<AdminReadTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<AdminWriteTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<AdminOperationReadTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<ConfigurationReadTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<ConfigurationWriteTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<LiveGameReadTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<LiveGameWriteTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<PluginOperationReadTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<PluginOperationWriteTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<VipReadTools>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<AuditWriteTools>(), Is.Not.Null);
+    }
+
     private sealed class FakeLiveBridge : LiveGameOperations.ILiveGameBridge
     {
         public (int ServerId, string EventType, bool Restart)? LastEvent { get; private set; }

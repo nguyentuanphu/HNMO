@@ -54,6 +54,17 @@ public static class AdminMcpExtensions
         }
 
         services.AddSingleton(new McpFailedAuthTracker(options.RequestsPerMinute));
+        services.AddScoped<AdminReadTools>();
+        services.AddScoped<AdminWriteTools>();
+        services.AddScoped<AdminOperationReadTools>();
+        services.AddScoped<ConfigurationReadTools>();
+        services.AddScoped<ConfigurationWriteTools>();
+        services.AddScoped<LiveGameReadTools>();
+        services.AddScoped<LiveGameWriteTools>();
+        services.AddScoped<PluginOperationReadTools>();
+        services.AddScoped<PluginOperationWriteTools>();
+        services.AddScoped<VipReadTools>();
+        services.AddScoped<AuditWriteTools>();
         return services;
     }
 
