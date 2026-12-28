@@ -10,7 +10,7 @@ using System.Text;
 using HNMO.Web.AdminPanel.Operations;
 
 /// <summary>Generates, hashes, and resolves Admin Panel API keys (§2.4, §2.6).</summary>
-public sealed class ApiKeyRegistry
+public sealed class ApiKeyRegistry : IApiKeyRegistry
 {
     /// <summary>Prefix for newly generated API keys.</summary>
     public const string KeyPrefix = "omu_";

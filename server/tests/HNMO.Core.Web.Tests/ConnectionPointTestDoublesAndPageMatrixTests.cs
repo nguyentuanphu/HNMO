@@ -40,6 +40,18 @@ internal sealed class ConnectionPointTestDoublesAndPageMatrixTests
         IAdminAuditRepository audit = new FakeAuditRepo();
         IAdminOperationContext opContext = new FakeOpContext(new AdminActor("u-1", "admin", "panel", [nameof(AdminRole.Administrator)]));
         IDataService<GuildListItem> dataSvc = new FakeDataService<GuildListItem>([new GuildListItem(Guid.NewGuid(), "Alpha", "Master", 10, 500)]);
+        INavigationHistory navHistory = new NavigationHistory();
+        IAdminUserStore userStore = new AdminUserStore();
+        IApiKeyRegistry keyRegistry = new ApiKeyRegistry();
+        IDiscordConfigurationService discordCfg = new FakeDiscordConfigService();
+        ILookupController lookupCtrl = new EnumerableLookupController(new[] { "Alpha", "Beta" });
+
+        navHistory.Push("/accounts", "Accounts");
+        Assert.That(navHistory.Entries, Has.Count.EqualTo(1));
+        Assert.That(await userStore.AnyExistsAsync().ConfigureAwait(false), Is.False);
+        Assert.That(await keyRegistry.FindAsync("missing").ConfigureAwait(false), Is.Null);
+        Assert.That((await discordCfg.ReadAsync().ConfigureAwait(false)).Enabled, Is.False);
+        Assert.That(await lookupCtrl.GetSuggestionsAsync<string>("a", null).ConfigureAwait(false), Has.Count.EqualTo(2));
 
         toast.ShowSuccess("Ready");
         Assert.That(toast.Toasts, Has.Count.EqualTo(1));
@@ -179,5 +191,19 @@ internal sealed class ConnectionPointTestDoublesAndPageMatrixTests
 
         public ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, CancellationToken cancellationToken)
             => new((this._entries.Skip(offset).Take(limit).ToList(), this._entries.Count));
+    }
+
+    private sealed class FakeDiscordConfigService : IDiscordConfigurationService
+    {
+        private DiscordPublisherOptions _opts = new();
+
+        public Task<DiscordPublisherOptions> ReadAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(this._opts);
+
+        public Task SaveAsync(DiscordPublisherOptions options, CancellationToken cancellationToken = default)
+        {
+            this._opts = options;
+            return Task.CompletedTask;
+        }
     }
 }

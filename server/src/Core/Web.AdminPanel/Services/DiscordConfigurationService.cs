@@ -13,7 +13,7 @@ using System.Threading;
 using Nito.AsyncEx;
 
 /// <summary>Reads and persists the <c>Discord</c> section of <c>appsettings.json</c> (§2.4, §2.6).</summary>
-public sealed class DiscordConfigurationService(string filePath)
+public sealed class DiscordConfigurationService(string filePath) : IDiscordConfigurationService
 {
     /// <summary>Root JSON section name.</summary>
     public const string SectionName = "Discord";

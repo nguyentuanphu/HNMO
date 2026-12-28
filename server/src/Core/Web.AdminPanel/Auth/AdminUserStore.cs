@@ -9,7 +9,7 @@ using System.Threading;
 using HNMO.Persistence.AdminAuth;
 
 /// <summary>In-memory <see cref="AdminUser"/> store for Admin Panel authentication and setup checks (§2.6).</summary>
-public sealed class AdminUserStore
+public sealed class AdminUserStore : IAdminUserStore
 {
     private readonly ConcurrentDictionary<Guid, AdminUser> _users = new();
 

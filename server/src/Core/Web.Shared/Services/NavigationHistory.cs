@@ -5,7 +5,7 @@
 namespace HNMO.Web.Shared.Services;
 
 /// <summary>Tracks recently visited pages for breadcrumb and back navigation.</summary>
-public sealed class NavigationHistory
+public sealed class NavigationHistory : INavigationHistory
 {
     private readonly List<HistoryEntry> _entries = [];
 
