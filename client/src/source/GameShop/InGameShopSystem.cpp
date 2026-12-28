@@ -99,6 +99,15 @@ void CInGameShopSystem::Release()
     m_pCategoryList = NULL;
     m_pPackageList = NULL;
     m_pProductList = NULL;
+    m_pBannerList = NULL;
+    m_plistSelectPackage = &m_listNormalPackage;
+    memset(&m_CurrentScriptVerInfo, -1, sizeof(CListVersionInfo));
+    memset(&m_CurrentBannerVerInfo, -1, sizeof(CListVersionInfo));
+    m_bFirstScriptDownloaded = false;
+    m_bFirstBannerDownloaded = false;
+    m_bIsBanner = false;
+    m_bSelectEventCategory = false;
+    m_bIsRequestEventPackage = false;
 }
 
 void CInGameShopSystem::SetScriptVersion(int iSalesZone, int iYear, int iYearId)
@@ -231,6 +240,9 @@ bool CInGameShopSystem::IsBannerDownload()
 
 bool CInGameShopSystem::SelectZone(int iIndex)
 {
+    if (m_pCategoryList == nullptr)
+        return false;
+
     int iZoneSeqIndex = GetZoneSeqIndexByIndex(iIndex);
     if ((INGAMESHOP_ERROR_ZERO_SIZE == iZoneSeqIndex) || (INGAMESHOP_ERROR_INVALID_INDEX == iZoneSeqIndex))
     {
@@ -249,6 +261,9 @@ bool CInGameShopSystem::SelectZone(int iIndex)
 bool CInGameShopSystem::SelectCategory(int iIndex)
 {
     m_listDisplayPackage.clear();
+
+    if (m_pCategoryList == nullptr)
+        return false;
 
     int iCategorySeqIndex = GetCategorySeqIndexByIndex(iIndex);
     if ((INGAMESHOP_ERROR_ZERO_SIZE == iCategorySeqIndex) || (INGAMESHOP_ERROR_INVALID_INDEX == iCategorySeqIndex))
@@ -401,6 +416,9 @@ type_listName& CInGameShopSystem::GetCategoryName()
 
 WORD CInGameShopSystem::GetPackageItemCode(int iIndex)
 {
+    if (iIndex < 0 || iIndex >= static_cast<int>(m_listDisplayPackage.size()))
+        return static_cast<WORD>(-1);
+
     auto iterPackage = m_listDisplayPackage.begin();
 
     for (int i = 0; i < (int)m_listDisplayPackage.size(); i++)
@@ -469,6 +487,9 @@ double CInGameShopSystem::GetCashPrepaid()
 
 CShopPackage* CInGameShopSystem::GetDisplayPackage(int iIndex)
 {
+    if (iIndex < 0 || iIndex >= static_cast<int>(m_listDisplayPackage.size()))
+        return nullptr;
+
     auto iterPackage = m_listDisplayPackage.begin();
 
     for (int i = 0; i < (int)m_listDisplayPackage.size(); i++)
@@ -550,7 +571,7 @@ std::wstring CInGameShopSystem::ScriptText(const wchar_t* text)
 std::optional<std::uint32_t> CInGameShopSystem::TakeServerPrices(std::span<const std::uint8_t> message)
 {
     const auto listNumber = m_ServerPrices.Add(message);
-    if (listNumber)
+    if (listNumber && g_pInGameShop != nullptr)
         g_pInGameShop->OnPricesChanged();
     return listNumber;
 }

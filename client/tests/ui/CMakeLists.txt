@@ -515,3 +515,16 @@ target_compile_definitions(v7_hnmo_windows_tests PRIVATE
     MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
 )
+
+mu_add_test(
+    NAME items_money_ui_round2_tests
+    SOURCES
+        test_items_money_ui_round2.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient mu_test_rml_layout_fixture
+)
+target_compile_definitions(items_money_ui_round2_tests PRIVATE
+    MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
+    MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
+    MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
+)

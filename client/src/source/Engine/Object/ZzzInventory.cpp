@@ -855,6 +855,11 @@ void ConvertTaxGold(DWORD Gold, wchar_t* Text)
 
 int64_t CalcRepairCost(int64_t ItemValue, int Durability, int MaxDurability, short Type, bool SelfRepair)
 {
+    if (MaxDurability <= 0)
+    {
+        return 0;
+    }
+
     // Cap ItemValue at 400M
     int64_t repairGold = std::min<int64_t>(ItemValue, 400000000LL);
 
