@@ -1,0 +1,14 @@
+@page "/map-editor"
+@page "/map-editor/{SelectedMapId:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<PageTitle>Map Editor</PageTitle>
+
+<h1>Map Editor</h1>
+<p>Selected Map: <code>@SelectedMapId</code></p>
+
+@code {
+    /// <summary>Gets or sets the optional selected map identifier.</summary>
+    [Parameter]
+    public Guid? SelectedMapId { get; set; }
+}

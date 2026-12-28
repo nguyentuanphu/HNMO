@@ -1,0 +1,21 @@
+@page "/edit-account/{AccountId:guid}/{TypeString}/{Id:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+
+<PageTitle>Edit Account Entity</PageTitle>
+
+<h1>Edit Account Entity</h1>
+<p>Account: <code>@AccountId</code> | Type: <code>@TypeString</code> | ID: <code>@Id</code></p>
+
+@code {
+    /// <summary>Gets or sets the account identifier.</summary>
+    [Parameter]
+    public Guid AccountId { get; set; }
+
+    /// <summary>Gets or sets the entity type name.</summary>
+    [Parameter]
+    public string TypeString { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the entity identifier.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+}

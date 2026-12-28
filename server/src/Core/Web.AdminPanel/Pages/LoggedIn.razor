@@ -1,0 +1,46 @@
+@page "/logged-in"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@inject LoggedInAccountService LoggedInService
+
+<PageTitle>Logged-In Players</PageTitle>
+
+<h1>Logged-In Players</h1>
+
+@if (_players is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Login</th>
+                <th>Character</th>
+                <th>Server</th>
+                <th>Party Size</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _players)
+            {
+                <tr>
+                    <td>@p.LoginName</td>
+                    <td>@p.CharacterName</td>
+                    <td>@p.ServerId</td>
+                    <td>@p.PartySize</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<LoggedInAccount>? _players;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _players = await LoggedInService.GetAsync(0, 100).ConfigureAwait(false);
+    }
+}

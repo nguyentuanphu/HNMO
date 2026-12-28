@@ -1,0 +1,17 @@
+@page "/edit-config/{TypeString}/{Id:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<PageTitle>Edit Configuration</PageTitle>
+
+<h1>Edit Configuration</h1>
+<p>Type: <code>@TypeString</code> | ID: <code>@Id</code></p>
+
+@code {
+    /// <summary>Gets or sets the configuration type name.</summary>
+    [Parameter]
+    public string TypeString { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the configuration entity identifier.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+}
