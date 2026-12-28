@@ -3,10 +3,15 @@
 // id, client variant, players' port, advertised host and port, bridge port, the state of each bind and the reason of
 // a failure. The relay maps an advertised port to the bound bridge port of the right Realm with it (RelayRouting), and
 // the readiness (RealmReadiness) and the control page show it.
+using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
 using HNMO.Interfaces;
 
 /// <summary>One endpoint of a Realm's snapshot.</summary>
