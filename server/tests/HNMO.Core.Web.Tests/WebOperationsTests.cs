@@ -622,7 +622,7 @@ internal sealed class WebOperationsTests
         var writeSettings = new AdminWriteSettings { ReadOnly = false };
         var contentOps = new ContentActivationOperations(adminExec, confirmations, writeSettings, cfg);
         var taskOps = new ConfigurationTaskOperations(adminExec, confirmations, writeSettings, cfg);
-        var writeTools = new ConfigurationWriteTools(new ConfigurationWriteOperations(adminExec, cfg), contentOps, taskOps, new CharacterWriteOperations(adminExec), NullLogger<ConfigurationWriteTools>.Instance);
+        var writeTools = new ConfigurationWriteTools(new ConfigurationWriteOperations(adminExec, cfg), contentOps, taskOps, new CharacterWriteOperations(adminExec), new PluginOperations(adminExec), NullLogger<ConfigurationWriteTools>.Instance);
         var readTools = new ConfigurationReadTools(new ConfigurationReadOperations(adminExec, cfg), contentOps, taskOps, NullLogger<ConfigurationReadTools>.Instance);
 
         var invalidRes = await writeTools.RatesSetAsync(-2.0f, 1.0f).ConfigureAwait(false);
@@ -924,6 +924,35 @@ internal sealed class WebOperationsTests
         var deleteToken = deletePreview["confirmationToken"]!.GetValue<string>();
         await writeOps.DeleteAsync("GameConfiguration", Guid.Empty, "Maps", mapId, apply: true, confirmationToken: deleteToken).ConfigureAwait(false);
         Assert.That(config.Maps.Any(m => m.Number == 0), Is.False);
+
+        var opExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("op-1", "op", "mcp", ["Operator"])),
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var adminTools = new AdminWriteTools(
+            new AccountWriteOperations(adminExec),
+            new ServerWriteOperations(opExec, []),
+            new CashShopOperations(opExec),
+            new CastleSiegeOperations(opExec),
+            new AdminDiagnosticsOperations(adminExec),
+            new CharacterWriteOperations(opExec),
+            NullLogger<AdminWriteTools>.Instance);
+        Assert.That((await adminTools.AccountsDeleteRetentionAsync(-1).ConfigureAwait(false)).IsError, Is.True);
+        Assert.That((await adminTools.ServerSendMessageAsync("").ConfigureAwait(false)).IsError, Is.True);
+        Assert.That((await adminTools.CastleSiegeSetOwnerAsync(1, "", "reason").ConfigureAwait(false)).IsError, Is.True);
+
+        var charOps = new CharacterWriteOperations(opExec, null, new AdminChangeConfirmation(), new AdminWriteSettings { ReadOnly = false });
+        var charPreview = await charOps.UpdateAsync("Hero", "{\"LevelUpPoints\":10}", apply: false, reason: "Grant").ConfigureAwait(false);
+        Assert.That(charPreview["confirmationToken"]?.GetValue<string>(), Is.Not.Null.And.Not.Empty);
+
+        var pluginOps = new PluginOperations(adminExec, null, new AdminChangeConfirmation(), new AdminWriteSettings { ReadOnly = false });
+        var pId = Guid.NewGuid();
+        var pActivePreview = await pluginOps.SetActiveConfirmedAsync(pId, true, apply: false).ConfigureAwait(false);
+        Assert.That(pActivePreview["confirmationToken"]?.GetValue<string>(), Is.Not.Null.And.Not.Empty);
+        var pCfgPreview = await pluginOps.UpdateConfigurationAsync(pId, "{\"Enabled\":true}", apply: false).ConfigureAwait(false);
+        Assert.That(pCfgPreview["confirmationToken"]?.GetValue<string>(), Is.Not.Null.And.Not.Empty);
     }
 
     private sealed class FakeLiveBridge : LiveGameOperations.ILiveGameBridge

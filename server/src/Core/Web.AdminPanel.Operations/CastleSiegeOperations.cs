@@ -32,6 +32,41 @@ public sealed class CastleSiegeOperations(
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The task.</returns>
         Task ClearTributeAsync(CancellationToken cancellationToken);
+
+        /// <summary>Removes a guild registration from Castle Siege.</summary>
+        /// <param name="serverId">The server ID.</param>
+        /// <param name="guildId">The guild ID.</param>
+        /// <param name="reason">The reason.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task RemoveRegistrationAsync(int serverId, Guid guildId, string reason, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        /// <summary>Resets the Castle Siege cycle.</summary>
+        /// <param name="serverId">The server ID.</param>
+        /// <param name="reason">The reason.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task ResetCycleAsync(int serverId, string reason, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        /// <summary>Sets the Castle Siege owner guild.</summary>
+        /// <param name="serverId">The server ID.</param>
+        /// <param name="guildName">The guild name.</param>
+        /// <param name="reason">The reason.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task SetOwnerAsync(int serverId, string guildName, string reason, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        /// <summary>Sets the Castle Siege state.</summary>
+        /// <param name="serverId">The server ID.</param>
+        /// <param name="state">The target state.</param>
+        /// <param name="reason">The reason.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task SetStateAsync(int serverId, string state, string reason, CancellationToken cancellationToken)
+            => Task.CompletedTask;
     }
 
     /// <summary>Gets Castle Siege state (<c>Viewer</c>).</summary>
@@ -93,6 +128,117 @@ public sealed class CastleSiegeOperations(
 
                 await store.ClearTributeAsync(cancellationToken).ConfigureAwait(false);
                 return new { cleared = true };
+            },
+            cancellationToken);
+
+    /// <summary>Removes a guild registration from Castle Siege (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="guildId">The guild ID.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Outcome payload.</returns>
+    public ValueTask<object> RemoveRegistrationAsync(int serverId, Guid guildId, string reason, CancellationToken cancellationToken = default)
+        => executor.ExecuteAsync<object>(
+            nameof(AdminRole.Operator),
+            "castle_siege_remove_registration",
+            new { serverId, guildId, reason },
+            async _ =>
+            {
+                if (string.IsNullOrWhiteSpace(reason))
+                {
+                    throw new AdminOperationException("Reason is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (store is null)
+                {
+                    throw new AdminOperationException("Castle Siege store is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                await store.RemoveRegistrationAsync(serverId, guildId, reason, cancellationToken).ConfigureAwait(false);
+                return new { serverId, guildId, removed = true };
+            },
+            cancellationToken);
+
+    /// <summary>Resets the Castle Siege cycle (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Outcome payload.</returns>
+    public ValueTask<object> ResetCycleAsync(int serverId, string reason, CancellationToken cancellationToken = default)
+        => executor.ExecuteAsync<object>(
+            nameof(AdminRole.Operator),
+            "castle_siege_reset_cycle",
+            new { serverId, reason },
+            async _ =>
+            {
+                if (string.IsNullOrWhiteSpace(reason))
+                {
+                    throw new AdminOperationException("Reason is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (store is null)
+                {
+                    throw new AdminOperationException("Castle Siege store is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                await store.ResetCycleAsync(serverId, reason, cancellationToken).ConfigureAwait(false);
+                return new { serverId, reset = true };
+            },
+            cancellationToken);
+
+    /// <summary>Sets the Castle Siege owner guild (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="guildName">The guild name.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Outcome payload.</returns>
+    public ValueTask<object> SetOwnerAsync(int serverId, string guildName, string reason, CancellationToken cancellationToken = default)
+        => executor.ExecuteAsync<object>(
+            nameof(AdminRole.Operator),
+            "castle_siege_set_owner",
+            new { serverId, guildName, reason },
+            async _ =>
+            {
+                if (string.IsNullOrWhiteSpace(guildName) || string.IsNullOrWhiteSpace(reason))
+                {
+                    throw new AdminOperationException("GuildName and reason are required.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (store is null)
+                {
+                    throw new AdminOperationException("Castle Siege store is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                await store.SetOwnerAsync(serverId, guildName, reason, cancellationToken).ConfigureAwait(false);
+                return new { serverId, guildName };
+            },
+            cancellationToken);
+
+    /// <summary>Sets the Castle Siege state (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="state">The target state.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Outcome payload.</returns>
+    public ValueTask<object> SetStateAsync(int serverId, string state, string reason, CancellationToken cancellationToken = default)
+        => executor.ExecuteAsync<object>(
+            nameof(AdminRole.Operator),
+            "castle_siege_set_state",
+            new { serverId, state, reason },
+            async _ =>
+            {
+                if (string.IsNullOrWhiteSpace(state) || string.IsNullOrWhiteSpace(reason))
+                {
+                    throw new AdminOperationException("State and reason are required.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (store is null)
+                {
+                    throw new AdminOperationException("Castle Siege store is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                await store.SetStateAsync(serverId, state, reason, cancellationToken).ConfigureAwait(false);
+                return new { serverId, state };
             },
             cancellationToken);
 }

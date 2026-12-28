@@ -55,6 +55,19 @@ public sealed class AccountWriteOperations(
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns><c>true</c> if found and deleted.</returns>
         Task<bool> PermanentDeleteAsync(string loginName, CancellationToken cancellationToken);
+
+        /// <summary>Sets the retention window for soft-deleted accounts.</summary>
+        /// <param name="retentionDays">Retention days.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task SetDeletionRetentionDaysAsync(int retentionDays, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        /// <summary>Purges expired soft-deleted accounts.</summary>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The number of purged accounts.</returns>
+        Task<int> PurgeExpiredDeletedAccountsAsync(CancellationToken cancellationToken)
+            => Task.FromResult(0);
     }
 
     /// <summary>Creates an account (<c>Operator</c>).</summary>
@@ -214,6 +227,52 @@ public sealed class AccountWriteOperations(
                 }
 
                 return new { loginName, deleted = true };
+            },
+            cancellationToken);
+
+    /// <summary>Sets the soft-deleted account retention period in days (<c>Administrator</c>).</summary>
+    /// <param name="retentionDays">Retention days (<c>&gt;= 0</c>).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Outcome payload.</returns>
+    public ValueTask<object> SetDeletionRetentionDaysAsync(int retentionDays, CancellationToken cancellationToken = default)
+        => executor.ExecuteAsync<object>(
+            nameof(AdminRole.Administrator),
+            "accounts_delete_retention",
+            new { retentionDays },
+            async _ =>
+            {
+                if (retentionDays < 0)
+                {
+                    throw new AdminOperationException("Retention days must be non-negative.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (store is null)
+                {
+                    throw new AdminOperationException("Account store is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                await store.SetDeletionRetentionDaysAsync(retentionDays, cancellationToken).ConfigureAwait(false);
+                return new { retentionDays };
+            },
+            cancellationToken);
+
+    /// <summary>Purges expired soft-deleted accounts (<c>Administrator</c>).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Outcome payload.</returns>
+    public ValueTask<object> PurgeExpiredDeletedAccountsAsync(CancellationToken cancellationToken = default)
+        => executor.ExecuteAsync<object>(
+            nameof(AdminRole.Administrator),
+            "accounts_purge_expired",
+            new { },
+            async _ =>
+            {
+                if (store is null)
+                {
+                    throw new AdminOperationException("Account store is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                var purged = await store.PurgeExpiredDeletedAccountsAsync(cancellationToken).ConfigureAwait(false);
+                return new { purged };
             },
             cancellationToken);
 }

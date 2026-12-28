@@ -9,12 +9,13 @@ using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
-/// <summary>MCP write tools backed by <see cref="ConfigurationWriteOperations"/>, <see cref="ContentActivationOperations"/>, <see cref="ConfigurationTaskOperations"/>, and <see cref="CharacterWriteOperations"/> (§2.4.2).</summary>
+/// <summary>MCP write tools backed by <see cref="ConfigurationWriteOperations"/>, <see cref="ContentActivationOperations"/>, <see cref="ConfigurationTaskOperations"/>, <see cref="CharacterWriteOperations"/>, and <see cref="PluginOperations"/> (§2.4.2).</summary>
 public sealed class ConfigurationWriteTools(
     ConfigurationWriteOperations configOps,
     ContentActivationOperations contentOps,
     ConfigurationTaskOperations taskOps,
     CharacterWriteOperations characterOps,
+    PluginOperations pluginOps,
     ILogger<ConfigurationWriteTools> logger)
 {
     /// <summary>Updates global normal and master experience rates (<c>Administrator</c>).</summary>
@@ -163,4 +164,54 @@ public sealed class ConfigurationWriteTools(
         byte level = 0,
         CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => characterOps.AddItemAsync(characterName, group, number, level, cancellationToken).AsTask(), logger);
+
+    /// <summary>Updates character fields using a JSON merge patch (<c>Operator</c>).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="patch">The JSON merge patch.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="reason">Optional reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.UpdateAsync))]
+    public Task<CallToolResult> CharactersUpdateAsync(
+        string characterName,
+        string patch,
+        bool apply = false,
+        string? confirmationToken = null,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => characterOps.UpdateAsync(characterName, patch, apply, confirmationToken, reason, cancellationToken).AsTask(), logger);
+
+    /// <summary>Activates or deactivates a plug-in (<c>Administrator</c>).</summary>
+    /// <param name="pluginId">The plug-in identifier.</param>
+    /// <param name="active">Target active state.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(PluginOperations), nameof(PluginOperations.SetActiveConfirmedAsync))]
+    public Task<CallToolResult> PluginsSetActiveAsync(
+        Guid pluginId,
+        bool active,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => pluginOps.SetActiveConfirmedAsync(pluginId, active, apply, confirmationToken, cancellationToken).AsTask(), logger);
+
+    /// <summary>Updates a plug-in's custom configuration (<c>Administrator</c>).</summary>
+    /// <param name="pluginId">The plug-in identifier.</param>
+    /// <param name="patch">The JSON merge patch.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(PluginOperations), nameof(PluginOperations.UpdateConfigurationAsync))]
+    public Task<CallToolResult> PluginsUpdateConfigurationAsync(
+        Guid pluginId,
+        string patch,
+        bool apply = false,
+        string? confirmationToken = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => pluginOps.UpdateConfigurationAsync(pluginId, patch, apply, confirmationToken, cancellationToken).AsTask(), logger);
 }

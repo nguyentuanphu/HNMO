@@ -148,4 +148,72 @@ public sealed class AdminWriteTools(
     [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.DisconnectAsync))]
     public Task<CallToolResult> PlayersDisconnectAsync(string characterName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => characterOps.DisconnectAsync(characterName, cancellationToken).AsTask(), logger);
+
+    /// <summary>Sets soft-deleted account retention days (<c>Administrator</c>).</summary>
+    /// <param name="retentionDays">Retention days.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.SetDeletionRetentionDaysAsync))]
+    public Task<CallToolResult> AccountsDeleteRetentionAsync(int retentionDays, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => accountOps.SetDeletionRetentionDaysAsync(retentionDays, cancellationToken).AsTask(), logger);
+
+    /// <summary>Purges expired soft-deleted accounts (<c>Administrator</c>).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.PurgeExpiredDeletedAccountsAsync))]
+    public Task<CallToolResult> AccountsPurgeExpiredAsync(CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => accountOps.PurgeExpiredDeletedAccountsAsync(cancellationToken).AsTask(), logger);
+
+    /// <summary>Broadcasts an in-game message (<c>Operator</c>).</summary>
+    /// <param name="message">The message text.</param>
+    /// <param name="messageType">The message type.</param>
+    /// <param name="serverId">Optional target server ID.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(ServerWriteOperations), nameof(ServerWriteOperations.SendMessageAsync))]
+    public Task<CallToolResult> ServerSendMessageAsync(
+        string message,
+        string messageType = "GoldenCenter",
+        int? serverId = null,
+        CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => serverOps.SendMessageAsync(message, messageType, serverId, cancellationToken).AsTask(), logger);
+
+    /// <summary>Removes a guild registration from Castle Siege (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="guildId">The guild ID.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.RemoveRegistrationAsync))]
+    public Task<CallToolResult> CastleSiegeRemoveRegistrationAsync(int serverId, Guid guildId, string reason, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => castleSiegeOps.RemoveRegistrationAsync(serverId, guildId, reason, cancellationToken).AsTask(), logger);
+
+    /// <summary>Resets the Castle Siege cycle (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.ResetCycleAsync))]
+    public Task<CallToolResult> CastleSiegeResetCycleAsync(int serverId, string reason, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => castleSiegeOps.ResetCycleAsync(serverId, reason, cancellationToken).AsTask(), logger);
+
+    /// <summary>Sets the Castle Siege owner guild (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="guildName">The guild name.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetOwnerAsync))]
+    public Task<CallToolResult> CastleSiegeSetOwnerAsync(int serverId, string guildName, string reason, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => castleSiegeOps.SetOwnerAsync(serverId, guildName, reason, cancellationToken).AsTask(), logger);
+
+    /// <summary>Sets the Castle Siege state (<c>Operator</c>).</summary>
+    /// <param name="serverId">The server ID.</param>
+    /// <param name="state">The target state.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The MCP tool result.</returns>
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetStateAsync))]
+    public Task<CallToolResult> CastleSiegeSetStateAsync(int serverId, string state, string reason, CancellationToken cancellationToken = default)
+        => AdminToolExecution.RunAsync(() => castleSiegeOps.SetStateAsync(serverId, state, reason, cancellationToken).AsTask(), logger);
 }

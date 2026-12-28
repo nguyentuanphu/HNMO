@@ -4,14 +4,20 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
 
 /// <summary>Audited write operations for characters and online player moderation (§2.4.2).</summary>
 public sealed class CharacterWriteOperations(
     AdminOperationExecutor executor,
-    CharacterWriteOperations.ICharacterAdminBridge? bridge = null)
+    CharacterWriteOperations.ICharacterAdminBridge? bridge = null,
+    AdminChangeConfirmation? confirmations = null,
+    AdminWriteSettings? writeSettings = null)
 {
+    private readonly AdminChangeConfirmation _confirmations = confirmations ?? new AdminChangeConfirmation();
+    private readonly AdminWriteSettings _writeSettings = writeSettings ?? new AdminWriteSettings();
+
     /// <summary>Abstraction for character updates, item grants, bans, and disconnects.</summary>
     public interface ICharacterAdminBridge
     {
@@ -36,6 +42,15 @@ public sealed class CharacterWriteOperations(
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns><c>true</c> if added.</returns>
         Task<bool> AddItemAsync(string characterName, byte group, short number, byte level, CancellationToken cancellationToken);
+
+        /// <summary>Updates character fields using a JSON patch.</summary>
+        /// <param name="characterName">The character name.</param>
+        /// <param name="patch">The JSON merge patch.</param>
+        /// <param name="reason">Optional reason.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> if updated.</returns>
+        Task<bool> UpdateCharacterAsync(string characterName, string patch, string? reason, CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 
     /// <summary>Disconnects an online player (<c>Operator</c>).</summary>
@@ -126,4 +141,64 @@ public sealed class CharacterWriteOperations(
                 return new { characterName, group, number, level, added = true };
             },
             cancellationToken);
+
+    /// <summary>Updates character fields using a JSON merge patch (<c>Operator</c>).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="patch">The JSON merge patch.</param>
+    /// <param name="apply"><c>false</c> returns a preview; <c>true</c> applies with <paramref name="confirmationToken"/>.</param>
+    /// <param name="confirmationToken">Single-use confirmation token.</param>
+    /// <param name="reason">Optional reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The preview or applied outcome JSON.</returns>
+    public async ValueTask<JsonObject> UpdateAsync(
+        string characterName,
+        string patch,
+        bool apply = false,
+        string? confirmationToken = null,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        var patchNode = ConfigurationPatch.Parse(patch);
+        var args = new { characterName, patch, reason };
+        var change = new JsonObject
+        {
+            ["characterName"] = characterName,
+            ["patch"] = patchNode.DeepClone(),
+            ["reason"] = reason,
+        };
+
+        if (!apply)
+        {
+            return this._confirmations.Preview(actor, "characters_update", args, change);
+        }
+
+        return await AdminChangeExecution.RunAsync(
+            executor,
+            this._confirmations,
+            actor,
+            nameof(AdminRole.Operator),
+            "characters_update",
+            args,
+            change,
+            confirmationToken,
+            async () =>
+            {
+                if (bridge is null)
+                {
+                    throw new AdminOperationException("Character bridge is unavailable.", AdminOperationErrorKind.Unavailable);
+                }
+
+                if (!await bridge.UpdateCharacterAsync(characterName, patch, reason, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new AdminResourceNotFoundException($"Character '{characterName}' was not found.", nameof(characterName));
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
 }
