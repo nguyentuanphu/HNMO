@@ -236,11 +236,12 @@ export function buildHubReport(localReport) {
   };
 }
 
-/** Writes report.json and summary.txt to the output folder. */
+/** Writes report.json, summary.txt, and single-file report.md (with screenshots) to the output folder. */
 export function writeReportFiles(outDir, report) {
   fs.mkdirSync(outDir, { recursive: true });
   const jsonPath = path.join(outDir, 'report.json');
   const txtPath = path.join(outDir, 'summary.txt');
+  const mdPath = path.join(outDir, 'report.md');
   fs.writeFileSync(jsonPath, JSON.stringify(report, null, 2), 'utf8');
   const lines = [
     `[EN] ${report.summary.en}`,
@@ -250,7 +251,37 @@ export function writeReportFiles(outDir, report) {
     ...report.findings.map((f, i) => `  ${i + 1}. ${f.message}${f.screenshot ? ` (${f.screenshot})` : ''}`),
   ];
   fs.writeFileSync(txtPath, `${lines.join('\n')}\n`, 'utf8');
-  return { jsonPath, txtPath };
+
+  const md = [
+    `# Web Player Report — ${report.runId}`,
+    '',
+    `- **Season:** \`${report.season}\` | **Commit:** \`${report.commit}\` | **Version:** \`${report.version}\``,
+    `- **Duration:** ${report.durationSeconds}s | **Max Level:** ${report.levelReached} | **Seed:** ${report.seed}`,
+    `- **EN:** ${report.summary.en}`,
+    `- **VI:** ${report.summary.vi}`,
+    '',
+    '## Steps',
+    '',
+    '| Class | Step | Status | Duration (ms) | Detail |',
+    '|---|---|---|---|---|',
+    ...report.classes.flatMap((c) =>
+      c.steps.map((s) => `| ${c.className} | ${s.step} | ${s.status} | ${s.durationMs} | ${(s.reason || '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')} |`),
+    ),
+    '',
+    `## Findings (${report.findings.length})`,
+    '',
+    ...(report.findings.length === 0
+      ? ['No faults.']
+      : report.findings.flatMap((f, i) => [
+          `### ${i + 1}. ${f.message}`,
+          `- Count: ${f.count} | First: ${f.firstAt} | Last: ${f.lastAt}`,
+          ...(f.consoleErrors?.length ? [`- Console errors: \`${f.consoleErrors.join(' ; ')}\``] : []),
+          ...(f.screenshot ? ['', `![fault-${i + 1}](${f.screenshot})`] : []),
+          '',
+        ])),
+  ];
+  fs.writeFileSync(mdPath, `${md.join('\n')}\n`, 'utf8');
+  return { jsonPath, txtPath, mdPath };
 }
 
 // ---------- Browser interaction helpers (real mouse, keys, walking, pauses) ----------
@@ -1080,11 +1111,12 @@ async function run() {
       findings,
       classes: classReports,
     });
-    const { jsonPath, txtPath } = writeReportFiles(outDir, report);
+    const { jsonPath, txtPath, mdPath } = writeReportFiles(outDir, report);
     console.log(report.summary.en);
     console.log(report.summary.vi);
     console.log(`Report JSON: ${jsonPath}`);
     console.log(`Report Text: ${txtPath}`);
+    console.log(`Report MD: ${mdPath}`);
     if (report.findings.length > 0) process.exitCode = 1;
   };
 
@@ -1096,8 +1128,9 @@ async function run() {
   process.once('SIGTERM', onSignal);
 
   try {
-    for (const classInfo of classes) {
-      if (Date.now() >= deadlineMs) break;
+    do {
+      for (const classInfo of classes) {
+        if (Date.now() >= deadlineMs) break;
       const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
       const page = await context.newPage();
       const consoleErrors = [];
@@ -1221,8 +1254,9 @@ async function run() {
       classReports.push(activeClassEntry);
       activeClassEntry = null;
 
-      await context.close().catch(() => {});
-    }
+        await context.close().catch(() => {});
+      }
+    } while (opts.minutes >= 60 && Date.now() < deadlineMs);
   } catch (err) {
     flushReport(`Run aborted: ${err?.message || String(err)}`);
     throw err;
