@@ -140,6 +140,7 @@ public class Startup
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
+        app.UseWebsiteApiErrorLogging();
         app.UseAdminPanelEdgeProtection();
         app.UseAdminPanelAuth();
 

@@ -335,17 +335,31 @@ internal sealed class Portal(
             }
 
             if (response.StatusCode == HttpStatusCode.Unauthorized) return Results.StatusCode(401);
-            if (!response.IsSuccessStatusCode) return Results.Json(new { error = "server" }, statusCode: 502);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("Website sign-in failed: upstream returned {Status}.", (int)response.StatusCode);
+                return Results.Json(new { error = "server" }, statusCode: 502);
+            }
+
             using var parsed = JsonDocument.Parse(text);
             if (parsed.RootElement.ValueKind != JsonValueKind.Object || !parsed.RootElement.TryGetProperty("loginName", out var identity)
-                || !string.Equals(identity.GetString(), request.LoginName, StringComparison.OrdinalIgnoreCase)) return Results.StatusCode(502);
+                || !string.Equals(identity.GetString(), request.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                logger.LogWarning("Website sign-in failed: upstream returned an invalid overview payload.");
+                return Results.StatusCode(502);
+            }
+
             var token = this._sessions.Create(request.LoginName, request.Password);
             if (token is null) return Results.StatusCode(503);
             this._sessions.Remove(context.Request.Cookies[WebsiteSessions.CookieName]);
             WebsiteSessions.SetCookie(context, token);
             return Results.Content(text, "application/json");
         }
-        catch (Exception error) when (error is HttpRequestException or JsonException) { return Results.Json(new { error = "server" }, statusCode: 502); }
+        catch (Exception error) when (error is HttpRequestException or JsonException)
+        {
+            logger.LogWarning(error, "Website sign-in failed.");
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
     }
 
     private IResult? TryResolveSeasonBaseUrl(HttpContext context, bool allowSecondary, out string apiBaseUrl)
@@ -2924,9 +2938,10 @@ internal sealed class Portal(
 
     private string? ResolveApiKeyForBaseUrl(string? baseUrl)
     {
-        if (!string.IsNullOrWhiteSpace(baseUrl))
+        var target = string.IsNullOrWhiteSpace(baseUrl) ? options.EffectiveApiBaseUrl : baseUrl;
+        if (!string.IsNullOrWhiteSpace(target))
         {
-            var normalized = baseUrl.Trim().TrimEnd('/');
+            var normalized = target.Trim().TrimEnd('/');
             foreach (var season in new[] { HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic })
             {
                 var candidate = this.ResolveSecondaryBaseUrlCandidate(season);
