@@ -27,7 +27,14 @@ else
                 @(this._savedActive && cfg.Enabled ? L("On now", "Đang bật") : L("Off now", "Đang tắt"))
             </span>
         </div>
-            @if (BotLimit.IsLimited)
+            @if (BotLimit.Maximum == 0)
+            {
+                <div class="alert alert-warning" id="bots-limit" role="status">
+                    @L("Bots are turned off for this server (0 bots allowed). Link an HNMO account or enable Bots in your server plan to use bots.", "Bot đang tắt cho server này (tối đa 0 bot). Hãy liên kết tài khoản HNMO hoặc bật Bot trong gói server để sử dụng.")
+                    <a href="host-profile">@L("Link an account", "Liên kết tài khoản")</a>
+                </div>
+            }
+            else if (BotLimit.IsLimited)
             {
                 <div class="alert alert-info" id="bots-limit" role="status">
                     @string.Format(L("This server can have up to {0} bots at once in a season. With a linked HNMO account there is no such limit. A higher number you saved before is kept.", "Server này có tối đa {0} bot cùng lúc trong một season. Liên kết tài khoản HNMO thì không còn giới hạn này. Số lớn hơn đã lưu trước đây vẫn được giữ."), BotLimit.Maximum)
