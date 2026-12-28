@@ -1,12 +1,33 @@
 @page "/edit-account/{AccountId:guid}/{TypeString}/{Id:guid}"
 @attribute [Authorize(Policy = AdminPolicies.Operator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject CharacterWriteOperations CharacterOps
 
 <PageTitle>Edit Account Entity</PageTitle>
 
 <h1>Edit Account Entity</h1>
 <p>Account: <code>@AccountId</code> | Type: <code>@TypeString</code> | ID: <code>@Id</code></p>
 
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <input class="form-control mb-2" placeholder="Character Name" @bind="_characterName" />
+        <textarea class="form-control mb-2" rows="4" @bind="_patchJson"></textarea>
+        <button class="btn btn-warning me-2" @onclick="PreviewAsync">Preview</button>
+        <button class="btn btn-primary" disabled="@string.IsNullOrEmpty(_confirmToken)" @onclick="ApplyAsync">Apply</button>
+    </div>
+</div>
+
 @code {
+    private string _characterName = string.Empty;
+    private string _patchJson = "{}";
+    private string? _confirmToken;
+    private string? _status;
+
     /// <summary>Gets or sets the account identifier.</summary>
     [Parameter]
     public Guid AccountId { get; set; }
@@ -18,4 +39,18 @@
     /// <summary>Gets or sets the entity identifier.</summary>
     [Parameter]
     public Guid Id { get; set; }
+
+    private async Task PreviewAsync()
+    {
+        var preview = await CharacterOps.UpdateAsync(_characterName, _patchJson, apply: false).ConfigureAwait(false);
+        _confirmToken = preview["confirmationToken"]?.GetValue<string>();
+        _status = "Preview ready.";
+    }
+
+    private async Task ApplyAsync()
+    {
+        await CharacterOps.UpdateAsync(_characterName, _patchJson, apply: true, confirmationToken: _confirmToken).ConfigureAwait(false);
+        _confirmToken = null;
+        _status = "Character updated.";
+    }
 }

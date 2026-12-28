@@ -1,12 +1,35 @@
 @page "/cash-shop-catalog"
 @attribute [Authorize(Policy = AdminPolicies.CashShop)]
+@using HNMO.DataModel.Configuration
+@inject GameConfiguration? Configuration
 
 <PageTitle>Cash Shop Catalog - HNMO AdminPanel</PageTitle>
 
 <h1>Cash Shop Catalog</h1>
 <p>Browse and validate Cash Shop packages.</p>
 
+<button class="btn btn-primary mb-3" @onclick="CheckScope">Check Catalog Scope</button>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
 @code {
     /// <summary>Cards per catalog page (18, §5.5).</summary>
     public const int PageSize = 18;
+
+    private string? _status;
+
+    private void CheckScope()
+    {
+        if (Configuration is null)
+        {
+            _status = "Game configuration is not loaded.";
+            return;
+        }
+
+        var isClassic = CashShopCatalogCheck.IsClassic097dConfiguration(Configuration);
+        _status = isClassic ? "Classic 0.97d catalog scope active." : "Full Season catalog scope active.";
+    }
 }
