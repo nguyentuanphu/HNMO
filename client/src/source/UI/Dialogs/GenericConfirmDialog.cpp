@@ -279,6 +279,12 @@ void CGenericConfirmDialog::Cancel(DialogId id)
     }
 }
 
+void CGenericConfirmDialog::ClearAll()
+{
+    DismissActive();
+    m_Queue.clear();
+}
+
 bool CGenericConfirmDialog::Answer(std::string_view tag, bool accept)
 {
     if (m_bActive && m_Active.tag == tag)

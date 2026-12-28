@@ -1677,6 +1677,99 @@ void CSystem::HideAll()
     }
 }
 
+void CSystem::HideAllForLogout()
+{
+    // 1. Hide every closable window locally without calling ClosingProcess() or sending packets.
+    if (m_pNewUIMng)
+    {
+        for (int i = INTERFACE_BEGIN + 1; i < INTERFACE_END; i++)
+        {
+            if (IsImpossibleHideInterface(i) == false && IsVisible(i) == true)
+            {
+                m_pNewUIMng->ShowInterface(i, false);
+            }
+        }
+
+        // 2. MU Helper bar.
+        m_pNewUIMng->ShowInterface(INTERFACE_MU_HELPER_BAR, false);
+    }
+
+    // 3. Locked bag / repair mode / storage lock and item buffers (pure local clears).
+    if (m_pNewMyInventory)
+    {
+        m_pNewMyInventory->SetRepairMode(false);
+        m_pNewMyInventory->UnlockMyShopButtonOpen();
+        m_pNewMyInventory->ChangeMyShopButtonStateOpen();
+        m_pNewMyInventory->DeleteAllItems();
+    }
+    if (m_pNewMyInventoryExt)
+    {
+        m_pNewMyInventoryExt->DeleteAllItems();
+    }
+    if (m_pNewStorageInventory)
+    {
+        m_pNewStorageInventory->LockStorage(false);
+        m_pNewStorageInventory->DeleteAllItems();
+    }
+    if (m_pNewStorageInventoryExt)
+    {
+        m_pNewStorageInventoryExt->DeleteAllItems();
+    }
+    if (m_pNewMixInventory)
+    {
+        m_pNewMixInventory->DeleteAllItems();
+    }
+    if (m_pNewNPCShop)
+    {
+        m_pNewNPCShop->DeleteAllItems();
+    }
+    if (m_pNewMyShopInventory)
+    {
+        m_pNewMyShopInventory->DeleteAllItems();
+    }
+    if (m_pNewPurchaseShopInventory)
+    {
+        m_pNewPurchaseShopInventory->ClosingProcess();
+    }
+    if (m_pNewTrade)
+    {
+        m_pNewTrade->InitTradeInfo();
+        m_pNewTrade->InitYourInvenBackUp();
+    }
+    if (m_pNewUILuckyItemWnd)
+    {
+        m_pNewUILuckyItemWnd->Reset();
+    }
+
+    // 4. Charge button and local In-Game Shop state (ClosingProcess sends no packets).
+    if (m_pNewInGameShop)
+    {
+        m_pNewInGameShop->ClosingProcess();
+    }
+    if (g_pMainFrame != nullptr)
+    {
+        g_pMainFrame->SetBtnState(MAINFRAME_BTN_FRIEND, false);
+        g_pMainFrame->SetBtnState(MAINFRAME_BTN_MYINVEN, false);
+        g_pMainFrame->SetBtnState(MAINFRAME_BTN_CHAINFO, false);
+        g_pMainFrame->SetBtnState(MAINFRAME_BTN_WINDOW, false);
+        g_pMainFrame->SetBtnState(MAINFRAME_BTN_PARTCHARGE, false);
+    }
+
+    // 5. Modal dialogs and queued boxes that would otherwise reappear for the next character.
+    if (g_pGenericConfirmDialog)
+    {
+        g_pGenericConfirmDialog->ClearAll();
+    }
+    if (g_pGenericMenuDialog)
+    {
+        g_pGenericMenuDialog->ClearAll();
+    }
+    if (g_MessageBox)
+    {
+        g_MessageBox->PopAllMessageBoxes();
+    }
+}
+
 void CSystem::HideAllGroupA()
 {
     Hide(INTERFACE_INVENTORY);

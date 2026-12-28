@@ -16,6 +16,8 @@ void Show(WindowId id);
 void Hide(WindowId id);
 bool IsVisible(WindowId id);
 void HideAll();
+// Resets windows, locks, item buffers, main-frame buttons, MU Helper bar, and dialogs locally (no packets).
+void HideAllForLogout();
 
 // The Season 9 server feature answers (Gremory Case, matching, store search): true when one of their windows took
 // the packet.
