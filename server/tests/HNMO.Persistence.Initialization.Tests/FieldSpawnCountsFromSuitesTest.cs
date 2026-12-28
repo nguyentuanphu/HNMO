@@ -96,6 +96,29 @@ internal class FieldSpawnCountsFromSuitesTest
         AssertSuiteCounts(gameConfiguration, includeRemovedDuplicates: true);
     }
 
+    /// <summary>An old save receiving both suite-counts and dedup updates ends with one spot each, and a second run changes nothing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OldSaveWithSuiteCountsAndDedupUpdatesEndsWithOneSpotAndIsIdempotentAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var gameConfiguration = await CreateConfigurationAsync(contextProvider).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        MakeOldSave(context, gameConfiguration);
+
+        var countsUpdate = new FieldSpawnCountsFromSuitesUpdatePlugIn();
+        var dedupUpdate = new DeduplicateMapSpawnsUpdatePlugInSeason6();
+        await countsUpdate.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await dedupUpdate.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        AssertSuiteCounts(gameConfiguration, includeRemovedDuplicates: false);
+
+        var totalAfterFirst = gameConfiguration.Maps.Sum(m => m.MonsterSpawns.Count);
+        await countsUpdate.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await dedupUpdate.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        AssertSuiteCounts(gameConfiguration, includeRemovedDuplicates: false);
+        Assert.That(gameConfiguration.Maps.Sum(m => m.MonsterSpawns.Count), Is.EqualTo(totalAfterFirst));
+    }
+
     /// <summary>A spot which the host moved stays.</summary>
     /// <returns>The task.</returns>
     [Test]
