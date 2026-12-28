@@ -5,13 +5,17 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.Persistence.EntityFramework.LoginNames;
+using HNMO.Security.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -192,5 +196,77 @@ public sealed class ServerCoverageRows91To105Tests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// Row 93: verifies that <see cref="EventExtraPrizeService"/> skips zero-chance and inactive items
+    /// and clamps level and count for granted items.
+    /// </summary>
+    [Test]
+    public void Row93_EventExtraPrizeService_RollItems_FiltersAndClampsItems()
+    {
+        var config = PlayerTestHelper.CreateGameConfiguration();
+        config.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition
+        {
+            Group = 14,
+            Number = 13,
+            Name = "Jewel of Bless",
+            IsActive = true,
+            MaximumItemLevel = 3,
+        });
+        config.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition
+        {
+            Group = 14,
+            Number = 14,
+            Name = "Inactive Item",
+            IsActive = false,
+            MaximumItemLevel = 15,
+        });
+
+        var candidates = new List<ExtraEventPrizeItem>
+        {
+            new() { Group = 14, Number = 13, ChancePercent = 0, Level = 1, Count = 1 },
+            new() { Group = 14, Number = 14, ChancePercent = 100, Level = 1, Count = 1 },
+            new() { Group = 14, Number = 13, ChancePercent = 100, Level = 99, Count = 999 },
+        };
+
+        var method = typeof(EventExtraPrizeService).GetMethod("RollItems", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var result = (System.Collections.IList)method.Invoke(null, [config, candidates, Rand.GetRandomizer()])!;
+
+        Assert.That(result, Has.Count.EqualTo(1));
+        dynamic item = result[0]!;
+        Assert.Multiple(() =>
+        {
+            Assert.That((int)item.Group, Is.EqualTo(14));
+            Assert.That((int)item.Number, Is.EqualTo(13));
+            Assert.That((int)item.Level, Is.EqualTo(3));
+            Assert.That((int)item.Count, Is.EqualTo(20));
+        });
+    }
+
+    /// <summary>
+    /// Row 95: verifies that <see cref="FeaturePolicyVerifier"/> parses valid host switches
+    /// (players, bots, and arbitrary feature flags) and rejects malformed switches/features.
+    /// </summary>
+    [Test]
+    public void Row95_FeaturePolicyVerifier_TryParseHostSwitches_ValidatesAndParsesClaims()
+    {
+        var method = typeof(FeaturePolicyVerifier).GetMethod("TryParseHostSwitches", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        using var validDoc = JsonDocument.Parse("""{"switches":{"players":50,"bots":10,"features":{"custom-flag":true,"other":false}}}""");
+        object?[] validArgs = [validDoc.RootElement, "switches", null];
+        Assert.That((bool)method.Invoke(null, validArgs)!, Is.True);
+        var claims = (HostSwitchClaims)validArgs[2]!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(claims.PlayerLimit, Is.EqualTo(50));
+            Assert.That(claims.BotLimit, Is.EqualTo(10));
+            Assert.That(claims.Features["custom-flag"], Is.True);
+            Assert.That(claims.Features["other"], Is.False);
+        });
+
+        using var badFeaturesDoc = JsonDocument.Parse("""{"switches":{"players":50,"features":{"bad":"yes"}}}""");
+        object?[] badArgs = [badFeaturesDoc.RootElement, "switches", null];
+        Assert.That((bool)method.Invoke(null, badArgs)!, Is.False);
     }
 }
