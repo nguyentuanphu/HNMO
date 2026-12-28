@@ -24,7 +24,7 @@ const ALL_CLASSES = [
 ];
 
 const DEFAULT_ACCOUNTS = {
-  primary: process.env.HNMO_TEST_ACCOUNT_A || 'test3',
+  primary: process.env.HNMO_TEST_ACCOUNT_A || 'test300',
   partner: process.env.HNMO_TEST_ACCOUNT_B || 'test5',
   create: process.env.HNMO_TEST_ACCOUNT_CREATE || 'test6',
   gm: process.env.HNMO_TEST_ACCOUNT_GM || 'testgm',
@@ -827,10 +827,42 @@ async function stepEventEntry(page, rng) {
   await moveAndSettle(page, 'lorencia', rng);
 }
 
+async function stepRegisterAndSignIn(page, baseUrl, rng) {
+  const suffix = (Date.now() % 1_000_000).toString(36) + Math.floor(rng() * 1296).toString(36).padStart(2, '0');
+  const loginName = `wp${suffix}`.slice(0, 10);
+  const password = `Wp!${suffix}99`.slice(0, 16);
+  await page.goto(`${baseUrl}/account.html`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#accountCreateButton').click({ timeout: 20_000 });
+  await page.locator('#registerForm').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.locator('#loginName').fill(loginName);
+  await page.locator('#password').fill(password);
+  await page.locator('#registerForm button[type=submit]').click();
+  await page.waitForFunction(
+    () => {
+      const dash = document.getElementById('accountDashboard');
+      const play = document.getElementById('playSignedIn');
+      return (dash && !dash.hidden) || (play && !play.hidden);
+    },
+    null,
+    { timeout: 30_000 },
+  );
+}
+
 async function stepDeathAndReturn(page, rng) {
-  // Move to a dangerous high-level map (tarkan, fallback dungeon) so monsters kill the hero
-  await moveAndSettle(page, 'tarkan', rng).catch(() => moveAndSettle(page, 'dungeon', rng));
-  await walkToCell(page, 195, 65, 30_000).catch(() => {});
+  // Move to a dangerous high-level map and walk onto a monster so it kills the hero
+  await moveAndSettle(page, 'vulcanus', rng)
+    .catch(() => moveAndSettle(page, 'kanturu', rng))
+    .catch(() => moveAndSettle(page, 'tarkan', rng))
+    .catch(() => moveAndSettle(page, 'dungeon', rng));
+  const mobCell = await page.evaluate(() => {
+    const g = window.__game;
+    const hero = g?.online?.hero?.cell;
+    const mobs = [...(g?.online?.characters?.values() ?? [])].filter((c) => c.kind === 'monster' && !c.dead);
+    if (!hero || !mobs.length) return null;
+    mobs.sort((a, b) => Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y) - Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y));
+    return { x: mobs[0].cell.x, y: mobs[0].cell.y };
+  });
+  await walkToCell(page, mobCell?.x ?? 195, mobCell?.y ?? 65, 30_000).catch(() => {});
   const died = await page.waitForFunction(() => Boolean(window.__game?.online?.hero?.dead), null, { timeout: 45_000 }).then(() => true).catch(() => false);
   if (!died) throw new SkippedStepError('Hero survived field hits for 45s without dying');
   await page.waitForFunction(() => {
@@ -1137,6 +1169,10 @@ async function run() {
           stepReports.push({ step: name, status: 'failed', reason: msg, durationMs: Date.now() - stepStart, screenshot: shotRel });
         }
       };
+
+      await execStep('register-and-signin', { bag: true, zen: true, level: true }, async () => {
+        await stepRegisterAndSignIn(page, opts.url, rng);
+      });
 
       await execStep('login', { bag: true, zen: true, level: true }, async () => {
         await enterCharacterForClass(page, opts.url, DEFAULT_ACCOUNTS.primary, opts.realm, classInfo, rng);
