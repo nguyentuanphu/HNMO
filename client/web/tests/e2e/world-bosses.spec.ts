@@ -255,3 +255,53 @@ test('the website shows the world bosses, the last kill and the weekly rankings,
   await expect(section.locator('#bosses-notice')).toHaveText('The world bosses are unavailable: the server didn\'t answer.');
   await expect(section.locator('.boss')).toHaveCount(0);
 });
+
+for (const vp of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+  { width: 1366, height: 768 },
+]) {
+  test(`world boss HUD countdown banner clears system log at ${vp.width}x${vp.height} (i539)`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.goto('/index.html');
+    await page.evaluate(async () => {
+      const { Chat } = await import('/js/game/chat.js' as string);
+      const { WorldBossWindow } = await import('/js/ui/worldBossWindow.js' as string) as { WorldBossWindow: new (options: unknown) => Win['__window'] };
+      const { itemName, loadItemCatalog } = await import('/js/game/items.js' as string) as { itemName(g: number, n: number): string; loadItemCatalog(): Promise<void> };
+      await loadItemCatalog().catch(() => undefined);
+      const chat = new Chat({ owner: () => 'Hero', heroName: () => 'Hero', heroId: () => 1, isHeroBusy: () => false, onAction: () => undefined, parent: document.body });
+      chat.enable(() => undefined, true);
+      await (chat as { buildPromise: Promise<void> }).buildPromise;
+      chat.add('Ice Queen has appeared in Devias (200, 35)!', 'system');
+      chat.add('Welcome to Season 9 Realm.', 'system');
+      const w = window as unknown as Win;
+      w.__window = new WorldBossWindow({
+        send: () => undefined,
+        message: () => undefined,
+        itemName: (g: number, n: number) => itemName(g, n),
+      });
+      w.__window.start();
+    });
+    await feed(page, board({ type: 'spawn', bossId: 'ice-queen', textEn: 'Ice Queen has appeared in Devias!', textVi: 'Nữ Hoàng Băng đã xuất hiện!' }));
+    const line = page.locator('.hnmo-boss-line');
+    await expect(line).toBeVisible();
+    const overlap = await page.evaluate(() => {
+      const banner = document.querySelector('.hnmo-boss-line') as HTMLElement | null;
+      const sysPanel = document.querySelector('.rml-system_log')?.shadowRoot?.querySelector('#panel') as HTMLElement | null;
+      if (!banner || !sysPanel) return { ok: false, reason: 'missing-element' };
+      const b = banner.getBoundingClientRect();
+      if (b.left < 0 || b.top < 0 || b.right > window.innerWidth || b.bottom > window.innerHeight) {
+        return { ok: false, reason: `out-of-bounds: ${JSON.stringify(b)}` };
+      }
+      const lines = [...sysPanel.querySelectorAll<HTMLElement>('.syslog-line:not(.empty)')];
+      for (const l of lines) {
+        const r = l.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const hits = !(b.right <= r.left || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom);
+        if (hits) return { ok: false, reason: `overlaps syslog: banner=${JSON.stringify(b)} sys=${JSON.stringify(r)}` };
+      }
+      return { ok: true, reason: '' };
+    });
+    expect(overlap).toEqual({ ok: true, reason: '' });
+  });
+}

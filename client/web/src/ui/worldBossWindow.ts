@@ -114,11 +114,12 @@ export class WorldBossWindow {
     this.line.setAttribute('role', 'status');
     this.line.hidden = true;
     Object.assign(this.line.style, {
-      position: 'fixed', left: '50%', top: '104px', transform: 'translateX(-50%)', zIndex: '70', pointerEvents: 'none',
-      whiteSpace: 'nowrap', textShadow: '1px 1px 0 #000',
+      position: 'fixed', zIndex: '70', pointerEvents: 'none',
+      textShadow: '1px 1px 0 #000',
     });
+    this.placeLine();
     document.body.append(this.line);
-    window.addEventListener('resize', () => this.place());
+    window.addEventListener('resize', () => { this.placeLine(); this.place(); });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.isOpen) { event.preventDefault(); this.close(); }
     });
@@ -281,6 +282,7 @@ export class WorldBossWindow {
         const rank = fight.myRank > 0 ? ` · ${tr('your rank %d', fight.myRank)}` : '';
         return `⚔ ${this.name(boss)} · ${this.mapOf(boss)} · ${countdown(now, fight.despawnAt)}${rank}`;
       }).join('   ');
+      this.placeLine();
       this.line.hidden = false;
     } else {
       this.line.hidden = true;
@@ -289,6 +291,19 @@ export class WorldBossWindow {
     const needed = alive.length > 0 || this.wanted;
     if (needed && this.timer === null) this.timer = window.setInterval(() => this.tick(), 1000);
     if (!needed && this.timer !== null) { window.clearInterval(this.timer); this.timer = null; }
+  }
+
+  private placeLine(): void {
+    const narrow = window.innerWidth < 560;
+    Object.assign(this.line.style, {
+      left: '50%',
+      right: 'auto',
+      top: narrow ? '28px' : '104px',
+      transform: 'translateX(-50%)',
+      maxWidth: 'calc(100vw - 16px)',
+      whiteSpace: narrow ? 'normal' : 'nowrap',
+      textAlign: 'center',
+    });
   }
 
   // A dp window: the window in dp, scaled by the dp ratio (TypographyScale), as the desktop's documents.
