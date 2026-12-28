@@ -394,5 +394,28 @@ internal sealed class WebSharedTests
         Assert.That(undone, Is.EqualTo(1));
     }
 
+    /// <summary>DataTable resets to page 1 on empty positive-offset load and ItemTable/ValueTable collapse above 10 items.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DataTableAndCollectionTablesEnforceRulesAsync()
+    {
+        var dt = new DataTable<string> { Service = new StubDataService(["a", "b"]), PageSize = 2 };
+        await dt.LoadItemsAsync(10).ConfigureAwait(false);
+        Assert.That(dt.Page, Is.EqualTo(1));
+        Assert.That(dt.Items, Is.EqualTo(new[] { "a", "b" }));
+
+        var vt = new ValueTable<int> { Values = Enumerable.Range(1, 11).ToList() };
+        Assert.That(vt.StartsCollapsed, Is.True);
+
+        var it = new ItemTable<object> { Items = Enumerable.Range(1, 10).Select(i => (object)i).ToList() };
+        Assert.That(it.StartsCollapsed, Is.False);
+    }
+
+    private sealed class StubDataService(IReadOnlyList<string> rows) : IDataService<string>
+    {
+        public Task<List<string>> GetAsync(int offset, int count)
+            => Task.FromResult(rows.Skip(offset).Take(count).ToList());
+    }
+
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
 }
