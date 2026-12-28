@@ -2365,11 +2365,14 @@ internal static class ControlV2Endpoints
                             "installIdChoiceRequired" => "install_id_choice_required",
                             "restoreMissingRealms" => "restore_missing_realms",
                             "legacyBackupUnverified" => "legacy_backup_unverified",
+                            "restoreDatabaseNameMismatch" => "database_name_mismatch",
                             _ => "restore_failed",
                         };
                         var statusCode = outcome.StatusCode is >= 400 and <= 599
                             ? outcome.StatusCode
                             : StatusCodes.Status409Conflict;
+                        var backupDb = outcome.BackupDatabaseName ?? "hnmo";
+                        var configuredDb = outcome.ConfiguredDatabaseName ?? "hnmo";
                         var (msgEn, msgVi) = code switch
                         {
                             "update_in_progress" => ("Cannot restore a backup while an update is in progress.", "Không thể khôi phục bản sao lưu trong khi đang cập nhật."),
@@ -2377,11 +2380,21 @@ internal static class ControlV2Endpoints
                             "install_id_choice_required" => ("Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại."),
                             "restore_missing_realms" => ("The backup is missing one or more enabled server databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều server đang bật."),
                             "legacy_backup_unverified" => LegacyBackupTexts,
+                            "database_name_mismatch" => (
+                                $"This backup uses database name '{backupDb}', while this server is configured with DatabaseName '{configuredDb}'. Set DatabaseName to '{backupDb}' or restore a backup created for '{configuredDb}'.",
+                                $"Bản sao lưu này dùng tên cơ sở dữ liệu '{backupDb}', trong khi server đang cấu hình DatabaseName '{configuredDb}'. Hãy đặt DatabaseName thành '{backupDb}' hoặc khôi phục bản sao lưu của '{configuredDb}'."),
                             _ => ("Backup restore failed.", "Khôi phục bản sao lưu thất bại."),
                         };
-                        var details = code == "install_id_choice_required"
-                            ? new Dictionary<string, object?> { ["fromOtherFolder"] = true }
-                            : null;
+                        var details = code switch
+                        {
+                            "install_id_choice_required" => new Dictionary<string, object?> { ["fromOtherFolder"] = true },
+                            "database_name_mismatch" => new Dictionary<string, object?>
+                            {
+                                ["backupDatabaseName"] = backupDb,
+                                ["configuredDatabaseName"] = configuredDb,
+                            },
+                            _ => null,
+                        };
                         logger.LogWarning("v2 restore rejected for {FileName} with key {ErrorKey}.", listed.FileName, outcome.ErrorKey);
                         return BuildErrorResult(statusCode, code, msgEn, msgVi, details);
                     }
