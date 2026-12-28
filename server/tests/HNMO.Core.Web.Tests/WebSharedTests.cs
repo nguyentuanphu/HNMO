@@ -14,6 +14,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.Web.Shared;
+using HNMO.Web.Shared.ComponentBuilders;
 using HNMO.Web.Shared.Components;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Builder;
@@ -298,6 +299,25 @@ internal sealed class WebSharedTests
         Assert.That(HNMO.Web.Shared.Components.Form.IntCollectionField.TryParseList("1; 2;3", out var parsed), Is.True);
         Assert.That(parsed, Is.EqualTo(new[] { 1, 2, 3 }));
         Assert.That(HNMO.Web.Shared.Components.Form.IntCollectionField.TryParseList("1;bad", out _), Is.False);
+    }
+
+    /// <summary>ComponentBuilderRegistry resolves builders in §5.1.1 precedence order.</summary>
+    [Test]
+    public void ComponentBuilderRegistryResolvesScalarAndEnumBuilders()
+    {
+        var type = typeof(BuilderSampleModel);
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Name))!), Is.TypeOf<TextFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Age))!), Is.TypeOf<NumberFieldBuilder<int>>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.When))!), Is.TypeOf<TimeSpanFieldBuilder>());
+    }
+
+    private sealed class BuilderSampleModel
+    {
+        public string Name { get; set; } = string.Empty;
+
+        public int Age { get; set; }
+
+        public TimeSpan When { get; set; }
     }
 
     private sealed record PartyAccount(string LoginName, string? CharacterName, string? PartyMaster, int PartySize) : IPartyGroupedAccount;
