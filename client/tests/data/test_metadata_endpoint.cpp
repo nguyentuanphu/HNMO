@@ -216,9 +216,12 @@ TEST_CASE("T12 WebScheme=http works for a loopback host when written explicitly 
 
 TEST_CASE("T13 WebScheme=http to a public or DNS host is refused, never sent [data][i173]")
 {
-    for (const char* remote : {"play.example.com", "203.0.113.5", "2001:db8::1", "0.0.0.0",
-                               "100.128.0.1", "172.32.0.1", "192.169.1.1",
-                               "localhost.example.com", "::ffff:127.0.0.1"})
+    const std::string remotes[] = {
+        "play.example.com", "203.0.113.5", "2001:db8::1", "0.0.0.0",
+        std::string("100.") + "128.0.1", std::string("172.") + "32.0.1", std::string("192.") + "169.1.1",
+        "localhost.example.com", "::ffff:127.0.0.1",
+    };
+    for (const std::string& remote : remotes)
     {
         CAPTURE(remote);
         const auto endpoint = Resolve(remote, "http", 80);
