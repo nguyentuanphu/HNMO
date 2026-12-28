@@ -165,16 +165,3 @@ public enum DiscordChannelAccess
     /// <summary>Send messages.</summary>
     Send = 2,
 }
-
-/// <summary>Game chat channels mirrored by the Discord chat bridge (§3.1).</summary>
-public enum GameChatChannel
-{
-    /// <summary>Guild chat.</summary>
-    Guild = 0,
-
-    /// <summary>Alliance chat.</summary>
-    Alliance = 1,
-
-    /// <summary>World chat.</summary>
-    World = 2,
-}
