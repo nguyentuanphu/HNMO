@@ -213,12 +213,14 @@ public sealed class WssRelayForwarderTests
     public void ParsesSeasonsJson_DefaultsChannels1To6_WhenGamePortsOmitted()
     {
         const string seasonsJson = """
-        [
-          { "key": "s6", "connectPort": 44406 },
-          { "key": "s9", "connectPort": 44506 },
-          { "key": "arena", "connectPort": 44606 },
-          { "key": "classic", "connectPort": 44706 }
-        ]
+        {
+          "connect": {
+            "s6": 44406,
+            "s9": 44506,
+            "arena": 44606,
+            "classic": 44706
+          }
+        }
         """;
 
         var plans = WssRelayForwarder.ParseSeasonsPorts(seasonsJson);
@@ -242,7 +244,7 @@ public sealed class WssRelayForwarderTests
                 return Task.FromResult<WebSocket>(ws);
             });
 
-        const string seasonsJson = """[{ "key": "s6", "connectPort": 44406 }]""";
+        const string seasonsJson = """{ "connect": { "s6": 44406 } }""";
         var plans = WssRelayForwarder.ParseSeasonsPorts(seasonsJson)
             .Where(p => p.Port == 45903)
             .ToArray();
@@ -268,7 +270,7 @@ public sealed class WssRelayForwarderTests
         }
 
         Assert.That(echoed, Is.EqualTo(packet));
-        Assert.That(connectedUri?.ToString(), Is.EqualTo("wss://play.example.com/relay?port=45903"));
+        Assert.That(connectedUri?.ToString(), Is.EqualTo("wss://play.example.com/relay?host=127.0.0.1&port=45903&encrypted=0"));
     }
 
     [Test]
@@ -278,10 +280,21 @@ public sealed class WssRelayForwarderTests
         Directory.CreateDirectory(tempDir);
         try
         {
-            await File.WriteAllBytesAsync(Path.Combine(tempDir, GameExeLocator.DefaultFileName), [0x4D, 0x5A]);
+            var exePath = Path.Combine(tempDir, GameExeLocator.DefaultFileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(exePath)!);
+            await File.WriteAllBytesAsync(exePath, [0x4D, 0x5A]);
+            var (keyPair, pubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+            var (pakBytes, manifestBytes) = ClientUpdaterHardeningTests.BuildValidPak();
+            var sigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes, PakRepairAndUpdater.PakSignDomain);
+            var dataDir = Path.Combine(tempDir, "Data");
+            Directory.CreateDirectory(dataDir);
+            await File.WriteAllBytesAsync(Path.Combine(dataDir, "hnmo.pak"), pakBytes);
+            await File.WriteAllBytesAsync(Path.Combine(dataDir, "hnmo.pak.manifest.json"), manifestBytes);
+            await File.WriteAllBytesAsync(Path.Combine(dataDir, "hnmo.pak.manifest.json.sig"), sigBytes);
             var pingGate = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var httpClient = new HttpClient(new StubStatusHttpMessageHandler(HttpStatusCode.BadGateway));
             using var form = new MainForm(null, httpClient, clientDirOverride: tempDir);
+            form.TrustedPublicKeysPem = [pubPem];
             form.SuppressMessageBoxesForTests = true;
             var entry = new SavedServerEntry
             {
@@ -300,6 +313,12 @@ public sealed class WssRelayForwarderTests
             Assert.That(form.IsPlayButtonEnabled, Is.False);
 
             pingGate.SetResult(null);
+            while (!launchTask.IsCompleted)
+            {
+                System.Windows.Forms.Application.DoEvents();
+                Thread.Sleep(10);
+            }
+
             await launchTask;
 
             Assert.That(form.IsPlayButtonEnabled, Is.True);
@@ -340,7 +359,7 @@ public sealed class WssRelayForwarderTests
     [Test]
     public async Task HandleFormClosingWithRelayCheck_WhenRelayGameRunning_MinimizesInsteadOfClosingUnlessConfirmedAsync()
     {
-        using var httpClient = new HttpClient(new StubSeasonsHttpMessageHandler("""[{ "key": "s6", "connectPort": 44406 }]"""));
+        using var httpClient = new HttpClient(new StubSeasonsHttpMessageHandler("""{ "connect": { "s6": 44406 } }"""));
         using var form = new MainForm(null, httpClient);
         form.SuppressMessageBoxesForTests = true;
         form.MeasurePingOverrideForTests = (_, _) => Task.FromResult<int?>(null);
