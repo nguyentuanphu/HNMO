@@ -609,12 +609,19 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
                         {
                             try
                             {
-                                using var lockStream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                                File.AppendAllLines(path, new[] { line });
-                                return;
+                                using (var lockStream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                                {
+                                    File.AppendAllLines(path, new[] { line });
+                                    return;
+                                }
                             }
-                            catch (IOException) when (attempt < 499)
+                            catch (IOException)
                             {
+                                if (attempt >= 499)
+                                {
+                                    throw;
+                                }
+
                                 System.Threading.Thread.Sleep(10);
                             }
                         }
@@ -649,8 +656,11 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
 
                     TcpListener adminListener = new TcpListener(IPAddress.Loopback, adminPort);
                     adminListener.Start();
-                    TcpListener? csListener = csPort > 0 ? new TcpListener(IPAddress.Loopback, csPort) : null;
-                    csListener?.Start();
+                    TcpListener csListener = csPort > 0 ? new TcpListener(IPAddress.Loopback, csPort) : null;
+                    if (csListener != null)
+                    {
+                        csListener.Start();
+                    }
 
                     string shutdownToken = Environment.GetEnvironmentVariable("HNMO_SHUTDOWN_TOKEN") ?? "";
                     bool running = true;
@@ -688,7 +698,14 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
                     }
 
                     try { adminListener.Stop(); } catch { }
-                    try { csListener?.Stop(); } catch { }
+                    try
+                    {
+                        if (csListener != null)
+                        {
+                            csListener.Stop();
+                        }
+                    }
+                    catch { }
                     return 0;
                 }
             }
