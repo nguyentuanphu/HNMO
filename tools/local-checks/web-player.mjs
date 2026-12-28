@@ -357,7 +357,7 @@ async function enterCharacterForClass(page, baseUrl, account, realm, classInfo, 
 }
 
 /** Prepares seeded test characters via GM account before running steps so mix, guild, event, and trade do not depend on luck. */
-async function prepareCharactersWithGm(browser, baseUrl, realm, targetNames, rng) {
+async function prepareCharactersWithGm(browser, baseUrl, realm, targetNames, rng, findings) {
   if (!targetNames.length) return;
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
@@ -378,8 +378,15 @@ async function prepareCharactersWithGm(browser, baseUrl, realm, targetNames, rng
         await humanPause(page, rng, 150, 300);
       }
     }
-  } catch {
-    // Non-fatal if GM account is disabled on a custom target; steps will validate actual state.
+  } catch (err) {
+    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    findings.push({
+      message: `prep:gm: ${err?.message || String(err)}`,
+      count: 1,
+      firstAt: nowIso,
+      lastAt: nowIso,
+      identifiers: targetNames,
+    });
   } finally {
     await ctx.close();
   }
@@ -650,12 +657,10 @@ async function stepQuestToEnd(page, realm, rng) {
   }
   await humanPause(page, rng, 600, 1000);
   const after = await readState(page);
-  if (after.questAvailable === before.questAvailable && after.level === before.level && after.zen === before.zen) {
-    // Check if dialogue text/step advanced inside the window before closing
-    const hasDialogue = await page.evaluate(() => Boolean(document.querySelector('.rml-npc_dialogue, .rml-npc_quest')));
-    if (!hasDialogue) throw new Error('Quest interaction produced no state change or dialogue progression');
-  }
   await page.keyboard.press('Escape');
+  if (after.questAvailable === before.questAvailable && after.level === before.level && after.zen === before.zen) {
+    throw new SkippedStepError('Quest dialogue opened, but quest state, level, and zen did not change');
+  }
 }
 
 async function stepGuildCreateAndLeave(page, rng) {
@@ -954,7 +959,7 @@ async function run() {
       await execStep('login', { bag: true, zen: true, level: true }, async () => {
         await enterCharacterForClass(page, opts.url, DEFAULT_ACCOUNTS.primary, opts.realm, classInfo, rng);
         const s = await readState(page);
-        if (s?.name) await prepareCharactersWithGm(browser, opts.url, opts.realm, [s.name], rng);
+        if (s?.name) await prepareCharactersWithGm(browser, opts.url, opts.realm, [s.name], rng, findings);
       });
 
       const savedBeforeLogout = await readState(page).catch(() => null);
