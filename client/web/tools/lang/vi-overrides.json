@@ -8904,6 +8904,6 @@
   "World 1": "Thế giới 1",
   "World 2": "Thế giới 2",
   "World 3": "Thế giới 3",
-  "Account name is too long to send (max 10 UTF-8 bytes; turn off accented typing).": "Tên tài khoản quá dài để gửi (tối đa 10 byte UTF-8; hãy tắt gõ dấu).",
-  "Password is too long to send (max 20 UTF-8 bytes; turn off accented typing).": "Mật khẩu quá dài để gửi (tối đa 20 byte UTF-8; hãy tắt gõ dấu)."
+  "Account name is too long to send (max 10 UTF-8 bytes; turn off accented typing).": "Tên tài khoản quá dài để gửi (tối đa 10 byte UTF-8; hãy tắt gõ chữ có dấu).",
+  "Password is too long to send (max 20 UTF-8 bytes; turn off accented typing).": "Mật khẩu quá dài để gửi (tối đa 20 byte UTF-8; hãy tắt gõ chữ có dấu)."
 }
