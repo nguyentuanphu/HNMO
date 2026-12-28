@@ -29,7 +29,7 @@ public class ChangeLanguageChatCommandPlugIn : ChatCommandPlugInBase<ChangeLangu
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, ChangeLanguageChatCommandArgs arguments)
     {
-        var languages = CultureHelper.GetAvailableCultures<PlayerMessage>();
+        var languages = AccountLanguagePreferences.GetSupportedCultures();
 
         if (string.IsNullOrWhiteSpace(arguments.IsoLanguageCode))
         {
