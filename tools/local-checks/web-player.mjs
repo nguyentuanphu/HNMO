@@ -895,6 +895,53 @@ async function run() {
   let maxLevel = 0;
   const deadlineMs = startedAt.getTime() + opts.minutes * 60_000;
   let realmTwoPlayerDone = false;
+  let activeClassEntry = null;
+  let reportWritten = false;
+
+  const flushReport = (interruptedReason = '') => {
+    if (reportWritten) return;
+    reportWritten = true;
+    if (activeClassEntry && !classReports.includes(activeClassEntry)) {
+      classReports.push(activeClassEntry);
+    }
+    if (interruptedReason) {
+      const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      findings.push({
+        message: interruptedReason,
+        count: 1,
+        firstAt: nowIso,
+        lastAt: nowIso,
+        screenshot: '',
+        consoleErrors: [],
+        identifiers: [],
+      });
+    }
+    const endedAt = new Date();
+    const report = buildReport({
+      runId,
+      realm: opts.realm,
+      characterClass: opts.classArg === 'all' ? (classReports[0]?.className ?? 'all') : (classes[0]?.name ?? opts.classArg),
+      levelReached: maxLevel,
+      durationSeconds: (endedAt.getTime() - startedAt.getTime()) / 1000,
+      endedAtUtc: endedAt.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      seed: opts.seed,
+      findings,
+      classes: classReports,
+    });
+    const { jsonPath, txtPath } = writeReportFiles(outDir, report);
+    console.log(report.summary.en);
+    console.log(report.summary.vi);
+    console.log(`Report JSON: ${jsonPath}`);
+    console.log(`Report Text: ${txtPath}`);
+    if (report.findings.length > 0) process.exitCode = 1;
+  };
+
+  const onSignal = (sig) => {
+    flushReport(`Interrupted by ${sig}`);
+    process.exit(1);
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
 
   try {
     for (const classInfo of classes) {
@@ -912,10 +959,19 @@ async function run() {
       let failed = 0;
       let skipped = 0;
       let classLevel = 0;
+      activeClassEntry = {
+        className: classInfo.name,
+        levelReached: 0,
+        passed: 0,
+        failed: 0,
+        skipped: 0,
+        steps: stepReports,
+      };
 
       const execStep = async (name, allowChanges, fn) => {
         if (Date.now() >= deadlineMs) {
           skipped++;
+          activeClassEntry.skipped = skipped;
           stepReports.push({ step: name, status: 'skipped', reason: 'Time budget reached', durationMs: 0 });
           return;
         }
@@ -925,18 +981,24 @@ async function run() {
         try {
           await fn();
           const after = await readState(page).catch(() => null);
-          if (after && after.level > classLevel) classLevel = after.level;
+          if (after && after.level > classLevel) {
+            classLevel = after.level;
+            activeClassEntry.levelReached = classLevel;
+          }
           if (after && after.level > maxLevel) maxLevel = after.level;
           compareState(before, after, name, allowChanges);
           passed++;
+          activeClassEntry.passed = passed;
           stepReports.push({ step: name, status: 'passed', durationMs: Date.now() - stepStart });
         } catch (err) {
           if (err instanceof SkippedStepError) {
             skipped++;
+            activeClassEntry.skipped = skipped;
             stepReports.push({ step: name, status: 'skipped', reason: err.message, durationMs: Date.now() - stepStart });
             return;
           }
           failed++;
+          activeClassEntry.failed = failed;
           const shotName = `fault-${String(findings.length + 1).padStart(3, '0')}-${name}.png`;
           const shotRel = `screenshots/${shotName}`;
           await page.screenshot({ path: path.join(outDir, shotRel) }).catch(() => {});
@@ -996,40 +1058,24 @@ async function run() {
         }
       });
 
-      classReports.push({
-        className: classInfo.name,
-        levelReached: classLevel || savedBeforeLogout?.level || 0,
-        passed,
-        failed,
-        skipped,
-        steps: stepReports,
-      });
+      activeClassEntry.levelReached = classLevel || savedBeforeLogout?.level || 0;
+      activeClassEntry.passed = passed;
+      activeClassEntry.failed = failed;
+      activeClassEntry.skipped = skipped;
+      classReports.push(activeClassEntry);
+      activeClassEntry = null;
 
-      await context.close();
+      await context.close().catch(() => {});
     }
+  } catch (err) {
+    flushReport(`Run aborted: ${err?.message || String(err)}`);
+    throw err;
   } finally {
-    await browser.close();
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+    await browser.close().catch(() => {});
+    flushReport();
   }
-
-  const endedAt = new Date();
-  const report = buildReport({
-    runId,
-    realm: opts.realm,
-    characterClass: opts.classArg === 'all' ? (classReports[0]?.className ?? 'all') : (classes[0]?.name ?? opts.classArg),
-    levelReached: maxLevel,
-    durationSeconds: (endedAt.getTime() - startedAt.getTime()) / 1000,
-    endedAtUtc: endedAt.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    seed: opts.seed,
-    findings,
-    classes: classReports,
-  });
-
-  const { jsonPath, txtPath } = writeReportFiles(outDir, report);
-  console.log(report.summary.en);
-  console.log(report.summary.vi);
-  console.log(`Report JSON: ${jsonPath}`);
-  console.log(`Report Text: ${txtPath}`);
-  if (report.findings.length > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
