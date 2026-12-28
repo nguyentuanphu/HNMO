@@ -1,0 +1,12 @@
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Connect Server</h5>
+        <p class="mb-0">Server ID: <code>@ServerId</code></p>
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the connect server identifier.</summary>
+    [Parameter]
+    public Guid ServerId { get; set; }
+}

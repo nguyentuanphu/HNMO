@@ -20,6 +20,8 @@ public class OfflinePlayer : Player
 
     private readonly ConcurrentDictionary<Monster, DateTime> _hits = new();
     private OfflinePlayerMuHelper? _helper;
+    private PeriodicWork? _offTradeMonitor;
+    private int _offTradePendingSave;
     private int _isStopping;
 
     /// <summary>Initializes a new instance of the <see cref="OfflinePlayer"/> class.</summary>
@@ -47,6 +49,15 @@ public class OfflinePlayer : Player
     /// <summary>Gets a value indicating whether it goes on after a death. Otherwise that's the end.</summary>
     public virtual bool RespawnAndContinue => false;
 
+    /// <summary>Gets a value indicating whether this offline session is an <c>/offtrade</c> personal store.</summary>
+    public bool IsOffTrade { get; private set; }
+
+    /// <summary>Gets a value indicating whether the <c>/offtrade</c> session stops automatically when sold out.</summary>
+    public bool OffTradeStopWhenSoldOut { get; private set; }
+
+    /// <summary>Gets the optional UTC expiration timestamp for an <c>/offtrade</c> session.</summary>
+    public DateTime? OffTradeExpiresAtUtc { get; private set; }
+
     /// <summary>Gets the player whom it attacks before any monster, as long as that's allowed.</summary>
     internal virtual Player? Opponent => null;
 
@@ -73,6 +84,11 @@ public class OfflinePlayer : Player
         if (this._helper is { } helper)
         {
             await helper.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (this._offTradeMonitor is { } monitor)
+        {
+            monitor.Stop();
         }
 
         if (this.SelectedCharacter is { } character)
@@ -120,6 +136,87 @@ public class OfflinePlayer : Player
         return true;
     }
 
+    /// <summary>Marks that a personal store sale mutated this offline shop so the 5-second monitor persists progress.</summary>
+    internal void NotifyOffTradeStoreMutated() => Interlocked.Exchange(ref this._offTradePendingSave, 1);
+
+    /// <summary>Brings the character back into the world as a passive <c>/offtrade</c> store with a 5-second monitor.</summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="storeName">The open store title.</param>
+    /// <param name="itemPrices">The snapshotted slot prices to restore after entering world.</param>
+    /// <param name="decision">The evaluated <c>/offtrade</c> parameters.</param>
+    /// <returns><c>true</c> if the character entered the world as an active <c>/offtrade</c> seller.</returns>
+    internal async ValueTask<bool> InitializeOffTradeAsync(
+        string loginName,
+        string characterName,
+        string? storeName,
+        IReadOnlyDictionary<byte, HNMO.GameLogic.PlayerShopCurrencies.ShopPrice> itemPrices,
+        HNMO.GameLogic.PlugIns.OfflineTrade.OfflineTradeDecision decision)
+    {
+        if (this.PlayerState.CurrentState != GameLogic.PlayerState.Initial
+            || await this.RunPersistenceExclusiveAsync(() => this.PersistenceContext.GetAccountByLoginNameAsync(loginName)).ConfigureAwait(false) is not { IsTemplate: false } account
+            || account.Characters.FirstOrDefault(x => x.Name == characterName) is not { } character)
+        {
+            return false;
+        }
+
+        this.Account = account;
+        this.AccountLoginName = account.LoginName;
+        foreach (var state in new[] { GameLogic.PlayerState.LoginScreen, GameLogic.PlayerState.Authenticated, GameLogic.PlayerState.CharacterSelection })
+        {
+            if (!await this.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        if (!await this.EnterWorldAsync(character).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        this.StartTimestamp = this.GameContext.Clock.UtcNow;
+        this.HuntingOrigin = this.Position;
+        this.IsOffTrade = true;
+        this.OffTradeStopWhenSoldOut = decision.StopWhenSoldOut;
+        this.OffTradeExpiresAtUtc = decision.MaxDurationHours > 0
+            ? this.StartTimestamp + TimeSpan.FromHours(decision.MaxDurationHours)
+            : null;
+
+        if (this.SelectedCharacter is { } selected && this.ShopStorage is { } shop)
+        {
+            foreach (var item in shop.Items)
+            {
+                if (itemPrices.TryGetValue(item.ItemSlot, out var price))
+                {
+                    HNMO.GameLogic.PlayerShopCurrencies.ShopPrice.Set(item, price);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(storeName))
+            {
+                selected.StoreName = storeName;
+            }
+
+            selected.IsStoreOpened = true;
+            shop.StoreOpen = true;
+            await this.ForEachWorldObserverAsync<HNMO.GameLogic.Views.PlayerShop.IPlayerShopOpenedPlugIn>(
+                x => x.PlayerShopOpenedAsync(this),
+                true).ConfigureAwait(false);
+        }
+
+        var monitor = new PeriodicWork(
+            this.GameContext.Clock,
+            this.Logger,
+            static () => TimeSpan.FromSeconds(5),
+            this.MonitorOffTradeAsync);
+        this._offTradeMonitor = monitor;
+        monitor.Start();
+        this.OnStarted();
+        return true;
+    }
+
     /// <inheritdoc />
     internal override void OnHitBy(ICombatant attacker)
     {
@@ -153,4 +250,23 @@ public class OfflinePlayer : Player
 
     /// <inheritdoc />
     protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => NoViews.Instance;
+
+    private async ValueTask MonitorOffTradeAsync()
+    {
+        if (Interlocked.Exchange(ref this._offTradePendingSave, 0) != 0)
+        {
+            await this.SaveProgressAsync().ConfigureAwait(false);
+        }
+
+        var nowUtc = this.GameContext.Clock.UtcNow;
+        var expired = this.OffTradeExpiresAtUtc is { } expiresUtc && nowUtc >= expiresUtc;
+        var shop = this.ShopStorage;
+        var storeClosed = shop?.StoreOpen != true;
+        var soldOut = this.OffTradeStopWhenSoldOut && (shop?.Items.Count ?? 0) == 0;
+        if (expired || storeClosed || soldOut)
+        {
+            this._offTradeMonitor?.Stop();
+            this.RunInBackground(this.StopAsync);
+        }
+    }
 }

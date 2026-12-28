@@ -41,7 +41,7 @@ public class PostChatCommandPlugIn : MessageChatCommandPlugInBase, ISupportCusto
     protected override async ValueTask HandleMessageAsync(Player player, string message)
     {
         var settings = this.Configuration ??= new();
-        if (!await ChatPermission.MayChatAsync(player, message).ConfigureAwait(false))
+        if (await ChatPermission.TryPrepareMessageAsync(player, message).ConfigureAwait(false) is not { } filtered)
         {
             return;
         }
@@ -60,7 +60,7 @@ public class PostChatCommandPlugIn : MessageChatCommandPlugInBase, ISupportCusto
         }
 
         this._lastTimes.AddOrUpdate(player, new(now));
-        (await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => $"[POST] {player.Name}: {message}", MessageType.BlueNormal);
+        (await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => $"[POST] {player.Name}: {filtered}", MessageType.BlueNormal);
     }
 
     /// <inheritdoc />

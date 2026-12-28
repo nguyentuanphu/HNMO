@@ -232,7 +232,12 @@ internal sealed class BotLifeCycle
     {
         var all = this.GetBots(settings, partition).ToList();
         var missing = all.Where(x => !this.Manager.IsActive(x.Login, x.Slot)).ToArray();
-        System.Random.Shared.Shuffle(missing);
+        for (var i = missing.Length - 1; i > 0; i--)
+        {
+            var j = Rand.NextInt(0, i + 1);
+            (missing[i], missing[j]) = (missing[j], missing[i]);
+        }
+
         maximum = Math.Min(maximum, this.GetTarget(settings, partition) - (all.Count - missing.Length));
         foreach (var (login, slot) in missing)
         {

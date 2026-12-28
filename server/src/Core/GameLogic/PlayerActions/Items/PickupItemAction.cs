@@ -109,7 +109,8 @@ public class PickupItemAction
             return PlayerMessage.QuestItemNotNeeded;
         }
 
-        return inventory.FindStack(item, x => HasSameUse(player, item, x)) is null && inventory.CheckInvSpace(item) is null ? PlayerMessage.InventoryFull : null;
+        var stackLimit = PlugIns.ItemStacksPlugIn.GetLimit(player, item);
+        return inventory.FindStack(item, x => HasSameUse(player, item, x), stackLimit) is null && inventory.CheckInvSpace(item) is null ? PlayerMessage.InventoryFull : null;
     }
 
     private static bool IsNeededForQuest(Player player, Item item, Storage inventory)
@@ -134,7 +135,8 @@ public class PickupItemAction
             return false;
         }
 
-        if (inventory.StackFromOutside(item, x => HasSameUse(player, item, x)) is { } stack)
+        var stackLimit = PlugIns.ItemStacksPlugIn.GetLimit(player, item);
+        if (inventory.StackFromOutside(item, x => HasSameUse(player, item, x), stackLimit) is { } stack)
         {
             // The client doesn't get an item, only the new amount.
             player.Show<IItemPickUpFailedPlugIn>(x => x.ItemPickUpFailedAsync(ItemPickFailReason.ItemStacked));
@@ -144,6 +146,7 @@ public class PickupItemAction
                 await stacked.ItemStackedAsync(player, item, stack).ConfigureAwait(false);
             }
 
+            PlugIns.TalismansAndStatConsumablesPlugIn.RefreshPlayerTalismans(player);
             return true;
         }
 
@@ -155,6 +158,7 @@ public class PickupItemAction
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
+        PlugIns.TalismansAndStatConsumablesPlugIn.RefreshPlayerTalismans(player);
         return true;
     }
 }

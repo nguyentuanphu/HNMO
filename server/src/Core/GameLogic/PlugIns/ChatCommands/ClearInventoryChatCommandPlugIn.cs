@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Items;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
@@ -60,23 +61,6 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
         }
     }
 
-    /// <summary>Destroys items. Each one is gone for good before the next one follows.</summary>
-    /// <returns><c>false</c> if none could be destroyed.</returns>
-    private static async ValueTask<bool> DestroyAsync(Player player, IInventoryStorage inventory, IReadOnlyCollection<byte> slots)
-    {
-        var isDone = false;
-        foreach (var slot in slots)
-        {
-            if (inventory.GetItem(slot) is { } item && await player.TryUseUpAsync(item).ConfigureAwait(false))
-            {
-                isDone = true;
-                player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
-            }
-        }
-
-        return isDone;
-    }
-
     private bool IsConfirmed(Player player)
     {
         var now = player.GameContext.Clock.UtcNow;
@@ -101,8 +85,12 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
             return;
         }
 
-        var slots = inventory.Items.Select(x => x.ItemSlot).Where(x => x >= StorageLayout.Inventory.SingleSlotCount).ToList();
-        if (slots.Count == 0)
+        var itemsToRemove = inventory.Items
+            .Concat(inventory.Extensions.Where(e => !e.ContainsSlot(EquipmentSlots.PentagramSlot)).SelectMany(e => e.Items))
+            .Where(x => x.ItemSlot >= StorageLayout.Inventory.SingleSlotCount)
+            .Distinct()
+            .ToList();
+        if (itemsToRemove.Count == 0)
         {
             return;
         }
@@ -110,23 +98,65 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
         if (price > 0 && !target.TryRemoveMoney(price))
         {
             CommandConditions.ShowSetting(target, settings.NotEnoughMoneyMessage);
+            return;
         }
-        else if (await DestroyAsync(target, inventory, slots).ConfigureAwait(false))
+
+        var removedSnapshots = new List<(byte Slot, TemporaryItem Copy)>(itemsToRemove.Count);
+        foreach (var item in itemsToRemove)
         {
+            var slot = item.ItemSlot;
+            var copy = new TemporaryItem();
+            copy.AssignValues(item);
+            if (!await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+            {
+                await RestoreSnapshotsAsync().ConfigureAwait(false);
+                if (price > 0)
+                {
+                    target.TryAddMoney(price);
+                }
+
+                Refuse();
+                return;
+            }
+
+            await target.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            removedSnapshots.Add((slot, copy));
+        }
+
+        var saved = await target.LeaveIfUnknownAsync(await target.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is true)
+        {
+            foreach (var (slot, _) in removedSnapshots)
+            {
+                target.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+            }
+
             CommandConditions.ShowSetting(target, settings.InventoryClearedMessage);
             if (target != player)
             {
                 Show(player, () => player.GetText("The bag of {0} has been cleared.", "Đã dọn túi của {0}."), target.Name);
             }
+
+            return;
         }
-        else
+
+        if (saved is false)
         {
+            await RestoreSnapshotsAsync().ConfigureAwait(false);
             if (price > 0)
             {
                 target.TryAddMoney(price);
             }
 
             Refuse();
+        }
+
+        async ValueTask RestoreSnapshotsAsync()
+        {
+            foreach (var (slot, copy) in removedSnapshots)
+            {
+                await inventory.AddItemAsync(slot, target.CreateStoredItem(copy)).ConfigureAwait(false);
+            }
         }
 
         void Refuse() => Show(player, () => player.GetText("The bag of {0} can't be cleared now.", "Không thể dọn túi của {0} lúc này."), target.Name);

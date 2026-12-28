@@ -1,0 +1,30 @@
+@page "/guild/{GuildId:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.Shared.Models
+@inject IGuildService GuildService
+
+<PageTitle>Guild Details</PageTitle>
+
+@if (_alliance is null)
+{
+    <p>Guild not found.</p>
+}
+else
+{
+    <h1>Guild Alliance (@GuildId)</h1>
+    <p>Master: @(_alliance.Master?.Name ?? "-") | Guilds in Alliance: @_alliance.Guilds.Count</p>
+}
+
+@code {
+    private AllianceDetails? _alliance;
+
+    /// <summary>Gets or sets the guild identifier.</summary>
+    [Parameter]
+    public Guid GuildId { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _alliance = await GuildService.GetAllianceAsync(GuildId).ConfigureAwait(false);
+    }
+}

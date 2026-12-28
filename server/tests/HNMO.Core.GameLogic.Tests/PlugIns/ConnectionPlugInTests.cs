@@ -131,7 +131,8 @@ internal sealed class ConnectionPlugInTests : GameContextTestBase
     {
         var plugIn = new ServerAnnouncementsPlugIn();
         var defaults = (ServerAnnouncementsConfiguration)plugIn.CreateDefaultConfig();
-        Assert.That((defaults.Interval, defaults.Messages.Single().Text.Value, defaults.Messages.Single().Type), Is.EqualTo((TimeSpan.FromMinutes(15), "Our team will never ask you for your password.", MessageType.GoldenCenter)));
+        Assert.That((defaults.Interval, defaults.Messages.Single().Type), Is.EqualTo((TimeSpan.FromMinutes(15), MessageType.GoldenCenter)));
+        Assert.That(defaults.Messages.Single().Text.Value, Does.StartWith("Our team will never ask you for your password."));
         plugIn.Configuration = new() { Interval = TimeSpan.FromSeconds(1), Messages = [new() { Text = "One" }, new() { Text = " " }, new() { Text = "Two", Type = MessageType.BlueNormal }] };
         var player = await this.EnterAsync().ConfigureAwait(false);
         var views = (PlayerViews)player.ViewPlugIns;

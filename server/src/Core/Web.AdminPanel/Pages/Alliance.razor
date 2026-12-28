@@ -1,0 +1,36 @@
+@page "/alliance/{GuildId:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Viewer)]
+@using HNMO.Web.Shared.Models
+@using HNMO.Web.Shared.Services
+@inject IGuildService GuildService
+
+<PageTitle>Alliance - HNMO AdminPanel</PageTitle>
+
+<h1>Alliance</h1>
+<p>Guild ID: <code>@GuildId</code></p>
+
+<button class="btn btn-secondary btn-sm mb-3" @onclick="LoadAsync">Refresh Alliance</button>
+
+@if (_alliance is not null)
+{
+    <p>Master: @(_alliance.Master?.Name ?? "-") | Guilds: @_alliance.Guilds.Count</p>
+}
+
+@code {
+    private AllianceDetails? _alliance;
+
+    /// <summary>Gets or sets the guild ID.</summary>
+    [Parameter]
+    public Guid GuildId { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync().ConfigureAwait(false);
+    }
+
+    private async Task LoadAsync()
+    {
+        _alliance = await GuildService.GetAllianceAsync(GuildId).ConfigureAwait(false);
+    }
+}

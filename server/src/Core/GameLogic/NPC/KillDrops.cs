@@ -36,8 +36,11 @@ public sealed class KillDrops
     /// </remarks>
     public async ValueTask DropAsync(AttackableNpcBase monster, DeathInformation death, IReadOnlyList<GainedExperience> gainedExperience)
     {
-        if (monster.Kind == CombatantKind.SummonedMonster
-            || death.Damages.Where(x => x.Attacker is Player).MaxBy(x => x.Damage)?.Attacker is not Player player)
+        var dropToTop = MonsterAiRulesPlugIn.GetSettings(this._gameContext)?.DropToTopDamageDealer ?? true;
+        var winner = dropToTop
+            ? death.Damages.Where(x => x.Attacker is Player).MaxBy(x => x.Damage)?.Attacker as Player
+            : death.Killer as Player ?? (death.Killer as ICombatant)?.Owner as Player;
+        if (monster.Kind == CombatantKind.SummonedMonster || winner is not Player player)
         {
             return;
         }
@@ -102,6 +105,7 @@ public sealed class KillDrops
 
     private async ValueTask DropItemAsync(AttackableNpcBase monster, DeathInformation death, Player player, Item item)
     {
+        FixedItemOptionsPlugIn.ApplyIfEnabled(this._gameContext, monster.CurrentMap, monster.Event is not null, item);
         var args = new MonsterItemDropArgs(monster, player, item);
         if (this._gameContext.PlugInManager.GetPlugInPoint<IMonsterItemDropPlugIn>() is { } before)
         {

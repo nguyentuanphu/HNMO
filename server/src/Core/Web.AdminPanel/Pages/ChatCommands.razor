@@ -1,0 +1,35 @@
+@page "/chat-commands"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.Shared.Models
+@using HNMO.Web.Shared.Services
+
+<PageTitle>Chat Commands</PageTitle>
+
+<h1>Chat Commands</h1>
+
+<input class="form-control mb-3" placeholder="Filter commands..." @bind="_filter" @bind:event="oninput" />
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Command</th>
+            <th>Minimum Role</th>
+            <th>Description</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var cmd in ChatCommandController.Filter(_commands, _filter))
+        {
+            <tr>
+                <td><code>@cmd.Command</code></td>
+                <td>@cmd.MinimumCharacterStatus</td>
+                <td>@cmd.Description</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private readonly List<ChatCommandViewItem> _commands = [];
+    private string _filter = string.Empty;
+}

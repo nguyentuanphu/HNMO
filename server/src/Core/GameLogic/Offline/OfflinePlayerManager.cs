@@ -70,13 +70,55 @@ public sealed class OfflinePlayerManager
         return isStarted;
     }
 
-    /// <summary>Ends the offline players which the hub doesn't allow any more. Bots go on.</summary>
+    /// <summary>Starts a passive <c>/offtrade</c> personal store session by taking over from <paramref name="realPlayer"/>.</summary>
+    /// <param name="realPlayer">The connected player.</param>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="decision">The validated <c>/offtrade</c> decision.</param>
+    /// <returns><c>true</c> if the offline store started successfully.</returns>
+    public async ValueTask<bool> StartOffTradeAsync(
+        Player realPlayer,
+        string loginName,
+        HNMO.GameLogic.PlugIns.OfflineTrade.OfflineTradeDecision decision)
+    {
+        var session = new Session(loginName, realPlayer.GameContext);
+        if (!CanTakeOver(realPlayer, loginName) || string.IsNullOrWhiteSpace(loginName) || !this._sessions.TryAdd(loginName, session))
+        {
+            return false;
+        }
+
+        var isStarted = false;
+        try
+        {
+            isStarted = await TakeOverOffTradeAsync(session, realPlayer, decision, this.CleanUpAsync).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The account has to be free again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            realPlayer.Logger.LogError(ex, "An offline trade session couldn't be started.");
+        }
+
+        if (!isStarted)
+        {
+            if (session.Player is { } player)
+            {
+                await player.StopAsync().ConfigureAwait(false);
+            }
+
+            await this.CleanUpAsync(session).ConfigureAwait(false);
+        }
+
+        session.Begin.SetResult();
+        return isStarted;
+    }
+
+    /// <summary>Ends the offline players which the hub doesn't allow any more. Bots and offline stores go on.</summary>
     /// <param name="featureGate">Knows what the hub allows; by default the one of the game.</param>
     /// <returns>How many were ended.</returns>
     public async ValueTask<int> StopDisallowedOffLevelSessionsAsync(IHubFeatureGate? featureGate = null)
     {
         var sessions = this._sessions.Values
-            .Where(x => x.Player is { Account: not { IsBot: true } } && (featureGate ?? x.Game.HubFeatureGate)?.IsAllowed(LevelingFeature) is false)
+            .Where(x => x.Player is { IsOffTrade: false, Account: not { IsBot: true } } && (featureGate ?? x.Game.HubFeatureGate)?.IsAllowed(LevelingFeature) is false)
             .ToList();
         await Task.WhenAll(sessions.Select(StopAsync)).ConfigureAwait(false);
         return sessions.Count;
@@ -185,6 +227,43 @@ public sealed class OfflinePlayerManager
         session.Player = player;
         game.LicensedPlaces.TransferToOffline(realPlayer, player);
         return (game as GameContext)?.TryAddPlayer(player) is not false && await player.InitializeAsync(session.LoginName, character).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<bool> TakeOverOffTradeAsync(
+        Session session,
+        Player realPlayer,
+        HNMO.GameLogic.PlugIns.OfflineTrade.OfflineTradeDecision decision,
+        Func<Session, ValueTask> cleanUp)
+    {
+        var game = session.Game;
+        var characterName = realPlayer.SelectedCharacter?.Name;
+        var storeName = realPlayer.SelectedCharacter?.StoreName;
+        var itemPrices = new Dictionary<byte, HNMO.GameLogic.PlayerShopCurrencies.ShopPrice>();
+        if (realPlayer.ShopStorage is { } shop)
+        {
+            foreach (var item in shop.Items)
+            {
+                if (HNMO.GameLogic.PlayerShopCurrencies.ShopPrice.Of(item) is { } price)
+                {
+                    itemPrices[item.ItemSlot] = price;
+                }
+            }
+        }
+
+        await realPlayer.DisconnectAsync().ConfigureAwait(false);
+        await realPlayer.WaitForLogOffAsync().ConfigureAwait(false);
+        if (characterName is null || (game is IGameServerContext server && !await server.LoginServer.TryLoginAsync(session.LoginName, server.Id).ConfigureAwait(false)))
+        {
+            return false;
+        }
+
+        session.HasAccount = true;
+        var player = new OfflinePlayer(game) { MuHelperSettings = realPlayer.MuHelperSettings };
+        player.PlayerDisconnected += _ => cleanUp(session);
+        session.Player = player;
+        game.LicensedPlaces.TransferToOffline(realPlayer, player);
+        return (game as GameContext)?.TryAddPlayer(player) is not false
+            && await player.InitializeOffTradeAsync(session.LoginName, characterName, storeName, itemPrices, decision).ConfigureAwait(false);
     }
 
     private static async Task StopAsync(Session session)

@@ -1,0 +1,26 @@
+@page "/arena"
+@attribute [Authorize(Policy = AdminPolicies.Viewer)]
+@using HNMO.Web.AdminPanel.Operations
+@inject MiniGameReadOperations MiniGameOps
+
+<PageTitle>Arena - HNMO AdminPanel</PageTitle>
+
+<h1>Arena</h1>
+<p>Configure Arena schedules and rules.</p>
+
+<button class="btn btn-secondary btn-sm mb-2" @onclick="LoadLeaderboardAsync">Load Arena Standings</button>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@code {
+    private string? _status;
+
+    private async Task LoadLeaderboardAsync()
+    {
+        await MiniGameOps.LeaderboardAsync("Arena").ConfigureAwait(false);
+        _status = "Arena standings loaded.";
+    }
+}

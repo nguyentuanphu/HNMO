@@ -76,6 +76,7 @@ internal sealed class PlayerAttack : IDisposable
             MapNumber = map.Definition.Number,
             IsDuel = this._player.GetDuelOpponent() == target,
             IsInChaosCastle = this._player.CurrentMiniGame is MiniGames.ChaosCastleGame,
+            Adjustments = PlugIns.CombatDamageLimitsPlugIn.GetAdjustments(this._player.GameContext, this._player),
         };
         var hit = DamageCalculator.CalculateHit(attack, this._random) with { IsFromSkill = skill is not null };
         if (target is SoccerBall)

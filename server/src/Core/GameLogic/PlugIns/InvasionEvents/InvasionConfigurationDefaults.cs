@@ -50,6 +50,39 @@ public static class InvasionConfigurationDefaults
         }
     }
 
+    /// <summary>Gets the invasion of lunar rabbits.</summary>
+    public static PeriodicInvasionConfiguration Rabbit
+    {
+        get
+        {
+            var result = Create(
+                new(0, 15),
+                Mob(418, 20, Lorencia, Noria, Devias),
+                Mob(420, 10, Lorencia, Noria, Devias));
+            result.TaskDuration = TimeSpan.FromMinutes(20);
+            result.ForceSingleMap = true;
+            result.Mobs[1].AnnounceDeath = true;
+            return result;
+        }
+    }
+
+    /// <summary>Gets the invasion of snowmen and cursed santa.</summary>
+    public static PeriodicInvasionConfiguration Snowman
+    {
+        get
+        {
+            var result = Create(
+                new(1, 15),
+                Mob(477, 15, Devias, Lorencia, Noria),
+                Mob(466, 10, Devias, Lorencia, Noria),
+                Mob(476, 5, Devias, Lorencia, Noria));
+            result.TaskDuration = TimeSpan.FromMinutes(20);
+            result.ForceSingleMap = true;
+            result.Mobs[2].AnnounceDeath = true;
+            return result;
+        }
+    }
+
     /// <summary>Gets the maps which can show that dragons fly over them.</summary>
     internal static IReadOnlyList<ushort> DragonMapIds { get; } = [Lorencia, Noria, Devias];
 

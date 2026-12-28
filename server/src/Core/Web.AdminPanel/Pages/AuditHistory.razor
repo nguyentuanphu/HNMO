@@ -1,0 +1,66 @@
+@page "/audit-history"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Threading
+@using HNMO.Web.AdminPanel.Operations
+@inject IAdminAuditRepository AuditRepository
+@inject AuditRevertOperations RevertOps
+
+<PageTitle>Audit History</PageTitle>
+
+<h1>Audit History</h1>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@if (_entries is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Timestamp</th>
+                <th>Actor</th>
+                <th>Operation</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var entry in _entries)
+            {
+                <tr>
+                    <td>@entry.CreatedAt.ToString("u")</td>
+                    <td>@entry.ActorName</td>
+                    <td>@entry.Operation</td>
+                    <td>@entry.Status</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-warning" @onclick="() => RevertAsync(entry.Id)">Revert</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<AdminAuditEntry>? _entries;
+    private string? _status;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var (items, _) = await AuditRepository.ReadAsync(0, 50, CancellationToken.None).ConfigureAwait(false);
+        _entries = items;
+    }
+
+    private async Task RevertAsync(Guid id)
+    {
+        await RevertOps.RevertAsync(id).ConfigureAwait(false);
+        _status = $"Reverted audit entry {id}.";
+    }
+}

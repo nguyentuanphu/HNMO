@@ -1,0 +1,59 @@
+@page "/create-connect-server"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Text.Json
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationWriteOperations ConfigWriteOps
+
+<PageTitle>Create Connect Server</PageTitle>
+
+<h1>Create Connect Server</h1>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <div class="row g-2 mb-3">
+            <div class="col-md-2">
+                <label class="form-label">Server ID</label>
+                <input type="number" class="form-control" @bind="_serverId" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Description</label>
+                <input class="form-control" @bind="_description" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Client Listener Port</label>
+                <input type="number" class="form-control" @bind="_port" />
+            </div>
+        </div>
+        <button class="btn btn-warning me-2" @onclick="PreviewAsync">Preview Create</button>
+        <button class="btn btn-primary" disabled="@string.IsNullOrEmpty(_confirmToken)" @onclick="ApplyAsync">Create Connect Server</button>
+    </div>
+</div>
+
+@code {
+    private int _serverId = 0;
+    private string _description = "Connect Server";
+    private int _port = 44405;
+    private string? _confirmToken;
+    private string? _status;
+
+    private async Task PreviewAsync()
+    {
+        var json = JsonSerializer.Serialize(new { ServerId = _serverId, Description = _description, ClientListenerPort = _port });
+        var preview = await ConfigWriteOps.CreateAsync("GameConfiguration", Guid.Empty, "ConnectServerConfigurations", json, apply: false).ConfigureAwait(false);
+        _confirmToken = preview["confirmationToken"]?.GetValue<string>();
+        _status = "Preview ready.";
+    }
+
+    private async Task ApplyAsync()
+    {
+        var json = JsonSerializer.Serialize(new { ServerId = _serverId, Description = _description, ClientListenerPort = _port });
+        await ConfigWriteOps.CreateAsync("GameConfiguration", Guid.Empty, "ConnectServerConfigurations", json, apply: true, confirmationToken: _confirmToken).ConfigureAwait(false);
+        _confirmToken = null;
+        _status = "Connect server configuration created.";
+    }
+}

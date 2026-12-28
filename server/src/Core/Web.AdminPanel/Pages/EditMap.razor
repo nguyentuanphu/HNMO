@@ -1,0 +1,69 @@
+@page "/map-editor"
+@page "/map-editor/{SelectedMapId:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationTaskOperations TaskOps
+
+<PageTitle>Map Editor</PageTitle>
+
+<h1>Map Editor</h1>
+<p>Selected Map: <code>@SelectedMapId</code></p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <h5 class="card-title">Update Spawn Area</h5>
+        <div class="row g-2 mb-2">
+            <div class="col-md-4">
+                <input class="form-control" placeholder="Spawn ID (GUID)" @bind="_spawnIdText" />
+            </div>
+            <div class="col-md-4">
+                <input class="form-control" placeholder="Patch JSON" @bind="_patchJson" />
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button class="btn btn-warning" @onclick="PreviewAsync">Preview</button>
+                <button class="btn btn-primary" disabled="@string.IsNullOrEmpty(_confirmToken)" @onclick="ApplyAsync">Apply</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _spawnIdText = string.Empty;
+    private string _patchJson = "{\"Quantity\":5}";
+    private string? _confirmToken;
+    private string? _status;
+
+    /// <summary>Gets or sets the optional selected map identifier.</summary>
+    [Parameter]
+    public Guid? SelectedMapId { get; set; }
+
+    private async Task PreviewAsync()
+    {
+        if (!Guid.TryParse(_spawnIdText, out var spawnId))
+        {
+            _status = "Enter a valid Spawn GUID.";
+            return;
+        }
+
+        var preview = await TaskOps.SpawnsUpdateAsync(spawnId, _patchJson, apply: false).ConfigureAwait(false);
+        _confirmToken = preview["confirmationToken"]?.GetValue<string>();
+        _status = "Spawn update preview ready.";
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (!Guid.TryParse(_spawnIdText, out var spawnId))
+        {
+            return;
+        }
+
+        await TaskOps.SpawnsUpdateAsync(spawnId, _patchJson, apply: true, confirmationToken: _confirmToken).ConfigureAwait(false);
+        _confirmToken = null;
+        _status = "Spawn updated.";
+    }
+}

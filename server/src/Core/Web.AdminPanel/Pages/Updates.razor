@@ -1,0 +1,23 @@
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationReadOperations ConfigReadOps
+
+<h3>Configuration Updates</h3>
+<p>Review and apply configuration updates.</p>
+
+<button class="btn btn-secondary btn-sm mb-2" @onclick="CheckAsync">Check Configuration Types</button>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@code {
+    private string? _status;
+
+    private async Task CheckAsync()
+    {
+        await ConfigReadOps.TypesAsync().ConfigureAwait(false);
+        _status = "Configuration types refreshed.";
+    }
+}

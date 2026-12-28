@@ -10,9 +10,9 @@ public abstract class BannableChatMessageBaseProcessor : IChatMessageProcessor
     /// <inheritdoc />
     public async ValueTask ProcessMessageAsync(Player sender, (string Message, string PlayerName) content)
     {
-        if (await ChatPermission.MayChatAsync(sender, content.Message).ConfigureAwait(false))
+        if (await ChatPermission.TryPrepareMessageAsync(sender, content.Message).ConfigureAwait(false) is { } filtered)
         {
-            await this.SubclassProcessMessageAsync(sender, content).ConfigureAwait(false);
+            await this.SubclassProcessMessageAsync(sender, (filtered, content.PlayerName)).ConfigureAwait(false);
         }
     }
 

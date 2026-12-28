@@ -32,7 +32,8 @@ public class ResetCharacterAction
     /// <remarks>Who has no client never goes back to its characters.</remarks>
     internal static async ValueTask ResetCharacterAsync(Player player, NonPlayerCharacter? npc, bool isFree)
     {
-        if (await player.GameContext.ResetRules.TryResetAsync(player, npc).ConfigureAwait(false))
+        if (await player.GameContext.ResetRules.TryResetAsync(player, npc).ConfigureAwait(false)
+            || PlugIns.CatchupLevelCapPlugIn.ShouldBlockReset(player))
         {
             return;
         }
@@ -110,6 +111,7 @@ public class ResetCharacterAction
 
         await player.SetLevelAsync(Math.Clamp(configuration.LevelAfterReset, 1, player.GameContext.Leveling.Rules.MaximumLevel), isMaster: false).ConfigureAwait(false);
         await player.SaveProgressAsync().ConfigureAwait(false);
+        PlugIns.CatchupLevelCapPlugIn.RecordResetCompleted(player, count);
         return true;
 
         bool Refuse(Func<string> getFormat, params object?[] values)

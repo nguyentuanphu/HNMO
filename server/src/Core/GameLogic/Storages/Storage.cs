@@ -381,19 +381,21 @@ public class Storage : IStorage
     /// <summary>Finds the first stack on which all pieces of an item from outside fit.</summary>
     /// <param name="item">The item.</param>
     /// <param name="isPossible">Whether a stack is the right one.</param>
+    /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns>The stack; <c>null</c> if there is none.</returns>
-    internal Item? FindStack(Item item, Func<Item, bool> isPossible)
-        => this.GetAllItems().Where(x => item.CanCompletelyStackOn(x) && isPossible(x)).MinBy(x => x.ItemSlot);
+    internal Item? FindStack(Item item, Func<Item, bool> isPossible, int? stackLimitOverride = null)
+        => this.GetAllItems().Where(x => item.CanCompletelyStackOn(x, stackLimitOverride) && isPossible(x)).MinBy(x => x.ItemSlot);
 
     /// <summary>Puts all pieces of an item from outside on the first stack on which they fit.</summary>
     /// <param name="item">The item.</param>
     /// <param name="isPossible">Whether a stack is the right one.</param>
+    /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns>The stack; <c>null</c> if there is none.</returns>
-    internal Item? StackFromOutside(Item item, Func<Item, bool> isPossible)
+    internal Item? StackFromOutside(Item item, Func<Item, bool> isPossible, int? stackLimitOverride = null)
     {
         lock (this.ItemStorage)
         {
-            var stack = this.FindStack(item, isPossible);
+            var stack = this.FindStack(item, isPossible, stackLimitOverride);
             if (stack is not null)
             {
                 stack.Durability += item.Durability;
@@ -408,8 +410,9 @@ public class Storage : IStorage
     /// <param name="target">Where the other one is. It can be this storage.</param>
     /// <param name="other">The other one.</param>
     /// <param name="hasOpenBackup">Whether the items could still be put back to where they were.</param>
+    /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns>What has happened. If nothing is left of the item, it's not here any more.</returns>
-    internal StackKind Stack(Item item, Storage target, Item other, bool hasOpenBackup)
+    internal StackKind Stack(Item item, Storage target, Item other, bool hasOpenBackup, int? stackLimitOverride = null)
     {
         lock (TransferGate)
         {
@@ -422,7 +425,7 @@ public class Storage : IStorage
                         return StackKind.None;
                     }
 
-                    var result = ItemStacking.Merge((int)item.Durability, (int)other.Durability, other.MaximumStackSize(), hasOpenBackup);
+                    var result = ItemStacking.Merge((int)item.Durability, (int)other.Durability, other.MaximumStackSize(stackLimitOverride), hasOpenBackup);
                     if (result.Kind == StackKind.None)
                     {
                         return StackKind.None;

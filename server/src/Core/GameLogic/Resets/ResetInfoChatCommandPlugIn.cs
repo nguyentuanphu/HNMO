@@ -31,6 +31,13 @@ public class ResetInfoChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommand
     /// <inheritdoc />
     protected override ValueTask DoHandleCommandAsync(Player player, EmptyChatCommandArgs arguments)
     {
+        if (PlugIns.ResetOptionsPlugIn.Find(player.GameContext) is { } options && options.Configuration?.Tiers.Count > 0)
+        {
+            var info = options.BuildInfoText(player, forRelife: false);
+            player.ShowMessage(() => info);
+            return default;
+        }
+
         if (ResetFeaturePlugIn.Find(player.GameContext)?.Configuration is not { } settings)
         {
             player.ShowMessage(() => PlayerMessage.ResetSystemInactive);

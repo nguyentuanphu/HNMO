@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
@@ -53,27 +54,61 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
                 }
             }
 
-            // The entry of the player's own data is deleted, so it's stored together with the item.
-            if (await player.PersistenceContext.GetByIdAsync<CastleSiegePendingReward>(reward.Id).ConfigureAwait(false) is not { } own)
+            if (definition is null)
+            {
+                if (await player.PersistenceContext.GetByIdAsync<CastleSiegePendingReward>(reward.Id).ConfigureAwait(false) is not { } own)
+                {
+                    continue;
+                }
+
+                await player.PersistenceContext.DeleteAsync(own).ConfigureAwait(false);
+                var missingSaved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                if (missingSaved is true)
+                {
+                    game.LoggerFactory.CreateLogger<CastleSiegePendingRewardPlugIn>().LogWarning("A reward of the castle siege was removed, because there is no item definition {Id}.", reward.ItemDefinitionId);
+                }
+                else if (missingSaved is false)
+                {
+                    var restored = player.PersistenceContext.CreateNew<CastleSiegePendingReward>();
+                    restored.CharacterId = own.CharacterId;
+                    restored.ItemDefinitionId = own.ItemDefinitionId;
+                }
+                else
+                {
+                    break;
+                }
+
+                continue;
+            }
+
+            if (player.Inventory is not { } inventory)
             {
                 continue;
             }
 
-            await player.PersistenceContext.DeleteAsync(own).ConfigureAwait(false);
-            if (definition is null)
+            var item = player.CreateStoredItem(template);
+            if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
             {
-                game.LoggerFactory.CreateLogger<CastleSiegePendingRewardPlugIn>().LogWarning("A reward of the castle siege was removed, because there is no item definition {Id}.", reward.ItemDefinitionId);
+                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                continue;
+            }
+
+            var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+            if (saved is true)
+            {
+                await storage.DeleteAsync(reward).ConfigureAwait(false);
+                await storage.SaveChangesAsync().ConfigureAwait(false);
+                player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+            }
+            else if (saved is false)
+            {
+                await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             }
             else
             {
-                var item = player.CreateStoredItem(template);
-                if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
-                {
-                    player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
-                }
+                break;
             }
-
-            await player.SaveProgressAsync().ConfigureAwait(false);
         }
     }
 }

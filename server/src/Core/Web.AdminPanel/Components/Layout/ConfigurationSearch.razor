@@ -1,0 +1,20 @@
+@inject ConfigurationSearchIndexCache SearchCache
+
+<div class="mb-3">
+    <input type="search" class="form-control" placeholder="Search configuration..." @bind="_query" @bind:event="oninput" />
+    @if (!string.IsNullOrWhiteSpace(_query))
+    {
+        <ul class="list-group mt-1">
+            @foreach (var entry in SearchCache.Search(_query).Take(10))
+            {
+                <li class="list-group-item">
+                    <a href="/edit-config/@entry.TypeName/@entry.Id">@entry.DisplayName</a>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private string _query = string.Empty;
+}

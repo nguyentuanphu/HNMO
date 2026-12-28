@@ -1,0 +1,55 @@
+@page "/accounts/{LoginName}/cash-shop"
+@attribute [Authorize(Policy = AdminPolicies.CashShop)]
+@using HNMO.DataModel.Configuration
+@using HNMO.Web.AdminPanel.Operations
+@inject CashShopOperations CashShopOps
+
+<PageTitle>Cash Shop Coins</PageTitle>
+
+<h1>Cash Shop Coins: <code>@LoginName</code></h1>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <h5 class="card-title">Grant Coins</h5>
+        <div class="row g-2">
+            <div class="col-md-3">
+                <select class="form-select" @bind="_coinType">
+                    <option value="@CashShopCoinType.WCoinC">@CashShopCoinCaption.GetCaption(CashShopCoinType.WCoinC)</option>
+                    <option value="@CashShopCoinType.WCoinP">@CashShopCoinCaption.GetCaption(CashShopCoinType.WCoinP)</option>
+                    <option value="@CashShopCoinType.GoblinPoints">@CashShopCoinCaption.GetCaption(CashShopCoinType.GoblinPoints)</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <input type="number" class="form-control" min="1" @bind="_amount" />
+            </div>
+            <div class="col-md-4">
+                <input class="form-control" placeholder="Reason" @bind="_reason" />
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-primary w-100" @onclick="GrantAsync">Grant</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private CashShopCoinType _coinType = CashShopCoinType.WCoinC;
+    private int _amount = 100;
+    private string? _reason;
+    private string? _status;
+
+    /// <summary>Gets or sets the login name.</summary>
+    [Parameter]
+    public string LoginName { get; set; } = string.Empty;
+
+    private async Task GrantAsync()
+    {
+        await CashShopOps.GrantAsync(LoginName, _coinType, _amount, _reason).ConfigureAwait(false);
+        _status = $"Granted {_amount} {_coinType} to {LoginName}.";
+    }
+}

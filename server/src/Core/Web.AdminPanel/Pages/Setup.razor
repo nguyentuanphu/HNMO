@@ -1,0 +1,81 @@
+@page "/setup"
+@attribute [Authorize]
+@using HNMO.Persistence.AdminAuth
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAdminUserStore UserStore
+
+<PageTitle>Setup - HNMO AdminPanel</PageTitle>
+
+<h1>Initial Setup</h1>
+<p>Create the first administrator account or restore a bounded database backup.</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Create First Administrator</h5>
+        <div class="row g-2">
+            <div class="col-md-4">
+                <input class="form-control" placeholder="Administrator Login" @bind="_loginName" />
+            </div>
+            <div class="col-md-4">
+                <input type="password" class="form-control" placeholder="Password" @bind="_password" />
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-primary w-100" @onclick="CreateAdminAsync">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <h5 class="card-title">Restore Database Backup (max 128 MiB)</h5>
+        <InputFile OnChange="OnBackupSelected" />
+    </div>
+</div>
+
+@code {
+    /// <summary>Bounded maximum archive upload size (128 MiB, §6 / OQ-6).</summary>
+    public const long MaxBackupUploadBytes = 128L * 1024 * 1024;
+
+    private string _loginName = string.Empty;
+    private string _password = string.Empty;
+    private string? _status;
+
+    private async Task CreateAdminAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_loginName) || string.IsNullOrWhiteSpace(_password))
+        {
+            _status = "Login name and password are required.";
+            return;
+        }
+
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = _loginName.Trim(),
+            NormalizedLoginName = _loginName.Trim().ToUpperInvariant(),
+            PasswordHash = BCryptPasswordHasher.HashPassword(_password),
+            Role = nameof(AdminRole.Administrator),
+        };
+        await UserStore.SaveAsync(user).ConfigureAwait(false);
+        _status = $"Administrator '{user.LoginName}' created.";
+        _loginName = string.Empty;
+        _password = string.Empty;
+    }
+
+    private void OnBackupSelected(InputFileChangeEventArgs args)
+    {
+        if (args.File.Size > MaxBackupUploadBytes)
+        {
+            _status = $"Backup file exceeds {MaxBackupUploadBytes} bytes.";
+            return;
+        }
+
+        _status = $"Backup '{args.File.Name}' ({args.File.Size} bytes) ready.";
+    }
+}

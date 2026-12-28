@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.NPC;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Combat;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -45,6 +46,17 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             return definition.MoveDelay;
         }
 
+        if (this.ShouldLeash(out var healOnLeash))
+        {
+            this.Forget();
+            if (healOnLeash)
+            {
+                monster.RestoreHealth();
+            }
+
+            return await this.StepTowardsAsync(monster.Origin, isLong: true).ConfigureAwait(false);
+        }
+
         if (this.SelectTarget() is not { } target)
         {
             return await this.ActWithoutTargetAsync().ConfigureAwait(false);
@@ -64,6 +76,12 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     {
         if (attacker is IAttackable target && attacker != monster.SummonedBy)
         {
+            if (MonsterAiRulesPlugIn.GetSettings(monster.CurrentMap.GameContext) is { ChaseAttacker: false }
+                && !this.CanBeTarget(target, monster.Definition.ViewRange))
+            {
+                return;
+            }
+
             Interlocked.CompareExchange(ref this._goal, new(target, true), null);
         }
     }
@@ -178,5 +196,32 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <summary>Whom it follows.</summary>
     /// <param name="Target">The other one.</param>
     /// <param name="IsProvoked">Whether it only follows because of a hit, so that also somebody who isn't its enemy stays the target.</param>
+    private bool ShouldLeash(out bool healOnLeash)
+    {
+        healOnLeash = false;
+        if (monster.SummonedBy is not null
+            || monster.Definition.MoveRange == 0
+            || !monster.CanWalk
+            || MonsterAiRulesPlugIn.GetSettings(monster.CurrentMap.GameContext) is not { LeashToSpawnArea: true } rules)
+        {
+            return false;
+        }
+
+        var area = monster.SpawnArea;
+        var minX = Math.Min(area.X1, area.X2);
+        var maxX = Math.Max(area.X1, area.X2);
+        var minY = Math.Min(area.Y1, area.Y2);
+        var maxY = Math.Max(area.Y1, area.Y2);
+        var nearestSpawn = new Point((byte)Math.Clamp(monster.Position.X, minX, maxX), (byte)Math.Clamp(monster.Position.Y, minY, maxY));
+        var limit = monster.Definition.MoveRange + Math.Clamp(rules.LeashExtraRange, 0, 30);
+        if (NpcAttack.IsInRange(nearestSpawn, monster.Position, limit))
+        {
+            return false;
+        }
+
+        healOnLeash = rules.HealToFullOnLeash;
+        return true;
+    }
+
     private sealed record Goal(IAttackable Target, bool IsProvoked);
 }

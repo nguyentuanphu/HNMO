@@ -1286,6 +1286,27 @@
   <data name="WrongSecurityCode" xml:space="preserve">
     <value>The security code is wrong.</value>
   </data>
+  <data name="FindTheGmAlreadyFinished" xml:space="preserve">
+    <value>Find the GM has already reached its winner limit.</value>
+  </data>
+  <data name="FindTheGmAlreadyWon" xml:space="preserve">
+    <value>You have already claimed a reward in this Find the GM round.</value>
+  </data>
+  <data name="FindTheGmDefaultEndMessage" xml:space="preserve">
+    <value>The Find the GM event has ended.</value>
+  </data>
+  <data name="FindTheGmDefaultStartMessage" xml:space="preserve">
+    <value>[Find the GM] The hidden GameMaster has appeared somewhere in the realm!</value>
+  </data>
+  <data name="FindTheGmRewardReceived" xml:space="preserve">
+    <value>Congratulations! You found the GM and received {0} {1} and {2} Zen.</value>
+  </data>
+  <data name="FindTheGmWinnerBroadcast" xml:space="preserve">
+    <value>[Find the GM] {0} found the GameMaster in {1}!</value>
+  </data>
+  <data name="FindTheGmZenCapped" xml:space="preserve">
+    <value>Inventory Zen cap reached; {0} Zen could not fit.</value>
+  </data>
   <data name="YouAreChatBanned" xml:space="preserve">
     <value>You can't chat for {0} minutes.</value>
   </data>
@@ -1304,5 +1325,42 @@
   </data>
   <data name="YourChatBanRemovedByGameMaster" xml:space="preserve">
     <value>A game master has allowed you to chat again.</value>
+  </data>
+  <data name="ServerAnnouncementsDefaultMessage" xml:space="preserve">
+    <value>Our team will never ask you for your password.</value>
+  </data>
+  <data name="OfflineTradeDeniedCoinCurrenciesNotAllowed" xml:space="preserve">
+    <value>Offline trade is disabled for personal stores priced in coins or jewels.</value>
+  </data>
+  <data name="OfflineTradeDeniedDisabled" xml:space="preserve">
+    <value>Offline trade (/offtrade) is currently disabled.</value>
+  </data>
+  <data name="OfflineTradeDeniedInMiniGame" xml:space="preserve">
+    <value>You cannot start /offtrade while participating in a mini-game.</value>
+  </data>
+  <data name="OfflineTradeDeniedLevelTooLow" xml:space="preserve">
+    <value>Your character level is too low to start /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedNotAllowed" xml:space="preserve">
+    <value>You cannot start /offtrade here right now.</value>
+  </data>
+  <data name="OfflineTradeDeniedNotEnoughZen" xml:space="preserve">
+    <value>You need {0} Zen to open an offline trade session.</value>
+    <comment>{0} = fee in Zen</comment>
+  </data>
+  <data name="OfflineTradeDeniedNotInSafeZone" xml:space="preserve">
+    <value>You must stand inside a safezone to start /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedStoreEmpty" xml:space="preserve">
+    <value>List at least one item in your personal store before running /offtrade.</value>
+  </data>
+  <data name="OfflineTradeDeniedStoreNotOpen" xml:space="preserve">
+    <value>Open your personal store before running /offtrade.</value>
+  </data>
+  <data name="OfflineTradeFailed" xml:space="preserve">
+    <value>Could not start offline trade right now.</value>
+  </data>
+  <data name="OfflineTradeStarted" xml:space="preserve">
+    <value>Offline trade started. Your personal store will stay open after disconnecting.</value>
   </data>
 </root>

@@ -34,8 +34,22 @@ public class ItemConsumeAction
         {
             Item? target = null;
             if (player.Inventory is not { } inventory
-                || inventory.GetItem(inventorySlot) is not { } item
-                || GetHandler(player, item) is not { } handler
+                || inventory.GetItem(inventorySlot) is not { } item)
+            {
+                player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
+                return;
+            }
+
+            if (TalismansAndStatConsumablesPlugIn.HasConfiguredStatConsumable(player, item))
+            {
+                if (IsPrevented(player, item, target = inventory.GetItem(inventoryTargetSlot))
+                    || !await TalismansAndStatConsumablesPlugIn.ConsumeConfiguredStatAsync(player, item).ConfigureAwait(false))
+                {
+                    player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
+                    return;
+                }
+            }
+            else if (GetHandler(player, item) is not { } handler
                 || IsPrevented(player, item, inventory.GetItem(inventoryTargetSlot))
                 || !await handler.ConsumeItemAsync(player, item, target = inventory.GetItem(inventoryTargetSlot), fruitUsage).ConfigureAwait(false))
             {
@@ -64,8 +78,12 @@ public class ItemConsumeAction
 
     private static IItemConsumeHandlerPlugIn? GetHandler(Player player, Item item)
     {
-        if (item.Definition is not { } definition
-            || player.GameContext.PlugInManager.GetStrategyProvider<ItemIdentifier, IItemConsumeHandlerPlugIn>() is not { } handlers)
+        if (item.Definition is not { } definition)
+        {
+            return null;
+        }
+
+        if (player.GameContext.PlugInManager.GetStrategyProvider<ItemIdentifier, IItemConsumeHandlerPlugIn>() is not { } handlers)
         {
             return null;
         }

@@ -70,34 +70,53 @@ public static class ItemExtensions
     /// <summary>Determines whether several pieces of an item fit on one stack.</summary>
     /// <param name="item">The item.</param>
     /// <returns><c>true</c> if they do.</returns>
-    public static bool IsStackable(this Item item) => !item.IsWearable() && item.MaximumStackSize() > 1;
+    public static bool IsStackable(this Item item) => item.IsStackable(null);
+
+    /// <summary>Determines whether several pieces of an item fit on one stack using an optional limit override.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
+    /// <returns><c>true</c> if they do.</returns>
+    public static bool IsStackable(this Item item, int? stackLimitOverride)
+        => !item.IsWearable() && item.MaximumStackSize(stackLimitOverride) > 1;
 
     /// <summary>Gets the size of a full stack, from 1 to 255.</summary>
     /// <param name="item">The item.</param>
     /// <returns>The number of pieces.</returns>
-    public static int MaximumStackSize(this Item item)
+    public static int MaximumStackSize(this Item item) => item.MaximumStackSize(null);
+
+    /// <summary>Gets the size of a full stack, from 1 to 255, using an optional limit override.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
+    /// <returns>The number of pieces.</returns>
+    public static int MaximumStackSize(this Item item, int? stackLimitOverride)
     {
         return item.Definition is { } definition
-            ? Math.Clamp(StackLimit?.Invoke(item) ?? definition.Durability, 1, byte.MaxValue)
+            ? Math.Clamp(stackLimitOverride ?? StackLimit?.Invoke(item) ?? definition.Durability, 1, byte.MaxValue)
             : 1;
     }
 
     /// <summary>Determines whether all pieces of an item fit on the stack of another one.</summary>
     /// <param name="item">The moved item.</param>
     /// <param name="otherItem">The stack which takes the pieces.</param>
+    /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns><c>true</c> if they do.</returns>
-    public static bool CanCompletelyStackOn(this Item item, Item otherItem)
+    public static bool CanCompletelyStackOn(this Item item, Item otherItem, int? stackLimitOverride = null)
     {
-        return item.IsStackable() && item.IsSameItemAs(otherItem) && item.Durability + otherItem.Durability <= otherItem.MaximumStackSize();
+        return item.IsStackable(stackLimitOverride)
+            && item.IsSameItemAs(otherItem)
+            && item.Durability + otherItem.Durability <= otherItem.MaximumStackSize(stackLimitOverride);
     }
 
     /// <summary>Determines whether at least a part of an item fits on the stack of another one.</summary>
     /// <param name="item">The moved item.</param>
     /// <param name="otherItem">The stack which takes the pieces.</param>
+    /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns><c>true</c> if it does.</returns>
-    public static bool CanPartiallyStackOn(this Item item, Item otherItem)
+    public static bool CanPartiallyStackOn(this Item item, Item otherItem, int? stackLimitOverride = null)
     {
-        return item.IsStackable() && item.IsSameItemAs(otherItem) && otherItem.Durability < otherItem.MaximumStackSize();
+        return item.IsStackable(stackLimitOverride)
+            && item.IsSameItemAs(otherItem)
+            && otherItem.Durability < otherItem.MaximumStackSize(stackLimitOverride);
     }
 
     /// <summary>Determines whether two items have the same definition and level.</summary>

@@ -1132,6 +1132,27 @@ public class PlayerMessage
     /// <summary>Gets the text <c>VipExpiringNotice</c>.</summary>
     public static string VipExpiringNotice => GetText(nameof(VipExpiringNotice));
 
+    /// <summary>Gets the text <c>FindTheGmAlreadyFinished</c>.</summary>
+    public static string FindTheGmAlreadyFinished => GetText(nameof(FindTheGmAlreadyFinished));
+
+    /// <summary>Gets the text <c>FindTheGmAlreadyWon</c>.</summary>
+    public static string FindTheGmAlreadyWon => GetText(nameof(FindTheGmAlreadyWon));
+
+    /// <summary>Gets the text <c>FindTheGmDefaultEndMessage</c>.</summary>
+    public static string FindTheGmDefaultEndMessage => GetText(nameof(FindTheGmDefaultEndMessage));
+
+    /// <summary>Gets the text <c>FindTheGmDefaultStartMessage</c>.</summary>
+    public static string FindTheGmDefaultStartMessage => GetText(nameof(FindTheGmDefaultStartMessage));
+
+    /// <summary>Gets the text <c>FindTheGmRewardReceived</c>.</summary>
+    public static string FindTheGmRewardReceived => GetText(nameof(FindTheGmRewardReceived));
+
+    /// <summary>Gets the text <c>FindTheGmWinnerBroadcast</c>.</summary>
+    public static string FindTheGmWinnerBroadcast => GetText(nameof(FindTheGmWinnerBroadcast));
+
+    /// <summary>Gets the text <c>FindTheGmZenCapped</c>.</summary>
+    public static string FindTheGmZenCapped => GetText(nameof(FindTheGmZenCapped));
+
     /// <summary>Gets the text <c>WhisperReceiverNotInGame</c>.</summary>
     public static string WhisperReceiverNotInGame => GetText(nameof(WhisperReceiverNotInGame));
 
@@ -1155,6 +1176,41 @@ public class PlayerMessage
 
     /// <summary>Gets the text <c>YouLackOfJewels</c>.</summary>
     public static string YouLackOfJewels => GetText(nameof(YouLackOfJewels));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsDefaultMessage</c>.</summary>
+    public static string ServerAnnouncementsDefaultMessage => GetText(nameof(ServerAnnouncementsDefaultMessage));
+    /// <summary>Gets the text <c>OfflineTradeDeniedCoinCurrenciesNotAllowed</c>.</summary>
+    public static string OfflineTradeDeniedCoinCurrenciesNotAllowed => GetText(nameof(OfflineTradeDeniedCoinCurrenciesNotAllowed));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedDisabled</c>.</summary>
+    public static string OfflineTradeDeniedDisabled => GetText(nameof(OfflineTradeDeniedDisabled));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedInMiniGame</c>.</summary>
+    public static string OfflineTradeDeniedInMiniGame => GetText(nameof(OfflineTradeDeniedInMiniGame));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedLevelTooLow</c>.</summary>
+    public static string OfflineTradeDeniedLevelTooLow => GetText(nameof(OfflineTradeDeniedLevelTooLow));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedNotAllowed</c>.</summary>
+    public static string OfflineTradeDeniedNotAllowed => GetText(nameof(OfflineTradeDeniedNotAllowed));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedNotEnoughZen</c>.</summary>
+    public static string OfflineTradeDeniedNotEnoughZen => GetText(nameof(OfflineTradeDeniedNotEnoughZen));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedNotInSafeZone</c>.</summary>
+    public static string OfflineTradeDeniedNotInSafeZone => GetText(nameof(OfflineTradeDeniedNotInSafeZone));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedStoreEmpty</c>.</summary>
+    public static string OfflineTradeDeniedStoreEmpty => GetText(nameof(OfflineTradeDeniedStoreEmpty));
+
+    /// <summary>Gets the text <c>OfflineTradeDeniedStoreNotOpen</c>.</summary>
+    public static string OfflineTradeDeniedStoreNotOpen => GetText(nameof(OfflineTradeDeniedStoreNotOpen));
+
+    /// <summary>Gets the text <c>OfflineTradeFailed</c>.</summary>
+    public static string OfflineTradeFailed => GetText(nameof(OfflineTradeFailed));
+
+    /// <summary>Gets the text <c>OfflineTradeStarted</c>.</summary>
+    public static string OfflineTradeStarted => GetText(nameof(OfflineTradeStarted));
 
     /// <summary>Gets the text <c>YourChatBanRemovedByGameMaster</c>.</summary>
     public static string YourChatBanRemovedByGameMaster => GetText(nameof(YourChatBanRemovedByGameMaster));

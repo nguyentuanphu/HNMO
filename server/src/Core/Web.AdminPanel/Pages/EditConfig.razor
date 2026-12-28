@@ -1,0 +1,51 @@
+@page "/edit-config/{TypeString}/{Id:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.AdminPanel.Operations
+@inject ConfigurationWriteOperations ConfigWriteOps
+
+<PageTitle>Edit Configuration</PageTitle>
+
+<h1>Edit Configuration: <code>@TypeString</code></h1>
+<p>ID: <code>@Id</code></p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <label class="form-label">JSON Merge Patch</label>
+        <textarea class="form-control mb-2" rows="5" @bind="_patchJson"></textarea>
+        <button class="btn btn-warning me-2" @onclick="PreviewAsync">Preview Patch</button>
+        <button class="btn btn-primary" disabled="@string.IsNullOrEmpty(_confirmToken)" @onclick="ApplyAsync">Apply Patch</button>
+    </div>
+</div>
+
+@code {
+    private string _patchJson = "{}";
+    private string? _confirmToken;
+    private string? _status;
+
+    /// <summary>Gets or sets the configuration type name.</summary>
+    [Parameter]
+    public string TypeString { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the configuration entity identifier.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private async Task PreviewAsync()
+    {
+        var preview = await ConfigWriteOps.UpdateAsync(TypeString, Id, _patchJson, apply: false).ConfigureAwait(false);
+        _confirmToken = preview["confirmationToken"]?.GetValue<string>();
+        _status = "Patch preview ready. Click Apply Patch to save.";
+    }
+
+    private async Task ApplyAsync()
+    {
+        await ConfigWriteOps.UpdateAsync(TypeString, Id, _patchJson, apply: true, confirmationToken: _confirmToken).ConfigureAwait(false);
+        _confirmToken = null;
+        _status = "Configuration updated.";
+    }
+}

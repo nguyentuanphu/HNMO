@@ -1,0 +1,10 @@
+<AuthorizeView>
+    <Authorized Context="auth">
+        <nav class="nav flex-column">
+            @foreach (var route in AdminNavEntry.SharedRoutes.Where(r => AdminNavAccess.CanAccess("/" + r, auth.User, hasPacketCaptureService: false)))
+            {
+                <a class="nav-link" href="/@route">@route</a>
+            }
+        </nav>
+    </Authorized>
+</AuthorizeView>

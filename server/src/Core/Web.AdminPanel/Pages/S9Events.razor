@@ -1,0 +1,26 @@
+@page "/s9-events"
+@attribute [Authorize(Policy = AdminPolicies.Viewer)]
+@using HNMO.Web.AdminPanel.Operations
+@inject LiveGameOperations LiveOps
+
+<PageTitle>Season 9 Events - HNMO AdminPanel</PageTitle>
+
+<h1>Season 9 Events</h1>
+<p>Configure Season 9 event schedules and rewards.</p>
+
+<button class="btn btn-secondary btn-sm mb-2" @onclick="RefreshAsync">Refresh Schedule</button>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@code {
+    private string? _status;
+
+    private async Task RefreshAsync()
+    {
+        await LiveOps.GetEventScheduleAsync().ConfigureAwait(false);
+        _status = "Season 9 event schedule refreshed.";
+    }
+}

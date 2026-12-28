@@ -1,0 +1,16 @@
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Castle Siege</h5>
+        <p class="mb-0">Status: @(State ?? "Idle") | Owner: @(OwnerGuild ?? "-")</p>
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the current siege state.</summary>
+    [Parameter]
+    public string? State { get; set; }
+
+    /// <summary>Gets or sets the current owner guild name.</summary>
+    [Parameter]
+    public string? OwnerGuild { get; set; }
+}

@@ -1,0 +1,64 @@
+@page "/logged-in"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@inject ILoggedInAccountService LoggedInService
+
+<PageTitle>Logged-In Players</PageTitle>
+
+<h1>Logged-In Players</h1>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+@if (_players is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Login</th>
+                <th>Character</th>
+                <th>Server</th>
+                <th>Party Size</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _players)
+            {
+                <tr>
+                    <td>@p.LoginName</td>
+                    <td>@p.CharacterName</td>
+                    <td>@p.ServerId</td>
+                    <td>@p.PartySize</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning me-1" @onclick="() => DisconnectAsync(p.LoginName, false)">Disconnect</button>
+                        <button class="btn btn-sm btn-danger" @onclick="() => DisconnectAsync(p.LoginName, true)">Disconnect &amp; Ban</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<LoggedInAccount>? _players;
+    private string? _status;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _players = await LoggedInService.GetAsync(0, 100).ConfigureAwait(false);
+    }
+
+    private async Task DisconnectAsync(string loginName, bool blockAccount)
+    {
+        var result = await LoggedInService.DisconnectAsync(loginName, blockAccount).ConfigureAwait(false);
+        _status = $"{loginName}: {result.Outcome}";
+        _players = await LoggedInService.GetAsync(0, 100).ConfigureAwait(false);
+    }
+}

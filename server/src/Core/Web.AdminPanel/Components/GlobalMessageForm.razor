@@ -1,0 +1,26 @@
+<div class="card">
+    <div class="card-body">
+        <h5 class="card-title">Global Message</h5>
+        <div class="input-group">
+            <input type="text" class="form-control" placeholder="Announcement message..." @bind="_message" />
+            <button class="btn btn-primary" type="button" @onclick="SendAsync" disabled="@string.IsNullOrWhiteSpace(_message)">Send</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _message = string.Empty;
+
+    /// <summary>Gets or sets the callback invoked when sending a message.</summary>
+    [Parameter]
+    public EventCallback<string> OnSend { get; set; }
+
+    private async Task SendAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_message))
+        {
+            await OnSend.InvokeAsync(_message).ConfigureAwait(false);
+            _message = string.Empty;
+        }
+    }
+}

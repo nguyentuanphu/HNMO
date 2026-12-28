@@ -1,0 +1,53 @@
+@page "/discord-setup"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@inject IDiscordConfigurationService DiscordService
+
+<PageTitle>Discord Setup - HNMO AdminPanel</PageTitle>
+
+<h1>Discord Setup</h1>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <div class="form-check mb-3">
+            <input type="checkbox" class="form-check-input" id="discordEnabled" @bind="_options.Enabled" />
+            <label class="form-check-label" for="discordEnabled">Enable Discord integration</label>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Bot Token</label>
+            <input type="password" class="form-control" @bind="_options.BotToken" />
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-md-6">
+                <label class="form-label">Guild ID</label>
+                <input type="number" class="form-control" @bind="_options.GuildId" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Announcement Channel ID</label>
+                <input type="number" class="form-control" @bind="_options.AnnouncementChannelId" />
+            </div>
+        </div>
+        <button class="btn btn-primary" @onclick="SaveAsync">Save Discord Settings</button>
+    </div>
+</div>
+
+@code {
+    private DiscordPublisherOptions _options = new();
+    private string? _status;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _options = await DiscordService.ReadAsync().ConfigureAwait(false);
+    }
+
+    private async Task SaveAsync()
+    {
+        await DiscordService.SaveAsync(_options).ConfigureAwait(false);
+        _status = "Discord settings saved.";
+    }
+}

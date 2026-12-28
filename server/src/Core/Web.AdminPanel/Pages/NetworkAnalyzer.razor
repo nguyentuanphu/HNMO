@@ -1,0 +1,28 @@
+@page "/network-analyzer"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+
+<PageTitle>Network Analyzer - HNMO AdminPanel</PageTitle>
+
+<h1>Network Analyzer</h1>
+<p>Inspect live connections and archived packet captures.</p>
+
+<div class="mb-3">
+    <input class="form-control mb-2" placeholder="Archive Session ID" @bind="_sessionId" />
+    @if (!string.IsNullOrWhiteSpace(_sessionId))
+    {
+        <a class="btn btn-outline-primary btn-sm" href="/api/network-archive/@Uri.EscapeDataString(_sessionId)" target="_blank">Download Capture (.mucap)</a>
+    }
+</div>
+
+@code {
+    /// <summary>Connections refresh interval in milliseconds (5 s, §4.5).</summary>
+    public const int ConnectionsRefreshMs = 5_000;
+
+    /// <summary>Live packet refresh interval in milliseconds (250 ms, §4.5).</summary>
+    public const int LivePacketsRefreshMs = 250;
+
+    /// <summary>Maximum packets loaded from an archived session (5,000, §4.5).</summary>
+    public const int MaxArchivedPackets = 5_000;
+
+    private string _sessionId = string.Empty;
+}

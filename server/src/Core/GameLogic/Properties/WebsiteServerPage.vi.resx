@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="BannedCharacters" xml:space="preserve">
+    <value>Công khai nhân vật bị khóa</value>
+  </data>
+  <data name="BannedCharactersDescription" xml:space="preserve">
+    <value>Hiển thị danh sách nhân vật bị khóa và lý do trên website công khai.</value>
+  </data>
+  <data name="ClassGuide" xml:space="preserve">
+    <value>Bật cẩm nang lớp nhân vật</value>
+  </data>
+  <data name="ClassGuideDescription" xml:space="preserve">
+    <value>Bật trang tra cứu lớp nhân vật trên website công khai.</value>
+  </data>
+  <data name="ClientRulesEn" xml:space="preserve">
+    <value>Nội quy máy chủ &amp; client (tiếng Anh)</value>
+  </data>
+  <data name="ClientRulesVi" xml:space="preserve">
+    <value>Nội quy máy chủ &amp; client (tiếng Việt)</value>
+  </data>
+  <data name="CombatGuide" xml:space="preserve">
+    <value>Bật cẩm nang chiến đấu</value>
+  </data>
+  <data name="CombatGuideDescription" xml:space="preserve">
+    <value>Bật trang công thức và cơ chế chiến đấu trên website công khai.</value>
+  </data>
+  <data name="ContentAboutEn" xml:space="preserve">
+    <value>Trang Giới thiệu (tiếng Anh)</value>
+  </data>
+  <data name="ContentAboutVi" xml:space="preserve">
+    <value>Trang Giới thiệu (tiếng Việt)</value>
+  </data>
+  <data name="ContentDescription" xml:space="preserve">
+    <value>Nội dung Markdown hoặc văn bản thuần hiển thị trên trang website công khai.</value>
+  </data>
+  <data name="ContentPrivacyEn" xml:space="preserve">
+    <value>Chính sách bảo mật (tiếng Anh)</value>
+  </data>
+  <data name="ContentPrivacyVi" xml:space="preserve">
+    <value>Chính sách bảo mật (tiếng Việt)</value>
+  </data>
+  <data name="ContentRoadmapEn" xml:space="preserve">
+    <value>Trang Lộ trình (tiếng Anh)</value>
+  </data>
+  <data name="ContentRoadmapVi" xml:space="preserve">
+    <value>Trang Lộ trình (tiếng Việt)</value>
+  </data>
+  <data name="ContentTermsEn" xml:space="preserve">
+    <value>Điều khoản sử dụng (tiếng Anh)</value>
+  </data>
+  <data name="ContentTermsVi" xml:space="preserve">
+    <value>Điều khoản sử dụng (tiếng Việt)</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Các mục cẩm nang máy chủ, bộ theo dõi trực tiếp và trang thông tin công khai.</value>
+  </data>
+  <data name="EventGuide" xml:space="preserve">
+    <value>Bật cẩm nang sự kiện</value>
+  </data>
+  <data name="EventGuideDescription" xml:space="preserve">
+    <value>Bật trang lịch sự kiện và vật phẩm rơi trên website công khai.</value>
+  </data>
+  <data name="ItemGuide" xml:space="preserve">
+    <value>Bật cẩm nang vật phẩm</value>
+  </data>
+  <data name="ItemGuideDescription" xml:space="preserve">
+    <value>Bật trang tra cứu vật phẩm và trang bị trên website công khai.</value>
+  </data>
+  <data name="MaximumLength" xml:space="preserve">
+    <value>Nội dung vượt quá độ dài tối đa cho phép.</value>
+  </data>
+  <data name="NotForSaleEn" xml:space="preserve">
+    <value>Thông báo không thương mại (tiếng Anh)</value>
+  </data>
+  <data name="NotForSaleVi" xml:space="preserve">
+    <value>Thông báo không thương mại (tiếng Việt)</value>
+  </data>
+  <data name="TrackerEnabled" xml:space="preserve">
+    <value>Bật bộ theo dõi trực tuyến</value>
+  </data>
+  <data name="TrackerEnabledDescription" xml:space="preserve">
+    <value>Hiển thị số người chơi trực tuyến và thống kê bản đồ trên website công khai.</value>
+  </data>
+  <data name="TrackerNames" xml:space="preserve">
+    <value>Hiển thị tên nhân vật trong bộ theo dõi</value>
+  </data>
+  <data name="TrackerNamesDescription" xml:space="preserve">
+    <value>Khi bật theo dõi trực tuyến, hiển thị thêm tên các nhân vật đang chơi.</value>
+  </data>
+</root>

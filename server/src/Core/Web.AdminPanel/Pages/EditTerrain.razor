@@ -1,0 +1,37 @@
+@page "/terrain-editor"
+@page "/terrain-editor/{SelectedMapId:guid}"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using Microsoft.AspNetCore.Components.Forms
+
+<PageTitle>Terrain Editor</PageTitle>
+
+<h1>Terrain Editor</h1>
+<p>Selected Map: <code>@SelectedMapId</code></p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <label class="form-label">Import Terrain (.att / EncTerrain*.att)</label>
+        <InputFile OnChange="OnFileSelected" />
+    </div>
+</div>
+
+@code {
+    private string? _status;
+
+    /// <summary>Gets or sets the optional selected map identifier.</summary>
+    [Parameter]
+    public Guid? SelectedMapId { get; set; }
+
+    private void OnFileSelected(InputFileChangeEventArgs args)
+    {
+        var size = args.File.Size;
+        _status = size is 65539 or 65540 or 131076
+            ? $"Terrain file '{args.File.Name}' ({size} bytes) valid."
+            : $"Unexpected terrain file size ({size} bytes). Expected 65539, 65540, or 131076.";
+    }
+}

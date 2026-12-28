@@ -66,6 +66,11 @@ public class DropItemAction
             args.Success = await DropAsync(player, item, map, target).ConfigureAwait(false);
         }
 
+        if (args.Success)
+        {
+            TalismansAndStatConsumablesPlugIn.RefreshPlayerTalismans(player);
+        }
+
         ShowResult(args.Success);
     });
 

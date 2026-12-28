@@ -26,10 +26,11 @@ public class WorldChatChatCommandPlugIn : MessageChatCommandPlugInBase
     /// <inheritdoc />
     protected override async ValueTask HandleMessageAsync(Player player, string message)
     {
-        if (player.GameContext is IGameServerContext { EventPublisher: { } publisher } && await ChatPermission.MayChatAsync(player, message).ConfigureAwait(false))
+        if (player.GameContext is IGameServerContext { EventPublisher: { } publisher }
+            && await ChatPermission.TryPrepareMessageAsync(player, message).ConfigureAwait(false) is { } filtered)
         {
-            await publisher.WorldChatMessageAsync(player.Name, message).ConfigureAwait(false);
-            await player.NotifyChatMessageSentAsync(message, ChatMessageType.World).ConfigureAwait(false);
+            await publisher.WorldChatMessageAsync(player.Name, filtered).ConfigureAwait(false);
+            await player.NotifyChatMessageSentAsync(filtered, ChatMessageType.World).ConfigureAwait(false);
         }
     }
 }

@@ -28,7 +28,8 @@ public class GetResetsChatCommandPlugIn : TargetChatCommandPlugInBase<TargetChat
     /// <inheritdoc />
     protected override ValueTask HandleTargetAsync(Player player, Player target, Character character, ItemAwareAttributeSystem attributes, TargetChatCommandArgs arguments)
     {
-        if (ResetFeaturePlugIn.Find(player.GameContext)?.Configuration is null)
+        if (ResetOptionsPlugIn.Find(player.GameContext)?.Configuration is null
+            && ResetFeaturePlugIn.Find(player.GameContext)?.Configuration is null)
         {
             player.ShowMessage(() => PlayerMessage.ResetSystemInactive);
             return default;

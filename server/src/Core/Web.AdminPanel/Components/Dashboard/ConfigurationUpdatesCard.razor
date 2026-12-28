@@ -1,0 +1,12 @@
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Configuration Updates</h5>
+        <p class="mb-0">Pending updates: @PendingCount</p>
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the number of pending updates.</summary>
+    [Parameter]
+    public int PendingCount { get; set; }
+}

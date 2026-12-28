@@ -1,0 +1,45 @@
+@page "/guilds"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Web.Shared.Models
+@inject IGuildService GuildService
+
+<PageTitle>Guilds</PageTitle>
+
+<h1>Guilds</h1>
+
+@if (_guilds is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Members</th>
+                <th>Score</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var g in _guilds)
+            {
+                <tr>
+                    <td><a href="/guild/@g.Id">@g.Name</a></td>
+                    <td>@g.MemberCount</td>
+                    <td>@g.Score</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<GuildListItem>? _guilds;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _guilds = await GuildService.GetGuildsAsync().ConfigureAwait(false);
+    }
+}

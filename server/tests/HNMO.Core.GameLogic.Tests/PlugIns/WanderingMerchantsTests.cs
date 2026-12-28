@@ -108,6 +108,35 @@ internal sealed class WanderingMerchantsTests : GameContextTestBase
         Assert.That(plugIn.Asked, Is.EqualTo(2));
     }
 
+    /// <summary>A single-spawn merchant still renews its next wandering check time.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SingleSpawnRenewsNextWanderingAtAsync()
+    {
+        this.AddMerchant(100, (0, 10));
+        var plugIn = this.Create();
+        await this.CheckAsync(plugIn, 0, string.Empty).ConfigureAwait(false);
+        await this.CheckAsync(plugIn, 60_000, string.Empty).ConfigureAwait(false);
+        Assert.That(this._draws, Is.Empty);
+    }
+
+    /// <summary>Inverted min/max stay durations are ordered instead of throwing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task InvertedSpawnDurationClampsSafelyAsync()
+    {
+        this.AddMerchant(248, (0, 10), (2, 20));
+        var plugIn = this.Create(1, 90);
+        plugIn.Configuration = new()
+        {
+            MinimumSpawnDuration = TimeSpan.FromMinutes(180),
+            MaximumSpawnDuration = TimeSpan.FromMinutes(60),
+        };
+        await this.CheckAsync(plugIn, 0, string.Empty).ConfigureAwait(false);
+        await this.CheckAsync(plugIn, 60_000, "248@2:20").ConfigureAwait(false);
+        Assert.That(this._draws, Is.EqualTo(new[] { "0..2", "60..180" }));
+    }
+
     private WanderingMerchantsPlugIn Create(params int[] values) => new(new Scripted(new(values), this._draws));
 
     private Model.MonsterDefinition AddMerchant(short number, params (short Map, byte X)[] places)
