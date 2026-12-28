@@ -504,6 +504,45 @@ public class WorldBossesPlugIn :
         return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local.Date.AddDays(diff), DateTimeKind.Unspecified), tz);
     }
 
+    private static Point PickSpawnPoint(GameContext gameContext, GameMap map, WorldBossDefinition boss)
+    {
+        var spots = new List<Point>();
+        if (!string.IsNullOrWhiteSpace(boss.SpawnSpots))
+        {
+            foreach (var part in boss.SpawnSpots.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var xy = part.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (xy.Length == 2
+                    && byte.TryParse(xy[0], CultureInfo.InvariantCulture, out var x)
+                    && byte.TryParse(xy[1], CultureInfo.InvariantCulture, out var y))
+                {
+                    spots.Add(new Point(x, y));
+                }
+            }
+        }
+
+        if (spots.Count > 0)
+        {
+            return spots[Rand.GetRandomizer().NextInt(0, spots.Count)];
+        }
+
+        var x1 = Math.Min(boss.AreaX1, boss.AreaX2);
+        var x2 = Math.Max(boss.AreaX1, boss.AreaX2);
+        var y1 = Math.Min(boss.AreaY1, boss.AreaY2);
+        var y2 = Math.Max(boss.AreaY1, boss.AreaY2);
+        for (var i = 0; i < 16; i++)
+        {
+            var x = (byte)Rand.GetRandomizer().NextInt(x1, x2 + 1);
+            var y = (byte)Rand.GetRandomizer().NextInt(y1, y2 + 1);
+            if (map.Terrain.WalkMap[x, y])
+            {
+                return new Point(x, y);
+            }
+        }
+
+        return new Point(x1, y1);
+    }
+
     private async ValueTask SpawnBossAsync(GameContext gameContext, WorldBossesConfiguration cfg, ContextRuntime rt, WorldBossDefinition boss, DateTime now)
     {
         var mapDef = gameContext.Configuration.Maps.FirstOrDefault(m => m.Number == boss.MapNumber);
@@ -551,45 +590,6 @@ public class WorldBossesPlugIn :
             boss.Id,
             $"[World Boss] {boss.NameEn} has appeared in {mapDef.Name} ({point.X}, {point.Y})!",
             $"[Boss Thế Giới] {boss.NameVi} đã xuất hiện tại {mapDef.Name} ({point.X}, {point.Y})!").ConfigureAwait(false);
-    }
-
-    private static Point PickSpawnPoint(GameContext gameContext, GameMap map, WorldBossDefinition boss)
-    {
-        var spots = new List<Point>();
-        if (!string.IsNullOrWhiteSpace(boss.SpawnSpots))
-        {
-            foreach (var part in boss.SpawnSpots.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var xy = part.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (xy.Length == 2
-                    && byte.TryParse(xy[0], CultureInfo.InvariantCulture, out var x)
-                    && byte.TryParse(xy[1], CultureInfo.InvariantCulture, out var y))
-                {
-                    spots.Add(new Point(x, y));
-                }
-            }
-        }
-
-        if (spots.Count > 0)
-        {
-            return spots[Rand.GetRandomizer().NextInt(0, spots.Count)];
-        }
-
-        var x1 = Math.Min(boss.AreaX1, boss.AreaX2);
-        var x2 = Math.Max(boss.AreaX1, boss.AreaX2);
-        var y1 = Math.Min(boss.AreaY1, boss.AreaY2);
-        var y2 = Math.Max(boss.AreaY1, boss.AreaY2);
-        for (var i = 0; i < 16; i++)
-        {
-            var x = (byte)Rand.GetRandomizer().NextInt(x1, x2 + 1);
-            var y = (byte)Rand.GetRandomizer().NextInt(y1, y2 + 1);
-            if (map.Terrain.WalkMap[x, y])
-            {
-                return new Point(x, y);
-            }
-        }
-
-        return new Point(x1, y1);
     }
 
     private async ValueTask AwardTierAsync(WorldBossDefinition boss, Player player, string tierName, WorldBossRewardTier tier, string reference)

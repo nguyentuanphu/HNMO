@@ -1179,6 +1179,7 @@ public class PlayerMessage
 
     /// <summary>Gets the text <c>ServerAnnouncementsDefaultMessage</c>.</summary>
     public static string ServerAnnouncementsDefaultMessage => GetText(nameof(ServerAnnouncementsDefaultMessage));
+
     /// <summary>Gets the text <c>OfflineTradeDeniedCoinCurrenciesNotAllowed</c>.</summary>
     public static string OfflineTradeDeniedCoinCurrenciesNotAllowed => GetText(nameof(OfflineTradeDeniedCoinCurrenciesNotAllowed));
 

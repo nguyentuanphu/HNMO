@@ -28,6 +28,8 @@
 
   <ItemGroup>
     <PackageReference Include="bunit" />
+    <!-- Lift transitive Microsoft.AspNetCore.Components.Web (10.0.10 from bunit 2.9.0) to the centrally pinned 10.0.16 to resolve NU1903 on Microsoft.Extensions.Validation (GHSA-rqwp-67g9-2w53). -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit3TestAdapter" />

@@ -24,6 +24,31 @@ public sealed class MuRummySession
     /// <summary>Gets the 5-slot hand (null = empty slot).</summary>
     public MuRummyCard?[] Hand { get; } = new MuRummyCard?[5];
 
+    /// <summary>Scores a sorted 3-card meld, returning 0 if invalid.</summary>
+    public static int ScoreMeld(MuRummyCard a, MuRummyCard b, MuRummyCard c)
+    {
+        var ordered = new[] { a, b, c }.OrderBy(x => x.Number).ToArray();
+        (a, b, c) = (ordered[0], ordered[1], ordered[2]);
+
+        // 3-of-a-kind with 3 distinct colors: number * 10 + 10
+        if (a.Number == b.Number && b.Number == c.Number
+            && a.Color != b.Color && b.Color != c.Color && a.Color != c.Color)
+        {
+            return (a.Number * 10) + 10;
+        }
+
+        // Consecutive run
+        if (b.Number == a.Number + 1 && c.Number == b.Number + 1)
+        {
+            // Same color: firstNumber * 10 + 30; mixed color: firstNumber * 10
+            return a.Color == b.Color && b.Color == c.Color
+                ? (a.Number * 10) + 30
+                : a.Number * 10;
+        }
+
+        return 0;
+    }
+
     /// <summary>Starts a fresh 24-card game shuffled via <paramref name="random"/>.</summary>
     /// <param name="random">The randomizer.</param>
     public void Start(IRandomizer random)
@@ -107,31 +132,6 @@ public sealed class MuRummySession
         this.RefillHand();
         this.Rev++;
         return true;
-    }
-
-    /// <summary>Scores a sorted 3-card meld, returning 0 if invalid.</summary>
-    public static int ScoreMeld(MuRummyCard a, MuRummyCard b, MuRummyCard c)
-    {
-        var ordered = new[] { a, b, c }.OrderBy(x => x.Number).ToArray();
-        (a, b, c) = (ordered[0], ordered[1], ordered[2]);
-
-        // 3-of-a-kind with 3 distinct colors: number * 10 + 10
-        if (a.Number == b.Number && b.Number == c.Number
-            && a.Color != b.Color && b.Color != c.Color && a.Color != c.Color)
-        {
-            return (a.Number * 10) + 10;
-        }
-
-        // Consecutive run
-        if (b.Number == a.Number + 1 && c.Number == b.Number + 1)
-        {
-            // Same color: firstNumber * 10 + 30; mixed color: firstNumber * 10
-            return a.Color == b.Color && b.Color == c.Color
-                ? (a.Number * 10) + 30
-                : a.Number * 10;
-        }
-
-        return 0;
     }
 
     private void RefillHand()

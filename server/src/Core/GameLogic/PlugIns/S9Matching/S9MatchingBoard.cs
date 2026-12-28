@@ -14,15 +14,6 @@ public sealed class S9MatchingBoard
     private readonly object _gate = new();
     private readonly List<MatchingListing> _listings = [];
 
-    /// <summary>Gets the <see cref="S9MatchingBoard"/> associated with <paramref name="context"/>.</summary>
-    /// <param name="context">The game context.</param>
-    /// <returns>The board instance.</returns>
-    public static S9MatchingBoard Of(IGameContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return Boards.GetValue(context, _ => new S9MatchingBoard());
-    }
-
     /// <summary>Gets the number of active listings on the board.</summary>
     public int ListingCount
     {
@@ -38,6 +29,15 @@ public sealed class S9MatchingBoard
     internal object SyncRoot => this._gate;
 
     internal List<MatchingListing> Listings => this._listings;
+
+    /// <summary>Gets the <see cref="S9MatchingBoard"/> associated with <paramref name="context"/>.</summary>
+    /// <param name="context">The game context.</param>
+    /// <returns>The board instance.</returns>
+    public static S9MatchingBoard Of(IGameContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Boards.GetValue(context, _ => new S9MatchingBoard());
+    }
 
     internal sealed class MatchingListing
     {

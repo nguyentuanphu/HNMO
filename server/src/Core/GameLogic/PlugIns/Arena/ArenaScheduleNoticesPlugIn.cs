@@ -25,8 +25,8 @@ public class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
     private static readonly TimeSpan StartWindow = TimeSpan.FromMinutes(2);
 
     private static readonly object CacheLock = new();
-    private static DateTime s_cachedAtUtc = DateTime.MinValue;
-    private static IReadOnlyList<ArenaScheduleEntry> s_cachedSchedules = [];
+    private static DateTime cachedAtUtc = DateTime.MinValue;
+    private static IReadOnlyList<ArenaScheduleEntry> cachedSchedules = [];
 
     private readonly Func<IReadOnlyList<ArenaScheduleEntry>>? _scheduleProvider;
     private readonly ConditionalWeakTable<GameContext, ServerNoticeState> _states = [];
@@ -51,13 +51,13 @@ public class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
         var now = (utcNow ?? DateTime.UtcNow).ToUniversalTime();
         lock (CacheLock)
         {
-            if (s_cachedAtUtc != DateTime.MinValue && now - s_cachedAtUtc < CacheDuration)
+            if (cachedAtUtc != DateTime.MinValue && now - cachedAtUtc < CacheDuration)
             {
-                return s_cachedSchedules;
+                return cachedSchedules;
             }
 
-            s_cachedAtUtc = now;
-            return s_cachedSchedules;
+            cachedAtUtc = now;
+            return cachedSchedules;
         }
     }
 
