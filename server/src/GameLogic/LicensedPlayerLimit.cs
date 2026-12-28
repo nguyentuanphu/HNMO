@@ -356,8 +356,9 @@ public static class LicensedPlayerLimit
             DeveloperHub.RememberLicence(Encoding.UTF8.GetString(inUse));
         }
 
-        NotifyMaximumChanged(FolderSeat.IsBlocked ? 0 : derived);
-        return derived;
+        var enforced = FolderSeat.IsBlocked ? 0 : BoundForHost(derived, hasEntitlement);
+        NotifyMaximumChanged(enforced);
+        return enforced;
     }
 
     /// <summary>
