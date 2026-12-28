@@ -288,3 +288,36 @@ mu_add_test(
     LINK_LIBS
         MuClient
 )
+
+mu_add_test(
+    NAME test_items_money_logic_round2
+    SOURCES
+        test_items_money_logic_round2.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+)
+target_compile_definitions(test_items_money_logic_round2 PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+    MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
+)
+if(WIN32)
+    target_link_libraries(test_items_money_logic_round2 PRIVATE ws2_32)
+endif()
+if(TARGET ClientLibraryCodegen)
+    if(APPLE)
+        set(_mu_round2_dotnet_lib "HNMO.Client.Library.dylib")
+    elseif(UNIX)
+        set(_mu_round2_dotnet_lib "HNMO.Client.Library.so")
+    else()
+        set(_mu_round2_dotnet_lib "HNMO.Client.Library.dll")
+    endif()
+    add_dependencies(test_items_money_logic_round2 ClientLibraryCodegen)
+    add_custom_command(TARGET test_items_money_logic_round2 PRE_LINK
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_BINARY_DIR}/src/${_mu_round2_dotnet_lib}"
+            "$<TARGET_FILE_DIR:test_items_money_logic_round2>/${_mu_round2_dotnet_lib}"
+        COMMENT "Staging ${_mu_round2_dotnet_lib} beside test_items_money_logic_round2"
+        VERBATIM
+    )
+endif()
