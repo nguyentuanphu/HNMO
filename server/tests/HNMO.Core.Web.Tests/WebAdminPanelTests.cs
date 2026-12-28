@@ -997,6 +997,26 @@ internal sealed class WebAdminPanelTests
         }
     }
 
+    /// <summary>PlayerController disconnects online sessions and handles offline/unavailable states.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
+    [Test]
+    public async Task PlayerControllerDisconnectsOnlinePlayers()
+    {
+        var unconfigured = new HNMO.Web.AdminPanel.API.PlayerController();
+        var res503 = await unconfigured.DisconnectAsync("alice").ConfigureAwait(false);
+        Assert.That(res503, Is.InstanceOf<Microsoft.AspNetCore.Mvc.StatusCodeResult>());
+        Assert.That(((Microsoft.AspNetCore.Mvc.StatusCodeResult)res503).StatusCode, Is.EqualTo(503));
+
+        var svc = new HNMO.Web.Shared.Services.LoggedInAccountService(
+        [
+            new HNMO.Web.Shared.Services.LoggedInAccount("alice", "Alice", null, 1, 1),
+        ]);
+        var ctrl = new HNMO.Web.AdminPanel.API.PlayerController(svc);
+        Assert.That(await ctrl.DisconnectAsync("").ConfigureAwait(false), Is.InstanceOf<Microsoft.AspNetCore.Mvc.BadRequestResult>());
+        Assert.That(await ctrl.DisconnectAsync("alice").ConfigureAwait(false), Is.InstanceOf<Microsoft.AspNetCore.Mvc.OkObjectResult>());
+        Assert.That(await ctrl.DisconnectAsync("alice").ConfigureAwait(false), Is.InstanceOf<Microsoft.AspNetCore.Mvc.NotFoundObjectResult>());
+    }
+
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue => value;

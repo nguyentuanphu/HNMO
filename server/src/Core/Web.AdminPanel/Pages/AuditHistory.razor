@@ -1,0 +1,49 @@
+@page "/audit-history"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Threading
+@using HNMO.Web.AdminPanel.Operations
+@inject IAdminAuditRepository AuditRepository
+
+<PageTitle>Audit History</PageTitle>
+
+<h1>Audit History</h1>
+
+@if (_entries is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Timestamp</th>
+                <th>Actor</th>
+                <th>Operation</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var entry in _entries)
+            {
+                <tr>
+                    <td>@entry.CreatedAt.ToString("u")</td>
+                    <td>@entry.ActorName</td>
+                    <td>@entry.Operation</td>
+                    <td>@entry.Status</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<AdminAuditEntry>? _entries;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var (items, _) = await AuditRepository.ReadAsync(0, 50, CancellationToken.None).ConfigureAwait(false);
+        _entries = items;
+    }
+}

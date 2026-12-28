@@ -1,0 +1,32 @@
+@page "/servers"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Interfaces
+@inject IEnumerable<IManageableServer> ManageableServers
+
+<PageTitle>Servers</PageTitle>
+
+<h1>Servers</h1>
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Description</th>
+            <th>Type</th>
+            <th>State</th>
+            <th>Connections</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var server in ManageableServers)
+        {
+            <tr>
+                <td>@server.Id</td>
+                <td>@server.Description</td>
+                <td>@server.Type</td>
+                <td>@server.ServerState</td>
+                <td>@server.CurrentConnections / @server.MaximumConnections</td>
+            </tr>
+        }
+    </tbody>
+</table>
