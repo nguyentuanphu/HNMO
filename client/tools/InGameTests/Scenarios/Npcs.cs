@@ -15,6 +15,15 @@ internal static class Npcs
     /// <summary>Hanzo the Blacksmith in Lorencia: sells weapons and shields, and repairs.</summary>
     public static readonly Npc Hanzo = new("Hanzo the Blacksmith", 251, 116, 141);
 
+    /// <summary>Pasi the Mage in Lorencia: sells wizard scrolls including Scroll of Teleport.</summary>
+    public static readonly Npc PasiTheMage = new("Pasi the Mage", 254, 118, 113);
+
+    /// <summary>Alex in Lorencia: merchant stationed outside the West gate on Season 6 and Season 9.</summary>
+    public static readonly Npc Alex = new("Alex", 230, 62, 130);
+
+    /// <summary>Wandering Merchant Martin in Lorencia: roams outside the West gate.</summary>
+    public static readonly Npc WanderingMerchant = new("Wandering Merchant", 248, 6, 145);
+
     /// <summary>Safety Guardian in Lorencia: opens the vault.</summary>
     public static readonly Npc VaultKeeper = new("Safety Guardian", 240, 144, 113);
 

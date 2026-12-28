@@ -58,12 +58,192 @@ internal static class PlayListRunner
         return filtered.Count > 0 ? filtered : available;
     }
 
-    /// <summary>Maps a realm key (<c>s6</c>, <c>s9</c>, <c>classic</c>) to the desktop server selection label.</summary>
-    public static string ServerLabelForRealm(string realm) => realm.ToLowerInvariant() switch
+    /// <summary>Parses a <c>/api/website</c>, <c>/api/website/worlds</c>, or <c>/website/data</c> payload to resolve the live ConnectServer group name for <paramref name="realm"/>.</summary>
+    public static string? TryResolveServerGroupNameFromWebsiteJson(JsonElement root, string realm)
     {
-        "s9" => "Season 9",
-        "classic" => "Classic 0.97d",
-        _ => "Season 6.3",
+        static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+        {
+            if (obj.ValueKind == JsonValueKind.Object)
+            {
+                if (obj.TryGetProperty(name, out value))
+                {
+                    return true;
+                }
+
+                foreach (var prop in obj.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        value = prop.Value;
+                        return true;
+                    }
+                }
+            }
+
+            value = default;
+            return false;
+        }
+
+        static string? ReadNonEmpty(JsonElement obj, params string[] keys)
+        {
+            foreach (var key in keys)
+            {
+                if (TryGetPropertyIgnoreCase(obj, key, out var prop) && prop.ValueKind == JsonValueKind.String)
+                {
+                    var text = prop.GetString()?.Trim();
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        return text;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        var normalizedRealm = realm.Trim().ToLowerInvariant();
+        if (TryGetPropertyIgnoreCase(root, "worlds", out var worldsProp) && worldsProp.ValueKind == JsonValueKind.Array)
+        {
+            string? closedMatch = null;
+            var worlds = worldsProp.EnumerateArray().ToList();
+            foreach (var world in worlds)
+            {
+                var season = ReadNonEmpty(world, "season")?.ToLowerInvariant();
+                if (!string.Equals(season, normalizedRealm, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var name = ReadNonEmpty(world, "nameEn", "worldNameEn", "name");
+                if (name is null)
+                {
+                    continue;
+                }
+
+                var isOpen = !TryGetPropertyIgnoreCase(world, "isOpen", out var openProp)
+                    || openProp.ValueKind != JsonValueKind.False;
+                if (isOpen)
+                {
+                    return name;
+                }
+
+                closedMatch ??= name;
+            }
+
+            if (closedMatch is not null)
+            {
+                return closedMatch;
+            }
+
+            if (worlds.Count == 1 && ReadNonEmpty(worlds[0], "season") is null)
+            {
+                var single = ReadNonEmpty(worlds[0], "nameEn", "worldNameEn", "name");
+                if (single is not null)
+                {
+                    return single;
+                }
+            }
+        }
+
+        if (TryGetPropertyIgnoreCase(root, "servers", out var serversProp) && serversProp.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var server in serversProp.EnumerateArray())
+            {
+                var season = ReadNonEmpty(server, "season")?.ToLowerInvariant();
+                if (!string.Equals(season, normalizedRealm, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var name = ReadNonEmpty(server, "worldNameEn", "nameEn");
+                if (name is not null)
+                {
+                    return name;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Queries the host website API to resolve the live server group name for <paramref name="realm"/>, or <c>null</c> when unavailable so <c>login</c> picks the active server group.</summary>
+    public static async Task<string?> ResolveServerLabelAsync(
+        HttpClient http,
+        string? webUrl,
+        string realm,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(webUrl))
+        {
+            return null;
+        }
+
+        var baseUrl = webUrl.TrimEnd('/');
+        var websiteDataPath = realm.Trim().ToLowerInvariant() switch
+        {
+            "s9" => "/website/data/s9",
+            "arena" => "/website/data/arena",
+            "classic" => "/website/data/classic",
+            _ => "/website/data",
+        };
+        string[] candidatePaths = ["/api/website", "/api/website/worlds", websiteDataPath];
+
+        foreach (var path in candidatePaths)
+        {
+            try
+            {
+                using var response = await http.GetAsync($"{baseUrl}{path}", cancellationToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    continue;
+                }
+
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var resolved = TryResolveServerGroupNameFromWebsiteJson(doc.RootElement, realm);
+                if (!string.IsNullOrEmpty(resolved))
+                {
+                    return resolved;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Builds the <c>login</c> request payload, omitting <c>server</c> when no specific group label is resolved.</summary>
+    public static object BuildLoginPayload(string account, string password, string? serverLabel) =>
+        string.IsNullOrWhiteSpace(serverLabel)
+            ? new { account, password }
+            : new { account, password, server = serverLabel };
+
+    /// <summary>Matches a character entry from <c>login</c> or <c>select-char</c> by canonical or base class name.</summary>
+    public static bool CharacterMatchesClass(JsonElement character, string className) =>
+        (character.TryGetProperty("class", out var cls)
+            && cls.ValueKind == JsonValueKind.String
+            && string.Equals(cls.GetString(), className, StringComparison.OrdinalIgnoreCase))
+        || (character.TryGetProperty("base_class", out var baseCls)
+            && baseCls.ValueKind == JsonValueKind.String
+            && string.Equals(baseCls.GetString(), className, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Maps a desktop play-list class name to the <c>create-char</c> integer index (0..6).</summary>
+    public static int CreateCharacterClassIndex(string className) => className.Trim().ToLowerInvariant() switch
+    {
+        "dark wizard" => 0,
+        "dark knight" => 1,
+        "fairy elf" or "elf" => 2,
+        "magic gladiator" => 3,
+        "dark lord" => 4,
+        "summoner" => 5,
+        "rage fighter" => 6,
+        _ => throw new ArgumentOutOfRangeException(nameof(className), className, "Unknown character class name"),
     };
 
     /// <summary>Picks a ground point outside open UI elements/windows for <c>drop</c>.</summary>
@@ -282,13 +462,13 @@ internal static class PlayListRunner
     private static async Task PrepareCharacterViaGmAsync(
         PlayListRunConfig config,
         ClientOptions clientOptions,
-        string serverLabel,
+        string? serverLabel,
         string targetCharName,
         TextWriter log,
         CancellationToken cancellationToken)
     {
         await using var gm = await GameClient.StartAsync(clientOptions, "playlist-gm", null, cancellationToken).ConfigureAwait(false);
-        await gm.SendAsync("login", new { account = config.GmAccount, password = config.GmPassword, server = serverLabel }).ConfigureAwait(false);
+        await gm.SendAsync("login", BuildLoginPayload(config.GmAccount, config.GmPassword, serverLabel)).ConfigureAwait(false);
         await gm.SendAsync("select-char", new { slot = 1 }).ConfigureAwait(false);
 
         string[] cmds =
@@ -320,7 +500,7 @@ internal static class PlayListRunner
         var steps = new List<PlayListStepReport>();
         await using var client = await GameClient.StartAsync(clientOptions, $"playlist-{realm}", null, cancellationToken).ConfigureAwait(false);
 
-        var serverLabel = ServerLabelForRealm(realm);
+        var serverLabel = await ResolveServerLabelAsync(http, config.WebUrl, realm, cancellationToken).ConfigureAwait(false);
         var activeCharName = string.Empty;
         var activeSlot = 0;
         var maxLevel = 0;
@@ -436,9 +616,9 @@ internal static class PlayListRunner
         // 1. Create / select character (read slot from character list) + shared GM preparation & arrival check
         await ExecuteStepAsync("create-char", async () =>
         {
-            var login = await client.SendAsync("login", new { account = config.Account, password = config.Password, server = serverLabel }).ConfigureAwait(false);
+            var login = await client.SendAsync("login", BuildLoginPayload(config.Account, config.Password, serverLabel)).ConfigureAwait(false);
             var chars = login.TryGetProperty("characters", out var arr) ? arr.EnumerateArray().ToList() : [];
-            var existing = chars.FirstOrDefault(c => c.TryGetProperty("class", out var cls) && string.Equals(cls.GetString(), className, StringComparison.OrdinalIgnoreCase));
+            var existing = chars.FirstOrDefault(c => CharacterMatchesClass(c, className));
             if (existing.ValueKind != JsonValueKind.Undefined && existing.TryGetProperty("name", out var n))
             {
                 activeCharName = n.GetString() ?? string.Empty;
@@ -449,7 +629,7 @@ internal static class PlayListRunner
             {
                 var shortCls = className.Replace(" ", "");
                 var candidate = $"PL{realm[..1].ToUpperInvariant()}{shortCls[..Math.Min(4, shortCls.Length)]}{Random.Shared.Next(10, 99)}";
-                var created = await client.SendAsync("create-char", new { name = candidate, @class = className }).ConfigureAwait(false);
+                var created = await client.SendAsync("create-char", new { name = candidate, @class = CreateCharacterClassIndex(className) }).ConfigureAwait(false);
                 var updatedList = created.TryGetProperty("characters", out var updatedChars)
                     ? updatedChars.EnumerateArray().ToList()
                     : chars;
@@ -472,7 +652,8 @@ internal static class PlayListRunner
             }
 
             var state = await client.StateAsync().ConfigureAwait(false);
-            var enteredName = state.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
+            var enteredName = state.TryGetProperty("character", out var charProp) ? charProp.GetString()
+                : (state.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null);
             if (string.IsNullOrEmpty(enteredName))
             {
                 throw new ScenarioFailedException("Character did not enter world after select-char");

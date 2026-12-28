@@ -110,6 +110,11 @@ int CharacterLevelInSlot(int slot)
     return HasCharacter(slot) ? CharactersClient[slot].Level : 0;
 }
 
+CLASS_TYPE CharacterClassInSlot(int slot)
+{
+    return HasCharacter(slot) ? CharactersClient[slot].Class : CLASS_UNDEFINED;
+}
+
 int FindCharacterSlot(const wchar_t* name)
 {
     if (name == nullptr || name[0] == L'\0')

@@ -2,6 +2,7 @@
 
 // CharacterScene.h - Character selection scene
 
+#include "Core/Globals/_enum.h"
 #include "Core/Platform/WinCompat.h"
 
 // Character scene lifecycle
@@ -24,6 +25,8 @@ namespace Scenes
 [[nodiscard]] const wchar_t* CharacterNameInSlot(int slot);
 // Level of the character in that slot, or 0.
 [[nodiscard]] int CharacterLevelInSlot(int slot);
+// Class of the character in that slot, or CLASS_UNDEFINED.
+[[nodiscard]] CLASS_TYPE CharacterClassInSlot(int slot);
 
 // Enters the world with the character in that slot, the way a double click
 // on it does. False when the slot is empty or out of range.

@@ -12,7 +12,7 @@ internal sealed class RunnerOptions
 
           --client        an editor build of Main (ENABLE_CONTROL_SOCKET=ON); default the Main next to the tester
           --server        the game server the clients log in to, default 127.0.0.1:56901, the test server
-          --play-list     run all 16 InGameTests scenarios plus the per-class desktop play-list across s6, s9, classic
+          --play-list     run all InGameTests scenarios plus the per-class desktop play-list across s6, s9, classic
           --realms        comma-separated realms for --play-list (default: s6,s9,classic)
           --classes       comma-separated class names for --play-list (default: all creatable per realm)
           --web-url       server web base URL for bag/zen/level comparison after each step (default: HNMO_WEB_URL)
