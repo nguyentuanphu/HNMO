@@ -25,6 +25,9 @@ public static partial class DeveloperHub
 
     private static readonly Regex UrlPattern = new(@"https?://\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex IpPattern = new(@"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b", RegexOptions.Compiled);
+    private static readonly Regex EmailPattern = new(@"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b", RegexOptions.Compiled);
+    private static readonly Regex WindowsPathPattern = new(@"(?:[A-Za-z]:[\\/]|\\\\[^\s\\/]+[\\/])\S+", RegexOptions.Compiled);
+    private static readonly Regex PosixPathPattern = new(@"(?<![\w:/])/(?:[^\s/]+/)+[^\s/]*", RegexOptions.Compiled);
     private static readonly Regex SecretPattern = new(@"\b(password|passwd|pwd|secret|token)\s*[:=]\s*\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
@@ -197,6 +200,9 @@ public static partial class DeveloperHub
 
         cleaned = UrlPattern.Replace(cleaned, "[url]");
         cleaned = IpPattern.Replace(cleaned, "[ip]");
+        cleaned = EmailPattern.Replace(cleaned, "[email]");
+        cleaned = WindowsPathPattern.Replace(cleaned, "[path]");
+        cleaned = PosixPathPattern.Replace(cleaned, "[path]");
         cleaned = SecretPattern.Replace(cleaned, "$1=[redacted]");
         cleaned = cleaned.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
 
