@@ -75,6 +75,38 @@ public sealed class GameLauncherAndIniTests
         });
     }
 
+    [TestCase("http://127.0.0.1:8080/", "127.0.0.1", "http", 8080, "s6")]
+    [TestCase("http://127.0.0.1:18180/", "127.0.0.1", "http", 18180, "s9")]
+    [TestCase("http://192.168.5.26:18180/", "192.168.5.26", "http", 18180, "arena")]
+    [TestCase("https://play.mu.local:8443/", "play.mu.local", "https", 8443, "classic")]
+    [TestCase("https://play.mu.local/", "play.mu.local", "https", 443, "s9")]
+    public void GameLauncher_ResolveWebMetadataEndpoint_PassesHttpAndHttpsForAllPortsAndRealms(
+        string websiteUrl,
+        string expectedHost,
+        string expectedScheme,
+        int expectedPort,
+        string realm)
+    {
+        var (webHost, webScheme, webPort) = GameLauncher.ResolveWebMetadataEndpoint(websiteUrl);
+        var startInfo = GameLauncher.CreateStartInfo(
+            Path.Combine(_tempDir, "HNMO-game.exe"),
+            expectedHost,
+            45906,
+            _tempDir,
+            realm: realm,
+            webHost: webHost,
+            webScheme: webScheme,
+            webPort: webPort);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(startInfo.Environment["HNMO_WEB_HOST"], Is.EqualTo(expectedHost));
+            Assert.That(startInfo.Environment["HNMO_WEB_SCHEME"], Is.EqualTo(expectedScheme));
+            Assert.That(startInfo.Environment["HNMO_WEB_PORT"], Is.EqualTo(expectedPort.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.That(startInfo.Environment["HNMO_REALM"], Is.EqualTo(realm));
+        });
+    }
+
     [Test]
     public void GameLauncher_SanitizesAndTruncatesHostNameEnvironmentVariable()
     {

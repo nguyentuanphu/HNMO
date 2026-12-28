@@ -371,6 +371,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            var (webHost, webScheme, webPort) = GameLauncher.ResolveWebMetadataEndpoint(this._selectedServer.WebsiteUrl);
             var startInfo = GameLauncher.CreateStartInfo(
                 gameExe,
                 host,
@@ -379,7 +380,10 @@ public sealed partial class MainWindow : Window
                 username,
                 ticket,
                 this._selectedServer.Name,
-                seasonOption.Key);
+                seasonOption.Key,
+                webHost: webHost,
+                webScheme: webScheme,
+                webPort: webPort);
             var proc = this._processStarter(startInfo);
             var started = proc is not null || this._processStarter != GameLauncher.StartGameClient;
             if (started)

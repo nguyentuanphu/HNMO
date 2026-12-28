@@ -396,6 +396,45 @@ public sealed class WssRelayForwarderTests
         Assert.That(closeArgs.Cancel, Is.False);
     }
 
+    [TestCase("http://127.0.0.1:8080", "127.0.0.1", "http", 8080, "s6")]
+    [TestCase("http://127.0.0.1:18180", "127.0.0.1", "http", 18180, "s9")]
+    [TestCase("http://192.168.5.26:18180", "192.168.5.26", "http", 18180, "arena")]
+    [TestCase("https://play.example.com", "play.example.com", "https", 443, "classic")]
+    public async Task PrepareLaunchEndpointAsync_PassesWebEndpointForHttpAndHttpsAcrossRealmsAsync(
+        string websiteUrl,
+        string expectedHost,
+        string expectedScheme,
+        int expectedPort,
+        string season)
+    {
+        using var httpClient = new HttpClient(new StubStatusHttpMessageHandler(HttpStatusCode.OK));
+        using var form = new MainForm(null, httpClient);
+        form.SuppressMessageBoxesForTests = true;
+        form.MeasurePingOverrideForTests = (_, _) => Task.FromResult<int?>(5);
+
+        var entry = new SavedServerEntry
+        {
+            ServerId = "web-port-test",
+            Name = "Web Port Realm",
+            Host = expectedHost,
+            Port = 45806,
+            SelectedSeason = season,
+            WebsiteUrl = websiteUrl,
+            Status = "online",
+        };
+
+        var prep = await form.PrepareLaunchEndpointAsync(entry);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(prep.Ok, Is.True);
+            Assert.That(prep.UsedRelay, Is.False);
+            Assert.That(prep.WebHost, Is.EqualTo(expectedHost));
+            Assert.That(prep.WebScheme, Is.EqualTo(expectedScheme));
+            Assert.That(prep.WebPort, Is.EqualTo(expectedPort));
+        });
+    }
+
     private sealed class StubStatusHttpMessageHandler(HttpStatusCode statusCode) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

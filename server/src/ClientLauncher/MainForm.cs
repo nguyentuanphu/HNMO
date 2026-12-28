@@ -4911,18 +4911,13 @@ public partial class MainForm : Form
         }
 
         var connectHost = s.Host;
-        string? webHost = null;
-        string? webScheme = null;
-        int? webPort = null;
+        var (webHost, webScheme, webPort) = GameLauncher.ResolveWebMetadataEndpoint(s.WebsiteUrl);
         var usedRelay = false;
 
         if (!string.IsNullOrWhiteSpace(s.WebsiteUrl)
             && Uri.TryCreate(s.WebsiteUrl.Trim(), UriKind.Absolute, out var siteUri)
             && string.Equals(siteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
-            webHost = siteUri.Host;
-            webScheme = "https";
-            webPort = siteUri.IsDefaultPort ? 443 : siteUri.Port;
 
             int? tcpPing;
             try

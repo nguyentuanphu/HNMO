@@ -322,6 +322,48 @@ bool IsLoopbackHost(std::string_view host)
     return false;
 }
 
+bool IsPrivateHomeHost(std::string_view host)
+{
+    if (!IsValidMetadataHost(host))
+    {
+        return false;
+    }
+    bool bracketed = false;
+    const std::string_view inner = StripBrackets(host, bracketed);
+    uint8_t v4[4] = {};
+    if (!bracketed && ParseIpv4(inner, v4))
+    {
+        if (v4[0] == 10)
+        {
+            return true; // 10.0.0.0/8 (RFC 1918)
+        }
+        if (v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31)
+        {
+            return true; // 172.16.0.0/12 (RFC 1918)
+        }
+        if (v4[0] == 192 && v4[1] == 168)
+        {
+            return true; // 192.168.0.0/16 (RFC 1918)
+        }
+        if (v4[0] == 169 && v4[1] == 254)
+        {
+            return true; // 169.254.0.0/16 (link-local)
+        }
+        if (v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127)
+        {
+            return true; // 100.64.0.0/10 (CGNAT / Tailscale)
+        }
+        return false;
+    }
+    uint16_t v6[8] = {};
+    if (ParseIpv6(inner, v6))
+    {
+        // ULA fc00::/7 or link-local fe80::/10
+        return (v6[0] & 0xFE00) == 0xFC00 || (v6[0] & 0xFFC0) == 0xFE80;
+    }
+    return false;
+}
+
 MetadataEndpoint ResolveMetadataEndpoint(const MetadataEndpointSettings& settings,
                                          bool (*fileExists)(const std::string& path))
 {
@@ -357,7 +399,7 @@ MetadataEndpoint ResolveMetadataEndpoint(const MetadataEndpointSettings& setting
                               ? (scheme == WebScheme::Https ? kDefaultHttpsMetadataPort : kDefaultHttpMetadataPort)
                               : static_cast<uint16_t>(settings.port);
 
-    if (scheme == WebScheme::Http && !IsLoopbackHost(host))
+    if (scheme == WebScheme::Http && !IsLoopbackHost(host) && !IsPrivateHomeHost(host))
     {
         return fail(MetadataEndpointError::HttpNotLoopback);
     }
