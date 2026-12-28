@@ -6,6 +6,8 @@ namespace HNMO.Tests;
 
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.Views;
+using HNMO.Network.Packets.ClientToServer;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -101,5 +103,35 @@ public sealed class ArenaRulesTest
         var plugIn = new ArenaPlugIn();
         Assert.That(plugIn.TemplateOf(5)?.Name, Is.EqualTo("Dark Knight"), "class 5 (Blade Knight) plays the Dark Knight's");
         Assert.That(plugIn.TemplateOf(24)?.Name, Is.EqualTo("Rage Fighter"));
+    }
+
+    /// <summary>When the Arena drops a gift box request (F5 27), it answers immediately with ArenaUnavailable so the client does not hang.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DroppedGiftBoxRequestInArenaRepliesWithArenaUnavailableAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "arena1" };
+        var giftBoxView = Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoGiftBoxViewPlugIn>()!);
+
+        var packet = new byte[12];
+        packet[0] = 0xC1;
+        packet[1] = (byte)packet.Length;
+        packet[2] = 0xF5;
+        packet[3] = HnmoGiftBoxRequest.SubCode;
+        packet[4] = 42; // requestId = 42 (little-endian)
+        packet[8] = (byte)'{';
+        packet[9] = (byte)'}';
+
+        var replied = await ChatCommandGroupHandlerPlugIn.TryReplyGiftBoxUnavailableAsync(player, packet).ConfigureAwait(false);
+
+        Assert.That(replied, Is.True);
+        giftBoxView.Verify(
+            v => v.ShowGiftBoxAsync(42, It.Is<string>(j => j.Contains("\"status\":\"ArenaUnavailable\"", StringComparison.Ordinal) && j.Contains("\"letters\":[]", StringComparison.Ordinal))),
+            Times.Once);
+
+        packet[4] = 0; // requestId = 0 is ignored
+        Assert.That(await ChatCommandGroupHandlerPlugIn.TryReplyGiftBoxUnavailableAsync(player, packet).ConfigureAwait(false), Is.False);
+        giftBoxView.VerifyNoOtherCalls();
     }
 }

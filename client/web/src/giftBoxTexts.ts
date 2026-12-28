@@ -108,6 +108,7 @@ const TEXTS = {
     statusExpired: 'This gift letter has expired.',
     statusCoinsNotAvailable: 'Coins aren\'t available right now. This letter waits with everything in it and doesn\'t expire meanwhile.',
     statusPending: 'Delivery is confirming in background recovery. Refresh in a moment before retrying.',
+    statusArenaUnavailable: 'Arena does not have a gift box.',
     statusFailed: 'Collection could not be completed right now.',
   },
   vi: {
@@ -143,6 +144,7 @@ const TEXTS = {
     statusExpired: 'Thư quà này đã hết hạn nhận.',
     statusCoinsNotAvailable: 'Hiện chưa thể phát coin. Thư này được giữ nguyên cùng mọi phần quà và không hết hạn trong lúc chờ.',
     statusPending: 'Giao dịch đang chờ xác nhận phục hồi. Vui lòng làm mới sau ít giây.',
+    statusArenaUnavailable: 'Arena không có hộp thư quà.',
     statusFailed: 'Không thể nhận quà lúc này.',
   },
 } as const;
@@ -176,6 +178,8 @@ export function statusMessage(language: 'en' | 'vi', status: string | null | und
       return giftBoxText(language, 'statusCoinsNotAvailable');
     case 'Pending':
       return giftBoxText(language, 'statusPending');
+    case 'ArenaUnavailable':
+      return giftBoxText(language, 'statusArenaUnavailable');
     default:
       return `${giftBoxText(language, 'statusFailed')} (${status})`;
   }

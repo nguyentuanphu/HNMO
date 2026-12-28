@@ -6,6 +6,7 @@ namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -28,6 +29,8 @@ internal class ChatCommandGroupHandlerPlugIn : GroupPacketHandlerPlugIn
 
     /// <summary>Shared by every game server of the process: a player is on one at a time.</summary>
     private static readonly HnmoPacketRateLimiter RateLimiter = new();
+
+    private const string ArenaGiftBoxUnavailableJson = """{"letters":[],"offset":0,"hasMore":false,"status":"ArenaUnavailable"}""";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ChatCommandGroupHandlerPlugIn" /> class.
@@ -66,6 +69,11 @@ internal class ChatCommandGroupHandlerPlugIn : GroupPacketHandlerPlugIn
         // The Arena keeps one HNMO window, its own travel window (GameLogic.PlugIns.Arena.ArenaRules).
         if (isHnmoPacket && IsDroppedByArena(player, packet.Span[subTypeIndex], GameLogic.PlugIns.Arena.ArenaRules.Active))
         {
+            if (packet.Span[subTypeIndex] == HnmoGiftBoxRequest.SubCode)
+            {
+                await TryReplyGiftBoxUnavailableAsync(player, packet).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -96,6 +104,29 @@ internal class ChatCommandGroupHandlerPlugIn : GroupPacketHandlerPlugIn
             player.Logger.LogDebug("The Arena dropped the HNMO message F5 {SubCode:X2}.", subCode);
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Answers a dropped Arena gift box request (<c>F5 27</c>) with a correlated unavailable state instead of hanging the client.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="packet">The raw <c>F5 27</c> packet.</param>
+    /// <returns><c>true</c>, if a reply was sent.</returns>
+    internal static async ValueTask<bool> TryReplyGiftBoxUnavailableAsync(Player player, Memory<byte> packet)
+    {
+        if (packet.Length is < 10 or > 255 || player.Account is null || player.SelectedCharacter is null)
+        {
+            return false;
+        }
+
+        var requestId = new HnmoGiftBoxRequest(packet).RequestId;
+        if (requestId == 0)
+        {
+            return false;
+        }
+
+        await player.InvokeViewPlugInAsync<IHnmoGiftBoxViewPlugIn>(view => view.ShowGiftBoxAsync(requestId, ArenaGiftBoxUnavailableJson)).ConfigureAwait(false);
         return true;
     }
 }
