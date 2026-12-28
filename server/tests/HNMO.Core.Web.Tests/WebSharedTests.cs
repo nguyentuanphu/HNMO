@@ -311,6 +311,10 @@ internal sealed class WebSharedTests
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.TimeZoneId))!), Is.TypeOf<TimeZoneIdFieldBuilder>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Gate))!), Is.TypeOf<ExitGateFieldBuilder>());
         Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Vault))!), Is.TypeOf<ItemStorageFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.MapRef))!), Is.TypeOf<LookupFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.EmbeddedMap))!), Is.TypeOf<EmbeddedFormFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Maps))!), Is.TypeOf<ObjectCollectionFieldBuilder>());
+        Assert.That(ComponentBuilderRegistry.FindBuilder(type.GetProperty(nameof(BuilderSampleModel.Doubles))!), Is.TypeOf<ValueListFieldBuilder>());
 
         Assert.That(HNMO.Web.Shared.Components.Form.PasswordHashField.IsValidLength("ab"), Is.False);
         Assert.That(HNMO.Web.Shared.Components.Form.PasswordHashField.IsValidLength("abc"), Is.True);
@@ -359,6 +363,15 @@ internal sealed class WebSharedTests
         public byte[] Data { get; set; } = [];
 
         public SampleFlags Access { get; set; }
+
+        public HNMO.DataModel.Configuration.GameMapDefinition? MapRef { get; set; }
+
+        [HNMO.DataModel.Composition.MemberOfAggregate]
+        public HNMO.DataModel.Configuration.GameMapDefinition? EmbeddedMap { get; set; }
+
+        public List<HNMO.DataModel.Configuration.GameMapDefinition> Maps { get; } = [];
+
+        public List<double> Doubles { get; } = [];
     }
 
     /// <summary>EnumerableLookupController filters by name and GenericControllerFeatureProvider populates controllers.</summary>

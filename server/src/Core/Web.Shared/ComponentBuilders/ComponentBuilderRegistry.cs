@@ -32,8 +32,12 @@ public static class ComponentBuilderRegistry
         new FlagsEnumFieldBuilder(),
         new ExitGateFieldBuilder(),
         new ItemStorageFieldBuilder(),
+        new LookupFieldBuilder(),
+        new EmbeddedFormFieldBuilder(),
+        new ObjectCollectionFieldBuilder(),
         new IntCollectionFieldBuilder(),
         new ByteArrayFieldBuilder(),
+        new ValueListFieldBuilder(),
     ];
 
     /// <summary>Finds the first builder matching <paramref name="propertyInfo"/>.</summary>
