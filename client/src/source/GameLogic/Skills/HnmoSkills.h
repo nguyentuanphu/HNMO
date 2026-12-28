@@ -99,22 +99,27 @@ inline const HnmoSkillDef* FindHnmoSkill(int skill)
     return &kHnmoSkills[static_cast<size_t>(skill - 700)];
 }
 
-struct SeasonNineSkillFallbackDef
+struct SeasonNineSkillDef
 {
     int number;
-    const wchar_t* name;
+    const wchar_t* nameEn;
+    const wchar_t* nameVi;
+    int level;
+    int damage;
     int mana;
+    int ag;
     int distance;
+    int delayMs;
 };
 
 // Season 9-only skills (618-621): Season 6.3 Skill_<lang>.bmd leaves their names blank, so
-// PopulateGlobalSkillAttributes() fills missing names/baseline costs without overwriting BMD entries.
-inline constexpr std::array<SeasonNineSkillFallbackDef, 4> kSeasonNineSkillFallbacks = {{
-    {618, L"Spell of Protection", 30, 0},
-    {619, L"Spell of Restriction", 30, 3},
-    {620, L"Spell of Pursuit", 30, 0},
-    {621, L"Shield-Burn", 30, 3},
+// PopulateGlobalSkillAttributes(true, ...) fills localized names and attributes on Season 9 only.
+inline constexpr std::array<SeasonNineSkillDef, 4> kSeasonNineSkills = {{
+    {618, L"Spell of Protection",  L"Phép thuật bảo vệ",    1, 0, 30, 0, 0, 0},
+    {619, L"Spell of Restriction", L"Phép thuật hạn chế",   1, 0, 30, 0, 3, 0},
+    {620, L"Spell of Pursuit",     L"Phép thuật truy đuổi", 1, 0, 30, 0, 0, 0},
+    {621, L"Shield-Burn",          L"Thiêu Khiên",          1, 0, 30, 0, 3, 0},
 }};
 
-void PopulateGlobalSkillAttributes();
+void PopulateGlobalSkillAttributes(bool isSeasonNine = false, bool isVietnamese = false);
 } // namespace GameLogic::Skills::Hnmo

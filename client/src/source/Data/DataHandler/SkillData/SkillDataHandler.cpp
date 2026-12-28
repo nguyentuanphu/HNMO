@@ -48,6 +48,11 @@ bool CSkillDataHandler::Load(wchar_t* fileName)
     return SkillDataLoader::Load(fileName);
 }
 
+bool CSkillDataHandler::ReloadForActiveSeason()
+{
+    return SkillDataLoader::ReloadForActiveSeason();
+}
+
 #ifdef _EDITOR
 bool CSkillDataHandler::Save(wchar_t* fileName, std::string* outChangeLog)
 {

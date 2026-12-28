@@ -10,6 +10,9 @@
 #include "Engine/Object/ZzzInfomation.h"
 #include "Data/Translation/MultiLanguage.h"
 
+#include <cwctype>
+#include <string>
+
 #ifdef _EDITOR
 #include "../MuEditor/UI/Console/MuEditorConsoleUI.h"
 #include "Core/Utilities/StringUtils.h"
@@ -20,8 +23,97 @@
 extern SKILL_ATTRIBUTE* SkillAttribute;
 extern HWND g_hWnd;
 
+namespace
+{
+std::wstring s_lastSkillFile;
+constexpr long kSeasonNineSkillRecordSize = 112;
+
+bool EndsWithCaseInsensitive(const std::wstring& text, const wchar_t* suffix)
+{
+    const size_t suffixLen = wcslen(suffix);
+    if (text.size() < suffixLen)
+        return false;
+    const size_t offset = text.size() - suffixLen;
+    for (size_t i = 0; i < suffixLen; ++i)
+    {
+        if (std::towlower(text[offset + i]) != std::towlower(suffix[i]))
+            return false;
+    }
+    return true;
+}
+
+void OverlaySeasonNineSkillBmd(const std::wstring& baseFileName)
+{
+    if (baseFileName.size() < 5)
+        return;
+    std::wstring s9Path;
+    if ((baseFileName[0] == L'D' || baseFileName[0] == L'd') &&
+        (baseFileName[1] == L'a' || baseFileName[1] == L'A') &&
+        (baseFileName[2] == L't' || baseFileName[2] == L'T') &&
+        (baseFileName[3] == L'a' || baseFileName[3] == L'A') &&
+        (baseFileName[4] == L'\\' || baseFileName[4] == L'/'))
+    {
+        s9Path = L"Data_S9" + baseFileName.substr(4);
+    }
+    else
+    {
+        return;
+    }
+
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(s9Path.c_str());
+    if (fp == nullptr)
+        return;
+
+    fseek(fp, 0, SEEK_END);
+    const long fileSize = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    const long expectedSize = kSeasonNineSkillRecordSize * MAX_BMD_SKILLS + static_cast<long>(sizeof(DWORD));
+    if (fileSize != expectedSize)
+    {
+        fclose(fp);
+        return;
+    }
+
+    DataFileIO::IOConfig config;
+    config.itemSize = static_cast<int>(kSeasonNineSkillRecordSize);
+    config.itemCount = MAX_BMD_SKILLS;
+    config.checksumKey = 0x5A18;
+    config.decryptRecord = [](BYTE* data, int size) { BuxConvert(data, size); };
+
+    DWORD dwCheckSum = 0;
+    auto buffer = DataFileIO::ReadBuffer(fp, config, &dwCheckSum);
+    fclose(fp);
+    if (!buffer || !DataFileIO::VerifyChecksum(buffer.get(), config, dwCheckSum))
+        return;
+
+    DataFileIO::DecryptBuffer(buffer.get(), config);
+    for (int idx = 618; idx <= 621; ++idx)
+    {
+        const BYTE* rec = buffer.get() + static_cast<size_t>(idx) * static_cast<size_t>(kSeasonNineSkillRecordSize);
+        char nameBuf[MAX_SKILL_NAME] = {};
+        memcpy(nameBuf, rec, MAX_SKILL_NAME);
+        nameBuf[MAX_SKILL_NAME - 1] = '\0';
+        if (nameBuf[0] != '\0')
+        {
+            CMultiLanguage::ConvertFromUtf8(SkillAttribute[idx].Name, nameBuf, MAX_SKILL_NAME);
+        }
+    }
+}
+} // namespace
+
+bool SkillDataLoader::ReloadForActiveSeason()
+{
+    if (s_lastSkillFile.empty())
+        return false;
+    std::wstring copy = s_lastSkillFile;
+    return Load(copy.data());
+}
+
 bool SkillDataLoader::Load(wchar_t* fileName)
 {
+    if (fileName == nullptr)
+        return false;
+    s_lastSkillFile = fileName;
     FILE* fp = Data::SeasonData::OpenReadPakOrDisk(fileName);
     if (fp == nullptr)
     {
@@ -81,7 +173,13 @@ bool SkillDataLoader::Load(wchar_t* fileName)
 
     if (success)
     {
-        GameLogic::Skills::Hnmo::PopulateGlobalSkillAttributes();
+        const bool isSeasonNine = (Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine);
+        const bool isVietnamese = EndsWithCaseInsensitive(s_lastSkillFile, L"_vtm.bmd");
+        if (isSeasonNine && !isVietnamese)
+        {
+            OverlaySeasonNineSkillBmd(s_lastSkillFile);
+        }
+        GameLogic::Skills::Hnmo::PopulateGlobalSkillAttributes(isSeasonNine, isVietnamese);
     }
     return success;
 }
