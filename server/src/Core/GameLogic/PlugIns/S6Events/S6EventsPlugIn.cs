@@ -186,28 +186,25 @@ public class S6EventsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<S6Even
     }
 
     /// <summary>Repairs a Pandora Pick (<c>0:41</c>) in inventory using <c>14:13</c> (+4) or <c>12:30</c> (+40/+80/+120).</summary>
-    public bool TryRepairPandoraPick(Player player, out string message)
+    public async ValueTask<(bool Success, string Message)> TryRepairPandoraPickAsync(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
         var cfg = this.Configuration ?? new S6EventsConfiguration();
         if (!cfg.Enabled || !cfg.MiningEnabled || player.Inventory is null)
         {
-            message = "Mining repair is disabled.";
-            return false;
+            return (false, "Mining repair is disabled.");
         }
 
         var pick = player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 0, Number: 41 });
         if (pick is null)
         {
-            message = "Pandora Pick not found in inventory.";
-            return false;
+            return (false, "Pandora Pick not found in inventory.");
         }
 
         var maxDur = (byte)Math.Clamp(cfg.MiningRepairMaxDurability, 1, 255);
         if (pick.Durability >= maxDur)
         {
-            message = "Pandora Pick is already at maximum durability.";
-            return false;
+            return (false, "Pandora Pick is already at maximum durability.");
         }
 
         var bundle = player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 12, Number: 30 });
@@ -219,23 +216,28 @@ public class S6EventsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<S6Even
                 1 => 80,
                 _ => 120,
             };
+            if (!await player.Inventory.RemoveItemAsync(bundle).ConfigureAwait(false))
+            {
+                return (false, "Could not consume Bless bundle.");
+            }
+
             pick.Durability = (byte)Math.Min(maxDur, pick.Durability + restore);
-            player.Inventory.RemoveItemAsync(bundle).AsTask().GetAwaiter().GetResult();
-            message = $"Repaired Pandora Pick (+{restore}).";
-            return true;
+            return (true, $"Repaired Pandora Pick (+{restore}).");
         }
 
         var bless = player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 14, Number: 13 });
         if (bless is not null)
         {
+            if (!await player.Inventory.RemoveItemAsync(bless).ConfigureAwait(false))
+            {
+                return (false, "Could not consume Jewel of Bless.");
+            }
+
             pick.Durability = (byte)Math.Min(maxDur, pick.Durability + 4);
-            player.Inventory.RemoveItemAsync(bless).AsTask().GetAwaiter().GetResult();
-            message = "Repaired Pandora Pick (+4).";
-            return true;
+            return (true, "Repaired Pandora Pick (+4).");
         }
 
-        message = "Need Jewel of Bless or Bless bundle to repair.";
-        return false;
+        return (false, "Need Jewel of Bless or Bless bundle to repair.");
     }
 
     private static bool TryParseMonthDay(string? raw, out int mmdd)
