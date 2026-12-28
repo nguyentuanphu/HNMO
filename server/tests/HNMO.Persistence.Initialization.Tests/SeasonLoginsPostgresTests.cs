@@ -1066,6 +1066,91 @@ internal sealed class SeasonLoginsPostgresTests
         await ExecuteSqlAsync(this._baseConnectionString!, $"CREATE DATABASE \"{databaseName}\";").ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Concurrent <see cref="PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync"/> calls across all 4 seasons + shared host
+    /// alongside concurrent DDL succeed with per-season logins and never fall back to host login.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task ConcurrentPrepareAndCatalogDdl_RealPostgres_SucceedsWithoutHostFallbackAsync()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var sharedDb = $"conc_{suffix}";
+        var s6Db = $"{sharedDb}_s6";
+        var s9Db = $"{sharedDb}_s9";
+        var arenaDb = $"{sharedDb}_arena";
+        var classicDb = $"{sharedDb}_classic";
+        var allDbs = new[] { sharedDb, s6Db, s9Db, arenaDb, classicDb };
+        var saveDir = Path.Combine(Path.GetTempPath(), $"hnmo-conc-save-{suffix}");
+        Directory.CreateDirectory(saveDir);
+
+        try
+        {
+            await this.RecreateDatabaseAsync(sharedDb).ConfigureAwait(false);
+            var ownerShared = WithDatabase(this._baseConnectionString!, sharedDb);
+            await BootstrapFullSchemaAsync(ownerShared).ConfigureAwait(false);
+            await ExecuteSqlAsync(ownerShared, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @db AND pid <> pg_backend_pid();", ("db", sharedDb)).ConfigureAwait(false);
+            foreach (var seasonDb in allDbs.Skip(1))
+            {
+                await ExecuteSqlAsync(this._baseConnectionString!, $"DROP DATABASE IF EXISTS \"{seasonDb}\";").ConfigureAwait(false);
+                await ExecuteSqlAsync(this._baseConnectionString!, $"CREATE DATABASE \"{seasonDb}\" TEMPLATE \"{sharedDb}\";").ConfigureAwait(false);
+            }
+
+            var sharedRole = SeasonDatabaseLogins.SharedHostRoleFor(saveDir);
+            var targets = new[]
+            {
+                (Role: sharedRole, Db: sharedDb),
+                (Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonSix, isSharedHost: false, saveDir), Db: s6Db),
+                (Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.SeasonNine, isSharedHost: false, saveDir), Db: s9Db),
+                (Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Arena, isSharedHost: false, saveDir), Db: arenaDb),
+                (Role: SeasonDatabaseLogins.RoleFor(HnmoSeasonInstance.Classic, isSharedHost: false, saveDir), Db: classicDb),
+            };
+
+            using var ddlCts = new CancellationTokenSource();
+            var ddlTask = Task.Run(async () =>
+            {
+                await using var ddlConn = new NpgsqlConnection(WithDatabase(this._baseConnectionString!, s6Db));
+                await ddlConn.OpenAsync(ddlCts.Token).ConfigureAwait(false);
+                for (var i = 0; i < 20 && !ddlCts.IsCancellationRequested; i++)
+                {
+                    await using var cmd = ddlConn.CreateCommand();
+                    cmd.CommandText = $"CREATE TABLE IF NOT EXISTS data.\"conc_probe_{i}\" (\"Id\" uuid PRIMARY KEY); DROP TABLE IF EXISTS data.\"conc_probe_{i}\";";
+                    await cmd.ExecuteNonQueryAsync(ddlCts.Token).ConfigureAwait(false);
+                }
+            });
+
+            var startGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var prepareTasks = targets.Select(t => Task.Run(async () =>
+            {
+                await startGate.Task.ConfigureAwait(false);
+                return await PostgresSeasonLogins.PrepareAndVerifyForLaunchAsync(
+                    ownerShared,
+                    sharedDb,
+                    saveDir,
+                    t.Role,
+                    t.Db,
+                    splitSeasonSix: true,
+                    NullLogger.Instance).ConfigureAwait(false);
+            })).ToArray();
+
+            startGate.SetResult();
+            var outcomes = await Task.WhenAll(prepareTasks).ConfigureAwait(false);
+            await ddlCts.CancelAsync().ConfigureAwait(false);
+            try { await ddlTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+
+            for (var i = 0; i < targets.Length; i++)
+            {
+                Assert.That(outcomes[i].UseScopedLogin, Is.True, $"{targets[i].Role} fell back: {outcomes[i].FallbackReasonEn}");
+                Assert.That(outcomes[i].RoleName, Is.EqualTo(targets[i].Role));
+                Assert.That(outcomes[i].FallbackReasonEn, Is.Null);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(saveDir, recursive: true); } catch { }
+        }
+    }
+
     private sealed class CapturingLogger : Microsoft.Extensions.Logging.ILogger
     {
         private readonly System.Collections.Generic.List<string> _entries = [];
