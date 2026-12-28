@@ -825,15 +825,31 @@ public class FolderLimitTests
         DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = null);
 
         // 3. Corrupt developer-hub.json.
-        File.WriteAllText(stateFile, "{corrupt-json");
+        WriteAllTextWithRetry(stateFile, "{corrupt-json");
         AssertFolderLimitEnforced("corrupt-json");
 
         // 4. Tampered outer envelope / signature.
         this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13), revision: 2);
         var tampered = JsonNode.Parse(File.ReadAllText(stateFile))!.AsObject();
         tampered["FeaturePolicy"]!["developerMachine"] = false;
-        File.WriteAllText(stateFile, tampered.ToJsonString());
+        WriteAllTextWithRetry(stateFile, tampered.ToJsonString());
         AssertFolderLimitEnforced("tampered-envelope");
+    }
+
+    private static void WriteAllTextWithRetry(string path, string contents)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.WriteAllText(path, contents);
+                break;
+            }
+            catch (Exception ex) when (attempt < 11 && (ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(10 * (attempt + 1));
+            }
+        }
     }
 
     /// <summary>Calling <c>FolderSeat.Evaluate</c> without configured seats returns Off before querying <see cref="DeveloperHub"/> or logging.</summary>
