@@ -50,6 +50,12 @@ public interface ISharedAccountStore
     /// <returns><c>false</c> if that's not possible.</returns>
     ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default) => new(false);
 
+    /// <summary>Mirrors a local account snapshot into the shared store when it does not already exist.</summary>
+    /// <param name="account">The account snapshot to insert if absent.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if inserted or already present; <c>false</c> if not supported.</returns>
+    ValueTask<bool> EnsureAccountAsync(SharedAccount account, CancellationToken cancellationToken = default) => new(false);
+
     /// <summary>Gives coins which are given once a day and realm.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="hostDay">The day of the host.</param>

@@ -166,6 +166,31 @@ internal sealed class SharedAccountStoreTests
         Assert.That(PostgresSharedAccountStore.LockAccountForUpdateSql, Does.Contain("FOR UPDATE"));
         Assert.That(PostgresSharedAccountStore.SelectPendingGrantsSql, Does.Contain("FOR UPDATE"));
         Assert.That(PostgresSharedAccountStore.InsertDailyGrantSql, Does.Contain("ON CONFLICT (\"Reference\") DO NOTHING"));
+
+        // Coordinated 2PC contract and strict GID validation.
+        var pgStore = new PostgresSharedAccountStore("Host=127.0.0.1;Database=hnmo_offline;Username=u;Password=p");
+        Assert.That(pgStore, Is.InstanceOf<ICoordinatedSharedCoinStore>());
+
+        var validGid = SharedCoinGid.Create(GuidV7.NewGuid(), "s9");
+        Assert.That(PostgresSharedAccountStore.BuildPrepareTransactionSql(validGid), Is.EqualTo($"PREPARE TRANSACTION '{validGid}'"));
+        Assert.That(PostgresSharedAccountStore.BuildCommitPreparedSql(validGid), Is.EqualTo($"COMMIT PREPARED '{validGid}'"));
+        Assert.That(PostgresSharedAccountStore.BuildRollbackPreparedSql(validGid), Is.EqualTo($"ROLLBACK PREPARED '{validGid}'"));
+
+        Assert.Throws<ArgumentException>(() => PostgresSharedAccountStore.BuildPrepareTransactionSql("hnmo:s9:bad' OR 1=1;--"));
+        Assert.Throws<ArgumentException>(() => PostgresSharedAccountStore.BuildCommitPreparedSql("invalid"));
+        Assert.Throws<ArgumentException>(() => PostgresSharedAccountStore.BuildRollbackPreparedSql(string.Empty));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PostgresSharedAccountStore.SetLockTimeoutSql, Does.Contain("lock_timeout"));
+            Assert.That(PostgresSharedAccountStore.ListPreparedTransactionsSql, Does.Contain("pg_prepared_xacts"));
+            Assert.That(PostgresSharedAccountStore.ListPreparedTransactionsSql, Does.Contain("ESCAPE '!'"));
+            Assert.That(PostgresSharedAccountStore.TryAdvisoryLockSql, Does.Contain("pg_try_advisory_lock(@key)"));
+            Assert.That(PostgresSharedAccountStore.AdvisoryUnlockSql, Does.Contain("pg_advisory_unlock(@key)"));
+            Assert.That(PostgresSharedAccountStore.InsertAccountIfAbsentSql, Does.Contain("ON CONFLICT DO NOTHING"));
+            Assert.That(PostgresSharedAccountStore.InsertAccountIfAbsentSql, Does.Contain("\"RegistrationDate\""));
+            Assert.That(PostgresSharedAccountStore.InsertAccountIfAbsentSql, Does.Contain("\"IsNetworkObservationActive\""));
+        });
     }
 
     /// <summary>Real PostgreSQL integration test covering shared account lookup, atomic coins, state updates, and daily grants.</summary>
@@ -212,5 +237,36 @@ internal sealed class SharedAccountStoreTests
 
         var daily2 = await store.EnqueueAndApplyKeyedDailyGrantAsync("shared1", "2026-06-01", CashShopCoinType.WCoinC, 30, now, "sys", "daily", "s9").ConfigureAwait(false);
         Assert.That(daily2, Is.EqualTo(new SharedDailyOutboxResult(new CoinBalances(30, 15, 25), 0, false, true, false)));
+
+        // EnsureAccountAsync mirrors a new account without overwriting existing balances.
+        Assert.That(await store.EnsureAccountAsync(new SharedAccount("shared2", "h", "s", "s2@x.io", AccountState.Normal, "en", null, new CoinBalances(40, 0, 0))).ConfigureAwait(false), Is.True);
+        Assert.That(await store.EnsureAccountAsync(new SharedAccount("shared2", "h", "s", "s2@x.io", AccountState.Normal, "en", null, new CoinBalances(999, 0, 0))).ConfigureAwait(false), Is.True);
+        Assert.That((await store.FindAsync("shared2").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(40));
+
+        // 2PC prepare/rollback/commit and advisory locks (requires PostgreSQL max_prepared_transactions > 0).
+        var gid1 = SharedCoinGid.Create(GuidV7.NewGuid(), "s9");
+        await using (var tx1 = await store.BeginPreparedCoinChangeAsync("shared2", new CoinBalances(-15, 0, 0), gid1, SharedCoinGid.OperationLockKey(gid1)).ConfigureAwait(false))
+        {
+            Assert.That(tx1, Is.Not.Null);
+            Assert.That(await store.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Does.Contain(gid1));
+            await store.RollbackPreparedAsync(gid1).ConfigureAwait(false);
+            await store.RollbackPreparedAsync(gid1).ConfigureAwait(false);
+        }
+
+        Assert.That((await store.FindAsync("shared2").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(40));
+
+        var gid2 = SharedCoinGid.Create(GuidV7.NewGuid(), "s9");
+        await using (var tx2 = await store.BeginPreparedCoinChangeAsync("shared2", new CoinBalances(-10, 5, 0), gid2, SharedCoinGid.OperationLockKey(gid2)).ConfigureAwait(false))
+        {
+            Assert.That(tx2, Is.Not.Null);
+            await store.CommitPreparedAsync(gid2).ConfigureAwait(false);
+            await store.CommitPreparedAsync(gid2).ConfigureAwait(false);
+        }
+
+        Assert.That((await store.FindAsync("shared2").ConfigureAwait(false))!.Coins, Is.EqualTo(new CoinBalances(30, 5, 0)));
+
+        await using var recoveryLock = await store.TryAcquireRecoveryLockAsync("s9").ConfigureAwait(false);
+        Assert.That(recoveryLock, Is.Not.Null);
+        Assert.That(await store.TryAcquireRecoveryLockAsync("s9").ConfigureAwait(false), Is.Null);
     }
 }

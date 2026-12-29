@@ -41,6 +41,12 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets or sets what writes the changes to the database, if that isn't done by the context alone. <c>null</c> as a result means that nobody knows whether they are saved.</summary>
     internal Func<ValueTask<bool?>>? Store { get; set; }
 
+    /// <summary>Gets or sets a predicate checked inside the save lock to defer saves while items are detached from the stored bag.</summary>
+    internal Func<bool>? ShouldDeferSave { get; set; }
+
+    /// <summary>Gets or sets an optional callback invoked inside the save lock when a save is deferred.</summary>
+    internal Action? SaveDeferred { get; set; }
+
     /// <summary>Gets a value indicating whether the caller is a part of the work which runs now.</summary>
     internal bool IsInside => this._surroundingWork.Value is { IsRunning: true };
 
@@ -105,6 +111,12 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
         {
             if (this.SavesDisabled)
             {
+                return false;
+            }
+
+            if (this.ShouldDeferSave?.Invoke() is true)
+            {
+                this.SaveDeferred?.Invoke();
                 return false;
             }
 

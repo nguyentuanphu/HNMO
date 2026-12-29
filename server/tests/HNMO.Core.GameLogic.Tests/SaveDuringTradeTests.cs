@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests;
 using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
@@ -191,6 +192,81 @@ internal sealed class SaveDuringTradeTests
             Assert.That(player.HasDeferredSave, Is.False);
             Assert.That(recorder.SaveCount, Is.GreaterThanOrEqualTo(1), "Deferred save must flush when crafting dialog closes.");
             Assert.That(player.Inventory!.GetItem(FirstSlot), Is.SameAs(item));
+        });
+    }
+
+    /// <summary>Verifies plain SaveProgressAsync and ChangeCoinsAsync defer inside the save lock when items are offered or a trade opens right before lock entry.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PlainSaveAndCoinChangeDeferInsideSaveLockWhileItemOfferedAsync()
+    {
+        var world = new PlayerWorld();
+        var recorder = new RecordingPersistenceProvider();
+        world.PersistenceContextProvider = recorder.Provider;
+
+        var def = CreateItemDef();
+        var (a, _) = await EnterWithItemAsync(world, "Seller", def).ConfigureAwait(false);
+        var (b, _) = await EnterWithItemAsync(world, "Buyer", def).ConfigureAwait(false);
+        await using var da = a.ConfigureAwait(false);
+        await using var db = b.ConfigureAwait(false);
+
+        a.Account!.WCoinC = 100;
+        var itemA = a.Inventory!.GetItem(FirstSlot)!;
+        var itemB = b.Inventory!.GetItem(FirstSlot)!;
+
+        // Race: detach an item while holding a's persistence lock and after SaveProgressAsync is queued waiting for the lock.
+        var enteredLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holderTask = a.RunPersistenceExclusiveAsync(async () =>
+        {
+            enteredLock.SetResult();
+            await releaseLock.Task.ConfigureAwait(false);
+            a.BackupInventory = new BackupItemStorage(a.Inventory!);
+            Assert.That(await a.Inventory!.RemoveItemAsync(itemA).ConfigureAwait(false), Is.True);
+            Assert.That(await a.TemporaryStorage!.AddItemAsync(itemA).ConfigureAwait(false), Is.True);
+        }).AsTask();
+
+        await enteredLock.Task.ConfigureAwait(false);
+        recorder.Reset();
+        var queuedSaveTask = Task.Run(() => a.SaveProgressAsync().AsTask());
+        await Task.Delay(30).ConfigureAwait(false);
+        releaseLock.SetResult();
+
+        await holderTask.ConfigureAwait(false);
+        var queuedSaved = await queuedSaveTask.ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(queuedSaved, Is.False);
+            Assert.That(a.HasDeferredSave, Is.True);
+            Assert.That(recorder.SaveCount, Is.Zero, "Save queued before item was detached must still defer once it acquires the lock.");
+        });
+
+        // Restore detached item, then open a real trade and confirm plain SaveProgressAsync and ChangeCoinsAsync defer and roll back coins.
+        Assert.That(await a.TemporaryStorage!.RemoveItemAsync(itemA).ConfigureAwait(false), Is.True);
+        Assert.That(await a.Inventory!.AddItemAsync(itemA).ConfigureAwait(false), Is.True);
+        a.BackupInventory = null;
+        await OpenTradeAndOfferAsync(a, b, itemA, itemB).ConfigureAwait(false);
+        recorder.Reset();
+
+        Assert.That(await a.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        var changeCoins = typeof(CashShopCoinExtensions).GetMethod("ChangeCoinsAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var coinChanged = await ((ValueTask<bool>)changeCoins.Invoke(null, [a, CashShopCoinType.WCoinC, -25, CashShopBalanceReason.MarketPurchase, null])!).ConfigureAwait(false);
+        Assert.That(coinChanged, Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(a.Account.WCoinC, Is.EqualTo(100), "Coin balance must roll back when ChangeCoinsAsync defers.");
+            Assert.That(recorder.SaveCount, Is.Zero);
+            Assert.That(a.TemporaryStorage!.Items, Has.Count.EqualTo(1));
+        });
+
+        // Closing the trade restores the offered item and flushes the deferred save.
+        await new TradeCancelAction().CancelTradeAsync(a).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(a.HasDeferredSave, Is.False);
+            Assert.That(recorder.SaveCount, Is.GreaterThanOrEqualTo(1));
+            Assert.That(a.Inventory!.GetItem(FirstSlot), Is.SameAs(itemA));
         });
     }
 

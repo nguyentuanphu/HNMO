@@ -154,6 +154,24 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
     }
 
     /// <inheritdoc />
+    public ValueTask<bool> EnsureAccountAsync(SharedAccount account, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(account);
+        if (string.IsNullOrWhiteSpace(account.LoginName))
+        {
+            return new(false);
+        }
+
+        lock (this._gate)
+        {
+            var key = account.LoginName.Trim();
+            this._accounts.TryAdd(key, account);
+            return new(true);
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
         string loginName,
         string hostDay,
