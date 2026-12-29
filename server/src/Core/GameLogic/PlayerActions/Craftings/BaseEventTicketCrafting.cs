@@ -49,7 +49,7 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
             return CraftingResult.LackingMixItems;
         }
 
-        if (rest.Count > found.Count || CountPieces(rest) > found.Count)
+        if (rest.Count > found.Count)
         {
             return CraftingResult.TooManyItems;
         }
@@ -60,7 +60,7 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
             return CraftingResult.IncorrectMixItems;
         }
 
-        itemLinks = [.. found.Select(x => new CraftingRequiredItemLink([x], new TransientItemCraftingRequiredItem()))];
+        itemLinks = [.. found.Select(x => new CraftingRequiredItemLink([x], SinglePieceRequirement()))];
         if (talismans.Count > 0)
         {
             itemLinks.Add(LinkTalismans(talismans));
@@ -77,6 +77,9 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
     /// <remarks>Unconfirmed: the ticket has its whole durability.</remarks>
     protected override ValueTask<IReadOnlyList<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
         => new([CreateItem(player, this.GetTicket(player)!, requiredItems[0].Items.First().Level)]);
+
+    private static ItemCraftingRequiredItem SinglePieceRequirement()
+        => new() { MinimumAmount = 1, MaximumAmount = 1, SuccessResult = MixResult.Disappear, FailResult = MixResult.Disappear };
 
     private DataModel.Configuration.Items.ItemDefinition? GetTicket(Player player) => CraftingKinds.FindDefinition(player, this._ticket);
 }

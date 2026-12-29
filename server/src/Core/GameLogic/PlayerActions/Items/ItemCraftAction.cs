@@ -45,7 +45,8 @@ public class ItemCraftAction
     /// <param name="settings">The settings of the recipe, if there are any.</param>
     /// <returns>The handler; <c>null</c> if there is no such class, or if it lacks its settings.</returns>
     public static IItemCraftingHandler? Create(string typeName, SimpleCraftingSettings? settings)
-        => HandlersWithoutSettings.TryGetValue(typeName, out var create) ? create()
+        => string.IsNullOrWhiteSpace(typeName) ? (settings is not null ? new SimpleItemCraftingHandler(settings) : null)
+            : HandlersWithoutSettings.TryGetValue(typeName, out var create) ? create()
             : settings is not null && HandlersWithSettings.TryGetValue(typeName, out var createWithSettings) ? createWithSettings(settings)
             : null;
 

@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.Views.NPC;
 
 /// <summary>Adds the options against other players to an item for level 380.</summary>
 /// <param name="settings">The settings.</param>
@@ -16,6 +17,19 @@ public class GuardianOptionCrafting(SimpleCraftingSettings settings) : SimpleIte
 {
     /// <summary>Gets the reference of the item in the recipe.</summary>
     public static byte ItemReference { get; } = 0x88;
+
+    /// <inheritdoc />
+    public override CraftingResult? TryGetRequiredItems(Player player, out IList<CraftingRequiredItemLink> items, out byte successRateByItems)
+    {
+        var error = base.TryGetRequiredItems(player, out items, out successRateByItems);
+        if (error is null && items.Where(x => x.ItemRequirement.Reference == ItemReference).Sum(x => CountPieces(x.Items)) > 1)
+        {
+            successRateByItems = 0;
+            return CraftingResult.TooManyItems;
+        }
+
+        return error;
+    }
 
     /// <inheritdoc />
     /// <remarks>Unconfirmed: that an item is one for level 380 if it can have the option.</remarks>

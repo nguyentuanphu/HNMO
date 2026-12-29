@@ -48,7 +48,7 @@ internal static class FenrirUpgrade
             return CraftingResult.LackingMixItems;
         }
 
-        if (amounts != (1, 1, JewelsOfLife))
+        if (horns.Count > 1 || chaos.Count > 1)
         {
             return CraftingResult.TooManyItems;
         }
@@ -68,7 +68,8 @@ internal static class FenrirUpgrade
         links =
         [
             new(horns, new TransientItemCraftingRequiredItem { SuccessResult = MixResult.StaysAsIs }),
-            new([.. chaos, .. life], new TransientItemCraftingRequiredItem()),
+            new(chaos, new ItemCraftingRequiredItem { MinimumAmount = 1, MaximumAmount = 1, SuccessResult = MixResult.Disappear, FailResult = MixResult.Disappear }),
+            new(life, new ItemCraftingRequiredItem { MinimumAmount = JewelsOfLife, MaximumAmount = JewelsOfLife, SuccessResult = MixResult.Disappear, FailResult = MixResult.Disappear }),
             new(rest, new TransientItemCraftingRequiredItem()),
         ];
         return null;
