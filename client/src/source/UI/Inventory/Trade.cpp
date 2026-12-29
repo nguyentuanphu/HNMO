@@ -719,9 +719,16 @@ void CTrade::GetYourID(wchar_t* pszYourID)
 
 bool CTrade::ProcessToReceiveTradeRequest(const wchar_t* pszYourID)
 {
-    if (g_pNewUISystem->IsImpossibleTradeInterface())
+    auto sendResponse = [](bool accept)
     {
-        SocketClient->ToGameServer()->SendTradeRequestResponse(false);
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            SocketClient->ToGameServer()->SendTradeRequestResponse(accept);
+    };
+
+    if (g_pNewUISystem == nullptr || g_pNewUISystem->IsImpossibleTradeInterface()
+        || mu::ui::window::g_pGenericConfirmDialog == nullptr || pszYourID == nullptr)
+    {
+        sendResponse(false);
         return false;
     }
 
@@ -734,8 +741,8 @@ bool CTrade::ProcessToReceiveTradeRequest(const wchar_t* pszYourID)
         { m_szYourID, false },
         { I18N::Game::WouldLikeToTradeWithYou, false },
     };
-    cfg.onPrimary = [] { SocketClient->ToGameServer()->SendTradeRequestResponse(true); };
-    cfg.onCancel = [] { SocketClient->ToGameServer()->SendTradeRequestResponse(false); };
+    cfg.onPrimary = [sendResponse] { sendResponse(true); };
+    cfg.onCancel = [sendResponse] { sendResponse(false); };
     mu::ui::window::g_pGenericConfirmDialog->Show(std::move(cfg));
 
     mu::ui::window::CInventoryCtrl::BackupPickedItem();
