@@ -807,7 +807,7 @@ internal sealed class Group2ReviewFixesTests : GameContextTestBase
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod?.Name == nameof(IContext.SaveChangesAsync))
+            if (targetMethod?.Name is nameof(IContext.SaveChangesAsync) or nameof(IContext.SavePairAtomicallyAsync))
             {
                 this._gate.SaveCalls++;
                 if (this._gate.ThrowUnclearOnce)

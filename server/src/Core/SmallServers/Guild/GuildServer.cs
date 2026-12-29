@@ -21,6 +21,9 @@ public class GuildServer : IGuildServer
     /// </summary>
     public static readonly byte OfflineServerId = (byte)SpecialServerId.Offline;
 
+    /// <summary>Default inactivity window after which an absent Guild Master may be succeeded automatically.</summary>
+    public static readonly TimeSpan DefaultMasterAbsenceThreshold = TimeSpan.FromDays(30);
+
     private readonly IGuildChangePublisher _publisher;
     private readonly IPersistenceContextProvider _persistenceProvider;
     private readonly ILogger<GuildServer> _logger;
@@ -897,6 +900,115 @@ public class GuildServer : IGuildServer
         {
             this._coordinationGate.Release();
         }
+    }
+
+    /// <summary>Automatically promotes the highest-ranking eligible member when the Guild Master is absent past <paramref name="absenceThreshold"/>.</summary>
+    /// <param name="guildId">The runtime guild identifier.</param>
+    /// <param name="masterLastSeenUtc">When the current Guild Master was last active (UTC).</param>
+    /// <param name="absenceThreshold">Minimum inactivity duration before succession triggers.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>The promoted member's character ID and name, or <c>null</c> when succession did not occur.</returns>
+    public async ValueTask<(Guid CharacterId, string PlayerName)?> TryPromoteSuccessorIfMasterAbsentAsync(
+        uint guildId,
+        DateTime masterLastSeenUtc,
+        TimeSpan absenceThreshold,
+        DateTime utcNow)
+    {
+        if (absenceThreshold <= TimeSpan.Zero || utcNow.ToUniversalTime() - masterLastSeenUtc.ToUniversalTime() < absenceThreshold)
+        {
+            return null;
+        }
+
+        (Guid Id, string Name, byte ServerId)? promoted = null;
+        (Guid Id, string Name, byte ServerId)? demoted = null;
+
+        await this._coordinationGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
+            {
+                return null;
+            }
+
+            var masterPair = record.Roster.FirstOrDefault(p => p.Value.PlayerPosition == GuildPosition.GuildMaster);
+            if (masterPair.Value is null || masterPair.Value.ServerId != OfflineServerId)
+            {
+                return null;
+            }
+
+            var successorPair = record.Roster
+                .Where(p => p.Key != masterPair.Key && p.Value.PlayerPosition != GuildPosition.GuildMaster)
+                .OrderBy(p => p.Value.PlayerPosition switch
+                {
+                    GuildPosition.AssistantMaster => 0,
+                    GuildPosition.BattleMaster => 1,
+                    _ => 2,
+                })
+                .ThenBy(p => p.Value.PlayerName, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (successorPair.Value is null)
+            {
+                return null;
+            }
+
+            var dbMaster = record.FindPersistentMember(masterPair.Key);
+            var dbSuccessor = record.FindPersistentMember(successorPair.Key);
+            if (dbMaster is null || dbSuccessor is null)
+            {
+                return null;
+            }
+
+            var priorMasterStatus = dbMaster.Status;
+            var priorSuccessorStatus = dbSuccessor.Status;
+            dbMaster.Status = GuildPosition.NormalMember;
+            dbSuccessor.Status = GuildPosition.GuildMaster;
+
+            try
+            {
+                if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    dbMaster.Status = priorMasterStatus;
+                    dbSuccessor.Status = priorSuccessorStatus;
+                    await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                    return null;
+                }
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Failed to persist Guild Master succession for guild {GuildId}.", guildId);
+                dbMaster.Status = priorMasterStatus;
+                dbSuccessor.Status = priorSuccessorStatus;
+                await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                return null;
+            }
+
+            masterPair.Value.PlayerPosition = GuildPosition.NormalMember;
+            successorPair.Value.PlayerPosition = GuildPosition.GuildMaster;
+            demoted = (masterPair.Key, masterPair.Value.PlayerName ?? string.Empty, masterPair.Value.ServerId);
+            promoted = (successorPair.Key, successorPair.Value.PlayerName ?? string.Empty, successorPair.Value.ServerId);
+        }
+        finally
+        {
+            this._coordinationGate.Release();
+        }
+
+        if (promoted is { } p && p.ServerId != OfflineServerId)
+        {
+            await this._publisher.AssignGuildToPlayerAsync(
+                p.ServerId,
+                p.Name,
+                new GuildMemberStatus(guildId, GuildPosition.GuildMaster)).ConfigureAwait(false);
+        }
+
+        if (demoted is { } d && d.ServerId != OfflineServerId)
+        {
+            await this._publisher.AssignGuildToPlayerAsync(
+                d.ServerId,
+                d.Name,
+                new GuildMemberStatus(guildId, GuildPosition.NormalMember)).ConfigureAwait(false);
+        }
+
+        return promoted is { } result ? (result.Id, result.Name) : null;
     }
 
     private static bool IsAssignablePosition(GuildPosition candidateRole) =>

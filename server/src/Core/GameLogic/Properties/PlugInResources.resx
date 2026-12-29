@@ -3607,6 +3607,78 @@
   <data name="ItemExpiryPeriodicTaskPlugIn_Name" xml:space="preserve">
     <value>Item expiry sweep</value>
   </data>
+  <data name="JewelOfElevationConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Raises the level of an eligible item by +1 up to +15.</value>
+  </data>
+  <data name="JewelOfElevationConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Elevation consume handler</value>
+  </data>
+  <data name="JewelOfExtensionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Extends a timed item's expiry by one day or restores full durability on a permanent item.</value>
+  </data>
+  <data name="JewelOfExtensionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Extension consume handler</value>
+  </data>
+  <data name="KalimaTicketConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Opens a Kalima gate matching the player's level when using a Kalima ticket.</value>
+  </data>
+  <data name="KalimaTicketConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Kalima ticket consume handler</value>
+  </data>
+  <data name="ResetAgilityFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Refunds up to 10 agility points back into free level-up points when unequipped.</value>
+  </data>
+  <data name="ResetAgilityFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Reset agility fruit consume handler</value>
+  </data>
+  <data name="ResetCommandFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Refunds up to 10 command points back into free level-up points when unequipped.</value>
+  </data>
+  <data name="ResetCommandFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Reset command fruit consume handler</value>
+  </data>
+  <data name="ResetEnergyFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Refunds up to 10 energy points back into free level-up points when unequipped.</value>
+  </data>
+  <data name="ResetEnergyFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Reset energy fruit consume handler</value>
+  </data>
+  <data name="ResetStrengthFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Refunds up to 10 strength points back into free level-up points when unequipped.</value>
+  </data>
+  <data name="ResetStrengthFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Reset strength fruit consume handler</value>
+  </data>
+  <data name="ResetVitalityFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Refunds up to 10 vitality points back into free level-up points when unequipped.</value>
+  </data>
+  <data name="ResetVitalityFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Reset vitality fruit consume handler</value>
+  </data>
+  <data name="SantaInvitationConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Warps the player to Santa's Village when not inside an event.</value>
+  </data>
+  <data name="SantaInvitationConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Santa Invitation consume handler</value>
+  </data>
+  <data name="SiegePotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Grants a 60-second Bless Potion damage boost or Soul Potion attack speed boost.</value>
+  </data>
+  <data name="SiegePotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Siege Potion consume handler</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Records the player's coordinates on first use and warps back on second use.</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman of Mobility consume handler</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Records the player's current map and coordinates as a resurrection anchor.</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman of Resurrection consume handler</value>
+  </data>
   <data name="VipPlugIn_Name" xml:space="preserve">
     <value>VIP Memberships</value>
   </data>

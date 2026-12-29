@@ -6,9 +6,11 @@ namespace HNMO.GameLogic.MiniGames;
 
 using System.Threading;
 using HNMO.AttributeSystem;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
@@ -56,6 +58,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     private const byte RelicGroup = 14;
     private const short RelicNumber = 64;
     private const short RewardMapNumber = 2;
+    private const int DefaultWinnerZen = 300_000;
 
     private static readonly TimeSpan StatueDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan SkillDuration = TimeSpan.FromSeconds(15);
@@ -248,7 +251,15 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
 
         if (isFirst && winners.Contains(player))
         {
-            await this.CreateRewards(winners).GiveAsync(player, 1, 0, x => !IsExperience(x)).ConfigureAwait(false);
+            var hasConfiguredNonXp = this.Definition.Rewards.Any(x => !IsExperience(x.RewardType));
+            if (hasConfiguredNonXp)
+            {
+                await this.CreateRewards(winners).GiveAsync(player, 1, 0, x => !IsExperience(x)).ConfigureAwait(false);
+            }
+            else
+            {
+                await this.GiveDefaultWinnerPrizeAsync(player).ConfigureAwait(false);
+            }
         }
 
         await this.TakeQuestItemsAsync(player, player.Position).ConfigureAwait(false);
@@ -386,6 +397,62 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
 
     private MiniGameRewards CreateRewards(IReadOnlyList<Player> winners)
         => new(this, this.GameContext, winners.FirstOrDefault(), this.RemainingTime, new HashSet<MonsterDefinition>(), random, winners);
+
+    private async ValueTask GiveDefaultWinnerPrizeAsync(Player player)
+    {
+        await player.RunPersistenceExclusiveAsync(() =>
+        {
+            var paid = (int)Math.Clamp((long)player.MaximumMoney - player.Money, 0, DefaultWinnerZen);
+            if (paid > 0 && !player.TryAddMoney(paid))
+            {
+                paid = 0;
+            }
+
+            if (paid < DefaultWinnerZen)
+            {
+                player.ShowMessage(() => PlayerMessage.AwardMoneyFailByFullInventory);
+            }
+
+            return default(ValueTask);
+        }).ConfigureAwait(false);
+
+        var candidates = this.GameContext.Configuration.Items
+            .Where(i => i.IsActive && i.DropsFromMonsters && i.Group is <= 11 or 14)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        var chosen = candidates[this._random.NextInt(0, candidates.Count)];
+        var item = new TemporaryItem { Definition = chosen };
+        item.Durability = item.IsStackable() ? 1 : Math.Max((byte)1, chosen.Durability);
+
+        var stored = await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (player.Inventory is { } inventory && inventory.CheckInvSpace(item) is not null)
+            {
+                var created = player.CreateStoredItem(item);
+                if (await inventory.AddItemAsync(created).ConfigureAwait(false))
+                {
+                    player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(created));
+                    ItemExpirySender.QueueItemExpiry(player, created);
+                    return true;
+                }
+
+                await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            }
+
+            var keepResult = await this.GameContext.MiniGameRules.KeepRewardAsync(player, item, this.Definition.Type, MiniGameRewards.DaysInCase).ConfigureAwait(false);
+            return keepResult != RewardCaseResult.Refused;
+        }).ConfigureAwait(false);
+
+        if (!stored)
+        {
+            var place = this.Map.Terrain.GetRandomCoordinate(player.Position, 1, this._random);
+            await this.Map.TryAddDropAsync(new DroppedItem(item, place, this.Map, this.GameContext.Configuration.ItemDropDuration, [player], this.GameContext.Clock)).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>Gets the area of a team. At the beginning its players stand in the first row; whoever has died comes back anywhere in it.</summary>
     private ExitGate GetPlaces(IllusionTempleTeam team) => team == IllusionTempleTeam.AlliedForces

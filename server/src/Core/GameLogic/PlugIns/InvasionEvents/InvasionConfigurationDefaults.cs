@@ -14,10 +14,18 @@ public static class InvasionConfigurationDefaults
     private const ushort Lorencia = 0;
     private const ushort Devias = 2;
     private const ushort Noria = 3;
+    private const ushort LostTower = 4;
     private const ushort Atlans = 7;
     private const ushort Tarkan = 8;
+    private const ushort Icarus = 10;
+    private const ushort Aida = 33;
+    private const ushort Kanturu = 37;
+    private const ushort KanturuRemain = 38;
+    private const ushort Elbeland = 51;
+    private const ushort SwampOfCalmness = 56;
+    private const ushort Raklion = 57;
 
-    /// <summary>Gets the invasion of the golden monsters.</summary>
+    /// <summary>Gets the invasion of the golden monsters (including Season 6+ golden monsters 493..502).</summary>
     public static PeriodicInvasionConfiguration Golden => Create(
         new(0, 30),
         Mob(43, 20, Lorencia),
@@ -28,7 +36,17 @@ public static class InvasionConfigurationDefaults
         Mob(80, 10, Atlans),
         Mob(83, 20, Tarkan),
         Mob(82, 10, Tarkan),
-        Mob(79, 10, Lorencia, Noria, Devias));
+        Mob(79, 10, Lorencia, Noria, Devias),
+        Mob(493, 10, Devias),
+        Mob(494, 10, LostTower),
+        Mob(495, 10, Aida),
+        Mob(496, 10, Icarus),
+        Mob(497, 10, Kanturu),
+        Mob(498, 10, KanturuRemain),
+        Mob(499, 10, Raklion),
+        Mob(500, 10, SwampOfCalmness),
+        Mob(501, 5, Tarkan, Atlans),
+        Mob(502, 10, Elbeland));
 
     /// <summary>Gets the invasion of the red dragons.</summary>
     public static PeriodicInvasionConfiguration RedDragon => Create(new(1, 30), Mob(44, 5, Lorencia, Noria, Devias));
