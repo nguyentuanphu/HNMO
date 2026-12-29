@@ -54,6 +54,60 @@ internal sealed class RealmDataIntegrationTests
         Assert.Throws<InvalidDataException>(() => RealmDataManifestSerializer.Deserialize("""{"season":"s6"}"""u8));
     }
 
+    /// <summary>Serializer round-trips faithfully across all four supported seasons.</summary>
+    /// <param name="season">The realm season key.</param>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public void ManifestSerializerRoundTripsAllFourSeasons(string season)
+    {
+        var manifest = BuildManifest(season, HashOf([1]), HashOf([2]), HashOf([3]));
+        var decoded = RealmDataManifestSerializer.Deserialize(RealmDataManifestSerializer.Serialize(manifest));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decoded.Season, Is.EqualTo(season));
+            Assert.That(decoded.SchemaVersion, Is.EqualTo(manifest.SchemaVersion));
+            Assert.That(decoded.TableCounts, Is.EqualTo(manifest.TableCounts));
+            Assert.That(decoded.TerrainAssets, Is.EqualTo(manifest.TerrainAssets));
+            Assert.That(decoded.LocalizationBundles, Is.EqualTo(manifest.LocalizationBundles));
+        });
+    }
+
+    /// <summary>Serializer strictly rejects whitespace-only, literal null, comments, trailing commas, and unmapped extra fields.</summary>
+    [Test]
+    public void ManifestSerializerRejectsWhitespaceNullAndExtraFields()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidDataException>(() => RealmDataManifestSerializer.Deserialize("   \r\n\t "u8));
+            Assert.Throws<InvalidDataException>(() => RealmDataManifestSerializer.Deserialize("null"u8));
+            Assert.Throws<InvalidDataException>(() => RealmDataManifestSerializer.Deserialize("""{"season":"s6","schemaVersion":1,"tableCounts":{},"terrainAssets":[],"localizationBundles":[],"extra":"nope"}"""u8));
+            Assert.Throws<InvalidDataException>(() => RealmDataManifestSerializer.Deserialize("""{"season":"s6",/*c*/"schemaVersion":1,"tableCounts":{},"terrainAssets":[],"localizationBundles":[]}"""u8));
+            Assert.Throws<InvalidDataException>(() => RealmDataManifestSerializer.Deserialize("""{"season":"s6","schemaVersion":1,"tableCounts":{},"terrainAssets":[],"localizationBundles":[],}"""u8));
+        });
+    }
+
+    /// <summary>Directory source handles missing root folders cleanly and returns false/null on unsafe paths.</summary>
+    [Test]
+    public void DirectoryRealmDataSourceHandlesMissingRootAndUnsafePaths()
+    {
+        var missingRoot = Path.Combine(this._tempDir, "does-not-exist");
+        var source = new DirectoryRealmDataSource(missingRoot);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(source.Exists("terrains/Terrain1.att"), Is.False);
+            Assert.That(source.ReadAsset("terrains/Terrain1.att"), Is.Null);
+            Assert.That(source.Exists("../escape.att"), Is.False);
+            Assert.That(source.Exists("/abs/path.att"), Is.False);
+            Assert.That(source.Exists(@"C:\abs\path.att"), Is.False);
+            Assert.That(source.Exists("bad\0name.att"), Is.False);
+            Assert.Throws<InvalidDataException>(() => source.GetManifest());
+        });
+    }
+
     /// <summary>Directory source serves contained files, blocks traversal/rooted paths, and passes full SHA-256 verification.</summary>
     [Test]
     public void DirectoryRealmDataSourceAndVerifierValidateBundle()
