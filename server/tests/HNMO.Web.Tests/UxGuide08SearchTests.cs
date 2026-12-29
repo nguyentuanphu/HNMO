@@ -25,8 +25,8 @@ public sealed class UxGuide08SearchTests
         {
             ("đồ nguyên bản +0", "npc-shop-plus0", "merchants"),
             ("plain +0 shop items", "npc-shop-plus0", "merchants"),
-            ("cloudflare tunnel", "online-3way-guide", "host-settings"),
-            ("mở online", "online-3way-guide", "host-settings"),
+            ("cloudflare tunnel", "online-3way-guide", "online-guide"),
+            ("mở online", "online-3way-guide", "online-guide"),
             ("google expired", "google-clock-skew", "login"),
             ("clock skew", "google-clock-skew", "login"),
             ("realm A B", "brand-rename", "brand"),

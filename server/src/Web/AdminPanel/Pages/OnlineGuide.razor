@@ -1,0 +1,162 @@
+@page "/online-guide"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@inject IJSRuntime JsRuntime
+
+<AdminPageTitle>@L("Go Online Guide (LAN / Cloudflare Tunnel / VPS)", "Hướng dẫn mở Online (LAN / Cloudflare Tunnel / VPS)")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Go Online Guide", "Hướng dẫn mở Online")" />
+
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Go Online: LAN, Cloudflare Tunnel & VPS", "Mở Online: LAN, Cloudflare Tunnel & VPS")</h1>
+    <InfoTip WhatItChangesEn="Interactive host guide comparing the 3 supported ways to expose HNMO online with copyable setup commands and troubleshooting."
+             WhatItChangesVi="Hướng dẫn tương tác so sánh 3 cách mở Online cho HNMO kèm lệnh sao chép nhanh và bảng xử lý sự cố."
+             ImpactEn="Read-only guide page; links directly to /servers, /domain-https, and /host-settings."
+             ImpactVi="Trang hướng dẫn chỉ đọc; liên kết trực tiếp tới /servers, /domain-https và /host-settings."
+             RequiresRestart="false" />
+</div>
+
+<p class="text-muted mb-3">
+    @L("Choose the option that matches your players. No changes are applied until you run the commands or save settings on the linked pages.",
+       "Chọn phương án phù hợp với nhóm người chơi của bạn. Trang này chỉ hướng dẫn và không tự thay đổi cấu hình máy chủ.")
+</p>
+
+<div class="btn-group mb-4" role="group" aria-label="@L("Online deployment options", "Các cách mở Online")">
+    <button type="button" id="online-tab-1" class="btn @(this._selectedOption == 1 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 1">
+        1. @L("Private Group (LAN / Tailscale)", "Nhóm riêng (LAN / Tailscale)")
+    </button>
+    <button type="button" id="online-tab-2" class="btn @(this._selectedOption == 2 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 2">
+        2. @L("Cloudflare Tunnel (cloudflared)", "Cloudflare Tunnel (cloudflared)")
+    </button>
+    <button type="button" id="online-tab-3" class="btn @(this._selectedOption == 3 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 3">
+        3. @L("Public IP / VPS", "IP Công khai / VPS")
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(this._copiedNotice))
+{
+    <div class="alert alert-success py-2 mb-3" role="status" id="online-guide-copied">@this._copiedNotice</div>
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-12 @(this._selectedOption == 1 ? "border-primary" : string.Empty)">
+        <section class="card @(this._selectedOption == 1 ? "border-primary shadow-sm" : string.Empty)" id="online-option-tailscale">
+            <div class="card-body">
+                <h2 class="h5">@L("Option 1: Private Group (LAN / Tailscale) — Zero Port-Forwarding", "Cách 1: Nhóm riêng (LAN / Tailscale) — Không cần mở port")</h2>
+                <p class="mb-2">@L("Fastest way for friends and private testing. Works for both Web (:11080) and Desktop TCP (:44405..44706, :55901+) without touching router NAT.", "Cách nhanh nhất cho bạn bè và thử nghiệm riêng. Hỗ trợ cả Web (:11080) lẫn Desktop TCP (:44405..44706, :55901+) mà không cần mở port router.")</p>
+                <ol class="mb-3">
+                    <li>@L("Install Tailscale on the host PC and invite friends into your Tailnet (or share the node).", "Cài Tailscale trên máy chủ và mời bạn bè vào Tailnet (hoặc chia sẻ node).")</li>
+                    <li>@L("Give players your Tailscale IPv4/MagicDNS address for both Web and Desktop Launcher.", "Gửi địa chỉ Tailscale IPv4/MagicDNS cho người chơi để vào Web hoặc Desktop Launcher.")</li>
+                </ol>
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" class="form-control font-monospace" readonly value="@TailscaleCommand" aria-label="Tailscale command" />
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(TailscaleCommand)">@L("Copy", "Sao chép")</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-12">
+        <section class="card @(this._selectedOption == 2 ? "border-primary shadow-sm" : string.Empty)" id="online-option-cloudflare">
+            <div class="card-body">
+                <h2 class="h5">@L("Option 2: Cloudflare Tunnel (cloudflared) — Free HTTPS Webgame & AdminPanel", "Cách 2: Cloudflare Tunnel (cloudflared) — HTTPS miễn phí cho Webgame & AdminPanel")</h2>
+                <p class="mb-2">@L("Exposes Web (:11080) and AdminPanel over HTTPS with a custom domain and zero router port-forwarding. Note: Desktop TCP (:44405..44706, :55901+) still requires Tailscale or VPS port-forwarding.", "Mở Web (:11080) và AdminPanel qua HTTPS với tên miền riêng mà không cần mở port router. Lưu ý: bản Desktop TCP (:44405..44706, :55901+) vẫn cần Tailscale hoặc mở port VPS.")</p>
+                <div class="mb-2">
+                    <div class="small text-muted mb-1">@L("Quick temporary tunnel (testing):", "Tunnel tạm thời (thử nghiệm nhanh):")</div>
+                    <div class="input-group input-group-sm mb-2">
+                        <input type="text" class="form-control font-monospace" readonly value="@CloudflareQuickCommand" aria-label="Cloudflare quick tunnel command" />
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(CloudflareQuickCommand)">@L("Copy", "Sao chép")</button>
+                    </div>
+                    <div class="small text-muted mb-1">@L("Named production tunnel (custom domain):", "Tunnel cố định (tên miền riêng):")</div>
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control font-monospace" readonly value="@CloudflareNamedCommand" aria-label="Cloudflare named tunnel command" />
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(CloudflareNamedCommand)">@L("Copy", "Sao chép")</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-12">
+        <section class="card @(this._selectedOption == 3 ? "border-primary shadow-sm" : string.Empty)" id="online-option-vps">
+            <div class="card-body">
+                <h2 class="h5">@L("Option 3: Public IP / VPS — Full Web + Desktop TCP & Multi-VPS Scaling", "Cách 3: IP Công khai / VPS — Đủ Web + Desktop TCP & Mở rộng Multi-VPS")</h2>
+                <p class="mb-2">@L("Required for public Desktop clients without Tailscale and for multi-VPS realm scaling (one shared PostgreSQL/Portal node plus per-season GameServer nodes).", "Bắt buộc cho bản Desktop công khai không dùng Tailscale và khi mở rộng nhiều VPS (một node PostgreSQL/Portal dùng chung + các node GameServer theo season).")</p>
+                <ul class="mb-3">
+                    <li><code>11080/TCP</code> — @L("Website, Webgame & AdminPanel HTTP/HTTPS origin", "Cổng gốc Website, Webgame & AdminPanel HTTP/HTTPS")</li>
+                    <li><code>44405..44706/TCP</code> — @L("ConnectServer ports (44405..44408 / 44706 per realm)", "Cổng ConnectServer (44405..44408 / 44706 theo từng cụm)")</li>
+                    <li><code>55901+/TCP</code> — @L("GameServer ports (55901, 55902, ... per channel/season)", "Cổng GameServer (55901, 55902, ... theo từng kênh/season)")</li>
+                </ul>
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" class="form-control font-monospace" readonly value="@WindowsFirewallCommand" aria-label="Windows Firewall command" />
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(WindowsFirewallCommand)">@L("Copy", "Sao chép")</button>
+                </div>
+                <div class="input-group input-group-sm">
+                    <input type="text" class="form-control font-monospace" readonly value="@LinuxUfwCommand" aria-label="Linux ufw command" />
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(LinuxUfwCommand)">@L("Copy", "Sao chép")</button>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="card mb-4" id="online-troubleshooting">
+    <div class="card-body">
+        <h2 class="h5 mb-3">@L("Quick Symptom Troubleshooting", "Xử lý nhanh các sự cố thường gặp")</h2>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L("Symptom", "Hiện tượng")</th>
+                        <th>@L("Cause", "Nguyên nhân")</th>
+                        <th>@L("Fix", "Cách xử lý")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>Google OAuth expired / iat_future</code></td>
+                        <td>@L("PC clock skewed beyond 300s tolerance", "Đồng hồ máy lệch quá 300 giây")</td>
+                        <td>@L("Sync Windows/Linux NTP clock and timezone, then retry sign-in.", "Đồng bộ lại đồng hồ NTP và múi giờ máy chủ, rồi đăng nhập lại.")</td>
+                    </tr>
+                    <tr>
+                        <td><code>Port conflict / bind failed</code></td>
+                        <td>@L("Another process or season uses the same port", "Tiến trình khác hoặc season khác đang dùng chung cổng")</td>
+                        <td>@L("Inspect and reassign ConnectServer/GameServer ports in ", "Kiểm tra và đổi cổng ConnectServer/GameServer tại ")<a href="servers">/servers</a>.</td>
+                    </tr>
+                    <tr>
+                        <td>@L("WebSocket / HTTPS redirect loop", "Lỗi WebSocket / lặp chuyển hướng HTTPS")</td>
+                        <td>@L("Missing X-Forwarded-Proto, Upgrade, or Connection headers", "Thiếu header X-Forwarded-Proto, Upgrade hoặc Connection ở reverse proxy")</td>
+                        <td>@L("Forward Upgrade/Connection & X-Forwarded-Proto headers in Nginx/Caddy/Cloudflare and verify ", "Bật chuyển tiếp Upgrade/Connection & X-Forwarded-Proto trên Nginx/Caddy/Cloudflare và kiểm tra ")<a href="domain-https">/domain-https</a>.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+@code {
+    private const string TailscaleCommand = "tailscale up --accept-dns=false";
+    private const string CloudflareQuickCommand = "cloudflared tunnel --url http://localhost:11080";
+    private const string CloudflareNamedCommand = "cloudflared tunnel run hnmo-web --url http://localhost:11080";
+    private const string WindowsFirewallCommand = "New-NetFirewallRule -DisplayName \"HNMO Ports\" -Direction Inbound -Protocol TCP -LocalPort 11080,44405-44706,55901-55920 -Action Allow";
+    private const string LinuxUfwCommand = "sudo ufw allow 11080/tcp && sudo ufw allow 44405:44706/tcp && sudo ufw allow 55901:55920/tcp";
+
+    private int _selectedOption = 1;
+    private string? _copiedNotice;
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private async Task CopySnippetAsync(string command)
+    {
+        try
+        {
+            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", command);
+            this._copiedNotice = L("Copied command to clipboard.", "Đã sao chép lệnh vào bộ nhớ tạm.");
+        }
+        catch
+        {
+            this._copiedNotice = L("Select and copy the command above manually.", "Hãy bôi đen và sao chép lệnh ở trên.");
+        }
+    }
+}

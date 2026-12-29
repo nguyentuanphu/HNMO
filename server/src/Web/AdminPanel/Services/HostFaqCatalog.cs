@@ -57,7 +57,7 @@ public static class HostFaqCatalog
             "Hướng dẫn mở Online 3 cách: Cloudflare Tunnel, Tailscale Share và mở port VPS",
             "Cloudflare Tunnel (quick or named) exposes Web (:8080) over HTTPS with zero router setup, while Desktop TCP (:44406/:45901..) requires VPS/router port-forwarding or Tailscale Share.",
             "Cloudflare Tunnel (nhanh hoặc cố định) mở Web (:8080) qua HTTPS không cần mở port, còn Desktop TCP (:44406/:45901..) cần VPS/mở port router hoặc Tailscale Share.",
-            "host-settings",
+            "online-guide",
             ["cloudflare", "tunnel", "tailscale", "vps", "port", "8080", "44406", "45901", "online"]),
         new(
             "npc-shop-plus0",
