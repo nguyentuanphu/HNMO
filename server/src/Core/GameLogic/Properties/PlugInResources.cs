@@ -3622,5 +3622,11 @@ public class PlugInResources
     /// <summary>Gets the text <c>UnlockItemChatCommandPlugIn_Name</c>.</summary>
     public static string UnlockItemChatCommandPlugIn_Name => GetText(nameof(UnlockItemChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>WerewolfQuarrelNpcPlugIn_Description</c>.</summary>
+    public static string WerewolfQuarrelNpcPlugIn_Description => GetText(nameof(WerewolfQuarrelNpcPlugIn_Description));
+
+    /// <summary>Gets the text <c>WerewolfQuarrelNpcPlugIn_Name</c>.</summary>
+    public static string WerewolfQuarrelNpcPlugIn_Name => GetText(nameof(WerewolfQuarrelNpcPlugIn_Name));
+
     private static string GetText(string key) => ResourceManager.GetString(key, Culture)!;
 }

@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.Properties;
 
-/// <summary>Brings a player to the map of a quest.</summary>
-/// <remarks>Missing: which NPC does it. Any open dialog is enough.</remarks>
+/// <summary>Brings a player (and eligible nearby party members) to the map of a quest.</summary>
 public abstract class EnterQuestMapAction
 {
+    private const double PartyWarpRange = 15.0;
+
     private readonly short _questNumber;
     private readonly short _mapNumber;
     private readonly int _minimumLevel;
@@ -30,17 +33,18 @@ public abstract class EnterQuestMapAction
         this._price = price;
     }
 
-    /// <summary>Brings the player to the map.</summary>
+    /// <summary>Brings the player (and eligible nearby party members) to the map.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>
-    /// Unconfirmed: who has the quest or has finished it can enter, and who hasn't isn't told why; everybody pays for itself, also in a
-    /// party; the level is the same for all classes; the player arrives at the spawn gate of the map, or else at any gate of it.
-    /// </remarks>
-    public async ValueTask TryEnterQuestMapAsync(Player player)
+    public ValueTask TryEnterQuestMapAsync(Player player) => this.TryEnterQuestMapAsync(player, requireOpenDialog: true);
+
+    /// <summary>Brings the player (and eligible nearby party members) to the map.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="requireOpenDialog">Whether the player must already be in <see cref="PlayerState.NpcDialogOpened"/> with an open NPC.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask TryEnterQuestMapAsync(Player player, bool requireOpenDialog)
     {
-        if (player.PlayerState.CurrentState != PlayerState.NpcDialogOpened
-            || player.OpenedNpc is null
+        if ((requireOpenDialog && (player.PlayerState.CurrentState != PlayerState.NpcDialogOpened || player.OpenedNpc is null))
             || player.GetQuestState(0) is not { } state
             || (state.ActiveQuest?.Number != this._questNumber && !(state.LastFinishedQuest?.Number >= this._questNumber))
             || player.GameContext.Configuration.Maps.FirstOrDefault(x => x.Number == this._mapNumber && x.Discriminator == 0) is not { } map
@@ -49,6 +53,18 @@ public abstract class EnterQuestMapAction
         {
             return;
         }
+
+        var sourceMap = player.CurrentMap;
+        var sourcePos = player.Position;
+        var nearbyMembers = player.Party?.PartyList
+            .OfType<Player>()
+            .Where(m => m != player
+                && m.IsAlive
+                && m.CurrentMap == sourceMap
+                && m.DuelRoom is null
+                && !m.HasOfferedItems
+                && NpcAttack.IsInRange(sourcePos, m.Position, (int)PartyWarpRange))
+            .ToList() ?? [];
 
         var refusal = player.GameContext.WarpRules.GetRefusal(player, map);
         if (refusal is null && player.Attributes![Stats.Level] < this._minimumLevel)
@@ -64,14 +80,43 @@ public abstract class EnterQuestMapAction
         if (refusal is not null)
         {
             player.ShowMessage(() => refusal);
+            return;
         }
-        else if (!await player.WarpToAsync(gate).ConfigureAwait(false) && this._price > 0)
+
+        if (!await player.WarpToAsync(gate).ConfigureAwait(false))
         {
-            player.TryRemoveMoney(-this._price);
+            if (this._price > 0)
+            {
+                player.TryRemoveMoney(-this._price);
+            }
+
+            return;
         }
-        else
+
+        foreach (var member in nearbyMembers)
         {
-            // The client is told by the change of the map.
+            await this.TryWarpPartyMemberAsync(member, map, gate).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask TryWarpPartyMemberAsync(Player member, GameMapDefinition map, ExitGate gate)
+    {
+        if (await member.GameContext.Restrictions.RefuseInRealmAsync(member, RestrictedAction.Warp).ConfigureAwait(false)
+            || member.GameContext.WarpRules.GetRefusal(member, map) is not null
+            || member.Attributes is null
+            || member.Attributes[Stats.Level] < this._minimumLevel)
+        {
+            return;
+        }
+
+        if (this._price > 0 && !member.TryRemoveMoney(this._price))
+        {
+            return;
+        }
+
+        if (!await member.WarpToAsync(gate).ConfigureAwait(false) && this._price > 0)
+        {
+            member.TryRemoveMoney(-this._price);
         }
     }
 }

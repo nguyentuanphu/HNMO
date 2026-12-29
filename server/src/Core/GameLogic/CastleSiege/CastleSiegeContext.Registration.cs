@@ -119,7 +119,8 @@ public partial class CastleSiegeContext
                 result = await this.ChangeMarksAsync(member, x =>
                 {
                     marks = x.Marks;
-                    if (item is null || !this.IsSignOfLord(item))
+                    var safety = PlugIns.AccountSafety.AccountSafetyPlugIn.Find(player.GameContext);
+                    if (item is null || !this.IsSignOfLord(item) || (safety is not null && safety.IsItemLocked(player, item)))
                     {
                         return CastleSiegeMarkRegistrationResult.IncorrectItem;
                     }

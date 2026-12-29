@@ -28,5 +28,6 @@ public static class NpcWindows
             or NpcWindow.CherryBlossomBranchesAssembly
             or NpcWindow.SeedMaster
             or NpcWindow.SeedResearcher
-            or NpcWindow.CombineLuckyItem;
+            or NpcWindow.CombineLuckyItem
+            or NpcWindow.CastleSeniorNPC;
 }

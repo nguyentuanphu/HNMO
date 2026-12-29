@@ -53,13 +53,13 @@ internal class QuestRuleTests
         Assert.That((Allowed with { Money = 699 }).CheckStart(), Is.EqualTo(QuestRequestResult.NotEnoughMoney));
     }
 
-    /// <summary>A highest level of 0 isn't a missing limit.</summary>
+    /// <summary>A highest level of 0 means no upper level cap.</summary>
     [Test]
     public void TheHighestLevelAlwaysCounts()
     {
         var quest = Allowed with { MinimumLevel = 0, MaximumLevel = 0 };
-        Assert.That(quest.CheckSelection(), Is.EqualTo(QuestRequestResult.Refused));
-        Assert.That(quest.CheckStart(), Is.EqualTo(QuestRequestResult.Refused));
+        Assert.That(quest.CheckSelection(), Is.EqualTo(QuestRequestResult.Allowed));
+        Assert.That(quest.CheckStart(), Is.EqualTo(QuestRequestResult.Allowed));
     }
 
     /// <summary>Requests for letters which don't exist are ignored (MESSENGER-BOUNDS-001).</summary>

@@ -128,7 +128,12 @@ public partial class CastleSiegeContext
     public ValueTask WithdrawAsync(Player player, uint amount) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var result = CastleSiegeRequestResult.NotAuthorized;
-        if (await this.IsOwnerMasterAsync(player).ConfigureAwait(false))
+        var isBusyWithMoney = player.BackupInventory is not null || player.HasOfferedItems;
+        if (isBusyWithMoney)
+        {
+            result = CastleSiegeRequestResult.Failed;
+        }
+        else if (await this.IsOwnerMasterAsync(player).ConfigureAwait(false))
         {
             await this.TakeTurnAsync(async () => result = await this.TryWithdrawAsync(player, amount).ConfigureAwait(false) ? CastleSiegeRequestResult.Success : CastleSiegeRequestResult.Failed).ConfigureAwait(false);
         }

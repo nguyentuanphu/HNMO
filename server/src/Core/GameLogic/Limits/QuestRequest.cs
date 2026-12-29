@@ -34,7 +34,7 @@ public sealed record QuestRequest
     /// <summary>Gets the money which the start costs.</summary>
     public int RequiredMoney { get; init; }
 
-    private bool IsLevelInRange => this.Level >= this.MinimumLevel && this.Level <= this.MaximumLevel;
+    private bool IsLevelInRange => this.Level >= this.MinimumLevel && (this.MaximumLevel <= 0 || this.Level <= this.MaximumLevel);
 
     private bool IsDoneForever => this.IsFinished && !this.IsRepeatable;
 
