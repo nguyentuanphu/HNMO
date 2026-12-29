@@ -40,7 +40,8 @@ public class HostExtensions
         if (admission?.IsAdmitted(realm.Kind) is false)
         {
             throw new StartupCancelledException(
-                $"The realm {realm.Season} isn't admitted. It has to be switched on, and several realms need a link to the hub."
+                admission.GetExclusionReason(realm.Kind)
+                ?? $"The realm {realm.Season} isn't admitted. It has to be switched on, and several realms need a link to the hub."
                 + Environment.NewLine
                 + $"Mùa {realm.Season} chưa được phép chạy. Cần bật mùa này, và muốn chạy nhiều mùa thì máy chủ phải được liên kết với hub.");
         }

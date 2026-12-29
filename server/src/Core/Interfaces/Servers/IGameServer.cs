@@ -6,8 +6,8 @@ namespace HNMO.Interfaces;
 
 /// <summary>A server on which players play.</summary>
 /// <remarks>
-/// Unconfirmed: the return types of the methods without a given result, and what the three methods with a default do when a server doesn't
-/// have its own version. Only their signatures and that they have a default are specified.
+/// Default implementations: <see cref="DisconnectAccountAsync(string, string?, int)"/> only disconnects;
+/// <see cref="SendHostUpdateNoticeAsync"/> and <see cref="SaveAllPlayersAsync"/> return <c>0</c>.
 /// </remarks>
 public interface IGameServer : IManageableServer, IFriendSystemSubscriber
 {
@@ -105,10 +105,10 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
 
     /// <summary>Sends a notice about an update of the host.</summary>
     /// <param name="minutesLeft">The minutes until the update.</param>
-    /// <returns>A number. Unconfirmed: the number of players who got the notice.</returns>
+    /// <returns>The number of players who got the notice; <c>0</c> if none.</returns>
     ValueTask<int> SendHostUpdateNoticeAsync(int minutesLeft) => ValueTask.FromResult(0);
 
     /// <summary>Saves all players.</summary>
-    /// <returns>A number. Unconfirmed: the number of saved players.</returns>
+    /// <returns>The number of saved players; <c>0</c> if none.</returns>
     ValueTask<int> SaveAllPlayersAsync() => ValueTask.FromResult(0);
 }

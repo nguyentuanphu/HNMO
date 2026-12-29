@@ -91,7 +91,10 @@ public sealed class GameServerContainer(
         if (failed.Length > 0)
         {
             await Task.WhenAll(started.Select(this.ShutdownInTimeAsync)).ConfigureAwait(false);
-            throw new GameServerRestartException(failed.Length, all.Length, [.. failed.Select(x => x.Description)]);
+            throw new GameServerRestartException(
+                failed.Length,
+                all.Length,
+                [.. failed.Select(x => string.IsNullOrWhiteSpace(x.Description) ? $"GameServer {x.Id}" : x.Description)]);
         }
     }
 

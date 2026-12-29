@@ -30,8 +30,7 @@ public sealed class DatabasePreparation(
     TimeProvider? timeProvider = null,
     ISharedRealmSchemaInitializer? sharedRealmSchema = null)
 {
-    /// <summary>The number of game servers in a new database.</summary>
-    /// <remarks>Unconfirmed.</remarks>
+    /// <summary>The default number of game servers created on an automatic first start.</summary>
     public const byte NumberOfGameServers = 3;
 
     private readonly SetupService _setup = new(contextProvider);

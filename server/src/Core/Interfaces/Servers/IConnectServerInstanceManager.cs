@@ -7,7 +7,6 @@ namespace HNMO.Interfaces;
 using System.Threading;
 
 /// <summary>Adds, removes and restarts connect servers.</summary>
-/// <remarks>Unconfirmed: one spec has only the first two methods, the other one only the last.</remarks>
 public interface IConnectServerInstanceManager
 {
     /// <summary>Creates the connect server of a definition.</summary>
