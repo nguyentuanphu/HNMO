@@ -47,11 +47,3 @@ public class LockChatCommandPlugIn : ChatCommandPlugInBase<LockPinChatCommandArg
         await plugIn.SendStateAsync(player, requested: true).ConfigureAwait(false);
     }
 }
-
-/// <summary>Arguments for <see cref="LockChatCommandPlugIn"/> and <see cref="UnlockChatCommandPlugIn"/>.</summary>
-public class LockPinChatCommandArgs : ArgumentsBase
-{
-    /// <summary>Gets or sets the 4-digit PIN.</summary>
-    [Argument("pin", false)]
-    public string? Pin { get; set; }
-}

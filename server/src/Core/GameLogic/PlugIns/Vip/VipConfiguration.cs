@@ -5,29 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Vip;
 
 using System.ComponentModel.DataAnnotations;
-using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Properties;
-
-/// <summary>A purchasable VIP duration offer.</summary>
-public sealed class VipOffer
-{
-    public int Days { get; set; }
-    public int Price { get; set; }
-    public CashShopCoinType CoinType { get; set; } = CashShopCoinType.WCoinC;
-}
-
-/// <summary>A VIP tier definition.</summary>
-public sealed class VipLevelDefinition
-{
-    public int LevelId { get; set; }
-    public string NameEn { get; set; } = string.Empty;
-    public string NameVi { get; set; } = string.Empty;
-    public int ExperiencePercent { get; set; }
-    public int ZenPercent { get; set; }
-    public int DailyCoins { get; set; }
-    public CashShopCoinType DailyCoinType { get; set; } = CashShopCoinType.WCoinC;
-    public List<VipOffer> Offers { get; set; } = [];
-}
 
 /// <summary>Configuration for <see cref="VipPlugIn"/>.</summary>
 public sealed class VipConfiguration

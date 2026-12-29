@@ -39,11 +39,3 @@ public class VaultChatCommandPlugIn : ChatCommandPlugInBase<VaultChatCommandArgs
         await plugIn.HandleCommandAsync(player, arguments.Target).ConfigureAwait(false);
     }
 }
-
-/// <summary>Arguments for <see cref="VaultChatCommandPlugIn"/>.</summary>
-public class VaultChatCommandArgs : ArgumentsBase
-{
-    /// <summary>Gets or sets the optional page number or <c>buy</c>.</summary>
-    [Argument("target", false)]
-    public string? Target { get; set; }
-}

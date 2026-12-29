@@ -39,11 +39,3 @@ public class ContractChatCommandPlugIn : ChatCommandPlugInBase<ContractChatComma
         await plugIn.SendStateAsync(player, prefillTarget: arguments.Target).ConfigureAwait(false);
     }
 }
-
-/// <summary>Arguments for <see cref="ContractChatCommandPlugIn"/>.</summary>
-public class ContractChatCommandArgs : ArgumentsBase
-{
-    /// <summary>Gets or sets the optional target character name.</summary>
-    [Argument("target", false)]
-    public string? Target { get; set; }
-}
