@@ -14,6 +14,8 @@ using HNMO.GameLogic;
 /// <param name="time">The clock; <c>null</c> for the one of the game.</param>
 public sealed class HnmoPacketRateLimiter(int burst, double perSecond, TimeProvider? time = null)
 {
+    private readonly int _burst = Math.Max(0, burst);
+    private readonly double _perSecond = double.IsFinite(perSecond) && perSecond > 0 ? perSecond : 0.0;
     private readonly ConditionalWeakTable<Player, Bucket> _buckets = [];
     private readonly TimeProvider? _time = time;
 
@@ -22,12 +24,23 @@ public sealed class HnmoPacketRateLimiter(int burst, double perSecond, TimeProvi
     /// <returns><c>false</c> if there have been too many.</returns>
     public bool TryTake(Player player)
     {
-        var bucket = this._buckets.GetValue(player, x => new(burst, this.GetNow(x)));
+        if (this._burst <= 0)
+        {
+            return false;
+        }
+
+        var bucket = this._buckets.GetValue(player, x => new(this._burst, this.GetNow(x)));
         lock (bucket)
         {
             var now = this.GetNow(player);
-            bucket.Tokens = Math.Min(burst, bucket.Tokens + ((now - bucket.LastTime) * perSecond / 1000));
-            bucket.LastTime = now;
+            if (now >= bucket.LastTime)
+            {
+                var elapsed = now - bucket.LastTime;
+                var refill = this._perSecond > 0 ? elapsed * this._perSecond / 1000.0 : 0.0;
+                bucket.Tokens = Math.Min(this._burst, bucket.Tokens + refill);
+                bucket.LastTime = now;
+            }
+
             if (bucket.Tokens < 1)
             {
                 return false;

@@ -22,7 +22,7 @@ public static class WalkRules
         var count = 0;
         foreach (var step in steps.Span)
         {
-            if (!IsWalkable(terrain, step.To))
+            if (Math.Abs(step.To.X - step.From.X) > 1 || Math.Abs(step.To.Y - step.From.Y) > 1 || !IsWalkable(terrain, step.To))
             {
                 break;
             }

@@ -40,7 +40,7 @@ public abstract class CharacterWalkBaseHandlerPlugIn : PlayerPacketHandler
 
     private static WalkingStep[] GetSteps(Point from, int count, ReadOnlySpan<byte> directions)
     {
-        if (count > directions.Length * 2)
+        if (count <= 0 || count > Walker.MaximumSteps || count > directions.Length * 2)
         {
             return [];
         }
@@ -51,6 +51,11 @@ public abstract class CharacterWalkBaseHandlerPlugIn : PlayerPacketHandler
             var pair = directions[i / 2];
             var direction = ((byte)(i % 2 == 0 ? pair >> 4 : pair & 0x0F)).ParseAsDirection();
             var to = from.CalculateTargetPoint(direction);
+            if (Math.Abs(to.X - from.X) > 1 || Math.Abs(to.Y - from.Y) > 1)
+            {
+                return [];
+            }
+
             result[i] = new(from, to, direction);
             from = to;
         }
