@@ -8,9 +8,10 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
-using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Pentagram;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:5B Pentagram commands.</summary>
 [PlugIn]
@@ -28,16 +29,24 @@ public class HnmoPentagramCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 11)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return sender.InvokeViewPlugInAsync<IHnmoPentagramViewPlugIn>(
-            x => x.ShowPentagramAsync(SeasonNineSystemsPlugIn.CreateDisabledPentagramPayload()));
+        HnmoPentagramCommand command = packet;
+        var result = await PentagramService.Shared.HandleCommandAsync(
+            sender,
+            (PentagramAction)command.Action,
+            command.Slot,
+            command.Index,
+            command.Terms).ConfigureAwait(false);
+
+        await sender.InvokeViewPlugInAsync<IHnmoPentagramViewPlugIn>(
+            x => x.ShowPentagramAsync(result.PayloadJson)).ConfigureAwait(false);
     }
 }
