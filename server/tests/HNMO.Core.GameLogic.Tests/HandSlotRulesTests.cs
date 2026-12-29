@@ -28,6 +28,8 @@ internal class HandSlotRulesTests
     public void SecondWeaponNeedsAFreeHand()
     {
         Assert.That(HandSlotRules.Conflicts(EquipmentSlots.RightHandSlot, Sword, TwoHanded), Is.True);
+        Assert.That(HandSlotRules.Conflicts(EquipmentSlots.RightHandSlot, TwoHanded, Sword), Is.True);
+        Assert.That(HandSlotRules.Conflicts(EquipmentSlots.RightHandSlot, TwoHanded, Arrows), Is.False);
         Assert.That(HandSlotRules.Conflicts(EquipmentSlots.RightHandSlot, Arrows, TwoHanded), Is.False);
         Assert.That(HandSlotRules.Conflicts(EquipmentSlots.RightHandSlot, Shield, Sword), Is.False);
         Assert.That(HandSlotRules.Conflicts(EquipmentSlots.LeftHandSlot, Sword, Shield), Is.False);
