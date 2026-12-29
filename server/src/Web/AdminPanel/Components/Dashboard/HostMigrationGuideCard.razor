@@ -1,0 +1,97 @@
+@using System.Globalization
+
+<div class="card border-info-subtle mb-3" id="host-migration-guide-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <div class="d-flex align-items-center gap-2">
+            <strong class="small">
+                @(IsVi ? "Hướng dẫn Chuyển máy chủ (PC Nhà <-> VPS)" : "Host-Machine Migration Guide (Home PC <-> VPS)")
+            </strong>
+            <InfoTip WhatItChangesEn="Step-by-step migration guide for moving HNMO cleanly between a home PC and a cloud VPS without losing data."
+                     WhatItChangesVi="Hướng dẫn từng bước chuyển HNMO an toàn giữa máy tính tại nhà và VPS mà không mất dữ liệu."
+                     ImpactEn="Read-only guide card; follow the 5 steps in order before retiring the old host."
+                     ImpactVi="Thẻ hướng dẫn chỉ đọc; hãy làm theo đúng 5 bước trước khi tắt máy chủ cũ."
+                     RequiresRestart="false" />
+        </div>
+        <span class="badge text-bg-info">
+            @(IsVi ? "5 bước an toàn" : "5 Safe Steps")
+        </span>
+    </div>
+    <ol class="list-group list-group-numbered list-group-flush small">
+        @foreach (var step in Steps)
+        {
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3">
+                <div class="me-auto">
+                    <div class="fw-semibold">@(IsVi ? step.TitleVi : step.TitleEn)</div>
+                    <div class="text-body-secondary">@(IsVi ? step.DetailVi : step.DetailEn)</div>
+                </div>
+                <a class="btn btn-sm btn-outline-primary flex-shrink-0" href="@step.TargetRoute">
+                    @(IsVi ? "Mở" : "Open")
+                </a>
+            </li>
+        }
+    </ol>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one ordered bilingual step in moving an HNMO host between PCs or VPS.
+    /// </summary>
+    public sealed record MigrationStep(
+        string Id,
+        int Order,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi,
+        string TargetRoute);
+
+    /// <summary>
+    /// Ordered 5-step Home PC &lt;-&gt; VPS migration checklist.
+    /// </summary>
+    public static IReadOnlyList<MigrationStep> Steps { get; } =
+    [
+        new(
+            "backup-pg16-archive",
+            1,
+            "Back up PG16 & Save-History Archive",
+            "Sao lưu PG16 & Kho lưu trữ lịch sử",
+            "Create and verify a full PostgreSQL 16 backup plus save/archives snapshot on the old machine before copying.",
+            "Tạo và kiểm tra bản sao lưu PostgreSQL 16 đầy đủ cùng thư mục save/archives trên máy cũ trước khi chép sang máy mới.",
+            "db-log-retention"),
+        new(
+            "export-presets-dpapi",
+            2,
+            "Export Presets & Re-Enter DPAPI Secrets",
+            "Xuất cấu hình & Nhập lại khóa DPAPI",
+            "Copy your configuration presets to the new machine, then re-enter Windows DPAPI-protected credentials (SMTP, Stripe, API keys) in AdminPanel.",
+            "Chép tệp cấu hình sang máy mới, sau đó nhập lại các bí mật mã hóa Windows DPAPI (SMTP, Stripe, khóa API) trong AdminPanel.",
+            "host-settings"),
+        new(
+            "rebind-hub-license",
+            3,
+            "Rebind Hub License Key Without Downtime",
+            "Gắn lại khóa bản quyền Hub không gián đoạn",
+            "Sign in with your HNMO Hub account on the new machine to bind the active server plan while players remain undisturbed.",
+            "Đăng nhập tài khoản HNMO Hub trên máy mới để gắn gói bản quyền đang hoạt động mà không làm gián đoạn người chơi.",
+            "server-plan"),
+        new(
+            "verify-ports-tunnel",
+            4,
+            "Verify Ports, Domain & Cloudflare Tunnel",
+            "Kiểm tra Cổng, Tên miền & Cloudflare Tunnel",
+            "Confirm ConnectServer (44405), GameServer (55901+), and HTTPS/WSS Tunnel endpoints are reachable on the new host.",
+            "Xác nhận các cổng ConnectServer (44405), GameServer (55901+) và HTTPS/WSS Tunnel truy cập được trên máy mới.",
+            "online-guide"),
+        new(
+            "retire-old-host",
+            5,
+            "Verify Login & Retire Old Host",
+            "Thử đăng nhập & Ngừng máy chủ cũ",
+            "Test one player login and world entry on the new host, then cleanly stop and retire the old host instance.",
+            "Thử đăng nhập và vào game trên máy mới, sau đó dừng hẳn và thu hồi máy chủ cũ.",
+            "server-control"),
+    ];
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+}
