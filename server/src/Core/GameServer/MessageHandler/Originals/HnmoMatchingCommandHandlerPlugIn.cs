@@ -7,7 +7,10 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.S9Matching;
 using HNMO.GameServer.Properties;
+using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:67 matching commands.</summary>
 [PlugIn]
@@ -25,15 +28,21 @@ public class HnmoMatchingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 4)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return default;
+        var json = packet.Length >= 5 ? ((HnmoMatchingCommandRef)packet.Span).Json : string.Empty;
+        if (!HnmoF5HandlerGuards.IsSafeText(json, HnmoF5HandlerGuards.MaxC2JsonLength))
+        {
+            return;
+        }
+
+        await S9MatchingService.HandleAsync(sender, json).ConfigureAwait(false);
     }
 }

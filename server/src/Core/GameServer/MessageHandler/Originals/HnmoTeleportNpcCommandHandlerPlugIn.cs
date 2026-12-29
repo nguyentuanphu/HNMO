@@ -7,7 +7,11 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:4A teleport NPC commands.</summary>
 [PlugIn]
@@ -16,6 +20,8 @@ using HNMO.GameServer.Properties;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 public class HnmoTeleportNpcCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false,\"destinations\":[]}";
+
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
     /// <inheritdoc />
@@ -25,15 +31,27 @@ public class HnmoTeleportNpcCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 5)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return default;
+        var request = (HnmoTeleportNpcCommandRef)packet.Span;
+        if (!HnmoF5HandlerGuards.IsSafeText(request.DestinationId, HnmoF5HandlerGuards.MaxC1Length))
+        {
+            return;
+        }
+
+        if (HnmoF5HandlerGuards.GetFeature<TeleportNpcPlugIn>(sender) is { } plugIn)
+        {
+            await plugIn.HandleCommandAsync(sender, request.Action, request.DestinationId).ConfigureAwait(false);
+            return;
+        }
+
+        await sender.InvokeViewPlugInAsync<IHnmoTeleportNpcViewPlugIn>(v => v.ShowTeleportNpcStateAsync(UnavailableJson, true)).ConfigureAwait(false);
     }
 }

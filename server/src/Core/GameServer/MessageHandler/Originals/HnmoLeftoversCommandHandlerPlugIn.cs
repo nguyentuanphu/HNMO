@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
@@ -20,6 +21,8 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoLeftoversCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false,\"items\":[]}";
+
     /// <inheritdoc />
     public byte Key => 0x40;
 
@@ -43,6 +46,6 @@ public class HnmoLeftoversCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        await ValueTask.CompletedTask.ConfigureAwait(false);
+        await sender.InvokeViewPlugInAsync<IHnmoLeftoversViewPlugIn>(v => v.ShowLeftoversAsync(UnavailableJson, true)).ConfigureAwait(false);
     }
 }

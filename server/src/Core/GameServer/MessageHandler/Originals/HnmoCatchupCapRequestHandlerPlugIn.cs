@@ -8,6 +8,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 
@@ -19,6 +21,8 @@ using HNMO.Interfaces;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoCatchupCapRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false}";
+
     /// <inheritdoc />
     public byte Key => 0x3C;
 
@@ -36,6 +40,7 @@ public class HnmoCatchupCapRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        await ValueTask.CompletedTask.ConfigureAwait(false);
+        var json = HnmoF5HandlerGuards.GetFeature<CatchupLevelCapPlugIn>(sender)?.BuildStateJson(sender.GameContext) ?? UnavailableJson;
+        await sender.InvokeViewPlugInAsync<IHnmoCatchupCapViewPlugIn>(v => v.ShowCatchupCapAsync(json, true)).ConfigureAwait(false);
     }
 }

@@ -8,6 +8,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameServer.Properties;
+using HNMO.Network.Packets.ClientToServer;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Handles F5:60 automated client error reports.</summary>
 [PlugIn]
@@ -34,6 +36,13 @@ public class HnmoAutoErrorReportHandlerPlugIn : ISubPacketHandlerPlugIn
             return default;
         }
 
+        var report = (HnmoAutoErrorReportRef)packet.Span;
+        if (!HnmoF5HandlerGuards.IsSafeText(report.Json, HnmoF5HandlerGuards.MaxC2JsonLength))
+        {
+            return default;
+        }
+
+        sender.Logger.LogInformation("Received client error report ({Length} bytes).", report.Json.Length);
         return default;
     }
 }

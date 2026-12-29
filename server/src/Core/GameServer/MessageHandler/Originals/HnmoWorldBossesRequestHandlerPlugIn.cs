@@ -7,6 +7,10 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 
 /// <summary>Handles F5:0B world boss state requests.</summary>
@@ -16,6 +20,8 @@ using HNMO.GameServer.Properties;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 public class HnmoWorldBossesRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false,\"bosses\":[]}";
+
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
     /// <inheritdoc />
@@ -25,15 +31,21 @@ public class HnmoWorldBossesRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 4)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return default;
+        if (sender.GameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<WorldBossesPlugIn>().FirstOrDefault() is { } plugIn)
+        {
+            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        await sender.InvokeViewPlugInAsync<IHnmoWorldBossesViewPlugIn>(v => v.ShowWorldBossesAsync(UnavailableJson, true)).ConfigureAwait(false);
     }
 }

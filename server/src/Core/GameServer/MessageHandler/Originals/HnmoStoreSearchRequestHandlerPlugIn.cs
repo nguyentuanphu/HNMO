@@ -6,8 +6,12 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:6A personal store search requests.</summary>
 [PlugIn]
@@ -25,15 +29,22 @@ public class HnmoStoreSearchRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 4)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return default;
+        var query = packet.Length >= 5 ? ((HnmoStoreSearchRequestRef)packet.Span).Query : string.Empty;
+        if (!HnmoF5HandlerGuards.IsSafeText(query, HnmoF5HandlerGuards.MaxC1Length))
+        {
+            return;
+        }
+
+        var json = JsonSerializer.Serialize(new { ok = true, query, items = Array.Empty<object>() });
+        await sender.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowStoreSearchResultAsync(json)).ConfigureAwait(false);
     }
 }

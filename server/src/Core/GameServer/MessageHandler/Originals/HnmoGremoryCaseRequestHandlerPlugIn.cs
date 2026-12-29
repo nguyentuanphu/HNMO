@@ -7,6 +7,9 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.GremoryCase;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 
 /// <summary>Handles F5:61 Gremory Case list requests.</summary>
@@ -16,6 +19,8 @@ using HNMO.GameServer.Properties;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 public class HnmoGremoryCaseRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string EmptyListJson = "{\"ok\":true,\"items\":[]}";
+
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
     /// <inheritdoc />
@@ -25,15 +30,16 @@ public class HnmoGremoryCaseRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 4)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return default;
+        GremoryCaseSessionPlugIn.MarkLoaded(sender);
+        await sender.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowGremoryCaseListAsync(EmptyListJson)).ConfigureAwait(false);
     }
 }
