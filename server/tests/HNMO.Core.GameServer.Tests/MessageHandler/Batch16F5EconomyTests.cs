@@ -78,16 +78,16 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
         Assert.That(bank.GetBalance(this.Player.Account!.LoginName, "bless"), Is.EqualTo(1));
         Assert.That(this.Player.Inventory.Items, Is.Empty);
 
-        // Withdraw 1 bless back to inventory.
+        // Withdraw 1 bless back to inventory (action 4).
         _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildJewelBank(3, 0, 1, "bless")).ConfigureAwait(false);
+        await handler.HandlePacketAsync(this.Player, BuildJewelBank(4, 0, 1, "bless")).ConfigureAwait(false);
         Assert.That(this.DecodeJson(0x3B), Does.Contain("\"ok\":true"));
         Assert.That(bank.GetBalance(this.Player.Account.LoginName, "bless"), Is.Zero);
         Assert.That(this.Player.Inventory.Items.Count(), Is.EqualTo(1));
 
-        // Over-withdraw refuses and still emits state response.
+        // Over-withdraw refuses and still emits state response (action 4).
         _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildJewelBank(3, 0, 5, "bless")).ConfigureAwait(false);
+        await handler.HandlePacketAsync(this.Player, BuildJewelBank(4, 0, 5, "bless")).ConfigureAwait(false);
         Assert.That(this.DecodeJson(0x3B), Does.Contain("notEnoughBalance"));
     }
 
@@ -201,10 +201,18 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
 
         var handler = new HnmoEscrowCommandHandlerPlugIn();
 
+        // Seller cannot buy own contract; buyer pays c1 (action 2), then claim/release (action 4).
         _ = this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, BuildEscrow(2, "c1")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"isError\":false"));
+        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"isError\":true"));
 
+        // Unpaid contract cannot be released (action 4).
+        _ = this.Connection.TakePackets();
+        await handler.HandlePacketAsync(this.Player, BuildEscrow(4, "c1")).ConfigureAwait(false);
+        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"isError\":true"));
+
+        // Mark c1 Paid directly to verify release transition succeeds once paid.
+        escrow.MarkPaid("c1", this.World.Clock.UtcNow);
         _ = this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, BuildEscrow(4, "c1")).ConfigureAwait(false);
         Assert.That(this.DecodeJson(0x4D), Does.Contain("released"));
@@ -276,9 +284,9 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
         await new HnmoLuckyNumberCommandHandlerPlugIn().HandlePacketAsync(this.Player, BuildLucky(HnmoLuckyNumberCommand.HnmoLuckyNumberActionType.Pick, 42)).ConfigureAwait(false);
         Assert.That(this.DecodeJson(0x35), Does.Contain("\"picked\""));
 
-        // ItemStacks Unlock.
+        // ItemStacks Unlock (action 2).
         _ = this.Connection.TakePackets();
-        await new HnmoItemStackCommandHandlerPlugIn().HandlePacketAsync(this.Player, BuildItemStack(3, 0, 0, 0, "jewels")).ConfigureAwait(false);
+        await new HnmoItemStackCommandHandlerPlugIn().HandlePacketAsync(this.Player, BuildItemStack(2, 0, 0, 0, "jewels")).ConfigureAwait(false);
         Assert.That(this.DecodeJson(0x51), Does.Contain("\"success\":true"));
 
         // Missions unknown claim responds with failure.
@@ -296,9 +304,9 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
         await new HnmoMarriageCommandHandlerPlugIn().HandlePacketAsync(this.Player, BuildMarriage(HnmoMarriageCommand.HnmoMarriageActionType.SetTitle, "Love")).ConfigureAwait(false);
         Assert.That(this.DecodeJson(0x37), Does.Contain("\"result\":\"error\""));
 
-        // CustomRanks Select unlocked tier.
+        // CustomRanks Select unlocked tier (action 1).
         _ = this.Connection.TakePackets();
-        await new HnmoCustomRanksCommandHandlerPlugIn().HandlePacketAsync(this.Player, BuildCustomRanks(2, "rookie")).ConfigureAwait(false);
+        await new HnmoCustomRanksCommandHandlerPlugIn().HandlePacketAsync(this.Player, BuildCustomRanks(1, "rookie")).ConfigureAwait(false);
         Assert.That(this.DecodeJson(0x49), Does.Contain("\"selectedRankId\":\"rookie\"").And.Contain("\"resolvedRankId\":\"rookie\""));
 
         // AccountSafety unknown action emits refusal response instead of silent drop.

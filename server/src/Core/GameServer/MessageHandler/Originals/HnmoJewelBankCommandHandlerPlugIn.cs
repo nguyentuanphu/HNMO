@@ -7,7 +7,9 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
@@ -22,13 +24,19 @@ using HNMO.Network.Packets.ClientToServer;
 public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
     /// <summary>Action value requesting a state refresh.</summary>
-    internal const byte ActionRequest = 1;
+    internal const byte ActionState = 0;
 
-    /// <summary>Action value depositing jewels from inventory into the bank.</summary>
+    /// <summary>Action value depositing jewels from a specific slot/key into the bank.</summary>
     internal const byte ActionDeposit = 2;
 
+    /// <summary>Action value depositing all eligible jewels from inventory into the bank.</summary>
+    internal const byte ActionDepositAll = 3;
+
     /// <summary>Action value withdrawing jewels from the bank into inventory.</summary>
-    internal const byte ActionWithdraw = 3;
+    internal const byte ActionWithdraw = 4;
+
+    /// <summary>Action value clearing master skills via the configured fee rules.</summary>
+    internal const byte ActionClearMaster = 5;
 
     /// <inheritdoc />
     public byte Key => 0x3A;
@@ -58,9 +66,34 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (request.Action is 0 or ActionRequest)
+        if (request.Action == ActionState)
         {
             await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.Action == ActionClearMaster)
+        {
+            await new ClearMasterChatCommandPlugIn().HandleCommandAsync(sender, "/clearmaster").ConfigureAwait(false);
+            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.Action == ActionDepositAll)
+        {
+            var deposited = DepositAllEligible(sender, plugIn);
+            var depositAllOk = deposited > 0;
+            await plugIn.SendStateAsync(
+                sender,
+                true,
+                new
+                {
+                    ok = depositAllOk,
+                    deposited,
+                    error = depositAllOk ? string.Empty : "notEnoughJewels",
+                    textEn = depositAllOk ? $"Deposited {deposited} jewel(s)." : "No eligible jewels to deposit.",
+                    textVi = depositAllOk ? $"Đã gửi {deposited} ngọc." : "Không có ngọc hợp lệ để gửi.",
+                }).ConfigureAwait(false);
             return;
         }
 
@@ -77,6 +110,12 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             }
         }
 
+        if (request.Action is not (ActionDeposit or ActionWithdraw))
+        {
+            await plugIn.SendStateAsync(sender, true, new { ok = false, error = "unsupportedAction", textEn = "Unsupported Jewel Bank action.", textVi = "Thao tác Ngân hàng Ngọc không được hỗ trợ." }).ConfigureAwait(false);
+            return;
+        }
+
         if (request.Amount == 0 || request.Amount > int.MaxValue)
         {
             await plugIn.SendStateAsync(sender, true, new { ok = false, error = "invalidAmount", textEn = "Invalid quantity.", textVi = "Số lượng không hợp lệ." }).ConfigureAwait(false);
@@ -85,17 +124,13 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
         bool ok;
         string error;
-        switch (request.Action)
+        if (request.Action == ActionDeposit)
         {
-            case ActionDeposit:
-                ok = plugIn.TryDeposit(sender, key, (int)request.Amount, bound, out error);
-                break;
-            case ActionWithdraw:
-                ok = plugIn.TryWithdraw(sender, key, (int)request.Amount, bound, out error);
-                break;
-            default:
-                await plugIn.SendStateAsync(sender, true, new { ok = false, error = "unsupportedAction", textEn = "Unsupported Jewel Bank action.", textVi = "Thao tác Ngân hàng Ngọc không được hỗ trợ." }).ConfigureAwait(false);
-                return;
+            ok = plugIn.TryDeposit(sender, key, (int)request.Amount, bound, out error);
+        }
+        else
+        {
+            ok = plugIn.TryWithdraw(sender, key, (int)request.Amount, bound, out error);
         }
 
         await plugIn.SendStateAsync(
@@ -108,5 +143,34 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                 textEn = ok ? "Jewel Bank operation completed." : $"Jewel Bank refused: {error}.",
                 textVi = ok ? "Đã hoàn tất thao tác Ngân hàng Ngọc." : $"Từ chối thao tác Ngân hàng Ngọc: {error}.",
             }).ConfigureAwait(false);
+    }
+
+    private static int DepositAllEligible(Player player, JewelBankPlugIn plugIn)
+    {
+        if (player.Inventory is not { } inventory)
+        {
+            return 0;
+        }
+
+        var cfg = plugIn.Configuration ?? new JewelBankConfiguration();
+        var total = 0;
+        foreach (var jewelDef in cfg.Jewels.Where(j => j.Enabled))
+        {
+            foreach (var bound in new[] { false, true })
+            {
+                var available = inventory.Items
+                    .Where(i => i.Definition?.Group == jewelDef.Group
+                        && i.Definition?.Number == jewelDef.Number
+                        && i.ExpiresAtUtc is null
+                        && player.GameContext.Restrictions.IsBound(i) == bound)
+                    .Sum(i => i.IsStackable() ? Math.Max(1, (int)i.Durability()) : 1);
+                if (available > 0 && plugIn.TryDeposit(player, jewelDef.Key, available, bound, out _))
+                {
+                    total += available;
+                }
+            }
+        }
+
+        return total;
     }
 }
