@@ -1,6 +1,6 @@
 {
   "name": "hnmo-mobile-shell",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "description": "Standalone Android & iOS Capacitor wrapper for HNMO Web Client (client/web).",
   "type": "module",
