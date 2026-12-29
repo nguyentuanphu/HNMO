@@ -5,7 +5,14 @@
 
 <AdminPageTitle>@L("Test tools", "Công cụ thử nghiệm")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Test tools", "Công cụ thử nghiệm")" />
-<h1>@L("Test tools", "Công cụ thử nghiệm")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Test tools", "Công cụ thử nghiệm")</h1>
+    <InfoTip WhatItChangesEn="Creates bulk test/GM accounts, spawns test bots, and adjusts local x2-x100 test speed (Test mode only)."
+             WhatItChangesVi="Tạo hàng loạt tài khoản thử/GM, bot thử nghiệm và chỉnh tốc độ x2-x100 (chỉ ở chế độ Test)."
+             ImpactEn="Only active when Test mode is enabled; test data can be wiped cleanly in one click."
+             ImpactVi="Chỉ hoạt động khi bật chế độ Test; dữ liệu thử nghiệm có thể dọn sạch chỉ với một lần bấm."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Available only in Test mode: bulk test accounts, GM accounts, server-side bots, one-time credential download, safe cleanup, and game speed x2 to x100 with fast click-to-move for your own test accounts on this computer.", "Chỉ hoạt động ở chế độ thử nghiệm: tạo hàng loạt tài khoản thử/GM, bot mô phỏng, tải danh sách mật khẩu một lần, xoá toàn bộ dữ liệu thử nghiệm, và tốc độ trò chơi x2 đến x100 cùng nhấp chuột di chuyển nhanh cho tài khoản thử của bạn trên máy này.")" />
 
 @if (!AdminPanelEnvironment.AreTestToolsAvailable)

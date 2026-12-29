@@ -4,7 +4,14 @@
 @attribute [AllowAnonymous]
 
 <AdminPageTitle>@Resources.AccessDenied</AdminPageTitle>
-<h1>@Resources.AccessDenied</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.AccessDenied</h1>
+    <InfoTip WhatItChangesEn="Explains missing role permissions when an operator opens an Administrator-only page."
+             WhatItChangesVi="Giải thích lý do thiếu quyền khi quản trị viên mở trang chỉ dành cho Administrator."
+             ImpactEn="Read-only notice; ask an Administrator on /team to grant access."
+             ImpactVi="Thông báo chỉ đọc; hãy nhờ Administrator cấp quyền tại /team."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextAccessDenied" />
 
 <p>@Resources.AccessDeniedDescription</p>
