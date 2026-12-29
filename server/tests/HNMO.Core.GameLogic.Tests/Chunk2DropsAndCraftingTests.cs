@@ -249,7 +249,7 @@ internal sealed class Chunk2DropsAndCraftingTests : ActionTestBase
         (weakWeaponDef.Group, weakWeaponDef.Number, weakWeaponDef.ItemSlot) = (0, 1, weaponSlot);
 
         var validWeaponDef = this.Kind();
-        (validWeaponDef.Group, validWeaponDef.Number, validWeaponDef.ItemSlot) = (0, 2, weaponSlot);
+        (validWeaponDef.Group, validWeaponDef.Number, validWeaponDef.ItemSlot) = (0, 5, weaponSlot);
         validWeaponDef.BasePowerUpAttributes.Add(new Model.ItemBasePowerUpDefinition
         {
             Id = Guid.NewGuid(),

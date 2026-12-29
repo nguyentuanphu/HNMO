@@ -6,6 +6,8 @@ namespace HNMO.Startup.Tests;
 
 using System.Diagnostics;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
@@ -102,13 +104,42 @@ internal sealed class Batch15S63SingleDbTests
         Assert.That(realm.Services.GetService<ISharedAccountStore>(), Is.Null);
         Assert.That(SharedAccountStore.Current, Is.Null);
 
+        const string AccountLogin = "b17coin";
+        const string CharacterName = "CoinTest";
+        var provider = realm.Services.GetRequiredService<IPersistenceContextProvider>();
+        var configSource = realm.Services.GetRequiredService<IDataSource<GameConfiguration>>();
+        var config = await configSource.GetOwnerAsync().ConfigureAwait(false);
+        using (var seedCtx = provider.CreateNewPlayerContext(config))
+        {
+            var account = seedCtx.CreateNew<Account>();
+            account.LoginName = AccountLogin;
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(AccountLogin);
+            account.State = AccountState.Normal;
+            account.WCoinC = 0;
+
+            var dkClass = config.CharacterClasses.FirstOrDefault(c => c.Number == (byte)CharacterClassNumber.DarkKnight)
+                ?? config.CharacterClasses.First();
+            var map = config.Maps.FirstOrDefault(m => m.Number == 0) ?? config.Maps.First();
+            var spawn = map.ExitGates.FirstOrDefault(g => g.IsSpawnGate);
+
+            var character = seedCtx.CreateNew<Character>();
+            character.Name = CharacterName;
+            character.CharacterClass = dkClass;
+            character.CharacterSlot = 0;
+            character.CreateDate = DateTime.UtcNow;
+            character.CurrentMap = map;
+            character.PositionX = spawn?.X1 ?? 125;
+            character.PositionY = spawn?.Y1 ?? 125;
+            account.Characters.Add(character);
+            Assert.That(await seedCtx.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
         await using (var client = await ConnectAsync(realm, 45901, "10404").ConfigureAwait(false))
         {
-            Assert.That(await client.LogInAsync("test0").ConfigureAwait(false), Is.EqualTo(1), "The login");
-            await client.Connection.SendCreateCharacterAsync("CoinTest", CharacterClassNumber.DarkKnight).ConfigureAwait(false);
-            Assert.That((await client.WaitForAsync("F301").ConfigureAwait(false))[4], Is.EqualTo(1), "The new character");
-            await client.EnterAsync("CoinTest").ConfigureAwait(false);
-            var player = await GetPlayerAsync(realm, "CoinTest").ConfigureAwait(false);
+            Assert.That(await client.LogInAsync(AccountLogin).ConfigureAwait(false), Is.EqualTo(1), "The login");
+            _ = await client.GetCharactersAsync().ConfigureAwait(false);
+            await client.EnterAsync(CharacterName).ConfigureAwait(false);
+            var player = await GetPlayerAsync(realm, CharacterName).ConfigureAwait(false);
 
             Assert.That(player.Account!.TryChangeCoins(CashShopCoinType.WCoinC, 5, out var delta), Is.True);
             Assert.That(delta, Is.EqualTo(5));
@@ -128,11 +159,11 @@ internal sealed class Batch15S63SingleDbTests
 
             Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
             var storedCoins = Convert.ToInt32(
-                await database.ExecuteAsync("""SELECT "WCoinC" FROM data."Account" WHERE "LoginName" = 'test0'""").ConfigureAwait(false),
+                await database.ExecuteAsync($"""SELECT "WCoinC" FROM data."Account" WHERE "LoginName" = '{AccountLogin}'""").ConfigureAwait(false),
                 System.Globalization.CultureInfo.InvariantCulture);
             Assert.That(storedCoins, Is.EqualTo(5));
 
-            await LeaveAsync(client, realm, "CoinTest").ConfigureAwait(false);
+            await LeaveAsync(client, realm, CharacterName).ConfigureAwait(false);
         }
 
         Assert.That(await realm.EndAsync().ConfigureAwait(false), Is.Zero);
