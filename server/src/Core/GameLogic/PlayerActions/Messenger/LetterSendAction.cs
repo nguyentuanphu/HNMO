@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Messenger;
 
+using System.Text;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Messenger;
@@ -37,7 +38,7 @@ public class LetterSendAction
         }
 
         var result = LetterSendSuccess.TryAgain;
-        if (title.Length > MaximumTitleLength || message.Length > MaximumMessageLength)
+        if (Encoding.UTF8.GetByteCount(title) > MaximumTitleLength || Encoding.UTF8.GetByteCount(message) > MaximumMessageLength)
         {
             player.ShowMessage(() => PlayerMessage.LetterInvalid);
         }

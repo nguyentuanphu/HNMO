@@ -16,6 +16,11 @@ public static class EncodingExtensions
     /// <returns>The number of characters. It never ends within a character which needs two of them.</returns>
     public static int GetCharacterCountOfMaxByteCount(this Encoding encoding, string text, int maximum)
     {
+        if (string.IsNullOrEmpty(text) || maximum <= 0)
+        {
+            return 0;
+        }
+
         var (characters, bytes) = (0, 0);
         while (characters < text.Length)
         {

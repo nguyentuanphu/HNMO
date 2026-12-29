@@ -28,6 +28,12 @@ public class ChatViewPlugIn(RemotePlayer player) : IChatViewPlugIn
     /// <summary>The marks of the messages for a guild or an alliance.</summary>
     private const char GuildMark = '@';
 
+    /// <summary>Maximum UTF-8 byte length of the sender field in <see cref="ChatMessage"/>.</summary>
+    private const int MaxSenderBytes = 10;
+
+    /// <summary>Maximum UTF-8 byte length of the message body in a <c>C1</c> <see cref="ChatMessage"/> frame.</summary>
+    private const int MaxMessageBytes = byte.MaxValue - 14;
+
     /// <inheritdoc />
     public async ValueTask ChatMessageAsync(string message, string sender, ChatMessageType type)
     {
@@ -42,10 +48,14 @@ public class ChatViewPlugIn(RemotePlayer player) : IChatViewPlugIn
             return;
         }
 
+        var safeSender = sender.Fit(MaxSenderBytes);
+        var formatted = type == ChatMessageType.Gens && message.StartsWith(GensMark, StringComparison.Ordinal) ? GensMark + message : message;
+        var safeMessage = formatted.Fit(MaxMessageBytes);
+
         await player.Connection.SendChatMessageAsync(
             type == ChatMessageType.Whisper ? ChatMessage.ChatMessageType.Whisper : ChatMessage.ChatMessageType.Normal,
-            sender,
-            type == ChatMessageType.Gens && message.StartsWith(GensMark, StringComparison.Ordinal) ? GensMark + message : message).ConfigureAwait(false);
+            safeSender,
+            safeMessage).ConfigureAwait(false);
     }
 
     private static string RemoveMark(string message, int length) => message.StartsWith(new string(GuildMark, length), StringComparison.Ordinal) ? message[length..] : message;
