@@ -15,28 +15,26 @@ using HNMO.GameLogic.Views.NPC;
 
 /// <summary>Makes refine stones of worn out items. Each item has its own chance.</summary>
 /// <param name="settings">The settings.</param>
-/// <remarks>
-/// Missing: some items don't count up to level 3, but no spec names them. Unconfirmed: lower stones have the same conditions, and it's a
-/// success even if no stone came out.
-/// </remarks>
+/// <remarks>Unconfirmed: lower stones have the same conditions, and it's a success even if no stone came out.</remarks>
 public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCraftingHandler(settings)
 {
     /// <summary>
-    /// Fixed list of basic/starter wearable items that cannot produce Lower Refine Stones below +4.
-    /// Includes Leather Armor (8,5) and Short Sword (0,1) plus standard starter weapons, shields, and low-tier armor sets.
+    /// Fixed list of 84 basic/starter wearable items that cannot produce Lower Refine Stones below +4.
+    /// Includes Leather Armor (8,5), Short Sword (0,1), Rapier (0,2), and the full starter weapon, shield, and low-tier armor sets.
     /// </summary>
-    private static readonly HashSet<(byte Group, short Number)> WeakItemsBelowPlusFour =
+    internal static readonly HashSet<(byte Group, short Number)> WeakItemsBelowPlusFour =
     [
 
-        // Starter weapons (Group 0: Swords, 1: Axes, 2: Maces, 4: Bows/Crossbows, 5: Staves)
-        (0, 0), (0, 1),
-        (1, 0), (1, 1),
-        (2, 0), (2, 1),
-        (4, 0), (4, 8),
-        (5, 0),
+        // Starter weapons (Group 0: Swords, 1: Axes, 2: Maces, 3: Spears, 4: Bows/Crossbows, 5: Staves)
+        (0, 0), (0, 1), (0, 2), (0, 4),
+        (1, 0), (1, 1), (1, 2),
+        (2, 0), (2, 1), (2, 2),
+        (3, 1), (3, 2), (3, 3), (3, 5),
+        (4, 0), (4, 1), (4, 2), (4, 3), (4, 8), (4, 9), (4, 10), (4, 11),
+        (5, 0), (5, 1), (5, 2),
 
         // Starter shields (Group 6)
-        (6, 0), (6, 1), (6, 2),
+        (6, 0), (6, 1), (6, 2), (6, 3), (6, 4), (6, 6), (6, 7), (6, 9), (6, 10),
 
         // Bronze set (0)
         (7, 0), (8, 0), (9, 0), (10, 0), (11, 0),
@@ -53,11 +51,20 @@ public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCr
         // Scale set (6)
         (7, 6), (8, 6), (9, 6), (10, 6), (11, 6),
 
+        // Sphinx set (7)
+        (7, 7), (8, 7), (9, 7), (10, 7), (11, 7),
+
+        // Brass set (8)
+        (7, 8), (8, 8), (9, 8), (10, 8), (11, 8),
+
         // Vine set (10)
         (7, 10), (8, 10), (9, 10), (10, 10), (11, 10),
 
         // Silk set (11)
         (7, 11), (8, 11), (9, 11), (10, 11), (11, 11),
+
+        // Wind set (12)
+        (7, 12), (8, 12), (9, 12), (10, 12), (11, 12),
     ];
 
     /// <summary>Gets the reference of the items for lower refine stones in the recipe.</summary>
