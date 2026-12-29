@@ -203,6 +203,11 @@ public class MoveItemAction
         }
 
         player.Show<IItemMovedView>(x => x.ItemMovedAsync(item, move.ToSlot, move.ToStorage));
+        if (move.ToStorage == Storages.Inventory)
+        {
+            ItemExpirySender.QueueItemExpiry(player, item);
+        }
+
         if (move.Involves(Storages.Trade) && player.TradingPartner is Player partner)
         {
             if (move.FromStorage == Storages.Trade)

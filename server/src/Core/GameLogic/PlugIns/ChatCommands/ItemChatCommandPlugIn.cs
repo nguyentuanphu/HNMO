@@ -58,6 +58,7 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             }
 
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
+            ItemExpirySender.QueueItemExpiry(player, stored);
             await player.GameContext.ChatRules.NoteCreatedItemAsync(player, stored, arguments.Reason).ConfigureAwait(false);
             var description = item.ToString();
             Show(player, () => PlayerMessage.ItemCreatedResult, this.Key, description[(description.IndexOf(':', StringComparison.Ordinal) + 2)..]);

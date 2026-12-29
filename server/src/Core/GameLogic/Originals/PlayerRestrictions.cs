@@ -43,7 +43,7 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     public bool IsTestAccount(Account? account) => account is not null && testAccounts?.Contains(account.LoginName) is true;
 
     /// <inheritdoc />
-    public bool IsBound(Item item) => Administration.GiftItemRegistry.Instance.IsBound(item);
+    public bool IsBound(Item item) => ItemExpiration.IsBoundToOwner(item);
 
     /// <inheritdoc />
     public void Bind(Item item) => Administration.GiftItemRegistry.Instance.Bind(item);

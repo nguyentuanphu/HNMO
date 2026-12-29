@@ -211,6 +211,7 @@ public partial class CastleSiegeContext
             if (player.Inventory is { } inventory && await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+                ItemExpirySender.QueueItemExpiry(player, item);
             }
         }
 

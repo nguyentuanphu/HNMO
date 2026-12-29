@@ -29,6 +29,7 @@ public abstract class TicketStackedPlugInBase((byte Group, short Number) part, (
         if (player.Inventory?.GetItem(target.ItemSlot) == target)
         {
             player.Show<IItemUpgradedPlugIn>(x => x.ItemUpgradedAsync(target));
+            ItemExpirySender.QueueItemExpiry(player, target);
         }
 
         return default;

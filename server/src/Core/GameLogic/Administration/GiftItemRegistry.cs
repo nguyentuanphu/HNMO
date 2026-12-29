@@ -45,6 +45,20 @@ public sealed class GiftItemRegistry
     public bool IsBound(Item? item)
         => item?.Serial is { } serial && this.IsBound(serial);
 
+    /// <summary>Removes <paramref name="item"/> from the bound registry unless it is time-limited.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c> if removed; <c>false</c> if time-limited, empty, or not present.</returns>
+    public bool TryUnbind(Item item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.ExpiresAtUtc is not null || item.Serial is not { } serial || serial == Guid.Empty)
+        {
+            return false;
+        }
+
+        return this._boundSerials.TryRemove(serial, out _);
+    }
+
     /// <summary>Clears all entries (for isolated unit tests).</summary>
     internal void Clear() => this._boundSerials.Clear();
 }

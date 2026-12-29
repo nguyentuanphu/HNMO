@@ -124,6 +124,7 @@ public class ItemStacksPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Item
 
         player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(source, false));
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(splitItem));
+        ItemExpirySender.QueueItemExpiry(player, splitItem);
         return (true, player.GetText("Split stack successfully.", "Đã tách chồng vật phẩm."));
     }
 

@@ -127,12 +127,14 @@ internal sealed class ItemShopCurrencyExchange(Player buyer, Player seller, Shop
         {
             buyer.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
             seller.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+            ItemExpirySender.QueueItemExpiry(seller, item);
         }
 
         if (this._split is var (stack, piece, _))
         {
             buyer.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(stack, false));
             seller.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(piece));
+            ItemExpirySender.QueueItemExpiry(seller, piece);
         }
     }
 

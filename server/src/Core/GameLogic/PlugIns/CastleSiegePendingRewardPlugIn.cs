@@ -109,6 +109,7 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
                 }
 
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+                ItemExpirySender.QueueItemExpiry(player, item);
             }
             else if (saved is false)
             {

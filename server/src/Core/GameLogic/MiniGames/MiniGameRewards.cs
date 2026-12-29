@@ -169,6 +169,7 @@ public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameConte
             if (await inventory.AddItemAsync(item).ConfigureAwait(false))
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+                ItemExpirySender.QueueItemExpiry(player, item);
                 return true;
             }
 

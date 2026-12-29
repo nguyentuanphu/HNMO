@@ -146,6 +146,9 @@ public interface IGameContext
     /// <summary>Gets the rules of HNMO about chatting.</summary>
     IChatRules ChatRules { get; }
 
+    /// <summary>Gets the audit sink invoked when time-limited items expire.</summary>
+    IItemExpiryAuditSink ItemExpiryAuditSink => NullItemExpiryAuditSink.Instance;
+
     /// <summary>Gets what other parts of the game say about duels.</summary>
     IDuelRules DuelRules { get; }
 

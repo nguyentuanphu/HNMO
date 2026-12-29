@@ -145,6 +145,7 @@ public class GensActions
             if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+                ItemExpirySender.QueueItemExpiry(player, item);
             }
         }
     }

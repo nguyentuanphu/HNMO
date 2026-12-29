@@ -279,6 +279,7 @@ public class QolPlugIn :
         if (rewardItem is not null)
         {
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(rewardItem));
+            ItemExpirySender.QueueItemExpiry(player, rewardItem);
         }
 
         var label = player.GetText(reward.NameEn, reward.NameVi);

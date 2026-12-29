@@ -235,6 +235,7 @@ public class EnterMiniGameAction
             else if (amount is null)
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+                ItemExpirySender.QueueItemExpiry(player, item);
             }
             else
             {
