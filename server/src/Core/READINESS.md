@@ -19,7 +19,7 @@ This document records the verified Core baseline at `core/integration-check` (`f
 | `HNMO.Core.DataModel.Tests` | 896 | 0 | 0 | `2849f458` |
 | `HNMO.Core.Discord.Tests` | 59 | 0 | 0 | `8639f421` |
 | `HNMO.Core.GameLogic.Tests` | 7,363 | 0 | 0 | `eb13484f` *(0 hangs)* |
-| `HNMO.Core.GameServer.Tests` | 1,514 | 0 | 0 | `eb13484f` *(+3 new tests in `8/8` filtered run at `2849f458`)* |
+| `HNMO.Core.GameServer.Tests` | 1,517 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.GeneratorsAndTelemetry.Tests` | 40 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.Interfaces.Tests` | 243 | 0 | 0 | `eb13484f` |
 | `HNMO.Core.Network.Analyzer.Tests` | 79 | 0 | 0 | `eb13484f` |
@@ -34,7 +34,7 @@ This document records the verified Core baseline at `core/integration-check` (`f
 | `HNMO.Core.SmallServers.Tests` | 236 | 0 | 0 | `eb13484f` |
 | `HNMO.Core.Startup.Tests` | 247 | 0 | 63 | `2849f458` |
 | `HNMO.Core.Web.Tests` | 162 | 0 | 0 | `f45e3795` |
-| **Total (19/19 suites)** | **13,607** | **0** | **264** | **`13,871` total** *(excludes the +3 filtered `GameServer.Tests` footnote)* |
+| **Total (19/19 suites)** | **13,610** | **0** | **264** | **`13,874` total** |
 
 ## 2. Exact Breakdown of Skipped Tests (`264` Total)
 
