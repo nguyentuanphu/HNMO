@@ -3583,6 +3583,12 @@
   <data name="VipPlugIn_Description" xml:space="preserve">
     <value>Manages VIP membership tiers, EXP/Zen bonuses, and daily coin claims.</value>
   </data>
+  <data name="ItemExpiryPeriodicTaskPlugIn_Description" xml:space="preserve">
+    <value>Removes expired time-limited items from connected players every 30 seconds.</value>
+  </data>
+  <data name="ItemExpiryPeriodicTaskPlugIn_Name" xml:space="preserve">
+    <value>Item expiry sweep</value>
+  </data>
   <data name="VipPlugIn_Name" xml:space="preserve">
     <value>VIP Memberships</value>
   </data>
