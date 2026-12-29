@@ -544,3 +544,11 @@ target_compile_definitions(items_money_ui_round2_tests PRIVATE
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
     MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
 )
+
+mu_add_test(
+    NAME trade_wait_tests
+    SOURCES
+        test_trade_wait.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient
+)
