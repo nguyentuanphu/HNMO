@@ -3586,6 +3586,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>LockItemChatCommandPlugIn_Name</c>.</summary>
     public static string LockItemChatCommandPlugIn_Name => GetText(nameof(LockItemChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>ItemExpiryPeriodicTaskPlugIn_Description</c>.</summary>
+    public static string ItemExpiryPeriodicTaskPlugIn_Description => GetText(nameof(ItemExpiryPeriodicTaskPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemExpiryPeriodicTaskPlugIn_Name</c>.</summary>
+    public static string ItemExpiryPeriodicTaskPlugIn_Name => GetText(nameof(ItemExpiryPeriodicTaskPlugIn_Name));
+
     /// <summary>Gets the text <c>UnlockChatCommandPlugIn_Description</c>.</summary>
     public static string UnlockChatCommandPlugIn_Description => GetText(nameof(UnlockChatCommandPlugIn_Description));
 

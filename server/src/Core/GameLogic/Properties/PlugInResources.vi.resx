@@ -3582,6 +3582,12 @@
   <data name="VipPlugIn_Description" xml:space="preserve">
     <value>Quản lý các cấp thành viên VIP, thưởng EXP/Zen và nhận xu hằng ngày.</value>
   </data>
+  <data name="ItemExpiryPeriodicTaskPlugIn_Description" xml:space="preserve">
+    <value>Xóa các vật phẩm có thời hạn đã hết hạn của người chơi đang kết nối mỗi 30 giây.</value>
+  </data>
+  <data name="ItemExpiryPeriodicTaskPlugIn_Name" xml:space="preserve">
+    <value>Quét vật phẩm hết hạn</value>
+  </data>
   <data name="VipPlugIn_Name" xml:space="preserve">
     <value>Thành viên VIP</value>
   </data>

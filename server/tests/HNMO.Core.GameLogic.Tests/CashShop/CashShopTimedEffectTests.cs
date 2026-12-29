@@ -219,6 +219,32 @@ internal sealed class CashShopTimedEffectTests : CashShopTestBase
         });
     }
 
+    /// <summary>Verifies <see cref="CharacterTimedEffectRestore.RestoreOnLoginAsync"/> skips lower-priority rows sharing a <c>SubType</c> already restored.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RestoreOnLoginSkipsStaleLowerPriorityRowWithSameSubTypeAsync()
+    {
+        var purchasedDef = this.CreateEffectDefinition(number: 74, subType: 15);
+        var staleDef = this.CreateEffectDefinition(number: 75, subType: 15);
+
+        var nowUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc);
+        var character = this.Player.SelectedCharacter!;
+        character.TimedEffects.Add(new Model.CharacterTimedEffect { EffectNumber = staleDef.Number, ExpiresAtUtc = nowUtc.AddMinutes(10), IsPurchased = false });
+        character.TimedEffects.Add(new Model.CharacterTimedEffect { EffectNumber = purchasedDef.Number, ExpiresAtUtc = nowUtc.AddMinutes(60), IsPurchased = true });
+
+        var count = await CharacterTimedEffectRestore.RestoreOnLoginAsync(this.Player, nowUtc).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(this.Player.MagicEffectList.HasEffect(purchasedDef.Number), Is.True);
+            Assert.That(this.Player.MagicEffectList.HasEffect(staleDef.Number), Is.False);
+            var active = this.Player.MagicEffectList.ActiveEffects.Single(x => x.Id == purchasedDef.Number);
+            Assert.That(active.IsPurchased, Is.True);
+            Assert.That(active.ExpiresAtUtc, Is.EqualTo(nowUtc.AddMinutes(60)));
+        });
+    }
+
     /// <summary>Verifies <see cref="Player.EnterWorldAsync"/> restores active <see cref="CharacterTimedEffect"/> rows ordered by purchased desc then expiry asc, skipping expired rows.</summary>
     /// <returns>The task.</returns>
     [Test]

@@ -14,7 +14,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Periodically removes expired time-limited items from connected players.</summary>
 [Guid("B16E8C4D-49F2-4A7E-9B83-2D45A7E91F0C")]
 [PlugIn]
-[Display(Name = "Item expiry sweep", Description = "Removes expired time-limited items from connected players every 30 seconds.")]
+[Display(Name = nameof(PlugInResources.ItemExpiryPeriodicTaskPlugIn_Name), Description = nameof(PlugInResources.ItemExpiryPeriodicTaskPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public sealed class ItemExpiryPeriodicTaskPlugIn : PlayerTaskPlugInBase
 {
     /// <summary>The default per-player sweep interval.</summary>

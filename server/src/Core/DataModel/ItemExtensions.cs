@@ -77,11 +77,7 @@ public static class ItemExtensions
     /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns><c>true</c> if they do.</returns>
     public static bool IsStackable(this Item item, int? stackLimitOverride)
-        => item.ExpiresAtUtc is null
-           && !item.IsWearable()
-           && item.Definition is { } definition
-           && !IsNonStackableItem(definition)
-           && item.MaximumStackSize(stackLimitOverride) > 1;
+        => item.ExpiresAtUtc is null && CanStackByRule(item, stackLimitOverride);
 
     /// <summary>Gets the size of a full stack, from 1 to 255.</summary>
     /// <param name="item">The item.</param>

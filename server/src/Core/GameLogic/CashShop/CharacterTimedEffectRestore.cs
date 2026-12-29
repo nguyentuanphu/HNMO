@@ -30,9 +30,11 @@ public static class CharacterTimedEffectRestore
             .ToList();
 
         var restored = 0;
+        var restoredSubTypes = new HashSet<byte>();
         foreach (var (row, expiresAtUtc) in pending)
         {
-            if (!definitions.TryGetValue(row.EffectNumber, out var definition))
+            if (!definitions.TryGetValue(row.EffectNumber, out var definition)
+                || restoredSubTypes.Contains(definition.SubType))
             {
                 continue;
             }
@@ -48,6 +50,7 @@ public static class CharacterTimedEffectRestore
             effect.IsPurchased = row.IsPurchased;
             effect.ExpiresAtUtc = expiresAtUtc;
             await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
+            restoredSubTypes.Add(definition.SubType);
             restored++;
         }
 
