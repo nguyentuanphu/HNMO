@@ -11,6 +11,11 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Import from Another Server", "Nhập Dữ Liệu Từ Server Khác")</h3>
+        <InfoTip WhatItChangesEn="Imports Season 6 or Season 9 configs and legacy MSSQL accounts/items with dry-run preview and Undo."
+                 WhatItChangesVi="Nhập cấu hình Season 6/9 và tài khoản/vật phẩm MSSQL cũ kèm xem trước thử và Hoàn tác."
+                 ImpactEn="Creates an atomic pre-import backup before applying; passwords are always BCrypt-hashed."
+                 ImpactVi="Luôn tạo bản sao lưu nguyên tử trước khi áp dụng; mật khẩu luôn được băm BCrypt."
+                 RequiresRestart="false" />
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextImportServer">
     <ul class="mb-0 mt-1">

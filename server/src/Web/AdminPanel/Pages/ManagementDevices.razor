@@ -5,7 +5,14 @@
 
 <AdminPageTitle>@L("Management devices", "Thiết bị quản lý")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption='@L("Management devices", "Thiết bị quản lý")' />
-<h1>@L("Management devices", "Thiết bị quản lý")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Management devices", "Thiết bị quản lý")</h1>
+    <InfoTip WhatItChangesEn="Pairs or revokes private-network remote management devices and manages encrypted backup recovery keys."
+             WhatItChangesVi="Ghép nối hoặc thu hồi quyền thiết bị quản lý từ xa qua mạng riêng và quản lý khóa khôi phục sao lưu."
+             ImpactEn="Revoking a paired device blocks its remote management session immediately."
+             ImpactVi="Thu hồi thiết bị sẽ chặn phiên quản lý từ xa của thiết bị đó ngay lập tức."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text='@L("Pair remote management devices over your private network with scoped roles, review active sessions, revoke access at any time, and save the recovery key needed to open encrypted backups kept on paired devices.", "Ghép nối thiết bị quản lý từ xa qua mạng riêng với quyền hạn rõ ràng, xem các phiên đang hoạt động, thu hồi quyền bất cứ lúc nào và lưu khóa khôi phục để mở các bản sao lưu mã hóa giữ trên thiết bị đã ghép nối.")' />
 
 @if (this._accessDenied)
