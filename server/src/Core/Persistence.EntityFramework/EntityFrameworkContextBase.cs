@@ -30,6 +30,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     private readonly ILogger _logger;
     private readonly bool _isOwner;
     private volatile bool _savesBlocked;
+    private volatile bool _indeterminateCoinCommit;
     private bool _coinCommitAttempted;
     private int _suspensions;
     private IDbContextTransaction? _edit;
@@ -54,6 +55,9 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
     /// <inheritdoc />
     public bool SavesBlocked => this._savesBlocked;
+
+    /// <inheritdoc />
+    public bool HasIndeterminateCoinCommit => this._indeterminateCoinCommit;
 
     /// <summary>Gets the context of the database.</summary>
     public DbContext Context { get; }
@@ -87,6 +91,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         {
             PendingPostCommitBatch? pendingPostCommit = null;
             this._coinCommitAttempted = false;
+            this._indeterminateCoinCommit = false;
             try
             {
                 for (var attempt = 1; ; attempt++)
@@ -185,6 +190,9 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 PendingPostCommitBatch? selfPostCommit = null;
                 PendingPostCommitBatch? otherPostCommit = null;
                 var committed = false;
+                var coinCommitAttempted = false;
+                this._indeterminateCoinCommit = false;
+                otherEf._indeterminateCoinCommit = false;
                 try
                 {
                     (_, selfPostCommit) = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
@@ -194,6 +202,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                     await otherEf.Context.Database.UseTransactionAsync(dbTransaction, cancellationToken).ConfigureAwait(false);
                     (_, otherPostCommit) = await otherEf.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
 
+                    coinCommitAttempted = (selfPostCommit?.HasChanges is true) || (otherPostCommit?.HasChanges is true);
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     committed = true;
                     selfPostCommit?.Commit();
@@ -209,6 +218,12 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 }
                 catch
                 {
+                    if (coinCommitAttempted)
+                    {
+                        this._indeterminateCoinCommit = true;
+                        otherEf._indeterminateCoinCommit = true;
+                    }
+
                     try
                     {
                         await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -454,6 +469,8 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             await using var transaction = this._edit is null ? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
             PendingPostCommitBatch? pendingPostCommit = null;
             var committed = false;
+            var coinCommitAttempted = false;
+            this._indeterminateCoinCommit = false;
             try
             {
                 if (prepare is not null && !await prepare().ConfigureAwait(false))
@@ -465,6 +482,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 await complete().ConfigureAwait(false);
                 if (transaction is not null)
                 {
+                    coinCommitAttempted = pendingPostCommit?.HasChanges is true;
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     committed = true;
                     pendingPostCommit?.Commit();
@@ -472,6 +490,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 }
                 else
                 {
+                    coinCommitAttempted = pendingPostCommit?.HasChanges is true;
                     await this.EndEditAsync(cancellationToken, pendingPostCommit).ConfigureAwait(false);
                     committed = true;
                 }
@@ -479,6 +498,15 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             catch (Exception ex) when (ex is not PersistenceConflictException && SaveErrors.IsRejected(ex))
             {
                 throw new PersistenceConflictException("The database has rejected the changes.", ex);
+            }
+            catch
+            {
+                if (coinCommitAttempted)
+                {
+                    this._indeterminateCoinCommit = true;
+                }
+
+                throw;
             }
             finally
             {
@@ -580,7 +608,21 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     {
         if (this._edit is { } edit)
         {
-            await edit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            this._coinCommitAttempted = pendingPostCommit?.HasChanges is true;
+            try
+            {
+                await edit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!SaveErrors.IsRejected(ex))
+            {
+                if (this._coinCommitAttempted)
+                {
+                    this._indeterminateCoinCommit = true;
+                }
+
+                throw;
+            }
+
             this._edit = null;
             pendingPostCommit?.Commit();
             this.Context.ChangeTracker.AcceptAllChanges();
@@ -619,13 +661,16 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         }
 
         var existingTransaction = this.Context.Database.CurrentTransaction;
-        await using var localTransaction = existingTransaction is null
-            ? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
-            : null;
-        var activeTransaction = existingTransaction ?? localTransaction!;
+        IDbContextTransaction? localTransaction = null;
         var settledOrHandedOff = false;
         try
         {
+            if (existingTransaction is null)
+            {
+                localTransaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var activeTransaction = existingTransaction ?? localTransaction!;
             await this.Context.SaveChangesAsync(false, cancellationToken).ConfigureAwait(false);
             CashShopCoinGrantGuardHelper.PendingGrantMarkBatch? grantBatch = null;
             if (pendingGrantMarks.Count > 0)
@@ -694,12 +739,26 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             this._logger.LogWarning(ex, "The database has rejected the changes. Objects: {Objects}", objects);
             throw new PersistenceConflictException($"The database has rejected the changes. Objects: {objects}", ex);
         }
+        catch
+        {
+            if (this._coinCommitAttempted)
+            {
+                this._indeterminateCoinCommit = true;
+            }
+
+            throw;
+        }
         finally
         {
             if (!settledOrHandedOff)
             {
                 AccountCoinDeltaHelper.RestoreModifiedState(pendingCoinDeltas);
                 CashShopCoinGrantGuardHelper.RestoreModifiedState(pendingGrantMarks);
+            }
+
+            if (localTransaction is not null)
+            {
+                await localTransaction.DisposeAsync().ConfigureAwait(false);
             }
         }
     }
@@ -755,6 +814,8 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         AccountCoinDeltaHelper.PendingCoinDeltaBatch? coins,
         CashShopCoinGrantGuardHelper.PendingGrantMarkBatch? grants)
     {
+        public bool HasChanges => coins is not null || grants is not null;
+
         public void Commit()
         {
             grants?.Commit();
