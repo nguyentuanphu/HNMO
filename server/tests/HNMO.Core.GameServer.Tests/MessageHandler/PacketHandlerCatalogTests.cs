@@ -236,6 +236,33 @@ internal class PacketHandlerCatalogTests
         HnmoMissionsActionHandlerPlugIn 36C5135E-1E2A-A540-A084-9382336FDB83 F5:0A 106.3.Invariant - C1
         HnmoMissionsRequestHandlerPlugIn 601637DF-64EB-CE4F-A49B-8CDDCB384A5B F5:08 106.3.Invariant - C1
         HnmoMountChainCommandHandlerPlugIn 2CE7890B-8431-9841-B473-E8DD22EC07D4 F5:42 106.3.Invariant - C1
+        HnmoWorldBossesRequestHandlerPlugIn F5B00002-0000-4000-8000-000000000001 F5:0B - - C1
+        HnmoWorldBossesActionHandlerPlugIn F5B00002-0000-4000-8000-000000000002 F5:0D - - C1
+        HnmoOnboardingRequestHandlerPlugIn F5B00002-0000-4000-8000-000000000003 F5:0E - - C1
+        HnmoOnboardingActionHandlerPlugIn F5B00002-0000-4000-8000-000000000004 F5:10 - - C1
+        HnmoTopRacesRequestHandlerPlugIn F5B00002-0000-4000-8000-000000000005 F5:17 - - C1
+        HnmoTopRacesActionHandlerPlugIn F5B00002-0000-4000-8000-000000000006 F5:19 - - C1
+        HnmoResetsRequestHandlerPlugIn F5B00002-0000-4000-8000-000000000007 F5:1D - - C1
+        HnmoResetsActionHandlerPlugIn F5B00002-0000-4000-8000-000000000008 F5:1F - - C1
+        HnmoTicketLoginHandlerPlugIn F5B00002-0000-4000-8000-000000000009 F5:24 - - C1
+        HnmoVipRequestHandlerPlugIn F5B00002-0000-4000-8000-00000000000A F5:25 - - C1
+        HnmoMuunCommandHandlerPlugIn F5B00002-0000-4000-8000-00000000000B F5:2B - - C1
+        HnmoTopUpMilestonesCommandHandlerPlugIn F5B00002-0000-4000-8000-00000000000C F5:30 - - C1
+        HnmoTimetableCommandHandlerPlugIn F5B00002-0000-4000-8000-00000000000D F5:32 - - C1
+        HnmoSeasonPlanRequestHandlerPlugIn F5B00002-0000-4000-8000-00000000000E F5:3E - - C1
+        HnmoPartyOptionsCommandHandlerPlugIn F5B00002-0000-4000-8000-00000000000F F5:44 - - C1
+        HnmoRankingCommandHandlerPlugIn F5B00002-0000-4000-8000-000000000010 F5:46 - - C1
+        HnmoTeleportNpcCommandHandlerPlugIn F5B00002-0000-4000-8000-000000000011 F5:4A - - C1
+        HnmoVaultPageCommandHandlerPlugIn F5B00002-0000-4000-8000-000000000012 F5:4E - - C1
+        HnmoUltimateAutoPlayRequestHandlerPlugIn F5B00002-0000-4000-8000-000000000013 F5:56 - - C1
+        HnmoSeasonNineClientRequestHandlerPlugIn F5B00002-0000-4000-8000-000000000014 F5:58 - - C1
+        HnmoPentagramCommandHandlerPlugIn F5B00002-0000-4000-8000-000000000015 F5:5B - - C1
+        HnmoAutoErrorReportHandlerPlugIn F5B00002-0000-4000-8000-000000000016 F5:60 - - C1
+        HnmoGremoryCaseRequestHandlerPlugIn F5B00002-0000-4000-8000-000000000017 F5:61 - - C1
+        HnmoGremoryCaseClaimHandlerPlugIn F5B00002-0000-4000-8000-000000000018 F5:63 - - C1
+        HnmoMatchingCommandHandlerPlugIn F5B00002-0000-4000-8000-000000000019 F5:67 - - C1
+        HnmoStoreSearchRequestHandlerPlugIn F5B00002-0000-4000-8000-00000000001A F5:6A - - C1
+        HnmoMuRummyCommandHandlerPlugIn F5B00002-0000-4000-8000-00000000001B F5:6C - - C1
         """;
 
     /// <summary>Everything which decides whether a handler gets a packet, and the id under which its settings are stored.</summary>
