@@ -1363,4 +1363,11 @@
   <data name="OfflineTradeStarted" xml:space="preserve">
     <value>Offline trade started. Your personal store will stay open after disconnecting.</value>
   </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Your purchased boost is active.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>Your time-limited item has expired: {0}.</value>
+    <comment>{0} = name of the expired item</comment>
+  </data>
 </root>

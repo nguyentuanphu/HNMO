@@ -1213,6 +1213,12 @@ public class PlayerMessage
     /// <summary>Gets the text <c>OfflineTradeStarted</c>.</summary>
     public static string OfflineTradeStarted => GetText(nameof(OfflineTradeStarted));
 
+    /// <summary>Gets the text <c>PurchasedBoostIsActive</c>.</summary>
+    public static string PurchasedBoostIsActive => GetText(nameof(PurchasedBoostIsActive));
+
+    /// <summary>Gets the text <c>TimeLimitedItemEnded</c>.</summary>
+    public static string TimeLimitedItemEnded => GetText(nameof(TimeLimitedItemEnded));
+
     /// <summary>Gets the text <c>YourChatBanRemovedByGameMaster</c>.</summary>
     public static string YourChatBanRemovedByGameMaster => GetText(nameof(YourChatBanRemovedByGameMaster));
 

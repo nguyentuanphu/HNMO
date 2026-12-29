@@ -2754,4 +2754,10 @@
   <data name="WhisperedChatMessageHandlerPlugIn_Name" xml:space="preserve">
     <value>Tin nhắn riêng (xử lý)</value>
   </data>
+  <data name="PeriodItemInfoPlugIn_Description" xml:space="preserve">
+    <value>Hiện thời hạn của vật phẩm có giới hạn thời gian.</value>
+  </data>
+  <data name="PeriodItemInfoPlugIn_Name" xml:space="preserve">
+    <value>Thời hạn vật phẩm (hiển thị)</value>
+  </data>
 </root>
