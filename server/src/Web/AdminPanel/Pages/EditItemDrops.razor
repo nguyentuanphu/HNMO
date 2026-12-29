@@ -11,7 +11,14 @@
 <AdminPageTitle>@Resources.ItemDrops</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ItemDrops" />
 
-<h1>@Resources.ItemDrops</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.ItemDrops</h1>
+    <InfoTip WhatItChangesEn="Edits monster drop groups, item drop rates, excellent/socket odds, and map-specific drops."
+             WhatItChangesVi="Chỉnh nhóm vật phẩm rơi từ quái, tỷ lệ rơi, tỷ lệ đồ hoàn hảo/socket và đồ rơi theo bản đồ."
+             ImpactEn="Changes take effect after saving and reloading game configuration (or restarting the GameServer)."
+             ImpactVi="Thay đổi có hiệu lực sau khi lưu và tải lại cấu hình game (hoặc khởi động lại GameServer)."
+             RequiresRestart="true" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextEditItemDrops" />
 
 <p class="text-muted">@Resources.ItemDropsPageDescription</p>

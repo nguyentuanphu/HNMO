@@ -11,7 +11,14 @@
 
 <AdminPageTitle>@Resources.GuildsLevelsAndLadder</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.GuildsLevelsAndLadder" />
-<h1>@Resources.GuildsLevelsAndLadder</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.GuildsLevelsAndLadder</h1>
+    <InfoTip WhatItChangesEn="Adjusts guild creation level, member caps, guild XP rates, and guild ladder rewards."
+             WhatItChangesVi="Chỉnh cấp độ lập Guild, giới hạn thành viên, hệ số XP Guild và phần thưởng bảng xếp hạng Guild."
+             ImpactEn="Applies to guild progression and alliance size rules across the active season."
+             ImpactVi="Áp dụng cho tiến trình lên cấp Guild và quy tắc liên minh trong season đang chạy."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextGuildsLevelsLadder" />
 
 @if (this._isLoading)

@@ -4,7 +4,14 @@
 
 <AdminPageTitle>@Resources.AccountSecurity</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.AccountSecurity" />
-<h1>@Resources.AccountSecurity</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.AccountSecurity</h1>
+    <InfoTip WhatItChangesEn="Manages your Admin Panel 2FA authenticator setup, recovery codes, and password security."
+             WhatItChangesVi="Quản lý cài đặt xác thực 2 lớp (2FA) Admin Panel, mã khôi phục và bảo mật mật khẩu."
+             ImpactEn="Secures operator sign-ins immediately; recovery codes are single-use."
+             ImpactVi="Bảo vệ đăng nhập quản trị ngay lập tức; mã khôi phục chỉ dùng một lần."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextAccountSecurity" />
 
 
