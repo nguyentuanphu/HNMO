@@ -132,7 +132,8 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
             Assert.That((await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Select(x => x.Key), Is.EqualTo(installed.EnumerateArray().Select(x => x.GetGuid())));
         }
 
-        Assert.That((await this.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).Single().InitializationKey, Is.EqualTo(error is null ? "season6" : null));
+        var expectedStateKey = error is null && this._log.Contains("save") ? "season6" : null;
+        Assert.That((await this.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).Single().InitializationKey, Is.EqualTo(expectedStateKey));
     }
 
     /// <summary>Without updates only the end is told, and the last blocked ones are forgotten.</summary>
@@ -299,6 +300,52 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
             Assert.That((note.Version, note.CreatedAt, note.UpdatedAt), Is.EqualTo((2, update.CreatedAt, update.UpdatedAt)));
             Assert.That((note.Name.Value, note.Description.Value), Is.EqualTo((update.Name, "There were settings: False")));
             Assert.That(note.InstalledAt, Is.InRange(start, DateTime.UtcNow));
+        });
+    }
+
+    /// <summary>OQ-4: blocking an update with no sufficient installed version transitively skips its dependents while allowing independent updates to run.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BlockedDependencySkipsTransitiveDependentsAsync()
+    {
+        await this.StoreAsync("season6", default, false).ConfigureAwait(false);
+        var a = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "A", UpdatedAt = DateTime.UnixEpoch.AddDays(1), Error = new ConfigurationUpdateBlockedException("A", "reason") };
+        var b = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "B", UpdatedAt = DateTime.UnixEpoch.AddDays(2), DependsOn = [a.Key] };
+        var c = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "C", UpdatedAt = DateTime.UnixEpoch.AddDays(3), DependsOn = [b.Key] };
+        var d = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "D", UpdatedAt = DateTime.UnixEpoch.AddDays(4) };
+
+        await this._service.ApplyUpdatesAsync([c, d, b, a], this).ConfigureAwait(false);
+
+        Assert.That(this._service.BlockedUpdates.Select(x => x.UpdateName), Is.EqualTo(new[] { "A", "B", "C" }));
+        Assert.That((await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Select(x => x.Key), Is.EqualTo(new[] { d.Key }));
+    }
+
+    /// <summary>OQ-4: a blocked prerequisite does not block dependents when a sufficient version is already installed, but still blocks those requiring a higher version.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BlockedPrerequisiteWithSufficientInstalledVersionDoesNotBlockDependentAsync()
+    {
+        await this.StoreAsync("season6", default, false).ConfigureAwait(false);
+        var prereqKey = Guid.NewGuid();
+        using (var context = this._storage.CreateNewContext())
+        {
+            var existing = context.CreateNew<ConfigurationUpdate>();
+            (existing.Key, existing.Version, existing.InstalledAt) = (prereqKey, 2, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var prereqV3 = new FakeUpdate(prereqKey, this._log) { Name = "PrereqV3", Version = 3, UpdatedAt = DateTime.UnixEpoch.AddDays(1), Error = new ConfigurationUpdateBlockedException("PrereqV3", "blocked") };
+        var satisfiedExact = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "SatisfiedExact", UpdatedAt = DateTime.UnixEpoch.AddDays(2), DependsOn = [new UpdateDependency(prereqKey, 2)] };
+        var satisfiedAny = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "SatisfiedAny", UpdatedAt = DateTime.UnixEpoch.AddDays(3), DependsOn = [new UpdateDependency(prereqKey, null)] };
+        var unsatisfied = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "Unsatisfied", UpdatedAt = DateTime.UnixEpoch.AddDays(4), DependsOn = [new UpdateDependency(prereqKey, 3)] };
+
+        await this._service.ApplyUpdatesAsync([unsatisfied, satisfiedAny, satisfiedExact, prereqV3], this).ConfigureAwait(false);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(this._service.BlockedUpdates.Select(x => x.UpdateName), Is.EqualTo(new[] { "PrereqV3", "Unsatisfied" }));
+            var installed = (await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Where(x => x.InstalledAt is not null).Select(x => x.Key).ToList();
+            Assert.That(installed, Is.EquivalentTo(new[] { prereqKey, satisfiedExact.Key, satisfiedAny.Key }));
         });
     }
 

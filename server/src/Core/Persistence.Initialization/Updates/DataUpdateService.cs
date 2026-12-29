@@ -12,7 +12,9 @@ using Nito.AsyncEx;
 /// <param name="contextProvider">The provider of contexts.</param>
 /// <param name="plugInManager">The manager which has the updates.</param>
 /// <remarks>
-/// One instance must not install twice at the same time. As in the present server, an update also runs when one which it needs was blocked in the same call.
+/// One instance must not install twice at the same time. When an update throws <see cref="ConfigurationUpdateBlockedException"/>,
+/// subsequent updates whose <see cref="IConfigurationUpdatePlugIn.DependsOn"/> transitively reference it are skipped and recorded in
+/// <see cref="BlockedUpdates"/> unless a sufficient version of the prerequisite is already installed.
 /// Unconfirmed: a save which didn't work ends the call like any other error.
 /// </remarks>
 public class DataUpdateService(IPersistenceContextProvider contextProvider, PlugInManager plugInManager)
@@ -63,9 +65,22 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
         var state = (await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault() ?? context.CreateNew<ConfigurationUpdateState>();
 
         var blocked = new List<ConfigurationUpdateBlockedException>();
+        var blockedKeys = new HashSet<Guid>();
         this.BlockedUpdates = blocked;
         foreach (var update in sorted)
         {
+            var blockedDependencies = update.DependsOn
+                .Where(x => IsBlockedDependency(x, blockedKeys, installed))
+                .Select(x => x.Key)
+                .Distinct()
+                .ToList();
+            if (blockedDependencies.Count > 0)
+            {
+                blockedKeys.Add(update.Key);
+                blocked.Add(new ConfigurationUpdateBlockedException(update.Name, $"Depends on blocked update(s): {string.Join(", ", blockedDependencies)}."));
+                continue;
+            }
+
             progress.Report((update.Key, false));
             try
             {
@@ -78,6 +93,7 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
             }
             catch (ConfigurationUpdateBlockedException ex)
             {
+                blockedKeys.Add(update.Key);
                 blocked.Add(ex);
                 continue;
             }
@@ -97,6 +113,10 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
             await handler().ConfigureAwait(false);
         }
     }
+
+    private static bool IsBlockedDependency(UpdateDependency dependency, HashSet<Guid> blockedKeys, IReadOnlyDictionary<Guid, int> installed)
+        => blockedKeys.Contains(dependency.Key)
+            && !(installed.TryGetValue(dependency.Key, out var version) && version >= (dependency.MinVersion ?? version));
 
     private static async ValueTask<Dictionary<Guid, (int Version, DateTime InstalledAt)>> GetInstalledAsync(IContext context)
         => (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false))

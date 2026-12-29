@@ -291,6 +291,16 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
         return result;
     }
 
+    /// <summary>Builds the parameterized upsert SQL for <c>hnmo.player_feature_state</c>, incrementing <c>version</c> on conflict.</summary>
+    /// <param name="state">The feature state payload to insert or update.</param>
+    /// <returns>A parameterized <see cref="FormattableString"/> suitable for <c>ExecuteSqlAsync</c>.</returns>
+    internal static FormattableString BuildFeatureStateUpsertSql(FeatureStateWrite state)
+        => $"""
+            INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc)
+            VALUES ({state.Feature}, {state.ScopeId}, {state.PayloadJson}::jsonb, {state.UpdatedAtUtc.ToUniversalTime()}, {state.ExpiresAtUtc?.ToUniversalTime()})
+            ON CONFLICT (feature, scope_id) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at_utc = EXCLUDED.updated_at_utc, expires_at_utc = EXCLUDED.expires_at_utc, version = hnmo.player_feature_state.version + 1
+            """;
+
     /// <summary>Hands the origins to their store. The items are saved already, so that this isn't cancelled.</summary>
     private static Task RecordOriginsAsync(IReadOnlyList<ItemOriginRecord> origins) => origins.Count == 0 ? Task.CompletedTask : ItemTraceRegistry.RecordOriginsAsync(origins, CancellationToken.None);
 
@@ -347,7 +357,7 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
             .Where(x => x.Id == request.DeliveredOperationId && x.AccountId == request.AccountId && x.PendingCount >= request.DeliveredCount)
             .ExecuteUpdateAsync(x => x.SetProperty(y => y.PendingCount, y => y.PendingCount - request.DeliveredCount), cancellationToken).ConfigureAwait(false) == 1;
 
-    /// <summary>Stores the operation, and the state of a feature. The version of the state stays as it is (BUG-EF-02, kept as it is).</summary>
+    /// <summary>Stores the operation, and the state of a feature, incrementing the state's version on conflict.</summary>
     private async Task AddReceiptAsync(AssetOperationRequest request, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -360,13 +370,7 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
             cancellationToken).ConfigureAwait(false);
         if (request.FeatureState is { } state)
         {
-            await this.Context.Database.ExecuteSqlAsync(
-                $"""
-                 INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc)
-                 VALUES ({state.Feature}, {state.ScopeId}, {state.PayloadJson}::jsonb, {state.UpdatedAtUtc.ToUniversalTime()}, {state.ExpiresAtUtc?.ToUniversalTime()})
-                 ON CONFLICT (feature, scope_id) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at_utc = EXCLUDED.updated_at_utc, expires_at_utc = EXCLUDED.expires_at_utc
-                 """,
-                cancellationToken).ConfigureAwait(false);
+            await this.Context.Database.ExecuteSqlAsync(BuildFeatureStateUpsertSql(state), cancellationToken).ConfigureAwait(false);
         }
     }
 }

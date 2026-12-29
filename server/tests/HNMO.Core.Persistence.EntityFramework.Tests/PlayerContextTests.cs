@@ -346,7 +346,7 @@ public class PlayerContextTests
         Assert.That((context.HasChanges, await this.GetStateAsync().ConfigureAwait(false)), Is.EqualTo((true, """5|1|Bless=3,Soul=1,soul=1|2|{"a": 1}/0""")));
         next = next with { DeliveredCount = 2, DeliveredOperationId = first.OperationId, JewelDeltas = [new("Bless", -3, 0)], FeatureState = new("bank", "row", """{"a":2}""", Now) };
         Assert.That(await context.SaveChangesWithAssetOperationAsync(next).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
-        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("""6|2|Bless=0,Soul=1,soul=1|0|{"a": 2}/0"""));
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("""6|2|Bless=0,Soul=1,soul=1|0|{"a": 2}/1"""));
 
         Assert.That((await context.GetRecentAssetOperationsAsync(account.Id, 9).ConfigureAwait(false)).Select(x => x.Kind), Is.EqualTo(new[] { "Deliver", "deposit" }));
         Assert.That(await context.GetRecentAssetOperationsAsync(account.Id, 1).ConfigureAwait(false), Has.Count.EqualTo(1));
