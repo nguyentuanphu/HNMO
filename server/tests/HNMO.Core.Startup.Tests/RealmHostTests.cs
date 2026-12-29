@@ -219,17 +219,18 @@ internal class RealmHostTests
         Assert.That(this._extensions.Problems, Is.EqualTo(new[] { "The realm has to end: \"Not today.\"" }));
     }
 
-    /// <summary>A realm which isn't admitted ends. The first one runs without its game servers.</summary>
+    /// <summary>A realm which isn't admitted ends with its exclusion reason. The first one runs without its game servers.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task AdmissionAsync()
     {
         this._extensions.Admission = new(new(false, true, false, true), false, false);
-        Assert.That(await new RealmHost(this._extensions) { GetVariable = x => x == "HNMO_SEASON" ? "s9" : null, SettingsFolder = TestContext.CurrentContext.WorkDirectory }.RunAsync(["-demo"]).ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(this._extensions.Problems.Single(), Does.Contain("The realm s9 isn't admitted."));
+        Assert.That(await new RealmHost(this._extensions) { GetVariable = x => x == "HNMO_SEASON" ? "classic" : null, SettingsFolder = TestContext.CurrentContext.WorkDirectory }.RunAsync(["-demo"]).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(this._extensions.Problems.Single(), Does.Contain("The realm classic isn't admitted.").And.Contain("Season 6.3, Season 9, Classic"));
+        Assert.That(this._extensions.GetServerSettings(new("s9")), Is.EqualTo(new RealmServerSettings(new RealmProfile("s9").PortOffset)));
         Assert.That(this._extensions.GetServerSettings(new("s6")).ShouldStartGameServers, Is.False);
         this._extensions.Admission = new(new(false, true, false, true), true, false);
-        Assert.That(this._extensions.GetServerSettings(new("s9")), Is.EqualTo(new RealmServerSettings(new RealmProfile("s9").PortOffset)));
+        Assert.That(this._extensions.GetServerSettings(new("classic")), Is.EqualTo(new RealmServerSettings(new RealmProfile("classic").PortOffset)));
         this._extensions.Admission = new(new(true, false, false, false), false, false);
         Assert.That(this._extensions.GetServerSettings(new("s6")).ShouldStartGameServers, Is.True);
     }

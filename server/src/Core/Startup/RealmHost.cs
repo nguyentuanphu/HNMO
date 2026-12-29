@@ -7,6 +7,7 @@ namespace HNMO.Startup;
 using System.IO;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -257,6 +258,14 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         var services = host.Services;
         var logger = services.GetRequiredService<ILogger<RealmHost>>();
         logger.LogInformation("The realm {Realm} starts.", realm.Season);
+        if (realm.Kind == RealmKind.SeasonSix && this._extensions.GetAdmission() is { ExclusionReasons.Count: > 0 } admission)
+        {
+            foreach (var (excludedRealm, reason) in admission.ExclusionReasons)
+            {
+                logger.LogWarning("Realm {ExcludedRealm} is off: {Reason}", excludedRealm, reason);
+            }
+        }
+
         if (!services.GetRequiredService<StartupOptions>().IsDemo)
         {
             var connections = new ConfigFileDatabaseConnectionStringProvider(this._extensions.GetDatabaseSettings, realm.Season, this.ConnectionSettingsPath);

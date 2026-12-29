@@ -22,6 +22,12 @@ internal class FakeServer<T> : DispatchProxy, IAsyncDisposable
     /// <summary>Gets or sets the number.</summary>
     public int Id { get; set; }
 
+    /// <summary>Gets or sets the description override; falls back to <c>Server &lt;id&gt;</c> when <c>null</c>.</summary>
+    public string? Description { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether <see cref="Description"/> should be returned verbatim, including <c>null</c>.</summary>
+    public bool UseVerbatimDescription { get; set; }
+
     /// <summary>Gets or sets the identifier of the settings.</summary>
     public Guid ConfigurationId { get; set; }
 
@@ -76,7 +82,7 @@ internal class FakeServer<T> : DispatchProxy, IAsyncDisposable
             case "get_Id":
                 return this.Id;
             case "get_Description":
-                return $"Server {this.Id}";
+                return this.UseVerbatimDescription ? this.Description : this.Description ?? $"Server {this.Id}";
             case "get_ConfigurationId":
                 return this.ConfigurationId;
             case "get_ServerState":

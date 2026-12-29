@@ -8,7 +8,7 @@ namespace HNMO.Interfaces;
 /// <param name="failedCount">The number of these servers.</param>
 /// <param name="totalCount">The number of all servers which had to start.</param>
 /// <param name="failedServers">The servers which didn't start.</param>
-/// <remarks>Unconfirmed: the parameters, the message and what the texts of the servers are, names or numbers, aren't specified.</remarks>
+/// <remarks>Each entry in <paramref name="failedServers"/> is the server's description, or <c>GameServer &lt;id&gt;</c> when it has none.</remarks>
 public class GameServerRestartException(int failedCount, int totalCount, IReadOnlyList<string> failedServers)
     : InvalidOperationException($"{failedCount} of {totalCount} game servers didn't start again: {string.Join(", ", failedServers)}.")
 {

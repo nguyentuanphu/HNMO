@@ -39,7 +39,7 @@ internal sealed class RealmAdmissionTests
     /// <param name="expected">The realms whose servers run.</param>
     [TestCase("", false, false, "6")]
     [TestCase("9", false, false, "9")]
-    [TestCase("9c", false, false, "")]
+    [TestCase("9c", false, false, "9")]
     [TestCase("9c", false, true, "9c")]
     [TestCase("9a", false, false, "9")]
     [TestCase("9a", true, false, "9a")]
@@ -51,12 +51,110 @@ internal sealed class RealmAdmissionTests
     public void Realms(string switches, bool isLinked, bool isGrandfathered, string expected)
     {
         var admission = new RealmAdmission(new(switches.Contains('6'), switches.Contains('9'), switches.Contains('a'), switches.Contains('c')), isLinked, isGrandfathered);
-        var result = (admission.ShouldStartGameServers ? "6" : string.Empty)
+        var result = FormatAdmitted(admission);
+        Assert.That(result, Is.EqualTo(expected));
+    }
+
+    /// <summary>Unlinked hosts with multiple seasons follow priority 1 (previous multi-realm set), then 2 (sole season with characters), then 3 (S6.3, S9, Classic).</summary>
+    [Test]
+    public void UnlinkedMultiSeasonPriorityAndReasons()
+    {
+        var all = new RealmSwitches(true, true, true, true);
+
+        // Priority 1: keeps the subset of previous realms that are still enabled.
+        var p1 = new RealmAdmission(all, false, true, previousRealms: [RealmKind.SeasonNine, RealmKind.Classic]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(p1), Is.EqualTo("9c"));
+            Assert.That(p1.ShouldStartGameServers, Is.False);
+            Assert.That(p1.ExclusionReasons.Keys, Is.EquivalentTo(new[] { RealmKind.SeasonSix, RealmKind.Arena }));
+            Assert.That(p1.GetExclusionReason(RealmKind.SeasonSix), Does.Contain("already ran together").And.Contain("Season 9, Classic"));
+            Assert.That(p1.GetExclusionReason(RealmKind.Arena), Does.Contain("link to the hub"));
+            Assert.That(p1.GetExclusionReason(RealmKind.SeasonNine), Is.Null);
+        });
+
+        // Priority 1 with Arena in previous set keeps Arena alongside playable season.
+        var p1WithArena = new RealmAdmission(all, false, true, previousRealms: [RealmKind.SeasonNine, RealmKind.Arena]);
+        Assert.That(FormatAdmitted(p1WithArena), Is.EqualTo("9a"));
+
+        // Priority 1 falls through to Priority 2 if none of previous realms are still enabled.
+        var p1Fallthrough = new RealmAdmission(
+            new(true, false, false, true),
+            false,
+            true,
+            previousRealms: [RealmKind.SeasonNine],
+            soleRealmWithCharacters: RealmKind.Classic);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(p1Fallthrough), Is.EqualTo("c"));
+            Assert.That(p1Fallthrough.GetExclusionReason(RealmKind.SeasonSix), Does.Contain("already had characters").And.Contain("Classic"));
+        });
+
+        // Priority 2: sole season with characters wins when enabled.
+        var p2 = new RealmAdmission(all, false, false, soleRealmWithCharacters: RealmKind.Classic);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(p2), Is.EqualTo("c"));
+            Assert.That(p2.ShouldStartGameServers, Is.False);
+            Assert.That(p2.ExclusionReasons.Keys, Is.EquivalentTo(new[] { RealmKind.SeasonSix, RealmKind.SeasonNine, RealmKind.Arena }));
+            Assert.That(p2.GetExclusionReason(RealmKind.SeasonSix), Does.Contain("already had characters").And.Contain("Classic"));
+            Assert.That(p2.GetExclusionReason(RealmKind.SeasonNine), Does.Contain("đã có nhân vật"));
+        });
+
+        // Priority 2 ignored when that season is switched off -> Priority 3 picks S6.3, then S9, then Classic.
+        var p3FromOff = new RealmAdmission(new(false, true, false, true), false, false, soleRealmWithCharacters: RealmKind.SeasonSix);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(p3FromOff), Is.EqualTo("9"));
+            Assert.That(p3FromOff.GetExclusionReason(RealmKind.Classic), Does.Contain("Season 6.3, Season 9, Classic").And.Contain("Season 9"));
+            Assert.That(p3FromOff.GetExclusionReason(RealmKind.SeasonNine), Is.Null);
+        });
+    }
+
+    /// <summary>Season 9 without data doesn't count toward admission, priority, or keeping Arena alive.</summary>
+    [Test]
+    public void SeasonNineWithoutDataDoesNotCount()
+    {
+        var s9AndClassic = new RealmAdmission(
+            new(false, true, false, true),
+            false,
+            false,
+            hasSeasonNineData: false,
+            soleRealmWithCharacters: RealmKind.SeasonNine);
+
+        var s9AndArenaOnly = new RealmAdmission(
+            new(false, true, true, false),
+            true,
+            false,
+            hasSeasonNineData: false);
+
+        var s9OnlyLinked = new RealmAdmission(
+            new(false, true, false, false),
+            true,
+            false,
+            hasSeasonNineData: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(s9AndClassic), Is.EqualTo("c"));
+            Assert.That(s9AndClassic.GetExclusionReason(RealmKind.SeasonNine), Does.Contain("data is missing").And.Contain("Thiếu dữ liệu Mùa 9"));
+            Assert.That(s9AndClassic.GetExclusionReason(RealmKind.Classic), Is.Null);
+
+            Assert.That(FormatAdmitted(s9AndArenaOnly), Is.Empty);
+            Assert.That(s9AndArenaOnly.GetExclusionReason(RealmKind.SeasonNine), Does.Contain("data is missing"));
+            Assert.That(s9AndArenaOnly.GetExclusionReason(RealmKind.Arena), Does.Contain("can't run alone").And.Contain("không thể chạy một mình"));
+
+            Assert.That(FormatAdmitted(s9OnlyLinked), Is.Empty);
+            Assert.That(s9OnlyLinked.ShouldStartGameServers, Is.False);
+            Assert.That(s9OnlyLinked.GetExclusionReason(RealmKind.SeasonNine), Does.Contain("data is missing"));
+        });
+    }
+
+    private static string FormatAdmitted(RealmAdmission admission)
+        => (admission.ShouldStartGameServers ? "6" : string.Empty)
             + (admission.IsAdmitted(RealmKind.SeasonNine) ? "9" : string.Empty)
             + (admission.IsAdmitted(RealmKind.Arena) ? "a" : string.Empty)
             + (admission.IsAdmitted(RealmKind.Classic) ? "c" : string.Empty);
-        Assert.That(result, Is.EqualTo(expected));
-    }
 
     private static bool Get(JsonElement element, string name) => element.GetProperty(name).GetBoolean();
 }

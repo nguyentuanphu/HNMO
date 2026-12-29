@@ -221,6 +221,34 @@ internal sealed class GameServerContainerTests : IGameServerFactory
         Assert.That(this._container.GameConfiguration, Is.SameAs(configuration));
     }
 
+    /// <summary>A server without a description is reported as <c>GameServer &lt;id&gt;</c> when restart fails.</summary>
+    /// <param name="description">The missing, empty, or whitespace description.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task FailedServerWithoutDescriptionUsesGameServerIdAsync(string? description)
+    {
+        await this.StoreAsync(7).ConfigureAwait(false);
+        await this._container.StartAsync(default).ConfigureAwait(false);
+        this._made[0].State = () => ServerState.Started;
+        this._made[1].State = () => ServerState.Started;
+        this._made[7].UseVerbatimDescription = true;
+        this._made[7].Description = description;
+        this._made[7].Start = () =>
+        {
+            this._made[7].State = () => ServerState.Stopped;
+            return Task.CompletedTask;
+        };
+
+        var error = Assert.ThrowsAsync<GameServerRestartException>(() => this._container.StartServersAsync(default))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.FailedServers, Is.EqualTo(new[] { "GameServer 7" }));
+            Assert.That(error.Message, Does.Contain("GameServer 7"));
+        });
+    }
+
     private async Task StoreAsync(byte id)
     {
         using var context = this._storage.CreateNewContext();
