@@ -98,9 +98,15 @@ public static class ItemExtensions
     /// <summary>Determines whether all pieces of an item fit on the stack of another one.</summary>
     /// <param name="item">The moved item.</param>
     /// <param name="otherItem">The stack which takes the pieces.</param>
+    /// <returns><c>true</c> if they do.</returns>
+    public static bool CanCompletelyStackOn(this Item item, Item otherItem) => item.CanCompletelyStackOn(otherItem, null);
+
+    /// <summary>Determines whether an item completely fits on the stack of another one using an optional limit override.</summary>
+    /// <param name="item">The moved item.</param>
+    /// <param name="otherItem">The stack which takes the pieces.</param>
     /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns><c>true</c> if they do.</returns>
-    public static bool CanCompletelyStackOn(this Item item, Item otherItem, int? stackLimitOverride = null)
+    public static bool CanCompletelyStackOn(this Item item, Item otherItem, int? stackLimitOverride)
     {
         return item.IsStackable(stackLimitOverride)
             && item.IsSameItemAs(otherItem)
@@ -110,9 +116,15 @@ public static class ItemExtensions
     /// <summary>Determines whether at least a part of an item fits on the stack of another one.</summary>
     /// <param name="item">The moved item.</param>
     /// <param name="otherItem">The stack which takes the pieces.</param>
+    /// <returns><c>true</c> if it does.</returns>
+    public static bool CanPartiallyStackOn(this Item item, Item otherItem) => item.CanPartiallyStackOn(otherItem, null);
+
+    /// <summary>Determines whether at least a part of an item fits on the stack of another one using an optional limit override.</summary>
+    /// <param name="item">The moved item.</param>
+    /// <param name="otherItem">The stack which takes the pieces.</param>
     /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns><c>true</c> if it does.</returns>
-    public static bool CanPartiallyStackOn(this Item item, Item otherItem, int? stackLimitOverride = null)
+    public static bool CanPartiallyStackOn(this Item item, Item otherItem, int? stackLimitOverride)
     {
         return item.IsStackable(stackLimitOverride)
             && item.IsSameItemAs(otherItem)
