@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
+using System.Threading;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
@@ -17,6 +18,8 @@ using HNMO.Persistence;
 /// </summary>
 public class BuyRequestAction
 {
+    private static readonly TimeSpan SaveBeforeSaleTimeout = TimeSpan.FromSeconds(3);
+
     private readonly CloseStoreAction _closeStoreAction = new();
 
     /// <summary>
@@ -221,6 +224,14 @@ public class BuyRequestAction
                 return;
             }
 
+            // What both have in memory must be in the database before anything changes hands. The own actions of a player whose
+            // changes can't be written stay in memory only, so they must not reach another player.
+            if (!await TrySaveBeforeSaleAsync(requestedPlayer, player).ConfigureAwait(false) || !await TrySaveBeforeSaleAsync(player, player).ConfigureAwait(false))
+            {
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                return;
+            }
+
             player.Logger.LogDebug("BuyRequest, Item Price: {0} {1}", price.Amount, price.PriceItem?.ToString() ?? price.CoinType?.ToString() ?? "zen");
             using var itemContext = requestedPlayer.GameContext.PersistenceContextProvider.CreateNewTradeContext();
             var purchase = new ShopPurchase(player, requestedPlayer, price, itemContext) { Item = item, ItemSlot = slot };
@@ -244,13 +255,17 @@ public class BuyRequestAction
                     player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment.", item, player.Name);
                 }
 
-                if (!await SaveSaleAsync(purchase, item, itemContext).ConfigureAwait(false))
+                var saveOutcome = await SaveSaleWithOutcomeAsync(purchase, item, itemContext).ConfigureAwait(false);
+                if (saveOutcome != SaleSaveOutcome.Saved)
                 {
-                    if (price.Kind == ShopPriceKind.AccountCoin)
+                    if (saveOutcome == SaleSaveOutcome.FailedUncertainDisconnected || price.Kind == ShopPriceKind.AccountCoin)
                     {
-                        // Keep PendingPlayerStoreSale persisted and locked; item was moved in memory and detached from seller,
-                        // so disconnect both sessions without saving to prevent stale state from overwriting DB before reconciliation.
-                        DisconnectCoinSaleSides(purchase);
+                        // Keep PendingPlayerStoreSale persisted and locked (for AccountCoin) and avoid UndoSaleAsync when
+                        // commit outcome is uncertain; disconnect both sessions without saving so stale state cannot overwrite DB.
+                        if (price.Kind == ShopPriceKind.AccountCoin)
+                        {
+                            DisconnectCoinSaleSides(purchase);
+                        }
 
                         await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
                         return;
@@ -362,7 +377,17 @@ public class BuyRequestAction
     /// <param name="item">The sold item, already in the buyer's inventory.</param>
     /// <param name="itemContext">The context of the sale.</param>
     /// <returns><c>false</c>, if the sale wasn't written; it has to be taken back then.</returns>
+    private enum SaleSaveOutcome
+    {
+        Saved,
+        FailedBeforeCommit,
+        FailedUncertainDisconnected,
+    }
+
     internal static async ValueTask<bool> SaveSaleAsync(ShopPurchase purchase, Item item, IContext itemContext)
+        => await SaveSaleWithOutcomeAsync(purchase, item, itemContext).ConfigureAwait(false) == SaleSaveOutcome.Saved;
+
+    private static async ValueTask<SaleSaveOutcome> SaveSaleWithOutcomeAsync(ShopPurchase purchase, Item item, IContext itemContext)
     {
         if (purchase.Price.Kind is ShopPriceKind.Zen or ShopPriceKind.Item
             && purchase.Price.Amount > 0
@@ -376,7 +401,12 @@ public class BuyRequestAction
         {
             var amount = purchase.Price.Amount;
             var payload = $"personal-store|{buyerStorage.GetId():N}|{sellerStorage.GetId():N}|{item.GetId():N}|{amount}";
-            TradeMoneyDelta[] moneyChanges = [new(buyerStorage.GetId(), -amount), new(sellerStorage.GetId(), amount)];
+            MoneyHandover[] moneyChanges =
+            [
+                // Both have the Zen of the sale in the game already.
+                new(purchase.Buyer.PersistenceContext, buyerStorage, -amount, 0),
+                new(purchase.Seller.PersistenceContext, sellerStorage, amount, 0),
+            ];
             if (purchase.Price.Kind == ShopPriceKind.Item)
             {
                 payload += $"|{string.Join(",", purchase.PaymentItems.Select(p => p.Item.GetId().ToString("N")))}";
@@ -384,71 +414,69 @@ public class BuyRequestAction
             }
 
             var request = new AssetOperationRequest(Guid.NewGuid(), accountId, "personal-store", AssetOperationCommitter.PayloadHash(payload), "game", null, []);
-            return await AssetOperationCommitter.CommitHandoverAsync(purchase.Buyer, purchase.Seller, atomic, request, moneyChanges).ConfigureAwait(false);
+            if (await AssetOperationCommitter.CommitHandoverAsync(purchase.Buyer, purchase.Seller, atomic, request, moneyChanges).ConfigureAwait(false))
+            {
+                return SaleSaveOutcome.Saved;
+            }
+
+            if (purchase.Buyer.SavesDisabled || purchase.Seller.SavesDisabled)
+            {
+                DisconnectCoinSaleSides(purchase);
+                return SaleSaveOutcome.FailedUncertainDisconnected;
+            }
+
+            return SaleSaveOutcome.FailedBeforeCommit;
         }
 
-        if (purchase.Price.Kind == ShopPriceKind.AccountCoin)
+        bool saved;
+        try
         {
-            bool saved;
-            try
-            {
-                saved = await itemContext.SaveChangesAsync().ConfigureAwait(false);
-            }
-            catch (PersistenceConflictException ex)
-            {
-                purchase.Buyer.Logger.LogError(
-                    ex,
-                    "The account-coin sale ({Amount}) of {Item} from {Seller} to {Buyer} hit a persistence conflict; disconnecting both sides without saving and keeping pending sale {OperationId} for reconciliation.",
-                    purchase.Price.Amount,
-                    item,
-                    purchase.Seller.Name,
-                    purchase.Buyer.Name,
-                    purchase.OperationId);
-                DisconnectCoinSaleSides(purchase);
-                return false;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                purchase.Buyer.Logger.LogError(
-                    ex,
-                    "The account-coin sale ({Amount}) of {Item} from {Seller} to {Buyer} threw during SaveChangesAsync; treating commit as uncertain, disconnecting both sides without saving, and keeping pending sale {OperationId} for reconciliation.",
-                    purchase.Price.Amount,
-                    item,
-                    purchase.Seller.Name,
-                    purchase.Buyer.Name,
-                    purchase.OperationId);
-                DisconnectCoinSaleSides(purchase);
-                return false;
-            }
-
-            if (!saved)
-            {
-                purchase.Buyer.Logger.LogCritical(
-                    "The non-Zen sale ({Kind}, {Amount}) of {Item} from {Seller} to {Buyer} returned false from SaveChangesAsync; manual reconciliation may be required.",
-                    purchase.Price.Kind,
-                    purchase.Price.Amount,
-                    item,
-                    purchase.Seller.Name,
-                    purchase.Buyer.Name);
-                DisconnectCoinSaleSides(purchase);
-                return false;
-            }
-
-            return true;
+            saved = await itemContext.SaveChangesAsync().ConfigureAwait(false);
         }
-
-        if (!await itemContext.SaveChangesAsync().ConfigureAwait(false))
+        catch (PersistenceConflictException ex)
         {
-            purchase.Buyer.Logger.LogCritical(
-                "The non-Zen sale ({Kind}, {Amount}) of {Item} from {Seller} to {Buyer} returned false from SaveChangesAsync; manual reconciliation may be required.",
+            purchase.Buyer.Logger.LogError(
+                ex,
+                "The personal-store sale ({Kind}, {Amount}) of {Item} from {Seller} to {Buyer} hit a persistence conflict; disconnecting both sides without saving (operation {OperationId}).",
                 purchase.Price.Kind,
                 purchase.Price.Amount,
                 item,
                 purchase.Seller.Name,
-                purchase.Buyer.Name);
+                purchase.Buyer.Name,
+                purchase.OperationId);
+            DisconnectCoinSaleSides(purchase);
+            return SaleSaveOutcome.FailedUncertainDisconnected;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            purchase.Buyer.Logger.LogError(
+                ex,
+                "The personal-store sale ({Kind}, {Amount}) of {Item} from {Seller} to {Buyer} threw during SaveChangesAsync; treating commit as uncertain and disconnecting both sides without saving (operation {OperationId}).",
+                purchase.Price.Kind,
+                purchase.Price.Amount,
+                item,
+                purchase.Seller.Name,
+                purchase.Buyer.Name,
+                purchase.OperationId);
+            DisconnectCoinSaleSides(purchase);
+            return SaleSaveOutcome.FailedUncertainDisconnected;
         }
 
-        return true;
+        if (!saved)
+        {
+            purchase.Buyer.Logger.LogCritical(
+                "The personal-store sale ({Kind}, {Amount}) of {Item} from {Seller} to {Buyer} returned false from SaveChangesAsync; disconnecting both sides without saving (operation {OperationId}).",
+                purchase.Price.Kind,
+                purchase.Price.Amount,
+                item,
+                purchase.Seller.Name,
+                purchase.Buyer.Name,
+                purchase.OperationId);
+            DisconnectCoinSaleSides(purchase);
+            return SaleSaveOutcome.FailedUncertainDisconnected;
+        }
+
+        return SaleSaveOutcome.Saved;
     }
 
     private static void DisconnectCoinSaleSides(ShopPurchase purchase)
@@ -496,6 +524,35 @@ public class BuyRequestAction
             buyer.TryAddMoney(price.Amount);
             await buyer.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Saves one side of a sale before anything changes hands.
+    /// </summary>
+    /// <param name="player">The player to save.</param>
+    /// <param name="buyer">The buyer, for the log.</param>
+    /// <returns><c>true</c>, if everything of the player is in the database.</returns>
+    /// <remarks>
+    /// The buyer's request holds the buyer's persistence lock already. Two players who buy from each other at the same time
+    /// would wait for each other's lock, so the wait is limited; the sale is refused then.
+    /// </remarks>
+    private static async ValueTask<bool> TrySaveBeforeSaleAsync(Player player, Player buyer)
+    {
+        using var timeout = new CancellationTokenSource(SaveBeforeSaleTimeout);
+        try
+        {
+            return await player.RunPersistenceExclusiveAsync(() => player.SaveProgressAsync(), timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            buyer.Logger.LogWarning("{Player} is busy; the personal store sale to {Buyer} is refused.", player.Name, buyer.Name);
+        }
+        catch (Exception ex)
+        {
+            buyer.Logger.LogError(ex, "{Player} can't be saved; the personal store sale to {Buyer} is refused.", player.Name, buyer.Name);
+        }
+
+        return false;
     }
 
     private async ValueTask ShowPaymentFailedAsync(Player player, Player seller, ShopPrice price, ShopPaymentResult paymentResult)

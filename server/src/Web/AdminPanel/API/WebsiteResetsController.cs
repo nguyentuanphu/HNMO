@@ -524,37 +524,7 @@ public sealed class WebsiteResetsController(
     /// <summary>
     /// Whether the account is busy: "online" (in the game) or "offlineLeveling"; <c>null</c> when it's offline.
     /// </summary>
-    private async Task<string?> BusyAsync(string login)
-    {
-        try
-        {
-            var snapshot = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
-            if (snapshot.Keys.Any(k => string.Equals(k, login, StringComparison.OrdinalIgnoreCase)))
-            {
-                return "online";
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "The login server's snapshot wasn't read.");
-        }
-
-        foreach (var context in serverProvider.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).Concat(ResetOptionsPlugIn.KnownContexts()).Distinct())
-        {
-            if (context.OfflinePlayerManager.IsActive(login))
-            {
-                return "offlineLeveling";
-            }
-
-            var players = await context.GetPlayersAsync().ConfigureAwait(false);
-            if (players.Any(p => p is not OfflinePlayer && !p.IsTemplatePlayer && string.Equals(p.Account?.LoginName, login, StringComparison.OrdinalIgnoreCase)))
-            {
-                return "online";
-            }
-        }
-
-        return null;
-    }
+    private Task<string?> BusyAsync(string login) => WebsiteAccountUse.FindAsync(login, loginServer, serverProvider, logger);
 
     private async Task<ResetEngine?> EngineAsync(CancellationToken cancellationToken)
     {

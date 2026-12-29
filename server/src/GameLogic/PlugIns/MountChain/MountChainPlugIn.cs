@@ -127,6 +127,7 @@ public sealed class MountChainPlugIn :
 
         var shards = Math.Max(1, engine.Configuration.ShardsPerGoldenBoss);
         var total = engine.AwardShards(account.LoginName, shards);
+        ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordMountShards(player, shards, total, "GoldenBoss");
         await player.ShowBlueMessageAsync(IsVietnamese(player)
             ? $"Boss Hoàng Kim rơi +{shards} Mảnh Thú Cưỡi (Tổng: {total}). Nhấn Shift+U để nâng cấp."
             : $"Golden Boss dropped +{shards} Mount Shards (Total: {total}). Press Shift+U to upgrade mounts.").ConfigureAwait(false);
@@ -368,6 +369,16 @@ public sealed class MountChainPlugIn :
         _ => ("Mount action failed.", "Không thể thực hiện."),
     };
 
+    private static void RecordShards(Player player, MountChainEngine engine, string login, MountPendingOperation operation)
+    {
+        var total = engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? a.Shards : 0);
+        ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordMountShards(
+            player,
+            operation.ShardsGiven - operation.ShardsTaken,
+            total,
+            $"{(operation.Reward is null ? "Salvage" : "Craft")} {operation.TierId}");
+    }
+
     // The saved marker that tells whether the account's Mount Shards came from salvaging a bound mount.
     private static Guid BoundShardsKey(Player player)
         => BoundItemInheritance.PendingKey("MountShards", player.Account?.GetId() ?? Guid.Empty);
@@ -450,6 +461,7 @@ public sealed class MountChainPlugIn :
         if (status == AssetCommitStatus.Committed)
         {
             engine.EndOperation(login, operation.OperationId, committed: true, DateTime.UtcNow);
+            RecordShards(player, engine, login, operation);
             return true;
         }
 
@@ -500,6 +512,11 @@ public sealed class MountChainPlugIn :
 
         var committed = receipt is not null && receipt.PayloadHash == PayloadHashOf(operation);
         engine.EndOperation(login, operation.OperationId, committed, DateTime.UtcNow);
+        if (committed)
+        {
+            RecordShards(player, engine, login, operation);
+        }
+
         player.Logger.LogWarning("Mount Chain: the open operation {Operation} of {Player} is settled (written: {Committed}).", operation.OperationId, player.Name, committed);
         return true;
     }

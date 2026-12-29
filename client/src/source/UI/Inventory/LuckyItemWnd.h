@@ -23,6 +23,9 @@ namespace mu::ui::window
     enum eLUCKYITEMTYPE { eLuckyItemType_None = 0, eLuckyItemType_Trade, eLuckyItemType_Refinery, eLuckyItemAct_End };
     enum eLUCKYITEM { eLuckyItem_None = 0, eLuckyItem_Move, eLuckyItem_Act, eLuckyITem_Result, eLuckyItem_End };
 
+    // The mix which refines a lucky armor (ChaosMachineMixRequest).
+    constexpr int LuckyItemRefiningMixId = 52;
+
     struct sText
     {
         const wchar_t* const* s_pText; // the line's text; nullptr for a blank line
@@ -43,6 +46,7 @@ namespace mu::ui::window
         POINT					m_ptPos;
         int						m_nResult;
         int						m_nMixEffectTimer;
+        int						m_nServerRate; // the server's refining rate for the armor in the window; -1 without one
         eLUCKYITEMTYPE			m_eType;
         eLUCKYITEM				m_eWndAction;
         eLUCKYITEM				m_eEnd;
@@ -89,7 +93,6 @@ namespace mu::ui::window
         void	SetFrame_Text(eLUCKYITEM _eType);
         bool	Process_InventoryCtrl(void);
 
-        int		GetLuckyItemRate(int _nType);
         void	RenderMixEffect(void);
         void	Reset(void);
         void AddText(const wchar_t* const* _pText, DWORD _dwColor = 0xFFFFFFFF, int _bLine = RT3_SORT_CENTER);
@@ -106,6 +109,8 @@ namespace mu::ui::window
         STORAGE_TYPE GetMoveStorageType() const;
         void	GetResult(BYTE _byResult, int _nIndex, std::span<const BYTE> pbyItemPacket);
         bool	Process_BTN_Action(void);
+        // The rate which the server will roll for the item in the window (ItemCraftingPreviewExtended).
+        void	SetServerPreview(int mixId, int successRate);
         bool	Process_InventoryCtrl_InsertItem(int iIndex, std::span<const BYTE> pbyItemPacket);
         void	Process_InventoryCtrl_DeleteItem(int iIndex);
         bool	Check_LuckyItem(ITEM* _pItem);

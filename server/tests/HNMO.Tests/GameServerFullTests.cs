@@ -617,6 +617,51 @@ public class GameServerFullTests
     }
 
     /// <summary>
+    /// Whoever logs in from a client takes a place of the folder's player limit, whatever account it is, and each
+    /// session of a template account takes its own. The place is free again when the player leaves.
+    /// </summary>
+    /// <param name="isBot">Whether the first two players use bot accounts; otherwise they share a template account.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    [NonParallelizable]
+    public async ValueTask EveryLoginFromAClientTakesAPlaceOfTheFolderAsync(bool isBot)
+    {
+        LicensedPlayerLimit.Reset();
+        LicensedPlayerLimit.ResetVerification();
+        LicensedPlayerLimit.Maximum = 2;
+        try
+        {
+            this._playerContext
+                .Setup(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string loginName, CancellationToken _) => new Persistence.BasicModel.Account { LoginName = loginName, IsBot = isBot && loginName != "real", IsTemplate = !isBot && loginName != "real" });
+            var gameContext = this.CreateGameServerContext(maximumPlayers: 10);
+            var players = new List<Player>();
+            for (var i = 0; i < 3; i++)
+            {
+                players.Add(await this.CreatePlayerAtLoginScreenAsync(gameContext).ConfigureAwait(false));
+            }
+
+            await new LoginAction().LoginAsync(players[0], isBot ? "one" : "shared", Password).ConfigureAwait(false);
+            await new LoginAction().LoginAsync(players[1], isBot ? "two" : "shared", Password).ConfigureAwait(false);
+            VerifyLoginResult(players[0], LoginResult.Ok);
+            VerifyLoginResult(players[1], LoginResult.Ok);
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(2));
+
+            await new LoginAction().LoginAsync(players[2], "real", Password).ConfigureAwait(false);
+            VerifyLoginResult(players[2], LoginResult.ServerIsFull);
+
+            await players[0].DisconnectAsync().ConfigureAwait(false);
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
+        }
+        finally
+        {
+            LicensedPlayerLimit.Reset();
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
+    /// <summary>
     /// Adds an offline session of the account to the offline player manager.
     /// </summary>
     /// <remarks>

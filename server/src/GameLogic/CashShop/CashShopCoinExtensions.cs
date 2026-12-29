@@ -227,6 +227,12 @@ public static class CashShopCoinExtensions
 
         await player.RunPersistenceExclusiveAsync(async () =>
         {
+            // The grants are stored on their own, so they can wait. Applying them saves the player, too.
+            if (player.OfferedItems.TryPostpone("coins", player.ApplyPendingCashShopCoinGrantsAsync))
+            {
+                return;
+            }
+
             var settledShared = 0;
             if (SharedAccountStore.Current is { } sharedStore)
             {

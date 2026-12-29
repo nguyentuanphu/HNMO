@@ -47,6 +47,8 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
 
     private bool _availableToPick = true;
 
+    private bool _isExpired;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DroppedItem" /> class.
     /// </summary>
@@ -87,7 +89,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     /// <summary>
     /// Gets a value indicating whether nobody has picked up the item yet. It stays <c>true</c> when the item disappears by itself.
     /// </summary>
-    public bool IsAvailableToPick => this._availableToPick;
+    public bool IsAvailableToPick => this._availableToPick || this._isExpired;
 
     /// <summary>
     /// Gets a value indicating whether a monster dropped the item when it died.
@@ -254,6 +256,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
                 return;
             }
 
+            this._isExpired = true;
             this._availableToPick = false;
         }
 

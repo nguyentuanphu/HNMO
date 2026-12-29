@@ -1166,9 +1166,13 @@ export class ItemWindows {
   }
 
   /** Windows opened next to the inventory by other parts (the mix window): placed, refreshed and closed with these;
-   * `close` returns false to keep everything open (the desktop's ClosingProcess). */
-  docked: { window: ItemWindow<ItemWindowModel>; close: () => boolean }[] = [];
-  dock(window: ItemWindow<ItemWindowModel>, close: () => boolean): void { this.hook(window); this.docked.push({ window, close }); }
+   * `close` returns false to keep everything open (the desktop's ClosingProcess), but not when the server `ended` it.
+   * `dialog`: the server has an NPC dialog open for this window. */
+  docked: { window: ItemWindow<ItemWindowModel>; close: (ended: boolean) => boolean; dialog: boolean }[] = [];
+  dock(window: ItemWindow<ItemWindowModel>, close: (ended: boolean) => boolean, dialog = false): void {
+    this.hook(window);
+    this.docked.push({ window, close, dialog });
+  }
 
   async toggle(): Promise<void> {
     if (this.bag.isOpen) this.closeAll();
@@ -1232,12 +1236,23 @@ export class ItemWindows {
     }
   }
 
+  /**
+   * The server ends an NPC dialog or trade when the hero dies: their windows close, even with items in the mix grid
+   * or on the cursor. The bag or the own store alone stay open.
+   */
+  heroDied(): void {
+    const dialog = this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.dialog && d.window.isOpen);
+    if (!dialog) return;
+    if (this.picked.source) this.picked.drop();
+    this.closeAll(true);
+  }
+
   /** Closes active NPC/player secondary item panels (`vault`, `shop`, `trade`, `docked`) on zone switch (`UpdateSendMoveInterface`) while keeping `bag` intact. Returns false if a docked window blocks close (e.g., mix grid non-empty). */
   closeSecondary(): boolean {
     let closedDocked = false;
     for (const d of this.docked) {
       if (d.window.isOpen) {
-        if (!d.close()) return false;
+        if (!d.close(false)) return false;
         closedDocked = true;
       }
     }
@@ -1257,8 +1272,8 @@ export class ItemWindows {
     return true;
   }
 
-  closeAll(): void {
-    if (this.docked.some((d) => d.window.isOpen && !d.close())) return;
+  closeAll(ended = false): void {
+    if (this.docked.some((d) => d.window.isOpen && !d.close(ended))) return;
     this._closeGeneration++;
     this.selfRepairMode = false;
     this.tooltip.hide();

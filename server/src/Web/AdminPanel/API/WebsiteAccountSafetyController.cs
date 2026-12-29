@@ -58,7 +58,7 @@ public sealed class WebsiteAccountSafetyController(
             live.VaultPassword = stored;
             AccountSafetyPlugIn.ForgetEntered(player);
             player.IsVaultLocked = AccountSafetyEngine.HasPin(stored);
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
             return "ok";
         }
 

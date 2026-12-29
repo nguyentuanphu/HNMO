@@ -81,7 +81,7 @@ public static class PlayerMoneyExtensions
 
         if (player.TryRemoveMoney((int)value))
         {
-            return player.Vault.TryAddMoney((int)value);
+            return player.Vault.TryAddMoney((int)value) && RecordVaultZen(player, -(long)value);
         }
 
         return false;
@@ -109,9 +109,19 @@ public static class PlayerMoneyExtensions
 
         if (player.Vault.TryRemoveMoney((int)value))
         {
-            return player.TryAddMoney((int)value);
+            return player.TryAddMoney((int)value) && RecordVaultZen(player, value);
         }
 
         return false;
+    }
+
+    private static bool RecordVaultZen(Player player, long zen)
+    {
+        if (zen != 0 && player.GameContext is { } gameContext)
+        {
+            PlugIns.ActivityLog.ActivityLogPlugIn.Get(gameContext)?.RecordVaultZen(player, zen);
+        }
+
+        return true;
     }
 }

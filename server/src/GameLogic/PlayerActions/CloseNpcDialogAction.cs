@@ -17,21 +17,31 @@ public class CloseNpcDialogAction
     /// Closes the currently opened npc dialog.
     /// </summary>
     /// <param name="player">The player who wants to close the dialog.</param>
-    public async ValueTask CloseNpcDialogAsync(Player player)
+    /// <param name="saveAfterCrafting">If set to <c>true</c>, the items in the crafting dialog are returned at once and the progress is saved a moment after closing the dialog of the chaos goblin. A death does both later.</param>
+    public async ValueTask CloseNpcDialogAsync(Player player, bool saveAfterCrafting = true)
     {
         using var loggerScope = player.Logger.BeginScope(this.GetType());
         var npc = player.OpenedNpc;
-        if (npc != null && await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
+        if (npc != null
+            && player.PlayerState.CurrentState != PlayerState.Dead
+            && await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
         {
             player.Logger.LogDebug($"Player {player.SelectedCharacter?.Name} closes NPC {player.OpenedNpc}");
             player.OpenedNpc = null;
             player.Vault = null;
-
-            // Not only for an NPC which has craftings now: the host may have removed them while the dialog was open.
-            await TemporaryStorageReturner.EndDialogAsync(player).ConfigureAwait(false);
+            if (saveAfterCrafting)
+            {
+                // Not only for an NPC which has craftings now: the host may have removed them while the dialog was open.
+                await TemporaryStorageReturner.EndDialogAsync(player).ConfigureAwait(false);
+            }
+            else if (npc.Definition.ItemCraftings.Any() && player.TradingPartner is null)
+            {
+                // The backup only guards a disconnect while the dialog is open; a death clears it now and returns items on respawn.
+                player.BackupInventory = null;
+            }
 
             await player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(npc.Definition)).ConfigureAwait(false);
-            if (npc.Definition.Number == ChaosGoblinNumber)
+            if (saveAfterCrafting && npc.Definition.Number == ChaosGoblinNumber)
             {
                 try
                 {

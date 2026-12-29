@@ -318,6 +318,51 @@ internal static class DatabaseRestoreCoordinator
         return targets.Count > 0 ? targets : null;
     }
 
+    /// <summary>
+    /// Checks the whole database part of a backup with <see cref="DatabaseDumpGuard"/>.
+    /// </summary>
+    /// <param name="stream">The database part of the backup.</param>
+    /// <param name="isMultiSection">Whether it has one section for each database.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <exception cref="InvalidDataException">The backup is refused.</exception>
+    public static async Task CheckDumpAsync(Stream stream, bool isMultiSection, CancellationToken cancellationToken)
+    {
+        DatabaseDumpGuard? guard = null;
+        if (isMultiSection)
+        {
+            await ScanStreamBySectionAsync(
+                stream,
+                onBeginSection: _ =>
+                {
+                    guard = new DatabaseDumpGuard();
+                    return ValueTask.CompletedTask;
+                },
+                onEndSection: _ =>
+                {
+                    guard?.EndSection();
+                    guard = null;
+                    return ValueTask.CompletedTask;
+                },
+                onSqlSlice: (slice, _) =>
+                {
+                    guard?.Add(slice.Span);
+                    return ValueTask.CompletedTask;
+                },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        guard = new DatabaseDumpGuard();
+        var buffer = new byte[64 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            guard.Add(buffer.AsSpan(0, read));
+        }
+
+        guard.EndSection();
+    }
+
     public static async Task<bool> ExecuteBackupRestoreAfterStopAsync(
         string fullSaveDir,
         string fileName,
@@ -378,6 +423,10 @@ internal static class DatabaseRestoreCoordinator
                     {
                         await using var s = open();
                         sectionDatabases = await InspectDumpSectionsAsync(s, cancellationToken, baseDatabaseName).ConfigureAwait(false);
+
+                        // Read to its end before anything is changed: only what a dump of an HNMO database consists of.
+                        await using var whole = open();
+                        await CheckDumpAsync(whole, sectionDatabases is not null, cancellationToken).ConfigureAwait(false);
                     },
                     encryptionKey: null,
                     allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);

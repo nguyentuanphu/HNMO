@@ -15,7 +15,10 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Chat;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
@@ -329,6 +332,130 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         this.AssertLoginOutcome(player, LoginResult.Ok, expectAuthenticated: true);
         Assert.That(player.Account!.ChatBanUntil, Is.EqualTo(until).Within(TimeSpan.FromSeconds(1)));
         await LogOffPlayerAsync(server, player, login).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What happens to an account in one season stays after its next login, although the login takes the state and the chat
+    /// ban from the shared account list.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <param name="change">What happens to the account.</param>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task BansAndMutesOfASeasonStayAfterTheNextLoginAsync(
+        [Values(HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic)] string season,
+        [Values("mute, not in the game", "mute, in the game", "mute by command", "end of a mute by command", "ban in the game", "automatic ban")] string change)
+    {
+        const string hero = "ModHero";
+        var baseName = $"hnmo_la_mod_{Guid.NewGuid().ToString("N")[..10]}";
+        var realmName = HnmoSeasonInstance.DatabaseNameFor(season, baseName);
+        this._createdDatabases.Add(baseName);
+        this._createdDatabases.Add(realmName);
+        var (sharedConn, _) = await this.CreateMigratedDatabaseAsync(baseName).ConfigureAwait(false);
+        var (realmConn, config) = await this.CreateMigratedDatabaseAsync(realmName).ConfigureAwait(false);
+        SharedAccountStore.Current = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        var realmStore = new PostgresSharedAccountStore(realmConn, NullLoggerFactory.Instance);
+        var persistence = new Mock<IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns((GameConfiguration cfg) => realmStore.CreateNewPlayerContext(cfg));
+        using var gameServer = new GameServer(
+            new Persistence.BasicModel.GameServerDefinition { ServerID = 1, GameConfiguration = config, ServerConfiguration = new GameServerConfiguration { MaximumPlayers = 10 } },
+            new Mock<IGuildServer>().Object,
+            new Mock<IEventPublisher>().Object,
+            new LoginServer.LoginServer(),
+            persistence.Object,
+            new Mock<IFriendServer>().Object,
+            NullLoggerFactory.Instance,
+            new PlugInManager([], NullLoggerFactory.Instance, null, null),
+            new ConfigurationChangeMediator());
+        var server = (GameServerContext)gameServer.Context;
+
+        var login = "mod" + Guid.NewGuid().ToString("N")[..6];
+        await SeedCanonicalAccountAsync(sharedConn, login, "secret-1", AccountState.Normal).ConfigureAwait(false);
+        await WhilePlayingAsync(_ => ValueTask.CompletedTask).ConfigureAwait(false);
+        await SeedCharacterAndVaultItemAsync(realmConn, login, hero).ConfigureAwait(false);
+
+        DateTime? mutedUntil = null;
+        LoginResult? refused = null;
+        switch (change)
+        {
+            case "mute, not in the game":
+                mutedUntil = await ChatMute.MuteAsync(persistence.Object, config, hero, TimeSpan.FromHours(2)).ConfigureAwait(false);
+                Assert.That(mutedUntil, Is.Not.Null, "test setup");
+                break;
+            case "mute, in the game":
+                await WhilePlayingAsync(async player =>
+                {
+                    OnlineCharacters.Add(hero, player);
+                    try
+                    {
+                        mutedUntil = await ChatMute.MuteAsync(persistence.Object, config, hero, TimeSpan.FromHours(2)).ConfigureAwait(false);
+                        Assert.That(player.Account!.ChatBanUntil, Is.EqualTo(mutedUntil), "test setup");
+                    }
+                    finally
+                    {
+                        OnlineCharacters.Remove(hero, player);
+                    }
+                }).ConfigureAwait(false);
+                break;
+            case "mute by command":
+                mutedUntil = DateTime.UtcNow.AddHours(3);
+                await WhilePlayingAsync(player => new TestChatBanCommand().ChangeAsync(player, mutedUntil)).ConfigureAwait(false);
+                break;
+            case "end of a mute by command":
+                await UpdateCanonicalAccountAsync(sharedConn, login, account => account.ChatBanUntil = DateTime.UtcNow.AddHours(3)).ConfigureAwait(false);
+                await WhilePlayingAsync(player =>
+                {
+                    Assert.That(player.Account!.ChatBanUntil, Is.Not.Null, "test setup");
+                    return new TestChatBanCommand().ChangeAsync(player, null);
+                }).ConfigureAwait(false);
+                break;
+            case "ban in the game":
+                await WhilePlayingAsync(async _ => Assert.That(await gameServer.BanPlayerAsync(hero).ConfigureAwait(false), Is.True)).ConfigureAwait(false);
+                refused = LoginResult.TemporaryBlocked;
+                break;
+            default:
+                await WhilePlayingAsync(player => new SpeedHackViolationRecorder(TimeProvider.System).RecordAsync(
+                    player,
+                    new SpeedHackState(5),
+                    new SpeedHackDetectConfiguration { MaxWarnings = 0, AutoBan = true },
+                    SpeedHackViolationSeverity.Reject)).ConfigureAwait(false);
+                refused = LoginResult.AccountBlocked;
+                break;
+        }
+
+        if (refused is { } result)
+        {
+            SeasonSharedAccounts.Reset();
+            var refusedPlayer = await LoginWithPasswordAsync(server, login, "secret-1").ConfigureAwait(false);
+            LicensedPlayerLimit.ReleaseSlot(refusedPlayer, login);
+            this.AssertLoginOutcome(refusedPlayer, result, expectAuthenticated: false);
+            return;
+        }
+
+        await WhilePlayingAsync(player =>
+        {
+            Assert.That(player.Account!.ChatBanUntil, mutedUntil is { } expected ? Is.EqualTo(expected).Within(TimeSpan.FromSeconds(1)) : Is.Null);
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+
+        async Task WhilePlayingAsync(Func<Player, ValueTask> action)
+        {
+            SeasonSharedAccounts.Reset();
+            var player = await LoginWithPasswordAsync(server, login, "secret-1").ConfigureAwait(false);
+            this.AssertLoginOutcome(player, LoginResult.Ok, expectAuthenticated: true);
+            server.PlayersByCharacterName[hero] = player;
+            try
+            {
+                await action(player).ConfigureAwait(false);
+                await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                server.PlayersByCharacterName.TryRemove(hero, out var _);
+                LicensedPlayerLimit.ReleaseSlot(player, login);
+                await LogOffPlayerAsync(server, player, login).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
@@ -711,6 +838,18 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
     }
 
     private sealed record RealmDb(string ConnectionString, GameConfiguration Config);
+
+    private sealed class TestChatBanCommand : ChatCommandPlugInBase<ChatBanCharChatCommandArgs>
+    {
+        public override string Key => "/test";
+
+        public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
+
+        public async ValueTask ChangeAsync(Player player, DateTime? until)
+            => Assert.That(await this.ChangeAccountChatBanUntilAsync(player, until).ConfigureAwait(false), Is.True);
+
+        protected override ValueTask DoHandleCommandAsync(Player gameMaster, ChatBanCharChatCommandArgs arguments) => ValueTask.CompletedTask;
+    }
 
     private sealed class TestLoginPlayer(IGameContext gameContext) : Player(gameContext)
     {

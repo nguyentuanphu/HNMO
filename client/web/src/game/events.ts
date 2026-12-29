@@ -169,9 +169,10 @@ function classicBands(bands: number[][], count: number): number[][] {
 
 const isSpecialClass = (classIndex: number) => classIndex === 3 || classIndex === 4 || classIndex === 6;
 
-// CheckLimitLV: the band of the hero's level (the first when none), the last button for a master.
+// EntryOfHero (EventLevelBands.h): the band of the hero's level (the first when none), the last button for a
+// third class which has reached the last band. After a reset it goes by its present level, as on the server.
 function activeBand(bands: number[][], hero: EventHero): number {
-  if (hero.master && currentSeason() !== 'classic') return bands.length;
+  if (hero.master && currentSeason() !== 'classic' && hero.level >= bands[bands.length - 1][0]) return bands.length;
   const index = bands.findIndex(([low, high]) => hero.level >= low && hero.level <= high);
   return index < 0 ? 0 : index;
 }

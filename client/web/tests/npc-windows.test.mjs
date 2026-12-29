@@ -9,6 +9,7 @@ function fakeInventory() {
   const listeners = [];
   return {
     openWindow: null,
+    items: new Map(),
     onChange(fn) {
       listeners.push(fn);
       return () => {
@@ -30,13 +31,15 @@ test('MIX_NPC_WINDOWS maps 0x07 Pet Trainer, 0x11 Elphis, 0x17 Seed Master, 0x18
   assert.equal(MIX_NPC_WINDOWS[0x18], MixType.ATTACH_SOCKET);
 });
 
-test('installExtraNpcWindows handles 0x09 Lahap, 0x19 Stat Re-Initializer, 0x25 Julia, 0x26 Lucky Item, and C1 94 Golden Archer', async () => {
+test('installExtraNpcWindows handles 0x09 Lahap, 0x19 Stat Re-Initializer, 0x25 Julia, and C1 94 Golden Archer', async () => {
   const inventory = fakeInventory();
   const sent = [];
   const messages = [];
   let packetHandler = null;
   let confirmResult = true;
   let chooseResult = 0;
+  const answers = [];
+  const shown = [];
 
   const dispose = installExtraNpcWindows({
     inventory,
@@ -44,7 +47,8 @@ test('installExtraNpcWindows handles 0x09 Lahap, 0x19 Stat Re-Initializer, 0x25 
     onPacket: (fn) => { packetHandler = fn; return () => {}; },
     message: (text) => messages.push(text),
     confirm: async () => confirmResult,
-    choose: async () => chooseResult,
+    choose: async (title, options) => { shown.push(options.map((option) => option.label)); return answers.length ? answers.shift() : chooseResult; },
+    itemName: (group, number) => `${group}/${number}`,
   });
 
   // 0x25 Julia -> EnterMarketPlaceRequest on confirm, CloseNpcRequest on cancel
@@ -60,24 +64,58 @@ test('installExtraNpcWindows handles 0x09 Lahap, 0x19 Stat Re-Initializer, 0x25 
   assert.equal(sent.at(-1).name, 'CloseNpcRequest');
   assert.equal(inventory.openWindow, null);
 
-  // 0x09 Lahap -> LahapJewelMixRequest + CloseNpcRequest
-  chooseResult = 1; // Bless x20
-  inventory.triggerWindow(EXTRA_NPC_WINDOW.LAHAP);
-  await new Promise((r) => setTimeout(r, 10));
-  assert.deepEqual(sent.slice(-2), [
-    { name: 'LahapJewelMixRequest', fields: { Operation: 0, Item: 0, MixingStackSize: 1, UnmixingSourceSlot: 0 } },
-    { name: 'CloseNpcRequest', fields: {} },
+  // 0x09 Lahap: combining is offered for each jewel with 10 pieces, stacks counted by their durability.
+  const lahap = async (...choices) => {
+    answers.push(...choices);
+    shown.length = 0;
+    inventory.triggerWindow(EXTRA_NPC_WINDOW.LAHAP);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(sent.at(-1).name, 'CloseNpcRequest');
+    assert.equal(inventory.openWindow, null);
+    return sent.at(-2);
+  };
+  const item = (group, number, durability, level = 0) => ({ group, number, durability, level });
+  confirmResult = true;
+  inventory.items = new Map([
+    [12, item(14, 13, 9)], // 9 Bless: too few
+    [13, item(14, 42, 20)], [14, item(14, 42, 5)], // 25 Harmony
+    [15, item(12, 15, 30)], // 30 Chaos
+    [20, item(12, 143, 1, 2)], // a bundle of 30 higher refining stones
+    [204, item(14, 13, 50)], // in the personal store
   ]);
+  assert.deepEqual(await lahap(0, 0, 1), { name: 'LahapJewelMixRequest', fields: { Operation: 0, Item: 6, MixingStackSize: 1, UnmixingSourceSlot: 0 } });
+  assert.deepEqual(shown[1], ['14/42 (25)', '12/15 (30)']);
+  assert.equal(shown[2].length, 2);
+  assert.match(shown[2][1], /1,000,000/);
 
-  // 0x19 & 0x26 -> notice + CloseNpcRequest
+  // Taking a bundle apart names its slot and kind.
+  assert.deepEqual(await lahap(1, 0), { name: 'LahapJewelMixRequest', fields: { Operation: 1, Item: 9, MixingStackSize: 2, UnmixingSourceSlot: 20 } });
+  assert.deepEqual(shown[1], ['14/44 x 30']);
+
+  // Without a yes, or without jewels, nothing is sent but the close.
+  const requests = () => sent.filter((packet) => packet.name === 'LahapJewelMixRequest').length;
+  confirmResult = false;
+  await lahap(0, 0, 0);
+  assert.equal(requests(), 2);
+  confirmResult = true;
+  inventory.items = new Map();
+  await lahap(0);
+  await lahap(1);
+  assert.equal(requests(), 2);
+  assert.equal(messages.splice(0).length, 2);
+
+  // 0x19 -> notice + CloseNpcRequest
   inventory.triggerWindow(EXTRA_NPC_WINDOW.STAT_REINITIALIZER);
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(sent.at(-1).name, 'CloseNpcRequest');
 
-  inventory.triggerWindow(EXTRA_NPC_WINDOW.LUCKY_ITEM);
+  assert.equal(messages.length, 1);
+
+  // 0x26 David is luckyItemWindow.ts's.
+  const before = sent.length;
+  inventory.triggerWindow(0x26);
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(sent.at(-1).name, 'CloseNpcRequest');
-  assert.equal(messages.length, 2);
+  assert.equal(sent.length, before);
 
   // Golden Archer (C1 94 EventChipRegistrationResult)
   chooseResult = 0;

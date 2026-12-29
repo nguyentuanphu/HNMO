@@ -138,9 +138,8 @@ void CEnterDevilSquare::OpenningProcess()
         buttons.push_back({sztext, false});
     }
 
-    m_iNumActiveBtn = !classic && gCharacterManager.IsMasterLevel(CharacterAttribute->Class)
-        ? static_cast<int>(bands.size())
-        : GameLogic::Events::BandOfLevel(bands, CharacterAttribute->Level);
+    m_iNumActiveBtn = GameLogic::Events::EntryOfHero(
+        bands, CharacterAttribute->Level, !classic && gCharacterManager.IsMasterLevel(CharacterAttribute->Class));
     buttons[m_iNumActiveBtn].enabled = true;
 
     SetViewContent(buttons);

@@ -10639,4 +10639,62 @@ public class PacketStructureTests
         Assert.That(4 + 4, Is.LessThanOrEqualTo(expectedLength), 
             "Field 'LevelUpPoints' exceeds packet boundary");
     }
+
+    /// <summary>
+    /// Tests the packet size calculation for HnmoCharacterValues.
+    /// </summary>
+    [Test]
+    public void HnmoCharacterValues_PacketSizeValidation()
+    {
+        // Fixed-length packet validation
+        const int expectedLength = 48;
+        var actualLength = HnmoCharacterValuesRef.Length;
+        
+        Assert.That(actualLength, Is.EqualTo(expectedLength), 
+            "Packet length mismatch: declared length does not match calculated size");
+        
+        // Validate field 'MinimumPhysicalDamage' boundary
+        Assert.That(4 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'MinimumPhysicalDamage' exceeds packet boundary");
+        
+        // Validate field 'MaximumPhysicalDamage' boundary
+        Assert.That(8 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'MaximumPhysicalDamage' exceeds packet boundary");
+        
+        // Validate field 'MinimumWizardryDamage' boundary
+        Assert.That(12 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'MinimumWizardryDamage' exceeds packet boundary");
+        
+        // Validate field 'MaximumWizardryDamage' boundary
+        Assert.That(16 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'MaximumWizardryDamage' exceeds packet boundary");
+        
+        // Validate field 'MinimumCurseDamage' boundary
+        Assert.That(20 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'MinimumCurseDamage' exceeds packet boundary");
+        
+        // Validate field 'MaximumCurseDamage' boundary
+        Assert.That(24 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'MaximumCurseDamage' exceeds packet boundary");
+        
+        // Validate field 'AttackRate' boundary
+        Assert.That(28 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'AttackRate' exceeds packet boundary");
+        
+        // Validate field 'AttackRatePvp' boundary
+        Assert.That(32 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'AttackRatePvp' exceeds packet boundary");
+        
+        // Validate field 'Defense' boundary
+        Assert.That(36 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'Defense' exceeds packet boundary");
+        
+        // Validate field 'DefenseRate' boundary
+        Assert.That(40 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'DefenseRate' exceeds packet boundary");
+        
+        // Validate field 'DefenseRatePvp' boundary
+        Assert.That(44 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'DefenseRatePvp' exceeds packet boundary");
+    }
 }

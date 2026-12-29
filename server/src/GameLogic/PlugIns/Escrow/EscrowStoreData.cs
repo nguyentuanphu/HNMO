@@ -80,4 +80,7 @@ public sealed class EscrowStoreData
     /// escrow (K3): the buyer's goods and the seller's unclaimed payout, kept as they are for an admin.
     /// </summary>
     public List<EscrowOwedDelivery> FrozenBoundDeliveries { get; set; } = [];
+
+    /// <summary>Gets or sets the payments of buyers which are being taken, see <see cref="EscrowPayments"/>.</summary>
+    public List<EscrowPendingPayment> PendingPayments { get; set; } = [];
 }

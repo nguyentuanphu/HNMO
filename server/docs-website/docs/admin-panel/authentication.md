@@ -45,16 +45,10 @@ authenticator codes count towards that too.
 
 ## The first user
 
-On a fresh installation there is no database yet — and the admin panel is the
-tool which creates it. Until the first user exists, the panel stays reachable
-**without a login** and shows a warning banner.
-
-:::danger[Close that window]
-Anybody who reaches the panel during that time can set your server up and read
-all account data afterwards. Either finish the installation and create your
-first user immediately, or configure a bootstrap user before the first start —
-see below.
-:::
+The panel lets nobody in without a login, also on a fresh installation. The first
+user can only be created on the host computer itself. In a container, or on a
+server without a screen, configure a bootstrap user before the first start — see
+below.
 
 ### Bootstrap user
 
@@ -176,8 +170,7 @@ administrator role. Click **Create API key**, give the application a name and
 pick its role.
 
 A key can only be created once the admin panel has its [first
-user](#the-first-user). Until then, anybody who reaches the panel could create
-one, and the key would keep working after the first user exists.
+user](#the-first-user).
 
 The generated key is then shown once, with a button which copies it to the
 clipboard.
@@ -360,8 +353,8 @@ the cash shop, even when the player is online at that moment.
 latest
 grants, where `appliedAt` is empty for the pending ones.
 
-Like the panel itself, the API is open as long as [no user exists at
-all](#the-first-user).
+Like the panel itself, the API lets nobody in without a login or a key, also
+before the [first user](#the-first-user) exists.
 
 ## Keeping the sessions alive across restarts
 

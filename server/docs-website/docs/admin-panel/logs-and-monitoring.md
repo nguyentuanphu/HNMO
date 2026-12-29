@@ -114,8 +114,8 @@ Grafana:
 | Viewer | Viewer — can still search logs and traces |
 
 This applies to the optional Grafana of the all-in-one deployment as well.
-Like the admin panel itself, Grafana is reachable without a login until the
-[first user](authentication.md#the-first-user) exists.
+Like the admin panel itself, Grafana needs a login. Create the
+[first user](authentication.md#the-first-user) before you open it.
 
 ## What to include in a bug report
 

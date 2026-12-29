@@ -22,6 +22,7 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
     /// <inheritdoc />
     public async ValueTask HandleItemDropAsync(Player player, Item sourceItem, Point target, ItemDropArguments cancelArgs)
     {
+        // Without content for its level it isn't a box, e.g. a Wizard's Ring +0: it falls to the ground like any other item.
         if (sourceItem.Definition!.DropItems.Count <= 0
             || sourceItem.Definition!.DropItems.Where(di => di.SourceItemLevel == sourceItem.Level).ToList() is not { Count: > 0 } itemDropGroups)
         {

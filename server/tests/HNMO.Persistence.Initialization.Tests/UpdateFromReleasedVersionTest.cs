@@ -86,6 +86,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(AddCashShopCharmsUpdatePlugIn)] = "Classic has its own packages, which are off sale until the host changes it",
         [typeof(AddGladiatorsHonorUpdatePlugIn)] = "Classic has its own packages, and no Vulcanus",
         [typeof(AddIllusionTempleArenaMonstersUpdatePlugIn)] = "Classic has no Illusion Temple",
+        [typeof(AddLuckyItemRefiningUpdatePlugIn)] = "the lucky items and David's window are switched off in Classic",
         [typeof(AddLordsMixUpdatePlugIn)] = "Classic has no castle siege, so there is no castle senior",
         [typeof(BossDropsUpdatePlugIn)] = "these bosses, the GM Gift and the golden monsters 493 to 502 are switched off in Classic",
         [typeof(CastleSiegeRegistrationScheduleUpdatePlugIn)] = "Classic has no Castle Siege",

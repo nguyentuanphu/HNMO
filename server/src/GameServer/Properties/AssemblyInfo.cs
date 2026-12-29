@@ -12,3 +12,4 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("HNMO.Tests")]
 [assembly: InternalsVisibleTo("HNMO.Persistence.Initialization")]
+[assembly: InternalsVisibleTo("HNMO.Persistence.Initialization.Tests")]

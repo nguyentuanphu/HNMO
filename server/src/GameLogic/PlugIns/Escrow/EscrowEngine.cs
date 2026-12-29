@@ -34,6 +34,11 @@ public sealed class EscrowEngine
     /// <summary>Gets underlying atomic store.</summary>
     public EscrowStore Store => this._store;
 
+    /// <summary>Gets the reference of the coins which the seller of a contract gets; it makes them count once.</summary>
+    /// <param name="contractId">The contract id.</param>
+    /// <returns>The reference.</returns>
+    public static string SellerCoinReference(string contractId) => $"escrow:{contractId}";
+
     /// <summary>Converts UTC timestamp into canonical Sydney formatted string.</summary>
     /// <param name="utc">UTC time.</param>
     /// <returns>Sydney formatted timestamp.</returns>
@@ -397,6 +402,8 @@ public sealed class EscrowEngine
             contract.AcceptedByCharacter = buyerCharacter;
             contract.ClosedAtUtc = utcNow;
             contract.CompletedAttemptScope = completedAttemptScope;
+            data.PendingPayments.RemoveAll(p => string.Equals(p.Scope, completedAttemptScope, StringComparison.Ordinal));
+            EscrowPayments.Prune(data);
 
             DateTime? cooldownUntil = this._cfg.PostEscrowTradeCooldownHours > 0
                 ? utcNow.AddHours(this._cfg.PostEscrowTradeCooldownHours)
@@ -433,7 +440,7 @@ public sealed class EscrowEngine
                 }
             }
 
-            // Enqueue seller's non-coin proceeds (Zen or Jewels; Coins delivered via MissionCoinGranter idempotently).
+            // Enqueue seller's proceeds. Coins are given at once by their reference, and keep waiting here until they are written.
             if (contract.PriceCurrency == EscrowCurrency.Zen && contract.NetSellerProceeds > 0)
             {
                 data.OwedDeliveries.Add(new EscrowOwedDelivery
@@ -455,6 +462,21 @@ public sealed class EscrowEngine
                     ReasonEn = $"Escrow contract {contract.ContractId} Jewel payout",
                     ReasonVi = $"Thanh toán Ngọc hợp đồng {contract.ContractId}",
                     Jewels = [new EscrowJewelLine { JewelKey = contract.PriceCurrency.ToString(), Quantity = (int)Math.Min(int.MaxValue, contract.NetSellerProceeds) }],
+                    CreatedAtUtc = utcNow,
+                });
+            }
+
+            else if (contract.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints && contract.NetSellerProceeds > 0)
+            {
+                data.OwedDeliveries.Add(new EscrowOwedDelivery
+                {
+                    ContractId = contract.ContractId,
+                    RecipientLogin = contract.SellerLogin,
+                    ReasonEn = $"Escrow {contract.ContractId} payout",
+                    ReasonVi = $"Thanh toán xu hợp đồng {contract.ContractId}",
+                    CoinCurrency = contract.PriceCurrency,
+                    Coins = contract.NetSellerProceeds,
+                    CoinReference = SellerCoinReference(contract.ContractId),
                     CreatedAtUtc = utcNow,
                 });
             }

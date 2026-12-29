@@ -4,10 +4,13 @@
 
 namespace HNMO.GameLogic;
 
+using System.Threading;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.NPC;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 
@@ -17,6 +20,11 @@ using HNMO.Pathfinding;
 /// </summary>
 internal sealed class PlayerMapTransitions
 {
+    /// <summary>
+    /// How long a map change waits for a running action of the player before it closes the player's windows anyway.
+    /// </summary>
+    private static readonly TimeSpan CloseWindowsTimeout = TimeSpan.FromSeconds(5);
+
     private readonly Player _player;
 
     private readonly PlayerMovement _movement;
@@ -161,6 +169,9 @@ internal sealed class PlayerMapTransitions
             return;
         }
 
+        // The windows of the NPCs, the trades and the party requests belong to the previous place.
+        await player.EndInteractionsAsync().ConfigureAwait(false);
+        await this.CloseWindowsAsync().ConfigureAwait(false);
         if (!await this.TryRemoveFromCurrentMapAsync(isRespawnOnSameMap).ConfigureAwait(false))
         {
             return;
@@ -172,6 +183,7 @@ internal sealed class PlayerMapTransitions
         if (!player.PlayerState.CurrentState.IsDisconnectedOrFinished())
         {
             await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false);
+            player.ForgetDialogOfPreviousMap();
             await player.InvokeViewPlugInAsync<IMapChangePlugIn>(p => p.MapChangeAsync()).ConfigureAwait(false);
         }
 
@@ -197,6 +209,9 @@ internal sealed class PlayerMapTransitions
         var player = this._player;
         var isRespawnOnSameMap = object.Equals(player.CurrentMap?.Definition, gate.Map);
 
+        // The death did it already, but a living player can be moved this way as well.
+        await player.EndInteractionsAsync().ConfigureAwait(false);
+        await this.CloseWindowsAsync().ConfigureAwait(false);
         if (!await this.TryRemoveFromCurrentMapAsync(isRespawnOnSameMap).ConfigureAwait(false))
         {
             return;
@@ -213,6 +228,7 @@ internal sealed class PlayerMapTransitions
             // It requires a slightly different logic.
             player.CurrentMap = await this.GetMapToEnterAsync(player.SelectedCharacter!.CurrentMap!).ConfigureAwait(false) ?? throw new InvalidOperationException("Current map not found.");
             await respawnPlugIn.RespawnAsync().ConfigureAwait(false);
+            player.ForgetDialogOfPreviousMap();
             await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
             player.IsAlive = true;
@@ -222,6 +238,7 @@ internal sealed class PlayerMapTransitions
         {
             player.CurrentMap = null; // Will be set again, when the client acknowledged the map change by F3 12 packet.
             await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false);
+            player.ForgetDialogOfPreviousMap();
             await player.InvokeViewPlugInAsync<IMapChangePlugIn>(p => p.MapChangeAsync()).ConfigureAwait(false);
 
             // after this, the Client will send us a F3 12 packet, to tell us it loaded
@@ -487,6 +504,60 @@ internal sealed class PlayerMapTransitions
         {
             // The player still has to enter the map. Items which are left are returned when the player leaves the game.
             this._player.Logger.LogError(ex, "Couldn't return the items of the crafting dialog of player {Player} after a map change.", this._player);
+        }
+    }
+
+    /// <summary>
+    /// Ends an open trade and closes the window of an NPC before the player leaves its map. The game client closes its
+    /// windows with the map, too, and doesn't tell the server about it.
+    /// </summary>
+    private async ValueTask CloseWindowsAsync()
+    {
+        var player = this._player;
+        await player.CloseTradeIfNeededAsync().ConfigureAwait(false);
+        if (player.OpenedNpc is null && player.BackupInventory is null && player.Vault is null)
+        {
+            return;
+        }
+
+        // The map change may come from another player or a timer while an action of this player (e.g. a mix) is running.
+        using var timeout = new CancellationTokenSource(CloseWindowsTimeout);
+        try
+        {
+            await player.RunPersistenceExclusiveAsync(this.CloseNpcWindowAsync, timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            player.Logger.LogWarning("An action of {player} didn't end in time; its NPC window is closed for the map change anyway.", player);
+            await this.CloseNpcWindowAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask CloseNpcWindowAsync()
+    {
+        var player = this._player;
+        var npc = player.OpenedNpc;
+        player.OpenedNpc = null;
+        player.Vault = null;
+        player.BackupInventory = null;
+
+        if (player.TemporaryStorage is { } temporaryStorage && temporaryStorage.Items.Any() && player.Inventory is { } inventory)
+        {
+            if (await inventory.TryTakeAllAsync(temporaryStorage).ConfigureAwait(false))
+            {
+                await player.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
+            }
+            else
+            {
+                // They stay there, like after closing the window by hand: the next window shows them, and they are
+                // returned when the player leaves the game.
+                player.Logger.LogWarning("Could not return the items of the NPC window of {player} to the inventory at a map change.", player);
+            }
+        }
+
+        if (npc is not null)
+        {
+            await player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(npc.Definition)).ConfigureAwait(false);
         }
     }
 

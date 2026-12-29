@@ -2833,3 +2833,14 @@ void PacketFunctions_ClientToServer::SendHnmoClientDevice(const char16_t* device
 
     dotnet_SendHnmoClientDevice(this->GetHandle(), deviceId);
 }
+
+void PacketFunctions_ClientToServer::SendHnmoCharacterValuesRequest()
+{
+    static const auto dotnet_SendHnmoCharacterValuesRequest = LoadManagedSymbol<::SendHnmoCharacterValuesRequest>("SendHnmoCharacterValuesRequest");
+    if (!dotnet_SendHnmoCharacterValuesRequest)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoCharacterValuesRequest(this->GetHandle());
+}

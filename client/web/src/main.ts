@@ -43,7 +43,7 @@ import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, parseServerCooldownsPacket, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -135,8 +135,10 @@ import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
 import { ChaosMachine } from './ui/mixWindow.js';
+import { LuckyItemMachine } from './ui/luckyItemWindow.js';
 import { PersonalShop } from './ui/personalShop.js';
-import { CashShop, NO_CASH_SHOP_CLASS } from './ui/cashShop.js';
+import { itemNameText, loadTooltipData } from './game/itemTooltip.js';
+import { CashShop, NO_CASH_SHOP_CLASS, itemOfCode } from './ui/cashShop.js';
 import { loginMusic } from './audio/index.js';
 import { audioSystem } from './audio/audioSystem.js';
 import { characterSelectedSound, interfaceClickSound } from './audio/soundEvents.js';
@@ -2377,7 +2379,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // Scope skill cooldowns by (realm, account, character) before enterWorld and hydrate any server snapshot (C2 F5 62).
   skillCooldowns.setScope(`${columnOf(server)}:${server.id}`, settings.username, character.name);
   testSpeed.watch(settings.username, columnOf(server));
+  forgetServerSkillRequirements();
   connection.onPacket((bytes) => {
+    if (readServerSkillRequirements(bytes)) state.hud?.refreshSkills();
     const snapshot = parseServerCooldownsPacket(bytes);
     if (snapshot !== null) {
       skillCooldowns.applyServerSnapshot(snapshot);
@@ -2707,6 +2711,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onHeroDied: () => {
       chat.add('You died.', 'system');
+      itemWindows.heroDied();
+      state.cashShop?.close();
+      quests?.closeAll();
       mobileBridge.haptic('death');
     },
     onRespawn: async (map, x, y) => {
@@ -2768,11 +2775,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     confirm: (text) => confirmInGame(text), level: () => stats.level, play: (id) => sounds.audio.play(id),
     beforeOpen: () => dockCoordinator?.willOpen('inventory_secondary', false),
     character: () => ({ classIndex: character.classIndex, level: stats.level, strength: stats.strength, agility: stats.agility, vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana }) });
+  // David's exchange of tickets and refining of lucky armors (CLuckyItemWnd).
+  new LuckyItemMachine({ connection, inventory, itemWindows, message: (text) => chat.add(text, 'system'),
+    confirm: (text) => confirmInGame(text), play: (id) => sounds.audio.play(id),
+    beforeOpen: () => dockCoordinator?.willOpen('inventory_secondary', false) });
   installExtraNpcWindows({
     inventory,
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     onPacket: (listener) => connection.onPacket(listener),
     message: (text) => chat.add(text, 'system'),
+    loadItemNames: loadTooltipData,
+    itemName: (group, number) => { const item = itemOfCode(group * 512 + number); return item ? itemNameText(item) : ''; },
   });
   // The personal store: the own store (S, /personalshop), others' stores (/purchase), the titles over the heads.
   state.personalShop = new PersonalShop({ connection, inventory, itemWindows, message: (text) => chat.add(text, 'system'), confirm: confirmInGame, level: () => stats.level, heroName: character.name, heroId: () => online.playerId, characters: () => online.characters, hero: () => online.hero, mapNumber: () => state.mapNumber ?? 0, camera, canvas: ui.canvas, root, tooltipCharacter: () => ({ classIndex: character.classIndex, level: stats.level, strength: stats.strength, agility: stats.agility, vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana }) });
@@ -4170,7 +4183,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const siegeDockId = (which: 'guard' | 'gatekeeper' | 'gateSwitch' | 'catapult'): DockWindowId =>
     which === 'gateSwitch' ? 'gate_switch' : which;
   state.fieldEvents = setUpFieldEvents({
-    connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone,
+    connection, online, hero: () => ({ level: stats.level, masterLevel: characterWindow.masterLevel(), classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone,
     closeOthers: () => coordinator.closeGroupA(['guard', 'gatekeeper', 'gate_switch', 'catapult'], false),
     dockRight: (which) => coordinator.rightOffsetFor(siegeDockId(which)),
     dockTotalWidth: () => coordinator.totalRowWidth(),

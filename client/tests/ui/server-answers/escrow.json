@@ -337,6 +337,7 @@
       "jewels": [],
       "coinCurrency": 1,
       "coins": 0,
+      "coinReference": "",
       "createdAtUtc": "2026-12-25T01:00:00Z",
       "itemTradeCooldownUntilUtc": null,
       "claimId": ""

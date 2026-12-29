@@ -343,7 +343,7 @@ export class ChaosMachine {
     });
     if (options.character) this.window.character = options.character;
     this.window.accepts = (item, fromStorage) => fromStorage === Storage.INVENTORY && this.window.state === MixState.READY && this.window.isMixSource(item);
-    itemWindows.dock(this.window, () => this.close());
+    itemWindows.dock(this.window, (ended) => (ended ? this.ended() : this.close()), true);
     // While the machine is open, a right click on a bag item puts it into the grid (ProcessMyInvenItemAutoMove).
     const previous = itemWindows.bag.interceptRightClick;
     itemWindows.bag.interceptRightClick = (slot, item) => {
@@ -460,6 +460,12 @@ export class ChaosMachine {
     if (inventory.mix.size > 0 || itemWindows.picked.source) { message(TEXT.closeFirst); return false; }
     if (this.window.mixType === MixType.TRAINER) connection.send('ClientToServer', 'CloseNpcRequest', {});
     else connection.send('ClientToServer', 'CraftingDialogCloseRequest', {});
+    return this.ended();
+  }
+
+  /** The dialog is over, also when the server ended it (the hero died): it then returns what lay in the grid. */
+  private ended(): boolean {
+    const { inventory } = this.options;
     this.window.close();
     this.window.recipes?.clear();
     this.window.socketChoice.clear();

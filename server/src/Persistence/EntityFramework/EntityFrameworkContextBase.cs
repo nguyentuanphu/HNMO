@@ -25,7 +25,7 @@ using Npgsql;
 /// <summary>
 /// Abstract base class for an <see cref="IContext"/> which uses an <see cref="DbContext"/>.
 /// </summary>
-internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext, ISaveBlockingContext
+internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext, ISaveBlockingContext, ISavedMoneyContext
 {
     /// <summary>
     /// The types whose objects are held by a collection of the <see cref="GameConfiguration"/>.
@@ -159,6 +159,23 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
 
     /// <inheritdoc />
     public void BlockSaves() => this._savesBlocked = true;
+
+    /// <inheritdoc />
+    public async ValueTask<int?> ReadSavedMoneyAsync(DataModel.Entities.ItemStorage storage)
+    {
+        using var l = await this._lock.LockAsync().ConfigureAwait(false);
+        return this.FindSavedMoney(storage)?.OriginalValue as int?;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask SetSavedMoneyAsync(DataModel.Entities.ItemStorage storage, int before, int after)
+    {
+        using var l = await this._lock.LockAsync().ConfigureAwait(false);
+        if (this.FindSavedMoney(storage) is { } money && money.OriginalValue is int saved && saved == before)
+        {
+            money.OriginalValue = after;
+        }
+    }
 
     /// <inheritdoc/>
     public async ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -661,6 +678,23 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             {
                 context.Entry(entity).State = EntityState.Detached;
             }
+        }
+    }
+
+    // Without looking for changes: the player goes on playing meanwhile, and only the saved value is of interest.
+    private PropertyEntry? FindSavedMoney(DataModel.Entities.ItemStorage storage)
+    {
+        var tracker = this.Context.ChangeTracker;
+        var detects = tracker.AutoDetectChangesEnabled;
+        tracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            var entry = this.Context.Entry(storage);
+            return entry.State is EntityState.Unchanged or EntityState.Modified ? entry.Property(nameof(storage.Money)) : null;
+        }
+        finally
+        {
+            tracker.AutoDetectChangesEnabled = detects;
         }
     }
 

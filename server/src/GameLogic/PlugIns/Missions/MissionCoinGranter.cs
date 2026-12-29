@@ -44,7 +44,7 @@ public static class MissionCoinGranter
     /// <param name="configuration">The game configuration.</param>
     /// <param name="grant">The grant.</param>
     /// <param name="grantedBy">The name in the coins history's "granted by" column; <see cref="GrantedBy"/> by default.</param>
-    /// <returns><c>true</c>, if it was given now; <c>false</c>, if its reference was given already or the account doesn't exist.</returns>
+    /// <returns><c>true</c>, if it was given now; <c>false</c>, if it waits (see <see cref="UnpaidCoinGrantStore"/>), its reference was given already or the account doesn't exist.</returns>
     public static async ValueTask<bool> GrantRewardAsync(
         IPersistenceContextProvider persistence,
         GameConfiguration configuration,
@@ -62,7 +62,7 @@ public static class MissionCoinGranter
         {
             result = await GrantOnceAsync(persistence, configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, grant, givenBy).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             result = CoinGrantResult.Failed;
         }
@@ -81,7 +81,8 @@ public static class MissionCoinGranter
         gameContext is not null && CashShopFeaturePlugIn.GetSettings(gameContext) is not null && CashShopFeaturePlugIn.GivesNewCoins;
 
     /// <summary>
-    /// Gives a grant.
+    /// Gives a grant. When the database can't take it, it waits in <see cref="UnpaidCoinGrantStore"/> and is given later, so the
+    /// caller doesn't have to try again.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
     /// <param name="grant">The grant.</param>

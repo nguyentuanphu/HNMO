@@ -230,6 +230,24 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_server_character_values
+    SOURCES
+        test_server_character_values.cpp
+)
+
+mu_add_test(
+    NAME test_server_skill_requirements
+    SOURCES
+        test_server_skill_requirements.cpp
+)
+
+mu_add_test(
+    NAME test_mix_offers
+    SOURCES
+        test_mix_offers.cpp
+)
+
+mu_add_test(
     NAME test_hnmo_skills
     SOURCES
         test_hnmo_skills.cpp

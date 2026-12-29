@@ -12,7 +12,9 @@ using Npgsql;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -33,6 +35,14 @@ using HNMO.PlugIns;
 internal class EscrowPostgreSqlTests
 {
     private const long DeliveryZen = 1000;
+
+    private const string BuyerLogin = "test7";
+
+    private const string SellerLogin = "test8";
+
+    private const int SalePrice = 100;
+
+    private const int SaleGoods = 1000;
 
     /// <summary>The most connections the test database's pool opens (PostgreSQL allows 100 by default).</summary>
     private const int DatabasePoolSize = 50;
@@ -546,6 +556,341 @@ internal class EscrowPostgreSqlTests
         Assert.That(await check.GetAssetOperationAsync(operation.OperationId).ConfigureAwait(false), Is.Null, "no receipt");
     }
 
+    /// <summary>
+    /// The database refuses to save the payment of the buyer: the contract stays open, and nobody gains or loses anything.
+    /// </summary>
+    /// <param name="currency">The currency of the price.</param>
+    /// <returns>A task.</returns>
+    [TestCase(EscrowCurrency.WCoinC)]
+    [TestCase(EscrowCurrency.Zen)]
+    public async Task APaymentWhichIsNotSavedCompletesNothingAsync(EscrowCurrency currency)
+    {
+        var sale = await this.CreateSaleAsync(currency).ConfigureAwait(false);
+        await using (await this.RefuseWritesAsync(currency == EscrowCurrency.Zen ? "ItemStorage" : "Account", "UPDATE", "TRUE").ConfigureAwait(false))
+        {
+            await AcceptAsync(sale.PlugIn, sale.Buyer, sale.ContractId, "a").ConfigureAwait(false);
+        }
+
+        var plugIn = await this.RestartAndClaimAsync(BuyerLogin, SellerLogin).ConfigureAwait(false);
+        Assert.That(GetStatus(plugIn, sale.ContractId), Is.EqualTo(EscrowContractStatus.Open));
+        Assert.That(await this.GetBalancesAsync().ConfigureAwait(false), Is.EqualTo(sale.Before));
+        Assert.That(plugIn.GetEngine().Store.Read(d => (d.OwedDeliveries.Count, d.PendingPayments.Count)), Is.EqualTo((0, 0)));
+
+        // The same request works afterwards.
+        await AcceptAsync(plugIn, await this.LoadAsync(BuyerLogin).ConfigureAwait(false), sale.ContractId, "a").ConfigureAwait(false);
+        await this.AssertSoldOnceAsync(plugIn, sale).ConfigureAwait(false);
+    }
+
+    /// <summary>The coins of the seller can't be written at the sale: they wait, and the seller gets them once at the next login.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ThePayoutOfTheSellerWaitsUntilItIsWrittenAsync()
+    {
+        var sale = await this.CreateSaleAsync(EscrowCurrency.WCoinC).ConfigureAwait(false);
+        await using (await this.RefuseWritesAsync("CashShopCoinGrant", "INSERT", $"NEW.\"Reference\" = 'escrow:{sale.ContractId}'").ConfigureAwait(false))
+        {
+            await AcceptAsync(sale.PlugIn, sale.Buyer, sale.ContractId, "a").ConfigureAwait(false);
+            Assert.That(sale.PlugIn.GetEngine().PeekOwedDeliveries(SellerLogin).Sum(d => d.Coins), Is.EqualTo(sale.Contract.NetSellerProceeds));
+        }
+
+        await this.AssertSoldOnceAsync(sale.PlugIn, sale).ConfigureAwait(false);
+    }
+
+    /// <summary>A sale without any failure, and its repeated request.</summary>
+    /// <param name="currency">The currency of the price.</param>
+    /// <returns>A task.</returns>
+    [TestCase(EscrowCurrency.WCoinC)]
+    [TestCase(EscrowCurrency.WCoinP)]
+    [TestCase(EscrowCurrency.GoblinPoints)]
+    [TestCase(EscrowCurrency.Zen)]
+    public async Task ASaleIsPaidOnceAsync(EscrowCurrency currency)
+    {
+        var sale = await this.CreateSaleAsync(currency).ConfigureAwait(false);
+        await AcceptAsync(sale.PlugIn, sale.Buyer, sale.ContractId, "a").ConfigureAwait(false);
+        await AcceptAsync(sale.PlugIn, sale.Buyer, sale.ContractId, "a").ConfigureAwait(false);
+        await AcceptAsync(sale.PlugIn, sale.Buyer, sale.ContractId, "b").ConfigureAwait(false);
+        await this.AssertSoldOnceAsync(sale.PlugIn, sale).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The payment is saved, but the server stops before the contract is completed: the next login of the buyer completes it.
+    /// </summary>
+    /// <param name="currency">The currency of the price.</param>
+    /// <param name="isRepeated">The buyer sends the same request again, before anything else.</param>
+    /// <returns>A task.</returns>
+    [TestCase(EscrowCurrency.WCoinC, false)]
+    [TestCase(EscrowCurrency.WCoinC, true)]
+    [TestCase(EscrowCurrency.Zen, false)]
+    [TestCase(EscrowCurrency.Zen, true)]
+    public async Task ASavedPaymentCompletesTheContractAfterAStopAsync(EscrowCurrency currency, bool isRepeated)
+    {
+        var sale = await this.PayAndStopAsync(currency).ConfigureAwait(false);
+        var plugIn = this.CreatePlugIn();
+        if (isRepeated)
+        {
+            await AcceptAsync(plugIn, await this.LoadAsync(BuyerLogin).ConfigureAwait(false), sale.ContractId, "a").ConfigureAwait(false);
+        }
+
+        await this.AssertSoldOnceAsync(plugIn, sale).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The payment is saved, but the server stops, and the contract is cancelled before the buyer comes back: the payment
+    /// goes back once, and its request can't be used again.
+    /// </summary>
+    /// <param name="currency">The currency of the price.</param>
+    /// <returns>A task.</returns>
+    [TestCase(EscrowCurrency.WCoinC)]
+    [TestCase(EscrowCurrency.Zen)]
+    public async Task ASavedPaymentOfAClosedContractGoesBackOnceAsync(EscrowCurrency currency)
+    {
+        var sale = await this.PayAndStopAsync(currency).ConfigureAwait(false);
+        var plugIn = this.CreatePlugIn();
+        Assert.That(plugIn.GetEngine().CancelContract(SellerLogin, sale.ContractId, false, "test", DateTime.UtcNow).Error, Is.EqualTo("Ok"));
+        for (var i = 0; i < 2; i++)
+        {
+            plugIn = await this.RestartAndClaimAsync(BuyerLogin, SellerLogin).ConfigureAwait(false);
+            await AcceptAsync(plugIn, await this.LoadAsync(BuyerLogin).ConfigureAwait(false), sale.ContractId, "a").ConfigureAwait(false);
+        }
+
+        var after = await this.GetBalancesAsync().ConfigureAwait(false);
+        Assert.That(after, Is.EqualTo(sale.Before with { SellerZen = sale.Before.SellerZen + SaleGoods }), "the seller has the goods again, the buyer the money");
+        Assert.That(plugIn.GetEngine().Store.Read(d => d.OwedDeliveries.Count), Is.Zero);
+    }
+
+    /// <summary>A payment which went back can't pay for the contract, also when the contract is open again.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AReturnedPaymentCantBeUsedAgainAsync()
+    {
+        var sale = await this.PayAndStopAsync(EscrowCurrency.WCoinC).ConfigureAwait(false);
+        var plugIn = this.CreatePlugIn();
+        SetFrozen(plugIn, sale.ContractId, true);
+        plugIn = await this.RestartAndClaimAsync(BuyerLogin).ConfigureAwait(false);
+        Assert.That(await this.GetBalancesAsync().ConfigureAwait(false), Is.EqualTo(sale.Before));
+
+        SetFrozen(plugIn, sale.ContractId, false);
+        await AcceptAsync(plugIn, await this.LoadAsync(BuyerLogin).ConfigureAwait(false), sale.ContractId, "a").ConfigureAwait(false);
+        Assert.That(GetStatus(plugIn, sale.ContractId), Is.EqualTo(EscrowContractStatus.Open));
+        Assert.That(await this.GetBalancesAsync().ConfigureAwait(false), Is.EqualTo(sale.Before));
+
+        await AcceptAsync(plugIn, await this.LoadAsync(BuyerLogin).ConfigureAwait(false), sale.ContractId, "b").ConfigureAwait(false);
+        await this.AssertSoldOnceAsync(plugIn, sale).ConfigureAwait(false);
+    }
+
+    /// <summary>The answer of the database is lost and nothing was written: the attempt is forgotten, and the contract stays open.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ALostAnswerWithoutAReceiptTakesNothingAsync()
+    {
+        var sale = await this.CreateSaleAsync(EscrowCurrency.Zen).ConfigureAwait(false);
+        sale.PlugIn.CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(null);
+        await AcceptAsync(sale.PlugIn, sale.Buyer, sale.ContractId, "a").ConfigureAwait(false);
+        Assert.That(GetStatus(sale.PlugIn, sale.ContractId), Is.EqualTo(EscrowContractStatus.Open));
+        AssetOperationCommitter.ClearUncertainAtLogin(sale.Buyer.Account!.GetId(), NullLogger.Instance);
+
+        var plugIn = await this.RestartAndClaimAsync(BuyerLogin).ConfigureAwait(false);
+        Assert.That(plugIn.GetEngine().Store.Read(d => d.PendingPayments.Count), Is.EqualTo(1), "it could still be written in this moment");
+        EscrowContractsPlugIn.UnsavedPaymentWait = TimeSpan.Zero;
+        try
+        {
+            plugIn = await this.RestartAndClaimAsync(BuyerLogin).ConfigureAwait(false);
+        }
+        finally
+        {
+            EscrowContractsPlugIn.UnsavedPaymentWait = TimeSpan.FromMinutes(1);
+        }
+
+        Assert.That(plugIn.GetEngine().Store.Read(d => d.PendingPayments.Count), Is.Zero);
+        Assert.That(GetStatus(plugIn, sale.ContractId), Is.EqualTo(EscrowContractStatus.Open));
+        Assert.That(await this.GetBalancesAsync().ConfigureAwait(false), Is.EqualTo(sale.Before));
+    }
+
+    /// <summary>
+    /// The database can't take the coins of a reward (missions, events, top-up milestones, lucky number, ...): they wait, and
+    /// the account gets them once as soon as the database takes them.
+    /// </summary>
+    /// <param name="isWithoutGame">The coins are given by the admin panel, without a game context.</param>
+    /// <returns>A task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CoinsOfARewardWaitUntilTheyAreWrittenAsync(bool isWithoutGame)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-owed-coins-{Guid.NewGuid():N}.json");
+        UnpaidCoinGrantStore.CurrentForTests = new UnpaidCoinGrantStore(file);
+        try
+        {
+            await this.CreateSaleAsync(EscrowCurrency.WCoinC).ConfigureAwait(false);
+            var before = (await this.GetBalancesAsync().ConfigureAwait(false)).BuyerCoins;
+            var player = await this.LoadAsync(BuyerLogin).ConfigureAwait(false);
+            var grant = new CoinGrant(BuyerLogin, CashShopCoinType.WCoinC, 70, "test", $"test:{Guid.NewGuid():N}");
+            async Task<bool> GiveAsync() => isWithoutGame
+                ? await MissionCoinGranter.GrantRewardAsync(this._contextProvider, this._configuration, grant).ConfigureAwait(false)
+                : await MissionCoinGranter.GrantAsync(player.GameContext, grant).ConfigureAwait(false);
+
+            await using (await this.RefuseWritesAsync("CashShopCoinGrant", "INSERT", "TRUE").ConfigureAwait(false))
+            {
+                Assert.That(await GiveAsync().ConfigureAwait(false), Is.False);
+                await MissionCoinGranter.RetryUnpaidAsync(player.GameContext, DateTime.UtcNow).ConfigureAwait(false);
+                await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+            }
+
+            Assert.That((await this.GetBalancesAsync().ConfigureAwait(false)).BuyerCoins, Is.EqualTo(before));
+            UnpaidCoinGrantStore.Current.MakeAllDue();
+            for (var i = 0; i < 2; i++)
+            {
+                player = await this.LoadAsync(BuyerLogin).ConfigureAwait(false);
+                await MissionCoinGranter.RetryUnpaidAsync(player.GameContext, DateTime.UtcNow).ConfigureAwait(false);
+                await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+                Assert.That((await this.GetBalancesAsync().ConfigureAwait(false)).BuyerCoins, Is.EqualTo(before + 70));
+                Assert.That(await GiveAsync().ConfigureAwait(false), Is.False, "the same coins again");
+            }
+        }
+        finally
+        {
+            UnpaidCoinGrantStore.CurrentForTests = null;
+            File.Delete(file);
+            File.Delete(file + ".bak");
+        }
+    }
+
+    private static async Task AcceptAsync(EscrowContractsPlugIn plugIn, Player buyer, string contractId, string requestId)
+    {
+        using var request = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = true, clientRequestId = requestId }));
+        await plugIn.AcceptContractFromPlayerAsync(buyer, request.RootElement).ConfigureAwait(false);
+    }
+
+    private static EscrowContractStatus GetStatus(EscrowContractsPlugIn plugIn, string contractId)
+        => plugIn.GetEngine().Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status);
+
+    private static void SetFrozen(EscrowContractsPlugIn plugIn, string contractId, bool isFrozen)
+        => plugIn.GetEngine().Store.Mutate(d =>
+        {
+            d.Contracts.Single(c => c.ContractId == contractId).FrozenByAdmin = isFrozen;
+            return (true, true);
+        });
+
+    // A contract of the seller for the goods (Zen), and what both have before the sale.
+    private async Task<Sale> CreateSaleAsync(EscrowCurrency currency)
+    {
+        await using (var database = new EntityDataContext())
+        {
+            // Coins of other tests which wait for these accounts.
+            await database.Database.ExecuteSqlRawAsync("UPDATE data.\"CashShopCoinGrant\" SET \"AppliedAt\" = now() WHERE \"AppliedAt\" IS NULL").ConfigureAwait(false);
+        }
+
+        foreach (var login in new[] { BuyerLogin, SellerLogin })
+        {
+            using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
+            var account = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!;
+            (account.WCoinC, account.WCoinP, account.GoblinPoints) = (1000, 1000, 1000);
+            account.Characters.First().Inventory!.Money = 100_000;
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        var plugIn = this.CreatePlugIn();
+        plugIn.GetEngine().Store.Mutate(d =>
+        {
+            // Nothing of the other tests waits for these accounts.
+            d.Contracts.Clear();
+            d.OwedDeliveries.Clear();
+            d.PendingPayments.Clear();
+            return (true, true);
+        });
+        var (error, contract) = plugIn.GetEngine().CreateContract(SellerLogin, "Seller", BuyerLogin, [], SaleGoods, null, currency, SalePrice, 24, true, DateTime.UtcNow);
+        Assert.That(error, Is.EqualTo("Ok"));
+        return new Sale(plugIn, await this.LoadAsync(BuyerLogin).ConfigureAwait(false), contract!, await this.GetBalancesAsync().ConfigureAwait(false));
+    }
+
+    // The payment is written and nothing else, as if the server stopped right after it.
+    private async Task<Sale> PayAndStopAsync(EscrowCurrency currency)
+    {
+        var sale = await this.CreateSaleAsync(currency).ConfigureAwait(false);
+        await AcceptAsync(sale.PlugIn, sale.Buyer, sale.ContractId, "a").ConfigureAwait(false);
+        using (var context = this._contextProvider.CreateNewPlayerContext(this._configuration))
+        {
+            // The buyer got the goods at once; a stop comes before that, and before the payout.
+            var account = (await context.GetAccountByLoginNameAsync(BuyerLogin).ConfigureAwait(false))!;
+            account.Characters.First().Inventory!.Money -= SaleGoods;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+            await using var database = new EntityDataContext();
+            await database.Database.ExecuteSqlRawAsync("DELETE FROM data.\"CashShopCoinGrant\" WHERE \"Reference\" = {0}", $"escrow:{sale.ContractId}").ConfigureAwait(false);
+        }
+
+        // The state file as it was when the payment was taken.
+        sale.PlugIn.GetEngine().Store.Mutate(d =>
+        {
+            var contract = d.Contracts.Single(c => c.ContractId == sale.ContractId);
+            Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Completed));
+            var scope = contract.CompletedAttemptScope!;
+            (contract.Status, contract.AcceptedByLogin, contract.AcceptedByCharacter, contract.ClosedAtUtc, contract.CompletedAttemptScope) = (EscrowContractStatus.Open, string.Empty, string.Empty, null, null);
+            d.OwedDeliveries.Clear();
+            d.PendingPayments.Add(new EscrowPendingPayment { Scope = scope, ContractId = sale.ContractId, BuyerLogin = BuyerLogin, BuyerCharacter = "Buyer", Currency = currency, Amount = contract.BuyerTotalDebit, CreatedAtUtc = DateTime.UtcNow, AttemptId = "stopped" });
+            return (true, true);
+        });
+        return sale;
+    }
+
+    // Both log in after a restart and claim what waits for them.
+    private async Task<EscrowContractsPlugIn> RestartAndClaimAsync(params string[] logins)
+    {
+        var plugIn = this.CreatePlugIn();
+        foreach (var login in logins)
+        {
+            var player = await this.LoadAsync(login).ConfigureAwait(false);
+            await plugIn.ClaimOwedAsync(player, true).ConfigureAwait(false);
+            await using (var database = new EntityDataContext())
+            {
+                // Coins of the missions, which start when the character is loaded, don't belong to the test.
+                await database.Database.ExecuteSqlRawAsync("DELETE FROM data.\"CashShopCoinGrant\" WHERE \"Reference\" LIKE 'milestone:%'").ConfigureAwait(false);
+            }
+
+            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+        }
+
+        return plugIn;
+    }
+
+    private async Task AssertSoldOnceAsync(EscrowContractsPlugIn plugIn, Sale sale)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            plugIn = await this.RestartAndClaimAsync(BuyerLogin, SellerLogin).ConfigureAwait(false);
+        }
+
+        Assert.That(GetStatus(plugIn, sale.ContractId), Is.EqualTo(EscrowContractStatus.Completed));
+        var (debit, proceeds) = ((int)sale.Contract.BuyerTotalDebit, (int)sale.Contract.NetSellerProceeds);
+        var (buyer, seller) = sale.Contract.PriceCurrency == EscrowCurrency.Zen ? (0, 0) : (debit, proceeds);
+        var expected = new Balances(
+            sale.Before.BuyerZen + SaleGoods - (sale.Contract.PriceCurrency == EscrowCurrency.Zen ? debit : 0),
+            sale.Before.BuyerCoins - buyer,
+            sale.Before.SellerZen + (sale.Contract.PriceCurrency == EscrowCurrency.Zen ? proceeds : 0),
+            sale.Before.SellerCoins + seller);
+        Assert.That(await this.GetBalancesAsync().ConfigureAwait(false), Is.EqualTo(expected));
+        Assert.That(plugIn.GetEngine().Store.Read(d => (d.OwedDeliveries.Count, d.PendingPayments.Count)), Is.EqualTo((0, 0)));
+    }
+
+    // What a restart would load; the three kinds of coins together.
+    private async Task<Balances> GetBalancesAsync()
+    {
+        using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
+        var buyer = (await context.GetAccountByLoginNameAsync(BuyerLogin).ConfigureAwait(false))!;
+        var seller = (await context.GetAccountByLoginNameAsync(SellerLogin).ConfigureAwait(false))!;
+        return new Balances(
+            buyer.Characters.First().Inventory!.Money,
+            buyer.WCoinC + buyer.WCoinP + buyer.GoblinPoints,
+            seller.Characters.First().Inventory!.Money,
+            seller.WCoinC + seller.WCoinP + seller.GoblinPoints);
+    }
+
+    // The database refuses such writes until the result is disposed.
+    private async Task<IAsyncDisposable> RefuseWritesAsync(string table, string operation, string condition)
+    {
+        await using var context = new EntityDataContext();
+        await context.Database.ExecuteSqlRawAsync($"CREATE FUNCTION refuse_write() RETURNS trigger AS $$ BEGIN IF {condition} THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql; CREATE TRIGGER refuse_write BEFORE {operation} ON data.\"{table}\" FOR EACH ROW EXECUTE FUNCTION refuse_write();").ConfigureAwait(false);
+        return new WritesRefused(table);
+    }
+
     // Puts the delivery into the escrow store (again, with the same id, when it is given).
     private static EscrowOwedDelivery PutDelivery(EscrowContractsPlugIn plugIn, string login, string contractId, EscrowOwedDelivery? again)
     {
@@ -600,6 +945,22 @@ internal class EscrowPostgreSqlTests
         await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
         await player.SetSelectedCharacterAsync(player.Account!.Characters.First()).ConfigureAwait(false);
         return player;
+    }
+
+    private sealed record Balances(long BuyerZen, long BuyerCoins, long SellerZen, long SellerCoins);
+
+    private sealed record Sale(EscrowContractsPlugIn PlugIn, Player Buyer, EscrowContract Contract, Balances Before)
+    {
+        public string ContractId => this.Contract.ContractId;
+    }
+
+    private sealed class WritesRefused(string table) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await using var context = new EntityDataContext();
+            await context.Database.ExecuteSqlRawAsync($"DROP TRIGGER refuse_write ON data.\"{table}\"; DROP FUNCTION refuse_write();").ConfigureAwait(false);
+        }
     }
 
     private sealed class TestPlayer : Player

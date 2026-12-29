@@ -109,6 +109,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private long _lastAttackedAtTimestamp;
 
+    private NonPlayerCharacter? _openedNpc;
+
+    private int _isEndingInteractions;
+
     /// <summary>
     /// The fraction of a second which elapsed since the last regeneration, but wasn't subtracted from
     /// <see cref="Character.StateRemainingSeconds"/> yet, because it only counts in whole seconds.
@@ -160,6 +164,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.Logger = gameContext.LoggerFactory.CreateLogger<Player>();
         this.PersistenceContext = this.GameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
         this._persistence = new PlayerPersistence(this);
+        this.OfferedItems = new OfferedItems(this);
         this._experience = new PlayerExperience(this);
         this._movement = new PlayerMovement(this);
         this._summon = new PlayerSummon(this);
@@ -366,7 +371,22 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <summary>
     /// Gets or sets the Monster of the current opened Monster dialog.
     /// </summary>
-    public NonPlayerCharacter? OpenedNpc { get; set; }
+    public NonPlayerCharacter? OpenedNpc
+    {
+        get => this._openedNpc;
+
+        set
+        {
+            this._openedNpc = value;
+            this.OpenedDialog = value is null ? null : new object();
+        }
+    }
+
+    /// <summary>
+    /// Gets the object which stands for the currently opened dialog. When the same NPC is opened again, it's another
+    /// object, so that what is left to do for the earlier dialog can be told apart from the new one.
+    /// </summary>
+    internal object? OpenedDialog { get; private set; }
 
     /// <inheritdoc/>
     public StateMachine PlayerState { get; } = new(GameLogic.PlayerState.Initial);
@@ -430,6 +450,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     /// <inheritdoc/>
     public IPartyMember? LastPartyRequester { get; set; }
+
+    /// <summary>
+    /// Gets or sets when <see cref="LastPartyRequester"/> asked (UTC), and the id under which this player saw it. The id
+    /// of a player changes with the map, but the answer still names the old one.
+    /// </summary>
+    public (DateTime AskedAt, ushort RequesterId) LastPartyRequestDetails { get; set; }
 
     /// <summary>
     /// Gets or sets the last guild requester.
@@ -583,6 +609,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// Gets the lock which keeps the operations at the castle senior apart from moving items into its mix box.
     /// </summary>
     internal AsyncLock CastleSeniorBoxLock { get; } = new();
+
+    /// <summary>
+    /// Gets what waits until a trade or a crafting window is closed.
+    /// </summary>
+    internal OfferedItems OfferedItems { get; }
 
     /// <inheritdoc/>
     public BackupItemStorage? BackupInventory
@@ -1697,6 +1728,34 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         => this._persistence.SaveProgressAsync(cancellationToken);
 
     /// <summary>
+    /// Saves the progress now, or right after an open trade or crafting window is closed. For changes which don't have
+    /// to be stored at once: the things in the window aren't part of a save.
+    /// </summary>
+    /// <returns><c>true</c>, if it's saved; <c>false</c>, if it waits or couldn't be saved.</returns>
+    public async ValueTask<bool> SaveProgressOnceNothingIsOfferedAsync()
+        => !this.OfferedItems.TryPostpone("save", async () => await this.SaveProgressAsync().ConfigureAwait(false))
+           && await this.SaveProgressAsync().ConfigureAwait(false);
+
+    /// <summary>
+    /// Saves the progress before the server restarts. An open trade is cancelled first, so that both have their things
+    /// back. A player with an open crafting window gets them back when it's disconnected, and is saved then.
+    /// </summary>
+    /// <returns><c>true</c>, if it's saved.</returns>
+    public async ValueTask<bool> SaveProgressBeforeRestartAsync()
+    {
+        if (OfferedItems.IsTrading(this))
+        {
+            await new PlayerActions.Trade.TradeCancelAction().CancelTradeAsync(this).ConfigureAwait(false);
+        }
+
+        return await this.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Runs an action once the changes made to this player so far are saved. Without a save, it never runs.</summary>
+    /// <param name="action">The action; it must be short and must not throw.</param>
+    internal void RunAfterSave(Action action) => this._persistence.RunAfterSave(action);
+
+    /// <summary>
     /// Saves the progress of the player while it plays, unless some of its items are only in memory: during a trade and
     /// at a crafting machine they are out of the inventory, so a save would take them from the database, and a crash
     /// before the end would lose them. With an open vault or shop nothing is in between, so these players are saved.
@@ -1719,7 +1778,6 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                     && this.TemporaryStorage?.Items.Any() is not true);
         }
     }
-
     /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
     internal bool SavesDisabled => this._persistence.SavesDisabled;
 
@@ -2430,6 +2488,199 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Opens the dialog of the NPC, if the player is alive and free for it.
+    /// </summary>
+    /// <param name="npc">The NPC.</param>
+    /// <param name="advanceState">If set to <c>true</c>, the state changes to <see cref="PlayerState.NpcDialogOpened"/>; otherwise, the player stays in <see cref="PlayerState.EnteredWorld"/>.</param>
+    /// <returns>The value of <see cref="OpenedDialog"/>; <see langword="null"/>, if the dialog can't be opened.</returns>
+    internal async ValueTask<object?> TryOpenDialogAsync(NonPlayerCharacter npc, bool advanceState)
+    {
+        await using var context = await this.PlayerState.TryBeginAdvanceToAsync(GameLogic.PlayerState.NpcDialogOpened).ConfigureAwait(false);
+        if (!context.Allowed || !this.IsAlive)
+        {
+            context.Allowed = false;
+            return null;
+        }
+
+        context.Allowed = advanceState;
+        this.OpenedNpc = npc;
+        return this.OpenedDialog;
+    }
+
+    /// <summary>
+    /// Determines whether the dialog is still the opened one of the living player.
+    /// </summary>
+    /// <param name="dialog">The value of <see cref="OpenedDialog"/> when it was opened.</param>
+    /// <returns><c>true</c>, if it's still open.</returns>
+    internal bool IsDialogOpen(object dialog)
+        => ReferenceEquals(this.OpenedDialog, dialog)
+           && this.IsAlive
+           && (this.PlayerState.CurrentState == GameLogic.PlayerState.NpcDialogOpened || this.PlayerState.CurrentState == GameLogic.PlayerState.EnteredWorld);
+
+    /// <summary>
+    /// Ends the dialog, if it's still the opened one. A dead player, a map change and a newer dialog are left alone.
+    /// </summary>
+    /// <param name="dialog">The value of <see cref="OpenedDialog"/> when it was opened.</param>
+    /// <param name="keepNpc">If set to <c>true</c>, <see cref="OpenedNpc"/> stays, although the player is free again.</param>
+    internal async ValueTask EndDialogAsync(object dialog, bool keepNpc = false)
+    {
+        await using var context = await this.PlayerState.TryBeginAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        if (this.OpenedDialog is { } openedDialog && !ReferenceEquals(openedDialog, dialog))
+        {
+            context.Allowed = false;
+            return;
+        }
+
+        context.Allowed &= this.PlayerState.CurrentState == GameLogic.PlayerState.NpcDialogOpened;
+        if (!keepNpc)
+        {
+            this.OpenedNpc = null;
+        }
+    }
+
+    /// <summary>
+    /// Takes the backup of the inventory for the crafting dialog, if it's still open.
+    /// </summary>
+    /// <param name="dialog">The value of <see cref="OpenedDialog"/> when it was opened.</param>
+    internal async ValueTask PrepareCraftingAsync(object dialog)
+    {
+        // What an earlier dialog left behind isn't part of the backup, and would be lost when it is restored.
+        var isStorageEmpty = await this.ReturnItemsOfCraftingAsync().ConfigureAwait(false);
+
+        await using var context = await this.PlayerState.TryBeginAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        context.Allowed = false; // Only the lock is needed: a death or a close must not come in between.
+        if (isStorageEmpty && this.IsDialogOpen(dialog))
+        {
+            this.BackupInventory = new BackupItemStorage(this.Inventory!.ItemStorage);
+        }
+    }
+
+    /// <summary>
+    /// Puts the items which were left in a crafting dialog back into the inventory.
+    /// </summary>
+    /// <returns><c>true</c>, if nothing is left; otherwise, the items stay where they are and are returned later.</returns>
+    internal async ValueTask<bool> ReturnItemsOfCraftingAsync()
+    {
+        if (this.TemporaryStorage is not { } storage
+            || !storage.Items.Any()
+            || this.Inventory is not { } inventory)
+        {
+            return true;
+        }
+
+        if (!await inventory.TryTakeAllAsync(storage).ConfigureAwait(false))
+        {
+            // They are returned with the next dialog, trade or when the player leaves.
+            this.Logger.LogWarning("Could not return the items of the closed crafting dialog to the inventory of {Player}.", this);
+            return false;
+        }
+
+        await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Starts the party request, if the player is alive and free for it.
+    /// </summary>
+    /// <param name="requester">The player who asks.</param>
+    /// <returns><c>true</c>, if the player can be asked.</returns>
+    internal async ValueTask<bool> TryBeginPartyRequestAsync(IPartyMember requester)
+    {
+        await using var context = await this.PlayerState.TryBeginAdvanceToAsync(GameLogic.PlayerState.PartyRequest).ConfigureAwait(false);
+        context.Allowed &= this.IsAlive && this.Party is null && this.LastPartyRequester is null;
+        if (context.Allowed)
+        {
+            this.LastPartyRequester = requester;
+            this.LastPartyRequestDetails = (DateTime.UtcNow, requester.Id);
+        }
+
+        return context.Allowed;
+    }
+
+    /// <summary>
+    /// Ends the party request, if it's still open.
+    /// </summary>
+    /// <param name="requester">The player whose request ends; <see langword="null"/> for the request of anyone.</param>
+    /// <returns>The player who asked; <see langword="null"/>, if there is no such request anymore.</returns>
+    internal async ValueTask<IPartyMember?> TryEndPartyRequestAsync(IPartyMember? requester = null)
+    {
+        await using var context = await this.PlayerState.TryBeginAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        context.Allowed &= this.PlayerState.CurrentState == GameLogic.PlayerState.PartyRequest
+                           && (requester is null || ReferenceEquals(this.LastPartyRequester, requester));
+        if (!context.Allowed)
+        {
+            return null;
+        }
+
+        var result = this.LastPartyRequester;
+        this.LastPartyRequester = null;
+        return result;
+    }
+
+    /// <summary>
+    /// Forgets the dialog which was opened in the moment before the map change. While the map changes, no other one opens.
+    /// </summary>
+    /// <remarks>
+    /// The backup of the inventory must not stay: it would undo everything since the dialog opened when the player leaves.
+    /// The items which are still in the crafting dialog are returned when the client is ready on the new map.
+    /// </remarks>
+    internal void ForgetDialogOfPreviousMap()
+    {
+        this.OpenedNpc = null;
+        this.Vault = null;
+        this.LastPartyRequester = null;
+        if (this.TradingPartner is null)
+        {
+            // Otherwise, it belongs to the trade.
+            this.BackupInventory = null;
+        }
+    }
+
+    /// <summary>
+    /// Ends the open NPC dialog, party request or trade of the player.
+    /// </summary>
+    internal async ValueTask EndInteractionsAsync()
+    {
+        if (Interlocked.Exchange(ref this._isEndingInteractions, 1) == 1)
+        {
+            // Another hit does it already.
+            return;
+        }
+
+        try
+        {
+            await this.EndInteractionsCoreAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            Volatile.Write(ref this._isEndingInteractions, 0);
+        }
+    }
+
+    private async ValueTask EndInteractionsCoreAsync()
+    {
+        try
+        {
+            if (this.PlayerState.CurrentState == GameLogic.PlayerState.NpcDialogOpened)
+            {
+                await new CloseNpcDialogAction().CloseNpcDialogAsync(this, false).ConfigureAwait(false);
+            }
+
+            await this.CloseTradeIfNeededAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error while closing the open windows of player {Player}; continuing.", this);
+        }
+
+        await this.TryEndPartyRequestAsync().ConfigureAwait(false);
+        if (this.PlayerState.CurrentState == GameLogic.PlayerState.NpcDialogOpened)
+        {
+            await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Remembers the hit which took the last health of this player, unless an earlier hit did it already or its death
     /// is handled.
     /// </summary>
@@ -2454,7 +2705,24 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return;
         }
 
-        var isDead = await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false);
+        await this.EndInteractionsAsync().ConfigureAwait(false);
+        bool isDead;
+        for (var retries = 3; !(isDead = await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false)); retries--)
+        {
+            var isInteracting = this.PlayerState.CurrentState == GameLogic.PlayerState.NpcDialogOpened
+                                || this.PlayerState.CurrentState == GameLogic.PlayerState.PartyRequest
+                                || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeRequested
+                                || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened
+                                || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed;
+            if (!isInteracting || retries == 0)
+            {
+                break;
+            }
+
+            // Another one was opened in the moment between.
+            await this.EndInteractionsAsync().ConfigureAwait(false);
+        }
+
         Interlocked.CompareExchange(ref this._fatalHit, null, fatalHit);
         if (!isDead)
         {
@@ -2463,6 +2731,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         var (killer, deathInformation) = fatalHit;
         this.LastDeath = deathInformation;
+
+        // Some dialogs, e.g. those of the older clients, don't change the state, so they are still open.
+        this.OpenedNpc = null;
+        this.LastPartyRequester = null;
         await this._movement.StopWalkingAsync().ConfigureAwait(false);
         this.IsAlive = false;
         this._respawnAfterDeathCts = new CancellationTokenSource();
@@ -2500,6 +2772,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 await this.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
                 Volatile.Write(ref this._fatalHit, null);
                 this.SetReclaimableAttributesToMaximum();
+                if (this.PlayerState.CurrentState == GameLogic.PlayerState.Dead)
+                {
+                    // Not directly at the death, because a running crafting could still use them.
+                    // Until the respawn, no other dialog or trade can use the storage.
+                    await this.ReturnItemsOfCraftingAsync().ConfigureAwait(false);
+                }
+
                 await this.RespawnAtAsync(await this._mapTransitions.GetSpawnGateOfCurrentMapAsync().ConfigureAwait(false)).ConfigureAwait(false);
                 await this.RespawnOfDuelPartnerIfInDuelAsync().ConfigureAwait(false);
             }
@@ -2811,6 +3090,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(p => p.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<ISkillListViewPlugIn>(p => p.UpdateSkillListAsync()).ConfigureAwait(false);
+        var skillRequirements = SkillRequirementValues.Of(this.GameContext.Configuration.Skills, selectedCharacter.CharacterClass!);
+        await this.InvokeViewPlugInAsync<IHnmoSkillRequirementsViewPlugIn>(p => p.ShowSkillRequirementsAsync(skillRequirements)).ConfigureAwait(false);
         var activeCooldowns = PlayerActions.Skills.RealmSkillCooldowns.GetActiveCooldowns(this, DateTime.UtcNow, PlayerActions.Skills.CooldownSkillPlugInBase.UtcNow());
         await this.InvokeViewPlugInAsync<ISyncSkillCooldownsPlugIn>(p => p.SyncSkillCooldownsAsync(activeCooldowns)).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IApplyKeyConfigurationPlugIn>(p => p.ApplyKeyConfigurationAsync()).ConfigureAwait(false);
@@ -3337,7 +3618,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.DecreaseItemDurabilityAsync(weapon, decrement).ConfigureAwait(false);
     }
 
-    private async ValueTask CloseTradeIfNeededAsync()
+    /// <summary>
+    /// Cancels the trade of this player, if there is one.
+    /// </summary>
+    /// <returns>A task.</returns>
+    internal async ValueTask CloseTradeIfNeededAsync()
     {
         if (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
             || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened

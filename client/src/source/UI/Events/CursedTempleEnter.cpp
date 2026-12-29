@@ -93,13 +93,14 @@ void mu::ui::window::CCursedTempleEnter::Destroy()
 
 bool mu::ui::window::CCursedTempleEnter::CheckEnterLevel(int& enterlevel)
 {
-    if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
+    // The sixth temple is for a third class; after a reset it goes by its present level again.
+    const int HeroLevel = CharacterAttribute->Level;
+    const bool isMaster = gCharacterManager.IsMasterLevel(Hero->Class);
+    if (isMaster && (HeroLevel < EnterMinLevel[0] || HeroLevel >= EnterMinLevel[EnterLevelCount - 1]))
     {
-        enterlevel = 6;
+        enterlevel = EnterLevelCount + 1;
         return true;
     }
-
-    int HeroLevel = CharacterAttribute->Level;
 
     for (int i = 0; i < EnterLevelCount; ++i)
     {

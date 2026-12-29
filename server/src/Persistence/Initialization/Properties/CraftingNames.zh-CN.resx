@@ -147,4 +147,7 @@
   <data name="LordsMix" xml:space="preserve">
     <value>领主合成</value>
   </data>
+  <data name="LuckyItemRefining" xml:space="preserve">
+    <value>幸运装备精炼</value>
+  </data>
 </root>

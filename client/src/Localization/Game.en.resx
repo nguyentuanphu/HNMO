@@ -9891,4 +9891,7 @@
   <data name="Credits" xml:space="preserve">
     <value>Credits</value>
   </data>
+  <data name="Socket Weapon" xml:space="preserve">
+    <value>Socket Weapon</value>
+  </data>
 </root>

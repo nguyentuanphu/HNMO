@@ -5292,6 +5292,15 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="ActivityLogKindPvpKill" xml:space="preserve">
     <value>PvP defeat</value>
   </data>
+  <data name="ActivityLogKindVaultZen" xml:space="preserve">
+    <value>Vault Zen</value>
+  </data>
+  <data name="ActivityLogKindMountShards" xml:space="preserve">
+    <value>Mount Shards</value>
+  </data>
+  <data name="ActivityLogKindSaveFailure" xml:space="preserve">
+    <value>Save failed</value>
+  </data>
   <data name="ActivityLogSerials" xml:space="preserve">
     <value>Item serials</value>
   </data>

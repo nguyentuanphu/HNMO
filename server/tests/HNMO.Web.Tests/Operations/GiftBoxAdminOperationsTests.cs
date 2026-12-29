@@ -240,6 +240,38 @@ public class GiftBoxAdminOperationsTests
         Assert.That(await ops.CanCurrentAdminGiftAsync(CancellationToken.None).ConfigureAwait(false), Is.False);
     }
 
+    /// <summary>The coins of all recipients together count towards a delegate's daily limit, also when there are very many.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ManyRecipientsStayWithinTheDailyCoinLimitOfADelegateAsync()
+    {
+        const int coins = 1_000_000;
+        var recipients = (int.MaxValue / coins) + 1;
+        using (var context = this._provider.CreateNewPlayerContext(this._game))
+        {
+            for (var i = 2; i < recipients; i++)
+            {
+                context.CreateNew<Account>().LoginName = $"many{i}";
+            }
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        AdminGiftAuthorityService.SaveHostSettings(new HostSettings
+        {
+            HostLoginName = "owner",
+            GiftDelegates = [new GiftDelegateRule { LoginName = this._actor.Name, DailyItemLimit = 5, DailyCoinLimit = coins, GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
+        });
+        var draft = Draft() with { Audience = GiftBoxAudienceKind.Everyone, Logins = string.Empty, Reward = new() { Coins = coins } };
+        var preview = await this.PreviewAsync(draft).ConfigureAwait(false);
+        Assert.That(preview["change"]!["count"]!.GetValue<int>(), Is.EqualTo(recipients), "test setup");
+
+        var ex = Assert.ThrowsAsync<AdminOperationException>(async () => await this.ApplyAsync(draft, preview).ConfigureAwait(false));
+
+        Assert.That(ex!.Message, Does.Contain("Daily coin gift limit"));
+        Assert.That(this._rows.CountRows(GiftBoxDispatch.LetterFeature), Is.Zero);
+    }
+
     private static GiftBoxSendDraft Draft() => new(Guid.NewGuid(), GiftBoxAudienceKind.Account, "a,b;c", null, "Gift", "Quà", "Thank you.", "Cảm ơn bạn.", new() { Coins = 10 }, null);
 
     private ValueTask<JsonObject> PreviewAsync(GiftBoxSendDraft draft) => this._operations.SendAsync(draft, "private reason", false, null, default);

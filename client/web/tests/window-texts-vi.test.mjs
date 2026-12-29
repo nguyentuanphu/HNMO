@@ -28,6 +28,7 @@ test('every title of the touch buttons is there in Vietnamese', () => {
 test('the questions and menus of the extra NPCs are there in Vietnamese, line by line', () => {
   const lines = [...source('ui/npcWindows.ts').matchAll(/(?:confirm|message|choose)\('([^']+)'|label: '([^']+)'|lines: \['([^']+)'\]/g)]
     .flatMap((match) => (match[1] ?? match[2] ?? match[3]).split('\\n'));
-  assert.ok(lines.length > 15, `${lines.length} lines`);
+  // Lahap's window has both languages in its own file (game/jewelMixer.ts), so it isn't counted here.
+  assert.ok(lines.length > 10, `${lines.length} lines`);
   assert.deepEqual(missing(lines), []);
 });

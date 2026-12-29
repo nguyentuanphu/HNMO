@@ -172,7 +172,7 @@ public static class SeasonSharedAccounts
     /// <param name="configuration">The game configuration.</param>
     /// <param name="change">The change.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns><c>false</c> if the shared database doesn't have the account or didn't save it; <c>true</c> also without another database.</returns>
+    /// <returns><c>false</c> if the shared database doesn't have the account or didn't save it; <c>true</c> also without another database (Season 6.3).</returns>
     public static async ValueTask<bool> ChangeSharedAccountAsync(string loginName, GameConfiguration? configuration, Action<Account> change, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(change);
@@ -189,6 +189,41 @@ public static class SeasonSharedAccounts
 
         change(account);
         return !context.HasChanges || await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Like <see cref="ChangeSharedAccountAsync"/> for the account of a player in the game. A failure is logged.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="change">The change.</param>
+    /// <returns><c>true</c>, if the next login keeps the change.</returns>
+    public static async ValueTask<bool> TryChangeSharedAccountAsync(Player player, Action<Account> change)
+    {
+        if (SharedAccountStore.Current is not ISharedPersistenceContextProvider { IsSeparateDatabase: true })
+        {
+            return true;
+        }
+
+        if (player.Account?.LoginName is not { } loginName)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (await ChangeSharedAccountAsync(loginName, player.GameContext.Configuration, change).ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            player.Logger.LogError("The change of account {Account} could not be saved in the shared account list.", loginName);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "The change of account {Account} could not be saved in the shared account list.", loginName);
+        }
+
+        return false;
     }
 
     /// <summary>

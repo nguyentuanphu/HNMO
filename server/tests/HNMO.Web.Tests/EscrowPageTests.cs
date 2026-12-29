@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Threading;
 using Bunit;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -388,6 +389,105 @@ public class EscrowPageTests
         finally
         {
             CultureInfo.CurrentUICulture = previousCulture;
+            File.Delete(storeFile);
+            File.Delete(storeFile + ".bak");
+        }
+    }
+
+    /// <summary>The ban of the losing account is written to the shared account list as well, so that the next login in Season 9, Arena or Classic doesn't undo it.</summary>
+    [Test]
+    [NonParallelizable]
+    public async Task BanOfTheLosingAccountIsSavedInTheSharedAccountListAsync()
+    {
+        const string loser = "seller1";
+        var storeFile = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-ban-{Guid.NewGuid():N}.json");
+        var previousShared = SharedAccountStore.Current;
+        try
+        {
+            EscrowStore.Open(storeFile).Mutate(data =>
+            {
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "C-DSP1",
+                    Mode = "DirectVnd",
+                    Status = EscrowContractStatus.Disputed,
+                    SellerLogin = loser,
+                    SellerCharacter = "S1",
+                    AcceptedByLogin = "buyer1",
+                    AcceptedByCharacter = "B1",
+                    DirectVnd = new EscrowDirectVndDetails(),
+                });
+                return (true, true);
+            });
+
+            var season = new InMemoryPersistenceContextProvider();
+            var shared = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = season.CreateNewContext())
+            {
+                config = setup.CreateNew<GameConfiguration>();
+                var plugin = setup.CreateNew<PlugInConfiguration>();
+                plugin.TypeId = typeof(EscrowContractsPlugIn).GUID;
+                plugin.IsActive = true;
+                plugin.CustomConfiguration = JsonSerializer.Serialize(new EscrowConfiguration { Enabled = true, FileName = storeFile });
+                config.PlugInConfigurations.Add(plugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            foreach (var provider in new[] { season, shared })
+            {
+                using var setup = provider.CreateNewPlayerContext(config);
+                setup.CreateNew<Account>().LoginName = loser;
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var sharedStore = new Mock<ISharedAccountStore>();
+            var sharedPersistence = sharedStore.As<ISharedPersistenceContextProvider>();
+            sharedPersistence.SetupGet(s => s.IsSeparateDatabase).Returns(true);
+            sharedPersistence
+                .Setup(s => s.CreateNewPlayerContext(It.IsAny<GameConfiguration>()))
+                .Returns((GameConfiguration c) => shared.CreateNewPlayerContext(c));
+            sharedPersistence
+                .Setup(s => s.CreateSharedPlayerContext(It.IsAny<GameConfiguration?>()))
+                .Returns((GameConfiguration? c) => shared.CreateNewPlayerContext(c!));
+            SharedAccountStore.Current = sharedStore.Object;
+
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => season.CreateNewContext());
+            var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn, EscrowContractsPlugIn>();
+            var executor = AdminOperationTestServices.CreateExecutor();
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<IPersistenceContextProvider>(season);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(serverProvider.Object);
+            context.Services.AddSingleton(new PluginWriteOperations(season, source.Object, manager, executor, new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false }));
+            context.Services.AddSingleton(executor);
+            context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<EscrowContracts>>(NullLogger<EscrowContracts>.Instance);
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAdministratorAuthorization();
+
+            var page = context.Render<EscrowContracts>();
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-dispute-C-DSP1"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
+            await page.Find("#escrow-ban-loser").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true });
+            await page.Find("#escrow-dispute-C-DSP1 .btn-success").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            foreach (var (provider, name) in new[] { (season, "season"), (shared, "shared account list") })
+            {
+                using var read = provider.CreateNewPlayerContext(config);
+                var account = await read.GetAccountByLoginNameAsync(loser).ConfigureAwait(false);
+                Assert.That(account!.State, Is.EqualTo(AccountState.Banned), name);
+            }
+        }
+        finally
+        {
+            SharedAccountStore.Current = previousShared;
             File.Delete(storeFile);
             File.Delete(storeFile + ".bak");
         }

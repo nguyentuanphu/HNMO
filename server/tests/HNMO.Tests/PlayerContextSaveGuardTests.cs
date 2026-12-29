@@ -238,7 +238,7 @@ public sealed class PlayerContextSaveGuardTests
         var allowed = new Dictionary<(string File, string Method), string>
         {
             [("GameLogic/Player.cs", "SaveOwnContextAsync")] = "the gate itself (SavesDisabled)",
-            [("GameLogic/PlayerPersistence.cs", "SaveProgressAsync")] = "gated by SavesDisabled",
+            [("GameLogic/PlayerPersistence.cs", "SaveProgressCoreAsync")] = "gated by SavesDisabled",
             [("GameLogic/Seasons/SeasonSharedAccounts.cs", "SaveWithCoordinatedCoinsAsync")] = "gated by SavesDisabled, called by the progress save",
             [("GameLogic/AssetOperationCommitter.cs", "CommitAsync")] = "gated centrally (Refused when saves are off)",
             [("Web/Shared/Components/Form/ItemTable.razor.cs", "SaveChangesAsync")] = "the admin panel's own context, not a player's (called only by OnCreateClickAsync and OnRemoveClickAsync when no audited SaveContextAsync is set)",
