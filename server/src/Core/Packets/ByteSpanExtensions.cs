@@ -142,7 +142,8 @@ public static class ByteSpanExtensions
         => ((ReadOnlySpan<byte>)buffer).ExtractString(0, buffer.Length, encoding);
 
     /// <summary>
-    /// Zero-fills <paramref name="buffer"/> and encodes <paramref name="value"/> into it using <paramref name="encoding"/>.
+    /// Zero-fills <paramref name="buffer"/> and encodes <paramref name="value"/> into it using <paramref name="encoding"/>,
+    /// truncating cleanly on whole Unicode codepoint boundaries when <paramref name="value"/> exceeds <paramref name="buffer"/>.
     /// </summary>
     /// <param name="buffer">Destination byte slice.</param>
     /// <param name="value">Text to write.</param>
@@ -151,9 +152,35 @@ public static class ByteSpanExtensions
     {
         ArgumentNullException.ThrowIfNull(encoding);
         buffer.Clear();
-        if (!string.IsNullOrEmpty(value))
+        if (string.IsNullOrEmpty(value) || buffer.IsEmpty)
+        {
+            return;
+        }
+
+        if (encoding.GetByteCount(value) <= buffer.Length)
         {
             encoding.GetBytes(value.AsSpan(), buffer);
+            return;
+        }
+
+        var charCount = 0;
+        var byteCount = 0;
+        while (charCount < value.Length)
+        {
+            var step = char.IsSurrogatePair(value, charCount) ? 2 : 1;
+            var nextBytes = encoding.GetByteCount(value.AsSpan(charCount, step));
+            if (byteCount + nextBytes > buffer.Length)
+            {
+                break;
+            }
+
+            byteCount += nextBytes;
+            charCount += step;
+        }
+
+        if (charCount > 0)
+        {
+            encoding.GetBytes(value.AsSpan(0, charCount), buffer);
         }
     }
 
