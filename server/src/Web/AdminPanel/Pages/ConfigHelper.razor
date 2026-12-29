@@ -1101,3 +1101,249 @@
         </div>
     }
 </CollapsibleSection>
+
+<CollapsibleSection Title="@L("8. Character Progression, Reset/Relife Curves & Class Multipliers", "8. Tiến trình Nhân vật, Đường cong Reset/Relife & Hệ số Phái")" StorageKey="ch-progression-presets" InitiallyExpanded="true">
+    <p class="text-muted mb-3">
+        @L("Configure EXP/Master-EXP multipliers, Reset/Relife level & Zen cost curves, stat points per level/reset, and per-class PvP/PvM/Defense multipliers safely with strict range checks, live preview, rollback, and reset-to-default.",
+           "Cân chỉnh hệ số EXP/Master-EXP, đường cong cấp & Zen cho Reset/Relife, điểm cộng mỗi cấp/lần reset và hệ số PvP/PvM/Thủ từng phái an toàn với kiểm tra giới hạn, xem trước, hoàn tác và khôi phục mặc định.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-prog-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.ProgressionPresets)
+        {
+            var isSelected = string.Equals(this._selectedProgressionPresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-4" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-prog-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectProgressionPreset(preset)">
+                            @L("Load Preset", "Nạp gói này")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5" id="ch-prog-exp-section">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("EXP & Level Caps", "Hệ số EXP & Trần Cấp độ")</div>
+                <div class="card-body row g-2">
+                    <div class="col-md-6">
+                        <label for="ch-prog-exp-rate" class="form-label">@L("EXP Rate (0.1–10,000x)", "Hệ số EXP (0.1–10,000x)")</label>
+                        <input id="ch-prog-exp-rate" type="number" step="0.5" min="0.1" max="10000" class="form-control form-control-sm" @bind="this._progExperienceRate" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-prog-max-level" class="form-label">@L("Max Level (100–1,000)", "Cấp tối đa (100–1,000)")</label>
+                        <input id="ch-prog-max-level" type="number" min="100" max="1000" class="form-control form-control-sm" @bind="this._progMaximumLevel" />
+                    </div>
+                    @if (!this.IsClassicSeason)
+                    {
+                        <div class="col-md-4" id="ch-prog-master-exp-wrap">
+                            <label for="ch-prog-master-exp" class="form-label">@L("Master EXP (0.1–10,000x)", "Master EXP (0.1–10,000x)")</label>
+                            <input id="ch-prog-master-exp" type="number" step="0.5" min="0.1" max="10000" class="form-control form-control-sm" @bind="this._progMasterExperienceRate" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-prog-max-master-lv" class="form-label">@L("Max Master Lv (0–1,000)", "Cấp Master (0–1,000)")</label>
+                            <input id="ch-prog-max-master-lv" type="number" min="0" max="1000" class="form-control form-control-sm" @bind="this._progMaximumMasterLevel" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-prog-master-mob-lv" class="form-label">@L("Min Mob Lv (1–255)", "Cấp quái Master (1–255)")</label>
+                            <input id="ch-prog-master-mob-lv" type="number" min="1" max="255" class="form-control form-control-sm" @bind="this._progMinMonsterLevelForMasterExp" />
+                        </div>
+                    }
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input id="ch-prog-prevent-overflow" type="checkbox" class="form-check-input" @bind="this._progPreventExpOverflow" />
+                            <label for="ch-prog-prevent-overflow" class="form-check-label">@L("Prevent EXP overflow past next level", "Chặn tràn EXP sang nhiều cấp cùng lúc")</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7" id="ch-prog-reset-section">
+            <div class="card h-100">
+                <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                    <span>@L("Reset & Relife Curves", "Đường cong Reset & Relife")</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="ch-prog-max-resets" class="form-label mb-0 small">@L("Max Resets (0=∞)", "Trần Reset (0=∞)")</label>
+                        <input id="ch-prog-max-resets" type="number" min="0" max="100000" class="form-control form-control-sm" style="width: 95px;" @bind="this._progMaximumResets" />
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive mb-2">
+                        <table class="table table-sm align-middle mb-0" id="ch-prog-reset-tiers-table">
+                            <thead>
+                                <tr>
+                                    <th>@L("Tier", "Bậc")</th>
+                                    <th>@L("Req Lv", "Cấp YC")</th>
+                                    <th>@L("After Lv", "Cấp sau")</th>
+                                    <th>@L("Zen", "Zen")</th>
+                                    <th>@L("×RS", "×RS")</th>
+                                    <th>@L("Pts/RS", "Điểm/RS")</th>
+                                    <th>@L("Daily", "Ngày")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>0–49</td>
+                                    <td><input id="ch-prog-t1-reqlv" type="number" min="1" max="1000" class="form-control form-control-sm" aria-label="@L("Tier 1 Required Level", "Bậc 1 Cấp yêu cầu")" @bind="this._progTier1RequiredLevel" /></td>
+                                    <td><input id="ch-prog-t1-afterlv" type="number" min="1" max="400" class="form-control form-control-sm" aria-label="@L("Tier 1 Level After Reset", "Bậc 1 Cấp sau reset")" @bind="this._progTier1LevelAfterReset" /></td>
+                                    <td><input id="ch-prog-t1-zen" type="number" min="0" max="2000000000" class="form-control form-control-sm" aria-label="@L("Tier 1 Zen", "Bậc 1 Zen")" @bind="this._progTier1Zen" /></td>
+                                    <td><input id="ch-prog-t1-zenmult" type="checkbox" class="form-check-input" aria-label="@L("Tier 1 Multiply Zen by Reset", "Bậc 1 Nhân Zen theo số reset")" @bind="this._progTier1ZenTimesReset" /></td>
+                                    <td><input id="ch-prog-t1-pts" type="number" min="0" max="100000" class="form-control form-control-sm" aria-label="@L("Tier 1 Points per Reset", "Bậc 1 Điểm mỗi reset")" @bind="this._progTier1Points" /></td>
+                                    <td><input id="ch-prog-t1-daily" type="number" min="0" max="1000" class="form-control form-control-sm" aria-label="@L("Tier 1 Daily Limit", "Bậc 1 Giới hạn ngày")" @bind="this._progTier1DailyLimit" /></td>
+                                </tr>
+                                <tr>
+                                    <td>50–99</td>
+                                    <td><input id="ch-prog-t2-reqlv" type="number" min="1" max="1000" class="form-control form-control-sm" aria-label="@L("Tier 2 Required Level", "Bậc 2 Cấp yêu cầu")" @bind="this._progTier2RequiredLevel" /></td>
+                                    <td><input id="ch-prog-t2-afterlv" type="number" min="1" max="400" class="form-control form-control-sm" aria-label="@L("Tier 2 Level After Reset", "Bậc 2 Cấp sau reset")" @bind="this._progTier2LevelAfterReset" /></td>
+                                    <td><input id="ch-prog-t2-zen" type="number" min="0" max="2000000000" class="form-control form-control-sm" aria-label="@L("Tier 2 Zen", "Bậc 2 Zen")" @bind="this._progTier2Zen" /></td>
+                                    <td><input id="ch-prog-t2-zenmult" type="checkbox" class="form-check-input" aria-label="@L("Tier 2 Multiply Zen by Reset", "Bậc 2 Nhân Zen theo số reset")" @bind="this._progTier2ZenTimesReset" /></td>
+                                    <td><input id="ch-prog-t2-pts" type="number" min="0" max="100000" class="form-control form-control-sm" aria-label="@L("Tier 2 Points per Reset", "Bậc 2 Điểm mỗi reset")" @bind="this._progTier2Points" /></td>
+                                    <td><input id="ch-prog-t2-daily" type="number" min="0" max="1000" class="form-control form-control-sm" aria-label="@L("Tier 2 Daily Limit", "Bậc 2 Giới hạn ngày")" @bind="this._progTier2DailyLimit" /></td>
+                                </tr>
+                                <tr>
+                                    <td>100+</td>
+                                    <td><input id="ch-prog-t3-reqlv" type="number" min="1" max="1000" class="form-control form-control-sm" aria-label="@L("Tier 3 Required Level", "Bậc 3 Cấp yêu cầu")" @bind="this._progTier3RequiredLevel" /></td>
+                                    <td><input id="ch-prog-t3-afterlv" type="number" min="1" max="400" class="form-control form-control-sm" aria-label="@L("Tier 3 Level After Reset", "Bậc 3 Cấp sau reset")" @bind="this._progTier3LevelAfterReset" /></td>
+                                    <td><input id="ch-prog-t3-zen" type="number" min="0" max="2000000000" class="form-control form-control-sm" aria-label="@L("Tier 3 Zen", "Bậc 3 Zen")" @bind="this._progTier3Zen" /></td>
+                                    <td><input id="ch-prog-t3-zenmult" type="checkbox" class="form-check-input" aria-label="@L("Tier 3 Multiply Zen by Reset", "Bậc 3 Nhân Zen theo số reset")" @bind="this._progTier3ZenTimesReset" /></td>
+                                    <td><input id="ch-prog-t3-pts" type="number" min="0" max="100000" class="form-control form-control-sm" aria-label="@L("Tier 3 Points per Reset", "Bậc 3 Điểm mỗi reset")" @bind="this._progTier3Points" /></td>
+                                    <td><input id="ch-prog-t3-daily" type="number" min="0" max="1000" class="form-control form-control-sm" aria-label="@L("Tier 3 Daily Limit", "Bậc 3 Giới hạn ngày")" @bind="this._progTier3DailyLimit" /></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="row g-2 align-items-end border-top pt-2">
+                        <div class="col-md-2">
+                            <div class="form-check">
+                                <input id="ch-prog-relife-enabled" type="checkbox" class="form-check-input" @bind="this._progRelifeEnabled" />
+                                <label for="ch-prog-relife-enabled" class="form-check-label">@L("Relife", "Relife")</label>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <label for="ch-prog-relife-resets" class="form-label">@L("Resets", "Mốc RS")</label>
+                            <input id="ch-prog-relife-resets" type="number" min="1" max="100000" class="form-control form-control-sm" @bind="this._progRelifeResetsNeeded" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="ch-prog-relife-reqlv" class="form-label">@L("Req Lv", "Cấp YC")</label>
+                            <input id="ch-prog-relife-reqlv" type="number" min="1" max="1000" class="form-control form-control-sm" @bind="this._progRelifeRequiredLevel" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="ch-prog-relife-zen" class="form-label">@L("Relife Zen", "Zen Relife")</label>
+                            <input id="ch-prog-relife-zen" type="number" min="0" max="2000000000" class="form-control form-control-sm" @bind="this._progRelifeZen" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="ch-prog-relife-pts" class="form-label">@L("Pts/Relife", "Điểm/RL")</label>
+                            <input id="ch-prog-relife-pts" type="number" min="0" max="1000000" class="form-control form-control-sm" @bind="this._progRelifePointsPerRelife" />
+                        </div>
+                        <div class="col-md-2">
+                            <label for="ch-prog-relife-max" class="form-label">@L("Max RL", "Trần RL")</label>
+                            <input id="ch-prog-relife-max" type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._progRelifeMaximumRelifes" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3" id="ch-prog-class-section">
+        <div class="card-header fw-semibold">@L("Stat Points / Level & Class Damage / Defense Multipliers", "Điểm Cộng / Cấp & Hệ số Sát thương / Thủ theo Phái")</div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm align-middle mb-0" id="ch-prog-class-table">
+                <thead>
+                    <tr>
+                        <th>@L("Class Line", "Hệ Nhân Vật")</th>
+                        <th style="width: 150px;">@L("Pts / Level (1–100)", "Điểm / Cấp (1–100)")</th>
+                        <th style="width: 150px;">@L("PvP DMG % (10–500)", "Sát thương PvP %")</th>
+                        <th style="width: 150px;">@L("PvM DMG % (10–500)", "Sát thương PvM %")</th>
+                        <th style="width: 150px;">@L("Defense % (10–500)", "Phòng thủ %")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in this.VisibleProgressionClassRows)
+                    {
+                        <tr @key="row.ClassLine">
+                            <td>@(IsVi ? row.NameVi : row.NameEn)</td>
+                            <td>
+                                <input id="@($"ch-prog-cls-{row.ClassLine}-pts")" type="number" min="1" max="100" class="form-control form-control-sm"
+                                       aria-label="@($"{(IsVi ? row.NameVi : row.NameEn)} {L("Points per level", "Điểm mỗi cấp")}")"
+                                       @bind="row.PointsPerLevel" />
+                            </td>
+                            <td>
+                                <input id="@($"ch-prog-cls-{row.ClassLine}-pvp")" type="number" min="10" max="500" class="form-control form-control-sm"
+                                       aria-label="@($"{(IsVi ? row.NameVi : row.NameEn)} PvP %")"
+                                       @bind="row.PvpDamagePercent" />
+                            </td>
+                            <td>
+                                <input id="@($"ch-prog-cls-{row.ClassLine}-pvm")" type="number" min="10" max="500" class="form-control form-control-sm"
+                                       aria-label="@($"{(IsVi ? row.NameVi : row.NameEn)} PvM %")"
+                                       @bind="row.PvmDamagePercent" />
+                            </td>
+                            <td>
+                                <input id="@($"ch-prog-cls-{row.ClassLine}-def")" type="number" min="10" max="500" class="form-control form-control-sm"
+                                       aria-label="@($"{(IsVi ? row.NameVi : row.NameEn)} {L("Defense %", "Phòng thủ %")}")"
+                                       @bind="row.DefensePercent" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-prog-preset" @onclick="this.ApplyProgressionPreset">
+            @L("Apply Progression & Class Tuning", "Áp dụng cấu hình Tiến trình & Phái")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-prog-defaults" @onclick="this.ResetProgressionDefaults">
+            @L("Reset Progression Defaults", "Khôi phục mặc định Tiến trình")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-prog"
+                disabled="@(this._progressionRollbackSnapshot is null)"
+                @onclick="this.RollbackProgressionPreset">
+            @L("Rollback", "Hoàn tác")
+        </button>
+    </div>
+
+    @{
+        var progPreview = this.BuildProgressionPreview();
+    }
+    <div class="small text-muted mb-2" id="ch-prog-preview-summary">
+        @L($"Previewing {progPreview.RowCount} EXP, Reset/Relife & Class Progression rules ({progPreview.ClampedCount} clamped).",
+           $"Xem trước {progPreview.RowCount} mục EXP, Reset/Relife & Hệ số Phái ({progPreview.ClampedCount} giá trị chạm trần).")
+    </div>
+
+    @if (progPreview.Rows.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0" id="ch-prog-preview-table">
+                <thead>
+                    <tr>
+                        <th>@L("Rule", "Quy tắc")</th>
+                        <th>@L("Current", "Hiện tại")</th>
+                        <th>@L("After Apply", "Sau khi áp dụng")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in progPreview.Rows)
+                    {
+                        <tr @key="row.Id">
+                            <td>@row.Label</td>
+                            <td>@row.CurrentValue</td>
+                            <td>@row.NextValue</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</CollapsibleSection>

@@ -20,6 +20,7 @@ using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 
 /// <summary>
@@ -3775,4 +3776,1008 @@ public static class ConfigHelperPresetService
         int UpdatedSectionsCount,
         int UpdatedJewelGroupsCount,
         EconomyRollbackSnapshot? RollbackSnapshot);
+
+    // =====================================================================
+    // UX-RAW-06: Character Progression, Reset/Relife Curves & Class Multipliers
+    // =====================================================================
+
+    /// <summary>Minimum allowed EXP / Master-EXP rate.</summary>
+    public const double MinExperienceRate = 0.1;
+
+    /// <summary>Maximum allowed EXP / Master-EXP rate.</summary>
+    public const double MaxExperienceRate = 10_000.0;
+
+    /// <summary>Minimum allowed max character level.</summary>
+    public const int MinMaxLevel = 100;
+
+    /// <summary>Maximum allowed max character level.</summary>
+    public const int MaxMaxLevel = 1_000;
+
+    /// <summary>Minimum allowed max master level.</summary>
+    public const int MinMaxMasterLevel = 0;
+
+    /// <summary>Maximum allowed max master level.</summary>
+    public const int MaxMaxMasterLevel = 1_000;
+
+    /// <summary>Minimum allowed monster level for Master EXP.</summary>
+    public const int MinMasterMonsterLevel = 1;
+
+    /// <summary>Maximum allowed monster level for Master EXP.</summary>
+    public const int MaxMasterMonsterLevel = 255;
+
+    /// <summary>Maximum allowed resets cap (0 = unlimited).</summary>
+    public const int MaxMaximumResets = 100_000;
+
+    /// <summary>Minimum allowed required level for reset/relife.</summary>
+    public const int MinResetRequiredLevel = 1;
+
+    /// <summary>Maximum allowed required level for reset/relife.</summary>
+    public const int MaxResetRequiredLevel = 1_000;
+
+    /// <summary>Minimum allowed level after reset/relife.</summary>
+    public const int MinLevelAfterReset = 1;
+
+    /// <summary>Maximum allowed level after reset/relife.</summary>
+    public const int MaxLevelAfterReset = 400;
+
+    /// <summary>Maximum allowed reset/relife Zen cost.</summary>
+    public const int MaxResetZenCost = 2_000_000_000;
+
+    /// <summary>Maximum allowed stat points per reset.</summary>
+    public const int MaxPointsPerReset = 100_000;
+
+    /// <summary>Maximum allowed stat points per relife.</summary>
+    public const int MaxPointsPerRelife = 1_000_000;
+
+    /// <summary>Maximum allowed daily resets per tier.</summary>
+    public const int MaxDailyResets = 1_000;
+
+    /// <summary>Minimum allowed relife resets needed.</summary>
+    public const int MinRelifeResetsNeeded = 1;
+
+    /// <summary>Maximum allowed relife resets needed.</summary>
+    public const int MaxRelifeResetsNeeded = 100_000;
+
+    /// <summary>Maximum allowed relife cap (0 = unlimited).</summary>
+    public const int MaxMaximumRelifes = 10_000;
+
+    /// <summary>Maximum allowed daily relifes (0 = unlimited).</summary>
+    public const int MaxDailyRelifes = 100;
+
+    /// <summary>Minimum allowed stat points per level up.</summary>
+    public const int MinPointsPerLevelUp = 1;
+
+    /// <summary>Maximum allowed stat points per level up.</summary>
+    public const int MaxPointsPerLevelUp = 100;
+
+    /// <summary>Minimum allowed class damage or defense multiplier percentage.</summary>
+    public const int MinClassMultiplierPercent = 10;
+
+    /// <summary>Maximum allowed class damage or defense multiplier percentage.</summary>
+    public const int MaxClassMultiplierPercent = 500;
+
+    /// <summary>Canonical default <c>DefenseFinal &lt;- DefenseBase</c> operand in <see cref="CharacterClass"/> initialization.</summary>
+    public const float DefaultDefenseFinalOperand = 0.5f;
+
+    /// <summary>
+    /// Built-in presets for Character Progression, Reset/Relife Curves &amp; Class Multipliers (<c>UX-RAW-06</c>).
+    /// </summary>
+    public static IReadOnlyList<ProgressionPresetDefinition> ProgressionPresets { get; } =
+    [
+        new(
+            Id: "classic-hard",
+            NameEn: "Classic Hard",
+            NameVi: "Cổ Điển Khó",
+            DescriptionEn: "1.0x EXP, 350/380/400 reset curve, 5/7 pts/lv, 500/600/700 pts/reset, 50-reset Relife, 100% class multipliers.",
+            DescriptionVi: "1.0x EXP, mốc reset 350/380/400, 5/7 điểm/cấp, 500/600/700 điểm/reset, Relife 50 reset, hệ số phái 100%.",
+            Options: new ProgressionTuningOptions(
+                ExperienceRate: 1.0,
+                MasterExperienceRate: 1.0,
+                MaximumLevel: 400,
+                MaximumMasterLevel: 200,
+                MinimumMonsterLevelForMasterExperience: 95,
+                PreventExperienceOverflow: false,
+                MaximumResets: 0,
+                Tier1RequiredLevel: 350,
+                Tier1LevelAfterReset: 1,
+                Tier1Zen: 5_000_000,
+                Tier1ZenTimesResetNumber: true,
+                Tier1Points: 500,
+                Tier1DailyLimit: 20,
+                Tier2RequiredLevel: 380,
+                Tier2LevelAfterReset: 1,
+                Tier2Zen: 10_000_000,
+                Tier2ZenTimesResetNumber: true,
+                Tier2Points: 600,
+                Tier2DailyLimit: 10,
+                Tier3RequiredLevel: 400,
+                Tier3LevelAfterReset: 1,
+                Tier3Zen: 20_000_000,
+                Tier3ZenTimesResetNumber: true,
+                Tier3Points: 700,
+                Tier3DailyLimit: 5,
+                RelifeEnabled: true,
+                RelifeResetsNeeded: 50,
+                RelifeRequiredLevel: 400,
+                RelifeLevelAfterRelife: 1,
+                RelifeZen: 50_000_000,
+                RelifePointsPerRelife: 2_000,
+                RelifeMaximumRelifes: 10,
+                RelifeDailyLimit: 1,
+                ClassRows: CreateDefaultClassProgressionRows(standardPointsPerLevel: 5, specialPointsPerLevel: 7, pvpPercent: 100, pvmPercent: 100, defensePercent: 100))),
+        new(
+            Id: "balanced-seasonal",
+            NameEn: "Balanced Seasonal",
+            NameVi: "Cân Bằng Theo Mùa",
+            DescriptionEn: "10.0x EXP (8.0x Master), 350/380/400 reset curve, 6/8 pts/lv, 600/700/800 pts/reset, 100% class balance.",
+            DescriptionVi: "10.0x EXP (8.0x Master), mốc reset 350/380/400, 6/8 điểm/cấp, 600/700/800 điểm/reset, cân bằng phái 100%.",
+            Options: new ProgressionTuningOptions(
+                ExperienceRate: 10.0,
+                MasterExperienceRate: 8.0,
+                MaximumLevel: 400,
+                MaximumMasterLevel: 200,
+                MinimumMonsterLevelForMasterExperience: 95,
+                PreventExperienceOverflow: false,
+                MaximumResets: 0,
+                Tier1RequiredLevel: 350,
+                Tier1LevelAfterReset: 1,
+                Tier1Zen: 3_000_000,
+                Tier1ZenTimesResetNumber: true,
+                Tier1Points: 600,
+                Tier1DailyLimit: 30,
+                Tier2RequiredLevel: 380,
+                Tier2LevelAfterReset: 1,
+                Tier2Zen: 7_000_000,
+                Tier2ZenTimesResetNumber: true,
+                Tier2Points: 700,
+                Tier2DailyLimit: 20,
+                Tier3RequiredLevel: 400,
+                Tier3LevelAfterReset: 1,
+                Tier3Zen: 15_000_000,
+                Tier3ZenTimesResetNumber: true,
+                Tier3Points: 800,
+                Tier3DailyLimit: 10,
+                RelifeEnabled: true,
+                RelifeResetsNeeded: 50,
+                RelifeRequiredLevel: 400,
+                RelifeLevelAfterRelife: 1,
+                RelifeZen: 30_000_000,
+                RelifePointsPerRelife: 2_500,
+                RelifeMaximumRelifes: 15,
+                RelifeDailyLimit: 2,
+                ClassRows: CreateDefaultClassProgressionRows(standardPointsPerLevel: 6, specialPointsPerLevel: 8, pvpPercent: 100, pvmPercent: 100, defensePercent: 100))),
+        new(
+            Id: "fast-reset",
+            NameEn: "Fast Reset",
+            NameVi: "Reset Nhanh",
+            DescriptionEn: "50.0x EXP (35.0x Master), 300/350/380 reset curve, 8/10 pts/lv, 800/1000/1200 pts/reset, 30-reset Relife, 105% PvM & DEF.",
+            DescriptionVi: "50.0x EXP (35.0x Master), mốc reset 300/350/380, 8/10 điểm/cấp, 800/1000/1200 điểm/reset, Relife 30 reset, 105% PvM & Thủ.",
+            Options: new ProgressionTuningOptions(
+                ExperienceRate: 50.0,
+                MasterExperienceRate: 35.0,
+                MaximumLevel: 400,
+                MaximumMasterLevel: 200,
+                MinimumMonsterLevelForMasterExperience: 90,
+                PreventExperienceOverflow: false,
+                MaximumResets: 0,
+                Tier1RequiredLevel: 300,
+                Tier1LevelAfterReset: 1,
+                Tier1Zen: 1_000_000,
+                Tier1ZenTimesResetNumber: false,
+                Tier1Points: 800,
+                Tier1DailyLimit: 0,
+                Tier2RequiredLevel: 350,
+                Tier2LevelAfterReset: 1,
+                Tier2Zen: 2_500_000,
+                Tier2ZenTimesResetNumber: true,
+                Tier2Points: 1_000,
+                Tier2DailyLimit: 0,
+                Tier3RequiredLevel: 380,
+                Tier3LevelAfterReset: 1,
+                Tier3Zen: 5_000_000,
+                Tier3ZenTimesResetNumber: true,
+                Tier3Points: 1_200,
+                Tier3DailyLimit: 50,
+                RelifeEnabled: true,
+                RelifeResetsNeeded: 30,
+                RelifeRequiredLevel: 380,
+                RelifeLevelAfterRelife: 1,
+                RelifeZen: 15_000_000,
+                RelifePointsPerRelife: 4_000,
+                RelifeMaximumRelifes: 25,
+                RelifeDailyLimit: 5,
+                ClassRows: CreateDefaultClassProgressionRows(standardPointsPerLevel: 8, specialPointsPerLevel: 10, pvpPercent: 100, pvmPercent: 105, defensePercent: 105))),
+    ];
+
+    /// <summary>
+    /// Returns <see langword="true"/> when a class line is introduced after Classic <c>0.97d</c>
+    /// (Dark Lord = 16, Summoner = 20, Rage Fighter = 24).
+    /// </summary>
+    /// <param name="classLine">The base class line number.</param>
+    /// <returns><see langword="true"/> if hidden in Classic <c>0.97d</c>; otherwise <see langword="false"/>.</returns>
+    public static bool IsClassicHiddenClassLine(byte classLine)
+        => classLine is 16 or 20 or 24;
+
+    /// <summary>
+    /// Returns <see langword="true"/> when a <see cref="CharacterClass"/> is hidden in Classic <c>0.97d</c>
+    /// (master classes or classes belonging to Dark Lord, Summoner, or Rage Fighter lines).
+    /// </summary>
+    /// <param name="characterClass">The character class.</param>
+    /// <returns><see langword="true"/> if hidden in Classic <c>0.97d</c>; otherwise <see langword="false"/>.</returns>
+    public static bool IsClassicHiddenCharacterClass(CharacterClass characterClass)
+        => characterClass.IsMasterClass || IsClassicHiddenClassLine(RateTuningPlugIn.ResolveClassLine(characterClass.Number));
+
+    /// <summary>Creates the canonical 7-class progression rows for presets and UI initialization.</summary>
+    /// <param name="standardPointsPerLevel">Points per level for DW/DK/FE/SUM/RF.</param>
+    /// <param name="specialPointsPerLevel">Points per level for MG/DL.</param>
+    /// <param name="pvpPercent">PvP damage percentage.</param>
+    /// <param name="pvmPercent">PvM damage percentage.</param>
+    /// <param name="defensePercent">Defense multiplier percentage.</param>
+    /// <returns>The 7 class progression rows.</returns>
+    public static List<ClassProgressionRow> CreateDefaultClassProgressionRows(
+        int standardPointsPerLevel = 5,
+        int specialPointsPerLevel = 7,
+        int pvpPercent = 100,
+        int pvmPercent = 100,
+        int defensePercent = 100) =>
+    [
+        new(0, "Dark Wizard / Soul Master / Grand Master", "Phù Thủy (DW / SM / GM)", standardPointsPerLevel, pvpPercent, pvmPercent, defensePercent),
+        new(4, "Dark Knight / Blade Knight / Blade Master", "Chiến Binh (DK / BK / BM)", standardPointsPerLevel, pvpPercent, pvmPercent, defensePercent),
+        new(8, "Fairy Elf / Muse Elf / High Elf", "Tiên Nữ (Elf / ME / HE)", standardPointsPerLevel, pvpPercent, pvmPercent, defensePercent),
+        new(12, "Magic Gladiator / Duel Master", "Đấu Sĩ (MG / DM)", specialPointsPerLevel, pvpPercent, pvmPercent, defensePercent),
+        new(16, "Dark Lord / Lord Emperor", "Chúa Tể (DL / LE)", specialPointsPerLevel, pvpPercent, pvmPercent, defensePercent),
+        new(20, "Summoner / Bloody Summoner / Dimension Master", "Thuật Sĩ (SUM / BS / DimM)", standardPointsPerLevel, pvpPercent, pvmPercent, defensePercent),
+        new(24, "Rage Fighter / Fist Master", "Thiết Binh (RF / FM)", standardPointsPerLevel, pvpPercent, pvmPercent, defensePercent),
+    ];
+
+    /// <summary>Validates progression, reset/relife curves, stat points, and class multipliers.</summary>
+    /// <param name="options">The progression tuning options.</param>
+    /// <param name="isClassic">Whether the host is running in Classic <c>0.97d</c> mode.</param>
+    /// <param name="vi">Whether to format validation errors in Vietnamese.</param>
+    /// <returns>Validation result.</returns>
+    public static PresetValidationResult ValidateProgressionTuning(
+        ProgressionTuningOptions options,
+        bool isClassic,
+        bool vi = false)
+    {
+        if (!IsValidBoundedDouble(options.ExperienceRate, MinExperienceRate, MaxExperienceRate))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số EXP phải từ {MinExperienceRate:0.#}x đến {MaxExperienceRate:N0}x."
+                : $"EXP rate must be between {MinExperienceRate:0.#}x and {MaxExperienceRate:N0}x.");
+        }
+
+        if (options.MaximumLevel is < MinMaxLevel or > MaxMaxLevel)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Cấp độ tối đa phải từ {MinMaxLevel} đến {MaxMaxLevel}."
+                : $"Max level must be between {MinMaxLevel} and {MaxMaxLevel}.");
+        }
+
+        if (!isClassic)
+        {
+            if (!IsValidBoundedDouble(options.MasterExperienceRate, MinExperienceRate, MaxExperienceRate))
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Hệ số Master EXP phải từ {MinExperienceRate:0.#}x đến {MaxExperienceRate:N0}x."
+                    : $"Master EXP rate must be between {MinExperienceRate:0.#}x and {MaxExperienceRate:N0}x.");
+            }
+
+            if (options.MaximumMasterLevel is < MinMaxMasterLevel or > MaxMaxMasterLevel)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Cấp Master tối đa phải từ {MinMaxMasterLevel} đến {MaxMaxMasterLevel}."
+                    : $"Max Master level must be between {MinMaxMasterLevel} and {MaxMaxMasterLevel}.");
+            }
+
+            if (options.MinimumMonsterLevelForMasterExperience is < MinMasterMonsterLevel or > MaxMasterMonsterLevel)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Cấp quái tối thiểu để nhận Master EXP phải từ {MinMasterMonsterLevel} đến {MaxMasterMonsterLevel}."
+                    : $"Minimum monster level for Master EXP must be between {MinMasterMonsterLevel} and {MaxMasterMonsterLevel}.");
+            }
+        }
+
+        if (options.MaximumResets is < 0 or > MaxMaximumResets)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giới hạn Reset tối đa phải từ 0 đến {MaxMaximumResets:N0}."
+                : $"Maximum resets cap must be between 0 and {MaxMaximumResets:N0}.");
+        }
+
+        var tierChecks = new (string LabelEn, string LabelVi, int ReqLv, int AfterLv, int Zen, int Points, int Daily)[]
+        {
+            ("Tier 1 (0–49)", "Bậc 1 (0–49)", options.Tier1RequiredLevel, options.Tier1LevelAfterReset, options.Tier1Zen, options.Tier1Points, options.Tier1DailyLimit),
+            ("Tier 2 (50–99)", "Bậc 2 (50–99)", options.Tier2RequiredLevel, options.Tier2LevelAfterReset, options.Tier2Zen, options.Tier2Points, options.Tier2DailyLimit),
+            ("Tier 3 (100+)", "Bậc 3 (100+)", options.Tier3RequiredLevel, options.Tier3LevelAfterReset, options.Tier3Zen, options.Tier3Points, options.Tier3DailyLimit),
+        };
+
+        foreach (var t in tierChecks)
+        {
+            if (t.ReqLv is < MinResetRequiredLevel or > MaxResetRequiredLevel
+                || t.AfterLv is < MinLevelAfterReset or > MaxLevelAfterReset)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"{t.LabelVi}: cấp yêu cầu ({MinResetRequiredLevel}–{MaxResetRequiredLevel}) hoặc cấp sau reset ({MinLevelAfterReset}–{MaxLevelAfterReset}) không hợp lệ."
+                    : $"{t.LabelEn}: required level ({MinResetRequiredLevel}–{MaxResetRequiredLevel}) or level after reset ({MinLevelAfterReset}–{MaxLevelAfterReset}) is out of range.");
+            }
+
+            if (t.Zen is < 0 or > MaxResetZenCost
+                || t.Points is < 0 or > MaxPointsPerReset
+                || t.Daily is < 0 or > MaxDailyResets)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"{t.LabelVi}: Zen (0–{MaxResetZenCost:N0}), điểm ({0}–{MaxPointsPerReset:N0}) hoặc giới hạn ngày ({0}–{MaxDailyResets}) không hợp lệ."
+                    : $"{t.LabelEn}: Zen (0–{MaxResetZenCost:N0}), points (0–{MaxPointsPerReset:N0}), or daily limit (0–{MaxDailyResets}) is out of range.");
+            }
+        }
+
+        if (options.RelifeResetsNeeded is < MinRelifeResetsNeeded or > MaxRelifeResetsNeeded
+            || options.RelifeRequiredLevel is < MinResetRequiredLevel or > MaxResetRequiredLevel
+            || options.RelifeLevelAfterRelife is < MinLevelAfterReset or > MaxLevelAfterReset
+            || options.RelifeZen is < 0 or > MaxResetZenCost
+            || options.RelifePointsPerRelife is < 0 or > MaxPointsPerRelife
+            || options.RelifeMaximumRelifes is < 0 or > MaxMaximumRelifes
+            || options.RelifeDailyLimit is < 0 or > MaxDailyRelifes)
+        {
+            return PresetValidationResult.Fail(vi
+                ? "Thông số đường cong Relife nằm ngoài giới hạn cho phép."
+                : "Relife curve parameters are out of valid bounds.");
+        }
+
+        foreach (var row in options.ClassRows)
+        {
+            if (isClassic && IsClassicHiddenClassLine(row.ClassLine))
+            {
+                continue;
+            }
+
+            if (row.PointsPerLevel is < MinPointsPerLevelUp or > MaxPointsPerLevelUp)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Điểm cộng mỗi cấp của {row.NameVi} phải từ {MinPointsPerLevelUp} đến {MaxPointsPerLevelUp}."
+                    : $"Points per level for {row.NameEn} must be between {MinPointsPerLevelUp} and {MaxPointsPerLevelUp}.");
+            }
+
+            if (row.PvpDamagePercent is < MinClassMultiplierPercent or > MaxClassMultiplierPercent
+                || row.PvmDamagePercent is < MinClassMultiplierPercent or > MaxClassMultiplierPercent
+                || row.DefensePercent is < MinClassMultiplierPercent or > MaxClassMultiplierPercent)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Hệ số PvP / PvM / Thủ của {row.NameVi} phải từ {MinClassMultiplierPercent}% đến {MaxClassMultiplierPercent}%."
+                    : $"PvP / PvM / Defense multipliers for {row.NameEn} must be between {MinClassMultiplierPercent}% and {MaxClassMultiplierPercent}%.");
+            }
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Computes a non-mutating preview of applying <paramref name="options"/> to <paramref name="state"/>.</summary>
+    /// <param name="state">The progression state.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="isClassic">Whether the host is running in Classic <c>0.97d</c> mode.</param>
+    /// <param name="vi">Whether to format labels in Vietnamese.</param>
+    /// <returns>The preview summary.</returns>
+    public static ProgressionPresetPreview PreviewProgressionTuning(
+        ProgressionState state,
+        ProgressionTuningOptions options,
+        bool isClassic,
+        bool vi = false)
+    {
+        var rows = new List<ProgressionPreviewRow>();
+        var clampedCount = 0;
+
+        var nextExp = Math.Round(Math.Clamp(options.ExperienceRate, MinExperienceRate, MaxExperienceRate), 2);
+        if (Math.Abs(nextExp - options.ExperienceRate) > 0.001)
+        {
+            clampedCount++;
+        }
+
+        if (state.GameConfiguration is { } gc)
+        {
+            var nextMaxLv = Math.Clamp(options.MaximumLevel, MinMaxLevel, MaxMaxLevel);
+            rows.Add(new ProgressionPreviewRow(
+                "exp-rate",
+                vi ? "EXP / Cấp tối đa" : "EXP Rate / Max Level",
+                $"{gc.ExperienceRate:0.##}x / Lv {gc.MaximumLevel}",
+                $"{nextExp:0.##}x / Lv {nextMaxLv}"));
+
+            if (!isClassic)
+            {
+                var nextMasterExp = Math.Round(Math.Clamp(options.MasterExperienceRate, MinExperienceRate, MaxExperienceRate), 2);
+                var nextMasterLv = Math.Clamp(options.MaximumMasterLevel, MinMaxMasterLevel, MaxMaxMasterLevel);
+                rows.Add(new ProgressionPreviewRow(
+                    "master-exp-rate",
+                    vi ? "Master EXP / Cấp Master tối đa" : "Master EXP Rate / Max Master Lv",
+                    $"{gc.MasterExperienceRate:0.##}x / ML {gc.MaximumMasterLevel}",
+                    $"{nextMasterExp:0.##}x / ML {nextMasterLv}"));
+            }
+        }
+
+        if (state.ResetOptions is { } reset)
+        {
+            var tier1 = reset.Tiers.ElementAtOrDefault(0);
+            var tier2 = reset.Tiers.ElementAtOrDefault(1);
+            var tier3 = reset.Tiers.ElementAtOrDefault(2);
+            rows.Add(new ProgressionPreviewRow(
+                "reset-curve-t1",
+                vi ? "Reset Bậc 1 (0–49): Cấp / Zen / Điểm" : "Reset Tier 1 (0–49): Lv / Zen / Pts",
+                tier1 is null ? "—" : $"Lv {tier1.RequiredLevel} / {tier1.Zen:N0} / {tier1.Points:N0}",
+                $"Lv {Math.Clamp(options.Tier1RequiredLevel, MinResetRequiredLevel, MaxResetRequiredLevel)} / {Math.Clamp(options.Tier1Zen, 0, MaxResetZenCost):N0} / {Math.Clamp(options.Tier1Points, 0, MaxPointsPerReset):N0}"));
+            rows.Add(new ProgressionPreviewRow(
+                "reset-curve-t2",
+                vi ? "Reset Bậc 2 (50–99): Cấp / Zen / Điểm" : "Reset Tier 2 (50–99): Lv / Zen / Pts",
+                tier2 is null ? "—" : $"Lv {tier2.RequiredLevel} / {tier2.Zen:N0} / {tier2.Points:N0}",
+                $"Lv {Math.Clamp(options.Tier2RequiredLevel, MinResetRequiredLevel, MaxResetRequiredLevel)} / {Math.Clamp(options.Tier2Zen, 0, MaxResetZenCost):N0} / {Math.Clamp(options.Tier2Points, 0, MaxPointsPerReset):N0}"));
+            rows.Add(new ProgressionPreviewRow(
+                "reset-curve-t3",
+                vi ? "Reset Bậc 3 (100+): Cấp / Zen / Điểm" : "Reset Tier 3 (100+): Lv / Zen / Pts",
+                tier3 is null ? "—" : $"Lv {tier3.RequiredLevel} / {tier3.Zen:N0} / {tier3.Points:N0}",
+                $"Lv {Math.Clamp(options.Tier3RequiredLevel, MinResetRequiredLevel, MaxResetRequiredLevel)} / {Math.Clamp(options.Tier3Zen, 0, MaxResetZenCost):N0} / {Math.Clamp(options.Tier3Points, 0, MaxPointsPerReset):N0}"));
+            rows.Add(new ProgressionPreviewRow(
+                "relife-curve",
+                vi ? "Relife: Mốc RS / Zen / Điểm" : "Relife: Resets / Zen / Pts",
+                $"{reset.Relife.ResetsNeeded} RS / {reset.Relife.Zen:N0} / {reset.Relife.PointsPerRelife:N0}",
+                $"{Math.Clamp(options.RelifeResetsNeeded, MinRelifeResetsNeeded, MaxRelifeResetsNeeded)} RS / {Math.Clamp(options.RelifeZen, 0, MaxResetZenCost):N0} / {Math.Clamp(options.RelifePointsPerRelife, 0, MaxPointsPerRelife):N0}"));
+        }
+
+        foreach (var row in options.ClassRows)
+        {
+            if (isClassic && IsClassicHiddenClassLine(row.ClassLine))
+            {
+                continue;
+            }
+
+            var currentPts = ReadClassPointsPerLevel(state.GameConfiguration, row.ClassLine, isClassic);
+            var currentDefPct = ReadClassDefensePercent(state.GameConfiguration, row.ClassLine, isClassic);
+            var rateEntry = state.RateTuning?.ClassDamageRates.FirstOrDefault(c => c.ClassLine == row.ClassLine);
+            var currentPvp = rateEntry?.PvpDamagePercent ?? 100;
+            var currentPvm = rateEntry?.PvmDamagePercent ?? 100;
+
+            rows.Add(new ProgressionPreviewRow(
+                $"class-{row.ClassLine}",
+                vi ? row.NameVi : row.NameEn,
+                $"{currentPts} pt/lv | PvP {currentPvp}% | PvM {currentPvm}% | DEF {currentDefPct}%",
+                $"{Math.Clamp(row.PointsPerLevel, MinPointsPerLevelUp, MaxPointsPerLevelUp)} pt/lv | PvP {Math.Clamp(row.PvpDamagePercent, MinClassMultiplierPercent, MaxClassMultiplierPercent)}% | PvM {Math.Clamp(row.PvmDamagePercent, MinClassMultiplierPercent, MaxClassMultiplierPercent)}% | DEF {Math.Clamp(row.DefensePercent, MinClassMultiplierPercent, MaxClassMultiplierPercent)}%"));
+        }
+
+        return new ProgressionPresetPreview(rows.Count, clampedCount, rows);
+    }
+
+    /// <summary>Captures a rollback snapshot for Progression, Reset/Relife, and Class Multipliers.</summary>
+    /// <param name="state">The current progression state.</param>
+    /// <returns>The captured snapshot.</returns>
+    public static ProgressionRollbackSnapshot CaptureProgressionSnapshot(ProgressionState state)
+    {
+        var tiers = state.ResetOptions?.Tiers
+            .Select(t => new ResetTierSnapshot(t.FromResets, t.ToResets, t.RequiredLevel, t.LevelAfterReset, t.Zen, t.ZenTimesResetNumber, t.Points, t.DailyLimit))
+            .ToList()
+            ?? [];
+
+        var relife = state.ResetOptions?.Relife is { } r
+            ? new RelifeSnapshot(r.Enabled, r.ResetsNeeded, r.RequiredLevel, r.LevelAfterRelife, r.Zen, r.PointsPerRelife, r.MaximumRelifes, r.DailyLimit)
+            : null;
+
+        var classPoints = new List<(StatAttributeDefinition StatAttr, float BaseValue)>();
+        var classDefense = new List<(AttributeRelationship Rel, float Operand)>();
+
+        if (state.GameConfiguration is { } gc)
+        {
+            foreach (var cls in gc.CharacterClasses)
+            {
+                if (FindClassPointsPerLevelAttr(cls) is { } ptsAttr)
+                {
+                    classPoints.Add((ptsAttr, ptsAttr.BaseValue));
+                }
+
+                if (FindClassDefenseRelationship(cls) is { } defRel)
+                {
+                    classDefense.Add((defRel, defRel.InputOperand));
+                }
+            }
+        }
+
+        var classDamageRates = state.RateTuning?.ClassDamageRates
+            .Select(c => (c.ClassLine, c.PvpDamagePercent, c.PvmDamagePercent))
+            .ToList()
+            ?? [];
+
+        return new ProgressionRollbackSnapshot(
+            ExperienceRate: state.GameConfiguration?.ExperienceRate,
+            MasterExperienceRate: state.GameConfiguration?.MasterExperienceRate,
+            MaximumLevel: state.GameConfiguration?.MaximumLevel,
+            MaximumMasterLevel: state.GameConfiguration?.MaximumMasterLevel,
+            MinimumMonsterLevelForMasterExperience: state.GameConfiguration?.MinimumMonsterLevelForMasterExperience,
+            PreventExperienceOverflow: state.GameConfiguration?.PreventExperienceOverflow,
+            MaximumResets: state.ResetOptions?.MaximumResets,
+            Tiers: tiers,
+            Relife: relife,
+            ClassPoints: classPoints,
+            ClassDefense: classDefense,
+            ClassDamageRates: classDamageRates,
+            RateTuningEnabled: state.RateTuning?.Enabled);
+    }
+
+    /// <summary>Restores a previously captured <see cref="ProgressionRollbackSnapshot"/>.</summary>
+    /// <param name="state">The progression state to restore.</param>
+    /// <param name="snapshot">The snapshot to restore.</param>
+    /// <returns>The number of configuration sections restored.</returns>
+    public static int RollbackProgressionSnapshot(ProgressionState state, ProgressionRollbackSnapshot snapshot)
+    {
+        var restored = 0;
+
+        if (state.GameConfiguration is { } gc && snapshot.ExperienceRate.HasValue)
+        {
+            gc.ExperienceRate = snapshot.ExperienceRate.Value;
+            gc.MasterExperienceRate = snapshot.MasterExperienceRate ?? gc.MasterExperienceRate;
+            gc.MaximumLevel = snapshot.MaximumLevel ?? gc.MaximumLevel;
+            gc.MaximumMasterLevel = snapshot.MaximumMasterLevel ?? gc.MaximumMasterLevel;
+            gc.MinimumMonsterLevelForMasterExperience = snapshot.MinimumMonsterLevelForMasterExperience ?? gc.MinimumMonsterLevelForMasterExperience;
+            gc.PreventExperienceOverflow = snapshot.PreventExperienceOverflow ?? gc.PreventExperienceOverflow;
+
+            foreach (var (statAttr, baseVal) in snapshot.ClassPoints)
+            {
+                statAttr.BaseValue = baseVal;
+            }
+
+            foreach (var (rel, operand) in snapshot.ClassDefense)
+            {
+                rel.InputOperand = operand;
+            }
+
+            restored++;
+        }
+
+        if (state.ResetOptions is { } reset && snapshot.MaximumResets.HasValue)
+        {
+            reset.MaximumResets = snapshot.MaximumResets.Value;
+            if (snapshot.Tiers.Count > 0)
+            {
+                reset.Tiers = snapshot.Tiers.Select(t => new ResetTier
+                {
+                    FromResets = t.FromResets,
+                    ToResets = t.ToResets,
+                    RequiredLevel = t.RequiredLevel,
+                    LevelAfterReset = t.LevelAfterReset,
+                    Zen = t.Zen,
+                    ZenTimesResetNumber = t.ZenTimesResetNumber,
+                    Points = t.Points,
+                    DailyLimit = t.DailyLimit,
+                }).ToList();
+            }
+
+            if (snapshot.Relife is { } r)
+            {
+                reset.Relife.Enabled = r.Enabled;
+                reset.Relife.ResetsNeeded = r.ResetsNeeded;
+                reset.Relife.RequiredLevel = r.RequiredLevel;
+                reset.Relife.LevelAfterRelife = r.LevelAfterRelife;
+                reset.Relife.Zen = r.Zen;
+                reset.Relife.PointsPerRelife = r.PointsPerRelife;
+                reset.Relife.MaximumRelifes = r.MaximumRelifes;
+                reset.Relife.DailyLimit = r.DailyLimit;
+            }
+
+            restored++;
+        }
+
+        if (state.RateTuning is { } rt && snapshot.ClassDamageRates.Count > 0)
+        {
+            rt.Enabled = snapshot.RateTuningEnabled ?? rt.Enabled;
+            foreach (var (line, pvp, pvm) in snapshot.ClassDamageRates)
+            {
+                if (rt.ClassDamageRates.FirstOrDefault(c => c.ClassLine == line) is { } entry)
+                {
+                    entry.PvpDamagePercent = pvp;
+                    entry.PvmDamagePercent = pvm;
+                }
+            }
+
+            restored++;
+        }
+
+        return restored;
+    }
+
+    /// <summary>Applies <paramref name="options"/> safely across EXP, Reset/Relife, Stat Points, and Class Multipliers.</summary>
+    /// <param name="state">The progression state to mutate.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="isClassic">Whether the host is running in Classic <c>0.97d</c> mode.</param>
+    /// <param name="vi">Whether to localize validation errors in Vietnamese.</param>
+    /// <returns>The apply result.</returns>
+    public static ProgressionPresetApplyResult ApplyProgressionTuning(
+        ProgressionState state,
+        ProgressionTuningOptions options,
+        bool isClassic,
+        bool vi = false)
+    {
+        var validation = ValidateProgressionTuning(options, isClassic, vi);
+        if (!validation.IsValid)
+        {
+            return new ProgressionPresetApplyResult(false, validation.ErrorMessage, 0, 0, null);
+        }
+
+        var snapshot = CaptureProgressionSnapshot(state);
+        var updatedSections = 0;
+        var updatedClasses = 0;
+
+        if (state.GameConfiguration is { } gc)
+        {
+            gc.ExperienceRate = (float)Math.Round(Math.Clamp(options.ExperienceRate, MinExperienceRate, MaxExperienceRate), 2);
+            gc.MaximumLevel = (short)Math.Clamp(options.MaximumLevel, MinMaxLevel, MaxMaxLevel);
+            gc.PreventExperienceOverflow = options.PreventExperienceOverflow;
+
+            if (!isClassic)
+            {
+                gc.MasterExperienceRate = (float)Math.Round(Math.Clamp(options.MasterExperienceRate, MinExperienceRate, MaxExperienceRate), 2);
+                gc.MaximumMasterLevel = (short)Math.Clamp(options.MaximumMasterLevel, MinMaxMasterLevel, MaxMaxMasterLevel);
+                gc.MinimumMonsterLevelForMasterExperience = (byte)Math.Clamp(options.MinimumMonsterLevelForMasterExperience, MinMasterMonsterLevel, MaxMasterMonsterLevel);
+            }
+
+            foreach (var cls in gc.CharacterClasses)
+            {
+                if (isClassic && IsClassicHiddenCharacterClass(cls))
+                {
+                    continue;
+                }
+
+                var line = RateTuningPlugIn.ResolveClassLine(cls.Number);
+                var row = options.ClassRows.FirstOrDefault(r => r.ClassLine == line);
+                if (row is null)
+                {
+                    continue;
+                }
+
+                var touched = false;
+                if (FindClassPointsPerLevelAttr(cls) is { } ptsAttr)
+                {
+                    ptsAttr.BaseValue = Math.Clamp(row.PointsPerLevel, MinPointsPerLevelUp, MaxPointsPerLevelUp);
+                    touched = true;
+                }
+
+                if (FindClassDefenseRelationship(cls) is { } defRel)
+                {
+                    var defPct = Math.Clamp(row.DefensePercent, MinClassMultiplierPercent, MaxClassMultiplierPercent);
+                    defRel.InputOperand = (float)Math.Round(DefaultDefenseFinalOperand * (defPct / 100f), 4);
+                    touched = true;
+                }
+
+                if (touched)
+                {
+                    updatedClasses++;
+                }
+            }
+
+            updatedSections++;
+        }
+
+        if (state.ResetOptions is { } reset)
+        {
+            reset.MaximumResets = Math.Clamp(options.MaximumResets, 0, MaxMaximumResets);
+            if (reset.Tiers.Count < 3)
+            {
+                reset.Tiers = ResetOptionsConfiguration.DefaultTiers();
+            }
+
+            ApplyTier(reset.Tiers[0], 0, 49, options.Tier1RequiredLevel, options.Tier1LevelAfterReset, options.Tier1Zen, options.Tier1ZenTimesResetNumber, options.Tier1Points, options.Tier1DailyLimit);
+            ApplyTier(reset.Tiers[1], 50, 99, options.Tier2RequiredLevel, options.Tier2LevelAfterReset, options.Tier2Zen, options.Tier2ZenTimesResetNumber, options.Tier2Points, options.Tier2DailyLimit);
+            ApplyTier(reset.Tiers[2], 100, -1, options.Tier3RequiredLevel, options.Tier3LevelAfterReset, options.Tier3Zen, options.Tier3ZenTimesResetNumber, options.Tier3Points, options.Tier3DailyLimit);
+
+            reset.Relife.Enabled = options.RelifeEnabled;
+            reset.Relife.ResetsNeeded = Math.Clamp(options.RelifeResetsNeeded, MinRelifeResetsNeeded, MaxRelifeResetsNeeded);
+            reset.Relife.RequiredLevel = Math.Clamp(options.RelifeRequiredLevel, MinResetRequiredLevel, MaxResetRequiredLevel);
+            reset.Relife.LevelAfterRelife = Math.Clamp(options.RelifeLevelAfterRelife, MinLevelAfterReset, MaxLevelAfterReset);
+            reset.Relife.Zen = Math.Clamp(options.RelifeZen, 0, MaxResetZenCost);
+            reset.Relife.PointsPerRelife = Math.Clamp(options.RelifePointsPerRelife, 0, MaxPointsPerRelife);
+            reset.Relife.MaximumRelifes = Math.Clamp(options.RelifeMaximumRelifes, 0, MaxMaximumRelifes);
+            reset.Relife.DailyLimit = Math.Clamp(options.RelifeDailyLimit, 0, MaxDailyRelifes);
+            updatedSections++;
+        }
+
+        if (state.RateTuning is { } rt)
+        {
+            if (rt.ClassDamageRates.Count == 0)
+            {
+                rt.ClassDamageRates = RateTuningConfiguration.CreateDefaultClassRates();
+            }
+
+            var anyNonDefault = false;
+            foreach (var row in options.ClassRows)
+            {
+                if (isClassic && IsClassicHiddenClassLine(row.ClassLine))
+                {
+                    continue;
+                }
+
+                if (rt.ClassDamageRates.FirstOrDefault(c => c.ClassLine == row.ClassLine) is { } entry)
+                {
+                    entry.PvpDamagePercent = Math.Clamp(row.PvpDamagePercent, MinClassMultiplierPercent, MaxClassMultiplierPercent);
+                    entry.PvmDamagePercent = Math.Clamp(row.PvmDamagePercent, MinClassMultiplierPercent, MaxClassMultiplierPercent);
+                    if (entry.PvpDamagePercent != 100 || entry.PvmDamagePercent != 100)
+                    {
+                        anyNonDefault = true;
+                    }
+                }
+            }
+
+            if (anyNonDefault)
+            {
+                rt.Enabled = true;
+            }
+
+            updatedSections++;
+        }
+
+        return new ProgressionPresetApplyResult(true, null, updatedSections, updatedClasses, snapshot);
+    }
+
+    /// <summary>Resets Progression, Reset/Relife Curves &amp; Class Multipliers to Classic Hard defaults.</summary>
+    /// <param name="state">The progression state to reset.</param>
+    /// <param name="isClassic">Whether the host is running in Classic <c>0.97d</c> mode.</param>
+    /// <returns>The apply result containing a rollback snapshot.</returns>
+    public static ProgressionPresetApplyResult ResetProgressionToDefaults(ProgressionState state, bool isClassic)
+        => ApplyProgressionTuning(state, ProgressionPresets[0].Options, isClassic);
+
+    /// <summary>Reads the current <c>PointsPerLevelUp</c> for a base class line.</summary>
+    /// <param name="config">The game configuration.</param>
+    /// <param name="classLine">The base class line.</param>
+    /// <param name="isClassic">Whether Classic mode is active.</param>
+    /// <returns>The points per level, or default (7 for MG/DL, 5 otherwise).</returns>
+    public static int ReadClassPointsPerLevel(GameConfiguration? config, byte classLine, bool isClassic)
+    {
+        if (config is not null)
+        {
+            var match = config.CharacterClasses
+                .Where(c => (!isClassic || !IsClassicHiddenCharacterClass(c)) && RateTuningPlugIn.ResolveClassLine(c.Number) == classLine)
+                .OrderBy(c => c.Number)
+                .Select(FindClassPointsPerLevelAttr)
+                .FirstOrDefault(a => a is not null);
+            if (match is not null)
+            {
+                return Math.Clamp((int)Math.Round(match.BaseValue), MinPointsPerLevelUp, MaxPointsPerLevelUp);
+            }
+        }
+
+        return classLine is 12 or 16 ? 7 : 5;
+    }
+
+    /// <summary>Reads the current Defense multiplier percentage for a base class line (100% = <c>0.5f</c>).</summary>
+    /// <param name="config">The game configuration.</param>
+    /// <param name="classLine">The base class line.</param>
+    /// <param name="isClassic">Whether Classic mode is active.</param>
+    /// <returns>The defense percentage (10..500, default 100).</returns>
+    public static int ReadClassDefensePercent(GameConfiguration? config, byte classLine, bool isClassic)
+    {
+        if (config is not null)
+        {
+            var match = config.CharacterClasses
+                .Where(c => (!isClassic || !IsClassicHiddenCharacterClass(c)) && RateTuningPlugIn.ResolveClassLine(c.Number) == classLine)
+                .OrderBy(c => c.Number)
+                .Select(FindClassDefenseRelationship)
+                .FirstOrDefault(r => r is not null);
+            if (match is not null && match.InputOperand > 0f)
+            {
+                return Math.Clamp((int)Math.Round((match.InputOperand / DefaultDefenseFinalOperand) * 100f), MinClassMultiplierPercent, MaxClassMultiplierPercent);
+            }
+        }
+
+        return 100;
+    }
+
+    private static StatAttributeDefinition? FindClassPointsPerLevelAttr(CharacterClass cls)
+        => cls.StatAttributes?.FirstOrDefault(a =>
+            a.Attribute is { } attr
+            && (attr.Id == Stats.PointsPerLevelUp.Id || string.Equals(attr.Designation, Stats.PointsPerLevelUp.Designation, StringComparison.OrdinalIgnoreCase)));
+
+    private static AttributeRelationship? FindClassDefenseRelationship(CharacterClass cls)
+        => cls.AttributeCombinations?.FirstOrDefault(r =>
+            r.TargetAttribute is { } target
+            && r.InputAttribute is { } input
+            && (target.Id == Stats.DefenseFinal.Id || string.Equals(target.Designation, Stats.DefenseFinal.Designation, StringComparison.OrdinalIgnoreCase))
+            && (input.Id == Stats.DefenseBase.Id || string.Equals(input.Designation, Stats.DefenseBase.Designation, StringComparison.OrdinalIgnoreCase)));
+
+    private static void ApplyTier(
+        ResetTier tier,
+        int fromResets,
+        int toResets,
+        int reqLevel,
+        int levelAfter,
+        int zen,
+        bool zenTimesReset,
+        int points,
+        int dailyLimit)
+    {
+        tier.FromResets = fromResets;
+        tier.ToResets = toResets;
+        tier.RequiredLevel = Math.Clamp(reqLevel, MinResetRequiredLevel, MaxResetRequiredLevel);
+        tier.LevelAfterReset = Math.Clamp(levelAfter, MinLevelAfterReset, MaxLevelAfterReset);
+        tier.Zen = Math.Clamp(zen, 0, MaxResetZenCost);
+        tier.ZenTimesResetNumber = zenTimesReset;
+        tier.Points = Math.Clamp(points, 0, MaxPointsPerReset);
+        tier.DailyLimit = Math.Clamp(dailyLimit, 0, MaxDailyResets);
+    }
+
+    /// <summary>Mutable container of Character Progression, Reset/Relife, and Class Multiplier configurations.</summary>
+    public sealed class ProgressionState
+    {
+        /// <summary>Gets or sets the game configuration (EXP rates, max levels, and character classes).</summary>
+        public GameConfiguration? GameConfiguration { get; set; }
+
+        /// <summary>Gets or sets the reset/relife configuration.</summary>
+        public ResetOptionsConfiguration? ResetOptions { get; set; }
+
+        /// <summary>Gets or sets the rate tuning configuration (class PvP/PvM damage multipliers).</summary>
+        public RateTuningConfiguration? RateTuning { get; set; }
+    }
+
+    /// <summary>Per-class row for stat points per level, PvP/PvM damage, and defense multiplier.</summary>
+    public sealed class ClassProgressionRow
+    {
+        /// <summary>Initializes a new instance of the <see cref="ClassProgressionRow"/> class.</summary>
+        public ClassProgressionRow()
+        {
+        }
+
+        /// <summary>Initializes a new instance of the <see cref="ClassProgressionRow"/> class.</summary>
+        public ClassProgressionRow(
+            byte classLine,
+            string nameEn,
+            string nameVi,
+            int pointsPerLevel,
+            int pvpDamagePercent,
+            int pvmDamagePercent,
+            int defensePercent)
+        {
+            this.ClassLine = classLine;
+            this.NameEn = nameEn;
+            this.NameVi = nameVi;
+            this.PointsPerLevel = pointsPerLevel;
+            this.PvpDamagePercent = pvpDamagePercent;
+            this.PvmDamagePercent = pvmDamagePercent;
+            this.DefensePercent = defensePercent;
+        }
+
+        /// <summary>Gets or sets the base class line (0=DW, 4=DK, 8=FE, 12=MG, 16=DL, 20=SUM, 24=RF).</summary>
+        public byte ClassLine { get; set; }
+
+        /// <summary>Gets or sets the English class line label.</summary>
+        public string NameEn { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the Vietnamese class line label.</summary>
+        public string NameVi { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets stat points granted per level up (1..100).</summary>
+        public int PointsPerLevel { get; set; } = 5;
+
+        /// <summary>Gets or sets PvP damage multiplier percentage (10..500).</summary>
+        public int PvpDamagePercent { get; set; } = 100;
+
+        /// <summary>Gets or sets PvM damage multiplier percentage (10..500).</summary>
+        public int PvmDamagePercent { get; set; } = 100;
+
+        /// <summary>Gets or sets defense multiplier percentage (10..500).</summary>
+        public int DefensePercent { get; set; } = 100;
+
+        /// <summary>Creates a shallow copy of this row.</summary>
+        public ClassProgressionRow Clone() => new(
+            this.ClassLine,
+            this.NameEn,
+            this.NameVi,
+            this.PointsPerLevel,
+            this.PvpDamagePercent,
+            this.PvmDamagePercent,
+            this.DefensePercent);
+    }
+
+    /// <summary>Progression, Reset/Relife Curves &amp; Class Multipliers tuning options.</summary>
+    public sealed record ProgressionTuningOptions(
+        double ExperienceRate,
+        double MasterExperienceRate,
+        int MaximumLevel,
+        int MaximumMasterLevel,
+        int MinimumMonsterLevelForMasterExperience,
+        bool PreventExperienceOverflow,
+        int MaximumResets,
+        int Tier1RequiredLevel,
+        int Tier1LevelAfterReset,
+        int Tier1Zen,
+        bool Tier1ZenTimesResetNumber,
+        int Tier1Points,
+        int Tier1DailyLimit,
+        int Tier2RequiredLevel,
+        int Tier2LevelAfterReset,
+        int Tier2Zen,
+        bool Tier2ZenTimesResetNumber,
+        int Tier2Points,
+        int Tier2DailyLimit,
+        int Tier3RequiredLevel,
+        int Tier3LevelAfterReset,
+        int Tier3Zen,
+        bool Tier3ZenTimesResetNumber,
+        int Tier3Points,
+        int Tier3DailyLimit,
+        bool RelifeEnabled,
+        int RelifeResetsNeeded,
+        int RelifeRequiredLevel,
+        int RelifeLevelAfterRelife,
+        int RelifeZen,
+        int RelifePointsPerRelife,
+        int RelifeMaximumRelifes,
+        int RelifeDailyLimit,
+        IReadOnlyList<ClassProgressionRow> ClassRows);
+
+    /// <summary>Named Progression preset definition.</summary>
+    public sealed record ProgressionPresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        ProgressionTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Preview row for Progression &amp; Class tuning.</summary>
+    public sealed record ProgressionPreviewRow(
+        string Id,
+        string Label,
+        string CurrentValue,
+        string NextValue);
+
+    /// <summary>Non-mutating Progression preset preview.</summary>
+    public sealed record ProgressionPresetPreview(
+        int RowCount,
+        int ClampedCount,
+        IReadOnlyList<ProgressionPreviewRow> Rows);
+
+    /// <summary>Snapshot of a single reset tier.</summary>
+    public sealed record ResetTierSnapshot(
+        int FromResets,
+        int ToResets,
+        int RequiredLevel,
+        int LevelAfterReset,
+        int Zen,
+        bool ZenTimesResetNumber,
+        int Points,
+        int DailyLimit);
+
+    /// <summary>Snapshot of relife options.</summary>
+    public sealed record RelifeSnapshot(
+        bool Enabled,
+        int ResetsNeeded,
+        int RequiredLevel,
+        int LevelAfterRelife,
+        int Zen,
+        int PointsPerRelife,
+        int MaximumRelifes,
+        int DailyLimit);
+
+    /// <summary>Rollback snapshot captured before applying or resetting Progression tuning.</summary>
+    public sealed record ProgressionRollbackSnapshot(
+        float? ExperienceRate,
+        float? MasterExperienceRate,
+        short? MaximumLevel,
+        short? MaximumMasterLevel,
+        byte? MinimumMonsterLevelForMasterExperience,
+        bool? PreventExperienceOverflow,
+        int? MaximumResets,
+        IReadOnlyList<ResetTierSnapshot> Tiers,
+        RelifeSnapshot? Relife,
+        IReadOnlyList<(StatAttributeDefinition StatAttr, float BaseValue)> ClassPoints,
+        IReadOnlyList<(AttributeRelationship Rel, float Operand)> ClassDefense,
+        IReadOnlyList<(byte ClassLine, int PvpPercent, int PvmPercent)> ClassDamageRates,
+        bool? RateTuningEnabled);
+
+    /// <summary>Result of applying or resetting Progression tuning.</summary>
+    public sealed record ProgressionPresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedSectionsCount,
+        int UpdatedClassesCount,
+        ProgressionRollbackSnapshot? RollbackSnapshot);
 }

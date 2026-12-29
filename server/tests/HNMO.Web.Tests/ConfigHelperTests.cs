@@ -26,6 +26,7 @@ using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -421,6 +422,16 @@ public sealed class ConfigHelperTests
                 page.Find("#ch-reset-pvp-defaults").Click();
                 Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Classic Retail defaults"));
 
+                Assert.That(page.Find("#ch-prog-preset-list").TextContent, Does.Contain("Classic Hard"));
+                Assert.That(page.Find("#ch-prog-preset-list").TextContent, Does.Contain("Balanced Seasonal"));
+                Assert.That(page.Find("#ch-prog-preset-list").TextContent, Does.Contain("Fast Reset"));
+                Assert.That(page.FindAll("#ch-prog-master-exp-wrap"), Has.Count.EqualTo(1));
+                page.Find("#ch-prog-preset-fast-reset").Click();
+                page.Find("#ch-apply-prog-preset").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied progression tuning"));
+                page.Find("#ch-reset-prog-defaults").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Classic Hard defaults"));
+
                 page.Find("#ch-save-all").Click();
                 toastMock.Verify(t => t.ShowSuccess(It.IsAny<string>(), null), Times.Once);
             }
@@ -434,6 +445,9 @@ public sealed class ConfigHelperTests
                 Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("Cổ Điển Nguyên Bản"));
                 Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("PvP Cân Bằng"));
                 Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("Đấu Trường Nhanh"));
+                Assert.That(page.Find("#ch-prog-preset-list").TextContent, Does.Contain("Cổ Điển Khó"));
+                Assert.That(page.Find("#ch-prog-preset-list").TextContent, Does.Contain("Cân Bằng Theo Mùa"));
+                Assert.That(page.Find("#ch-prog-preset-list").TextContent, Does.Contain("Reset Nhanh"));
             }
         }
     }
@@ -1083,6 +1097,223 @@ public sealed class ConfigHelperTests
             Escrow = new EscrowConfiguration(),
             MultiVault = new MultiVaultConfiguration(),
             OfflineTrade = new OfflineTradeConfiguration(),
+        };
+    }
+
+    /// <summary>UX-RAW-06 presets (Classic Hard, Balanced Seasonal, Fast Reset) preview, apply, rollback, and reset safely.</summary>
+    [Test]
+    public void ProgressionPresetsPreviewApplyRollbackAndResetWorkSafely()
+    {
+        Assert.That(
+            ConfigHelperPresetService.ProgressionPresets.Select(p => p.Id).ToArray(),
+            Is.EqualTo(new[] { "classic-hard", "balanced-seasonal", "fast-reset" }));
+
+        foreach (var preset in ConfigHelperPresetService.ProgressionPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+        }
+
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleProgressionState(setup, config);
+
+        var fastReset = ConfigHelperPresetService.ProgressionPresets.Single(p => p.Id == "fast-reset");
+        var preview = ConfigHelperPresetService.PreviewProgressionTuning(state, fastReset.Options, isClassic: false, vi: false);
+        Assert.That(preview.Rows.Any(r => r.Id == "exp-rate"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "master-exp-rate"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "reset-curve-t1"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "relife-curve"), Is.True);
+        Assert.That(preview.Rows.Count(r => r.Id.StartsWith("class-", StringComparison.Ordinal)), Is.EqualTo(7));
+
+        // Preview must not mutate underlying data
+        Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(config.MasterExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(state.ResetOptions!.Tiers[0].Zen, Is.EqualTo(5_000_000));
+
+        // Apply Fast Reset
+        var apply = ConfigHelperPresetService.ApplyProgressionTuning(state, fastReset.Options, isClassic: false);
+        Assert.That(apply.Success, Is.True);
+        Assert.That(apply.RollbackSnapshot, Is.Not.Null);
+        Assert.That(config.ExperienceRate, Is.EqualTo(50.0f));
+        Assert.That(config.MasterExperienceRate, Is.EqualTo(35.0f));
+        Assert.That(state.ResetOptions.Tiers[0].RequiredLevel, Is.EqualTo(300));
+        Assert.That(state.ResetOptions.Tiers[0].Zen, Is.EqualTo(1_000_000));
+        Assert.That(state.ResetOptions.Tiers[0].Points, Is.EqualTo(800));
+        Assert.That(state.ResetOptions.Relife.ResetsNeeded, Is.EqualTo(30));
+        Assert.That(state.ResetOptions.Relife.PointsPerRelife, Is.EqualTo(4_000));
+        Assert.That(ConfigHelperPresetService.ReadClassPointsPerLevel(config, 4, isClassic: false), Is.EqualTo(8));
+        Assert.That(ConfigHelperPresetService.ReadClassPointsPerLevel(config, 12, isClassic: false), Is.EqualTo(10));
+        Assert.That(ConfigHelperPresetService.ReadClassDefensePercent(config, 4, isClassic: false), Is.EqualTo(105));
+        Assert.That(state.RateTuning!.Enabled, Is.True);
+        Assert.That(state.RateTuning.ClassDamageRates.All(c => c.PvmDamagePercent == 105), Is.True);
+
+        // Rollback restores original values
+        var restored = ConfigHelperPresetService.RollbackProgressionSnapshot(state, apply.RollbackSnapshot!);
+        Assert.That(restored, Is.EqualTo(3));
+        Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(config.MasterExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(state.ResetOptions.Tiers[0].RequiredLevel, Is.EqualTo(350));
+        Assert.That(ConfigHelperPresetService.ReadClassPointsPerLevel(config, 4, isClassic: false), Is.EqualTo(5));
+        Assert.That(ConfigHelperPresetService.ReadClassDefensePercent(config, 4, isClassic: false), Is.EqualTo(100));
+
+        // Balanced Seasonal + Reset to Classic Hard defaults
+        var balanced = ConfigHelperPresetService.ProgressionPresets.Single(p => p.Id == "balanced-seasonal");
+        Assert.That(ConfigHelperPresetService.ApplyProgressionTuning(state, balanced.Options, isClassic: false).Success, Is.True);
+        Assert.That(config.ExperienceRate, Is.EqualTo(10.0f));
+
+        var reset = ConfigHelperPresetService.ResetProgressionToDefaults(state, isClassic: false);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(config.MasterExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(state.ResetOptions.Tiers[0].Points, Is.EqualTo(500));
+        Assert.That(ConfigHelperPresetService.ReadClassPointsPerLevel(config, 4, isClassic: false), Is.EqualTo(5));
+    }
+
+    /// <summary>UX-RAW-06 strict range validation rejects out-of-bounds EXP, Reset/Relife, and Class values in EN and VI.</summary>
+    [Test]
+    public void ProgressionValidationRejectsOutOfBoundsInputsInEnAndVi()
+    {
+        var baseOpts = ConfigHelperPresetService.ProgressionPresets[0].Options;
+
+        var badExp = ConfigHelperPresetService.ValidateProgressionTuning(baseOpts with { ExperienceRate = 0.01 }, isClassic: false, vi: false);
+        Assert.That(badExp.IsValid, Is.False);
+        Assert.That(badExp.ErrorMessage, Does.Contain("EXP rate"));
+
+        var badMasterExpVi = ConfigHelperPresetService.ValidateProgressionTuning(baseOpts with { MasterExperienceRate = 50_000 }, isClassic: false, vi: true);
+        Assert.That(badMasterExpVi.IsValid, Is.False);
+        Assert.That(badMasterExpVi.ErrorMessage, Does.Contain("Master EXP"));
+
+        // Classic mode skips Master EXP validation
+        var classicSkipsMaster = ConfigHelperPresetService.ValidateProgressionTuning(baseOpts with { MasterExperienceRate = 50_000 }, isClassic: true, vi: false);
+        Assert.That(classicSkipsMaster.IsValid, Is.True);
+
+        var badTier = ConfigHelperPresetService.ValidateProgressionTuning(baseOpts with { Tier1RequiredLevel = 0 }, isClassic: false, vi: false);
+        Assert.That(badTier.IsValid, Is.False);
+        Assert.That(badTier.ErrorMessage, Does.Contain("Tier 1"));
+
+        var badRelifeVi = ConfigHelperPresetService.ValidateProgressionTuning(baseOpts with { RelifeResetsNeeded = 0 }, isClassic: false, vi: true);
+        Assert.That(badRelifeVi.IsValid, Is.False);
+        Assert.That(badRelifeVi.ErrorMessage, Does.Contain("Relife"));
+
+        var badClassRows = ConfigHelperPresetService.CreateDefaultClassProgressionRows();
+        badClassRows[0].DefensePercent = 900;
+        var badDefense = ConfigHelperPresetService.ValidateProgressionTuning(baseOpts with { ClassRows = badClassRows }, isClassic: false, vi: false);
+        Assert.That(badDefense.IsValid, Is.False);
+        Assert.That(badDefense.ErrorMessage, Does.Contain("Defense"));
+
+        var badPtsRows = ConfigHelperPresetService.CreateDefaultClassProgressionRows();
+        badPtsRows[1].PointsPerLevel = 0;
+        var badPtsVi = ConfigHelperPresetService.ValidateProgressionTuning(baseOpts with { ClassRows = badPtsRows }, isClassic: false, vi: true);
+        Assert.That(badPtsVi.IsValid, Is.False);
+        Assert.That(badPtsVi.ErrorMessage, Does.Contain("Điểm cộng mỗi cấp"));
+    }
+
+    /// <summary>Classic 0.97d hides Master-Level and S2/S4/S6/S9 classes in preview and leaves them untouched on apply.</summary>
+    [Test]
+    public void ProgressionClassicModeHidesMasterLevelAndNonClassicClassesAndPreservesThem()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleProgressionState(setup, config);
+
+        var fastReset = ConfigHelperPresetService.ProgressionPresets.Single(p => p.Id == "fast-reset");
+        var preview = ConfigHelperPresetService.PreviewProgressionTuning(state, fastReset.Options, isClassic: true, vi: false);
+        Assert.That(preview.Rows.Any(r => r.Id == "master-exp-rate"), Is.False);
+        Assert.That(preview.Rows.Count(r => r.Id.StartsWith("class-", StringComparison.Ordinal)), Is.EqualTo(4));
+        Assert.That(preview.Rows.Any(r => r.Id is "class-16" or "class-20" or "class-24"), Is.False);
+
+        var apply = ConfigHelperPresetService.ApplyProgressionTuning(state, fastReset.Options, isClassic: true);
+        Assert.That(apply.Success, Is.True);
+        Assert.That(config.ExperienceRate, Is.EqualTo(50.0f));
+        // Master-Level & non-Classic classes must remain untouched
+        Assert.That(config.MasterExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(ConfigHelperPresetService.ReadClassPointsPerLevel(config, 4, isClassic: true), Is.EqualTo(8));
+        Assert.That(ConfigHelperPresetService.ReadClassPointsPerLevel(config, 20, isClassic: false), Is.EqualTo(5));
+        Assert.That(ConfigHelperPresetService.ReadClassPointsPerLevel(config, 24, isClassic: false), Is.EqualTo(5));
+        Assert.That(state.RateTuning!.ClassDamageRates.Single(c => c.ClassLine == 24).PvmDamagePercent, Is.EqualTo(100));
+    }
+
+    /// <summary>bUnit test verifying Classic 0.97d hides Master-Level fields and DL/SUM/RF class rows in ConfigHelper.</summary>
+    [Test]
+    public async Task ConfigHelperClassicModeRendersWithoutMasterLevelOrNonClassicClassesAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = CreateSampleConfiguration(setup);
+            CreateSampleProgressionState(setup, config);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var ctx = CreateBunitContext(provider, config, out _);
+        ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.Classic));
+        var page = ctx.Render<ConfigHelper>();
+
+        page.WaitForElement("#ch-prog-class-table", TimeSpan.FromSeconds(5));
+        Assert.That(page.FindAll("#ch-prog-master-exp-wrap"), Is.Empty);
+        var classTable = page.Find("#ch-prog-class-table").TextContent;
+        Assert.That(classTable, Does.Contain("Dark Wizard"));
+        Assert.That(classTable, Does.Contain("Dark Knight"));
+        Assert.That(classTable, Does.Contain("Fairy Elf"));
+        Assert.That(classTable, Does.Contain("Magic Gladiator"));
+        Assert.That(classTable, Does.Not.Contain("Dark Lord"));
+        Assert.That(classTable, Does.Not.Contain("Summoner"));
+        Assert.That(classTable, Does.Not.Contain("Rage Fighter"));
+        Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
+    private static ConfigHelperPresetService.ProgressionState CreateSampleProgressionState(IContext context, GameConfiguration config)
+    {
+        config.ExperienceRate = 1.0f;
+        config.MasterExperienceRate = 1.0f;
+        config.MaximumLevel = 400;
+        config.MaximumMasterLevel = 200;
+        config.MinimumMonsterLevelForMasterExperience = 95;
+
+        var classes = new (byte Number, string Name, bool IsMaster, float PtsPerLevel)[]
+        {
+            (0, "Dark Wizard", false, 5f),
+            (2, "Grand Master", true, 5f),
+            (4, "Dark Knight", false, 5f),
+            (8, "Fairy Elf", false, 5f),
+            (12, "Magic Gladiator", false, 7f),
+            (16, "Dark Lord", false, 7f),
+            (20, "Summoner", false, 5f),
+            (24, "Rage Fighter", false, 5f),
+        };
+
+        foreach (var (num, name, isMaster, pts) in classes)
+        {
+            var cls = context.CreateNew<CharacterClass>();
+            cls.Number = num;
+            cls.Name = name;
+            cls.IsMasterClass = isMaster;
+
+            var ptsAttr = context.CreateNew<StatAttributeDefinition>();
+            ptsAttr.Attribute = Stats.PointsPerLevelUp;
+            ptsAttr.BaseValue = pts;
+            cls.StatAttributes.Add(ptsAttr);
+
+            var defRel = context.CreateNew<AttributeRelationship>();
+            defRel.TargetAttribute = Stats.DefenseFinal;
+            defRel.InputAttribute = Stats.DefenseBase;
+            defRel.InputOperand = ConfigHelperPresetService.DefaultDefenseFinalOperand;
+            cls.AttributeCombinations.Add(defRel);
+
+            config.CharacterClasses.Add(cls);
+        }
+
+        return new ConfigHelperPresetService.ProgressionState
+        {
+            GameConfiguration = config,
+            ResetOptions = new ResetOptionsConfiguration(),
+            RateTuning = new RateTuningConfiguration(),
         };
     }
 

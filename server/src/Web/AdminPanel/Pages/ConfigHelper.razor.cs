@@ -18,6 +18,7 @@ using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -186,6 +187,48 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private double _ecoLifeDropMultiplier = 1.00;
     private double _ecoCreationDropMultiplier = 1.00;
 
+    private string _selectedProgressionPresetId = "classic-hard";
+    private ConfigHelperPresetService.ProgressionState _progressionState = new();
+    private ConfigHelperPresetService.ProgressionRollbackSnapshot? _progressionRollbackSnapshot;
+    private PlugInSettingsEdit? _resetOptionsEdit;
+    private bool _resetOptionsActive = true;
+    private bool _progressionDirty;
+
+    private double _progExperienceRate = 1.0;
+    private double _progMasterExperienceRate = 1.0;
+    private int _progMaximumLevel = 400;
+    private int _progMaximumMasterLevel = 200;
+    private int _progMinMonsterLevelForMasterExp = 95;
+    private bool _progPreventExpOverflow;
+    private int _progMaximumResets;
+    private int _progTier1RequiredLevel = 350;
+    private int _progTier1LevelAfterReset = 1;
+    private int _progTier1Zen = 5_000_000;
+    private bool _progTier1ZenTimesReset = true;
+    private int _progTier1Points = 500;
+    private int _progTier1DailyLimit = 20;
+    private int _progTier2RequiredLevel = 380;
+    private int _progTier2LevelAfterReset = 1;
+    private int _progTier2Zen = 10_000_000;
+    private bool _progTier2ZenTimesReset = true;
+    private int _progTier2Points = 600;
+    private int _progTier2DailyLimit = 10;
+    private int _progTier3RequiredLevel = 400;
+    private int _progTier3LevelAfterReset = 1;
+    private int _progTier3Zen = 20_000_000;
+    private bool _progTier3ZenTimesReset = true;
+    private int _progTier3Points = 700;
+    private int _progTier3DailyLimit = 5;
+    private bool _progRelifeEnabled = true;
+    private int _progRelifeResetsNeeded = 50;
+    private int _progRelifeRequiredLevel = 400;
+    private int _progRelifeLevelAfterRelife = 1;
+    private int _progRelifeZen = 50_000_000;
+    private int _progRelifePointsPerRelife = 2_000;
+    private int _progRelifeMaximumRelifes = 10;
+    private int _progRelifeDailyLimit = 1;
+    private List<ConfigHelperPresetService.ClassProgressionRow> _progClassRows = ConfigHelperPresetService.CreateDefaultClassProgressionRows();
+
     /// <summary>Gets or sets the optional clock override used for deterministic trigger previews in tests.</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.UtcNow;
 
@@ -284,6 +327,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             await this.LoadScheduleStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadPvpSiegeStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadEconomyStateAsync(config, cancellationToken).ConfigureAwait(true);
+            await this.LoadProgressionStateAsync(config, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -895,6 +939,267 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             isError: false);
     }
 
+    private IEnumerable<ConfigHelperPresetService.ClassProgressionRow> VisibleProgressionClassRows =>
+        this.IsClassicSeason
+            ? this._progClassRows.Where(r => !ConfigHelperPresetService.IsClassicHiddenClassLine(r.ClassLine))
+            : this._progClassRows;
+
+    private async Task LoadProgressionStateAsync(GameConfiguration config, CancellationToken cancellationToken)
+    {
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, resetActive, resetSaved) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(
+                persistence,
+                typeof(ResetOptionsPlugIn),
+                cancellationToken).ConfigureAwait(true);
+            this._resetOptionsActive = resetActive;
+            this._resetOptionsEdit = PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), resetSaved, resetActive);
+
+            this._progressionState = new ConfigHelperPresetService.ProgressionState
+            {
+                GameConfiguration = config,
+                ResetOptions = resetSaved ?? new ResetOptionsConfiguration(),
+                RateTuning = this._pvpSiegeState.RateTuning ?? new RateTuningConfiguration(),
+            };
+        }
+        else
+        {
+            this._progressionState = new ConfigHelperPresetService.ProgressionState
+            {
+                GameConfiguration = config,
+                ResetOptions = new ResetOptionsConfiguration(),
+                RateTuning = this._pvpSiegeState.RateTuning ?? new RateTuningConfiguration(),
+            };
+        }
+
+        this.SyncProgressionFieldsFromState();
+        this._progressionRollbackSnapshot = null;
+        this._progressionDirty = false;
+    }
+
+    private void SyncProgressionFieldsFromState()
+    {
+        if (this._progressionState.GameConfiguration is { } gc)
+        {
+            this._progExperienceRate = gc.ExperienceRate > 0f
+                ? Math.Clamp(Math.Round(gc.ExperienceRate, 2), ConfigHelperPresetService.MinExperienceRate, ConfigHelperPresetService.MaxExperienceRate)
+                : 1.0;
+            this._progMaximumLevel = gc.MaximumLevel > 0
+                ? Math.Clamp((int)gc.MaximumLevel, ConfigHelperPresetService.MinMaxLevel, ConfigHelperPresetService.MaxMaxLevel)
+                : 400;
+            this._progPreventExpOverflow = gc.PreventExperienceOverflow;
+
+            if (!this.IsClassicSeason)
+            {
+                this._progMasterExperienceRate = gc.MasterExperienceRate > 0f
+                    ? Math.Clamp(Math.Round(gc.MasterExperienceRate, 2), ConfigHelperPresetService.MinExperienceRate, ConfigHelperPresetService.MaxExperienceRate)
+                    : 1.0;
+                this._progMaximumMasterLevel = Math.Clamp((int)gc.MaximumMasterLevel, ConfigHelperPresetService.MinMaxMasterLevel, ConfigHelperPresetService.MaxMaxMasterLevel);
+                this._progMinMonsterLevelForMasterExp = gc.MinimumMonsterLevelForMasterExperience > 0
+                    ? Math.Clamp((int)gc.MinimumMonsterLevelForMasterExperience, ConfigHelperPresetService.MinMasterMonsterLevel, ConfigHelperPresetService.MaxMasterMonsterLevel)
+                    : 95;
+            }
+        }
+
+        if (this._progressionState.ResetOptions is { } reset)
+        {
+            this._progMaximumResets = Math.Clamp(reset.MaximumResets, 0, ConfigHelperPresetService.MaxMaximumResets);
+            var t1 = reset.Tiers.ElementAtOrDefault(0);
+            var t2 = reset.Tiers.ElementAtOrDefault(1);
+            var t3 = reset.Tiers.ElementAtOrDefault(2);
+            if (t1 is not null)
+            {
+                this._progTier1RequiredLevel = Math.Clamp(t1.RequiredLevel, ConfigHelperPresetService.MinResetRequiredLevel, ConfigHelperPresetService.MaxResetRequiredLevel);
+                this._progTier1LevelAfterReset = Math.Clamp(t1.LevelAfterReset, ConfigHelperPresetService.MinLevelAfterReset, ConfigHelperPresetService.MaxLevelAfterReset);
+                this._progTier1Zen = Math.Clamp(t1.Zen, 0, ConfigHelperPresetService.MaxResetZenCost);
+                this._progTier1ZenTimesReset = t1.ZenTimesResetNumber;
+                this._progTier1Points = Math.Clamp(t1.Points, 0, ConfigHelperPresetService.MaxPointsPerReset);
+                this._progTier1DailyLimit = Math.Clamp(t1.DailyLimit, 0, ConfigHelperPresetService.MaxDailyResets);
+            }
+
+            if (t2 is not null)
+            {
+                this._progTier2RequiredLevel = Math.Clamp(t2.RequiredLevel, ConfigHelperPresetService.MinResetRequiredLevel, ConfigHelperPresetService.MaxResetRequiredLevel);
+                this._progTier2LevelAfterReset = Math.Clamp(t2.LevelAfterReset, ConfigHelperPresetService.MinLevelAfterReset, ConfigHelperPresetService.MaxLevelAfterReset);
+                this._progTier2Zen = Math.Clamp(t2.Zen, 0, ConfigHelperPresetService.MaxResetZenCost);
+                this._progTier2ZenTimesReset = t2.ZenTimesResetNumber;
+                this._progTier2Points = Math.Clamp(t2.Points, 0, ConfigHelperPresetService.MaxPointsPerReset);
+                this._progTier2DailyLimit = Math.Clamp(t2.DailyLimit, 0, ConfigHelperPresetService.MaxDailyResets);
+            }
+
+            if (t3 is not null)
+            {
+                this._progTier3RequiredLevel = Math.Clamp(t3.RequiredLevel, ConfigHelperPresetService.MinResetRequiredLevel, ConfigHelperPresetService.MaxResetRequiredLevel);
+                this._progTier3LevelAfterReset = Math.Clamp(t3.LevelAfterReset, ConfigHelperPresetService.MinLevelAfterReset, ConfigHelperPresetService.MaxLevelAfterReset);
+                this._progTier3Zen = Math.Clamp(t3.Zen, 0, ConfigHelperPresetService.MaxResetZenCost);
+                this._progTier3ZenTimesReset = t3.ZenTimesResetNumber;
+                this._progTier3Points = Math.Clamp(t3.Points, 0, ConfigHelperPresetService.MaxPointsPerReset);
+                this._progTier3DailyLimit = Math.Clamp(t3.DailyLimit, 0, ConfigHelperPresetService.MaxDailyResets);
+            }
+
+            this._progRelifeEnabled = reset.Relife.Enabled;
+            this._progRelifeResetsNeeded = Math.Clamp(reset.Relife.ResetsNeeded, ConfigHelperPresetService.MinRelifeResetsNeeded, ConfigHelperPresetService.MaxRelifeResetsNeeded);
+            this._progRelifeRequiredLevel = Math.Clamp(reset.Relife.RequiredLevel, ConfigHelperPresetService.MinResetRequiredLevel, ConfigHelperPresetService.MaxResetRequiredLevel);
+            this._progRelifeLevelAfterRelife = Math.Clamp(reset.Relife.LevelAfterRelife, ConfigHelperPresetService.MinLevelAfterReset, ConfigHelperPresetService.MaxLevelAfterReset);
+            this._progRelifeZen = Math.Clamp(reset.Relife.Zen, 0, ConfigHelperPresetService.MaxResetZenCost);
+            this._progRelifePointsPerRelife = Math.Clamp(reset.Relife.PointsPerRelife, 0, ConfigHelperPresetService.MaxPointsPerRelife);
+            this._progRelifeMaximumRelifes = Math.Clamp(reset.Relife.MaximumRelifes, 0, ConfigHelperPresetService.MaxMaximumRelifes);
+            this._progRelifeDailyLimit = Math.Clamp(reset.Relife.DailyLimit, 0, ConfigHelperPresetService.MaxDailyRelifes);
+        }
+
+        var rows = ConfigHelperPresetService.CreateDefaultClassProgressionRows();
+        foreach (var row in rows)
+        {
+            row.PointsPerLevel = ConfigHelperPresetService.ReadClassPointsPerLevel(this._progressionState.GameConfiguration, row.ClassLine, this.IsClassicSeason);
+            row.DefensePercent = ConfigHelperPresetService.ReadClassDefensePercent(this._progressionState.GameConfiguration, row.ClassLine, this.IsClassicSeason);
+            if (this._progressionState.RateTuning?.ClassDamageRates.FirstOrDefault(c => c.ClassLine == row.ClassLine) is { } rate)
+            {
+                row.PvpDamagePercent = Math.Clamp(rate.PvpDamagePercent, ConfigHelperPresetService.MinClassMultiplierPercent, ConfigHelperPresetService.MaxClassMultiplierPercent);
+                row.PvmDamagePercent = Math.Clamp(rate.PvmDamagePercent, ConfigHelperPresetService.MinClassMultiplierPercent, ConfigHelperPresetService.MaxClassMultiplierPercent);
+            }
+        }
+
+        this._progClassRows = rows;
+    }
+
+    private void SelectProgressionPreset(ConfigHelperPresetService.ProgressionPresetDefinition preset)
+    {
+        this._selectedProgressionPresetId = preset.Id;
+        var o = preset.Options;
+        this._progExperienceRate = o.ExperienceRate;
+        if (!this.IsClassicSeason)
+        {
+            this._progMasterExperienceRate = o.MasterExperienceRate;
+            this._progMaximumMasterLevel = o.MaximumMasterLevel;
+            this._progMinMonsterLevelForMasterExp = o.MinimumMonsterLevelForMasterExperience;
+        }
+
+        this._progMaximumLevel = o.MaximumLevel;
+        this._progPreventExpOverflow = o.PreventExperienceOverflow;
+        this._progMaximumResets = o.MaximumResets;
+        this._progTier1RequiredLevel = o.Tier1RequiredLevel;
+        this._progTier1LevelAfterReset = o.Tier1LevelAfterReset;
+        this._progTier1Zen = o.Tier1Zen;
+        this._progTier1ZenTimesReset = o.Tier1ZenTimesResetNumber;
+        this._progTier1Points = o.Tier1Points;
+        this._progTier1DailyLimit = o.Tier1DailyLimit;
+        this._progTier2RequiredLevel = o.Tier2RequiredLevel;
+        this._progTier2LevelAfterReset = o.Tier2LevelAfterReset;
+        this._progTier2Zen = o.Tier2Zen;
+        this._progTier2ZenTimesReset = o.Tier2ZenTimesResetNumber;
+        this._progTier2Points = o.Tier2Points;
+        this._progTier2DailyLimit = o.Tier2DailyLimit;
+        this._progTier3RequiredLevel = o.Tier3RequiredLevel;
+        this._progTier3LevelAfterReset = o.Tier3LevelAfterReset;
+        this._progTier3Zen = o.Tier3Zen;
+        this._progTier3ZenTimesReset = o.Tier3ZenTimesResetNumber;
+        this._progTier3Points = o.Tier3Points;
+        this._progTier3DailyLimit = o.Tier3DailyLimit;
+        this._progRelifeEnabled = o.RelifeEnabled;
+        this._progRelifeResetsNeeded = o.RelifeResetsNeeded;
+        this._progRelifeRequiredLevel = o.RelifeRequiredLevel;
+        this._progRelifeLevelAfterRelife = o.RelifeLevelAfterRelife;
+        this._progRelifeZen = o.RelifeZen;
+        this._progRelifePointsPerRelife = o.RelifePointsPerRelife;
+        this._progRelifeMaximumRelifes = o.RelifeMaximumRelifes;
+        this._progRelifeDailyLimit = o.RelifeDailyLimit;
+        this._progClassRows = o.ClassRows.Select(r => r.Clone()).ToList();
+    }
+
+    private ConfigHelperPresetService.ProgressionTuningOptions CurrentProgressionOptions() =>
+        new(
+            this._progExperienceRate,
+            this._progMasterExperienceRate,
+            this._progMaximumLevel,
+            this._progMaximumMasterLevel,
+            this._progMinMonsterLevelForMasterExp,
+            this._progPreventExpOverflow,
+            this._progMaximumResets,
+            this._progTier1RequiredLevel,
+            this._progTier1LevelAfterReset,
+            this._progTier1Zen,
+            this._progTier1ZenTimesReset,
+            this._progTier1Points,
+            this._progTier1DailyLimit,
+            this._progTier2RequiredLevel,
+            this._progTier2LevelAfterReset,
+            this._progTier2Zen,
+            this._progTier2ZenTimesReset,
+            this._progTier2Points,
+            this._progTier2DailyLimit,
+            this._progTier3RequiredLevel,
+            this._progTier3LevelAfterReset,
+            this._progTier3Zen,
+            this._progTier3ZenTimesReset,
+            this._progTier3Points,
+            this._progTier3DailyLimit,
+            this._progRelifeEnabled,
+            this._progRelifeResetsNeeded,
+            this._progRelifeRequiredLevel,
+            this._progRelifeLevelAfterRelife,
+            this._progRelifeZen,
+            this._progRelifePointsPerRelife,
+            this._progRelifeMaximumRelifes,
+            this._progRelifeDailyLimit,
+            this._progClassRows);
+
+    private ConfigHelperPresetService.ProgressionPresetPreview BuildProgressionPreview() =>
+        ConfigHelperPresetService.PreviewProgressionTuning(
+            this._progressionState,
+            this.CurrentProgressionOptions(),
+            this.IsClassicSeason,
+            IsVi);
+
+    private void ApplyProgressionPreset()
+    {
+        var result = ConfigHelperPresetService.ApplyProgressionTuning(
+            this._progressionState,
+            this.CurrentProgressionOptions(),
+            this.IsClassicSeason,
+            IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(result.ErrorMessage ?? L("Invalid progression tuning values.", "Thông số tiến trình không hợp lệ."), isError: true);
+            return;
+        }
+
+        this._progressionRollbackSnapshot = result.RollbackSnapshot;
+        this._progressionDirty = true;
+        this.SetStatus(
+            L($"Applied progression tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedClassesCount} classes updated). Click Save Changes to persist.",
+              $"Đã áp dụng cấu hình tiến trình ({result.UpdatedSectionsCount} mục, {result.UpdatedClassesCount} lớp nhân vật). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetProgressionDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetProgressionToDefaults(this._progressionState, this.IsClassicSeason);
+        this._progressionRollbackSnapshot = result.RollbackSnapshot;
+        this._progressionDirty = true;
+        this.SelectProgressionPreset(ConfigHelperPresetService.ProgressionPresets[0]);
+        this.SetStatus(
+            L("Reset Progression, Reset/Relife Curves & Class Multipliers to Classic Hard defaults. Click Save Changes to persist.",
+              "Đã khôi phục Tiến trình, Đường cong Reset/Relife & Hệ số Phái về mặc định Cổ Điển Khó. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackProgressionPreset()
+    {
+        if (this._progressionRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackProgressionSnapshot(this._progressionState, this._progressionRollbackSnapshot);
+        this._progressionRollbackSnapshot = null;
+        this._progressionDirty = true;
+        this.SyncProgressionFieldsFromState();
+        this.SetStatus(
+            L($"Rolled back {restored} progression configuration sections.",
+              $"Đã hoàn tác {restored} mục cấu hình tiến trình."),
+            isError: false);
+    }
+
     private ConfigHelperPresetService.SkillTuningOptions CurrentSkillOptions() =>
         new(this._manaMultiplier, this._abilityMultiplier, this._buffDurationMultiplier);
 
@@ -1166,13 +1471,25 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._scheduleDirty = false;
             }
 
-            if ((this._pvpSiegeDirty || this._economyDirty)
+            if ((this._pvpSiegeDirty || this._economyDirty || this._progressionDirty)
                 && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider rtPersistence
                 && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations rtPluginOps
                 && this._rateTuningEdit is not null
                 && this._pvpSiegeState.RateTuning is not null)
             {
                 await this._rateTuningEdit.SaveAsync(rtPersistence, rtPluginOps, this._pvpSiegeState.RateTuning, this._rateTuningActive).ConfigureAwait(true);
+            }
+
+            if (this._progressionDirty
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider progPersistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations progPluginOps)
+            {
+                if (this._resetOptionsEdit is not null && this._progressionState.ResetOptions is not null)
+                {
+                    await this._resetOptionsEdit.SaveAsync(progPersistence, progPluginOps, this._progressionState.ResetOptions, this._resetOptionsActive).ConfigureAwait(true);
+                }
+
+                this._progressionDirty = false;
             }
 
             if (this._pvpSiegeDirty
