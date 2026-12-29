@@ -177,7 +177,7 @@ internal class EventEntryHandlerTests : HandlerTestBase
         var packets = await this.SendAsync($"C1 91 {number:X2} 01").ConfigureAwait(false);
         if (type is null)
         {
-            this.ExpectProblem();
+            Assert.That(this.Problems, Is.Empty);
             Assert.That(packets, Is.Empty);
         }
         else

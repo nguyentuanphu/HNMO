@@ -53,11 +53,11 @@ public sealed class DefaultDropGenerator
     {
         var groups = CollectGroups(kill);
         var guaranteed = new List<DropGroupRule>(GetGuaranteedOwnGroups(kill.Monster));
-        var guaranteedOwnSet = new HashSet<DropGroupRule>(guaranteed);
         var byChance = new List<DropGroupRule>(groups.Count);
-        foreach (var group in groups)
+        for (var i = 0; i < groups.Count; i++)
         {
-            if (guaranteedOwnSet.Contains(group))
+            var group = groups[i];
+            if (i < kill.Monster.DropItemGroups.Count && group.Chance >= 1.0)
             {
                 continue;
             }

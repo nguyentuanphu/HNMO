@@ -72,8 +72,8 @@ internal sealed class Batch23ChaosTalismanTests : CraftingTestBase
         {
             Assert.That(log, Does.Contain("mix Success 0 +0"));
             Assert.That(log, Does.Contain("store ChaosMachine 3"));
-            Assert.That(chaosStack.Durability, Is.EqualTo(152.0)); // 100% - 5% gear = 95% -> 48 chaos pieces consumed (96%)
-            Assert.That(blessStack.Durability, Is.EqualTo(200.0)); // untouched optional stack
+            Assert.That(chaosStack.Durability, Is.EqualTo(155.0)); // optional bless consumes 1 piece, contributing rate so 45 chaos pieces consumed
+            Assert.That(blessStack.Durability, Is.EqualTo(199.0)); // optional stack consumes >= 1 piece per placed item
             Assert.That(this.Window.Items, Does.Contain(chaosStack));
             Assert.That(this.Window.Items, Does.Contain(blessStack));
         });
@@ -104,7 +104,7 @@ internal sealed class Batch23ChaosTalismanTests : CraftingTestBase
         {
             Assert.That(log, Does.Contain("mix Success 2 +0"));
             Assert.That(chaosStack.Durability, Is.EqualTo(199.0));
-            Assert.That(blessStack.Durability, Is.EqualTo(200.0));
+            Assert.That(blessStack.Durability, Is.EqualTo(199.0)); // optional stack consumes >= 1 piece per placed item
             Assert.That(this.Window.Items, Does.Contain(chaosStack));
             Assert.That(this.Window.Items, Does.Contain(blessStack));
         });

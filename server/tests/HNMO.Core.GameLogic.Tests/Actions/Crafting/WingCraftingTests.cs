@@ -29,7 +29,7 @@ internal sealed class WingCraftingTests : CraftingTestBase
         var (gear, chaos) = (this.Priced(this.Kind(2, 3, 0), 1_060_000), this.Priced(this.Kind(12, 15), 40_000));
         this.Require(gear, x => (x.MinimumItemLevel, x.MaximumItemLevel, x.FailResult) = (4, 15, MixResult.ChaosWeaponAndFirstWingsDowngradedRandom));
         this.Require(chaos);
-        await this.OpenAsync(56, 2, 1).ConfigureAwait(false);
+        await this.OpenAsync(56, 2, 1, 0).ConfigureAwait(false);
         this.Money = 1_000_000;
         var item = await this.PutAsync(0, gear, 6, 20, (this._damage, 1), (this._luck, 0)).ConfigureAwait(false);
         item.HasSkill = true;

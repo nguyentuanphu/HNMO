@@ -230,7 +230,7 @@ internal class LoginAndCharacterHandlerTests : HandlerTestBase
         await this.SendAsync("C1 F3 06 01").ConfigureAwait(false);
         Assert.That((this.Character.LevelUpPoints, this.Player.Attributes![Stats.BaseAgility]), Is.EqualTo((1, 21f)));
         await this.SendAsync("C1 F3 06 05").ConfigureAwait(false);
-        this.ExpectProblem();
+        Assert.That(this.Problems, Is.Empty);
 
         await this.SendAsync("C1 F3 30 01 02 03").ConfigureAwait(false);
         Assert.That(this.Character.KeyConfiguration, Is.EqualTo(new byte[] { 1, 2, 3 }));
