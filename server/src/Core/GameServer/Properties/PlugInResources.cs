@@ -1183,6 +1183,258 @@ public class PlugInResources
     /// <summary>Gets the text <c>HnmoBanNoticeViewPlugIn_Name</c>.</summary>
     public static string HnmoBanNoticeViewPlugIn_Name => GetText(nameof(HnmoBanNoticeViewPlugIn_Name));
 
+    /// <summary>Gets the text <c>HnmoAccountSafetyActionHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoAccountSafetyActionHandlerPlugIn_Description => GetText(nameof(HnmoAccountSafetyActionHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoAccountSafetyActionHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoAccountSafetyActionHandlerPlugIn_Name => GetText(nameof(HnmoAccountSafetyActionHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoAccountSafetyRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoAccountSafetyRequestHandlerPlugIn_Description => GetText(nameof(HnmoAccountSafetyRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoAccountSafetyRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoAccountSafetyRequestHandlerPlugIn_Name => GetText(nameof(HnmoAccountSafetyRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoAccountSafetyViewPlugIn_Description</c>.</summary>
+    public static string HnmoAccountSafetyViewPlugIn_Description => GetText(nameof(HnmoAccountSafetyViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoAccountSafetyViewPlugIn_Name</c>.</summary>
+    public static string HnmoAccountSafetyViewPlugIn_Name => GetText(nameof(HnmoAccountSafetyViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoArenaTravelRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoArenaTravelRequestHandlerPlugIn_Description => GetText(nameof(HnmoArenaTravelRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoArenaTravelRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoArenaTravelRequestHandlerPlugIn_Name => GetText(nameof(HnmoArenaTravelRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoArenaTravelViewPlugIn_Description</c>.</summary>
+    public static string HnmoArenaTravelViewPlugIn_Description => GetText(nameof(HnmoArenaTravelViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoArenaTravelViewPlugIn_Name</c>.</summary>
+    public static string HnmoArenaTravelViewPlugIn_Name => GetText(nameof(HnmoArenaTravelViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoBugReportCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoBugReportCommandHandlerPlugIn_Description => GetText(nameof(HnmoBugReportCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoBugReportCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoBugReportCommandHandlerPlugIn_Name => GetText(nameof(HnmoBugReportCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoBugReportViewPlugIn_Description</c>.</summary>
+    public static string HnmoBugReportViewPlugIn_Description => GetText(nameof(HnmoBugReportViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoBugReportViewPlugIn_Name</c>.</summary>
+    public static string HnmoBugReportViewPlugIn_Name => GetText(nameof(HnmoBugReportViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCatchupCapRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoCatchupCapRequestHandlerPlugIn_Description => GetText(nameof(HnmoCatchupCapRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCatchupCapRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoCatchupCapRequestHandlerPlugIn_Name => GetText(nameof(HnmoCatchupCapRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCatchupCapViewPlugIn_Description</c>.</summary>
+    public static string HnmoCatchupCapViewPlugIn_Description => GetText(nameof(HnmoCatchupCapViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCatchupCapViewPlugIn_Name</c>.</summary>
+    public static string HnmoCatchupCapViewPlugIn_Name => GetText(nameof(HnmoCatchupCapViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCommunityActionHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoCommunityActionHandlerPlugIn_Description => GetText(nameof(HnmoCommunityActionHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCommunityActionHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoCommunityActionHandlerPlugIn_Name => GetText(nameof(HnmoCommunityActionHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCommunityRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoCommunityRequestHandlerPlugIn_Description => GetText(nameof(HnmoCommunityRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCommunityRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoCommunityRequestHandlerPlugIn_Name => GetText(nameof(HnmoCommunityRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCommunityViewPlugIn_Description</c>.</summary>
+    public static string HnmoCommunityViewPlugIn_Description => GetText(nameof(HnmoCommunityViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCommunityViewPlugIn_Name</c>.</summary>
+    public static string HnmoCommunityViewPlugIn_Name => GetText(nameof(HnmoCommunityViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCustomRanksCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoCustomRanksCommandHandlerPlugIn_Description => GetText(nameof(HnmoCustomRanksCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCustomRanksCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoCustomRanksCommandHandlerPlugIn_Name => GetText(nameof(HnmoCustomRanksCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCustomRanksViewPlugIn_Description</c>.</summary>
+    public static string HnmoCustomRanksViewPlugIn_Description => GetText(nameof(HnmoCustomRanksViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCustomRanksViewPlugIn_Name</c>.</summary>
+    public static string HnmoCustomRanksViewPlugIn_Name => GetText(nameof(HnmoCustomRanksViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoEscrowCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoEscrowCommandHandlerPlugIn_Description => GetText(nameof(HnmoEscrowCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoEscrowCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoEscrowCommandHandlerPlugIn_Name => GetText(nameof(HnmoEscrowCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoEscrowViewPlugIn_Description</c>.</summary>
+    public static string HnmoEscrowViewPlugIn_Description => GetText(nameof(HnmoEscrowViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoEscrowViewPlugIn_Name</c>.</summary>
+    public static string HnmoEscrowViewPlugIn_Name => GetText(nameof(HnmoEscrowViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGiftBoxRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoGiftBoxRequestHandlerPlugIn_Description => GetText(nameof(HnmoGiftBoxRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGiftBoxRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoGiftBoxRequestHandlerPlugIn_Name => GetText(nameof(HnmoGiftBoxRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGiftBoxViewPlugIn_Description</c>.</summary>
+    public static string HnmoGiftBoxViewPlugIn_Description => GetText(nameof(HnmoGiftBoxViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGiftBoxViewPlugIn_Name</c>.</summary>
+    public static string HnmoGiftBoxViewPlugIn_Name => GetText(nameof(HnmoGiftBoxViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGiftCodeRedeemExtendedHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoGiftCodeRedeemExtendedHandlerPlugIn_Description => GetText(nameof(HnmoGiftCodeRedeemExtendedHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGiftCodeRedeemExtendedHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoGiftCodeRedeemExtendedHandlerPlugIn_Name => GetText(nameof(HnmoGiftCodeRedeemExtendedHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGiftCodesActionHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoGiftCodesActionHandlerPlugIn_Description => GetText(nameof(HnmoGiftCodesActionHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGiftCodesActionHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoGiftCodesActionHandlerPlugIn_Name => GetText(nameof(HnmoGiftCodesActionHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGiftCodesRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoGiftCodesRequestHandlerPlugIn_Description => GetText(nameof(HnmoGiftCodesRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGiftCodesRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoGiftCodesRequestHandlerPlugIn_Name => GetText(nameof(HnmoGiftCodesRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGiftCodesViewPlugIn_Description</c>.</summary>
+    public static string HnmoGiftCodesViewPlugIn_Description => GetText(nameof(HnmoGiftCodesViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGiftCodesViewPlugIn_Name</c>.</summary>
+    public static string HnmoGiftCodesViewPlugIn_Name => GetText(nameof(HnmoGiftCodesViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGuildsActionHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoGuildsActionHandlerPlugIn_Description => GetText(nameof(HnmoGuildsActionHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGuildsActionHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoGuildsActionHandlerPlugIn_Name => GetText(nameof(HnmoGuildsActionHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGuildsRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoGuildsRequestHandlerPlugIn_Description => GetText(nameof(HnmoGuildsRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGuildsRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoGuildsRequestHandlerPlugIn_Name => GetText(nameof(HnmoGuildsRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoGuildsViewPlugIn_Description</c>.</summary>
+    public static string HnmoGuildsViewPlugIn_Description => GetText(nameof(HnmoGuildsViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoGuildsViewPlugIn_Name</c>.</summary>
+    public static string HnmoGuildsViewPlugIn_Name => GetText(nameof(HnmoGuildsViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoItemStackCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoItemStackCommandHandlerPlugIn_Description => GetText(nameof(HnmoItemStackCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoItemStackCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoItemStackCommandHandlerPlugIn_Name => GetText(nameof(HnmoItemStackCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoItemStackViewPlugIn_Description</c>.</summary>
+    public static string HnmoItemStackViewPlugIn_Description => GetText(nameof(HnmoItemStackViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoItemStackViewPlugIn_Name</c>.</summary>
+    public static string HnmoItemStackViewPlugIn_Name => GetText(nameof(HnmoItemStackViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoJewelBankCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoJewelBankCommandHandlerPlugIn_Description => GetText(nameof(HnmoJewelBankCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoJewelBankCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoJewelBankCommandHandlerPlugIn_Name => GetText(nameof(HnmoJewelBankCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoJewelBankViewPlugIn_Description</c>.</summary>
+    public static string HnmoJewelBankViewPlugIn_Description => GetText(nameof(HnmoJewelBankViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoJewelBankViewPlugIn_Name</c>.</summary>
+    public static string HnmoJewelBankViewPlugIn_Name => GetText(nameof(HnmoJewelBankViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoLeftoversCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoLeftoversCommandHandlerPlugIn_Description => GetText(nameof(HnmoLeftoversCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoLeftoversCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoLeftoversCommandHandlerPlugIn_Name => GetText(nameof(HnmoLeftoversCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoLeftoversViewPlugIn_Description</c>.</summary>
+    public static string HnmoLeftoversViewPlugIn_Description => GetText(nameof(HnmoLeftoversViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoLeftoversViewPlugIn_Name</c>.</summary>
+    public static string HnmoLeftoversViewPlugIn_Name => GetText(nameof(HnmoLeftoversViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoLuckyNumberCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoLuckyNumberCommandHandlerPlugIn_Description => GetText(nameof(HnmoLuckyNumberCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoLuckyNumberCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoLuckyNumberCommandHandlerPlugIn_Name => GetText(nameof(HnmoLuckyNumberCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoLuckyNumberViewPlugIn_Description</c>.</summary>
+    public static string HnmoLuckyNumberViewPlugIn_Description => GetText(nameof(HnmoLuckyNumberViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoLuckyNumberViewPlugIn_Name</c>.</summary>
+    public static string HnmoLuckyNumberViewPlugIn_Name => GetText(nameof(HnmoLuckyNumberViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMarketCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoMarketCommandHandlerPlugIn_Description => GetText(nameof(HnmoMarketCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMarketCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoMarketCommandHandlerPlugIn_Name => GetText(nameof(HnmoMarketCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMarketViewPlugIn_Description</c>.</summary>
+    public static string HnmoMarketViewPlugIn_Description => GetText(nameof(HnmoMarketViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMarketViewPlugIn_Name</c>.</summary>
+    public static string HnmoMarketViewPlugIn_Name => GetText(nameof(HnmoMarketViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMarriageCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoMarriageCommandHandlerPlugIn_Description => GetText(nameof(HnmoMarriageCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMarriageCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoMarriageCommandHandlerPlugIn_Name => GetText(nameof(HnmoMarriageCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMarriageViewPlugIn_Description</c>.</summary>
+    public static string HnmoMarriageViewPlugIn_Description => GetText(nameof(HnmoMarriageViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMarriageViewPlugIn_Name</c>.</summary>
+    public static string HnmoMarriageViewPlugIn_Name => GetText(nameof(HnmoMarriageViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMissionsActionHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoMissionsActionHandlerPlugIn_Description => GetText(nameof(HnmoMissionsActionHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMissionsActionHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoMissionsActionHandlerPlugIn_Name => GetText(nameof(HnmoMissionsActionHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMissionsRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoMissionsRequestHandlerPlugIn_Description => GetText(nameof(HnmoMissionsRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMissionsRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoMissionsRequestHandlerPlugIn_Name => GetText(nameof(HnmoMissionsRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMissionsViewPlugIn_Description</c>.</summary>
+    public static string HnmoMissionsViewPlugIn_Description => GetText(nameof(HnmoMissionsViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMissionsViewPlugIn_Name</c>.</summary>
+    public static string HnmoMissionsViewPlugIn_Name => GetText(nameof(HnmoMissionsViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMountChainCommandHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoMountChainCommandHandlerPlugIn_Description => GetText(nameof(HnmoMountChainCommandHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMountChainCommandHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoMountChainCommandHandlerPlugIn_Name => GetText(nameof(HnmoMountChainCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoMountChainViewPlugIn_Description</c>.</summary>
+    public static string HnmoMountChainViewPlugIn_Description => GetText(nameof(HnmoMountChainViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoMountChainViewPlugIn_Name</c>.</summary>
+    public static string HnmoMountChainViewPlugIn_Name => GetText(nameof(HnmoMountChainViewPlugIn_Name));
+
     /// <summary>Gets the text <c>IllusionTempleEnterHandlerPlugIn_Description</c>.</summary>
     public static string IllusionTempleEnterHandlerPlugIn_Description => GetText(nameof(IllusionTempleEnterHandlerPlugIn_Description));
 

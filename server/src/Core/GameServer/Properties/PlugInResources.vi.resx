@@ -1170,6 +1170,258 @@
   <data name="HnmoBanNoticeViewPlugIn_Name" xml:space="preserve">
     <value>Thông báo khóa tài khoản (hiển thị)</value>
   </data>
+  <data name="HnmoAccountSafetyActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác an toàn tài khoản (F5:22) từ client.</value>
+  </data>
+  <data name="HnmoAccountSafetyActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác an toàn tài khoản (xử lý)</value>
+  </data>
+  <data name="HnmoAccountSafetyRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái an toàn tài khoản (F5:20) từ client.</value>
+  </data>
+  <data name="HnmoAccountSafetyRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu an toàn tài khoản (xử lý)</value>
+  </data>
+  <data name="HnmoAccountSafetyViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ an toàn tài khoản (F5:21) tới client.</value>
+  </data>
+  <data name="HnmoAccountSafetyViewPlugIn_Name" xml:space="preserve">
+    <value>An toàn tài khoản (hiển thị)</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu di chuyển Đấu trường (F5:52) từ client.</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu di chuyển Đấu trường (xử lý)</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ di chuyển Đấu trường (F5:53) tới client.</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Name" xml:space="preserve">
+    <value>Di chuyển Đấu trường (hiển thị)</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh báo lỗi (F5:54) từ client.</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh báo lỗi (xử lý)</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ báo lỗi (F5:55) tới client.</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Name" xml:space="preserve">
+    <value>Báo lỗi (hiển thị)</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái giới hạn đuổi kịp (F5:3C) từ client.</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu giới hạn đuổi kịp (xử lý)</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ giới hạn đuổi kịp (F5:3D) tới client.</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Name" xml:space="preserve">
+    <value>Giới hạn đuổi kịp (hiển thị)</value>
+  </data>
+  <data name="HnmoCommunityActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác thưởng cộng đồng (F5:16) từ client.</value>
+  </data>
+  <data name="HnmoCommunityActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác cộng đồng (xử lý)</value>
+  </data>
+  <data name="HnmoCommunityRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái cộng đồng (F5:14) từ client.</value>
+  </data>
+  <data name="HnmoCommunityRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu cộng đồng (xử lý)</value>
+  </data>
+  <data name="HnmoCommunityViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ thưởng cộng đồng (F5:15) tới client.</value>
+  </data>
+  <data name="HnmoCommunityViewPlugIn_Name" xml:space="preserve">
+    <value>Cộng đồng (hiển thị)</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh danh hiệu tùy chỉnh (F5:48) từ client.</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh danh hiệu tùy chỉnh (xử lý)</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ danh hiệu tùy chỉnh (F5:49) tới client.</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Name" xml:space="preserve">
+    <value>Danh hiệu tùy chỉnh (hiển thị)</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh hợp đồng trung gian (F5:4C) từ client.</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh hợp đồng trung gian (xử lý)</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ hợp đồng trung gian (F5:4D) tới client.</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Name" xml:space="preserve">
+    <value>Hợp đồng trung gian (hiển thị)</value>
+  </data>
+  <data name="HnmoGiftBoxRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu hộp quà (F5:27) từ client.</value>
+  </data>
+  <data name="HnmoGiftBoxRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu hộp quà (xử lý)</value>
+  </data>
+  <data name="HnmoGiftBoxViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái phản hồi hộp quà (F5:28) tới client.</value>
+  </data>
+  <data name="HnmoGiftBoxViewPlugIn_Name" xml:space="preserve">
+    <value>Hộp quà (hiển thị)</value>
+  </data>
+  <data name="HnmoGiftCodeRedeemExtendedHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu đổi mã quà tặng mở rộng (F5:23) từ client.</value>
+  </data>
+  <data name="HnmoGiftCodeRedeemExtendedHandlerPlugIn_Name" xml:space="preserve">
+    <value>Đổi mã quà tặng mở rộng (xử lý)</value>
+  </data>
+  <data name="HnmoGiftCodesActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác mã quà tặng (F5:1C) từ client.</value>
+  </data>
+  <data name="HnmoGiftCodesActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác mã quà tặng (xử lý)</value>
+  </data>
+  <data name="HnmoGiftCodesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái mã quà tặng (F5:1A) từ client.</value>
+  </data>
+  <data name="HnmoGiftCodesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu mã quà tặng (xử lý)</value>
+  </data>
+  <data name="HnmoGiftCodesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ mã quà tặng (F5:1B) tới client.</value>
+  </data>
+  <data name="HnmoGiftCodesViewPlugIn_Name" xml:space="preserve">
+    <value>Mã quà tặng (hiển thị)</value>
+  </data>
+  <data name="HnmoGuildsActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác tiến trình hội (F5:13) từ client.</value>
+  </data>
+  <data name="HnmoGuildsActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác hội nhóm HNMO (xử lý)</value>
+  </data>
+  <data name="HnmoGuildsRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái tiến trình hội (F5:11) từ client.</value>
+  </data>
+  <data name="HnmoGuildsRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu hội nhóm HNMO (xử lý)</value>
+  </data>
+  <data name="HnmoGuildsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ tiến trình hội (F5:12) tới client.</value>
+  </data>
+  <data name="HnmoGuildsViewPlugIn_Name" xml:space="preserve">
+    <value>Hội nhóm HNMO (hiển thị)</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh gộp vật phẩm (F5:50) từ client.</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh gộp vật phẩm (xử lý)</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ gộp vật phẩm (F5:51) tới client.</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Name" xml:space="preserve">
+    <value>Gộp vật phẩm (hiển thị)</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh ngân hàng ngọc (F5:3A) từ client.</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh ngân hàng ngọc (xử lý)</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ ngân hàng ngọc (F5:3B) tới client.</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Name" xml:space="preserve">
+    <value>Ngân hàng ngọc (hiển thị)</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh vật phẩm tồn đọng (F5:40) từ client.</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh vật phẩm tồn đọng (xử lý)</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ vật phẩm tồn đọng (F5:41) tới client.</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Name" xml:space="preserve">
+    <value>Vật phẩm tồn đọng (hiển thị)</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh con số may mắn (F5:34) từ client.</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh con số may mắn (xử lý)</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ con số may mắn (F5:35) tới client.</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Name" xml:space="preserve">
+    <value>Con số may mắn (hiển thị)</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chợ vật phẩm (F5:38) từ client.</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chợ vật phẩm HNMO (xử lý)</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ chợ vật phẩm (F5:39) tới client.</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Name" xml:space="preserve">
+    <value>Chợ vật phẩm HNMO (hiển thị)</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh kết hôn (F5:36) từ client.</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh kết hôn (xử lý)</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ kết hôn (F5:37) tới client.</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Name" xml:space="preserve">
+    <value>Kết hôn (hiển thị)</value>
+  </data>
+  <data name="HnmoMissionsActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác nhiệm vụ (F5:0A) từ client.</value>
+  </data>
+  <data name="HnmoMissionsActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác nhiệm vụ HNMO (xử lý)</value>
+  </data>
+  <data name="HnmoMissionsRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái nhiệm vụ (F5:08) từ client.</value>
+  </data>
+  <data name="HnmoMissionsRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu nhiệm vụ HNMO (xử lý)</value>
+  </data>
+  <data name="HnmoMissionsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ nhiệm vụ (F5:09) tới client.</value>
+  </data>
+  <data name="HnmoMissionsViewPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ HNMO (hiển thị)</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chuỗi thú cưỡi (F5:42) từ client.</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chuỗi thú cưỡi (xử lý)</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái cửa sổ chuỗi thú cưỡi (F5:43) tới client.</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Name" xml:space="preserve">
+    <value>Chuỗi thú cưỡi (hiển thị)</value>
+  </data>
   <data name="IllusionTempleEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Xin vào Đền Ảo Ảnh. Client báo cấp hoặc bản đồ.</value>
   </data>
