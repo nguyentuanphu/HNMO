@@ -7,17 +7,17 @@ namespace HNMO.Web.Tests;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
-using HNMO.DataModel.Entities;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 /// <summary>
 /// Tests for <see cref="WebsiteLuckyNumberController"/>.

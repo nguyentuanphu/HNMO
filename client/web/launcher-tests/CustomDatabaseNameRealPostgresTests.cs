@@ -187,7 +187,7 @@ public sealed class CustomDatabaseNameRealPostgresTests
             var legacyDumpPath = Path.Combine(folder, "legacy-108.sql");
             await File.WriteAllTextAsync(
                 legacyDumpPath,
-                "CREATE TABLE IF NOT EXISTS legacy_108_custom (v text NOT NULL);\nTRUNCATE legacy_108_custom;\nINSERT INTO legacy_108_custom (v) VALUES ('restored_108_custom');\n").ConfigureAwait(false);
+                "CREATE TABLE legacy_108_custom (v text NOT NULL);\nINSERT INTO legacy_108_custom (v) VALUES ('restored_108_custom');\n").ConfigureAwait(false);
             var legacyBackup = ControlOperations.CreateBackupZip(saveDir, legacyDumpPath);
             File.Delete(legacyDumpPath);
 

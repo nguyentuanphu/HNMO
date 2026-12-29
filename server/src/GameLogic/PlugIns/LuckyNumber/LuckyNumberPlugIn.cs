@@ -5,11 +5,13 @@
 namespace HNMO.GameLogic.PlugIns.LuckyNumber;
 
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,6 +30,8 @@ public sealed class LuckyNumberPlugIn :
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
 {
+    internal const string OperationKind = "lucky-number";
+
     private (LuckyNumberConfiguration Config, LuckyNumberEngine Engine)? _engine;
     private DateTime _lastDrawCheckUtc = DateTime.MinValue;
 
@@ -196,6 +200,11 @@ public sealed class LuckyNumberPlugIn :
     {
         if (currentState == PlayerState.EnteredWorld && player.SelectedCharacter is not null)
         {
+            await AccountRecordCommitter.FinishOpenAsync(
+                player,
+                OperationKind,
+                async (operationId, detail) => (await this.WriteRecordAsync(player, operationId, detail).ConfigureAwait(false)).ChangedPlayer,
+                this.GetEngine().Forget).ConfigureAwait(false);
             await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
         }
     }
@@ -247,7 +256,43 @@ public sealed class LuckyNumberPlugIn :
 
         var engine = this.GetEngine();
         var cost = Math.Max(0, engine.Configuration.EntryCostZen);
-        if (cost > 0 && player.Money < cost)
+        var outcome = LuckyNumberPickResult.Success;
+        var isShort = false;
+
+        // The Zen is saved together with a note of the pick. When the pick isn't possible any more, the Zen comes back.
+        var isDone = await AccountRecordCommitter.RunAsync(
+            player,
+            OperationKind,
+            async () =>
+            {
+                outcome = engine.CheckPick(login, number, DateTime.UtcNow);
+                if (outcome != LuckyNumberPickResult.Success)
+                {
+                    return null;
+                }
+
+                if (cost > 0 && !player.TryRemoveMoney(cost))
+                {
+                    isShort = true;
+                    return null;
+                }
+
+                await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                return JsonSerializer.Serialize(new LuckyNumberChange { LoginName = login, CharacterName = player.SelectedCharacter?.Name ?? login, Number = number, Cost = cost });
+            },
+            async (operationId, detail) =>
+            {
+                var (result, changedPlayer) = await this.WriteRecordAsync(player, operationId, detail).ConfigureAwait(false);
+                outcome = result;
+                return changedPlayer;
+            },
+            engine.Forget).ConfigureAwait(false);
+        if (player.IsDroppingPackets)
+        {
+            return;
+        }
+
+        if (isShort)
         {
             var en = $"Need {cost:N0} Zen to pick a lucky number.";
             var vi = $"Cần {cost:N0} Zen để chọn số may mắn.";
@@ -255,11 +300,9 @@ public sealed class LuckyNumberPlugIn :
             return;
         }
 
-        var outcome = engine.Pick(login, player.SelectedCharacter?.Name ?? login, number, DateTime.UtcNow, "game");
-        if (outcome == LuckyNumberPickResult.Success && cost > 0 && !player.TryRemoveMoney(cost))
+        if (!isDone && outcome == LuckyNumberPickResult.Success)
         {
-            // Refund edge case if balance changed concurrently; cost check passed above.
-            await this.NotifyAndSendAsync(player, "notEnoughZen", "Not enough Zen.", "Không đủ Zen.").ConfigureAwait(false);
+            await this.NotifyAndSendAsync(player, "busy", "The number couldn't be picked. Please try again.", "Chưa chọn được số. Vui lòng thử lại.").ConfigureAwait(false);
             return;
         }
 
@@ -307,16 +350,40 @@ public sealed class LuckyNumberPlugIn :
                 ],
             };
 
-            if (await GiftCodeRewards.GiveGoodsAsync(player, giftReward).ConfigureAwait(false))
+            var isFull = false;
+            var isDelivered = await AccountRecordCommitter.RunAsync(
+                player,
+                OperationKind,
+                async () =>
+                {
+                    if (engine.PeekOwed(login).All(owedEntry => owedEntry.Id != entry.Id))
+                    {
+                        return null;
+                    }
+
+                    if (await GiftCodeRewards.GiveGoodsAsync(player, giftReward).ConfigureAwait(false))
+                    {
+                        return JsonSerializer.Serialize(new LuckyNumberChange { LoginName = login, DeliveredId = entry.Id });
+                    }
+
+                    isFull = true;
+                    return null;
+                },
+                async (operationId, detail) => (await this.WriteRecordAsync(player, operationId, detail).ConfigureAwait(false)).ChangedPlayer,
+                engine.Forget).ConfigureAwait(false);
+            if (isDelivered)
             {
-                engine.RemoveOwed(login, entry.Id);
                 claimed++;
+                continue;
             }
-            else
+
+            if (player.IsDroppingPackets)
             {
-                bagFull = true;
-                break;
+                return;
             }
+
+            bagFull = isFull;
+            break;
         }
 
         var en = bagFull
@@ -332,6 +399,36 @@ public sealed class LuckyNumberPlugIn :
     /// <inheritdoc />
     public void ForceStart()
     {
+    }
+
+    // Writes a pick or a delivery which is noted in the database. A pick which isn't possible any more is paid back.
+    private async ValueTask<(LuckyNumberPickResult Result, bool ChangedPlayer)> WriteRecordAsync(Player player, Guid operationId, string detail)
+    {
+        var change = JsonSerializer.Deserialize<LuckyNumberChange>(detail) ?? throw new InvalidOperationException("The lucky number note is empty.");
+        var engine = this.GetEngine();
+        if (change.DeliveredId is { } deliveredId)
+        {
+            engine.RemoveOwed(change.LoginName, deliveredId);
+        }
+
+        if (change.Number is not { } number)
+        {
+            return (LuckyNumberPickResult.Success, false);
+        }
+
+        var result = engine.PickOnce(operationId, change.LoginName, change.CharacterName, number, DateTime.UtcNow, change.Source);
+        if (result == LuckyNumberPickResult.Success || change.Cost <= 0)
+        {
+            return (result, false);
+        }
+
+        if (!player.TryAddMoney(change.Cost))
+        {
+            throw new InvalidOperationException("The Zen of a refused pick doesn't fit into the bag yet.");
+        }
+
+        await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        return (result, true);
     }
 
     private async ValueTask NotifyAndSendAsync(Player player, string code, string en, string vi)

@@ -2302,7 +2302,7 @@ public class SignedUpdateTests
             """);
 
         var sqlPath = Path.Combine(this._save, "restore.sql");
-        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSET lock_timeout = 0;\n-- HNMO_DB_END hnmo\n");
         var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
         File.Delete(sqlPath);
 
@@ -2453,7 +2453,7 @@ public class SignedUpdateTests
         var markerFile = Path.Combine(this._save, "hnmo-settings.json");
         File.WriteAllText(markerFile, "{\"WebPort\":8080}\n");
         var sqlPath = Path.Combine(this._save, "restore.sql");
-        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSET lock_timeout = 0;\n-- HNMO_DB_END hnmo\n");
         var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
         File.Delete(sqlPath);
         File.WriteAllText(markerFile, "{\"WebPort\":9090}\n");
@@ -2615,7 +2615,7 @@ public class SignedUpdateTests
         });
 
         var sqlPath = Path.Combine(this._save, "restore.sql");
-        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSET lock_timeout = 0;\n-- HNMO_DB_END hnmo\n");
         var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
         File.Delete(sqlPath);
 

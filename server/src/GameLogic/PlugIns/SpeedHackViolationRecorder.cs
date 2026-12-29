@@ -96,7 +96,7 @@ internal sealed class SpeedHackViolationRecorder
 
         if (sanction.BanAccount)
         {
-            await SaveSharedBanAsync(player).ConfigureAwait(false);
+            await SeasonSharedAccounts.TryChangeSharedAccountAsync(player, static account => account.State = AccountState.Banned).ConfigureAwait(false);
             await player.SaveProgressAsync().ConfigureAwait(false);
         }
 
@@ -111,27 +111,6 @@ internal sealed class SpeedHackViolationRecorder
         else
         {
             // Do nothing if no actions are required.
-        }
-    }
-
-    private static async ValueTask SaveSharedBanAsync(Player player)
-    {
-        if (player.Account?.LoginName is not { } loginName)
-        {
-            return;
-        }
-
-        try
-        {
-            if (!await SeasonSharedAccounts.ChangeSharedAccountAsync(loginName, player.GameContext.Configuration, static account => account.State = AccountState.Banned).ConfigureAwait(false))
-            {
-                player.Logger.LogError("The ban of account {Account} could not be saved in the shared account list.", loginName);
-            }
-        }
-        catch (Exception ex)
-        {
-            // The player still has to be saved and disconnected.
-            player.Logger.LogError(ex, "The ban of account {Account} could not be saved in the shared account list.", loginName);
         }
     }
 

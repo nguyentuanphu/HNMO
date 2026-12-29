@@ -7644,6 +7644,24 @@ namespace HNMO.GameLogic.Properties {
         /// </summary>
         public static string AbsentGuildMasterPlugIn_Description => ResourceManager.GetString("AbsentGuildMasterPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugIn_Name text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugIn_Name => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugIn_Description text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugIn_Description => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ElevationJewelConsumeHandlerPlugIn_Name text.</summary>
+        public static string ElevationJewelConsumeHandlerPlugIn_Name => ResourceManager.GetString("ElevationJewelConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ElevationJewelConsumeHandlerPlugIn_Description text.</summary>
+        public static string ElevationJewelConsumeHandlerPlugIn_Description => ResourceManager.GetString("ElevationJewelConsumeHandlerPlugIn_Description", resourceCulture)!;
+
         /// <summary>
         ///   Looks up a localized string similar to Zen per map table enabled.
         /// </summary>

@@ -795,16 +795,6 @@ public static class ServerCatalog
         server.WebPlayUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "webPlayUrl")) ?? server.WebPlayUrl;
         server.ClientManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "clientManifestUrl")) ?? server.ClientManifestUrl;
         server.PakManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "pakManifestUrl")) ?? server.PakManifestUrl;
-        if (string.IsNullOrWhiteSpace(server.ClientUpdatePublicKeyPem) &&
-            GetOptionalString(root, "clientUpdatePublicKeyPem") is { } advertisedKeyPem &&
-            Uri.TryCreate(origin, UriKind.Absolute, out var originUri) &&
-            ClientHostUpdater.IsTrustedUpdateTransportUri(originUri) &&
-            !ClientHostUpdater.IsOfficialUpdateOrigin(originUri) &&
-            ClientUpdateKeyPinStore.TryValidatePublicKeyPem(System.Text.Encoding.UTF8.GetBytes(advertisedKeyPem), out var normalizedKeyPem, out _))
-        {
-            server.ClientUpdatePublicKeyPem = normalizedKeyPem;
-        }
-
         if (root.TryGetProperty("connectPort", out var cpEl) &&
             cpEl.TryGetInt32(out var connectPortVal) &&
             connectPortVal is >= 1 and <= 65535)

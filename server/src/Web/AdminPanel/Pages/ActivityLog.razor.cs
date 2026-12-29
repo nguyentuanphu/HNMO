@@ -139,6 +139,7 @@ public partial class ActivityLog : ComponentBase
         ActivityKind.ItemMarket => L("Item market", "Chợ đồ"),
         ActivityKind.Administration => HNMO.Web.AdminPanel.Properties.Resources.VipActivityAdministration,
         ActivityKind.Loot or ActivityKind.Upgrade or ActivityKind.Consume or ActivityKind.Grant or ActivityKind.PvpKill
+            or ActivityKind.VaultZen or ActivityKind.MountShards or ActivityKind.SaveFailure
             => ActivityLabel($"ActivityLogKind{kind}"),
         _ => kind.ToString(),
     };

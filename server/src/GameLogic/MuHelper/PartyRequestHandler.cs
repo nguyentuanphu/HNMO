@@ -98,8 +98,7 @@ public static class PartyRequestHandler
         }
         finally
         {
-            await receiver.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
-            receiver.LastPartyRequester = null;
+            await receiver.TryEndPartyRequestAsync(requester).ConfigureAwait(false);
         }
 
         return success;

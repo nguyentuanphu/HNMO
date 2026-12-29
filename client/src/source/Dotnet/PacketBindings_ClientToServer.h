@@ -531,3 +531,5 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoMuRummyCommand)(int32_t, const c
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoAccountLanguage)(int32_t, const char16_t* );
 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoClientDevice)(int32_t, const char16_t* );
+
+typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoCharacterValuesRequest)(int32_t);

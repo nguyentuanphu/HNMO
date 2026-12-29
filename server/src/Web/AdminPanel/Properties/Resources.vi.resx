@@ -5332,6 +5332,15 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="ActivityLogKindPvpKill" xml:space="preserve">
     <value>Hạ gục PvP</value>
   </data>
+  <data name="ActivityLogKindVaultZen" xml:space="preserve">
+    <value>Zen kho đồ</value>
+  </data>
+  <data name="ActivityLogKindMountShards" xml:space="preserve">
+    <value>Mảnh thú cưỡi</value>
+  </data>
+  <data name="ActivityLogKindSaveFailure" xml:space="preserve">
+    <value>Không lưu được</value>
+  </data>
   <data name="ActivityLogSerials" xml:space="preserve">
     <value>Số sê-ri vật phẩm</value>
   </data>

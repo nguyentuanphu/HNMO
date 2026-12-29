@@ -28,6 +28,7 @@
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/Character/CriticalDamageRateLine.h"
+#include "GameLogic/Character/ServerCharacterValues.h"
 #include "GameLogic/Combat/CriticalDamageBonus.h"
 #include "GameLogic/Combat/CriticalDamageRate.h"
 #include "GameLogic/Items/FruitChance.h"
@@ -41,6 +42,9 @@ using namespace mu::ui::window;
 
 namespace
 {
+    // Items, effects and skills change the values while the window is open.
+    constexpr std::chrono::milliseconds ValuesRequestInterval{1000};
+
     float GetMasterSkillValue(ActionSkillType skill)
     {
         return CharacterAttribute->MasterSkillInfo[skill].GetSkillValue();
@@ -261,6 +265,9 @@ void mu::ui::window::CCharacterInfoWindow::Release()
 void mu::ui::window::CCharacterInfoWindow::Show(bool bShow)
 {
     mu::ui::window::CObject::Show(bShow);
+    // The values belong to the moment, and to the character which asked for them.
+    GameLogic::Character::ServerValues().Reset();
+    m_NextValuesRequest = {};
     if (m_RmlView.Document())
     {
         // A hidden window skips its sync, so it catches up before its document shows.
@@ -301,6 +308,13 @@ bool mu::ui::window::CCharacterInfoWindow::UpdateKeyEvent()
 
 bool mu::ui::window::CCharacterInfoWindow::Update()
 {
+    const auto now = std::chrono::steady_clock::now();
+    if (IsVisible() && SocketClient != nullptr && now >= m_NextValuesRequest)
+    {
+        m_NextValuesRequest = now + ValuesRequestInterval;
+        SocketClient->ToGameServer()->SendHnmoCharacterValuesRequest();
+    }
+
     SyncRmlModel();
     return true;
 }
@@ -887,6 +901,18 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
         }
     }
 
+    const GameLogic::Character::CharacterValues* serverValues = GameLogic::Character::ServerValues().Current();
+    const bool hasImp = pItemHelper && pItemHelper->Type == ITEM_IMP;
+    if (serverValues)
+    {
+        iMinIndex = iMaxIndex = 0;
+        iAttackDamageMin = GameLogic::Character::WithImp(serverValues->minimumPhysicalDamage, hasImp);
+        iAttackDamageMax = GameLogic::Character::WithImp(serverValues->maximumPhysicalDamage, hasImp);
+        iAttackRating = serverValues->attackRate;
+        // The options' part is shown behind it.
+        iAttackRatingPK = std::max(0, serverValues->attackRatePvp - itemoption380Attack - iAttackPowerRate);
+    }
+
     if (iAttackRating > 0)
     {
         if (iAttackDamageMin + iMinIndex >= iAttackDamageMax + iMaxIndex)
@@ -1090,7 +1116,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     wchar_t strBlocking[256];
 
     const float defenseSuccessRateMultiplier = ClampDefenseSuccessRateMultiplier(add_defense_success_rate_pvm);
-    const int defenseSuccessRate = static_cast<int>(CharacterAttribute->SuccessfulBlocking * defenseSuccessRateMultiplier);
+    int defenseSuccessRate = static_cast<int>(CharacterAttribute->SuccessfulBlocking * defenseSuccessRateMultiplier);
 
     int nAdd_FulBlocking = 0;
     if (g_isCharacterBuff((&Hero->Object), eBuff_Def_up_Ourforces))
@@ -1101,6 +1127,17 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
         _AddStat = defenseSuccessRate * _AddStat / 100;
         nAdd_FulBlocking += _AddStat;
+    }
+
+    int defenseSuccessRatePK = CharacterAttribute->SuccessfulBlockingPK + add_defense_success_rate_pvp;
+    if (serverValues)
+    {
+        t_adjdef = serverValues->defense;
+        maxdefense = iChangeRingAddDefense = 0;
+        defenseSuccessRate = bDexSuccess ? GameLogic::Character::RateWithoutSetBonus(serverValues->defenseRate)
+                                         : serverValues->defenseRate;
+        nAdd_FulBlocking = 0;
+        defenseSuccessRatePK = std::max(0, serverValues->defenseRatePvp - itemoption380Defense - iDefenseRate);
     }
 
     if (bDexSuccess)
@@ -1191,11 +1228,11 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (itemoption380Defense != 0 || iDefenseRate != 0)
     {
-        mu_swprintf(strBlocking, I18N::Game::DefenseRateDD2110, CharacterAttribute->SuccessfulBlockingPK + add_defense_success_rate_pvp, itemoption380Defense + iDefenseRate);
+        mu_swprintf(strBlocking, I18N::Game::DefenseRateDD2110, defenseSuccessRatePK, itemoption380Defense + iDefenseRate);
     }
     else
     {
-        mu_swprintf(strBlocking, I18N::Game::DefenseRateD, CharacterAttribute->SuccessfulBlockingPK + add_defense_success_rate_pvp);
+        mu_swprintf(strBlocking, I18N::Game::DefenseRateD, defenseSuccessRatePK);
     }
     model.agiLines.push_back({ StringUtils::WideToNarrow(strBlocking), "base" });
     m_RmlView.MarkDirty("agi_lines");
@@ -1420,6 +1457,17 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
             iMagicDamageMax += nTemp / 4 * fTemp;
         }
 
+        if (serverValues)
+        {
+            // The server's values are without the skill, which the window counts.
+            maxMg = 0;
+            iMagicDamageMin = serverValues->minimumWizardryDamage + iMagicDamageMinInitial - CharacterAttribute->MagicDamageMin;
+            iMagicDamageMax = serverValues->maximumWizardryDamage + iMagicDamageMaxInitial - CharacterAttribute->MagicDamageMax;
+            iMagicDamageMaxInitial = iMagicDamageMax;
+            iMagicDamageMin = GameLogic::Character::WithImp(iMagicDamageMin, hasImp);
+            iMagicDamageMax = GameLogic::Character::WithImp(iMagicDamageMax, hasImp);
+        }
+
         if (GameLogic::Items::IsStaffOrBookType(pWeaponRight->Type) ||
             GameLogic::Items::IsMagicSwordType(pWeaponRight->Type))
         {
@@ -1458,6 +1506,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
         int iCurseDamageMax = 0;
 
         gCharacterManager.GetCurseSkillDamage(CharacterAttribute->Skill[Hero->CurrentSkill], &iCurseDamageMin, &iCurseDamageMax);
+        const int curseSkillDamageMin = iCurseDamageMin - CharacterAttribute->CurseDamageMin;
+        const int curseSkillDamageMax = iCurseDamageMax - CharacterAttribute->CurseDamageMax;
 
         if (g_isCharacterBuff((&Hero->Object), eBuff_Berserker))
         {
@@ -1515,6 +1565,12 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
                     iCurseDamageMax += int(float(iCurseDamageMax) * 0.2f);
                 }
             }
+        }
+
+        if (serverValues)
+        {
+            iCurseDamageMin = serverValues->minimumCurseDamage + curseSkillDamageMin;
+            iCurseDamageMax = serverValues->maximumCurseDamage + curseSkillDamageMax;
         }
 
         if (GameLogic::Items::IsSummonerBook(pWeaponLeft))

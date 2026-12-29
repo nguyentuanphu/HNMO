@@ -79,7 +79,9 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         // Simulate SaveWithCoordinatedCoinsAsync committing the buyer context (receipt + sellerGrant) to DB,
         // then disabling buyer saves and returning false (uncertain answer).
         var buyerInner = buyer.PersistenceContext;
-        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(buyer, onSave: () => CommitThenUncertainAsync(buyer, buyerInner));
+        // The first save is the one before the sale, the second one is the sale.
+        var saveCalls = 0;
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(buyer, onSave: () => ++saveCalls == 1 ? null : CommitThenUncertainAsync(buyer, buyerInner));
 
         await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
 
@@ -215,8 +217,14 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         Assert.That(await buyer2.SaveProgressAsync().ConfigureAwait(false), Is.True);
 
         // Make buyer1's purchase stay Pending (uncertain commit).
+        var saveCalls = 0;
         CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(buyer1, onSave: () =>
         {
+            if (++saveCalls == 1)
+            {
+                return null; // the save before the sale
+            }
+
             buyer1.DisableSavesForTests();
             return ValueTask.FromResult(false);
         });
@@ -449,6 +457,77 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         Assert.That(buyer.SelectedCharacter!.Inventory!.Items.Count(i => i.GetId() == itemId), Is.EqualTo(1));
     }
 
+    /// <summary>The item of a seller who plays on another game server is moved by that server, not behind the seller's back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SellerOnAnotherGameServer_KeepsTheItemUntilLeavingAsync()
+    {
+        var (gameContext, seller, buyer, item) = await this.CreateStoreScenarioAsync(buyerCoins: 100, sellerCoins: 5, price: 30).ConfigureAwait(false);
+        var itemId = item.GetId();
+        var login = seller.Account!.LoginName;
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var opId = Guid.NewGuid();
+        using (var seed = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+        {
+            var receipt = seed.CreateNew<CashShopCoinGrant>();
+            receipt.AccountId = buyer.Account!.GetId();
+            receipt.CoinType = CashShopCoinType.WCoinC;
+            receipt.Amount = -30;
+            receipt.CreatedAt = DateTime.UtcNow;
+            receipt.AppliedAt = DateTime.UtcNow;
+            receipt.Reference = $"playerstore-buy:{opId:N}";
+            receipt.Reason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.PlayerStorePurchase);
+            Assert.That(await seed.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        Assert.That(
+            PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+            {
+                OperationId = opId,
+                ReceiptReference = $"playerstore-buy:{opId:N}",
+                SellerGrantReference = $"playerstore:{opId:N}",
+                BuyerAccountId = buyer.Account!.GetId(),
+                BuyerCharacterId = buyer.SelectedCharacter!.GetId(),
+                BuyerLogin = buyer.Account!.LoginName,
+                SellerAccountId = seller.Account!.GetId(),
+                SellerCharacterId = seller.SelectedCharacter!.GetId(),
+                SellerLogin = login,
+                ItemId = itemId,
+                ItemSlot = StoreSlot,
+                CoinType = CashShopCoinType.WCoinC,
+                Price = 30,
+                CreatedAtUtc = DateTime.UtcNow,
+                State = PendingPlayerStoreSaleState.Pending,
+            }),
+            Is.True);
+
+        // The second game server of the same season: the same data and login server, but without these players.
+        var loginServer = new HNMO.LoginServer.LoginServer();
+        Assert.That(await loginServer.TryLoginAsync(login, 0).ConfigureAwait(false), Is.True);
+        var otherServer = new Mock<IGameServerContext>();
+        otherServer.SetupGet(c => c.LoginServer).Returns(loginServer);
+        otherServer.SetupGet(c => c.Configuration).Returns(gameContext.Configuration);
+        otherServer.SetupGet(c => c.LoggerFactory).Returns(gameContext.LoggerFactory);
+        otherServer.SetupGet(c => c.PersistenceContextProvider).Returns(gameContext.PersistenceContextProvider);
+        otherServer.Setup(c => c.GetPlayersAsync()).ReturnsAsync([]);
+
+        await PlayerStorePendingSaleReconciler.ReconcileAsync(otherServer.Object, TimeSpan.Zero).ConfigureAwait(false);
+
+        Assert.That(PlayerStorePendingSaleStore.ListAll().Single().State, Is.EqualTo(PendingPlayerStoreSaleState.Pending));
+        Assert.That(seller.ShopStorage!.GetItem(StoreSlot), Is.SameAs(item));
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // Once the seller has left, any server may do it, and the account is free again afterwards.
+        await gameContext.RemovePlayerAsync(seller).ConfigureAwait(false);
+        await loginServer.LogOffAsync(login, 0).ConfigureAwait(false);
+        await PlayerStorePendingSaleReconciler.ReconcileAsync(otherServer.Object, TimeSpan.Zero).ConfigureAwait(false);
+
+        Assert.That(PlayerStorePendingSaleStore.ListAll().Single().State, Is.EqualTo(PendingPlayerStoreSaleState.AwaitingDelivery));
+        Assert.That(await loginServer.TryLoginAsync(login, 0).ConfigureAwait(false), Is.True);
+    }
+
     /// <summary>P0 #3: When onlineSeller.SaveProgressAsync returns false with SavesDisabled, AwaitingDelivery and HeldStorageId stay intact.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -525,8 +604,9 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         BlockingSaveOutcomeProxy.Install(buyer, onSave: () =>
         {
             saveCalls++;
-            if (saveCalls == 1)
+            if (saveCalls == 2)
             {
+                // The first one is the save before the sale.
                 return ValueTask.FromException<bool>(new IOException("simulated lost DB connection"));
             }
 
@@ -566,7 +646,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         Assert.That(await buyer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.False);
         Assert.That(await buyerInner.SaveChangesAsync().ConfigureAwait(false), Is.False, "Inner ISaveBlockingContext must be blocked.");
         Assert.That(((ISaveBlockingContext)buyerInner).SavesBlocked, Is.True);
-        Assert.That(saveCalls, Is.EqualTo(1), "No subsequent save call may reach the underlying context.");
+        Assert.That(saveCalls, Is.EqualTo(2), "No subsequent save call may reach the underlying context.");
     }
 
     /// <summary>

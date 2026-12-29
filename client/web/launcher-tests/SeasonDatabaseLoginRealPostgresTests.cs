@@ -172,21 +172,21 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
             var hnmoSql = string.Join(
                 "\n",
                 "-- HNMO_DB_BEGIN hnmo",
-                "CREATE TABLE IF NOT EXISTS s6_backup_probe (v text NOT NULL);",
-                "TRUNCATE s6_backup_probe;",
+                "SET statement_timeout = 0;",
+                "CREATE TABLE s6_backup_probe (v text NOT NULL);",
                 "INSERT INTO s6_backup_probe (v) VALUES ('from_backup');",
                 "-- HNMO_DB_END hnmo",
                 "-- HNMO_DB_BEGIN hnmo_s6",
-                "SELECT 1;",
+                "SET statement_timeout = 0;",
                 "-- HNMO_DB_END hnmo_s6",
                 "-- HNMO_DB_BEGIN hnmo_s9",
-                "SELECT 1;",
+                "SET statement_timeout = 0;",
                 "-- HNMO_DB_END hnmo_s9",
                 "-- HNMO_DB_BEGIN hnmo_arena",
-                "SELECT 1;",
+                "SET statement_timeout = 0;",
                 "-- HNMO_DB_END hnmo_arena",
                 "-- HNMO_DB_BEGIN hnmo_classic",
-                "SELECT 1;",
+                "SET statement_timeout = 0;",
                 "-- HNMO_DB_END hnmo_classic",
                 string.Empty);
             await File.WriteAllTextAsync(dumpPath, hnmoSql).ConfigureAwait(false);
@@ -201,7 +201,7 @@ public sealed class SeasonDatabaseLoginRealPostgresTests
 
             // 2b. Simulate restoring a 1.0.8 single-database backup (plain SQL without -- HNMO_DB_BEGIN markers, no keys/db-logins.dat).
             var dump108Path = Path.Combine(folder, "backup108.sql");
-            var sql108 = "CREATE TABLE IF NOT EXISTS legacy_108_state (v text NOT NULL);\nTRUNCATE legacy_108_state;\nINSERT INTO legacy_108_state (v) VALUES ('from_108_backup');\n";
+            var sql108 = "SET statement_timeout = 0;\nCREATE TABLE legacy_108_state (v text NOT NULL);\nINSERT INTO legacy_108_state (v) VALUES ('from_108_backup');\n";
             await File.WriteAllTextAsync(dump108Path, sql108).ConfigureAwait(false);
             var backup108 = ControlOperations.CreateBackupZip(saveDir, dump108Path);
             File.Delete(dump108Path);

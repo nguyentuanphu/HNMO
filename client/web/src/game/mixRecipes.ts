@@ -6,8 +6,9 @@
 import { fetchBytes } from '../bmd.js';
 import type { Item } from './inventory.js';
 import { itemDefinition } from './items.js';
-import { itemNameText, itemRequiredLevel } from './itemTooltip.js';
+import { hasLevel380Option, itemNameText, itemRequiredLevel } from './itemTooltip.js';
 import { itemValue } from './itemValue.js';
+import { realmFeatures } from './seasonNineClient.js';
 
 /** The mix types (_MIX_TYPES): which recipes the window checks the items against. */
 export const MixType = {
@@ -75,7 +76,7 @@ const RECIPE_TEXTS: Record<number, string> = {
   2263: 'Items except Chaos Card', 2265: 'Chaos card combination', 2267: "Can't execute combination.", 2336: 'Equipment item',
   2396: 'Scroll of Blood', 2560: 'Cherry Blossoms branches assembly', 2664: 'Seed Extraction', 2665: 'Seed Sphere Assembly',
   2669: 'Seed sphere application', 2670: 'Seed sphere destruction', 2791: 'Complete Secromicon', 2881: 'Golden Box', 2882: 'Silver Box',
-  3086: '+14 Item Creation', 3087: '+15 Item Creation',
+  3086: '+14 Item Creation', 3087: '+15 Item Creation', 3758: 'Socket Weapon',
 };
 
 /** GetMixRecipeText: the text of a number in a recipe, empty for one mix.bmd doesn't use. */
@@ -95,6 +96,11 @@ export function recipeName(recipe: Recipe): string {
   if (c === 0) return `${recipeText(a)} ${recipeText(b)}`;
   return `${recipeText(a)} ${recipeText(b)} ${recipeText(c)}`;
 }
+
+// The mixes of the Classic server (kClassicMixes of the desktop's MixAvailability.h): mix.bmd holds the ones of
+// Season 6.3, and a mix the server doesn't know is not offered.
+const CLASSIC_MIXES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 14, 18, 33, 34, 35, 40, 41, 42, 43, 44, 45, 51, 52]);
+const isOffered = (recipe: Recipe): boolean => !realmFeatures().isClassic || CLASSIC_MIXES.has(recipe.id);
 
 const BUX = [0xfc, 0xcf, 0xab];
 const RECIPE_SIZE = 656;
@@ -266,6 +272,8 @@ const LOW_ITEMS = new Set<number>([
 const LOW_ARMOUR_SETS = [0, 2, 4, 5, 6, 7, 8, 10, 11, 12];
 
 function isSourceOfRefiningStone(item: MixItem): boolean {
+  // The server refines neither ancient items nor ones with a Jewel of Harmony's option.
+  if (item.special & (SP.SETITEM | SP.HARMONY)) return false;
   if (item.level >= 4) return true;
   if (LOW_ITEMS.has(item.type)) return false;
   const group = Math.floor(item.type / MAX_ITEM_INDEX), number = item.type % MAX_ITEM_INDEX;
@@ -277,6 +285,8 @@ const forWeapon = (item: MixItem): boolean => isSeedSphere(item) && (item.type -
 const forArmor = (item: MixItem): boolean => isSeedSphere(item) && (item.type - WING) % 2 === 1;
 const isChaosItem = (item: MixItem): boolean => item.type === T.CHAOS_DRAGON_AXE || item.type === T.CHAOS_NATURE_BOW || item.type === T.CHAOS_LIGHTNING_STAFF;
 const isUpgradable = (item: MixItem): boolean => item.isEquipment || item.isWing || item.isUpgradedWing || item.is3rdUpgradedWing;
+/** The socket weapon takes only an item which carries a seed sphere (0xfe is an empty socket, 0xff none). */
+const hasMountedSphere = (item: MixItem): boolean => item.sockets.some((byte) => byte < 0xfe);
 const isOptionItem = (source: RecipeItem): boolean => source.countMin === 0;
 
 function checkItem(r: RecipeItem, s: MixItem): boolean {
@@ -359,14 +369,17 @@ export class MixRecipes {
     if (mixItem.isCharm && (current === null || current.charmOption === 'A') && this.totalCharmBonus + mixItem.count <= 10) return true;
     if (mixItem.isChaosCharm && (current === null || current.charmOption === 'A') && this.totalChaosCharmCount < 1) return true;
     for (const recipe of this.recipes) {
-      for (const source of recipe.sources) {
+      if (!isOffered(recipe)) continue;
+      for (const [j, source] of recipe.sources.entries()) {
         if (this.totalCharmBonus > 0 && recipe.charmOption !== 'A') continue;
         if (checkItem(source, mixItem)
           && !(recipe.mixOption === 'B' && isChaosItem(mixItem))
-          && !(recipe.mixOption === 'C' && mixItem.added380)
+          // Not every item from level 380 on has the option which the mix would add.
+          && !(recipe.mixOption === 'C' && (mixItem.added380 || (j === 0 && !hasLevel380Option(mixItem.type))))
           && !(recipe.mixOption === 'D' && mixItem.fenrirAdded)
           && !(recipe.mixOption === 'E' && !isUpgradable(mixItem))
-          && !(recipe.mixOption === 'G' && !isSourceOfRefiningStone(mixItem))) return true;
+          && !(recipe.mixOption === 'G' && !isSourceOfRefiningStone(mixItem))
+          && !(recipe.mixOption === 'J' && j === 0 && !hasMountedSphere(mixItem))) return true;
       }
     }
     return false;
@@ -376,6 +389,7 @@ export class MixRecipes {
   checkRecipe(items: MixItem[]): number {
     this.curIndex = 0;
     for (const recipe of this.recipes) {
+      if (!isOffered(recipe)) continue;
       for (const item of items) item.testCount = item.count;
       if (this.checkRecipeSub(recipe, items)) {
         this.curIndex = recipe.index + 1;
@@ -399,7 +413,8 @@ export class MixRecipes {
       if (!isOptionItem(source)) found = false;
       for (const item of items) {
         if (checkItem(source, item) && item.testCount > 0 && source.countMax >= test[j] + item.testCount
-          && !(recipe.mixOption === 'H' && forArmor(item)) && !(recipe.mixOption === 'I' && forWeapon(item))) {
+          && !(recipe.mixOption === 'H' && forArmor(item)) && !(recipe.mixOption === 'I' && forWeapon(item))
+          && !(recipe.mixOption === 'J' && j === 0 && !hasMountedSphere(item))) {
           if (item.testCount >= source.countMax) { test[j] += source.countMax; item.testCount -= source.countMax; }
           else { test[j] += item.testCount; item.testCount = 0; }
           found = true;
@@ -424,7 +439,7 @@ export class MixRecipes {
 
   /** CheckRecipeSimilarity: the recipe the items come closest to. */
   checkSimilarity(items: MixItem[]): number {
-    if (items.length === 0 && this.recipes.length === 1) {
+    if (items.length === 0 && this.recipes.length === 1 && isOffered(this.recipes[0])) {
       this.mostSimilarIndex = 1;
       const first = this.recipes[0];
       this.mostSimilarSourceTest = first.sources.map(() => first.sources[0].countMax);
@@ -433,6 +448,7 @@ export class MixRecipes {
     let best = 0, bestPoints = 0;
     this.mostSimilarSourceTest = new Array<number>(8).fill(0);
     for (const recipe of this.recipes) {
+      if (!isOffered(recipe)) continue;
       this.mixSourceTest = new Array<number>(8).fill(0);
       recipe.sources.forEach((source, i) => { this.mixSourceTest[i] = source.countMax; });
       for (const item of items) item.testCount = item.count;

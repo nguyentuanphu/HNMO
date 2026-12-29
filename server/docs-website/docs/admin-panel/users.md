@@ -42,11 +42,9 @@ environment and can't be edited here.
 
 ## Creating the first user
 
-On a fresh installation the panel has no user yet and is therefore reachable
-without a login. Create your first user right after the
-[installation](setup.md) finished — or, better, configure a
-[bootstrap user](authentication.md#bootstrap-user) before the first start, so
-that window never exists.
+On a fresh installation the panel has no user yet. Create the first one on the
+host computer itself, or configure a
+[bootstrap user](authentication.md#bootstrap-user) before the first start.
 
 ## Securing the panel
 

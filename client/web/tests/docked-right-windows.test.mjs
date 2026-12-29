@@ -1536,6 +1536,7 @@ test('main.ts wires all 7 non-castle_window docked groups into RightDockCoordina
     assert.match(mainSrc, new RegExp(`'${qid}'`), `main.ts should include quest window ${qid} in coordinator registration`);
   }
   assert.match(mainSrc, /coordinator\.register\(kind,/);
+  assert.match(mainSrc, /new LuckyItemMachine\(\{[\s\S]*beforeOpen:\s*\(\)\s*=>\s*dockCoordinator\?\.willOpen\('inventory_secondary',\s*false\)/, 'main.ts must wire LuckyItemMachine beforeOpen into RightDockCoordinator');
   assert.doesNotMatch(mainSrc, /register\(['"]castle['"]/, 'main.ts must not register castle_window (AD boundary)');
   assert.doesNotMatch(mainSrc, /if\s*\(\s*itemWindows\.bag\.isOpen\s*\)\s*petInfoWindow\.close\(/, 'inventory must keep pet open per workspace.rml:76-77');
 });

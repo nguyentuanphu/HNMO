@@ -56,4 +56,15 @@ enum class BandedEvent
 
     return 0;
 }
+
+/// The index of the button which is open for the hero: the band of its level, or the one behind the
+/// bands (bands.size(), "master level") for a third class which has reached the last band. After a
+/// reset a third class starts again at level 1; the server lets it in by its present level.
+[[nodiscard]] inline int EntryOfHero(std::span<const LevelBand> bands, int level, bool isMaster)
+{
+    if (isMaster && !bands.empty() && level >= bands.back().lowest)
+        return static_cast<int>(bands.size());
+
+    return BandOfLevel(bands, level);
+}
 } // namespace GameLogic::Events

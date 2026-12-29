@@ -320,7 +320,7 @@ public class BackupRestoreEndpointTests
 
             using (var w = new StreamWriter(zip.CreateEntry("database.sql").Open()))
             {
-                w.Write("SELECT 1;");
+                w.Write("SET lock_timeout = 0;");
             }
 
             using (var s = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())

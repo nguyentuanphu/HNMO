@@ -9,6 +9,7 @@
 #include "GameLogic/Skills/MasterActiveSkills.h"
 #include "GameLogic/Skills/SkillManaCost.h"
 #include "GameLogic/Skills/SkillDistances.h"
+#include "GameLogic/Skills/ServerSkillRequirements.h"
 #include "GameLogic/Skills/SkillCooldownMemory.h"
 
 CSkillManager gSkillManager;
@@ -180,6 +181,12 @@ void CSkillManager::GetSkillInformation(int iType, int iLevel, wchar_t* lpszName
 void CSkillManager::GetSkillInformation_Energy(int iType, int* piEnergy)
 {
     if (!piEnergy) return;
+
+    if (const auto* server = GameLogic::Skills::ServerRequirements().Find(iType))
+    {
+        *piEnergy = server->energy;
+        return;
+    }
 
     SKILL_ATTRIBUTE* p = &SkillAttribute[iType];
 
@@ -397,6 +404,15 @@ void CSkillManager::RebuildSkillAttributeRequirementsCache()
         if (isGuardian && (baseSkill == AT_SKILL_TELEPORT_ALLY || baseSkill == AT_SKILL_TELEPORT))
         {
             m_aSkillAttributeRequirementsMet[skillType] = false;
+            continue;
+        }
+
+        // The server checks the learned skill itself, also a strengthened one.
+        if (const auto* server = GameLogic::Skills::ServerRequirements().Find(skillType))
+        {
+            m_aSkillAttributeRequirementsMet[skillType] = server->level <= heroCharacterInfo.SkillLevel
+                && server->strength <= heroCharacterInfo.SkillStrength && server->agility <= heroCharacterInfo.SkillDexterity
+                && server->energy <= heroCharacterInfo.SkillEnergy && server->leadership <= heroCharacterInfo.SkillCharisma;
             continue;
         }
 

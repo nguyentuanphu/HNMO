@@ -260,6 +260,7 @@ public class TradeButtonAction : BaseTradeAction
         }
 
         var itemsCommitted = false;
+        var (traderInventory, partnerInventory) = (ActualStorageOf(trader.Inventory?.ItemStorage), ActualStorageOf(tradingPartner.Inventory?.ItemStorage));
         try
         {
             // The items keep their state: a new item is inserted, and changes which their owner didn't save yet are written.
@@ -292,11 +293,15 @@ public class TradeButtonAction : BaseTradeAction
                     "game",
                     null,
                     []);
-                TradeMoneyDelta[] moneyChanges =
-                [
-                    new(traderStorage.GetId(), partnerMoney - traderMoney),
-                    new(partnerStorage.GetId(), traderMoney - partnerMoney),
-                ];
+
+                // The offered Zen already left the inventories, the other one's comes when the trade is written.
+                MoneyHandover[] moneyChanges = traderMoney == 0 && partnerMoney == 0
+                    ? []
+                    :
+                    [
+                        new(trader.PersistenceContext, traderStorage, partnerMoney - traderMoney, partnerMoney),
+                        new(tradingPartner.PersistenceContext, partnerStorage, traderMoney - partnerMoney, traderMoney),
+                    ];
                 var otherPlayer = ReferenceEquals(receiptPlayer, trader) ? tradingPartner as Player : null;
                 if (!await AssetOperationCommitter.CommitHandoverAsync(receiptPlayer, otherPlayer, atomicTradeContext, request, moneyChanges).ConfigureAwait(false))
                 {
@@ -315,8 +320,8 @@ public class TradeButtonAction : BaseTradeAction
             // The offers are empty then: a later cancellation gives back what is offered.
             trader.TradingMoney = 0;
             tradingPartner.TradingMoney = 0;
-            trader.Money += partnerMoney;
-            tradingPartner.Money += traderMoney;
+            GiveMoney(trader, traderInventory, partnerMoney);
+            GiveMoney(tradingPartner, partnerInventory, traderMoney);
 
             // Attaching a transferred item's entire graph would walk the receiving
             // inventory and can collide with items that context already tracks.
@@ -377,6 +382,18 @@ public class TradeButtonAction : BaseTradeAction
                 await GiveBackItemsAsync(partnerOffer, tradingPartner, trader, itemContext).ConfigureAwait(false);
             }
         }
+    }
+
+    // A player who is just leaving has no character anymore, and would lose the Zen: it goes into the inventory itself then.
+    private static void GiveMoney(ITrader trader, ItemStorage? inventory, int amount)
+    {
+        if (trader is Player { SelectedCharacter: null } && inventory is not null)
+        {
+            inventory.Money += amount;
+            return;
+        }
+
+        trader.Money += amount;
     }
 
     private async ValueTask<bool> CheckItemsAreTradableAsync(ITrader trader, IEnumerable<Item> items)

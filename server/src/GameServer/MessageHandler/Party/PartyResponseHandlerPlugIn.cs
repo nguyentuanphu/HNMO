@@ -29,13 +29,12 @@ internal class PartyResponseHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (packet.Length < 4)
+        if (packet.Length < PartyInviteResponse.Length)
         {
-            // Shorter than the part which is always there. The rest may be missing, depending on the client.
             return;
         }
 
         PartyInviteResponse message = packet;
-        await this._action.HandleResponseAsync(player, message.Accepted).ConfigureAwait(false);
+        await this._action.HandleResponseAsync(player, message.RequesterId, message.Accepted).ConfigureAwait(false);
     }
 }

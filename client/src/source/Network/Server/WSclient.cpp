@@ -100,6 +100,7 @@
 #include "GameLogic/Skills/MasterActiveSkills.h"
 #include "GameLogic/Skills/HnmoSkills.h"
 #include "GameLogic/Skills/SkillDataRange.h"
+#include "GameLogic/Skills/ServerSkillRequirements.h"
 #include "GameLogic/Skills/SkillCooldownMemory.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Combat/HnmoSkillCast.h"
@@ -156,6 +157,7 @@ using namespace mu::ui::window;
 #include "Network/Server/RemoveAllianceGuildResult.h"
 #include "Network/Server/ConnectionInfoPacket.h"
 #include "GameLogic/Items/ItemCategories.h"
+#include "GameLogic/Character/ServerCharacterValues.h"
 #include "GameLogic/Items/ItemStackLimits.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "GameLogic/Skills/SkillHotkeyConfiguration.h"
@@ -1591,6 +1593,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().Reset();
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::Items::StackLimits().Reset();
+    GameLogic::Skills::ServerRequirements().Reset();
+    gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
     GameLogic::SeasonNine::ClientState().Reset();
     if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
@@ -13986,6 +13990,15 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Items::StackLimits().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
             mu::ui::window::ShowItemStackAnswer();
+        }
+        else if (!bIsC1C3 && subcode == 0x7A)
+        {
+            GameLogic::Skills::ServerRequirements().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            gSkillManager.InvalidateSkillAttributeRequirementsCache();
+        }
+        else if (bIsC1C3 && subcode == 0x79)
+        {
+            GameLogic::Character::ServerValues().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x57)
         {

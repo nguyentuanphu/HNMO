@@ -327,8 +327,24 @@ public static class PlayerStorePendingSaleReconciler
         Player? newlyOnlineSeller = null;
         var gate = OfflineSellerGates.GetOrAdd(pending.SellerCharacterId, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync().ConfigureAwait(false);
+        var loginServer = (gameContext as IGameServerContext)?.LoginServer;
+        var reservationId = 0;
         try
         {
+            // The seller may play on another game server of the season, where this one doesn't see them. Then their own
+            // server moves the item. The reservation also keeps them from logging in while the item is moved here.
+            if (loginServer is not null && !string.IsNullOrEmpty(pending.SellerLogin))
+            {
+                var newId = Random.Shared.Next(byte.MaxValue + 1, int.MaxValue);
+                if (!await loginServer.TryReserveAccountAsync(pending.SellerLogin, newId).ConfigureAwait(false))
+                {
+                    // Online here after all, or on another server: the next round looks again.
+                    return HoldOutcome.Retry;
+                }
+
+                reservationId = newId;
+            }
+
             var refreshedOnline = (await gameContext.GetPlayersAsync().ConfigureAwait(false)).ToList();
             newlyOnlineSeller = refreshedOnline.FirstOrDefault(p => p.SelectedCharacter?.GetId() == pending.SellerCharacterId);
             if (newlyOnlineSeller is null)
@@ -383,7 +399,17 @@ public static class PlayerStorePendingSaleReconciler
         }
         finally
         {
-            gate.Release();
+            try
+            {
+                if (reservationId != 0)
+                {
+                    await loginServer!.ReleaseAccountReservationAsync(pending.SellerLogin, reservationId).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
 
         // Seller came online while waiting on the offline gate: take the online lock path outside the offline gate.

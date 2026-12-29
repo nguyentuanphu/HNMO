@@ -1113,4 +1113,10 @@
   <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Fügt Standardinhalte für leere klassische Feiertagsboxen (Knaller und Olivenzweig) hinzu.</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Name" xml:space="preserve"><value>Maximale Reparaturhaltbarkeit der Pandora-Spitzhacke (255)</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Description" xml:space="preserve"><value>Erhöht das Reparaturlimit der Pandora-Spitzhacke in den Season-6-Event-Einstellungen von 120 auf 255, passend zur Haltbarkeit einer neuen Spitzhacke, und behält alle vom Betreiber gewählten Werte bei.</value></data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Name" xml:space="preserve">
+    <value>Veredelung von Glücksgegenständen bei David</value>
+  </data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Description" xml:space="preserve">
+    <value>David in Elveland veredelt eine Glücksrüstung zu einem Juwel der Erweiterung oder der Erhebung: 60 % Erfolg bei voller Haltbarkeit, 10 % bei einer abgenutzten.</value>
+  </data>
 </root>

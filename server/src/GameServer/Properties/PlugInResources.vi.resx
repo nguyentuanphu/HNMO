@@ -3212,4 +3212,22 @@
   <data name="HnmoVaultPageViewPlugIn_Description" xml:space="preserve">
     <value>Gửi thông tin trang rương đồ (trang đang dùng, trang đã mở, giá) tới web client.</value>
   </data>
+  <data name="HnmoCharacterValuesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý chỉ số nhân vật</value>
+  </data>
+  <data name="HnmoCharacterValuesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Trả lời các chỉ số trong cửa sổ nhân vật đúng như máy chủ dùng khi chiến đấu.</value>
+  </data>
+  <data name="HnmoCharacterValuesViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị chỉ số nhân vật</value>
+  </data>
+  <data name="HnmoCharacterValuesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi các chỉ số trong cửa sổ nhân vật đúng như máy chủ dùng khi chiến đấu.</value>
+  </data>
+  <data name="HnmoSkillRequirementsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: hiển thị điều kiện kỹ năng</value>
+  </data>
+  <data name="HnmoSkillRequirementsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi các điều kiện mà kỹ năng yêu cầu ở nhân vật đúng như máy chủ kiểm tra.</value>
+  </data>
 </root>

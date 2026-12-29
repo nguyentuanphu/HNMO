@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Http;
 
 /// <summary>
@@ -36,6 +37,7 @@ public class ReverseProxyAuthenticationService
 
     private readonly AdminUserAvailabilityService _userAvailability;
     private readonly AdminPrincipalValidator _principalValidator;
+    private readonly AdminAuditSettings? _auditSettings;
     private readonly ConcurrentDictionary<(string UserId, string SecurityStamp), DateTime> _validUntil = new();
 
     /// <summary>
@@ -43,10 +45,12 @@ public class ReverseProxyAuthenticationService
     /// </summary>
     /// <param name="userAvailability">The user availability service.</param>
     /// <param name="principalValidator">The validator of the authenticated principals.</param>
-    public ReverseProxyAuthenticationService(AdminUserAvailabilityService userAvailability, AdminPrincipalValidator principalValidator)
+    /// <param name="auditSettings">Tells whether this is the in-memory demo, which is open.</param>
+    public ReverseProxyAuthenticationService(AdminUserAvailabilityService userAvailability, AdminPrincipalValidator principalValidator, AdminAuditSettings? auditSettings = null)
     {
         this._userAvailability = userAvailability;
         this._principalValidator = principalValidator;
+        this._auditSettings = auditSettings;
     }
 
     /// <summary>
@@ -68,7 +72,7 @@ public class ReverseProxyAuthenticationService
     public static string GrafanaRoleHeaderName => "X-HNMO-Grafana-Role";
 
     /// <summary>
-    /// Gets the user name which is used in the initial setup mode, when no user exists yet.
+    /// Gets the user name which is used in the open demo, when no user exists yet.
     /// </summary>
     public static string SetupUserName => "setup";
 
@@ -126,7 +130,10 @@ public class ReverseProxyAuthenticationService
     {
         if (!await this._userAvailability.AnyUserExistsAsync(cancellationToken).ConfigureAwait(false))
         {
-            return new ReverseProxyAuthenticationResult(StatusCodes.Status204NoContent, SetupUserName, AdminRoles.Administrator);
+            // Nobody is let in before the first user exists, just like at the admin panel itself; only the open demo is.
+            return this._auditSettings?.IsOpenDemo(anyAdminUserExists: false) is true
+                ? new ReverseProxyAuthenticationResult(StatusCodes.Status204NoContent, SetupUserName, AdminRoles.Administrator)
+                : new ReverseProxyAuthenticationResult(StatusCodes.Status401Unauthorized);
         }
 
         if (!await this.IsValidAsync(principal, cancellationToken).ConfigureAwait(false))

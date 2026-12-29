@@ -356,6 +356,9 @@ public class LoginAction
         return null;
     }
 
+    /// <summary>Template accounts can be logged in several times at once, so each session has its own name in the folder's list.</summary>
+    private static string TemplatePlace(string username) => $"{username}*{Guid.NewGuid():N}";
+
     private static bool TryAdmitLicensed(Player player, string username)
     {
         FolderSeat.RefreshForLogin();
@@ -795,7 +798,7 @@ public class LoginAction
                 }
 
                 // The folder's licensed player limit, before the offline session is stopped (see LicensedPlayerLimit).
-                if (!offlinePlayer.IsTemplatePlayer && offlinePlayer.Account is not { IsBot: true } && !TryAdmitLicensed(player, username))
+                if (!TryAdmitLicensed(player, isTemplateOffline ? TemplatePlace(username) : username))
                 {
                     return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
                 }
@@ -924,8 +927,8 @@ public class LoginAction
                 return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
             }
 
-            // The folder's licensed player limit (see LicensedPlayerLimit); bots and templates don't count.
-            if (!loadedAccount.IsBot && !loadedAccount.IsTemplate && !TryAdmitLicensed(player, username))
+            // The folder's licensed player limit (see LicensedPlayerLimit); whoever logs in from a client counts.
+            if (!TryAdmitLicensed(player, loadedAccount.IsTemplate ? TemplatePlace(username) : username))
             {
                 return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
             }

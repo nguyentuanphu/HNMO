@@ -3113,6 +3113,24 @@
   <data name="AbsentGuildMasterPlugIn_Description" xml:space="preserve">
     <value>Passes a guild to another member when its master was away for the days set on the page of gameplay rules. Off until days are set there.</value>
   </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Extension Consume Handler</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores the durability of a lucky armor which is not worn out completely.</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name" xml:space="preserve">
+    <value>Restored durability</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description" xml:space="preserve">
+    <value>The durability which one jewel gives back, at most up to the full durability of the item (255).</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Elevation Consume Handler</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Adds a random harmony option to a lucky armor which has none.</value>
+  </data>
   <data name="RateTuning_ZenTableEnabled_Name" xml:space="preserve">
     <value>Zen per map table enabled</value>
   </data>

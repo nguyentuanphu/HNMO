@@ -123,14 +123,19 @@ public class DropItemAction
 
         // We have to save here already. Otherwise, if the item got modified since last
         // save point by the dropper, changes would not be saved by the picking up player!
+        var isSaved = false;
         try
         {
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            isSaved = await player.SaveProgressAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            // Without this, the item was gone from the inventory and never reached the floor.
             player.Logger.LogError(ex, "Couldn't save before dropping {Item} of {Player}; the drop is cancelled.", item, player);
+        }
+
+        if (!isSaved)
+        {
+            // Without this, the item was gone from the inventory and never reached the floor.
             if (!await player.Inventory!.AddItemAsync(originalSlot, item).ConfigureAwait(false))
             {
                 await player.Inventory.AddItemAsync(item).ConfigureAwait(false);

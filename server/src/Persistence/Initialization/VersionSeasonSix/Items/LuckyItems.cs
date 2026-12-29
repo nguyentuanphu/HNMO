@@ -8,6 +8,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.Interfaces;
@@ -29,6 +30,21 @@ internal class LuckyItems : InitializerBase
     /// The number of the crafting of the lucky item exchange, which the client sends when the player exchanges a ticket.
     /// </summary>
     internal const byte TicketExchangeCraftingNumber = 51;
+
+    /// <summary>
+    /// The number of the crafting which refines a lucky armor, which the client sends for the second choice at David.
+    /// </summary>
+    internal const byte RefiningCraftingNumber = 52;
+
+    /// <summary>
+    /// The success rate of the refining of an armor with full durability (item data of the Season 6/9 server suites).
+    /// </summary>
+    internal const byte RefiningRateUnworn = 60;
+
+    /// <summary>
+    /// The success rate of the refining of a worn armor (item data of the Season 6/9 server suites).
+    /// </summary>
+    internal const byte RefiningRateWorn = 10;
 
     /// <summary>
     /// The level requirement of the lucky armors of the first tier.
@@ -72,12 +88,12 @@ internal class LuckyItems : InitializerBase
     /// <summary>
     /// Gets the item numbers of the lucky armors, which are the same for helms, armors, pants, gloves and boots.
     /// </summary>
-    internal static short FirstLuckyArmorNumber => 62;
+    internal static short FirstLuckyArmorNumber => LuckyArmor.FirstNumber;
 
     /// <summary>
     /// Gets the item number of the last lucky armor.
     /// </summary>
-    internal static short LastLuckyArmorNumber => 72;
+    internal static short LastLuckyArmorNumber => LuckyArmor.LastNumber;
 
     /// <summary>
     /// Gets the item numbers (of group 13) of the lucky item tickets.
@@ -95,7 +111,7 @@ internal class LuckyItems : InitializerBase
     /// </summary>
     /// <param name="item">The item definition.</param>
     /// <returns><c>true</c>, if the item definition is a lucky armor.</returns>
-    internal static bool IsLuckyArmor(ItemDefinition item) => item.Group is >= 7 and <= 11 && item.Number >= FirstLuckyArmorNumber && item.Number <= LastLuckyArmorNumber;
+    internal static bool IsLuckyArmor(ItemDefinition item) => LuckyArmor.IsLuckyArmor(item);
 
     /// <summary>
     /// Determines whether the item definition is one of the lucky items of this initializer.
@@ -158,6 +174,46 @@ internal class LuckyItems : InitializerBase
                 result.Reference = reference;
                 craftingSettings.ResultItems.Add(result);
             }
+        }
+
+        return crafting;
+    }
+
+    /// <summary>
+    /// Creates the crafting which refines a lucky armor to a jewel of extension or a jewel of elevation.
+    /// </summary>
+    /// <returns>The crafting.</returns>
+    internal ItemCrafting CreateRefiningCrafting()
+    {
+        var crafting = this.Context.CreateNew<ItemCrafting>();
+        crafting.Name = LocalizedString.FromResource(() => CraftingNames.LuckyItemRefining);
+        crafting.Number = RefiningCraftingNumber;
+        crafting.ItemCraftingHandlerClassName = typeof(LuckyItemRefiningCrafting).FullName!;
+        var craftingSettings = this.Context.CreateNew<SimpleCraftingSettings>();
+        crafting.SimpleCraftingSettings = craftingSettings;
+        craftingSettings.SuccessPercent = RefiningRateWorn;
+        craftingSettings.MaximumSuccessPercent = RefiningRateUnworn;
+
+        var requiredArmor = this.Context.CreateNew<ItemCraftingRequiredItem>();
+        foreach (var armor in this.GameConfiguration.Items.Where(IsLuckyArmor).OrderBy(item => item.Group).ThenBy(item => item.Number))
+        {
+            requiredArmor.PossibleItems.Add(armor);
+        }
+
+        requiredArmor.MinimumAmount = 1;
+        requiredArmor.MaximumAmount = 1;
+        requiredArmor.MaximumItemLevel = 15;
+        requiredArmor.SuccessResult = MixResult.Disappear;
+        requiredArmor.FailResult = MixResult.Disappear;
+        craftingSettings.RequiredItems.Add(requiredArmor);
+
+        // Both jewels are equally likely (owner's decision, 2026-12-27); no original share is known.
+        craftingSettings.ResultItemSelect = ResultItemSelection.Any;
+        foreach (var jewel in this.GameConfiguration.Items.Where(item => item is { Group: 14, Number: 160 or 161 }).OrderBy(item => item.Number))
+        {
+            var result = this.Context.CreateNew<ItemCraftingResultItem>();
+            result.ItemDefinition = jewel;
+            craftingSettings.ResultItems.Add(result);
         }
 
         return crafting;

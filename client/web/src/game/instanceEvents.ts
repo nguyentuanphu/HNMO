@@ -102,9 +102,12 @@ const MAX_PARTY = 5;
 
 const ENTER_LEVELS = [[220, 270], [271, 320], [321, 350], [351, 380], [381, 400]];
 
-/** CCursedTempleEnter::CheckEnterLevel: the temple (1-5, 6 for a master), or -1 below level 220. */
+/**
+ * CCursedTempleEnter::CheckEnterLevel: the temple (1-5, 6 for a third class), or -1 below level 220. After a
+ * reset a third class goes by its present level between 220 and 380; only the sixth lets it in below that.
+ */
 export function templeEnterLevel(hero: EventHero): number {
-  if (hero.master) return 6;
+  if (hero.master && (hero.level < ENTER_LEVELS[0][0] || hero.level >= ENTER_LEVELS[ENTER_LEVELS.length - 1][0])) return ENTER_LEVELS.length + 1;
   const index = ENTER_LEVELS.findIndex(([low, high]) => hero.level >= low && hero.level <= high);
   return index < 0 ? -1 : index + 1;
 }

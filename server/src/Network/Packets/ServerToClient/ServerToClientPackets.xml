@@ -17433,6 +17433,84 @@
         </Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>79</SubCode>
+      <Name>HnmoCharacterValues</Name>
+      <Length>48</Length>
+      <Direction>ServerToClient</Direction>
+      <SentWhen>After HnmoCharacterValuesRequest (F5 78).</SentWhen>
+      <CausedReaction>The character window shows the values the server fights with instead of its own calculation.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>MinimumPhysicalDamage</Name>
+          <Description>The lowest physical damage before the enemy's defense.</Description>
+        </Field>
+        <Field>
+          <Index>8</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>MaximumPhysicalDamage</Name>
+          <Description>The highest physical damage before the enemy's defense.</Description>
+        </Field>
+        <Field>
+          <Index>12</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>MinimumWizardryDamage</Name>
+          <Description>The lowest wizardry damage without a skill and without the rise of the staff.</Description>
+        </Field>
+        <Field>
+          <Index>16</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>MaximumWizardryDamage</Name>
+          <Description>The highest wizardry damage without a skill and without the rise of the staff.</Description>
+        </Field>
+        <Field>
+          <Index>20</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>MinimumCurseDamage</Name>
+          <Description>The lowest curse damage without a skill and without the rise of the book.</Description>
+        </Field>
+        <Field>
+          <Index>24</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>MaximumCurseDamage</Name>
+          <Description>The highest curse damage without a skill and without the rise of the book.</Description>
+        </Field>
+        <Field>
+          <Index>28</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>AttackRate</Name>
+          <Description>The attack rate against monsters.</Description>
+        </Field>
+        <Field>
+          <Index>32</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>AttackRatePvp</Name>
+          <Description>The attack rate against players.</Description>
+        </Field>
+        <Field>
+          <Index>36</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>Defense</Name>
+          <Description>The defense on the scale of the character window, which is twice the defense which counts in a hit.</Description>
+        </Field>
+        <Field>
+          <Index>40</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>DefenseRate</Name>
+          <Description>The defense rate against monsters.</Description>
+        </Field>
+        <Field>
+          <Index>44</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>DefenseRatePvp</Name>
+          <Description>The defense rate against players.</Description>
+        </Field>
+      </Fields>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>

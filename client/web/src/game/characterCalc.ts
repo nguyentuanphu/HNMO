@@ -542,6 +542,13 @@ function transformationRingBonus(equipment: WornEquipment, values: Partial<Recor
   return bonus;
 }
 
+/** The rise of a staff, magic sword or book, less its wear. */
+function magicRise(weapon: WornItem): number {
+  const rise = Math.fround(weapon.values.magicPower / 100);
+  const percent = calcDurabilityPercent(weapon.durability, weapon.values.baseMagicDurability, weapon.level, weapon.excellent, weapon.ancient);
+  return Math.fround(rise - rise * percent);
+}
+
 /** The numbers of the window's lines (BuildAttributeLines and BuildCriticalHits); `skill` is the current skill. */
 export function characterSheet(hero: HeroStats, equipment: WornEquipment, skill: SkillDamage | null): CharacterSheet {
   const machine = calculateAll(hero, equipment);
@@ -610,10 +617,7 @@ export function characterSheet(hero: HeroStats, equipment: WornEquipment, skill:
     }
     let staffBonus: number | null = null;
     if (right && (isStaffOrBook(right) || hasTag(right, 'magicSword'))) {
-      let magicPercent = Math.fround(right.values.magicPower / 100);
-      const percent = calcDurabilityPercent(right.durability, right.values.baseMagicDurability, right.level, right.excellent, right.ancient);
-      magicPercent = Math.fround(magicPercent - magicPercent * percent);
-      staffBonus = Math.trunc((initial.max + harmonyMagic) * magicPercent);
+      staffBonus = Math.trunc((initial.max + harmonyMagic) * magicRise(right));
     }
     magic = { min: min + harmonyMagic, max: max + harmonyMagic, staffBonus };
   }
@@ -627,10 +631,7 @@ export function characterSheet(hero: HeroStats, equipment: WornEquipment, skill:
     if (factor) { min += Math.trunc(min * Math.fround(factor)); max += Math.trunc(max * Math.fround(factor)); }
     let bookBonus: number | null = null;
     if (left && hasTag(left, 'summonerBook')) {
-      let cursePercent = Math.fround(left.values.magicPower / 100);
-      const percent = calcDurabilityPercent(left.durability, left.values.baseMagicDurability, left.level, left.excellent, left.ancient);
-      cursePercent = Math.fround(cursePercent - cursePercent * percent);
-      bookBonus = Math.trunc(max * cursePercent);
+      bookBonus = Math.trunc(max * magicRise(left));
     }
     curse = { min, max, bookBonus };
   }
@@ -698,4 +699,70 @@ function wearsDefenseSet(hero: HeroStats, equipment: WornEquipment): boolean {
     if (number !== itemNumber(equipment[slot])) return false;
   }
   return true;
+}
+
+/** The values the server fights with (HnmoCharacterValues, F5 79): without the skill, staff and book rise, and Imp. */
+export interface ServerCharacterValues {
+  minimumPhysicalDamage: number; maximumPhysicalDamage: number;
+  minimumWizardryDamage: number; maximumWizardryDamage: number;
+  minimumCurseDamage: number; maximumCurseDamage: number;
+  attackRate: number; attackRatePvp: number;
+  /** On the window's scale: twice what counts in a hit. */
+  defense: number;
+  defenseRate: number; defenseRatePvp: number;
+}
+
+/**
+ * The sheet with the server's values. The own calculation misses set options, sockets, effects and master skills; it
+ * stays for a server which doesn't answer, and for the lines the server sends nothing for.
+ */
+export function withServerValues(sheet: CharacterSheet, values: ServerCharacterValues, equipment: WornEquipment,
+  skill: SkillDamage | null): CharacterSheet {
+  // The Imp raises the finished hit on the server; the window shows it in the damage, like the original.
+  const imp = typeOf(equipment[Slot.HELPER]) === ITEM.IMP;
+  const withImp = (damage: number) => (imp ? damage + Math.trunc((damage * 3) / 10) : damage);
+  const maximum = withImp(values.maximumPhysicalDamage);
+  const minimum = Math.min(withImp(values.minimumPhysicalDamage), maximum);
+  const harmony = sheet.criticalDamage.harmony;
+  // The server's rate holds the tenth of a complete set, which the window shows apart.
+  const rate = sheet.defense.fullSet ? Math.trunc((values.defenseRate * 10 + 5) / 11) : values.defenseRate;
+
+  const summon = skill !== null && skill.number >= SUMMON_EXPLOSION && skill.number <= SUMMON_REQUIEM;
+  const skillDamage = skill?.damage ?? 0;
+  const skillPart = (counts: boolean) => (counts ? { min: skillDamage, max: skillDamage + Math.trunc(skillDamage / 2) } : { min: 0, max: 0 });
+  let magic = sheet.magic;
+  if (magic) {
+    const part = skillPart(!summon);
+    const max = values.maximumWizardryDamage + part.max;
+    const staff = equipment[Slot.RIGHT];
+    magic = {
+      min: withImp(values.minimumWizardryDamage + part.min), max: withImp(max),
+      staffBonus: magic.staffBonus !== null && staff ? Math.trunc(max * magicRise(staff)) : null,
+    };
+  }
+  let curse = sheet.curse;
+  if (curse) {
+    const part = skillPart(summon);
+    const max = values.maximumCurseDamage + part.max;
+    const book = equipment[Slot.LEFT];
+    curse = {
+      min: values.minimumCurseDamage + part.min, max,
+      bookBonus: curse.bookBonus !== null && book ? Math.trunc(max * magicRise(book)) : null,
+    };
+  }
+  return {
+    ...sheet,
+    damage: { ...sheet.damage, min: minimum, max: maximum, rating: values.attackRate },
+    damageRange: { minimum, maximum },
+    attackRatingPK: Math.max(0, values.attackRatePvp - sheet.attackRatingPKBonus),
+    defense: {
+      ...sheet.defense, value: values.defense, rate, fullSetRate: values.defenseRate - rate,
+      fullSetBase: Math.trunc(values.defense / 10),
+    },
+    defenseRatePK: Math.max(0, values.defenseRatePvp - sheet.defenseRatePKBonus),
+    magic,
+    curse,
+    criticalHit: maximum + harmony,
+    excellentHit: Math.trunc(maximum * EXCELLENT_DAMAGE_FACTOR) + harmony,
+  };
 }

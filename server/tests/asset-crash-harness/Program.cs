@@ -563,8 +563,8 @@ switch (command)
     }
 }
 
-/// <summary>An offline player whose view plug-ins are stubs, so the trade actions (which need the views of both traders) run for real.</summary>
-internal sealed class TradeHarnessPlayer : OfflinePlayer
+/// <summary>A player whose view plug-ins are stubs, so the trade actions (which need the views of both traders) run for real.</summary>
+internal sealed class TradeHarnessPlayer : Player
 {
     public TradeHarnessPlayer(IGameContext gameContext)
         : base(gameContext)

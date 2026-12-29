@@ -525,6 +525,43 @@ public sealed class ActivityLogTests
         Assert.That(reloaded.Select(e => e.Id), Is.EqualTo(new[] { "ext-proc-1" }));
     }
 
+    /// <summary>Zen moved to and from the vault, Mount Shards and a save which failed are in the log; a refused move isn't.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task VaultZenShardsAndSaveFailuresAreLoggedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        ((GameContext)context).StopPeriodicTasks();
+        context.Configuration.MaximumVaultMoney = 1_000_000;
+        context.Configuration.MaximumInventoryMoney = 1_000_000;
+        if (ActivityLogPlugIn.Get(context) is not { } plugIn)
+        {
+            plugIn = new ActivityLogPlugIn();
+            context.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
+        }
+
+        plugIn.Configuration = new ActivityLogConfiguration { Enabled = true, FileName = this._file };
+        var player = await CreatePlayerAsync(context, "vault_acct").ConfigureAwait(false);
+        var storage = new HNMO.Persistence.BasicModel.ItemStorage();
+        player.Vault = new Storage(InventoryConstants.WarehouseSize, storage);
+        player.Money = 500;
+
+        Assert.That(player.TryDepositVaultMoney(300), Is.True);
+        Assert.That(player.TryDepositVaultMoney(5_000), Is.False);
+        Assert.That(player.TryTakeVaultMoney(100), Is.True);
+        plugIn.RecordMountShards(player, -20, 5, "Craft");
+        plugIn.RecordSaveFailure(player);
+
+        var rows = ActivityLogStore.Open(this._file).Query();
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows.Where(r => r.Kind == ActivityKind.VaultZen).Select(r => r.ZenDelta), Is.EquivalentTo(new long[] { -300, 100 }));
+            Assert.That(rows.Single(r => r.Kind == ActivityKind.MountShards).ItemSummary, Does.StartWith("-20"));
+            Assert.That(rows.Count(r => r.Kind == ActivityKind.SaveFailure), Is.EqualTo(1));
+            Assert.That(rows.Select(r => r.Account).Distinct(), Is.EqualTo(new[] { "vault_acct" }));
+        });
+    }
+
     /// <summary>Verifies bot players (Account.IsBot, BotPlayer, and template players) and IsBot external entries are skipped while human OfflinePlayers are logged.</summary>
     [Test]
     public async Task BotsAndTemplatesAreSkippedWhileHumanOfflinePlayerIsLoggedAsync()

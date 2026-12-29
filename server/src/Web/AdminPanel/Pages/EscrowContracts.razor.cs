@@ -1062,7 +1062,11 @@ public partial class EscrowContracts : ComponentBase
             using var ctx = persistenceContextProvider.CreateNewPlayerContext(gameCfg);
             if (await ctx.GetAccountByLoginNameAsync(loser, default).ConfigureAwait(true) is { } acc)
             {
-                await SeasonSharedAccounts.ChangeSharedAccountAsync(loser, gameCfg, static account => account.State = AccountState.Banned).ConfigureAwait(true);
+                if (!await SeasonSharedAccounts.ChangeSharedAccountAsync(acc.LoginName, gameCfg, static shared => shared.State = AccountState.Banned).ConfigureAwait(true))
+                {
+                    logger.LogError("Escrow: the ban of account {Account} could not be saved in the shared account list.", acc.LoginName);
+                }
+
                 acc.State = AccountState.Banned;
                 if (!await ctx.SaveChangesAsync(default).ConfigureAwait(true))
                 {

@@ -60,7 +60,8 @@ public sealed record FeatureStateWrite(
 /// </summary>
 /// <param name="StorageId">The <c>data."ItemStorage"</c> identifier.</param>
 /// <param name="Delta">Signed Zen delta (<c>partnerOffer - selfOffer</c>).</param>
-public sealed record TradeMoneyDelta(Guid StorageId, int Delta);
+/// <param name="Before">The Zen which must be in the database before; <c>null</c>: any which covers the delta.</param>
+public sealed record TradeMoneyDelta(Guid StorageId, int Delta, int? Before = null);
 
 /// <summary>
 /// Trade persistence context capable of committing item ownership, Zen transfers, and an asset operation receipt

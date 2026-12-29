@@ -2359,7 +2359,7 @@ public sealed class BridgeAuditFixesTests
                     var sqlEntry = zip.CreateEntry("database.sql");
                     await using (var w = new StreamWriter(sqlEntry.Open(), Encoding.UTF8))
                     {
-                        await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+                        await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\nSET lock_timeout = 0;\n-- HNMO_DB_END hnmo\n");
                     }
                 }
 
@@ -2578,7 +2578,7 @@ public sealed class BridgeAuditFixesTests
 
                 using (var s = new StreamWriter(zip.CreateEntry("database.sql").Open(), new UTF8Encoding(false)))
                 {
-                    await s.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- LEGACY_107_SQL\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+                    await s.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- LEGACY_107_SQL\nSET lock_timeout = 0;\n-- HNMO_DB_END hnmo\n");
                 }
 
                 using (var s = new StreamWriter(zip.CreateEntry("backup-contents.json").Open(), new UTF8Encoding(false)))

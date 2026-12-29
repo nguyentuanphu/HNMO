@@ -2755,6 +2755,15 @@
   <data name="ActivityLogKindPvpKill" xml:space="preserve">
     <value>PvP-Niederlage</value>
   </data>
+  <data name="ActivityLogKindVaultZen" xml:space="preserve">
+    <value>Zen im Lager</value>
+  </data>
+  <data name="ActivityLogKindMountShards" xml:space="preserve">
+    <value>Reittier-Splitter</value>
+  </data>
+  <data name="ActivityLogKindSaveFailure" xml:space="preserve">
+    <value>Speichern fehlgeschlagen</value>
+  </data>
   <data name="ActivityLogSerials" xml:space="preserve">
     <value>Gegenstandsseriennummern</value>
   </data>

@@ -3342,6 +3342,24 @@
   <data name="AbsentGuildMasterPlugIn_Description" xml:space="preserve">
     <value>Chuyển bang cho thành viên khác khi chủ bang vắng mặt đủ số ngày đặt ở trang quy tắc chơi. Tắt cho đến khi đặt số ngày ở đó.</value>
   </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Ngọc Mở Rộng</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi độ bền cho giáp may mắn chưa hỏng hẳn.</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name" xml:space="preserve">
+    <value>Độ bền được hồi</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description" xml:space="preserve">
+    <value>Độ bền mỗi viên ngọc hồi lại, nhiều nhất tới độ bền đầy của món đồ (255).</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Ngọc Nâng Cấp</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Thêm một dòng Harmony ngẫu nhiên cho giáp may mắn chưa có dòng này.</value>
+  </data>
   <data name="RateTuning_ZenTableEnabled_Name" xml:space="preserve">
     <value>Bật bảng Zen theo bản đồ</value>
   </data>

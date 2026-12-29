@@ -70,7 +70,7 @@ export interface SiegeWindowsOptions {
   closeCrafting: () => void;
   /** HideAllGroupA: the other docked windows close. */
   closeOthers: () => void;
-  hero: () => { level: number; classIndex: number; money: number; guildStatus: number; guildName: string; allianceName: string };
+  hero: () => { level: number; masterLevel?: number; classIndex: number; money: number; guildStatus: number; guildName: string; allianceName: string };
   /** The bag's items (slot → item). */
   bag: () => ReadonlyMap<number, Item>;
   /** The senior's store tab (MIXTYPE_CASTLE_SENIOR); false when the web game has no such mix window. */
@@ -172,7 +172,7 @@ export class GuardWindow {
     if (button === 3) { this.window.close(); return; }
     if (this.tab === 1) {
       if (siege.phase === SiegePhase.REGSIEGE && button === 0 && master && !siege.registered && !this.proclaimLocked()) {
-        if (CastleSiege.canDeclare(master, hero.level)) siege.register();
+        if (CastleSiege.canDeclare(master, hero.level, hero.masterLevel)) siege.register();
         else void this.o.dialogs.ok([T.YouHaveNoAbility, T.ToAttackTheCastle]);
       } else if (siege.phase === SiegePhase.REGMARK && button === 1 && siege.registered) {
         const { count, gridIndex } = this.marks();

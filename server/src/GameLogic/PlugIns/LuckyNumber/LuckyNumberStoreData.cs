@@ -18,4 +18,7 @@ public sealed class LuckyNumberStoreData
 
     /// <summary>Gets or sets unclaimed jewel rewards keyed by lowercase login name.</summary>
     public Dictionary<string, List<LuckyNumberOwedReward>> OwedByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets the picks which are in this record already, while their note in the database is open.</summary>
+    public HashSet<Guid> Applied { get; set; } = [];
 }

@@ -58,7 +58,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
                 -- HNMO_DB_BEGIN hnmo_classic
                 CREATE TABLE classic_state (id INT PRIMARY KEY, hero TEXT, resets INT);
                 INSERT INTO classic_state VALUES (1, 'BACKUP_CLASSIC', 99);
-                SELECT * FROM this_table_does_not_exist_force_second_db_failure;
+                INSERT INTO this_table_does_not_exist_force_second_db_failure VALUES (1);
                 -- HNMO_DB_END hnmo_classic
                 """;
             await File.WriteAllTextAsync(dumpPath, badMultiSql).ConfigureAwait(false);
@@ -107,7 +107,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
                 -- HNMO_DB_BEGIN hnmo_classic
                 CREATE TABLE classic_state (id INT PRIMARY KEY, label TEXT);
                 INSERT INTO classic_state VALUES (1, 'PARTIAL_CLASSIC');
-                SELECT * FROM nonexistent_table_in_classic_section;
+                INSERT INTO nonexistent_table_in_classic_section VALUES (1);
                 -- HNMO_DB_END hnmo_classic
                 """;
             await File.WriteAllTextAsync(dumpPath, badSql).ConfigureAwait(false);
@@ -206,7 +206,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
 
             // The dump format before Season 9 had its own database: plain SQL of hnmo, no section markers.
             var dumpPath = Path.Combine(folder, "old.sql");
-            await File.WriteAllTextAsync(dumpPath, "DROP TABLE IF EXISTS s6_state;\nCREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT);\nINSERT INTO s6_state VALUES (1, 'OLD_S6');\n").ConfigureAwait(false);
+            await File.WriteAllTextAsync(dumpPath, "CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT);\nINSERT INTO s6_state VALUES (1, 'OLD_S6');\n").ConfigureAwait(false);
             var backup = ControlOperations.CreateBackupZip(saveDir, dumpPath, utcNow: new DateTimeOffset(2026, 12, 19, 3, 5, 0, TimeSpan.Zero));
             Assert.That(backup.Databases, Is.EqualTo(new[] { "hnmo" }));
 
@@ -486,7 +486,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
             using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(backups, "hnmo-backup-20261201-010000.zip"), System.IO.Compression.ZipArchiveMode.Create))
             {
                 using var writer = new StreamWriter(zip.CreateEntry("database.sql").Open());
-                writer.Write("SELECT 1;");
+                writer.Write("SET lock_timeout = 0;");
             }
 
             Assert.That(ControlOperations.ListBackups(Path.Combine(folder, "save")).Single().Databases, Is.Null);

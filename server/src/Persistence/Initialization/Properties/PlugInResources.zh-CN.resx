@@ -640,4 +640,10 @@
   <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>为空的经典节日礼盒（烟花和爱之橄榄）填充默认掉落内容。</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Name" xml:space="preserve"><value>潘多拉鹤嘴锄最大修理耐久度 (255)</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Description" xml:space="preserve"><value>将第 6 赛季活动设置中的潘多拉鹤嘴锄修理上限从 120 提高到 255，与新鹤嘴锄的耐久度一致，同时保留主机自定义的任何数值。</value></data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Name" xml:space="preserve">
+    <value>在大卫处精炼幸运装备</value>
+  </data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Description" xml:space="preserve">
+    <value>Elveland 的大卫可将幸运装备精炼为延长宝石或提升宝石：满耐久度时成功率 60 %，磨损后为 10 %。</value>
+  </data>
 </root>

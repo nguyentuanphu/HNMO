@@ -101,7 +101,7 @@ public static class ClientHostUpdater
     /// <param name="forceFullHash">Whether to bypass size+mtime cache (Repair mode).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <param name="server">Optional server entry carrying pinned <c>clientUpdatePublicKeyPem</c> or identity.</param>
-    /// <param name="pinDirectory">Optional writable directory for persisting TOFU Ed25519 key pins.</param>
+    /// <param name="pinDirectory">Optional writable directory for persisting the Ed25519 key pins.</param>
     /// <returns>Computed <see cref="ClientUpdatePlan"/>.</returns>
     public static async Task<ClientUpdatePlan> FetchAndPlanAsync(
         string clientRoot,
@@ -134,7 +134,7 @@ public static class ClientHostUpdater
             using var response = await client.GetAsync(manifestUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             var bytes = await ReadBoundedBytesAsync(response, MaxManifestBytes, cancellationToken).ConfigureAwait(false);
-            var (filesBaseUrl, sigUrl, publicKeyUrl) = DeriveBridgeUpdateEndpoints(manifestUrl);
+            var (filesBaseUrl, sigUrl) = DeriveBridgeUpdateEndpoints(manifestUrl);
 
             if (!requireSignature)
             {
@@ -173,7 +173,7 @@ public static class ClientHostUpdater
                     cancellationToken).ConfigureAwait(false);
             }
 
-            // Precedence before touching network /public-key.pem:
+            // Which keys count, in this order; a key which only the server offers is never one of them:
             // embedded official key -> Data/trusted-host-keys/*.pem -> configured server profile -> stored Hosts[originKey].
             foreach (var embeddedKey in GetEmbeddedOfficialKeys())
             {
@@ -299,34 +299,9 @@ public static class ClientHostUpdater
                 return pinnedPlan;
             }
 
-            // First visit only: fetch /api/client-update/public-key.pem over HTTPS or loopback (<= 64 KiB),
-            // validate SPKI keyId, verify manifest + .sig FIRST, then persist Hosts[originKey].
-            if (publicKeyUrl is null ||
-                !Uri.TryCreate(publicKeyUrl, UriKind.Absolute, out var publicKeyUri) ||
-                !IsTrustedUpdateTransportUri(publicKeyUri))
-            {
-                throw new UntrustedUpdateUrlException(
-                    $"Refusing first-visit public-key.pem fetch over untrusted transport: {publicKeyUrl ?? "(missing)"}");
-            }
-
-            var fetchedKeyPem = await TryFetchSmallBytesAsync(client, publicKeyUrl, cancellationToken).ConfigureAwait(false);
-            if (!ClientUpdateKeyPinStore.TryValidatePublicKeyPem(fetchedKeyPem, out _, out _))
-            {
-                throw new InvalidOperationException("Client update public key is missing or not a valid Ed25519 SPKI PEM key (max 64 KiB).");
-            }
-
-            var plan = await PakRepairAndUpdater.PlanUpdateAsync(
-                clientRoot,
-                bytes,
-                requireSignature: true,
-                fetchedKeyPem,
-                forceFullHash,
-                cancellationToken,
-                filesBaseUrl: filesBaseUrl,
-                detachedSignatureBytes: detachedSig).ConfigureAwait(false);
-
-            ClientUpdateKeyPinStore.SavePinIfAbsent(manifestUri, fetchedKeyPem!, source: "tofu", pinDirectory: pinDirectory);
-            return plan;
+            // A key which only the server itself offers proves nothing: whoever runs the server could replace the game's files.
+            throw new InvalidOperationException(
+                $"The updates of '{originKey}' are not signed by HNMO, and its key (keyId '{presentedKeyId}') isn't part of this game client. Ask the host for their own client package.");
         }
         finally
         {
@@ -645,38 +620,27 @@ public static class ClientHostUpdater
         return ms.ToArray();
     }
 
-    private static (string? FilesBaseUrl, string? SigUrl, string? PublicKeyUrl) DeriveBridgeUpdateEndpoints(string manifestUrl)
+    private static (string? FilesBaseUrl, string? SigUrl) DeriveBridgeUpdateEndpoints(string manifestUrl)
     {
         if (!Uri.TryCreate(manifestUrl, UriKind.Absolute, out var uri) ||
             (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
              !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
-            return (null, null, null);
+            return (null, null);
         }
 
         var authority = uri.GetLeftPart(UriPartial.Authority);
         var path = uri.AbsolutePath;
         if (!path.EndsWith("/manifest.json", StringComparison.OrdinalIgnoreCase))
         {
-            return (null, null, null);
+            return (null, null);
         }
 
         var dirPath = path[..^"manifest.json".Length];
         var filesBaseUrl = authority + dirPath + "files/";
         var sigUrl = authority + path + ".sig";
 
-        string? publicKeyUrl = null;
-        var genIdx = dirPath.IndexOf("/generations/", StringComparison.OrdinalIgnoreCase);
-        if (genIdx >= 0)
-        {
-            publicKeyUrl = authority + dirPath[..(genIdx + 1)] + "public-key.pem";
-        }
-        else if (path.Contains("/api/client-update/", StringComparison.OrdinalIgnoreCase))
-        {
-            publicKeyUrl = authority + dirPath + "public-key.pem";
-        }
-
-        return (filesBaseUrl, sigUrl, publicKeyUrl);
+        return (filesBaseUrl, sigUrl);
     }
 
     private static async Task<byte[]?> TryFetchSmallBytesAsync(

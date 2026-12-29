@@ -136,7 +136,38 @@ public sealed class LuckyNumberEngine
     /// <param name="source">Origin (<c>game</c> or <c>website</c>).</param>
     /// <returns>The outcome.</returns>
     public LuckyNumberPickResult Pick(string loginName, string characterName, int number, DateTime utcNow, string source)
+        => this.Pick(loginName, characterName, number, utcNow, source, null, isCheckOnly: false);
+
+    /// <summary>Finds out whether a pick is possible, without making it.</summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="number">The picked number.</param>
+    /// <param name="utcNow">Current UTC time.</param>
+    /// <returns>The result the pick would have.</returns>
+    public LuckyNumberPickResult CheckPick(string loginName, int number, DateTime utcNow)
+        => this.Pick(loginName, string.Empty, number, utcNow, string.Empty, null, isCheckOnly: true);
+
+    /// <summary>Makes the pick of an operation, once.</summary>
+    /// <param name="operationId">The operation.</param>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="number">The picked number.</param>
+    /// <param name="utcNow">Current UTC time.</param>
+    /// <param name="source">Where the number was picked (<c>game</c> or <c>website</c>).</param>
+    /// <returns>The result.</returns>
+    public LuckyNumberPickResult PickOnce(Guid operationId, string loginName, string characterName, int number, DateTime utcNow, string source = "game")
+        => this.Pick(loginName, characterName, number, utcNow, source, operationId, isCheckOnly: false);
+
+    /// <summary>Forgets an operation whose note in the database is closed.</summary>
+    /// <param name="operationId">The operation.</param>
+    public void Forget(Guid operationId) => this.Store.Mutate(data => (data.Applied.Remove(operationId), true));
+
+    private LuckyNumberPickResult Pick(string loginName, string characterName, int number, DateTime utcNow, string source, Guid? operationId, bool isCheckOnly)
     {
+        if (operationId is { } known && this.Store.Read(data => data.Applied.Contains(known)))
+        {
+            return LuckyNumberPickResult.Success;
+        }
+
         if (!this.Enabled)
         {
             return LuckyNumberPickResult.Disabled;
@@ -176,6 +207,16 @@ public sealed class LuckyNumberEngine
             if (myPicks.Any(p => p.Number == number))
             {
                 return (false, LuckyNumberPickResult.DuplicateNumber);
+            }
+
+            if (isCheckOnly)
+            {
+                return (false, LuckyNumberPickResult.Success);
+            }
+
+            if (operationId is { } id)
+            {
+                data.Applied.Add(id);
             }
 
             round.Picks.Add(new LuckyNumberPickEntry

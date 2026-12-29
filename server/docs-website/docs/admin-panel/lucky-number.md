@@ -14,4 +14,5 @@ When enabled (OFF by default), accounts can pick one or more daily numbers (defa
 
 - **Exact match** (default `1%` odds): grants configured coins (`WCoinC` / `WCoinP` / `GoblinPoints`) immediately and queues configured jewels for in-game claiming.
 - **Last-digit consolation prize** (optional): grants smaller coins/jewels when matching the winning number's last digit.
+- **Price of a pick** (default `0`): the same Zen in the game and on the website. On the website it is taken from the character with the most Zen, and the account has to be out of the game.
 - All rounds, picks, winners, and unclaimed jewels persist in `save/hnmo-state.json` (`luckyNumber` section).

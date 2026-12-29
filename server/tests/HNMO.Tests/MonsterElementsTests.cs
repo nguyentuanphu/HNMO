@@ -140,6 +140,36 @@ public class MonsterElementsTests
         });
     }
 
+    /// <summary>The defensive set options of a pentagram count against monsters as they do against players.</summary>
+    [Test]
+    public async Task TheDefensiveSetOptionsCountAgainstMonstersAsync()
+    {
+        var (context, player, definitions) = await CreateContextAsync(seasonNine: true).ConfigureAwait(false);
+        var monster = CreateMonster(context, player.CurrentMap!, 593); // Salamander: Fire, 463..486
+        int Hit(short pentagram, PentagramElement element, params ErrtelInfo[] errtels)
+        {
+            definitions.Pentagram.Number = pentagram;
+            Wear(player, definitions, element, errtels);
+            using var _ = Rand.UseRandomForTests(new FixedRandom(0));
+            return Pentagram.ElementalDamage(monster, player, isPvp: false);
+        }
+
+        var anger = new ErrtelInfo(221, PentagramElement.Wind, [(0, 0), (999, 3)]);
+        var angerOfThree = new ErrtelInfo(221, PentagramElement.Wind, [(0, 0), (999, 0), (999, 5)]);
+        var blessing = new ErrtelInfo(231, PentagramElement.Wind, [(50, 0), (999, 0), (999, 6)]); // 10 defense
+        var integrity = new ErrtelInfo(241, PentagramElement.Wind, [(999, 0), (999, 0), (999, 6)]);
+        var divinity = new ErrtelInfo(251, PentagramElement.Wind, [(999, 0), (999, 0), (999, 6)]);
+        Assert.That(Hit(202, PentagramElement.Wind, anger, blessing), Is.EqualTo(453));
+        Assert.That(Hit(203, PentagramElement.Wind, anger, blessing), Is.EqualTo(452), "10 % more defense");
+        Assert.That(Hit(210, PentagramElement.Wind, blessing, integrity), Is.EqualTo(453), "not the stronger element");
+        Assert.That(Hit(210, PentagramElement.Darkness, blessing, integrity), Is.EqualTo(495), "5 % less than 521 from the stronger element");
+        Assert.That(Hit(212, PentagramElement.Wind, blessing, integrity, divinity), Is.EqualTo(430), "5 % less from every element");
+
+        player.Attributes!.AddElement(new HNMO.AttributeSystem.SimpleElement(1000, HNMO.AttributeSystem.AggregateType.AddRaw), HNMO.GameLogic.Attributes.Stats.DefensePvm);
+        var part = (int)Math.Round(10 + (player.Attributes[HNMO.GameLogic.Attributes.Stats.DefensePvm] * 0.05));
+        Assert.That(Hit(208, PentagramElement.Wind, angerOfThree, blessing), Is.EqualTo(463 - part), "5 % of the character's defense");
+    }
+
     /// <summary>Verifies strong vs weak pentagram elements scale monster-to-player elemental damage.</summary>
     [Test]
     public async Task PlayerWithStrongOrWeakElementScalesMonsterElementalDamageAsync()

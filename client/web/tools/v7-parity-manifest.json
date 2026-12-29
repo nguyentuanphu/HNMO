@@ -67,6 +67,7 @@
     "menuWindows.ts": { "kind": "desktop", "desktopRml": "sys_menu.rml" },
     "miniMap.ts": { "kind": "desktop", "desktopRml": "mini_map.rml" },
     "missionsWindow.ts": { "kind": "planned", "group": 2, "targetRml": "missions_window.rml" },
+    "luckyItemWindow.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
     "mixWindow.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
     "mobileHud.ts": { "kind": "web-only", "reason": "Mobile browser viewport HUD; desktop uses keyboard/mouse hud_status.rml" },
     "mountChainWindow.ts": { "kind": "planned", "group": 6, "targetRml": "mount_chain_window.rml" },

@@ -96,7 +96,7 @@ public sealed class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
                 var changed = request.Learn != learned;
                 if (changed)
                 {
-                    await player.SaveProgressAsync(cancellationToken).ConfigureAwait(false);
+                    await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
                     player.Logger.LogInformation("An administrator {Change} the skill {Skill} of {Character}.", request.Learn ? "granted" : "removed", skill.Number, character.Name);
                 }
 

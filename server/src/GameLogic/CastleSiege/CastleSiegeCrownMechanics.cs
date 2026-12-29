@@ -209,6 +209,7 @@ public static class CastleSiegeCrownMechanics
         context.SiegeData.TaxChaos = 0;
         context.SiegeData.TaxStore = 0;
         context.SiegeData.TaxHunt = 0;
+        context.CollectTaxes();
         context.SiegeData.TributeMoney = 0;
         context.SiegeData.IsHuntZoneEnabled = false;
         return true;

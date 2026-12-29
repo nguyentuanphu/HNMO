@@ -39,9 +39,10 @@ public sealed class CastleSiegeTributeWithdrawAction
                 {
                     if (!context.IsRetired
                         && amount is > 0 and <= int.MaxValue
-                        && amount <= context.SiegeData.TributeMoney)
+                        && amount <= context.Tribute)
                     {
                         // The money leaves the treasury in the database first, so it can never be given twice.
+                        context.CollectTaxes();
                         context.SiegeData.TributeMoney -= amount;
                         try
                         {

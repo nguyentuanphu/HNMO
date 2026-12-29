@@ -36,6 +36,12 @@ public class HarmonyJewelConsumeHandlerPlugIn : ItemUpgradeConsumeHandlerPlugIn
             return false;
         }
 
+        if (item.Definition?.IsLuckyArmor() is true)
+        {
+            // Lucky armors get their harmony option by the jewel of elevation.
+            return false;
+        }
+
         return base.ItemCanHaveOption(item);
     }
 }

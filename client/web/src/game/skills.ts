@@ -186,6 +186,47 @@ export interface SkillStats {
   level: number; strength: number; agility: number; energy: number; leadership: number;
 }
 
+/** What a skill asks of the character. */
+export interface SkillRequirement {
+  level: number; strength: number; agility: number; energy: number; leadership: number;
+}
+
+/**
+ * The requirements as the server checks them (C2 F5 7A). The game's own skill file also asks for a level which the
+ * server doesn't know, and doesn't follow what a host changes; it counts as long as no server told more.
+ */
+const serverRequirements = new Map<number, SkillRequirement>();
+
+/** Another character enters the world, maybe on a server which sends none. */
+export function forgetServerSkillRequirements(): void {
+  serverRequirements.clear();
+}
+
+/** Reads the server's requirements: per skill the number and level (2 bytes), strength, agility, energy and command (4). */
+export function readServerSkillRequirements(bytes: Uint8Array): boolean {
+  if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x7a) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  serverRequirements.clear();
+  for (let at = 5; at + 20 <= bytes.length; at += 20) {
+    serverRequirements.set(view.getUint16(at, true), {
+      level: view.getUint16(at + 2, true), strength: view.getInt32(at + 4, true), agility: view.getInt32(at + 8, true),
+      energy: view.getInt32(at + 12, true), leadership: view.getInt32(at + 16, true),
+    });
+  }
+  return true;
+}
+
+/** What the skill asks: the server's values, else the ones of the game's own file. */
+export function skillRequirement(skill: number, classIndex: number): SkillRequirement | null {
+  const server = serverRequirements.get(skill);
+  if (server) return server;
+  const data = skillInfo(skill);
+  return data && {
+    level: data.level, strength: data.strength, agility: data.dexterity, energy: requiredEnergy(skill, classIndex),
+    leadership: data.leadership,
+  };
+}
+
 // GetSkillInformation_Energy: the energy a skill needs.
 export function requiredEnergy(skill: number, classIndex: number): number {
   const data = skillInfo(skill);
@@ -199,11 +240,11 @@ export function requiredEnergy(skill: number, classIndex: number): number {
 // CSkillManager::AreSkillAttributeRequirementsMet: level, strength, agility, energy, leadership. A master skill which
 // strengthens another one asks for what that one asks: the rows of some hold no real level (337, 380).
 export function skillRequirementsMet(learned: number, stats: SkillStats, classIndex: number): boolean {
-  const skill = masterSkillToBaseSkill(learned);
-  const data = skillInfo(skill);
-  if (!data) return true;
-  return data.level <= stats.level && data.strength <= stats.strength && data.dexterity <= stats.agility
-    && requiredEnergy(skill, classIndex) <= stats.energy && data.leadership <= stats.leadership;
+  // The server checks the learned skill itself, also a strengthened one.
+  const needed = serverRequirements.get(learned) ?? skillRequirement(masterSkillToBaseSkill(learned), classIndex);
+  if (!needed) return true;
+  return needed.level <= stats.level && needed.strength <= stats.strength && needed.agility <= stats.agility
+    && needed.energy <= stats.energy && needed.leadership <= stats.leadership;
 }
 
 const HOTKEY_COUNT = 10;

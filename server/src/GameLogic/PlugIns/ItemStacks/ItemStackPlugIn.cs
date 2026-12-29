@@ -110,7 +110,17 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         stack.Durability -= count;
         var parentSerial = stack.EnsureSerial(); // saved below, so the split's origin can name it
         part.EnsureSerial(); // saved with the part, so its origin (written after the save) names the saved item
-        if (!await storage.AddItemAsync(freeSlot, part).ConfigureAwait(false) || !await player.SaveProgressAsync().ConfigureAwait(false))
+        var isSaved = false;
+        try
+        {
+            isSaved = await storage.AddItemAsync(freeSlot, part).ConfigureAwait(false) && await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Couldn't save a stack split of {Player}; the stack stays as it was.", player.Name);
+        }
+
+        if (!isSaved)
         {
             // Back as it was: the stack keeps its pieces and the new item is gone.
             if (storage.GetItem(freeSlot) == part)

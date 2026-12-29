@@ -365,5 +365,8 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("LordsMix", resourceCulture);
             }
         }
+
+        /// <summary>Gets the localized LuckyItemRefining text.</summary>
+        public static string LuckyItemRefining => ResourceManager.GetString("LuckyItemRefining", resourceCulture)!;
     }
 }

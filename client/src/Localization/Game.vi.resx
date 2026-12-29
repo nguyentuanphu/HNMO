@@ -9268,4 +9268,7 @@
   <data name="ChatCommandsOwnValue" xml:space="preserve">
     <value>của tôi</value>
   </data>
+  <data name="Socket Weapon" xml:space="preserve">
+    <value>Vũ khí Socket</value>
+  </data>
 </root>

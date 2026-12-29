@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(here, '../public/js', file)).href);
 const { bloodCastleEntry, devilSquareEntry } = await load('game/events.js');
+const { templeEnterLevel } = await load('game/instanceEvents.js');
 const { setSeason } = await load('dataRoot.js');
 
 // The desktop client's table; the server's own test compares it with the server's data.
@@ -36,3 +37,19 @@ for (const classic of [false, true]) {
     }
   }
 }
+
+test('a third class goes by its present level after a reset', () => {
+  setSeason('s6');
+  const castle = (level, classIndex = DARK_WIZARD) => bloodCastleEntry({ level, classIndex, master: true });
+  assert.equal(castle(400).active, 7);
+  assert.equal(castle(331).active, 7);
+  assert.equal(castle(330).active, 5);
+  assert.equal(castle(20).active, 0);
+  assert.deepEqual(castle(20).buttons.map((button) => button.enabled), [true, false, false, false, false, false, false, false]);
+  assert.equal(devilSquareEntry({ level: 311, classIndex: MAGIC_GLADIATOR, master: true }).active, 6);
+  assert.equal(devilSquareEntry({ level: 310, classIndex: MAGIC_GLADIATOR, master: true }).active, 4);
+  assert.equal(templeEnterLevel({ level: 400, classIndex: DARK_WIZARD, master: true }), 6);
+  assert.equal(templeEnterLevel({ level: 300, classIndex: DARK_WIZARD, master: true }), 2);
+  assert.equal(templeEnterLevel({ level: 300, classIndex: DARK_WIZARD, master: false }), 2);
+  assert.equal(templeEnterLevel({ level: 100, classIndex: DARK_WIZARD, master: true }), 6);
+});

@@ -62,7 +62,7 @@ public sealed class CastleSiegeAdministration
                 context.SiegeData.TaxChaos,
                 context.SiegeData.TaxStore,
                 context.SiegeData.TaxHunt,
-                context.SiegeData.TributeMoney,
+                context.Tribute,
                 context.RegisteredGuilds.Values
                     .OrderBy(registration => registration.RegistrationOrder)
                     .Select(registration => new CastleSiegeRegistrationSnapshot(
@@ -325,6 +325,7 @@ public sealed class CastleSiegeAdministration
                 return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.TributeClearDuringBattle);
             }
 
+            context.CollectTaxes();
             context.SiegeData.TributeMoney = 0;
             await context.SaveOwnerAsync().ConfigureAwait(false);
             return CastleSiegeAdministrationResult.Succeeded;

@@ -61,6 +61,7 @@ public static class LoginNameStates
                 Own("Contracts[].LapsedBuyers.*"),
                 Own("Contracts[].DirectVnd.LapsedReservations[].BuyerLogin"),
                 Own("Contracts[].LatePayments[].BuyerLogin"),
+        Own("PendingPayments[].BuyerLogin"),
                 .. Goods("OwedDeliveries[]"),
                 .. Goods("StuckBoundItems[]"),
                 .. Goods("FrozenBoundDeliveries[]"),
