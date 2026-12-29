@@ -1,0 +1,300 @@
+// <copyright file="AdminPanelHostExtensionsTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup.Tests;
+
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Threading;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.Initialization;
+using HNMO.Persistence.Initialization.Tests;
+using HNMO.Web.AdminPanel.Operations;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
+
+/// <summary>Integration tests for embedding <c>Web.AdminPanel</c> inside <see cref="RealmHost"/> via <see cref="AdminPanelHostExtensions"/>.</summary>
+[TestFixture]
+[NonParallelizable]
+internal sealed class AdminPanelHostExtensionsTests
+{
+    private string _folder = string.Empty;
+
+    [SetUp]
+    public void SetUp() => this._folder = Directory.CreateTempSubdirectory("hnmo-admin-host-").FullName;
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(this._folder))
+        {
+            Directory.Delete(this._folder, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ResolveAdminPortAppliesRealmOffsetOnlyWhenBasePortPositive()
+    {
+        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(0, new RealmProfile("s6")), Is.Null);
+        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("s6")), Is.EqualTo(18000));
+        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("s9")), Is.EqualTo(18001));
+        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("arena")), Is.EqualTo(18002));
+        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("classic")), Is.EqualTo(18003));
+    }
+
+    [Test]
+    public async Task EmbeddedAdminPanelStaysHttpReachableWhenGameServerStartupFailsAsync()
+    {
+        await File.WriteAllTextAsync(Path.Combine(this._folder, "appsettings.json"), "{}").ConfigureAwait(false);
+
+        var customAudit = new RecordingAuditRepository();
+        var gameStartAttempted = false;
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var extensions = new TestAdminPanelHostExtensions(
+            "http://127.0.0.1:0",
+            services => services.AddSingleton<IAdminAuditRepository>(customAudit),
+            () =>
+            {
+                gameStartAttempted = true;
+                throw new InvalidOperationException("Simulated game server startup failure.");
+            });
+
+        var errors = new StringWriter();
+        var host = new RealmHost(extensions)
+        {
+            SettingsFolder = this._folder,
+            Error = errors,
+            GetVariable = x => x == "HNMO_SEASON" ? "s6" : null,
+            Started = services =>
+            {
+                Assert.That(services.GetRequiredService<IAdminAuditRepository>(), Is.SameAs(customAudit));
+                var addresses = services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
+                var address = addresses?.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException("Kestrel did not bind an HTTP address.");
+                started.TrySetResult(address);
+            },
+        };
+
+        var run = host.RunAsync(["-demo", "-autostart", "-resolveIP:loopback"], cts.Token);
+        var completed = await Task.WhenAny(started.Task, run).WaitAsync(cts.Token).ConfigureAwait(false);
+        if (completed == run)
+        {
+            Assert.Fail($"RealmHost exited early with code {await run.ConfigureAwait(false)}. Error: {errors}\nLogs:\n{string.Join(Environment.NewLine, extensions.Logs)}");
+        }
+
+        var baseUrl = await started.Task.ConfigureAwait(false);
+
+        Assert.That(extensions.BuiltHost, Is.InstanceOf<WebApplication>());
+        Assert.That(gameStartAttempted, Is.True);
+
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        using var healthResponse = await http.GetAsync(AdminPanelHostExtensions.HealthEndpointPath, cts.Token).ConfigureAwait(false);
+        Assert.That(healthResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var healthJson = JsonDocument.Parse(await healthResponse.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+        Assert.That(healthJson.RootElement.GetProperty("status").GetString(), Is.EqualTo("ok"));
+
+        using var loginResponse = await http.GetAsync("/login", cts.Token).ConfigureAwait(false);
+        Assert.That(loginResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        await cts.CancelAsync().ConfigureAwait(false);
+        Assert.That(await run.ConfigureAwait(false), Is.Zero);
+    }
+
+    private sealed class TestAdminPanelHostExtensions(
+        string listenUrl,
+        Action<IServiceCollection> configureOverrides,
+        Action onGameServerStart)
+        : AdminPanelHostExtensions(listenUrl, configureOverrides: configureOverrides), ILogEventSink
+    {
+        public IHost? BuiltHost { get; private set; }
+
+        public List<string> Logs { get; } = [];
+
+        public void Emit(LogEvent logEvent) => this.Logs.Add($"{logEvent.Level}: {logEvent.RenderMessage()} {logEvent.Exception}");
+
+        public override void AddLogTargets(LoggerConfiguration configuration) => configuration.WriteTo.Sink(this);
+
+        public override IGameContent GetContent(string season, IConfiguration configuration) => new PlayableContent();
+
+        public override void AddPlugIns(PlugInManager plugInManager)
+        {
+        }
+
+        public override void AddServicesBeforeContainers(IServiceCollection services, IConfiguration configuration, RealmProfile realm, StartupOptions options)
+        {
+            base.AddServicesBeforeContainers(services, configuration, realm, options);
+            services.AddSingleton<IReadOnlyCollection<IDataInitializationPlugIn>>(x =>
+            {
+                var provider = x.GetRequiredService<IPersistenceContextProvider>();
+                var content = x.GetRequiredService<IGameContent>();
+                var loggerFactory = x.GetRequiredService<ILoggerFactory>();
+                var plugIns = x.GetRequiredService<PlugInManager>();
+                var season = x.GetRequiredService<RealmProfile>().Season;
+                return
+                [
+                    new TestSeasonSixInitialization(provider, content, loggerFactory) { Realm = season, PlugIns = plugIns },
+                    new TestClassicInitialization(provider, content, loggerFactory) { PlugIns = plugIns },
+                ];
+            });
+            services.AddSingleton<IGameServerFactory>(new FailingGameServerFactory(onGameServerStart));
+        }
+
+        public override async Task OnDatabaseReadyAsync(IServiceProvider services, CancellationToken cancellationToken)
+        {
+            using var ctx = services.GetRequiredService<IPersistenceContextProvider>().CreateNewConfigurationContext();
+            foreach (var cs in await ctx.GetAsync<ConnectServerDefinition>(cancellationToken).ConfigureAwait(false))
+            {
+                cs.ClientListenerPort = AllocateFreePort();
+            }
+
+            foreach (var chat in await ctx.GetAsync<ChatServerDefinition>(cancellationToken).ConfigureAwait(false))
+            {
+                foreach (var ep in chat.Endpoints)
+                {
+                    ep.NetworkPort = AllocateFreePort();
+                }
+            }
+
+            foreach (var gs in await ctx.GetAsync<GameServerDefinition>(cancellationToken).ConfigureAwait(false))
+            {
+                foreach (var ep in gs.Endpoints)
+                {
+                    ep.NetworkPort = AllocateFreePort();
+                }
+            }
+
+            await ctx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public override void ConfigureHost(IHost host)
+        {
+            this.BuiltHost = host;
+            base.ConfigureHost(host);
+        }
+
+        private static int AllocateFreePort()
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+    }
+
+    private sealed class FailingGameServerFactory(Action onStart) : IGameServerFactory
+    {
+        public IGameServer Create(GameServerDefinition definition) => new ThrowingGameServer(definition.ServerID, definition.Description, onStart);
+    }
+
+    private sealed class ThrowingGameServer(byte id, string description, Action onStart) : IGameServer
+    {
+#pragma warning disable CS0067 // Event is required by INotifyPropertyChanged but never raised in this test double.
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+#pragma warning restore CS0067
+
+        public int Id => id;
+
+        public Guid ConfigurationId => Guid.Empty;
+
+        public string Description => description;
+
+        public ServerType Type => ServerType.GameServer;
+
+        public ServerState ServerState => ServerState.Stopped;
+
+        public int MaximumConnections => 10;
+
+        public int CurrentConnections => 0;
+
+        public ValueTask StartAsync()
+        {
+            onStart();
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask ShutdownAsync() => ValueTask.CompletedTask;
+
+        public Task StartAsync(CancellationToken cancellationToken) => this.StartAsync().AsTask();
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public ValueTask SendGlobalMessageAsync(string message, MessageType messageType) => ValueTask.CompletedTask;
+
+        public ValueTask PlayerAlreadyLoggedInAsync(byte serverId, string loginName) => ValueTask.CompletedTask;
+
+        public ValueTask GuildChatMessageAsync(uint guildId, string sender, string message) => ValueTask.CompletedTask;
+
+        public ValueTask AllianceChatMessageAsync(uint guildId, string sender, string message) => ValueTask.CompletedTask;
+
+        public ValueTask WorldChatMessageAsync(string sender, string message) => ValueTask.CompletedTask;
+
+        public ValueTask<bool> DisconnectPlayerAsync(string playerName) => ValueTask.FromResult(false);
+
+        public ValueTask<bool> DisconnectAccountAsync(string accountName) => ValueTask.FromResult(false);
+
+        public ValueTask<bool> BanPlayerAsync(string playerName) => ValueTask.FromResult(false);
+
+        public ValueTask AssignGuildToPlayerAsync(string characterName, GuildMemberStatus guildStatus) => ValueTask.CompletedTask;
+
+        public ValueTask GuildPlayerKickedAsync(string playerName) => ValueTask.CompletedTask;
+
+        public ValueTask GuildDeletedAsync(uint guildId) => ValueTask.CompletedTask;
+
+        public ValueTask AllianceCreatedAsync(uint masterGuildId, uint memberGuildId) => ValueTask.CompletedTask;
+
+        public ValueTask AllianceDisbandedAsync(uint masterGuildId, uint memberGuildId) => ValueTask.CompletedTask;
+
+        public ValueTask GuildHostilityChangedAsync(uint guildIdA, IReadOnlyList<uint> allianceGuildIdsA, uint guildIdB, IReadOnlyList<uint> allianceGuildIdsB, bool created) => ValueTask.CompletedTask;
+
+        public ValueTask LetterReceivedAsync(LetterHeader letter) => ValueTask.CompletedTask;
+
+        public ValueTask FriendRequestAsync(string requester, string receiver) => ValueTask.CompletedTask;
+
+        public ValueTask FriendOnlineStateChangedAsync(string player, string friend, int serverId) => ValueTask.CompletedTask;
+
+        public ValueTask ChatRoomCreatedAsync(ChatServerAuthenticationInfo playerAuthenticationInfo, string friendName) => ValueTask.CompletedTask;
+
+        public ValueTask InitializeMessengerAsync(MessengerInitializationData initializationData) => ValueTask.CompletedTask;
+    }
+
+    private sealed class RecordingAuditRepository : IAdminAuditRepository
+    {
+        public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => ValueTask.FromResult<AdminAuditEntry?>(null);
+
+        public ValueTask AddAsync(AdminAuditEntry entry, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public ValueTask CompleteAsync(Guid id, string status, string? resultJson, string? errorMessage, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, CancellationToken cancellationToken)
+            => ValueTask.FromResult<(IReadOnlyList<AdminAuditEntry>, int)>(([], 0));
+    }
+
+    private sealed class TestSeasonSixInitialization(IPersistenceContextProvider provider, IGameContent content, ILoggerFactory loggerFactory)
+        : SeasonSixDataInitialization(provider, content, loggerFactory)
+    {
+        protected override IReadOnlyList<GameClientProfile> Clients => [.. base.Clients.Select(x => x with { SerialHash = TestContent.SerialHash })];
+    }
+
+    private sealed class TestClassicInitialization(IPersistenceContextProvider provider, IGameContent content, ILoggerFactory loggerFactory)
+        : ClassicDataInitialization(provider, content, loggerFactory)
+    {
+        protected override IReadOnlyList<GameClientProfile> Clients => [.. base.Clients.Select(x => x with { SerialHash = TestContent.SerialHash })];
+    }
+}

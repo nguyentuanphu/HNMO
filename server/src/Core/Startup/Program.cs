@@ -10,5 +10,11 @@ public static class Program
     /// <summary>Runs the realm.</summary>
     /// <param name="args">The arguments.</param>
     /// <returns>The exit code: 0 after a normal end, 1 if the realm couldn't start.</returns>
-    public static Task<int> Main(string[] args) => new RealmHost { Input = Console.IsInputRedirected ? null : Console.In }.RunAsync(args);
+    public static Task<int> Main(string[] args)
+    {
+        HostExtensions? extensions = args.Contains(AdminPanelHostExtensions.CommandLineFlag, StringComparer.OrdinalIgnoreCase)
+            ? new AdminPanelHostExtensions()
+            : null;
+        return new RealmHost(extensions) { Input = Console.IsInputRedirected ? null : Console.In }.RunAsync(args);
+    }
 }
