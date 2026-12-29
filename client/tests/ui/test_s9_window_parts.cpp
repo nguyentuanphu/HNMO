@@ -1055,9 +1055,7 @@ TEST_CASE("Season 9 mu_helper_config hides unimplemented Ultimate controls while
     }
     Rml::ElementList showHudRows;
     document->QuerySelectorAll(showHudRows, "#sec_hud_stats .hnmo-row.clickable");
-    REQUIRE(showHudRows.size() == 1);
-    CHECK_FALSE(showHudRows[0]->IsClassSet("hidden"));
-    CHECK(showHudRows[0]->IsVisible(true));
+    CHECK(showHudRows.empty());
 
     const std::string boundMarkup = UI::Tests::AssetMarkup("s9", "mu_helper_config", true);
     for (const char* action : {
@@ -1085,7 +1083,7 @@ TEST_CASE("Season 9 mu_helper_config hides unimplemented Ultimate controls while
         REQUIRE(foundTag);
         CHECK(isHidden);
     }
-    for (const char* keptAction : {"muhelper_hnmo_toggle('show_hud')", "muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
+    for (const char* keptAction : {"muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
     {
         CAPTURE(std::string(keptAction));
         bool foundTag = false;

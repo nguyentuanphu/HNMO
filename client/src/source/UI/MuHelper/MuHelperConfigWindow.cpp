@@ -237,9 +237,8 @@ void CMuHelperConfigWindow::OnSectionToggle(const Rml::String& key)
 void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
 {
     auto& s = MUHelper::HnmoState().Settings();
-
-    if (key == "show_hud")
-        s.showUltimateHud = !s.showUltimateHud;
+    (void)key;
+    s.showUltimateHud = false;
     s.preset = MUHelper::UltimatePreset::Custom;
 }
 
@@ -1192,7 +1191,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.useMana = hs.useManaPotion;
     hnmo.useSd = hs.useSdPotion;
     hnmo.autoReturnDeath = hs.autoReturnAfterDeath;
-    hnmo.showHud = hs.showUltimateHud;
+    hnmo.showHud = false;
     hnmo.sparkleGuide = hs.sparkleGuide;
     hnmo.bossFocus = hs.bossFocus;
     hnmo.targetPriorityLabel = hs.targetPriority == MUHelper::TargetPriority::AggroFirst

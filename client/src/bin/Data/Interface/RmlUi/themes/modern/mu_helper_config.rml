@@ -220,7 +220,6 @@
 					<div class="mhc-sec-body" data-class-collapsed="!sec.hud">
 						<div id="box_x_defend" class="mh-box mhc-group mhc-stats"><div class="b b-fill"></div>
 							<div class="mhc-content">
-								<div class="hnmo-row clickable" data-event-click="muhelper_hnmo_toggle('show_hud')"><span class="mh-text hnmo-label">{{labels.uap_show_hud}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.show_hud"></div></div>
 								<div class="hnmo-stat-row hidden"><span class="mh-text">{{labels.stat_time}}</span><span class="mh-text">{{hnmo.stat_time}}</span></div>
 								<div class="hnmo-stat-row hidden"><span class="mh-text">{{labels.stat_kills}}</span><span class="mh-text">{{hnmo.stat_kills}}</span></div>
 								<div class="hnmo-stat-row hidden"><span class="mh-text">{{labels.stat_exp}}</span><span class="mh-text">{{hnmo.stat_exp}}</span></div>

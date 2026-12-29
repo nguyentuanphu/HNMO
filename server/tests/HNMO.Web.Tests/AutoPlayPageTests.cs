@@ -73,25 +73,21 @@ public class AutoPlayPageTests
         var cut = page.Render<AutoPlay>("#uap-mode-stoptimer");
         cut.Find("#uap-mode-stoptimer").Change("2");
         cut.Find("#uap-mode-alerts").Change("3");
-        cut.Find("#uap-mode-hudbar").Change("0");
         cut.Find("#uap-mode-autopick").Change("2");
         cut.Find("#uap-def-preset").Change("balanced");
         cut.Find("#uap-def-target").Change("aggroFirst");
         cut.Find("#uap-def-stop").Change("45");
         cut.Find("#uap-def-alertdeath").Change(true);
-        cut.Find("#uap-def-hud").Change(true);
 
         page.SaveAndCompare(cut, "#uap-admin-save", c =>
         {
             c.StopTimer = UltimateFeatureMode.VipOnly;
             c.Alerts = UltimateFeatureMode.HigherVip;
-            c.HudBar = UltimateFeatureMode.Off;
             c.AutoPickSkills = UltimateFeatureMode.VipOnly;
             c.DefaultPreset = "balanced";
             c.DefaultTargetPriority = "aggroFirst";
             c.DefaultStopAfterMinutes = 45;
             c.DefaultAlertOnDeath = true;
-            c.DefaultShowUltimateHud = true;
         });
     }
 

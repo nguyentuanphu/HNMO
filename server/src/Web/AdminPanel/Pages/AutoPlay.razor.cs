@@ -73,7 +73,6 @@ public partial class AutoPlay : ComponentBase
         new("uap-mode-presets", L("Ready-made settings and counters", "Cài đặt có sẵn và bảng đếm"), L("Chooses the skill of the class, frees a stuck character, counts kills and EXP.", "Chọn kỹ năng theo lớp, gỡ nhân vật bị kẹt, đếm quái và EXP."), c => c.PresetsAndStats, (c, mode) => c.PresetsAndStats = mode),
         new("uap-mode-stoptimer", L("Auto-stop timer", "Hẹn giờ tự dừng"), L("Stops hunting automatically after a set number of minutes.", "Tự dừng đánh sau số phút đã hẹn."), c => c.StopTimer, (c, mode) => c.StopTimer = mode),
         new("uap-mode-alerts", L("Death and bag-full alerts", "Cảnh báo chết và đầy túi"), L("Shows alerts when the character dies or the inventory is full.", "Báo khi nhân vật chết hoặc túi đồ đã đầy."), c => c.Alerts, (c, mode) => c.Alerts = mode),
-        new("uap-mode-hudbar", L("Floating Ultimate bar", "Thanh Ultimate nổi"), L("Shows the small live bar with kills, Zen and EXP per hour.", "Hiện thanh nhỏ trực tiếp kèm thống kê quái, Zen và EXP/giờ."), c => c.HudBar, (c, mode) => c.HudBar = mode),
         new("uap-mode-autopick", L("Auto-pick best skills", "Tự chọn kỹ năng tối ưu"), L("One-click best-skill selection for the character class.", "Tự động chọn kỹ năng phù hợp nhất cho lớp nhân vật."), c => c.AutoPickSkills, (c, mode) => c.AutoPickSkills = mode),
     ];
 
