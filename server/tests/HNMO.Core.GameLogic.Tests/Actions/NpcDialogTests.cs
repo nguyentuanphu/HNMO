@@ -110,17 +110,19 @@ internal class NpcDialogTests : ActionTestBase
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { view }));
     }
 
-    /// <summary>Items which were left with an NPC come back when the character leaves.</summary>
+    /// <summary>Items which were left with an NPC return to the bag immediately when the dialog closes.</summary>
     [Test]
     public async Task ItemsLeftBehindAsync()
     {
         await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         var item = await this.AddAsync(3, storage: this.Player.TemporaryStorage).ConfigureAwait(false);
-        await this.CloseAsync().ConfigureAwait(false);
-        Assert.That(this.Player.TemporaryStorage!.Items, Is.EqualTo(new[] { item }));
         var stored = this.Player.SelectedCharacter!.Inventory!;
-        await this.Player.RemoveFromGameAsync().ConfigureAwait(false);
-        Assert.That((stored.Items.Single(), item.ItemSlot), Is.EqualTo(((Item)item, Bag)));
+        await this.CloseAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(this.Player.TemporaryStorage!.Items, Is.Empty);
+            Assert.That((stored.Items.Single(), item.ItemSlot), Is.EqualTo(((Item)item, Bag)));
+        });
     }
 
     /// <summary>First class outlaws and worse aren't served by those who sell, store or craft.</summary>
