@@ -1886,3 +1886,119 @@
         </div>
     }
 </CollapsibleSection>
+
+@if (this.IsSeasonNine)
+{
+    <CollapsibleSection Title="@L("12. Season 9 Master Skill, Muun & Pentagram Tuning", "12. Cân chỉnh Master Skill, Muun & Pentagram Season 9")" StorageKey="ch-s9-tuning" InitiallyExpanded="true">
+        <p class="text-muted mb-3">
+            @L("Tune Season 9 Master Level cap (200–400), Muun evolution point multiplier (0.1–10.0x), Pentagram material requirements, elemental monster combat, and elemental critical bonus safely with live previews and rollback.",
+               "Cân chỉnh trần cấp Master Season 9 (200–400), hệ số điểm tiến hóa Muun (0.1–10.0x), yêu cầu nguyên liệu Pentagram, quái ngũ hành và thưởng chí mạng ngũ hành an toàn với xem trước và hoàn tác.")
+        </p>
+
+        <div class="row g-2 mb-3" id="ch-s9-preset-list">
+            @foreach (var preset in ConfigHelperPresetService.SeasonNinePresets)
+            {
+                var isSelected = string.Equals(this._selectedSeasonNinePresetId, preset.Id, StringComparison.Ordinal);
+                <div class="col-md-6" @key="preset.Id">
+                    <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                        <div class="card-body d-flex flex-column">
+                            <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                            <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                            <button type="button"
+                                    id="@($"ch-s9-preset-{preset.Id}")"
+                                    class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                    @onclick="() => this.SelectSeasonNinePreset(preset)">
+                                @L("Load Preset", "Nạp gói này")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="card mb-3" id="ch-s9-tuning-section">
+            <div class="card-header fw-semibold">@L("Master Skill, Muun & Pentagram Parameters", "Thông số Master Skill, Muun & Pentagram")</div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label for="ch-s9-master-cap" class="form-label">@L("Master Level Max Cap (200–400)", "Trần cấp Master (200–400)")</label>
+                        <input id="ch-s9-master-cap" type="number" min="200" max="400" class="form-control form-control-sm" @bind="this._s9MasterLevelMaxCap" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="ch-s9-muun-evo" class="form-label">@L("Muun Evo Point Multiplier (0.1–10.0x)", "Hệ số điểm tiến hóa Muun (0.1–10.0x)")</label>
+                        <input id="ch-s9-muun-evo" type="number" step="0.1" min="0.1" max="10.0" class="form-control form-control-sm" @bind="this._s9MuunEvoPointMultiplier" />
+                    </div>
+                    <div class="col-md-2">
+                        <label for="ch-s9-pentagram-crit" class="form-label">@L("Pentagram Crit Bonus % (0–200)", "Chí mạng ngũ hành % (0–200)")</label>
+                        <input id="ch-s9-pentagram-crit" type="number" min="0" max="200" class="form-control form-control-sm" @bind="this._s9PentagramCriticalBonusPct" />
+                    </div>
+                    <div class="col-md-2">
+                        <div class="form-check">
+                            <input id="ch-s9-pentagram-materials" class="form-check-input" type="checkbox" @bind="this._s9PentagramMaterialsEnabled" />
+                            <label for="ch-s9-pentagram-materials" class="form-check-label">@L("Pentagram Materials Enabled", "Bật nguyên liệu Pentagram")</label>
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <div class="form-check">
+                            <input id="ch-s9-pentagram-monsters" class="form-check-input" type="checkbox" @bind="this._s9PentagramMonstersHaveElements" />
+                            <label for="ch-s9-pentagram-monsters" class="form-check-label">@L("Monsters Have Elements", "Quái có ngũ hành")</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="btn btn-sm btn-primary" id="ch-apply-s9-preset" @onclick="this.ApplySeasonNinePreset">
+                @L("Apply Season 9 Settings", "Áp dụng Cấu hình Season 9")
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-s9-defaults" @onclick="this.ResetSeasonNineDefaults">
+                @L("Reset S9 Retail Defaults", "Khôi phục mặc định S9 Retail")
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-s9"
+                    disabled="@(this._seasonNineRollbackSnapshot is null)"
+                    @onclick="this.RollbackSeasonNinePreset">
+                @L("Rollback", "Hoàn tác")
+            </button>
+        </div>
+
+        @{
+            var s9Preview = this.BuildSeasonNinePreview();
+        }
+        @if (!string.IsNullOrWhiteSpace(s9Preview.ValidationError))
+        {
+            <div class="alert alert-warning py-2 mb-2" role="alert" id="ch-s9-preview-warning">
+                @s9Preview.ValidationError
+            </div>
+        }
+        <div class="small text-muted mb-2" id="ch-s9-preview-summary">
+            @L($"Previewing {s9Preview.RowCount} Season 9 Master Skill, Muun & Pentagram rules.",
+               $"Xem trước {s9Preview.RowCount} quy tắc Master Skill, Muun & Pentagram Season 9.")
+        </div>
+
+        @if (s9Preview.Rows.Count > 0)
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0" id="ch-s9-preview-table">
+                    <thead>
+                        <tr>
+                            <th>@L("Rule", "Quy tắc")</th>
+                            <th>@L("Current", "Hiện tại")</th>
+                            <th>@L("After Apply", "Sau khi áp dụng")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in s9Preview.Rows)
+                        {
+                            <tr @key="row.Id">
+                                <td>@row.Label</td>
+                                <td>@row.CurrentValue</td>
+                                <td>@row.NextValue</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </CollapsibleSection>
+}

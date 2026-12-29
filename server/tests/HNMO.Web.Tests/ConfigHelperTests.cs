@@ -30,6 +30,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -1813,6 +1814,216 @@ public sealed class ConfigHelperTests
         Assert.That(pageVi.Find("label[for='ch-sec-lockout-minutes']").TextContent, Does.Contain("Thời gian khóa"));
         Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
     }
+
+    /// <summary>UX-RAW-10 presets (S9 Retail, S9 Fast Progression) have EN/VI labels and non-mutating previews.</summary>
+    [Test]
+    public void SeasonNinePresetsHaveEnViLabelsAndNonMutatingPreview()
+    {
+        Assert.That(
+            ConfigHelperPresetService.SeasonNinePresets.Select(p => p.Id).ToArray(),
+            Is.EqualTo(new[] { "s9-retail", "s9-fast-progression" }));
+        Assert.That(ConfigHelperPresetService.SeasonNinePresets[0].NameEn, Is.EqualTo("S9 Retail"));
+        Assert.That(ConfigHelperPresetService.SeasonNinePresets[1].NameEn, Is.EqualTo("S9 Fast Progression"));
+
+        foreach (var preset in ConfigHelperPresetService.SeasonNinePresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+            Assert.That(preset.Options.MuunEvoPointMultiplier, Is.InRange(0.1, 10.0));
+        }
+
+        var state = CreateSampleSeasonNineState();
+        var fast = ConfigHelperPresetService.SeasonNinePresets.Single(p => p.Id == "s9-fast-progression");
+
+        // Hidden on non-S9
+        var nonS9Preview = ConfigHelperPresetService.PreviewSeasonNineTuning(state, fast.Options, isSeasonNine: false, vi: false);
+        Assert.That(nonS9Preview.RowCount, Is.EqualTo(0));
+        Assert.That(nonS9Preview.Rows, Is.Empty);
+
+        // Visible on S9
+        var preview = ConfigHelperPresetService.PreviewSeasonNineTuning(state, fast.Options, isSeasonNine: true, vi: false);
+        Assert.That(preview.ValidationError, Is.Null);
+        Assert.That(preview.RowCount, Is.EqualTo(5));
+        Assert.That(preview.Rows.Any(r => r.Id == "s9-master-cap" && r.CurrentValue == "330" && r.NextValue == "400"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "s9-muun-evo" && r.CurrentValue == "1.0x" && r.NextValue == "2.5x"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "s9-pentagram-materials" && r.CurrentValue == "On" && r.NextValue == "Off"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "s9-pentagram-monsters" && r.CurrentValue == "On" && r.NextValue == "On"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "s9-pentagram-crit" && r.CurrentValue == "20%" && r.NextValue == "35%"), Is.True);
+
+        // Non-mutating check
+        Assert.That(state.SeasonNineSystems!.MasterLevelMaxCap, Is.EqualTo((short)330));
+        Assert.That(state.SeasonNineSystems.MuunEvoPointMultiplier, Is.EqualTo(1.0));
+        Assert.That(state.SeasonNineSystems.PentagramMaterialsEnabled, Is.True);
+        Assert.That(state.SeasonNineSystems.PentagramCriticalBonusPct, Is.EqualTo(20));
+    }
+
+    /// <summary>UX-RAW-10 strict numeric validation rejects out-of-bounds values in EN/VI and blocks non-S9 apply.</summary>
+    [Test]
+    public void SeasonNineValidationAndClampingRejectOutOfBoundsInEnAndVi()
+    {
+        var baseOpts = ConfigHelperPresetService.SeasonNinePresets[0].Options;
+
+        var badMasterLow = ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MasterLevelMaxCap = 199 }, vi: false);
+        Assert.That(badMasterLow.IsValid, Is.False);
+        Assert.That(badMasterLow.ErrorMessage, Does.Contain("200").And.Contain("400"));
+
+        var badMasterHighVi = ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MasterLevelMaxCap = 401 }, vi: true);
+        Assert.That(badMasterHighVi.IsValid, Is.False);
+        Assert.That(badMasterHighVi.ErrorMessage, Does.Contain("200").And.Contain("400"));
+
+        // Decimal double 0.1..10.0 validation
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MuunEvoPointMultiplier = 0.1 }, vi: false).IsValid, Is.True);
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MuunEvoPointMultiplier = 1.75 }, vi: false).IsValid, Is.True);
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MuunEvoPointMultiplier = 10.0 }, vi: false).IsValid, Is.True);
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MuunEvoPointMultiplier = 0.05 }, vi: false).IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MuunEvoPointMultiplier = 10.1 }, vi: true).IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MuunEvoPointMultiplier = double.NaN }, vi: false).IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { MuunEvoPointMultiplier = double.PositiveInfinity }, vi: true).IsValid, Is.False);
+
+        // Pentagram critical bonus pct
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { PentagramCriticalBonusPct = -1 }, vi: false).IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSeasonNineTuning(baseOpts with { PentagramCriticalBonusPct = 201 }, vi: true).IsValid, Is.False);
+
+        // Clamping
+        var clamped = ConfigHelperPresetService.ClampSeasonNineOptions(new ConfigHelperPresetService.SeasonNineTuningOptions(500, 15.0, false, false, 300));
+        Assert.That(clamped.MasterLevelMaxCap, Is.EqualTo((short)400));
+        Assert.That(clamped.MuunEvoPointMultiplier, Is.EqualTo(10.0));
+        Assert.That(clamped.PentagramCriticalBonusPct, Is.EqualTo(200));
+
+        // Non-S9 apply is rejected without mutation
+        var state = CreateSampleSeasonNineState();
+        var nonS9Apply = ConfigHelperPresetService.ApplySeasonNineTuning(state, baseOpts with { MasterLevelMaxCap = 400 }, isSeasonNine: false, vi: false);
+        Assert.That(nonS9Apply.Success, Is.False);
+        Assert.That(nonS9Apply.ErrorMessage, Does.Contain("Season 9"));
+        Assert.That(state.SeasonNineSystems!.MasterLevelMaxCap, Is.EqualTo((short)330));
+    }
+
+    /// <summary>UX-RAW-10 applies presets, supports decimal double MuunEvoPointMultiplier, rolls back, and resets to S9 Retail.</summary>
+    [Test]
+    public void SeasonNineApplyRollbackAndResetWorkSafely()
+    {
+        var state = CreateSampleSeasonNineState();
+        var fast = ConfigHelperPresetService.SeasonNinePresets.Single(p => p.Id == "s9-fast-progression");
+
+        var apply = ConfigHelperPresetService.ApplySeasonNineTuning(state, fast.Options, isSeasonNine: true, vi: false);
+        Assert.That(apply.Success, Is.True);
+        Assert.That(apply.RollbackSnapshot, Is.Not.Null);
+        Assert.That(apply.UpdatedCount, Is.EqualTo(5));
+        Assert.That(state.SeasonNineSystems!.MasterLevelMaxCap, Is.EqualTo((short)400));
+        Assert.That(state.SeasonNineSystems.MuunEvoPointMultiplier, Is.EqualTo(2.5));
+        Assert.That(state.SeasonNineSystems.PentagramMaterialsEnabled, Is.False);
+        Assert.That(state.SeasonNineSystems.PentagramMonstersHaveElements, Is.True);
+        Assert.That(state.SeasonNineSystems.PentagramCriticalBonusPct, Is.EqualTo(35));
+
+        // Rollback restores original values
+        var restored = ConfigHelperPresetService.RollbackSeasonNineSnapshot(state, apply.RollbackSnapshot!, isSeasonNine: true);
+        Assert.That(restored, Is.EqualTo(5));
+        Assert.That(state.SeasonNineSystems.MasterLevelMaxCap, Is.EqualTo((short)330));
+        Assert.That(state.SeasonNineSystems.MuunEvoPointMultiplier, Is.EqualTo(1.0));
+        Assert.That(state.SeasonNineSystems.PentagramMaterialsEnabled, Is.True);
+        Assert.That(state.SeasonNineSystems.PentagramCriticalBonusPct, Is.EqualTo(20));
+
+        // Apply custom decimal double and reset to S9 Retail defaults
+        var customOpts = new ConfigHelperPresetService.SeasonNineTuningOptions(360, 3.4, false, false, 50);
+        Assert.That(ConfigHelperPresetService.ApplySeasonNineTuning(state, customOpts, isSeasonNine: true).Success, Is.True);
+        Assert.That(state.SeasonNineSystems.MuunEvoPointMultiplier, Is.EqualTo(3.4));
+        Assert.That(state.SeasonNineSystems.PentagramMonstersHaveElements, Is.False);
+
+        var reset = ConfigHelperPresetService.ResetSeasonNineToDefaults(state, isSeasonNine: true);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(state.SeasonNineSystems.MasterLevelMaxCap, Is.EqualTo((short)330));
+        Assert.That(state.SeasonNineSystems.MuunEvoPointMultiplier, Is.EqualTo(1.0));
+        Assert.That(state.SeasonNineSystems.PentagramMaterialsEnabled, Is.True);
+        Assert.That(state.SeasonNineSystems.PentagramMonstersHaveElements, Is.True);
+        Assert.That(state.SeasonNineSystems.PentagramCriticalBonusPct, Is.EqualTo(20));
+    }
+
+    /// <summary>bUnit test verifying UX-RAW-10 is cleanly hidden on Classic &amp; S6.3, visible on S9, localized EN/VI, and has 0 GitHub links.</summary>
+    [Test]
+    public async Task ConfigHelperSeasonNineSectionGatedBySeasonAndRendersEnViWithoutGithubLinksAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = CreateSampleConfiguration(setup);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        // Cleanly hidden on Classic
+        using (var classicCtx = CreateBunitContext(provider, config, out _))
+        {
+            classicCtx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.Classic));
+            var classicPage = classicCtx.Render<ConfigHelper>();
+            classicPage.WaitForElement("#ch-skill-preset-list", TimeSpan.FromSeconds(5));
+            Assert.That(classicPage.FindAll("#ch-s9-tuning-section"), Is.Empty);
+            Assert.That(classicPage.FindAll("#ch-s9-preset-list"), Is.Empty);
+        }
+
+        // Cleanly hidden on S6.3
+        using (var s6Ctx = CreateBunitContext(provider, config, out _))
+        {
+            s6Ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+            var s6Page = s6Ctx.Render<ConfigHelper>();
+            s6Page.WaitForElement("#ch-skill-preset-list", TimeSpan.FromSeconds(5));
+            Assert.That(s6Page.FindAll("#ch-s9-tuning-section"), Is.Empty);
+            Assert.That(s6Page.FindAll("#ch-s9-preset-list"), Is.Empty);
+        }
+
+        // Visible on S9
+        using var s9Ctx = CreateBunitContext(provider, config, out _);
+        s9Ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonNine));
+        var page = s9Ctx.Render<ConfigHelper>();
+
+        page.WaitForElement("#ch-s9-preview-table", TimeSpan.FromSeconds(5));
+        Assert.That(page.Markup, Does.Contain("12. Season 9 Master Skill, Muun &amp; Pentagram Tuning"));
+        Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+        // Accessible <label for=...> checks
+        Assert.That(page.Find("label[for='ch-s9-master-cap']").TextContent, Does.Contain("Master Level Max Cap"));
+        Assert.That(page.Find("label[for='ch-s9-muun-evo']").TextContent, Does.Contain("Muun Evo Point Multiplier"));
+        Assert.That(page.Find("label[for='ch-s9-pentagram-materials']").TextContent, Does.Contain("Pentagram Materials Enabled"));
+        Assert.That(page.Find("label[for='ch-s9-pentagram-monsters']").TextContent, Does.Contain("Monsters Have Elements"));
+        Assert.That(page.Find("label[for='ch-s9-pentagram-crit']").TextContent, Does.Contain("Pentagram Crit Bonus %"));
+
+        // Load S9 Fast Progression preset and verify preview
+        page.Find("#ch-s9-preset-s9-fast-progression").Click();
+        var previewText = page.Find("#ch-s9-preview-table").TextContent;
+        Assert.That(previewText, Does.Contain("400"));
+        Assert.That(previewText, Does.Contain("2.5x"));
+        Assert.That(previewText, Does.Contain("35%"));
+
+        // Reject out-of-bounds decimal MuunEvoPointMultiplier
+        page.Find("#ch-s9-muun-evo").Change("12.5");
+        page.Find("#ch-apply-s9-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("0.1").And.Contain("10.0"));
+
+        // Accept valid decimal MuunEvoPointMultiplier
+        page.Find("#ch-s9-muun-evo").Change("1.8");
+        page.Find("#ch-apply-s9-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied Season 9"));
+
+        // Reset to S9 Retail defaults
+        page.Find("#ch-reset-s9-defaults").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("S9 Retail defaults"));
+
+        // Vietnamese localization check
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var pageVi = s9Ctx.Render<ConfigHelper>();
+        pageVi.WaitForElement("#ch-s9-preview-table", TimeSpan.FromSeconds(5));
+        Assert.That(pageVi.Markup, Does.Contain("12. Cân chỉnh Master Skill, Muun &amp; Pentagram Season 9"));
+        Assert.That(pageVi.Find("label[for='ch-s9-master-cap']").TextContent, Does.Contain("Trần cấp Master"));
+        Assert.That(pageVi.Find("label[for='ch-s9-muun-evo']").TextContent, Does.Contain("Hệ số điểm tiến hóa Muun"));
+        Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
+    private static ConfigHelperPresetService.SeasonNineState CreateSampleSeasonNineState() =>
+        new()
+        {
+            SeasonNineSystems = new SeasonNineSystemsConfiguration(),
+        };
 
     private static ConfigHelperPresetService.SecurityGuardState CreateSampleSecurityGuardState() =>
         new()

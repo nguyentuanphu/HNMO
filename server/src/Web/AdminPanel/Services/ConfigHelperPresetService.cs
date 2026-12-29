@@ -25,6 +25,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -6794,4 +6795,269 @@ public static class ConfigHelperPresetService
         string? ErrorMessage,
         int UpdatedCount,
         SecurityGuardRollbackSnapshot? RollbackSnapshot);
+
+    /// <summary>Minimum allowed Season 9 Master Level cap.</summary>
+    public const short MinS9MasterLevelMaxCap = 200;
+
+    /// <summary>Maximum allowed Season 9 Master Level cap.</summary>
+    public const short MaxS9MasterLevelMaxCap = 400;
+
+    /// <summary>Minimum allowed Muun evolution point multiplier.</summary>
+    public const double MinMuunEvoPointMultiplier = 0.1;
+
+    /// <summary>Maximum allowed Muun evolution point multiplier.</summary>
+    public const double MaxMuunEvoPointMultiplier = 10.0;
+
+    /// <summary>Minimum allowed Pentagram elemental critical bonus percentage.</summary>
+    public const int MinPentagramCriticalBonusPct = 0;
+
+    /// <summary>Maximum allowed Pentagram elemental critical bonus percentage.</summary>
+    public const int MaxPentagramCriticalBonusPct = 200;
+
+    /// <summary>
+    /// Built-in presets for Season 9 Master Skill, Muun &amp; Pentagram Tuning (<c>UX-RAW-10</c>).
+    /// </summary>
+    public static IReadOnlyList<SeasonNinePresetDefinition> SeasonNinePresets { get; } =
+    [
+        new(
+            Id: "s9-retail",
+            NameEn: "S9 Retail",
+            NameVi: "S9 Nguyên Bản (Retail)",
+            DescriptionEn: "Official Season 9 defaults: 330 Master Level cap, 1.0x Muun evo points, Pentagram materials & monster elements enabled, +20% elemental critical bonus.",
+            DescriptionVi: "Mặc định Season 9 chuẩn: trần Master 330, điểm tiến hóa Muun 1.0x, bật nguyên liệu Pentagram & quái ngũ hành, +20% sát thương chí mạng ngũ hành.",
+            Options: new SeasonNineTuningOptions(
+                MasterLevelMaxCap: 330,
+                MuunEvoPointMultiplier: 1.0,
+                PentagramMaterialsEnabled: true,
+                PentagramMonstersHaveElements: true,
+                PentagramCriticalBonusPct: 20)),
+        new(
+            Id: "s9-fast-progression",
+            NameEn: "S9 Fast Progression",
+            NameVi: "S9 Tăng Tốc (Fast Progression)",
+            DescriptionEn: "Accelerated Season 9 progression: 400 Master Level cap, 2.5x Muun evo points, material-free Errtel upgrades, monster elements enabled, +35% elemental critical bonus.",
+            DescriptionVi: "Tăng tốc Season 9: trần Master 400, điểm tiến hóa Muun 2.5x, nâng cấp Errtel không cần nguyên liệu, bật quái ngũ hành, +35% sát thương chí mạng ngũ hành.",
+            Options: new SeasonNineTuningOptions(
+                MasterLevelMaxCap: 400,
+                MuunEvoPointMultiplier: 2.5,
+                PentagramMaterialsEnabled: false,
+                PentagramMonstersHaveElements: true,
+                PentagramCriticalBonusPct: 35)),
+    ];
+
+    /// <summary>Clamps Season 9 Master Skill, Muun &amp; Pentagram tuning options into safe bounds.</summary>
+    public static SeasonNineTuningOptions ClampSeasonNineOptions(SeasonNineTuningOptions options)
+    {
+        var evoMult = double.IsNaN(options.MuunEvoPointMultiplier) || double.IsInfinity(options.MuunEvoPointMultiplier)
+            ? 1.0
+            : Math.Round(Math.Clamp(options.MuunEvoPointMultiplier, MinMuunEvoPointMultiplier, MaxMuunEvoPointMultiplier), 2);
+
+        return new SeasonNineTuningOptions(
+            MasterLevelMaxCap: Math.Clamp(options.MasterLevelMaxCap, MinS9MasterLevelMaxCap, MaxS9MasterLevelMaxCap),
+            MuunEvoPointMultiplier: evoMult,
+            PentagramMaterialsEnabled: options.PentagramMaterialsEnabled,
+            PentagramMonstersHaveElements: options.PentagramMonstersHaveElements,
+            PentagramCriticalBonusPct: Math.Clamp(options.PentagramCriticalBonusPct, MinPentagramCriticalBonusPct, MaxPentagramCriticalBonusPct));
+    }
+
+    /// <summary>Validates Season 9 Master Skill, Muun &amp; Pentagram tuning options against strict numeric bounds.</summary>
+    public static PresetValidationResult ValidateSeasonNineTuning(SeasonNineTuningOptions options, bool vi = false)
+    {
+        if (options.MasterLevelMaxCap is < MinS9MasterLevelMaxCap or > MaxS9MasterLevelMaxCap)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Trần cấp Master Season 9 phải từ {MinS9MasterLevelMaxCap} đến {MaxS9MasterLevelMaxCap}."
+                : $"Season 9 Master Level cap must be between {MinS9MasterLevelMaxCap} and {MaxS9MasterLevelMaxCap}.");
+        }
+
+        if (double.IsNaN(options.MuunEvoPointMultiplier)
+            || double.IsInfinity(options.MuunEvoPointMultiplier)
+            || options.MuunEvoPointMultiplier is < MinMuunEvoPointMultiplier or > MaxMuunEvoPointMultiplier)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số điểm tiến hóa Muun phải từ {MinMuunEvoPointMultiplier:0.0} đến {MaxMuunEvoPointMultiplier:0.0}."
+                : $"Muun evolution point multiplier must be between {MinMuunEvoPointMultiplier:0.0} and {MaxMuunEvoPointMultiplier:0.0}.");
+        }
+
+        if (options.PentagramCriticalBonusPct is < MinPentagramCriticalBonusPct or > MaxPentagramCriticalBonusPct)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thưởng chí mạng ngũ hành Pentagram phải từ {MinPentagramCriticalBonusPct}% đến {MaxPentagramCriticalBonusPct}%."
+                : $"Pentagram elemental critical bonus must be between {MinPentagramCriticalBonusPct}% and {MaxPentagramCriticalBonusPct}%.");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Builds a non-mutating preview of Season 9 Master Skill, Muun &amp; Pentagram changes.</summary>
+    public static SeasonNinePresetPreview PreviewSeasonNineTuning(
+        SeasonNineState state,
+        SeasonNineTuningOptions options,
+        bool isSeasonNine,
+        bool vi = false)
+    {
+        if (!isSeasonNine)
+        {
+            return new SeasonNinePresetPreview(0, null, []);
+        }
+
+        var validation = ValidateSeasonNineTuning(options, vi);
+        var clamped = ClampSeasonNineOptions(options);
+        var cfg = state.SeasonNineSystems ?? new SeasonNineSystemsConfiguration();
+
+        var yes = vi ? "Bật" : "On";
+        var no = vi ? "Tắt" : "Off";
+
+        var rows = new List<SeasonNinePreviewRow>
+        {
+            new("s9-master-cap", vi ? "Trần cấp Master Season 9" : "Master Level Max Cap", cfg.MasterLevelMaxCap.ToString(CultureInfo.InvariantCulture), clamped.MasterLevelMaxCap.ToString(CultureInfo.InvariantCulture)),
+            new("s9-muun-evo", vi ? "Hệ số điểm tiến hóa Muun" : "Muun Evo Point Multiplier", $"{cfg.MuunEvoPointMultiplier:0.0#}x", $"{clamped.MuunEvoPointMultiplier:0.0#}x"),
+            new("s9-pentagram-materials", vi ? "Nguyên liệu Pentagram & Errtel" : "Pentagram Materials Enabled", cfg.PentagramMaterialsEnabled ? yes : no, clamped.PentagramMaterialsEnabled ? yes : no),
+            new("s9-pentagram-monsters", vi ? "Quái có ngũ hành (Pentagram)" : "Monsters Have Elements", cfg.PentagramMonstersHaveElements ? yes : no, clamped.PentagramMonstersHaveElements ? yes : no),
+            new("s9-pentagram-crit", vi ? "Thưởng chí mạng ngũ hành (%)" : "Pentagram Critical Bonus (%)", $"{cfg.PentagramCriticalBonusPct}%", $"{clamped.PentagramCriticalBonusPct}%"),
+        };
+
+        return new SeasonNinePresetPreview(
+            RowCount: rows.Count,
+            ValidationError: validation.IsValid ? null : validation.ErrorMessage,
+            Rows: rows);
+    }
+
+    /// <summary>Captures a rollback snapshot of Season 9 Master Skill, Muun &amp; Pentagram state.</summary>
+    public static SeasonNineRollbackSnapshot CaptureSeasonNineSnapshot(SeasonNineState state)
+    {
+        var cfg = state.SeasonNineSystems ?? new SeasonNineSystemsConfiguration();
+        return new SeasonNineRollbackSnapshot(
+            MasterLevelMaxCap: cfg.MasterLevelMaxCap,
+            MuunEvoPointMultiplier: cfg.MuunEvoPointMultiplier,
+            PentagramMaterialsEnabled: cfg.PentagramMaterialsEnabled,
+            PentagramMonstersHaveElements: cfg.PentagramMonstersHaveElements,
+            PentagramCriticalBonusPct: cfg.PentagramCriticalBonusPct);
+    }
+
+    /// <summary>Validates and applies Season 9 Master Skill, Muun &amp; Pentagram settings, returning a rollback snapshot.</summary>
+    public static SeasonNinePresetApplyResult ApplySeasonNineTuning(
+        SeasonNineState state,
+        SeasonNineTuningOptions options,
+        bool isSeasonNine,
+        bool vi = false)
+    {
+        if (!isSeasonNine)
+        {
+            return new SeasonNinePresetApplyResult(
+                false,
+                vi
+                    ? "Cấu hình Master Skill, Muun & Pentagram chỉ khả dụng trên server Season 9."
+                    : "Master Skill, Muun & Pentagram tuning is only available on Season 9.",
+                0,
+                null);
+        }
+
+        var validation = ValidateSeasonNineTuning(options, vi);
+        if (!validation.IsValid)
+        {
+            return new SeasonNinePresetApplyResult(false, validation.ErrorMessage, 0, null);
+        }
+
+        var snapshot = CaptureSeasonNineSnapshot(state);
+        var clamped = ClampSeasonNineOptions(options);
+        var updated = 0;
+
+        if (state.SeasonNineSystems is { } cfg)
+        {
+            cfg.MasterLevelMaxCap = clamped.MasterLevelMaxCap;
+            cfg.MuunEvoPointMultiplier = clamped.MuunEvoPointMultiplier;
+            cfg.PentagramMaterialsEnabled = clamped.PentagramMaterialsEnabled;
+            cfg.PentagramMonstersHaveElements = clamped.PentagramMonstersHaveElements;
+            cfg.PentagramCriticalBonusPct = clamped.PentagramCriticalBonusPct;
+            updated = 5;
+        }
+
+        return new SeasonNinePresetApplyResult(true, null, updated, snapshot);
+    }
+
+    /// <summary>Safely resets Season 9 Master Skill, Muun &amp; Pentagram settings to <c>S9 Retail</c> defaults.</summary>
+    public static SeasonNinePresetApplyResult ResetSeasonNineToDefaults(
+        SeasonNineState state,
+        bool isSeasonNine,
+        bool vi = false) =>
+        ApplySeasonNineTuning(state, SeasonNinePresets[0].Options, isSeasonNine, vi);
+
+    /// <summary>Restores a previously captured <see cref="SeasonNineRollbackSnapshot"/>.</summary>
+    public static int RollbackSeasonNineSnapshot(
+        SeasonNineState state,
+        SeasonNineRollbackSnapshot snapshot,
+        bool isSeasonNine)
+    {
+        if (!isSeasonNine || state.SeasonNineSystems is not { } cfg)
+        {
+            return 0;
+        }
+
+        cfg.MasterLevelMaxCap = snapshot.MasterLevelMaxCap;
+        cfg.MuunEvoPointMultiplier = snapshot.MuunEvoPointMultiplier;
+        cfg.PentagramMaterialsEnabled = snapshot.PentagramMaterialsEnabled;
+        cfg.PentagramMonstersHaveElements = snapshot.PentagramMonstersHaveElements;
+        cfg.PentagramCriticalBonusPct = snapshot.PentagramCriticalBonusPct;
+        return 5;
+    }
+
+    /// <summary>State container for Season 9 Master Skill, Muun &amp; Pentagram tuning.</summary>
+    public sealed class SeasonNineState
+    {
+        /// <summary>Gets or sets the Season 9 systems configuration.</summary>
+        public SeasonNineSystemsConfiguration? SeasonNineSystems { get; set; }
+    }
+
+    /// <summary>Tuning options for Season 9 Master Skill, Muun &amp; Pentagram tuning.</summary>
+    public sealed record SeasonNineTuningOptions(
+        short MasterLevelMaxCap,
+        double MuunEvoPointMultiplier,
+        bool PentagramMaterialsEnabled,
+        bool PentagramMonstersHaveElements,
+        int PentagramCriticalBonusPct);
+
+    /// <summary>Named preset definition for Season 9 Master Skill, Muun &amp; Pentagram tuning.</summary>
+    public sealed record SeasonNinePresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        SeasonNineTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Preview row for Season 9 Master Skill, Muun &amp; Pentagram tuning.</summary>
+    public sealed record SeasonNinePreviewRow(
+        string Id,
+        string Label,
+        string CurrentValue,
+        string NextValue);
+
+    /// <summary>Non-mutating preview for Season 9 Master Skill, Muun &amp; Pentagram tuning.</summary>
+    public sealed record SeasonNinePresetPreview(
+        int RowCount,
+        string? ValidationError,
+        IReadOnlyList<SeasonNinePreviewRow> Rows);
+
+    /// <summary>Rollback snapshot for Season 9 Master Skill, Muun &amp; Pentagram tuning.</summary>
+    public sealed record SeasonNineRollbackSnapshot(
+        short MasterLevelMaxCap,
+        double MuunEvoPointMultiplier,
+        bool PentagramMaterialsEnabled,
+        bool PentagramMonstersHaveElements,
+        int PentagramCriticalBonusPct);
+
+    /// <summary>Result of applying or resetting Season 9 Master Skill, Muun &amp; Pentagram settings.</summary>
+    public sealed record SeasonNinePresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedCount,
+        SeasonNineRollbackSnapshot? RollbackSnapshot);
 }

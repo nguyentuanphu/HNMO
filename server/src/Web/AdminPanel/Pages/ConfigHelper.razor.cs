@@ -22,6 +22,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -269,6 +270,18 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private bool _accountSafetyActive = true;
     private bool _securityGuardDirty;
 
+    private string _selectedSeasonNinePresetId = "s9-retail";
+    private ConfigHelperPresetService.SeasonNineState _seasonNineState = new();
+    private ConfigHelperPresetService.SeasonNineRollbackSnapshot? _seasonNineRollbackSnapshot;
+    private PlugInSettingsEdit? _seasonNineEdit;
+    private bool _seasonNineActive = true;
+    private bool _seasonNineDirty;
+    private short _s9MasterLevelMaxCap = 330;
+    private double _s9MuunEvoPointMultiplier = 1.0;
+    private bool _s9PentagramMaterialsEnabled = true;
+    private bool _s9PentagramMonstersHaveElements = true;
+    private int _s9PentagramCriticalBonusPct = 20;
+
     private int _secPreAuthMaxConcurrentPerIp = 64;
     private int _secAntiCheatMaxConnectionsPerIp = 3;
     private int _secLoginLimitsMaxWindowsPerIp = 3;
@@ -311,11 +324,21 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     /// <summary>Gets or sets an optional Classic 0.97d mode override used in unit tests.</summary>
     internal bool? ClassicModeOverride { get; set; }
 
+    /// <summary>Gets or sets an optional Season 9 mode override used in unit tests.</summary>
+    internal bool? SeasonNineOverride { get; set; }
+
     private bool IsClassicSeason =>
         this.ClassicModeOverride
         ?? string.Equals(
             this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current,
             HnmoSeasonInstance.Classic,
+            StringComparison.OrdinalIgnoreCase);
+
+    private bool IsSeasonNine =>
+        this.SeasonNineOverride
+        ?? string.Equals(
+            this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current,
+            HnmoSeasonInstance.SeasonNine,
             StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets or sets the service provider for optional AdminPanel services.</summary>
@@ -407,6 +430,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             await this.LoadShopVipStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadGuildPartySocialStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadSecurityGuardStateAsync(cancellationToken).ConfigureAwait(true);
+            await this.LoadSeasonNineStateAsync(cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -1855,6 +1879,17 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._securityGuardDirty = false;
             }
 
+            if (this.IsSeasonNine
+                && this._seasonNineDirty
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider s9Persistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations s9PluginOps
+                && this._seasonNineEdit is not null
+                && this._seasonNineState.SeasonNineSystems is not null)
+            {
+                await this._seasonNineEdit.SaveAsync(s9Persistence, s9PluginOps, this._seasonNineState.SeasonNineSystems, this._seasonNineActive).ConfigureAwait(true);
+                this._seasonNineDirty = false;
+            }
+
             var msg = L("Configuration changes saved.", "Đã lưu thay đổi cấu hình.");
             this.SetStatus(msg, isError: false);
             this.ToastService.ShowSuccess(msg);
@@ -2272,6 +2307,145 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this.SetStatus(
             L($"Rolled back {restored} Security Guard settings.",
               $"Đã hoàn tác {restored} mục cấu hình Bảo vệ Bảo mật."),
+            isError: false);
+    }
+
+    private async Task LoadSeasonNineStateAsync(CancellationToken cancellationToken)
+    {
+        if (!this.IsSeasonNine)
+        {
+            this._seasonNineEdit = null;
+            this._seasonNineState = new ConfigHelperPresetService.SeasonNineState();
+            this._seasonNineRollbackSnapshot = null;
+            this._seasonNineDirty = false;
+            return;
+        }
+
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, s9Active, s9Saved) = await PlugInSettings.ReadStoredAsync<SeasonNineSystemsConfiguration>(
+                persistence,
+                typeof(SeasonNineSystemsPlugIn),
+                cancellationToken).ConfigureAwait(true);
+
+            this._seasonNineActive = s9Active;
+            this._seasonNineEdit = PlugInSettingsEdit.Of(typeof(SeasonNineSystemsPlugIn), s9Saved, s9Active);
+            this._seasonNineState = new ConfigHelperPresetService.SeasonNineState
+            {
+                SeasonNineSystems = s9Saved ?? new SeasonNineSystemsConfiguration(),
+            };
+        }
+        else
+        {
+            this._seasonNineState = new ConfigHelperPresetService.SeasonNineState
+            {
+                SeasonNineSystems = new SeasonNineSystemsConfiguration(),
+            };
+        }
+
+        this.SyncSeasonNineFieldsFromState();
+        this._seasonNineRollbackSnapshot = null;
+        this._seasonNineDirty = false;
+    }
+
+    private void SyncSeasonNineFieldsFromState()
+    {
+        if (this._seasonNineState.SeasonNineSystems is { } cfg)
+        {
+            this._s9MasterLevelMaxCap = cfg.MasterLevelMaxCap;
+            this._s9MuunEvoPointMultiplier = cfg.MuunEvoPointMultiplier;
+            this._s9PentagramMaterialsEnabled = cfg.PentagramMaterialsEnabled;
+            this._s9PentagramMonstersHaveElements = cfg.PentagramMonstersHaveElements;
+            this._s9PentagramCriticalBonusPct = cfg.PentagramCriticalBonusPct;
+        }
+    }
+
+    private void SelectSeasonNinePreset(ConfigHelperPresetService.SeasonNinePresetDefinition preset)
+    {
+        this._selectedSeasonNinePresetId = preset.Id;
+        var o = preset.Options;
+        this._s9MasterLevelMaxCap = o.MasterLevelMaxCap;
+        this._s9MuunEvoPointMultiplier = o.MuunEvoPointMultiplier;
+        this._s9PentagramMaterialsEnabled = o.PentagramMaterialsEnabled;
+        this._s9PentagramMonstersHaveElements = o.PentagramMonstersHaveElements;
+        this._s9PentagramCriticalBonusPct = o.PentagramCriticalBonusPct;
+    }
+
+    private ConfigHelperPresetService.SeasonNineTuningOptions CurrentSeasonNineOptions() =>
+        new(
+            this._s9MasterLevelMaxCap,
+            this._s9MuunEvoPointMultiplier,
+            this._s9PentagramMaterialsEnabled,
+            this._s9PentagramMonstersHaveElements,
+            this._s9PentagramCriticalBonusPct);
+
+    private ConfigHelperPresetService.SeasonNinePresetPreview BuildSeasonNinePreview() =>
+        ConfigHelperPresetService.PreviewSeasonNineTuning(
+            this._seasonNineState,
+            this.CurrentSeasonNineOptions(),
+            this.IsSeasonNine,
+            IsVi);
+
+    private void ApplySeasonNinePreset()
+    {
+        var result = ConfigHelperPresetService.ApplySeasonNineTuning(
+            this._seasonNineState,
+            this.CurrentSeasonNineOptions(),
+            this.IsSeasonNine,
+            IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(
+                result.ErrorMessage ?? L("Invalid Season 9 Master Skill, Muun & Pentagram settings.", "Thông số Master Skill, Muun & Pentagram Season 9 không hợp lệ."),
+                isError: true);
+            return;
+        }
+
+        this._seasonNineRollbackSnapshot = result.RollbackSnapshot;
+        this._seasonNineDirty = true;
+        this.SetStatus(
+            L($"Applied Season 9 Master Skill, Muun & Pentagram tuning ({result.UpdatedCount} settings updated). Click Save Changes to persist.",
+              $"Đã áp dụng cấu hình Master Skill, Muun & Pentagram Season 9 ({result.UpdatedCount} mục). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetSeasonNineDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetSeasonNineToDefaults(this._seasonNineState, this.IsSeasonNine, IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(
+                result.ErrorMessage ?? L("Season 9 tuning is only available on Season 9.", "Cấu hình Season 9 chỉ khả dụng trên server Season 9."),
+                isError: true);
+            return;
+        }
+
+        this._seasonNineRollbackSnapshot = result.RollbackSnapshot;
+        this._seasonNineDirty = true;
+        this.SelectSeasonNinePreset(ConfigHelperPresetService.SeasonNinePresets[0]);
+        this.SetStatus(
+            L("Reset Season 9 Master Skill, Muun & Pentagram settings to S9 Retail defaults. Click Save Changes to persist.",
+              "Đã khôi phục Master Skill, Muun & Pentagram Season 9 về mặc định S9 Nguyên Bản. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackSeasonNinePreset()
+    {
+        if (this._seasonNineRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackSeasonNineSnapshot(
+            this._seasonNineState,
+            this._seasonNineRollbackSnapshot,
+            this.IsSeasonNine);
+        this._seasonNineRollbackSnapshot = null;
+        this._seasonNineDirty = true;
+        this.SyncSeasonNineFieldsFromState();
+        this.SetStatus(
+            L($"Rolled back {restored} Season 9 Master Skill, Muun & Pentagram settings.",
+              $"Đã hoàn tác {restored} mục cấu hình Master Skill, Muun & Pentagram Season 9."),
             isError: false);
     }
 }
