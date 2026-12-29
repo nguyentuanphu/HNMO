@@ -134,6 +134,34 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         Assert.That(this.World.Servers.TakeLog(), Has.One.StartsWith("RemoveAlliance"));
     }
 
+    /// <summary>Registering a Sign of Lord is refused while a trade or crafting backup is open.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RegisterMarkRefusedWhileBackupInventoryOpenAsync()
+    {
+        await this.AddGuildAsync("Lions").ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
+        await this.Siege.RegisterAsync(master).ConfigureAwait(false);
+        await AddMarkAsync(master, 12, 3, 1).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Wednesday, "15:00").ConfigureAwait(false);
+        _ = views.TakeLog();
+
+        master.BackupInventory = new BackupItemStorage(master.Inventory!);
+        try
+        {
+            await this.Siege.RegisterMarkAsync(master, 12).ConfigureAwait(false);
+        }
+        finally
+        {
+            master.BackupInventory = null;
+        }
+
+        Assert.That(views.TakeLog().Where(x => x.StartsWith("siege", StringComparison.Ordinal)), Is.EqualTo(new[] { "siege mark Failed Lions 0" }));
+        Assert.That(master.Inventory!.GetItem(12), Is.Not.Null);
+        Assert.That((await this.Siege.GetRegistrationsAsync().ConfigureAwait(false)).Single().Marks, Is.Zero);
+    }
+
     /// <summary>The guild which owns the castle can't end.</summary>
     /// <param name="isOwner">Whether the guild owns it.</param>
     /// <returns>The task.</returns>

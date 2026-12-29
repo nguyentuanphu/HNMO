@@ -83,7 +83,6 @@ public class TalkNpcAction
                 return true;
             case NpcWindow.VaultStorage:
                 if (await player.GameContext.Restrictions.RefuseInRealmAsync(player, RestrictedAction.Vault).ConfigureAwait(false)
-                    || await player.GameContext.Restrictions.RefuseLockedAsync(player, RestrictedAction.Vault, null).ConfigureAwait(false)
                     || player.OpenVault() is null)
                 {
                     return false;

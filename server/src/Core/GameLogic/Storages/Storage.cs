@@ -341,7 +341,7 @@ public class Storage : IStorage
         {
             this.ItemStorage.Money = new TradeOffer(this.ItemStorage.Money, offer).TakeBack().Money;
             var currentItems = this.Parts.SelectMany(part => part._grid.FindItems(_ => true).Select(x => (Part: part, x.Item))).ToList();
-            var toRestore = places.Where(place => offeredOrTouched.Contains(place.Item) || !currentItems.Exists(c => c.Item == place.Item)).ToList();
+            var toRestore = places.Where(place => offeredOrTouched.Contains(place.Item)).ToList();
 
             foreach (var place in toRestore)
             {

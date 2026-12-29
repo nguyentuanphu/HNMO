@@ -4,11 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns.AccountSafety;
 
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 /// <summary>Persisted item lock and PIN lockout state per account.</summary>
 public sealed class AccountSafetyState
 {
     /// <summary>Gets or sets per-account safety records keyed by login name.</summary>
     public Dictionary<string, AccountRecord> Accounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets preserved unknown top-level JSON fields.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public sealed class AccountRecord
     {
@@ -17,6 +24,10 @@ public sealed class AccountSafetyState
         public DateTime? LockedOutUntilUtc { get; set; }
 
         public List<LockedItemEntry> LockedItems { get; set; } = [];
+
+        /// <summary>Gets or sets preserved unknown account-record JSON fields.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class LockedItemEntry
@@ -32,5 +43,9 @@ public sealed class AccountSafetyState
         public string Name { get; set; } = string.Empty;
 
         public DateTime? UnlockAtUtc { get; set; }
+
+        /// <summary>Gets or sets preserved unknown item-lock JSON fields.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 }

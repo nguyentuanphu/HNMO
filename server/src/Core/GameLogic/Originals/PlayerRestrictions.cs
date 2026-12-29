@@ -54,7 +54,7 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
             return new(true);
         }
 
-        if (this.IsLocked(player, action))
+        if (this.IsLocked(player, action, item))
         {
             showFailure?.Invoke();
             player.ShowMessage(() => player.GetText("Your account is locked. Use /unlock <pin> first.", "Tài khoản đang bị khóa. Hãy dùng /unlock <pin> trước."));
@@ -65,7 +65,14 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     }
 
     /// <inheritdoc />
-    public bool IsLocked(Player player, RestrictedAction action)
+    public bool IsLocked(Player player, RestrictedAction action) => this.IsLocked(player, action, null);
+
+    /// <summary>Checks whether <paramref name="action"/> is blocked by the locked account session, respecting <c>RequireForValuableItems</c> level threshold when an item is provided.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="action">The attempted action.</param>
+    /// <param name="item">The item involved, if any.</param>
+    /// <returns><c>true</c> if blocked; otherwise <c>false</c>.</returns>
+    public bool IsLocked(Player player, RestrictedAction action, Item? item)
     {
         var safety = AccountSafetyPlugIn.Find(player.GameContext);
         if (safety is null || safety.IsSessionUnlocked(player))
@@ -79,7 +86,9 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
             RestrictedAction.Vault => cfg.RequireForVault,
             RestrictedAction.Trade => cfg.RequireForTrade,
             RestrictedAction.Store => cfg.RequireForPersonalStore,
-            RestrictedAction.Craft or RestrictedAction.Drop or RestrictedAction.Sell or RestrictedAction.Upgrade or RestrictedAction.DeleteCharacter => cfg.RequireForValuableItems,
+            RestrictedAction.Craft or RestrictedAction.Drop or RestrictedAction.Sell or RestrictedAction.Upgrade
+                => cfg.RequireForValuableItems && (item is null || item.Level >= cfg.ValuableMinimumLevel),
+            RestrictedAction.DeleteCharacter => cfg.RequireForValuableItems,
             _ => false,
         };
     }
@@ -134,7 +143,24 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
         => this._pendingSales.TryGetValue(character.GetId(), out var slots) && !slots.IsEmpty;
 
     /// <inheritdoc />
-    public ValueTask SettlePendingSalesAsync(Player player) => default;
+    public ValueTask SettlePendingSalesAsync(Player player)
+    {
+        if (player.SelectedCharacter is not { } character
+            || !this._pendingSales.TryGetValue(character.GetId(), out var slots))
+        {
+            return default;
+        }
+
+        foreach (var slot in slots.Keys.ToList())
+        {
+            if (player.ShopStorage?.GetItem(slot) is null)
+            {
+                this.ClearPendingSale(character, slot);
+            }
+        }
+
+        return default;
+    }
 
     /// <inheritdoc />
     public bool IsWindowAllowed(RealmKind realm, NpcWindow window) => true;
