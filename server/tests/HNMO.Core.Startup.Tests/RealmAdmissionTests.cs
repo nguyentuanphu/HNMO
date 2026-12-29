@@ -40,11 +40,11 @@ internal sealed class RealmAdmissionTests
     [TestCase("", false, false, "6")]
     [TestCase("9", false, false, "9")]
     [TestCase("9c", false, false, "9")]
-    [TestCase("9c", false, true, "9c")]
+    [TestCase("9c", false, true, "9")]
     [TestCase("9a", false, false, "9")]
     [TestCase("9a", true, false, "9a")]
     [TestCase("ca", true, false, "ac")]
-    [TestCase("6a", false, true, "6a")]
+    [TestCase("6a", false, true, "6")]
     [TestCase("69ac", true, false, "69ac")]
     [TestCase("69ac", false, false, "6")]
     [TestCase("a", false, true, "")]
@@ -77,12 +77,61 @@ internal sealed class RealmAdmissionTests
         var p1WithArena = new RealmAdmission(all, false, true, previousRealms: [RealmKind.SeasonNine, RealmKind.Arena]);
         Assert.That(FormatAdmitted(p1WithArena), Is.EqualTo("9a"));
 
+        // Unknown previous list confers no old multi-realm right even when isGrandfathered is true.
+        var unknownListToRule2 = new RealmAdmission(all, false, true, previousRealms: null, soleRealmWithCharacters: RealmKind.Classic);
+        var unknownListToRule3 = new RealmAdmission(new(false, true, true, true), false, true, previousRealms: null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(unknownListToRule2), Is.EqualTo("c"));
+            Assert.That(unknownListToRule2.GetExclusionReason(RealmKind.SeasonSix), Does.Contain("already had characters"));
+            Assert.That(unknownListToRule2.GetExclusionReason(RealmKind.Arena), Does.Contain("link to the hub"));
+
+            Assert.That(FormatAdmitted(unknownListToRule3), Is.EqualTo("9"));
+            Assert.That(unknownListToRule3.GetExclusionReason(RealmKind.Classic), Does.Contain("Season 6.3, Season 9, Classic"));
+            Assert.That(unknownListToRule3.GetExclusionReason(RealmKind.Arena), Does.Contain("link to the hub"));
+        });
+
+        // A previous list with only 1 realm confers no old multi-realm right and falls through to rules 2 / 3.
+        var singleOldRealmToRule2 = new RealmAdmission(all, false, true, previousRealms: [RealmKind.SeasonNine], soleRealmWithCharacters: RealmKind.Classic);
+        var singleOldRealmToRule3 = new RealmAdmission(new(false, true, false, true), false, true, previousRealms: [RealmKind.Classic]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(singleOldRealmToRule2), Is.EqualTo("c"));
+            Assert.That(singleOldRealmToRule2.GetExclusionReason(RealmKind.SeasonSix), Does.Contain("already had characters"));
+            Assert.That(FormatAdmitted(singleOldRealmToRule3), Is.EqualTo("9"));
+            Assert.That(singleOldRealmToRule3.GetExclusionReason(RealmKind.Classic), Does.Contain("Season 6.3, Season 9, Classic"));
+        });
+
+        // Single playable season ON that is NOT in previousRealms keeps Arena OFF even if Arena is in previousRealms.
+        var arenaWithoutOldPartner = new RealmAdmission(
+            new(true, false, true, false),
+            false,
+            true,
+            previousRealms: [RealmKind.SeasonNine, RealmKind.Arena]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(arenaWithoutOldPartner), Is.EqualTo("6"));
+            Assert.That(arenaWithoutOldPartner.GetExclusionReason(RealmKind.Arena), Does.Contain("link to the hub"));
+        });
+
+        // Single playable season IN previousRealms together with Arena keeps both ON.
+        var arenaWithOldPartner = new RealmAdmission(
+            new(true, false, true, false),
+            false,
+            true,
+            previousRealms: [RealmKind.SeasonSix, RealmKind.Arena]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FormatAdmitted(arenaWithOldPartner), Is.EqualTo("6a"));
+            Assert.That(arenaWithOldPartner.GetExclusionReason(RealmKind.Arena), Is.Null);
+        });
+
         // Priority 1 falls through to Priority 2 if none of previous realms are still enabled.
         var p1Fallthrough = new RealmAdmission(
             new(true, false, false, true),
             false,
             true,
-            previousRealms: [RealmKind.SeasonNine],
+            previousRealms: [RealmKind.SeasonNine, RealmKind.Arena],
             soleRealmWithCharacters: RealmKind.Classic);
         Assert.Multiple(() =>
         {

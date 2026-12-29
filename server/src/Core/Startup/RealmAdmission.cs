@@ -88,13 +88,16 @@ public sealed class RealmAdmission
             return;
         }
 
+        var previousSet = previousRealms?.ToHashSet();
+        var hasOldMultiRealmRight = isGrandfathered && previousSet is { Count: >= 2 };
         var unlinkedRule = 0;
         if (effectivePlayable.Count == 1)
         {
-            this._admittedPlayable.Add(effectivePlayable[0]);
+            var only = effectivePlayable[0];
+            this._admittedPlayable.Add(only);
             if (switches.Arena)
             {
-                if (isGrandfathered && (previousRealms is null || previousRealms.Contains(RealmKind.Arena)))
+                if (hasOldMultiRealmRight && previousSet!.Contains(RealmKind.Arena) && previousSet.Contains(only))
                 {
                     this._arenaAdmitted = true;
                 }
@@ -107,12 +110,9 @@ public sealed class RealmAdmission
             return;
         }
 
-        if (isGrandfathered)
+        if (hasOldMultiRealmRight)
         {
-            var keptPlayable = previousRealms is null
-                ? effectivePlayable
-                : [.. effectivePlayable.Where(previousRealms.Contains)];
-
+            var keptPlayable = effectivePlayable.Where(previousSet!.Contains).ToList();
             if (keptPlayable.Count > 0)
             {
                 foreach (var realm in keptPlayable)
@@ -122,7 +122,7 @@ public sealed class RealmAdmission
 
                 if (switches.Arena)
                 {
-                    if (previousRealms is null || previousRealms.Contains(RealmKind.Arena))
+                    if (previousSet.Contains(RealmKind.Arena))
                     {
                         this._arenaAdmitted = true;
                     }
