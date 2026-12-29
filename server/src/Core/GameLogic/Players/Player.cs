@@ -377,6 +377,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         var removedOnLogin = await this.RunPersistenceExclusiveAsync(
             () => ItemExpiration.RemoveExpiredItemsAsync(this, this.GameContext.Clock.UtcNow, updateClient: false)).ConfigureAwait(false);
+        await this.RunPersistenceExclusiveAsync(
+            () => TemporaryStorageReturner.PlacePendingItemsOnLoginAsync(this)).ConfigureAwait(false);
         if (removedOnLogin.Count > 0)
         {
             lock (this._lock)

@@ -168,7 +168,9 @@ internal class DropItemTests : ActionTestBase
     public async Task BackAndSavedAsync()
     {
         var (player, _, provider) = await this.EnterWithProviderAsync().ConfigureAwait(false);
-        await player.Inventory!.AddItemAsync(20, ModelBuilder.Item(this.Kind())).ConfigureAwait(false);
+        var item = ModelBuilder.Item(this.Kind());
+        item.Durability = 1;
+        await player.Inventory!.AddItemAsync(20, item).ConfigureAwait(false);
         await this.FillGroundAsync().ConfigureAwait(false);
         var saved = new List<int>();
         provider.Saving = () => saved.Add(player.SelectedCharacter!.Inventory!.Items.Count);
@@ -199,7 +201,9 @@ internal class DropItemTests : ActionTestBase
     public async Task SavedFirstAsync()
     {
         var (player, _, provider) = await this.EnterWithProviderAsync().ConfigureAwait(false);
-        await player.Inventory!.AddItemAsync(Bag, ModelBuilder.Item(this.Kind())).ConfigureAwait(false);
+        var item = ModelBuilder.Item(this.Kind());
+        item.Durability = 1;
+        await player.Inventory!.AddItemAsync(Bag, item).ConfigureAwait(false);
         var drops = -1;
         provider.Log.Clear();
         provider.Saving = () => drops = this.Drops().Count;

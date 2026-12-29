@@ -58,6 +58,15 @@ public sealed class BackupItemStorage
         return new(this._storage.Restore(this._places, offer ?? this._money, offer is not null));
     }
 
+    /// <summary>Gets the original inventory slot of <paramref name="item"/> recorded in this backup, if any.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The original slot number, or <c>null</c> if not recorded.</returns>
+    internal byte? TryGetOriginalSlot(Item item)
+    {
+        var place = this._places.FirstOrDefault(x => x.Item == item);
+        return place.Item is not null ? place.Slot : null;
+    }
+
     /// <summary>Remembers the current durability of an item, because it was paid for.</summary>
     /// <param name="item">The item.</param>
     internal void Keep(Item item)

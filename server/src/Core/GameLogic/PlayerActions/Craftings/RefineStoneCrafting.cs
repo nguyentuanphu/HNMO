@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Crafting;
 using HNMO.GameLogic.PlayerActions.Items;
@@ -36,7 +37,8 @@ public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCr
             && ((requirement.Reference != LowerRefineStoneReference && requirement.Reference != HigherRefineStoneReference)
                 || (item.IsWearable()
                     && item.ItemSetGroups.All(x => !x.ItemSetGroup.IsAncient())
-                    && item.ItemOptions.All(x => x.ItemOption.GetKind() != ItemOptionKind.Harmony)));
+                    && item.ItemOptions.All(x => x.ItemOption.GetKind() != ItemOptionKind.Harmony)
+                    && HasValidMinimumWeaponDamage(item)));
 
     /// <inheritdoc />
     protected override CraftingResult? ValidateMix(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot)
@@ -52,5 +54,20 @@ public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCr
         int CountItems(byte reference) => requiredItems.Where(x => x.ItemRequirement.Reference == reference).Sum(x => x.Items.Count());
 
         IEnumerable<Item> CreateStones(int count, (byte Group, short Number) kind) => Enumerable.Range(0, count).Select(_ => CreateItem(player, CraftingKinds.FindDefinition(player, kind)!, durability: 1));
+    }
+
+    private static bool HasValidMinimumWeaponDamage(Item item)
+    {
+        if (item.Definition is not { } definition || !definition.IsWeapon())
+        {
+            return true;
+        }
+
+        return definition.BasePowerUpAttributes.Any(x =>
+            (x.TargetAttribute == Stats.MinimumPhysBaseDmgByWeapon
+             || x.TargetAttribute == Stats.MinPhysBaseDmgByRightWeapon
+             || x.TargetAttribute == Stats.MinimumWizBaseDmg
+             || x.TargetAttribute == Stats.MinimumCurseBaseDmg)
+            && x.BaseValue > 0);
     }
 }
