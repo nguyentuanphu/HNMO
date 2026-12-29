@@ -148,6 +148,56 @@ else
     </div>
 }
 
+<div class="card mb-4 border-info" id="ch-season-applicability-bar" role="region" aria-label="@L("Multi-Season Applicability Guard (Classic / S2 / S6.3 / S9 / Arena)", "Bộ lọc & Bảo vệ Tính tương thích Đa Mùa (Classic / S2 / S6.3 / S9 / Arena)")">
+    <div class="card-header bg-info bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h6 mb-0">@L("Season Applicability Guard (Classic / S2 / S6.3 / S9 / Arena)", "Bảo vệ Tương thích Mùa (Classic / S2 / S6.3 / S9 / Arena)")</h2>
+            <small class="text-muted">@L("Non-applicable controls for the selected realm are grayed out & disabled with EN/VI explanations.", "Các mục không áp dụng cho máy chủ đang chọn sẽ bị làm mờ & vô hiệu hóa kèm giải thích.")</small>
+        </div>
+        <span class="badge bg-info text-dark" id="ch-season-active-badge">
+            @L("Realm:", "Máy chủ:") @ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveSeasonForMatrix).LocalizedDisplayName(IsVi)
+        </span>
+    </div>
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end mb-2">
+            <div class="col-md-4">
+                <label for="ch-season-guard-select" class="form-label small mb-1">@L("Preview / Guard Realm", "Xem trước / Bảo vệ theo Máy chủ")</label>
+                <select id="ch-season-guard-select" class="form-select form-select-sm" value="@(this._seasonGuardOverride ?? string.Empty)" @onchange="this.OnSeasonGuardChanged">
+                    <option value="">@L($"Current Realm ({ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveCatalogSeasonKey).ShortLabel})", $"Máy chủ hiện tại ({ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveCatalogSeasonKey).ShortLabel})")</option>
+                    @foreach (var season in ConfigHelperSeasonApplicabilityMatrix.AllSeasons)
+                    {
+                        <option value="@season.Key">@season.LocalizedDisplayName(IsVi)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-5 d-flex align-items-center">
+                <div class="form-check mb-0">
+                    <input id="ch-season-hide-non-applicable" type="checkbox" class="form-check-input" @bind="this._hideNonApplicableSections" />
+                    <label for="ch-season-hide-non-applicable" class="form-check-label small">
+                        @L("Hide non-applicable sections (instead of graying out)", "Ẩn các mục không áp dụng (thay vì làm mờ)")
+                    </label>
+                </div>
+            </div>
+            <div class="col-md-3 text-md-end">
+                <button type="button" id="ch-season-guard-reset" class="btn btn-sm btn-outline-secondary" @onclick="this.ResetSeasonGuard">
+                    @L("Reset Realm Guard", "Đặt lại Bảo vệ Mùa")
+                </button>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-1" id="ch-season-matrix-pills">
+            @foreach (var season in ConfigHelperSeasonApplicabilityMatrix.AllSeasons)
+            {
+                var isCurrent = string.Equals(this.ActiveSeasonForMatrix, season.Key, StringComparison.OrdinalIgnoreCase);
+                <span id="@($"ch-season-pill-{season.Key}")"
+                      class="badge @(isCurrent ? "bg-primary" : "bg-light text-dark border")"
+                      title="@season.LocalizedDisplayName(IsVi)">
+                    @season.ShortLabel (@this.ApplicableSectionCountFor(season.Key)/12)
+                </span>
+            }
+        </div>
+    </div>
+</div>
+
 <div class="card mb-4 border-primary" id="ch-master-hub">
     <div class="card-header bg-primary bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
@@ -174,6 +224,7 @@ else
                 <select id="ch-hub-season" class="form-select form-select-sm" @bind="this._catalogSeasonFilter">
                     <option value="@ConfigHelperPresetService.CatalogSeasonAll">@L("All Seasons", "Tất cả mùa")</option>
                     <option value="@ConfigHelperPresetService.CatalogSeasonCurrent">@L("Current Season", "Mùa hiện tại")</option>
+                    <option value="@ConfigHelperSeasonApplicabilityMatrix.SeasonTwo">S2</option>
                     <option value="@HNMO.Interfaces.HnmoSeasonInstance.SeasonSix">S6.3</option>
                     <option value="@HNMO.Interfaces.HnmoSeasonInstance.SeasonNine">S9</option>
                     <option value="@HNMO.Interfaces.HnmoSeasonInstance.Arena">Arena</option>
@@ -380,6 +431,10 @@ else
 
 <div id="section-1">
 <CollapsibleSection Title="@L("1. Skill Mana / AG & Buff Duration Presets", "1. Gói cấu hình Mana / Nội lực (AG) & Thời gian buff kỹ năng")" StorageKey="ch-skill-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-1")" id="ch-section-1-season-badge" title="@this.SeasonTooltip("section-1")" data-season-applicable="true">@this.SeasonBadgeText("section-1")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-1")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Choose a preset or enter custom multipliers (0.10x – 5.00x). Values are clamped safely so non-zero resource costs never drop below 1.", "Chọn gói cài sẵn hoặc nhập hệ số tùy chỉnh (0.10x – 5.00x). Giá trị được giới hạn an toàn để kỹ năng có tiêu hao không bị về 0.")
     </p>
@@ -545,6 +600,10 @@ else
 
 <div id="section-2">
 <CollapsibleSection Title="@L("2. Drop-Rate & Ground Drop Presets", "2. Gói cấu hình Tỉ lệ rơi đồ & Thời gian nhặt")" StorageKey="ch-drop-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-2")" id="ch-section-2-season-badge" title="@this.SeasonTooltip("section-2")" data-season-applicable="true">@this.SeasonBadgeText("section-2")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-2")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Scale drop group chances safely (clamped between 0.01% and 100%) and align ground drop timers and max Life option caps.", "Điều chỉnh tỉ lệ các nhóm rơi đồ an toàn (giới hạn từ 0.01% đến 100%) cùng thời gian tồn tại trên đất và mốc Life tối đa.")
     </p>
@@ -663,6 +722,10 @@ else
 
 <div id="section-3">
 <CollapsibleSection Title="@L("3. Chaos Mix Rate & Zen Cost Presets", "3. Gói cấu hình Tỉ lệ Chaos Mix & Phí Zen")" StorageKey="ch-chaos-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-3")" id="ch-section-3-season-badge" title="@this.SeasonTooltip("section-3")" data-season-applicable="true">@this.SeasonBadgeText("section-3")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-3")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Adjust Chaos Machine and crafting success rates (clamped 1%–100%) and Zen fees safely with live before/after previews.", "Điều chỉnh tỉ lệ thành công Máy Chaos và chế tạo (giới hạn 1%–100%) cùng phí Zen an toàn với xem trước.")
     </p>
@@ -759,6 +822,10 @@ else
 
 <div id="section-4">
 <CollapsibleSection Title="@L("4. Per-Map Monster HP / DMG / DEF Presets", "4. Gói cấu hình Máu / Sát thương / Thủ quái theo Bản đồ")" StorageKey="ch-monster-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-4")" id="ch-section-4-season-badge" title="@this.SeasonTooltip("section-4")" data-season-applicable="true">@this.SeasonBadgeText("section-4")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-4")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Scale monster HP, physical damage, and defense for a specific map or map tier (0.10x – 5.00x) with safe caps.", "Điều chỉnh Máu (HP), Sát thương (DMG) và Phòng thủ (DEF) quái theo từng bản đồ hoặc phân tầng (0.10x – 5.00x) với giới hạn an toàn.")
     </p>
@@ -869,6 +936,10 @@ else
 
 <div id="section-5">
 <CollapsibleSection Title="@L("5. Event Schedules, World Boss Respawn & Dark Elf 412 (S9 3h Default)", "5. Lịch Sự Kiện, Hồi Sinh Boss Thế Giới & Dark Elf 412 (Mặc định S9 3h)")" StorageKey="ch-schedule-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-5")" id="ch-section-5-season-badge" title="@this.SeasonTooltip("section-5")" data-season-applicable="true">@this.SeasonBadgeText("section-5")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-5")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Configure Blood Castle, Devil Square, Chaos Castle, Illusion Temple, World Bosses, and Dark Elf 412 (Season 9 3h default) using human-readable presets (30m – 12h), next-3 trigger previews, and safe rollback.", "Cấu hình Huyết Lâu, Quảng Trường Quỷ, Hỗn Nguyên Lâu, Đền Ảo Ảnh, Boss Thế Giới và Dark Elf 412 (mặc định Season 9: 3 giờ) bằng gói chu kỳ dễ hiểu (30m – 12h), xem trước 3 lần kích hoạt tiếp theo và hoàn tác an toàn.")
     </p>
@@ -975,6 +1046,10 @@ else
 
 <div id="section-6">
 <CollapsibleSection Title="@L("6. PvP, PK Clear, Duel, Gens & Castle Siege Tuning", "6. Cân chỉnh PvP, Rửa tội (PK), Thách đấu, Gens & Công thành")" StorageKey="ch-pvp-siege-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-6")" id="ch-section-6-season-badge" title="@this.SeasonTooltip("section-6")" data-season-applicable="true">@this.SeasonBadgeText("section-6")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-6")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Configure PvP damage scaling, PK clear Zen cost, Duel arena rules, Gens rewards/ranks (hidden on Classic 0.97d), and Castle Siege schedule & tax caps safely with strict bounds and reset-to-default.", "Cân chỉnh sát thương PvP, phí rửa tội (PK), luật Thách đấu, thưởng/hạng Gens (ẩn trên Classic 0.97d) và lịch/trần thuế Công thành an toàn với kiểm tra giới hạn và khôi phục mặc định.")
     </p>
@@ -1065,11 +1140,18 @@ else
             </div>
         </div>
 
-        @if (!this.IsClassicSeason)
+        @if (this.IsGensApplicable)
         {
             <div class="col-lg-6" id="ch-gens-section">
                 <div class="card h-100">
-                    <div class="card-header fw-semibold">@L("Gens Ranks & Monthly Rewards", "Hạng & Quà Tháng Gia Tộc (Gens)")</div>
+                    <div class="card-header fw-semibold d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span>@L("Gens Ranks & Monthly Rewards", "Hạng & Quà Tháng Gia Tộc (Gens)")</span>
+                        <span class="badge @this.SeasonBadgeClass(ConfigHelperSeasonApplicabilityMatrix.ControlGens)"
+                              id="ch-control-gens-badge"
+                              title="@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlGens)">
+                            @this.SeasonBadgeText(ConfigHelperSeasonApplicabilityMatrix.ControlGens)
+                        </span>
+                    </div>
                     <div class="card-body row g-2">
                         <div class="col-md-4">
                             <label for="ch-gens-min-lvl" class="form-label">@L("Min Level (1–400)", "Cấp tối thiểu (1–400)")</label>
@@ -1114,7 +1196,34 @@ else
             </div>
         }
 
-        <div class="@(this.IsClassicSeason ? "col-lg-12" : "col-lg-6")" id="ch-siege-section">
+        @if (!this.IsGensApplicable)
+        {
+            <div class="col-lg-6" id="ch-gens-disabled-guard" aria-disabled="true" data-guard-for="gens" title="@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlGens)">
+                <div class="card h-100 bg-light text-muted opacity-75">
+                    <div class="card-header fw-semibold d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span>@L("Gens Ranks & Monthly Rewards", "Hạng & Quà Tháng Gia Tộc (Gens)")</span>
+                        <span class="badge bg-secondary" id="ch-control-gens-badge" title="@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlGens)">
+                            @this.SeasonBadgeText(ConfigHelperSeasonApplicabilityMatrix.ControlGens)
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        <p class="small mb-2" id="ch-gens-disabled-reason">@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlGens)</p>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small" for="ch-gens-disabled-min-lvl">@L("Min Level (1–400)", "Cấp tối thiểu (1–400)")</label>
+                                <input id="ch-gens-disabled-min-lvl" type="number" class="form-control form-control-sm" value="@this._gensMinLevel" disabled />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small" for="ch-gens-disabled-start-contrib">@L("Start Points (0–10,000)", "Điểm khởi đầu (0–10,000)")</label>
+                                <input id="ch-gens-disabled-start-contrib" type="number" class="form-control form-control-sm" value="@this._gensStartingContribution" disabled />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="col-lg-6" id="ch-siege-section">
             <div class="card h-100">
                 <div class="card-header fw-semibold">@L("Castle Siege Schedule & Tax Caps", "Lịch Công Thành Chiến & Trần Thuế")</div>
                 <div class="card-body row g-2">
@@ -1227,6 +1336,10 @@ else
 
 <div id="section-7">
 <CollapsibleSection Title="@L("7. Economy, Currency Caps, Trade/Auction Fees & Jewel Rates", "7. Kinh tế, Trần Tiền tệ, Thuế Giao dịch/Đấu giá & Tỉ lệ Ngọc")" StorageKey="ch-economy-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-7")" id="ch-section-7-season-badge" title="@this.SeasonTooltip("section-7")" data-season-applicable="true">@this.SeasonBadgeText("section-7")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-7")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Configure Zen, WCoin & Goblin Point caps, Auction/Market/Escrow fees, Multi-Vault & Offline Trade limits, and per-jewel drop multipliers (Bless/Soul/Chaos/Life/Creation) safely with strict bounds, preview, rollback, and reset-to-default.",
            "Cân chỉnh trần Zen, WCoin & Goblin Point, thuế Đấu giá/Chợ/Trung gian, giới hạn Rương & Treo bán Offline, cùng hệ số rơi từng loại Ngọc (Bless/Soul/Chaos/Life/Creation) an toàn với kiểm tra giới hạn, xem trước, hoàn tác và khôi phục mặc định.")
@@ -1450,6 +1563,10 @@ else
 
 <div id="section-8">
 <CollapsibleSection Title="@L("8. Character Progression, Reset/Relife Curves & Class Multipliers", "8. Tiến trình Nhân vật, Đường cong Reset/Relife & Hệ số Phái")" StorageKey="ch-progression-presets" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-8")" id="ch-section-8-season-badge" title="@this.SeasonTooltip("section-8")" data-season-applicable="true">@this.SeasonBadgeText("section-8")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-8")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Configure EXP/Master-EXP multipliers, Reset/Relife level & Zen cost curves, stat points per level/reset, and per-class PvP/PvM/Defense multipliers safely with strict range checks, live preview, rollback, and reset-to-default.",
            "Cân chỉnh hệ số EXP/Master-EXP, đường cong cấp & Zen cho Reset/Relife, điểm cộng mỗi cấp/lần reset và hệ số PvP/PvM/Thủ từng phái an toàn với kiểm tra giới hạn, xem trước, hoàn tác và khôi phục mặc định.")
@@ -1489,10 +1606,15 @@ else
                         <label for="ch-prog-max-level" class="form-label">@L("Max Level (100–1,000)", "Cấp tối đa (100–1,000)")</label>
                         <input id="ch-prog-max-level" type="number" min="100" max="1000" class="form-control form-control-sm" @bind="this._progMaximumLevel" />
                     </div>
-                    @if (!this.IsClassicSeason)
+                    @if (this.IsMasterSkillApplicable)
                     {
                         <div class="col-md-4" id="ch-prog-master-exp-wrap">
-                            <label for="ch-prog-master-exp" class="form-label">@L("Master EXP (0.1–10,000x)", "Master EXP (0.1–10,000x)")</label>
+                            <label for="ch-prog-master-exp" class="form-label">
+                                @L("Master EXP (0.1–10,000x)", "Master EXP (0.1–10,000x)")
+                                <span class="badge @this.SeasonBadgeClass(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill) ms-1" id="ch-control-master-badge" title="@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)">
+                                    @this.SeasonBadgeText(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)
+                                </span>
+                            </label>
                             <input id="ch-prog-master-exp" type="number" step="0.5" min="0.1" max="10000" class="form-control form-control-sm" @bind="this._progMasterExperienceRate" />
                         </div>
                         <div class="col-md-4">
@@ -1502,6 +1624,28 @@ else
                         <div class="col-md-4">
                             <label for="ch-prog-master-mob-lv" class="form-label">@L("Min Mob Lv (1–255)", "Cấp quái Master (1–255)")</label>
                             <input id="ch-prog-master-mob-lv" type="number" min="1" max="255" class="form-control form-control-sm" @bind="this._progMinMonsterLevelForMasterExp" />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="col-12" id="ch-prog-master-disabled-guard" aria-disabled="true" data-guard-for="master-skill" title="@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)">
+                            <div class="bg-light text-muted opacity-75 border rounded p-2">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                                    <span class="small fw-semibold">@L("Master Skill & Master EXP", "Kỹ năng Master & Master EXP")</span>
+                                    <span class="badge bg-secondary" id="ch-control-master-badge" title="@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)">
+                                        @this.SeasonBadgeText(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)
+                                    </span>
+                                </div>
+                                <p class="small mb-2" id="ch-prog-master-disabled-reason">@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)</p>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <input id="ch-prog-master-exp-disabled" type="number" class="form-control form-control-sm" value="@this._progMasterExperienceRate" disabled />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <input id="ch-prog-max-master-lv-disabled" type="number" class="form-control form-control-sm" value="@this._progMaximumMasterLevel" disabled />
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     }
                     <div class="col-12">
@@ -1698,6 +1842,10 @@ else
 
 <div id="section-9">
 <CollapsibleSection Title="@L("9. Cash Shop, VIP & WebShop Pricing Safety", "9. An toàn giá Cash Shop, VIP & WebShop")" StorageKey="ch-shop-vip" InitiallyExpanded="false">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-9")" id="ch-section-9-season-badge" title="@this.SeasonTooltip("section-9")" data-season-applicable="true">@this.SeasonBadgeText("section-9")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-9")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Validate non-negative prices, block timed permanent items, preview discount % safely, and reset Cash Shop, VIP & WebShop pricing to defaults.",
            "Kiểm tra giá không âm, chặn vật phẩm vĩnh viễn có thời hạn, xem trước % giảm giá an toàn và khôi phục mặc định Cash Shop, VIP & WebShop.")
@@ -1879,6 +2027,10 @@ else
 
 <div id="section-10">
 <CollapsibleSection Title="@L("10. Guild, Alliance, Party-EXP & Social Limits", "10. Bang hội, Liên minh, EXP Tổ đội & Giới hạn Giao tiếp")" StorageKey="ch-guild-party-social" InitiallyExpanded="false">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-10")" id="ch-section-10-season-badge" title="@this.SeasonTooltip("section-10")" data-season-applicable="true">@this.SeasonBadgeText("section-10")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-10")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Configure Guild creation level, member cap, alliance cap, Party EXP scaling (2–5 members & different-class bonus), and /post or Whisper limits safely.",
            "Cân chỉnh cấp lập bang, giới hạn thành viên, số liên minh, hệ số EXP tổ đội (2–5 người & đủ phái) và giới hạn /post, thì thầm an toàn.")
@@ -2050,6 +2202,10 @@ else
 
 <div id="section-11">
 <CollapsibleSection Title="@L("11. Anti-Flood, Login-Rate & IP-Cap Security Guard", "11. Bảo vệ Chống Flood, Giới hạn Đăng nhập & Giới hạn IP")" StorageKey="ch-security-guard" InitiallyExpanded="false">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge @this.SeasonBadgeClass("section-11")" id="ch-section-11-season-badge" title="@this.SeasonTooltip("section-11")" data-season-applicable="true">@this.SeasonBadgeText("section-11")</span>
+        <small class="text-muted">@this.SeasonTooltip("section-11")</small>
+    </div>
     <p class="text-muted mb-3">
         @L("Tune per-IP connection caps, login brute-force lockout windows (>= 1 min/sec), packet-flood thresholds, and trade/chat anti-spam limits. Loopback (127.0.0.1 / ::1) is always exempt and lockout can never be 0.",
            "Cân chỉnh giới hạn kết nối mỗi IP, thời gian khóa brute-force (>= 1 phút/giây), ngưỡng packet-flood và chống spam giao dịch/chat. Địa chỉ loopback (127.0.0.1 / ::1) luôn được miễn trừ và thời gian khóa không bao giờ bằng 0.")
@@ -2241,11 +2397,17 @@ else
 </CollapsibleSection>
 </div>
 
-@if (this.IsSeasonNine)
+@if (this.IsSectionVisibleBySeasonFilter(12))
 {
-    <div id="section-12">
-    <CollapsibleSection Title="@L("12. Season 9 Master Skill, Muun & Pentagram Tuning", "12. Cân chỉnh Master Skill, Muun & Pentagram Season 9")" StorageKey="ch-s9-tuning" InitiallyExpanded="true">
-        <p class="text-muted mb-3">
+    @if (this.IsSeasonNine)
+    {
+        <div id="section-12">
+        <CollapsibleSection Title="@L("12. Season 9 Master Skill, Muun & Pentagram Tuning", "12. Cân chỉnh Master Skill, Muun & Pentagram Season 9")" StorageKey="ch-s9-tuning" InitiallyExpanded="true">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="badge @this.SeasonBadgeClass("section-12")" id="ch-section-12-season-badge" title="@this.SeasonTooltip("section-12")" data-season-applicable="true">@this.SeasonBadgeText("section-12")</span>
+                <small class="text-muted">@this.SeasonTooltip("section-12")</small>
+            </div>
+            <p class="text-muted mb-3">
             @L("Tune Season 9 Master Level cap (200–400), Muun evolution point multiplier (0.1–10.0x), Pentagram material requirements, elemental monster combat, and elemental critical bonus safely with live previews and rollback.",
                "Cân chỉnh trần cấp Master Season 9 (200–400), hệ số điểm tiến hóa Muun (0.1–10.0x), yêu cầu nguyên liệu Pentagram, quái ngũ hành và thưởng chí mạng ngũ hành an toàn với xem trước và hoàn tác.")
         </p>
@@ -2357,4 +2519,36 @@ else
         }
     </CollapsibleSection>
     </div>
+    }
+    else
+    {
+        <div id="section-12">
+            <div class="card mb-4 bg-light text-muted opacity-75 border-secondary" id="ch-s9-disabled-guard" aria-disabled="true" data-guard-for="pentagram-muun" title="@this.SeasonTooltip("section-12")">
+                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span class="fw-semibold">@L("12. Season 9 Master Skill, Muun & Pentagram Tuning", "12. Cân chỉnh Master Skill, Muun & Pentagram Season 9")</span>
+                    <span class="badge @this.SeasonBadgeClass("section-12")" id="ch-section-12-season-badge" title="@this.SeasonTooltip("section-12")" data-season-applicable="false">
+                        @this.SeasonBadgeText("section-12")
+                    </span>
+                </div>
+                <div class="card-body">
+                    <p class="small mb-3" id="ch-s9-disabled-reason">@this.SeasonTooltip("section-12")</p>
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4">
+                            <label for="ch-s9-disabled-master-cap" class="form-label small">@L("Master Level Max Cap (200–400)", "Trần cấp Master (200–400)")</label>
+                            <input id="ch-s9-disabled-master-cap" type="number" class="form-control form-control-sm" value="@this._s9MasterLevelMaxCap" disabled />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-s9-disabled-muun-evo" class="form-label small">@L("Muun Evo Point Multiplier (0.1–10.0x)", "Hệ số điểm tiến hóa Muun (0.1–10.0x)")</label>
+                            <input id="ch-s9-disabled-muun-evo" type="number" class="form-control form-control-sm" value="@this._s9MuunEvoPointMultiplier" disabled />
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" id="ch-s9-disabled-apply" class="btn btn-sm btn-secondary" disabled>
+                                @L("Apply Season 9 Settings", "Áp dụng Cấu hình Season 9")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 }

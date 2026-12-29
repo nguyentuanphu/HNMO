@@ -2670,6 +2670,183 @@ public sealed class ConfigHelperTests
         monster.Attributes.Add(attr);
     }
 
+    /// <summary>Unit tests verifying UX-RAW-14 Season Applicability Matrix across Classic, S2, S6.3, S9, and Arena.</summary>
+    [Test]
+    public void SeasonApplicabilityMatrixCoversAllFiveSeasonsSectionsAndEnViExplanations()
+    {
+        var expectedSeasons = new[]
+        {
+            ConfigHelperSeasonApplicabilityMatrix.SeasonClassic,
+            ConfigHelperSeasonApplicabilityMatrix.SeasonTwo,
+            ConfigHelperSeasonApplicabilityMatrix.SeasonSix,
+            ConfigHelperSeasonApplicabilityMatrix.SeasonNine,
+            ConfigHelperSeasonApplicabilityMatrix.SeasonArena,
+        };
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.AllSeasons.Select(s => s.Key), Is.EqualTo(expectedSeasons));
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.NormalizeSeason("0.97d"), Is.EqualTo(ConfigHelperSeasonApplicabilityMatrix.SeasonClassic));
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.NormalizeSeason("S2"), Is.EqualTo(ConfigHelperSeasonApplicabilityMatrix.SeasonTwo));
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.NormalizeSeason("S6.3"), Is.EqualTo(ConfigHelperSeasonApplicabilityMatrix.SeasonSix));
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.NormalizeSeason("S9"), Is.EqualTo(ConfigHelperSeasonApplicabilityMatrix.SeasonNine));
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.NormalizeSeason("Arena"), Is.EqualTo(ConfigHelperSeasonApplicabilityMatrix.SeasonArena));
+
+        // Sections 1..11 apply to all 5 seasons; Section 12 applies only to S9.
+        foreach (var season in expectedSeasons)
+        {
+            for (var section = 1; section <= 11; section++)
+            {
+                Assert.That(
+                    ConfigHelperSeasonApplicabilityMatrix.IsSectionApplicable(section, season),
+                    Is.True,
+                    $"Section {section} should apply to {season}.");
+            }
+
+            Assert.That(
+                ConfigHelperSeasonApplicabilityMatrix.IsSectionApplicable(12, season),
+                Is.EqualTo(season == ConfigHelperSeasonApplicabilityMatrix.SeasonNine),
+                $"Section 12 applicability mismatch for {season}.");
+        }
+
+        // Sub-controls: Pentagram & Muun -> S9 only; Master Skill -> S6.3/S9; Gens -> S6.3/S9/Arena.
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlPentagramMuun, ConfigHelperSeasonApplicabilityMatrix.SeasonNine), Is.True);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlPentagramMuun, ConfigHelperSeasonApplicabilityMatrix.SeasonSix), Is.False);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlPentagramMuun, ConfigHelperSeasonApplicabilityMatrix.SeasonTwo), Is.False);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlPentagramMuun, ConfigHelperSeasonApplicabilityMatrix.SeasonClassic), Is.False);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlPentagramMuun, ConfigHelperSeasonApplicabilityMatrix.SeasonArena), Is.False);
+
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill, ConfigHelperSeasonApplicabilityMatrix.SeasonSix), Is.True);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill, ConfigHelperSeasonApplicabilityMatrix.SeasonNine), Is.True);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill, ConfigHelperSeasonApplicabilityMatrix.SeasonClassic), Is.False);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill, ConfigHelperSeasonApplicabilityMatrix.SeasonTwo), Is.False);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill, ConfigHelperSeasonApplicabilityMatrix.SeasonArena), Is.False);
+
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlGens, ConfigHelperSeasonApplicabilityMatrix.SeasonSix), Is.True);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlGens, ConfigHelperSeasonApplicabilityMatrix.SeasonNine), Is.True);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlGens, ConfigHelperSeasonApplicabilityMatrix.SeasonArena), Is.True);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlGens, ConfigHelperSeasonApplicabilityMatrix.SeasonClassic), Is.False);
+        Assert.That(ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ConfigHelperSeasonApplicabilityMatrix.ControlGens, ConfigHelperSeasonApplicabilityMatrix.SeasonTwo), Is.False);
+
+        // Verify EN/VI badges, guidance notes, and non-applicable explanations for every rule & season.
+        foreach (var rule in ConfigHelperSeasonApplicabilityMatrix.AllRules)
+        {
+            var badgeEn = ConfigHelperSeasonApplicabilityMatrix.GetBadgeText(rule.RuleId, vi: false);
+            var badgeVi = ConfigHelperSeasonApplicabilityMatrix.GetBadgeText(rule.RuleId, vi: true);
+            Assert.That(badgeEn, Is.Not.Empty);
+            Assert.That(badgeVi, Is.Not.Empty);
+            Assert.That(badgeEn, Does.Not.Contain("github").IgnoreCase);
+            Assert.That(badgeVi, Does.Not.Contain("github").IgnoreCase);
+
+            foreach (var season in expectedSeasons)
+            {
+                var tipEn = ConfigHelperSeasonApplicabilityMatrix.GetTooltipOrExplanation(rule.RuleId, season, vi: false);
+                var tipVi = ConfigHelperSeasonApplicabilityMatrix.GetTooltipOrExplanation(rule.RuleId, season, vi: true);
+                Assert.That(tipEn, Is.Not.Empty);
+                Assert.That(tipVi, Is.Not.Empty.And.Not.EqualTo(tipEn));
+            }
+        }
+
+        // Master Hub catalog also supports S2 filtering cleanly (hides S9-only & Gens-only).
+        var s2Entries = ConfigHelperPresetService.SearchPresetCatalog(null, ConfigHelperSeasonApplicabilityMatrix.SeasonTwo);
+        Assert.That(s2Entries.Any(e => e.IsSeasonNineOnly), Is.False);
+        Assert.That(s2Entries.Any(e => e.IsGensOnly), Is.False);
+    }
+
+    /// <summary>bUnit test verifying UX-RAW-14 season badges, filter, and grayed-out/disabled non-applicable controls across all 5 seasons in EN and VI.</summary>
+    [Test]
+    public async Task ConfigHelperSeasonApplicabilityGuardRendersBadgesAndDisablesNonApplicableControlsAcrossFiveSeasonsAsync()
+    {
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = CreateSampleConfiguration(setup);
+                config.MaximumInventoryMoney = 2_000_000_000;
+                config.MaximumVaultMoney = 2_000_000_000;
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using var ctx = CreateBunitContext(provider, config, out _);
+            ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+            var page = ctx.Render<ConfigHelper>();
+
+            page.WaitForElement("#ch-season-applicability-bar", TimeSpan.FromSeconds(5));
+            Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+            // All 5 season pills and all 12 section badges are rendered.
+            foreach (var season in ConfigHelperSeasonApplicabilityMatrix.AllSeasons)
+            {
+                Assert.That(page.Find($"#ch-season-pill-{season.Key}"), Is.Not.Null);
+            }
+
+            for (var i = 1; i <= 12; i++)
+            {
+                Assert.That(page.Find($"#ch-section-{i}-season-badge"), Is.Not.Null);
+            }
+
+            // Default S6.3: Gens & Master EXP enabled; Section 12 Pentagram/Muun grayed out & disabled with EN explanation.
+            Assert.That(page.FindAll("#ch-gens-section"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-prog-master-exp-wrap"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-s9-disabled-guard"), Has.Count.EqualTo(1));
+            Assert.That(page.Find("#ch-s9-disabled-guard").GetAttribute("aria-disabled"), Is.EqualTo("true"));
+            Assert.That(page.Find("#ch-s9-disabled-master-cap").HasAttribute("disabled"), Is.True);
+            Assert.That(page.Find("#ch-s9-disabled-apply").HasAttribute("disabled"), Is.True);
+            Assert.That(page.Find("#ch-s9-disabled-reason").TextContent, Does.Contain("Season 9"));
+
+            // Switch guard to S2: Gens, Master Skill, and S9 Pentagram/Muun are all grayed out & disabled.
+            page.Find("#ch-season-guard-select").Change(ConfigHelperSeasonApplicabilityMatrix.SeasonTwo);
+            Assert.That(page.Find("#ch-season-active-badge").TextContent, Does.Contain("Season 2"));
+            Assert.That(page.FindAll("#ch-gens-disabled-guard"), Has.Count.EqualTo(1));
+            Assert.That(page.Find("#ch-gens-disabled-min-lvl").HasAttribute("disabled"), Is.True);
+            Assert.That(page.FindAll("#ch-prog-master-disabled-guard"), Has.Count.EqualTo(1));
+            Assert.That(page.Find("#ch-prog-master-exp-disabled").HasAttribute("disabled"), Is.True);
+            Assert.That(page.FindAll("#ch-s9-disabled-guard"), Has.Count.EqualTo(1));
+
+            // Switch guard to Arena: Gens enabled, Master Skill & S9 Pentagram/Muun disabled.
+            page.Find("#ch-season-guard-select").Change(ConfigHelperSeasonApplicabilityMatrix.SeasonArena);
+            Assert.That(page.FindAll("#ch-gens-section"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-prog-master-disabled-guard"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-s9-disabled-guard"), Has.Count.EqualTo(1));
+
+            // Switch guard to Classic: Gens, Master Skill & S9 Pentagram/Muun disabled.
+            page.Find("#ch-season-guard-select").Change(ConfigHelperSeasonApplicabilityMatrix.SeasonClassic);
+            Assert.That(page.FindAll("#ch-gens-disabled-guard"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-prog-master-disabled-guard"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-s9-disabled-guard"), Has.Count.EqualTo(1));
+
+            // Hide non-applicable sections hides #section-12 on Classic.
+            page.Find("#ch-season-hide-non-applicable").Change(true);
+            Assert.That(page.FindAll("#section-12"), Is.Empty);
+            page.Find("#ch-season-hide-non-applicable").Change(false);
+            Assert.That(page.FindAll("#section-12"), Has.Count.EqualTo(1));
+
+            // Switch guard to S9: all 12 sections enabled.
+            page.Find("#ch-season-guard-select").Change(ConfigHelperSeasonApplicabilityMatrix.SeasonNine);
+            Assert.That(page.FindAll("#ch-gens-section"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-prog-master-exp-wrap"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-s9-tuning-section"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#ch-s9-disabled-guard"), Is.Empty);
+
+            // Reset guard returns to S6.3.
+            page.Find("#ch-season-guard-reset").Click();
+            Assert.That(page.Find("#ch-season-active-badge").TextContent, Does.Contain("Season 6.3"));
+
+            // Vietnamese localization check on non-applicable guard.
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var pageVi = ctx.Render<ConfigHelper>();
+            pageVi.WaitForElement("#ch-season-applicability-bar", TimeSpan.FromSeconds(5));
+            Assert.That(pageVi.Find("#ch-s9-disabled-reason").TextContent, Does.Contain("Season 9"));
+            Assert.That(pageVi.Find("#ch-section-12-season-badge").TextContent, Does.Contain("Chỉ S9"));
+            Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
     private sealed class TestAuthStateProvider : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync()

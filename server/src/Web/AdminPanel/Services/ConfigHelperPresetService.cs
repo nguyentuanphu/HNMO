@@ -7100,7 +7100,7 @@ public static class ConfigHelperPresetService
 
     /// <summary>
     /// Filters <see cref="MasterHubSections"/> by <paramref name="seasonFilter"/>, hiding S9-only sections on
-    /// Classic/S6.3/Arena and resolving <see cref="CatalogSeasonCurrent"/> via <paramref name="currentSeason"/>.
+    /// Classic/S2/S6.3/Arena and resolving <see cref="CatalogSeasonCurrent"/> via <paramref name="currentSeason"/>.
     /// </summary>
     public static IReadOnlyList<CatalogSectionInfo> GetVisibleMasterHubSections(
         string? seasonFilter,
@@ -7114,15 +7114,16 @@ public static class ConfigHelperPresetService
 
         var isS9 = string.Equals(effectiveSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase);
         var isClassic = string.Equals(effectiveSeason, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
+        var isS2 = string.Equals(effectiveSeason, ConfigHelperSeasonApplicabilityMatrix.SeasonTwo, StringComparison.OrdinalIgnoreCase);
 
         return MasterHubSections
-            .Where(s => (!s.IsSeasonNineOnly || isS9) && (!s.IsGensOnly || !isClassic))
+            .Where(s => (!s.IsSeasonNineOnly || isS9) && (!s.IsGensOnly || (!isClassic && !isS2)))
             .ToArray();
     }
 
     /// <summary>
     /// Searches <see cref="CatalogEntries"/> by EN/VI keywords, category/preset names, or section tags,
-    /// and applies season gating (hides S9-only entries on Classic/S6.3/Arena and hides Gens on Classic).
+    /// and applies season gating (hides S9-only entries on Classic/S2/S6.3/Arena and hides Gens on Classic/S2).
     /// </summary>
     public static IReadOnlyList<PresetCatalogEntry> SearchPresetCatalog(
         string? query,
@@ -7133,13 +7134,14 @@ public static class ConfigHelperPresetService
         var restrictSeason = !string.Equals(effectiveSeason, CatalogSeasonAll, StringComparison.Ordinal);
         var isS9 = string.Equals(effectiveSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase);
         var isClassic = string.Equals(effectiveSeason, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
+        var isS2 = string.Equals(effectiveSeason, ConfigHelperSeasonApplicabilityMatrix.SeasonTwo, StringComparison.OrdinalIgnoreCase);
 
         IEnumerable<PresetCatalogEntry> filtered = CatalogEntries;
         if (restrictSeason)
         {
             filtered = filtered.Where(e =>
                 (!e.IsSeasonNineOnly || isS9)
-                && (!e.IsGensOnly || !isClassic));
+                && (!e.IsGensOnly || (!isClassic && !isS2)));
         }
 
         if (string.IsNullOrWhiteSpace(query))
@@ -7188,7 +7190,7 @@ public static class ConfigHelperPresetService
             IsGensOnly: entry.IsGensOnly);
 
     /// <summary>
-    /// Normalizes a season filter string (<c>all</c>, <c>current</c>, <c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).
+    /// Normalizes a season filter string (<c>all</c>, <c>current</c>, <c>s2</c>, <c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).
     /// </summary>
     public static string ResolveEffectiveCatalogSeason(string? seasonFilter, string? currentSeason = null)
     {
@@ -7210,6 +7212,13 @@ public static class ConfigHelperPresetService
 
     private static string NormalizeSeasonKey(string value)
     {
+        if (value.Equals("s2", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("season2", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("season 2", StringComparison.OrdinalIgnoreCase))
+        {
+            return ConfigHelperSeasonApplicabilityMatrix.SeasonTwo;
+        }
+
         if (value.Equals("s6.3", StringComparison.OrdinalIgnoreCase) ||
             value.Equals("season6", StringComparison.OrdinalIgnoreCase) ||
             value.Equals(HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))

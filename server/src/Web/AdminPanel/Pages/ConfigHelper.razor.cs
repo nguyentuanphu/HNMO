@@ -283,6 +283,8 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private string _catalogSearchQuery = string.Empty;
     private string _catalogSeasonFilter = ConfigHelperPresetService.CatalogSeasonCurrent;
     private string? _previewedCatalogEntryId;
+    private string? _seasonGuardOverride;
+    private bool _hideNonApplicableSections;
 
     private string _presetJsonText = string.Empty;
     private string? _presetIoError;
@@ -351,17 +353,21 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private bool IsClassicSeason =>
         this.ClassicModeOverride
-        ?? string.Equals(
-            this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current,
-            HnmoSeasonInstance.Classic,
-            StringComparison.OrdinalIgnoreCase);
+        ?? (this._seasonGuardOverride is not null
+            ? string.Equals(this.ActiveSeasonForMatrix, ConfigHelperSeasonApplicabilityMatrix.SeasonClassic, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(
+                this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current,
+                HnmoSeasonInstance.Classic,
+                StringComparison.OrdinalIgnoreCase));
 
     private bool IsSeasonNine =>
         this.SeasonNineOverride
-        ?? string.Equals(
-            this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current,
-            HnmoSeasonInstance.SeasonNine,
-            StringComparison.OrdinalIgnoreCase);
+        ?? (this._seasonGuardOverride is not null
+            ? string.Equals(this.ActiveSeasonForMatrix, ConfigHelperSeasonApplicabilityMatrix.SeasonNine, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(
+                this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current,
+                HnmoSeasonInstance.SeasonNine,
+                StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Gets or sets the service provider for optional AdminPanel services.</summary>
     [Inject]
@@ -2554,6 +2560,53 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             : this.IsSeasonNine
                 ? HnmoSeasonInstance.SeasonNine
                 : (this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current);
+
+    private string ActiveSeasonForMatrix =>
+        ConfigHelperSeasonApplicabilityMatrix.NormalizeSeason(
+            this._seasonGuardOverride ?? this.ActiveCatalogSeasonKey);
+
+    private bool IsGensApplicable =>
+        ConfigHelperSeasonApplicabilityMatrix.IsApplicable(
+            ConfigHelperSeasonApplicabilityMatrix.ControlGens,
+            this.ActiveSeasonForMatrix);
+
+    private bool IsMasterSkillApplicable =>
+        ConfigHelperSeasonApplicabilityMatrix.IsApplicable(
+            ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill,
+            this.ActiveSeasonForMatrix);
+
+    private bool IsSectionVisibleBySeasonFilter(int sectionNumber) =>
+        !this._hideNonApplicableSections
+        || ConfigHelperSeasonApplicabilityMatrix.IsSectionApplicable(sectionNumber, this.ActiveSeasonForMatrix);
+
+    private bool IsRuleApplicable(string ruleId) =>
+        ConfigHelperSeasonApplicabilityMatrix.IsApplicable(ruleId, this.ActiveSeasonForMatrix);
+
+    private string SeasonBadgeText(string ruleId) =>
+        ConfigHelperSeasonApplicabilityMatrix.GetBadgeText(ruleId, IsVi);
+
+    private string SeasonBadgeClass(string ruleId) =>
+        ConfigHelperSeasonApplicabilityMatrix.GetBadgeCssClass(ruleId, this.ActiveSeasonForMatrix);
+
+    private string SeasonTooltip(string ruleId) =>
+        ConfigHelperSeasonApplicabilityMatrix.GetTooltipOrExplanation(ruleId, this.ActiveSeasonForMatrix, IsVi);
+
+    private int ApplicableSectionCountFor(string seasonKey) =>
+        Enumerable.Range(1, 12).Count(n => ConfigHelperSeasonApplicabilityMatrix.IsSectionApplicable(n, seasonKey));
+
+    private void OnSeasonGuardChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        this._seasonGuardOverride = string.IsNullOrWhiteSpace(value)
+            ? null
+            : ConfigHelperSeasonApplicabilityMatrix.NormalizeSeason(value);
+    }
+
+    private void ResetSeasonGuard()
+    {
+        this._seasonGuardOverride = null;
+        this._hideNonApplicableSections = false;
+    }
 
     private IReadOnlyList<ConfigHelperPresetService.CatalogSectionInfo> VisibleMasterHubSections =>
         ConfigHelperPresetService.GetVisibleMasterHubSections(this._catalogSeasonFilter, this.ActiveCatalogSeasonKey);
