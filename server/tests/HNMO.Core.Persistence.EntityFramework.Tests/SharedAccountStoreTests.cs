@@ -76,6 +76,58 @@ internal sealed class SharedAccountStoreTests
         Assert.That(final, Is.EqualTo(new CoinBalances(300, 200, 100)));
     }
 
+    /// <summary>InMemorySharedAccountStore supports ICoordinatedSharedCoinStore prepare/commit/rollback and locks.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task InMemoryStoreSupportsCoordinatedTwoPhaseOperationsAsync()
+    {
+        var store = new InMemorySharedAccountStore();
+        store.UpsertAccount(new SharedAccount("alice", "h", "s", "a@x", AccountState.Normal, "en", null, new CoinBalances(100, 50, 10)));
+
+        // Insufficient funds refuses without mutating balance.
+        Assert.That(await store.BeginPreparedCoinChangeAsync("alice", new CoinBalances(-200, 0, 0), "hnmo:s9:bad", 1).ConfigureAwait(false), Is.Null);
+        Assert.That((await store.FindAsync("alice").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(100));
+
+        // Prepare reserves funds and rejects concurrent over-spend.
+        var gid1 = "hnmo:s9:tx1";
+        await using (var tx1 = await store.BeginPreparedCoinChangeAsync("alice", new CoinBalances(-60, 0, 0), gid1, 10).ConfigureAwait(false))
+        {
+            Assert.That(tx1, Is.Not.Null);
+            Assert.That(tx1!.Before, Is.EqualTo(new CoinBalances(100, 50, 10)));
+            Assert.That(tx1.After, Is.EqualTo(new CoinBalances(40, 50, 10)));
+            Assert.That(await store.BeginPreparedCoinChangeAsync("alice", new CoinBalances(-50, 0, 0), "hnmo:s9:tx2", 11).ConfigureAwait(false), Is.Null);
+            Assert.That(await store.TryLockOperationAsync(10).ConfigureAwait(false), Is.Null);
+            Assert.That(await store.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Is.EqualTo(new[] { gid1 }));
+
+            await store.RollbackPreparedAsync(gid1).ConfigureAwait(false);
+            await store.RollbackPreparedAsync(gid1).ConfigureAwait(false); // idempotent
+        }
+
+        Assert.That((await store.FindAsync("alice").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(100));
+        Assert.That(await store.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Is.Empty);
+
+        // Commit keeps the applied delta and is idempotent.
+        var gid2 = "hnmo:s9:tx3";
+        await using (var tx2 = await store.BeginPreparedCoinChangeAsync("alice", new CoinBalances(-25, 5, 0), gid2, 10).ConfigureAwait(false))
+        {
+            Assert.That(tx2, Is.Not.Null);
+            await store.CommitPreparedAsync(gid2).ConfigureAwait(false);
+            await store.CommitPreparedAsync(gid2).ConfigureAwait(false); // idempotent
+        }
+
+        Assert.That((await store.FindAsync("alice").ConfigureAwait(false))!.Coins, Is.EqualTo(new CoinBalances(75, 55, 10)));
+
+        // Recovery lock is exclusive until disposed.
+        await using (var lock1 = await store.TryAcquireRecoveryLockAsync("s9").ConfigureAwait(false))
+        {
+            Assert.That(lock1, Is.Not.Null);
+            Assert.That(await store.TryAcquireRecoveryLockAsync("s9").ConfigureAwait(false), Is.Null);
+        }
+
+        await using var lock2 = await store.TryAcquireRecoveryLockAsync("s9").ConfigureAwait(false);
+        Assert.That(lock2, Is.Not.Null);
+    }
+
     /// <summary>PostgresSharedAccountStore validates connection string and uses parameterized SQL against data schema tables.</summary>
     [Test]
     public void PostgresStoreValidatesInputsAndUsesParameterizedSql()
