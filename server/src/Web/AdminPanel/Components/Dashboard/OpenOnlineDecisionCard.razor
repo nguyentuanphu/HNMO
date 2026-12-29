@@ -18,6 +18,7 @@
                 var active = this._selectedId == opt.Id;
                 <button type="button"
                         id="@($"open-online-opt-{opt.Id}")"
+                        title="@(IsVi ? opt.TitleVi : opt.TitleEn)"
                         class="btn btn-sm @(active ? "btn-primary" : "btn-outline-primary")"
                         @onclick="() => this._selectedId = opt.Id">
                     @(IsVi ? opt.TitleVi : opt.TitleEn)
@@ -49,6 +50,7 @@
             <button type="button"
                     class="btn btn-sm btn-outline-secondary"
                     id="open-online-copy-checklist-btn"
+                    title="@(IsVi ? "Sao chép danh sách kiểm tra mở Online" : "Copy go-online troubleshooting checklist")"
                     @onclick="this.CopyChecklistAsync">
                 @(this._copied
                     ? (IsVi ? "Đã sao chép" : "Copied")

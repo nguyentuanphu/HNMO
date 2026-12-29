@@ -21,15 +21,16 @@
     @L("Choose the option that matches your players. No changes are applied until you run the commands or save settings on the linked pages.",
        "Chọn phương án phù hợp với nhóm người chơi của bạn. Trang này chỉ hướng dẫn và không tự thay đổi cấu hình máy chủ.")
 </p>
+<PageHelp Text='@L("Step-by-step guide for opening HNMO online via LAN/Tailscale, Cloudflare Tunnel, or Public IP / VPS.", "Hướng dẫn từng bước mở HNMO trực tuyến qua LAN/Tailscale, đường hầm Cloudflare hoặc IP công khai / VPS.")' />
 
 <div class="btn-group mb-4" role="group" aria-label="@L("Online deployment options", "Các cách mở Online")">
-    <button type="button" id="online-tab-1" class="btn @(this._selectedOption == 1 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 1">
+    <button type="button" id="online-tab-1" title="@L("Private Group (LAN / Tailscale)", "Nhóm riêng (LAN / Tailscale)")" class="btn @(this._selectedOption == 1 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 1">
         1. @L("Private Group (LAN / Tailscale)", "Nhóm riêng (LAN / Tailscale)")
     </button>
-    <button type="button" id="online-tab-2" class="btn @(this._selectedOption == 2 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 2">
-        2. @L("Cloudflare Tunnel (cloudflared)", "Cloudflare Tunnel (cloudflared)")
+    <button type="button" id="online-tab-2" title="@L("Cloudflare Tunnel (cloudflared)", "Đường hầm Cloudflare (cloudflared)")" class="btn @(this._selectedOption == 2 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 2">
+        2. @L("Cloudflare Tunnel (cloudflared)", "Đường hầm Cloudflare (cloudflared)")
     </button>
-    <button type="button" id="online-tab-3" class="btn @(this._selectedOption == 3 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 3">
+    <button type="button" id="online-tab-3" title="@L("Public IP / VPS", "IP Công khai / VPS")" class="btn @(this._selectedOption == 3 ? "btn-primary" : "btn-outline-primary")" @onclick="() => this._selectedOption = 3">
         3. @L("Public IP / VPS", "IP Công khai / VPS")
     </button>
 </div>
@@ -50,8 +51,8 @@
                     <li>@L("Give players your Tailscale IPv4/MagicDNS address for both Web and Desktop Launcher.", "Gửi địa chỉ Tailscale IPv4/MagicDNS cho người chơi để vào Web hoặc Desktop Launcher.")</li>
                 </ol>
                 <div class="input-group input-group-sm mb-2">
-                    <input type="text" class="form-control font-monospace" readonly value="@TailscaleCommand" aria-label="Tailscale command" />
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(TailscaleCommand)">@L("Copy", "Sao chép")</button>
+                    <input type="text" class="form-control font-monospace" readonly value="@TailscaleCommand" aria-label="@L("Tailscale command", "Lệnh Tailscale")" />
+                    <button type="button" title="@L("Copy command", "Sao chép lệnh")" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(TailscaleCommand)">@L("Copy", "Sao chép")</button>
                 </div>
             </div>
         </section>
@@ -65,13 +66,13 @@
                 <div class="mb-2">
                     <div class="small text-muted mb-1">@L("Quick temporary tunnel (testing):", "Tunnel tạm thời (thử nghiệm nhanh):")</div>
                     <div class="input-group input-group-sm mb-2">
-                        <input type="text" class="form-control font-monospace" readonly value="@CloudflareQuickCommand" aria-label="Cloudflare quick tunnel command" />
-                        <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(CloudflareQuickCommand)">@L("Copy", "Sao chép")</button>
+                        <input type="text" class="form-control font-monospace" readonly value="@CloudflareQuickCommand" aria-label="@L("Cloudflare quick tunnel command", "Lệnh tunnel Cloudflare tạm thời")" />
+                        <button type="button" title="@L("Copy command", "Sao chép lệnh")" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(CloudflareQuickCommand)">@L("Copy", "Sao chép")</button>
                     </div>
                     <div class="small text-muted mb-1">@L("Named production tunnel (custom domain):", "Tunnel cố định (tên miền riêng):")</div>
                     <div class="input-group input-group-sm">
-                        <input type="text" class="form-control font-monospace" readonly value="@CloudflareNamedCommand" aria-label="Cloudflare named tunnel command" />
-                        <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(CloudflareNamedCommand)">@L("Copy", "Sao chép")</button>
+                        <input type="text" class="form-control font-monospace" readonly value="@CloudflareNamedCommand" aria-label="@L("Cloudflare named tunnel command", "Lệnh tunnel Cloudflare cố định")" />
+                        <button type="button" title="@L("Copy command", "Sao chép lệnh")" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(CloudflareNamedCommand)">@L("Copy", "Sao chép")</button>
                     </div>
                 </div>
             </div>
@@ -84,17 +85,17 @@
                 <h2 class="h5">@L("Option 3: Public IP / VPS — Full Web + Desktop TCP & Multi-VPS Scaling", "Cách 3: IP Công khai / VPS — Đủ Web + Desktop TCP & Mở rộng Multi-VPS")</h2>
                 <p class="mb-2">@L("Required for public Desktop clients without Tailscale and for multi-VPS realm scaling (one shared PostgreSQL/Portal node plus per-season GameServer nodes).", "Bắt buộc cho bản Desktop công khai không dùng Tailscale và khi mở rộng nhiều VPS (một node PostgreSQL/Portal dùng chung + các node GameServer theo season).")</p>
                 <ul class="mb-3">
-                    <li><code>11080/TCP</code> — @L("Website, Webgame & AdminPanel HTTP/HTTPS origin", "Cổng gốc Website, Webgame & AdminPanel HTTP/HTTPS")</li>
-                    <li><code>44405..44706/TCP</code> — @L("ConnectServer ports (44405..44408 / 44706 per realm)", "Cổng ConnectServer (44405..44408 / 44706 theo từng cụm)")</li>
-                    <li><code>55901+/TCP</code> — @L("GameServer ports (55901, 55902, ... per channel/season)", "Cổng GameServer (55901, 55902, ... theo từng kênh/season)")</li>
+                    <li><code>@("11080/TCP")</code> — @L("Website, Webgame & AdminPanel HTTP/HTTPS origin", "Cổng gốc Website, Webgame & AdminPanel HTTP/HTTPS")</li>
+                    <li><code>@("44405..44706/TCP")</code> — @L("ConnectServer ports (44405..44408 / 44706 per realm)", "Cổng ConnectServer (44405..44408 / 44706 theo từng cụm)")</li>
+                    <li><code>@("55901+/TCP")</code> — @L("GameServer ports (55901, 55902, ... per channel/season)", "Cổng GameServer (55901, 55902, ... theo từng kênh/season)")</li>
                 </ul>
                 <div class="input-group input-group-sm mb-2">
-                    <input type="text" class="form-control font-monospace" readonly value="@WindowsFirewallCommand" aria-label="Windows Firewall command" />
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(WindowsFirewallCommand)">@L("Copy", "Sao chép")</button>
+                    <input type="text" class="form-control font-monospace" readonly value="@WindowsFirewallCommand" aria-label="@L("Windows Firewall command", "Lệnh tường lửa Windows")" />
+                    <button type="button" title="@L("Copy command", "Sao chép lệnh")" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(WindowsFirewallCommand)">@L("Copy", "Sao chép")</button>
                 </div>
                 <div class="input-group input-group-sm">
-                    <input type="text" class="form-control font-monospace" readonly value="@LinuxUfwCommand" aria-label="Linux ufw command" />
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(LinuxUfwCommand)">@L("Copy", "Sao chép")</button>
+                    <input type="text" class="form-control font-monospace" readonly value="@LinuxUfwCommand" aria-label="@L("Linux ufw command", "Lệnh ufw Linux")" />
+                    <button type="button" title="@L("Copy command", "Sao chép lệnh")" class="btn btn-outline-secondary" @onclick="() => this.CopySnippetAsync(LinuxUfwCommand)">@L("Copy", "Sao chép")</button>
                 </div>
             </div>
         </section>
@@ -115,19 +116,19 @@
                 </thead>
                 <tbody>
                     <tr>
-                        <td><code>Google OAuth expired / iat_future</code></td>
+                        <td><code>@("Google OAuth expired / iat_future")</code></td>
                         <td>@L("PC clock skewed beyond 300s tolerance", "Đồng hồ máy lệch quá 300 giây")</td>
                         <td>@L("Sync Windows/Linux NTP clock and timezone, then retry sign-in.", "Đồng bộ lại đồng hồ NTP và múi giờ máy chủ, rồi đăng nhập lại.")</td>
                     </tr>
                     <tr>
-                        <td><code>Port conflict / bind failed</code></td>
+                        <td><code>@("Port conflict / bind failed")</code></td>
                         <td>@L("Another process or season uses the same port", "Tiến trình khác hoặc season khác đang dùng chung cổng")</td>
-                        <td>@L("Inspect and reassign ConnectServer/GameServer ports in ", "Kiểm tra và đổi cổng ConnectServer/GameServer tại ")<a href="servers">/servers</a>.</td>
+                        <td>@L("Inspect and reassign ConnectServer/GameServer ports in ", "Kiểm tra và đổi cổng ConnectServer/GameServer tại ")<a href="servers">@("/servers")</a>.</td>
                     </tr>
                     <tr>
                         <td>@L("WebSocket / HTTPS redirect loop", "Lỗi WebSocket / lặp chuyển hướng HTTPS")</td>
                         <td>@L("Missing X-Forwarded-Proto, Upgrade, or Connection headers", "Thiếu header X-Forwarded-Proto, Upgrade hoặc Connection ở reverse proxy")</td>
-                        <td>@L("Forward Upgrade/Connection & X-Forwarded-Proto headers in Nginx/Caddy/Cloudflare and verify ", "Bật chuyển tiếp Upgrade/Connection & X-Forwarded-Proto trên Nginx/Caddy/Cloudflare và kiểm tra ")<a href="domain-https">/domain-https</a>.</td>
+                        <td>@L("Forward Upgrade/Connection & X-Forwarded-Proto headers in Nginx/Caddy/Cloudflare and verify ", "Bật chuyển tiếp Upgrade/Connection & X-Forwarded-Proto trên Nginx/Caddy/Cloudflare và kiểm tra ")<a href="domain-https">@("/domain-https")</a>.</td>
                     </tr>
                 </tbody>
             </table>

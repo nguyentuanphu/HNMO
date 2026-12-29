@@ -6,6 +6,7 @@
         <button type="button"
                 class="btn btn-sm btn-outline-secondary"
                 id="host-onboarding-reopen-btn"
+                title="@(IsVi ? "Mở lại hướng dẫn khởi đầu" : "Show first-run onboarding checklist")"
                 @onclick="() => this._isDismissed = false">
             @(IsVi ? "Hiện hướng dẫn khởi đầu (5 bước)" : "Show First-Run Onboarding Checklist (5 steps)")
         </button>
@@ -27,6 +28,7 @@ else
             <button type="button"
                     class="btn btn-sm btn-outline-secondary"
                     id="host-onboarding-dismiss-btn"
+                    title="@(IsVi ? "Ẩn lộ trình khởi đầu" : "Hide onboarding checklist")"
                     @onclick="() => this._isDismissed = true">
                 @(IsVi ? "Ẩn" : "Dismiss")
             </button>

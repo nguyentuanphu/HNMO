@@ -48,6 +48,7 @@
                 <button type="button"
                         class="btn btn-sm btn-danger"
                         id="remote-support-revoke-btn"
+                        title="@(IsVi ? "Thu hồi ngay quyền hỗ trợ từ xa" : "Revoke remote-support consent immediately")"
                         @onclick="this.RevokeImmediately">
                     @(IsVi ? "Thu hồi ngay lập tức" : "Revoke Immediately")
                 </button>
@@ -67,6 +68,7 @@
                 <button type="button"
                         class="btn btn-sm btn-outline-warning"
                         id="remote-support-enable-btn"
+                        title="@(IsVi ? "Bật hỗ trợ từ xa có thời hạn" : "Enable time-bounded remote support")"
                         @onclick="this.EnableConsent">
                     @(IsVi ? "Bật hỗ trợ có thời hạn" : "Enable Time-Bounded Consent")
                 </button>

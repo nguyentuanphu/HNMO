@@ -238,6 +238,7 @@ public partial class ConfigurationSearch : IDisposable
     private async Task UpdateSearchResultsAsync()
     {
         this._searchResults.Clear();
+        var rawQuery = this._searchText.Trim();
         var normalizedQuery = Normalize(this._searchText);
         if (normalizedQuery.Length < MinimumSearchLength)
         {
@@ -247,7 +248,7 @@ public partial class ConfigurationSearch : IDisposable
         // 1. Admin Panel Pages (EN & VI titles + one-line descriptions): only those the menu shows this person.
         var pageTag = L("Page", "Trang");
         var season = AdminPanelSeason.Of(this.ServiceProvider);
-        foreach (var page in AdminNavCatalog.Search(normalizedQuery, 5, e => AdminNavAccess.IsVisible(e, this._allowedPolicies, this._networkAnalyzerAvailable, season, this._featureGate)))
+        foreach (var page in AdminNavCatalog.Search(rawQuery, 5, e => AdminNavAccess.IsVisible(e, this._allowedPolicies, this._networkAnalyzerAvailable, season, this._featureGate)))
         {
             var url = string.IsNullOrEmpty(page.Route) ? "/" : page.Route;
             this._searchResults.Add(new ConfigurationSearchEntry(
@@ -260,12 +261,12 @@ public partial class ConfigurationSearch : IDisposable
 
         // 2. Admin Guide & Recipes
         var guideTag = L("Guide", "Hướng dẫn");
-        foreach (var article in this.CanOpen("admin-guide") ? AdminGuideCatalog.Search(normalizedQuery).Take(3) : [])
+        foreach (var article in this.CanOpen("admin-guide") ? AdminGuideCatalog.Search(rawQuery).Take(3) : [])
         {
             this._searchResults.Add(new ConfigurationSearchEntry(
                 $"[{guideTag}] {article.LocalizedTitle}",
                 article.LocalizedSummary,
-                $"admin-guide?q={Uri.EscapeDataString(normalizedQuery)}",
+                $"admin-guide?q={Uri.EscapeDataString(rawQuery)}",
                 article.LocalizedTitle,
                 article.LocalizedTitle));
         }

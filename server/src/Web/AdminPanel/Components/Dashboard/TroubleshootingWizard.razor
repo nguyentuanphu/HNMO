@@ -16,6 +16,7 @@
                 var isSelected = this._selectedId == scenario.Id;
                 <button type="button"
                         id="@($"troubleshoot-btn-{scenario.Id}")"
+                        title="@(IsVi ? scenario.SymptomVi : scenario.SymptomEn)"
                         class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")"
                         @onclick="() => this._selectedId = scenario.Id">
                     @(IsVi ? scenario.SymptomVi : scenario.SymptomEn)

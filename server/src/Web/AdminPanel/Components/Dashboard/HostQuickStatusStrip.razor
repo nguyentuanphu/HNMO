@@ -16,6 +16,7 @@
             <button type="button"
                     class="btn btn-sm btn-outline-secondary ms-auto"
                     id="host-whats-new-reopen-btn"
+                    title="@(IsVi ? "Mở lại tóm tắt 1.1.0" : "Show 1.1.0 highlights")"
                     @onclick="() => this._whatsNewDismissed = false">
                 @(IsVi ? "Có gì mới ở 1.1.0" : "What's New in 1.1.0")
             </button>
@@ -32,6 +33,7 @@
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         id="host-whats-new-dismiss-btn"
+                        title="@(IsVi ? "Ẩn thẻ Có gì mới" : "Hide What's New card")"
                         @onclick="() => this._whatsNewDismissed = true">
                     @(IsVi ? "Ẩn" : "Dismiss")
                 </button>

@@ -30,7 +30,7 @@ public class UxGuide28StripeGuideTests
             Assert.That(rule.DetailVi, Is.Not.Null.And.Not.Empty);
         }
 
-        Assert.That(rules.Any(r => r.DetailEn.Contains("enforceFeatureGates = false") && r.DetailVi.Contains("enforceFeatureGates = false")), Is.True);
+        Assert.That(rules.Any(r => r.DetailEn.Contains("disabled (false)") && r.DetailVi.Contains("tắt (false)")), Is.True);
         Assert.That(rules.Any(r => r.Id == "webhook-verification"), Is.True);
         Assert.That(rules.Any(r => r.Id == "zero-downtime-rotation"), Is.True);
     }

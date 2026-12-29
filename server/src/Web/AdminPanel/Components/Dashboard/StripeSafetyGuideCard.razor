@@ -32,7 +32,7 @@
         string DetailVi);
 
     /// <summary>
-    /// Ordered bilingual safety rules covering live-key hygiene, default-off payment toggle, enforceFeatureGates, webhook verification, and secret rotation.
+    /// Ordered bilingual safety rules covering live-key hygiene, default-off payment toggle, webhook verification, and secret rotation.
     /// </summary>
     public static IReadOnlyList<StripeGuideRule> GuideRules { get; } =
     [
@@ -40,8 +40,8 @@
             "explicit-toggle-default-false",
             "1. Explicit Enable/Disable Toggle (Default: false)",
             "1. Công tắc Bật/Tắt rõ ràng (Mặc định: false)",
-            "Stripe checkout stays disabled (false) by default with enforceFeatureGates = false so unconfigured hosts never expose broken payment buttons.",
-            "Cổng thanh toán Stripe mặc định tắt (false) cùng enforceFeatureGates = false để máy chủ chưa cấu hình không hiển thị nút nạp lỗi."),
+            "Stripe checkout stays disabled (false) by default so unconfigured hosts never expose broken payment buttons.",
+            "Cổng thanh toán Stripe mặc định tắt (false) để máy chủ chưa cấu hình không hiển thị nút nạp lỗi."),
         new(
             "live-key-safety",
             "2. Live-Key & DPAPI Storage Safety",
