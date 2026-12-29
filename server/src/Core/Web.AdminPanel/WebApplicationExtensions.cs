@@ -44,6 +44,12 @@ public static class WebApplicationExtensions
         services.AddAdminPanelMcp(configuration);
 
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(_ =>
+        {
+            var opts = new LiveEventsOptions();
+            configuration.GetSection(LiveEventsOptions.SectionName).Bind(opts);
+            return opts;
+        });
         services.TryAddSingleton<SignInTicketService>();
         services.TryAddSingleton<AdminLoginFailureTracker>();
         services.TryAddSingleton<AdminUserSecretProtector>();

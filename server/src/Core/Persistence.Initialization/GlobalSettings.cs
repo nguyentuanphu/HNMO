@@ -9,6 +9,15 @@ using HNMO.DataModel.Configuration;
 /// <summary>Sets the values of the game which don't belong to a single thing.</summary>
 public static class GlobalSettings
 {
+    /// <summary>Monster number for Dark Elf (Trainee Soldier) in Balgass Refuge.</summary>
+    public const short DarkElfTraineeMonsterNumber = 412;
+
+    /// <summary>Default Season 6 respawn delay for Dark Elf (Trainee Soldier).</summary>
+    public static readonly TimeSpan DarkElfTraineeSeasonSixRespawnDelay = TimeSpan.FromSeconds(10);
+
+    /// <summary>Default Season 9 respawn delay for Dark Elf (Trainee Soldier) (3 hours).</summary>
+    public static readonly TimeSpan DarkElfTraineeSeasonNineRespawnDelay = TimeSpan.FromHours(3);
+
     /// <summary>Sets the values which all versions have.</summary>
     /// <param name="configuration">The configuration.</param>
     public static void Apply(GameConfiguration configuration)
@@ -44,7 +53,20 @@ public static class GlobalSettings
 
     /// <summary>Sets the values which are different in Season 9.</summary>
     /// <param name="configuration">The configuration.</param>
-    public static void ApplySeasonNine(GameConfiguration configuration) => configuration.MaximumMasterLevel = 330;
+    public static void ApplySeasonNine(GameConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        configuration.MaximumMasterLevel = 330;
+
+        foreach (var monster in configuration.Monsters)
+        {
+            if (monster.Number == DarkElfTraineeMonsterNumber
+                && (monster.RespawnDelay <= TimeSpan.Zero || monster.RespawnDelay == DarkElfTraineeSeasonSixRespawnDelay))
+            {
+                monster.RespawnDelay = DarkElfTraineeSeasonNineRespawnDelay;
+            }
+        }
+    }
 
     /// <summary>Sets the values which are different in Classic 0.97d.</summary>
     /// <param name="configuration">The configuration.</param>
