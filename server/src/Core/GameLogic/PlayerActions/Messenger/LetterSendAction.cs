@@ -89,38 +89,41 @@ public class LetterSendAction
             return LetterSendSuccess.MailboxFull;
         }
 
-        // The money of an open trade or crafting could be given back later.
-        if (player.BackupInventory is not null)
+        // Serialize letter fee deduction, save, and refund per sender to prevent concurrent double-spend.
+        return await player.RunPersistenceExclusiveAsync(async () =>
         {
-            return ShowFailure(player);
-        }
-
-        // Paying comes before saving. Otherwise the money could be gone when the letter is on its way.
-        if (!player.TryRemoveMoney(price))
-        {
-            return ShowMissingMoney(player);
-        }
-
-        LetterHeader? letter = null;
-        try
-        {
-            letter = await SaveAsync(player, storage, content).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (letter is null && !player.TryAddMoney(price))
+            if (player.HasOfferedItems)
             {
-                player.Logger.LogWarning("The price of a letter couldn't be given back.");
+                return ShowFailure(player);
             }
-        }
 
-        if (letter is null)
-        {
-            return ShowFailure(player);
-        }
+            // Paying comes before saving. Otherwise the money could be gone when the letter is on its way.
+            if (!player.TryRemoveMoney(price))
+            {
+                return ShowMissingMoney(player);
+            }
 
-        await context.FriendServer.ForwardLetterAsync(letter).ConfigureAwait(false);
-        return LetterSendSuccess.Success;
+            LetterHeader? letter = null;
+            try
+            {
+                letter = await SaveAsync(player, storage, content).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (letter is null && !player.TryAddMoney(price))
+                {
+                    player.Logger.LogWarning("The price of a letter couldn't be given back.");
+                }
+            }
+
+            if (letter is null)
+            {
+                return ShowFailure(player);
+            }
+
+            await context.FriendServer.ForwardLetterAsync(letter).ConfigureAwait(false);
+            return LetterSendSuccess.Success;
+        }).ConfigureAwait(false);
     }
 
     private static LetterSendSuccess ShowMissingMoney(Player player)

@@ -99,7 +99,7 @@ public class MoveItemAction
         }
 
         // What was moved elsewhere would come back when the trade or the work of the NPC is cancelled.
-        if (player.BackupInventory is not null && !move.Involves(Storages.Trade) && !move.Involves(Storages.ChaosMachine))
+        if (player.HasOfferedItems && !move.Involves(Storages.Trade) && !move.Involves(Storages.ChaosMachine))
         {
             return true;
         }
