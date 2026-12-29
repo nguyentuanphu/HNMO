@@ -13,9 +13,11 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Vault;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Manages multiple vault pages per account and <c>/vault</c> switching/purchasing.</summary>
 [Guid("9D1E4F28-7A3B-4C95-B812-6F0E3C7D9A24")]
@@ -142,7 +144,7 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         }
 
         var meta = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey)?.Accounts.GetValueOrDefault(account.LoginName);
-        var active = Math.Clamp(meta?.ActivePage ?? 0, 0, Math.Max(0, this.GetUnlockedCount(player) - 1));
+        var active = Math.Max(0, meta?.ActivePage ?? 0);
         var payload = new
         {
             enabled = true,
@@ -162,32 +164,45 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
     private static StoredVaultItem SnapshotItem(Player player, Item item)
     {
+        var full = MarketItemSnapshot.Capture(item);
         var snapshot = new StoredVaultItem
         {
             ItemSlot = item.ItemSlot,
-            Group = item.Definition?.Group ?? 0,
-            Number = item.Definition?.Number ?? 0,
-            Level = item.Level,
-            Durability = item.Durability,
-            HasSkill = item.HasSkill,
-            SocketCount = item.SocketCount,
+            Group = full.Group,
+            Number = full.Number,
+            DefinitionId = full.DefinitionId,
+            Level = full.Level,
+            Durability = full.Durability,
+            HasSkill = full.HasSkill,
+            SocketCount = full.SocketCount,
+            PetExperience = full.PetExperience,
+            Serial = full.Serial,
             StorePrice = item.StorePrice,
-            ExpiresAtUtc = item.ExpiresAtUtc,
+            ExpiresAtUtc = full.ExpiresAtUtc,
+            PentagramElement = full.PentagramElement,
+            PentagramErrtels = full.PentagramErrtels,
             IsBound = player.GameContext.Restrictions.IsBound(item),
         };
 
-        foreach (var link in item.ItemOptions)
+        foreach (var optSnap in full.Options)
         {
-            if (link.ItemOption is { } opt)
+            snapshot.Options.Add(new StoredVaultOption
             {
-                snapshot.Options.Add(new StoredVaultOption
-                {
-                    OptionTypeId = opt.OptionType?.Id ?? Guid.Empty,
-                    Number = opt.Number,
-                    Level = link.Level,
-                    Index = link.Index,
-                });
-            }
+                OptionId = optSnap.OptionId,
+                OptionTypeId = optSnap.OptionTypeId ?? Guid.Empty,
+                Number = optSnap.Number,
+                Level = optSnap.Level,
+                Index = optSnap.Index,
+            });
+        }
+
+        foreach (var setSnap in full.ItemSets)
+        {
+            snapshot.ItemSets.Add(new StoredVaultItemSet
+            {
+                ItemSetGroupId = setSnap.ItemSetGroupId,
+                AncientSetDiscriminator = setSnap.AncientSetDiscriminator,
+            });
         }
 
         return snapshot;
@@ -195,36 +210,45 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
     private static Item? RestoreItem(Player player, StoredVaultItem snapshot)
     {
-        var def = player.GameContext.Configuration.Items
-            .FirstOrDefault(x => x.Group == snapshot.Group && x.Number == snapshot.Number);
+        var full = new MarketItemSnapshot
+        {
+            Group = snapshot.Group,
+            Number = snapshot.Number,
+            DefinitionId = snapshot.DefinitionId,
+            Level = snapshot.Level,
+            Durability = snapshot.Durability,
+            HasSkill = snapshot.HasSkill,
+            SocketCount = snapshot.SocketCount,
+            PetExperience = snapshot.PetExperience,
+            Serial = snapshot.Serial,
+            ExpiresAtUtc = snapshot.ExpiresAtUtc,
+            PentagramElement = snapshot.PentagramElement,
+            PentagramErrtels = snapshot.PentagramErrtels,
+            Options = snapshot.Options.Select(opt => new MarketItemSnapshot.MarketItemOptionSnapshot
+            {
+                OptionId = opt.OptionId,
+                OptionTypeId = opt.OptionTypeId == Guid.Empty ? null : opt.OptionTypeId,
+                Number = opt.Number,
+                Level = opt.Level,
+                Index = opt.Index,
+            }).ToList(),
+            ItemSets = snapshot.ItemSets.Select(set => new MarketItemSnapshot.MarketItemSetSnapshot
+            {
+                ItemSetGroupId = set.ItemSetGroupId,
+                AncientSetDiscriminator = set.AncientSetDiscriminator,
+            }).ToList(),
+        };
+
+        var def = full.FindDefinition(player.GameContext);
         if (def is null)
         {
             return null;
         }
 
         var item = player.PersistenceContext.CreateNew<Item>();
-        item.Definition = def;
+        full.Restore(item, def, player.PersistenceContext);
         item.ItemSlot = snapshot.ItemSlot;
-        item.Level = snapshot.Level;
-        item.Durability = snapshot.Durability;
-        item.HasSkill = snapshot.HasSkill;
-        item.SocketCount = snapshot.SocketCount;
         item.StorePrice = snapshot.StorePrice;
-        item.ExpiresAtUtc = snapshot.ExpiresAtUtc;
-
-        var possibleOptions = def.PossibleItemOptions.SelectMany(x => x.PossibleOptions).ToList();
-        foreach (var optSnap in snapshot.Options)
-        {
-            var option = possibleOptions.FirstOrDefault(x => x.Number == optSnap.Number && (optSnap.OptionTypeId == Guid.Empty || x.OptionType?.Id == optSnap.OptionTypeId));
-            if (option is not null)
-            {
-                var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
-                link.ItemOption = option;
-                link.Level = optSnap.Level;
-                link.Index = optSnap.Index;
-                item.ItemOptions.Add(link);
-            }
-        }
 
         if (snapshot.IsBound)
         {
@@ -243,6 +267,11 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                 return (false, "Account not loaded.");
             }
 
+            if (player.SavesDisabled)
+            {
+                return (false, "Saves are currently disabled.");
+            }
+
             if (player.IsVaultLocked)
             {
                 return (false, PlayerMessage.TheVaultIsLocked);
@@ -254,15 +283,75 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             }
 
             account.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
-            var existingMeta = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey)?.Accounts.GetValueOrDefault(account.LoginName);
-            var currentPage = Math.Clamp(existingMeta?.ActivePage ?? 0, 0, Math.Max(0, this.GetUnlockedCount(player) - 1));
-            if (currentPage == targetPage)
+            var existingState = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey);
+            var existingMeta = existingState?.Accounts.GetValueOrDefault(account.LoginName);
+
+            // Never clamp the outgoing page to the current unlocked count (prevents overwriting another page on VIP expiry / lowered defaults).
+            var currentPage = Math.Max(0, existingMeta?.ActivePage ?? 0);
+            var clampedTargetPage = Math.Clamp(targetPage, 0, Math.Max(0, this.GetUnlockedCount(player) - 1));
+            if (currentPage == clampedTargetPage)
             {
-                return (true, $"Switched to vault page {targetPage + 1}.");
+                return (true, $"Switched to vault page {clampedTargetPage + 1}.");
             }
 
             var outgoing = account.Vault.Items.Select(item => SnapshotItem(player, item)).ToList();
-            List<StoredVaultItem> incoming = [];
+            List<StoredVaultItem> incoming = existingMeta is not null && existingMeta.Pages.TryGetValue(clampedTargetPage, out var stored)
+                ? [.. stored]
+                : [];
+
+            var oldItems = account.Vault.Items.ToList();
+            account.Vault.Items.Clear();
+            foreach (var oldItem in oldItems)
+            {
+                await player.PersistenceContext.DeleteAsync(oldItem).ConfigureAwait(false);
+            }
+
+            var addedItems = new List<Item>(incoming.Count);
+            foreach (var snap in incoming)
+            {
+                if (RestoreItem(player, snap) is { } restored)
+                {
+                    account.Vault.Items.Add(restored);
+                    addedItems.Add(restored);
+                }
+            }
+
+            // Persist the DB vault swap FIRST before updating the page file so a refused/failed DB save cannot duplicate items.
+            bool saved;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Vault page switch DB save threw for account {Account}; rolling back in-memory vault.", account.LoginName);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                account.Vault.Items.Clear();
+                foreach (var newItem in addedItems)
+                {
+                    await player.PersistenceContext.DeleteAsync(newItem).ConfigureAwait(false);
+                }
+
+                foreach (var snap in outgoing)
+                {
+                    if (RestoreItem(player, snap) is { } reverted)
+                    {
+                        account.Vault.Items.Add(reverted);
+                    }
+                }
+
+                if (player.Vault is not null)
+                {
+                    player.OpenVault();
+                    await player.ShowAsync<IShowVaultPlugIn>(x => x.ShowVaultAsync()).ConfigureAwait(false);
+                }
+
+                return (false, "Failed to save vault changes.");
+            }
 
             this.StateStore.Update<MultiVaultState>(
                 cfg.FileName,
@@ -276,27 +365,12 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                         state.Accounts[account.LoginName] = rec;
                     }
 
-                    rec.Pages[currentPage] = outgoing;
-                    incoming = rec.Pages.TryGetValue(targetPage, out var stored) ? [.. stored] : [];
-                    rec.Pages.Remove(targetPage);
-                    rec.ActivePage = targetPage;
+                    var savePage = Math.Max(0, rec.ActivePage);
+                    rec.Pages[savePage] = outgoing;
+                    rec.Pages.Remove(clampedTargetPage);
+                    rec.ActivePage = clampedTargetPage;
                     return state;
                 });
-
-            var oldItems = account.Vault.Items.ToList();
-            account.Vault.Items.Clear();
-            foreach (var oldItem in oldItems)
-            {
-                await player.PersistenceContext.DeleteAsync(oldItem).ConfigureAwait(false);
-            }
-
-            foreach (var snap in incoming)
-            {
-                if (RestoreItem(player, snap) is { } restored)
-                {
-                    account.Vault.Items.Add(restored);
-                }
-            }
 
             if (player.Vault is not null)
             {
@@ -304,8 +378,7 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                 await player.ShowAsync<IShowVaultPlugIn>(x => x.ShowVaultAsync()).ConfigureAwait(false);
             }
 
-            await player.SaveProgressAsync().ConfigureAwait(false);
-            return (true, $"Switched to vault page {targetPage + 1}.");
+            return (true, $"Switched to vault page {clampedTargetPage + 1}.");
         }).ConfigureAwait(false);
     }
 
@@ -339,6 +412,8 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
         public short Number { get; set; }
 
+        public Guid? DefinitionId { get; set; }
+
         public byte Level { get; set; }
 
         public double Durability { get; set; }
@@ -347,13 +422,23 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
         public int SocketCount { get; set; }
 
+        public int PetExperience { get; set; }
+
+        public Guid? Serial { get; set; }
+
         public int? StorePrice { get; set; }
 
         public DateTime? ExpiresAtUtc { get; set; }
 
+        public byte PentagramElement { get; set; }
+
+        public string? PentagramErrtels { get; set; }
+
         public bool IsBound { get; set; }
 
         public List<StoredVaultOption> Options { get; set; } = [];
+
+        public List<StoredVaultItemSet> ItemSets { get; set; } = [];
 
         /// <summary>Gets or sets unknown or future item-level fields preserved across JSON round-trips.</summary>
         [JsonExtensionData]
@@ -362,6 +447,8 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
     public sealed class StoredVaultOption
     {
+        public Guid? OptionId { get; set; }
+
         public Guid OptionTypeId { get; set; }
 
         public int Number { get; set; }
@@ -371,6 +458,17 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         public int Index { get; set; }
 
         /// <summary>Gets or sets unknown or future option-level fields preserved across JSON round-trips.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+    }
+
+    public sealed class StoredVaultItemSet
+    {
+        public Guid? ItemSetGroupId { get; set; }
+
+        public int AncientSetDiscriminator { get; set; }
+
+        /// <summary>Gets or sets unknown or future item-set-level fields preserved across JSON round-trips.</summary>
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
