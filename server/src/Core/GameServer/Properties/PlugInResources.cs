@@ -3295,5 +3295,35 @@ public class PlugInResources
     /// <summary>Gets the text <c>HnmoWorldBossesViewPlugIn_Name</c>.</summary>
     public static string HnmoWorldBossesViewPlugIn_Name => GetText(nameof(HnmoWorldBossesViewPlugIn_Name));
 
+    /// <summary>Gets the text <c>CashShopPricesShownHandlerPlugIn_Description</c>.</summary>
+    public static string CashShopPricesShownHandlerPlugIn_Description => GetText(nameof(CashShopPricesShownHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>CashShopPricesShownHandlerPlugIn_Name</c>.</summary>
+    public static string CashShopPricesShownHandlerPlugIn_Name => GetText(nameof(CashShopPricesShownHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoAccountLanguageHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoAccountLanguageHandlerPlugIn_Description => GetText(nameof(HnmoAccountLanguageHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoAccountLanguageHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoAccountLanguageHandlerPlugIn_Name => GetText(nameof(HnmoAccountLanguageHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoCharacterValuesRequestHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoCharacterValuesRequestHandlerPlugIn_Description => GetText(nameof(HnmoCharacterValuesRequestHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoCharacterValuesRequestHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoCharacterValuesRequestHandlerPlugIn_Name => GetText(nameof(HnmoCharacterValuesRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>HnmoClientDeviceHandlerPlugIn_Description</c>.</summary>
+    public static string HnmoClientDeviceHandlerPlugIn_Description => GetText(nameof(HnmoClientDeviceHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoClientDeviceHandlerPlugIn_Name</c>.</summary>
+    public static string HnmoClientDeviceHandlerPlugIn_Name => GetText(nameof(HnmoClientDeviceHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetCharacterPointHandlerPlugIn_Description</c>.</summary>
+    public static string ResetCharacterPointHandlerPlugIn_Description => GetText(nameof(ResetCharacterPointHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetCharacterPointHandlerPlugIn_Name</c>.</summary>
+    public static string ResetCharacterPointHandlerPlugIn_Name => GetText(nameof(ResetCharacterPointHandlerPlugIn_Name));
+
     private static string GetText(string key) => ResourceManager.GetString(key, Culture)!;
 }

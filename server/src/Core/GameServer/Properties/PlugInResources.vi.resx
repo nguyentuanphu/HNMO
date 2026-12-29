@@ -3282,4 +3282,34 @@
   <data name="HnmoWorldBossesViewPlugIn_Name" xml:space="preserve">
     <value>Boss thế giới (hiển thị)</value>
   </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xác nhận giá cửa hàng hiển thị trên client theo danh mục máy chủ (D2:0E).</value>
+  </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xác nhận giá cửa hàng (xử lý)</value>
+  </data>
+  <data name="HnmoAccountLanguageHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu đổi ngôn ngữ tài khoản F5:6E (en/vi).</value>
+  </data>
+  <data name="HnmoAccountLanguageHandlerPlugIn_Name" xml:space="preserve">
+    <value>Đổi ngôn ngữ tài khoản (xử lý)</value>
+  </data>
+  <data name="HnmoCharacterValuesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu thông số nhân vật trực tiếp F5:6F.</value>
+  </data>
+  <data name="HnmoCharacterValuesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu thông số nhân vật (xử lý)</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý báo cáo thông tin thiết bị và màn hình client F5:70.</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thông tin thiết bị client (xử lý)</value>
+  </data>
+  <data name="ResetCharacterPointHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu tẩy điểm nhân vật tại NPC F2:00.</value>
+  </data>
+  <data name="ResetCharacterPointHandlerPlugIn_Name" xml:space="preserve">
+    <value>Tẩy điểm nhân vật (xử lý)</value>
+  </data>
 </root>
