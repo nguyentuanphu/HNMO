@@ -142,7 +142,17 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
     {
         var skill = entry.Skill!;
         var isTargetNamed = skill.Target is SkillTarget.Undefined or SkillTarget.Explicit or SkillTarget.ExplicitWithImplicitInRange;
-        if ((isTargetNamed && !(IsAllowed(player, target, skill) && SkillUse.CanAttack(player, target, skill.Range))) || !SkillUse.TryBegin(player, entry))
+        if (isTargetNamed && !(IsAllowed(player, target, skill) && SkillUse.CanAttack(player, target, skill.Range)))
+        {
+            if (IsAllowed(player, target, skill) && target is { IsAlive: true, IsTeleporting: false } && target.CurrentMap == player.CurrentMap && !SkillUse.IsInReach(player, target, skill.Range))
+            {
+                await player.ResynchronizeOutOfRangeAsync().ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (!SkillUse.TryBegin(player, entry))
         {
             return;
         }

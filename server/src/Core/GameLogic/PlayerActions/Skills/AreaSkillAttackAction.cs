@@ -37,9 +37,18 @@ public class AreaSkillAttackAction
     {
         if (player.SkillList?.GetSkill(skillId) is not { Skill: { } skill } entry
             || skill.SkillType is SkillType.PassiveBoost or SkillType.Buff or SkillType.Regeneration
-            || player.IsInSafezone
-            || !SkillUse.IsNear(player.Position, targetAreaCenter, skill.Range + SkillUse.RangeTolerance)
-            || !await SkillUse.IsInTimeAsync(player, skill).ConfigureAwait(false)
+            || player.IsInSafezone)
+        {
+            return;
+        }
+
+        if (!SkillUse.IsNear(player.Position, targetAreaCenter, skill.Range + SkillUse.RangeTolerance))
+        {
+            await player.ResynchronizeOutOfRangeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (!await SkillUse.IsInTimeAsync(player, skill).ConfigureAwait(false)
             || !SkillUse.TryBegin(player, entry))
         {
             return;

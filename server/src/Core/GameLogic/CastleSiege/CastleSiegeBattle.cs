@@ -50,6 +50,9 @@ public sealed partial class CastleSiegeBattle
     /// <summary>Gets a value indicating whether the players fight.</summary>
     public bool IsRunning => this._map is not null && this._siege.IsEventRunning;
 
+    /// <summary>Gets or sets the damage reduction percentage applied between opposing siege sides (0 disables).</summary>
+    public int OpposingSideDamageReductionPercent { get; set; } = CastleSiegeRules.DefaultOpposingSideDamageReductionPercent;
+
     /// <summary>Gets everything which was set up for the battle and still stands.</summary>
     public IReadOnlyList<NonPlayerCharacter> Npcs => [.. this._placed.Where(x => x.IsAlive).Select(x => x.Npc!), .. this._lifeStones.Values.Where(x => x.IsAlive)];
 
@@ -121,6 +124,24 @@ public sealed partial class CastleSiegeBattle
         return this.IsRunning && (target as Player ?? target.Owner as Player) is { } other && this.GetSide(other) is not CastleSiegeJoinSide.None and var otherSide && side != CastleSiegeJoinSide.None
             ? AreEnemies(side, otherSide)
             : null;
+    }
+
+    /// <summary>Determines whether two combatants fight on opposing sides of an active siege.</summary>
+    /// <param name="attacker">The attacking combatant (or pet).</param>
+    /// <param name="target">The defending target (or pet).</param>
+    /// <returns><c>true</c> if the siege is running and both combatants belong to different participating sides.</returns>
+    public bool AreOpposingSides(ICombatant attacker, IAttackable target)
+    {
+        if (!this.IsRunning)
+        {
+            return false;
+        }
+
+        var attackerPlayer = attacker as Player ?? attacker.Owner as Player;
+        var targetPlayer = target as Player ?? target.Owner as Player;
+        return attackerPlayer is not null
+            && targetPlayer is not null
+            && AreEnemies(this.GetSide(attackerPlayer), this.GetSide(targetPlayer));
     }
 
     /// <summary>Determines whether a closed gate is in the way of a teleport.</summary>

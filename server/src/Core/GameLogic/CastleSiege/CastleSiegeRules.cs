@@ -30,6 +30,24 @@ public static class CastleSiegeRules
     /// <summary>The highest number of alliances which attack.</summary>
     public const int MaximumAttackers = 3;
 
+    /// <summary>The default damage reduction percentage between opposing sides during an active siege (0 disables).</summary>
+    public const int DefaultOpposingSideDamageReductionPercent = 40;
+
+    /// <summary>Applies the opposing-side siege damage reduction percentage.</summary>
+    /// <param name="damage">The damage before the siege reduction.</param>
+    /// <param name="reductionPercent">The reduction percentage; values &lt;= 0 disable the reduction and values &gt; 100 clamp to 100.</param>
+    /// <returns>The adjusted damage (at least 1 when <paramref name="damage"/> is positive).</returns>
+    public static int ApplyOpposingSideDamageReduction(int damage, int reductionPercent)
+    {
+        if (damage <= 0 || reductionPercent <= 0)
+        {
+            return damage;
+        }
+
+        var clamped = Math.Clamp(reductionPercent, 0, 100);
+        return Math.Max(1, (int)Math.Round(damage * (1.0 - (clamped / 100.0))));
+    }
+
     /// <summary>Gets the score by which the attackers are chosen.</summary>
     /// <param name="marks">The number of marks.</param>
     /// <param name="memberCount">The number of members.</param>

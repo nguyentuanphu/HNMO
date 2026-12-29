@@ -694,6 +694,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
+    /// <summary>Resynchronizes the client's view of the player's position after an out-of-range skill attempt (throttled to 1/s per move).</summary>
+    /// <returns>The task.</returns>
+    internal ValueTask ResynchronizeOutOfRangeAsync() => this._movement.ResynchronizeOutOfRangeAsync();
+
     /// <summary>Forgets everything which was loaded, because somebody else has changed the stored data meanwhile. Only possible before the login, within the turn for the stored data.</summary>
     internal void RenewPersistenceContext()
     {
