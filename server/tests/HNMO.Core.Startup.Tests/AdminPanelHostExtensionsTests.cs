@@ -13,12 +13,16 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.Discord;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Tests;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -181,6 +185,105 @@ internal sealed class AdminPanelHostExtensionsTests
             Assert.That(accountsNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
             Assert.That(charactersNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
             Assert.That(backupNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+        });
+
+        await cts.CancelAsync().ConfigureAwait(false);
+        Assert.That(await run.ConfigureAwait(false), Is.Zero);
+    }
+
+    [Test]
+    public async Task AuthenticatedApiKeyRbacAndDiscordCoexistenceEndToEndAsync()
+    {
+        await File.WriteAllTextAsync(Path.Combine(this._folder, "appsettings.json"), "{}").ConfigureAwait(false);
+
+        var (viewerKey, viewerHash, _) = ApiKeyRegistry.GenerateKey();
+        var (operatorKey, operatorHash, _) = ApiKeyRegistry.GenerateKey();
+        var apiKeys = new ApiKeyRegistry();
+        apiKeys.Register(Guid.NewGuid(), "viewer-client", viewerHash, [nameof(AdminRole.Viewer)]);
+        apiKeys.Register(Guid.NewGuid(), "operator-client", operatorHash, [nameof(AdminRole.Operator)]);
+
+        var loggedIn = new LoggedInAccountService([new LoggedInAccount("alice", "AliceChar", "gs1", 1, 100)]);
+        var customAudit = new RecordingAuditRepository();
+
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var extensions = new TestAdminPanelHostExtensions(
+            "http://127.0.0.1:0",
+            services =>
+            {
+                services.AddSingleton<IApiKeyRegistry>(apiKeys);
+                services.AddSingleton<ILoggedInAccountService>(loggedIn);
+                services.AddSingleton<IAdminAuditRepository>(customAudit);
+            },
+            () => { });
+
+        var errors = new StringWriter();
+        var host = new RealmHost(extensions)
+        {
+            SettingsFolder = this._folder,
+            Error = errors,
+            GetVariable = x => x == "HNMO_SEASON" ? "s6" : null,
+            Started = services =>
+            {
+                var discord = services.GetRequiredService<DiscordIntegration>();
+                Assert.Multiple(() =>
+                {
+                    Assert.That(services.GetServices<IManageableServer>(), Does.Contain(discord));
+                    Assert.That(services.GetServices<IGameEventListener>(), Does.Contain(discord));
+                    Assert.That(services.GetRequiredService<IAdminAuditRepository>(), Is.SameAs(customAudit));
+                    Assert.That(services.GetRequiredService<ILoggedInAccountService>(), Is.SameAs(loggedIn));
+                    Assert.That(services.GetRequiredService<IDiscordConfigurationService>(), Is.Not.Null);
+                    Assert.That(services.GetRequiredService<IApiKeyRegistry>(), Is.SameAs(apiKeys));
+                    Assert.That(services.GetRequiredService<AdminAuditSettings>().IsDemo, Is.False);
+                });
+
+                var addresses = services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
+                var address = addresses?.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException("Kestrel did not bind an HTTP address.");
+                started.TrySetResult(address);
+            },
+        };
+
+        var run = host.RunAsync(["-demo", "-autostart", "-resolveIP:loopback"], cts.Token);
+        var completed = await Task.WhenAny(started.Task, run).WaitAsync(cts.Token).ConfigureAwait(false);
+        if (completed == run)
+        {
+            Assert.Fail($"RealmHost exited early with code {await run.ConfigureAwait(false)}. Error: {errors}\nLogs:\n{string.Join(Environment.NewLine, extensions.Logs)}");
+        }
+
+        var baseUrl = await started.Task.ConfigureAwait(false);
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(baseUrl) };
+
+        using var noKey = await http.PostAsync("/api/players/alice/disconnect", null, cts.Token).ConfigureAwait(false);
+        Assert.That(noKey.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        using var viewerReq = new HttpRequestMessage(HttpMethod.Post, "/api/players/alice/disconnect");
+        viewerReq.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, viewerKey);
+        using var viewerResp = await http.SendAsync(viewerReq, cts.Token).ConfigureAwait(false);
+        Assert.That(viewerResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        using var opReq1 = new HttpRequestMessage(HttpMethod.Post, "/api/players/alice/disconnect");
+        opReq1.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, operatorKey);
+        using var opResp1 = await http.SendAsync(opReq1, cts.Token).ConfigureAwait(false);
+        Assert.That(opResp1.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var opReq2 = new HttpRequestMessage(HttpMethod.Post, "/api/players/alice/disconnect");
+        opReq2.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, operatorKey);
+        using var opResp2 = await http.SendAsync(opReq2, cts.Token).ConfigureAwait(false);
+        Assert.That(opResp2.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        using var backupNoAuth = await http.GetAsync("/admin/backup/full", cts.Token).ConfigureAwait(false);
+        using var charsNoAuth = await http.GetAsync("/api/characters/test", cts.Token).ConfigureAwait(false);
+        using var backupWithOpKeyReq = new HttpRequestMessage(HttpMethod.Get, "/admin/backup/full");
+        backupWithOpKeyReq.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, operatorKey);
+        using var backupWithOpKey = await http.SendAsync(backupWithOpKeyReq, cts.Token).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(backupNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+            Assert.That(charsNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+            Assert.That(backupWithOpKey.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
         });
 
         await cts.CancelAsync().ConfigureAwait(false);
