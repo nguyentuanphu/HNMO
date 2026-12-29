@@ -45,10 +45,45 @@ public interface IAccountBlocks
     /// <returns>The notice.</returns>
     BlockNotice CreateNotice(AccountBlock block);
 
-    /// <summary>Blocks somebody, unless the same is blocked already.</summary>
+    /// <summary>Blocks somebody, unless an active block already exists for the same key.</summary>
     /// <param name="name">The login name, the name of the character, the address or the device.</param>
     /// <param name="block">The block.</param>
     /// <param name="now">The present time.</param>
     /// <returns>The task.</returns>
     ValueTask AddAsync(string name, AccountBlock block, DateTime now);
+
+    /// <summary>Appends a block record to the multi-ban list for the key without replacing existing active blocks.</summary>
+    /// <param name="name">The login name, the name of the character, the address or the device.</param>
+    /// <param name="block">The block.</param>
+    /// <param name="now">The present time.</param>
+    /// <returns>The task.</returns>
+    ValueTask AddRecordAsync(string name, AccountBlock block, DateTime now) => this.AddAsync(name, block, now);
+
+    /// <summary>Lifts a specific block record for the given key.</summary>
+    /// <param name="kind">The block kind.</param>
+    /// <param name="name">The login name, character name, address, or device.</param>
+    /// <param name="block">The exact block record to remove.</param>
+    /// <returns>The task.</returns>
+    ValueTask RemoveAsync(BlockKind kind, string name, AccountBlock block) => default;
+
+    /// <summary>Gets all currently active blocks for the given key.</summary>
+    /// <param name="kind">The block kind.</param>
+    /// <param name="name">The login name, character name, address, or device.</param>
+    /// <param name="now">The present time.</param>
+    /// <returns>The active blocks.</returns>
+    ValueTask<IReadOnlyList<AccountBlock>> GetActiveBlocksAsync(BlockKind kind, string name, DateTime now)
+        => new(Array.Empty<AccountBlock>());
+
+    /// <summary>Gets the longest remaining active block (permanent preferred over timed) for the given key.</summary>
+    /// <param name="kind">The block kind.</param>
+    /// <param name="name">The login name, character name, address, or device.</param>
+    /// <param name="now">The present time.</param>
+    /// <returns>The longest active block, or <c>null</c> if none remain active.</returns>
+    ValueTask<AccountBlock?> GetLongestActiveBlockAsync(BlockKind kind, string name, DateTime now)
+        => new((AccountBlock?)null);
+
+    /// <summary>Marks an account login name as deleted so it cannot be unbanned via chat commands or reused.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <returns>The task.</returns>
+    ValueTask MarkDeletedAsync(string loginName) => default;
 }

@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 
 /// <summary>Audited write operations for player accounts (§2.4.2).</summary>
@@ -88,6 +89,11 @@ public sealed class AccountWriteOperations(
                     throw new AdminOperationException("Login name and password are required.", AdminOperationErrorKind.InvalidInput);
                 }
 
+                if (!AccountPasswordRules.IsValid(password))
+                {
+                    throw new AdminOperationException(AccountPasswordRules.ValidationErrorMessage, AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (store is null)
                 {
                     throw new AdminOperationException("Account store is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -136,9 +142,9 @@ public sealed class AccountWriteOperations(
             new { loginName, newPassword },
             async _ =>
             {
-                if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 3 || newPassword.Length > 20)
+                if (!AccountPasswordRules.IsValid(newPassword))
                 {
-                    throw new AdminOperationException("Password must be between 3 and 20 characters.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(AccountPasswordRules.ValidationErrorMessage, AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (store is null)
