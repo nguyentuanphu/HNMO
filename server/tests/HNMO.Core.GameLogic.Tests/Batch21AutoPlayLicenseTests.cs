@@ -92,7 +92,7 @@ internal sealed class Batch21AutoPlayLicenseTests
         var vipPlugIn = new VipPlugIn { Configuration = vipCfg, StateStore = new MemoryStateStore() };
         world.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(vipPlugIn);
 
-        var (player, _) = await world.EnterAsync(world.Character(100, 100)).ConfigureAwait(false);
+        var (player, views) = await world.EnterAsync(world.Character(100, 100)).ConfigureAwait(false);
         try
         {
             player.Account!.LoginName = "ap_user";
@@ -106,40 +106,44 @@ internal sealed class Batch21AutoPlayLicenseTests
             crafted[25] |= 1 << 5; // UseCombo
             crafted[27] |= 1 << 5; // RepairItem
 
-            // Non-VIP (tier 0): only HuntingRange stays.
+            // Non-VIP (tier 0): runtime update strips VIP/HigherVip/Disabled, stored player blob stays untouched.
             await action.SaveDataAsync(player, crafted).ConfigureAwait(false);
-            var saved0 = player.SelectedCharacter!.MuHelperConfiguration!;
+            var runtime0 = views.MuHelperSettings.ToArray();
+            var stored0 = player.SelectedCharacter!.MuHelperConfiguration!;
             Assert.Multiple(() =>
             {
-                Assert.That(saved0[2] & 0x0F, Is.EqualTo(6));
-                Assert.That((saved0[25] & (1 << 5)) != 0, Is.False);
-                Assert.That((saved0[1] & (1 << 5)) != 0, Is.False);
-                Assert.That((saved0[27] & (1 << 5)) != 0, Is.False);
-                Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(saved0.AsSpan(17)), Is.Zero);
+                Assert.That(runtime0[2] & 0x0F, Is.EqualTo(6));
+                Assert.That((runtime0[25] & (1 << 5)) != 0, Is.False);
+                Assert.That((runtime0[1] & (1 << 5)) != 0, Is.False);
+                Assert.That((runtime0[27] & (1 << 5)) != 0, Is.False);
+                Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(runtime0.AsSpan(17)), Is.Zero);
+                Assert.That(stored0, Is.EqualTo(crafted));
             });
 
-            // VIP 1: Combo allowed, PickExcellent/BuffSkills/RepairItem stripped.
+            // VIP 1: Combo allowed in runtime copy, PickExcellent/BuffSkills/RepairItem stripped; stored blob intact.
             SetVipTier(vipPlugIn, "ap_user", 1, world.Clock.UtcNow.AddDays(1));
             await action.SaveDataAsync(player, crafted).ConfigureAwait(false);
-            var saved1 = player.SelectedCharacter.MuHelperConfiguration!;
+            var runtime1 = views.MuHelperSettings.ToArray();
             Assert.Multiple(() =>
             {
-                Assert.That((saved1[25] & (1 << 5)) != 0, Is.True);
-                Assert.That((saved1[1] & (1 << 5)) != 0, Is.False);
-                Assert.That((saved1[27] & (1 << 5)) != 0, Is.False);
-                Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(saved1.AsSpan(17)), Is.Zero);
+                Assert.That((runtime1[25] & (1 << 5)) != 0, Is.True);
+                Assert.That((runtime1[1] & (1 << 5)) != 0, Is.False);
+                Assert.That((runtime1[27] & (1 << 5)) != 0, Is.False);
+                Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(runtime1.AsSpan(17)), Is.Zero);
+                Assert.That(player.SelectedCharacter.MuHelperConfiguration, Is.EqualTo(crafted));
             });
 
-            // VIP 2 (HigherVip): Combo + PickExcellent + BuffSkills allowed, RepairItem (Disabled) still stripped.
+            // VIP 2 (HigherVip): Combo + PickExcellent + BuffSkills allowed, RepairItem (Disabled) still stripped; stored blob intact.
             SetVipTier(vipPlugIn, "ap_user", 2, world.Clock.UtcNow.AddDays(1));
             await action.SaveDataAsync(player, crafted).ConfigureAwait(false);
-            var saved2 = player.SelectedCharacter.MuHelperConfiguration!;
+            var runtime2 = views.MuHelperSettings.ToArray();
             Assert.Multiple(() =>
             {
-                Assert.That((saved2[25] & (1 << 5)) != 0, Is.True);
-                Assert.That((saved2[1] & (1 << 5)) != 0, Is.True);
-                Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(saved2.AsSpan(17)), Is.EqualTo(42));
-                Assert.That((saved2[27] & (1 << 5)) != 0, Is.False);
+                Assert.That((runtime2[25] & (1 << 5)) != 0, Is.True);
+                Assert.That((runtime2[1] & (1 << 5)) != 0, Is.True);
+                Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(runtime2.AsSpan(17)), Is.EqualTo(42));
+                Assert.That((runtime2[27] & (1 << 5)) != 0, Is.False);
+                Assert.That(player.SelectedCharacter.MuHelperConfiguration, Is.EqualTo(crafted));
             });
         }
         finally
@@ -170,7 +174,7 @@ internal sealed class Batch21AutoPlayLicenseTests
             },
         });
 
-        var (player, _) = await world.EnterAsync(world.Character(100, 100)).ConfigureAwait(false);
+        var (player, views) = await world.EnterAsync(world.Character(100, 100)).ConfigureAwait(false);
         try
         {
             player.SelectedCharacter!.Attributes.First(a => a.Definition == Stats.Level).Value = 100;
@@ -180,7 +184,12 @@ internal sealed class Batch21AutoPlayLicenseTests
             player.SelectedCharacter.MuHelperConfiguration = blob;
 
             await player.MuHelper.TryStartAsync().ConfigureAwait(false);
-            Assert.That((player.SelectedCharacter.MuHelperConfiguration![1] & (1 << 5)) != 0, Is.False);
+            Assert.Multiple(() =>
+            {
+                // Runtime copy pushed to client is sanitized; saved blob remains untouched for when VIP is renewed.
+                Assert.That((views.MuHelperSettings.ToArray()[1] & (1 << 5)) != 0, Is.False);
+                Assert.That((player.SelectedCharacter.MuHelperConfiguration![1] & (1 << 5)) != 0, Is.True);
+            });
         }
         finally
         {

@@ -4,6 +4,7 @@
 
 namespace HNMO.Startup;
 
+using HNMO.GameLogic.PlugIns;
 using HNMO.Network;
 
 /// <summary>What the host decides about the servers of this realm. It's asked at each start of a server.</summary>
@@ -26,6 +27,9 @@ public interface IServerHostSettings
 
     /// <summary>Gets the most bots which the host allows; without a value, bots are only bounded by server capacity.</summary>
     int? BotLimit => null;
+
+    /// <summary>Gets optional host plan/license feature switches; <c>null</c> keeps all features enabled.</summary>
+    IPlanFeatureSwitches? PlanFeatureSwitches => null;
 
     /// <summary>Gets the limits for clients before their login; the environment can change each of them.</summary>
     PreAuthGateOptions PreAuthGate => new();

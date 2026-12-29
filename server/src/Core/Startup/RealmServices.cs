@@ -15,6 +15,7 @@ using HNMO.Discord;
 using HNMO.FriendServer;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
@@ -234,6 +235,7 @@ public static class RealmServices
         // The save folder is beside the one of the program, and all realms share it.
         services.AddSingleton<IPlayerRestrictions>(_ => new PlayerRestrictions(new TestAccountList(Path.Combine(AppContext.BaseDirectory, configuration["SaveFolder"] ?? Path.Combine("..", "save"), TestAccountList.FileName))));
         services.TryAddSingleton<IHnmoStateStore>(_ => new HnmoStateStore(realm.Season));
+        services.TryAddSingleton(x => new ArenaBattleService(x.GetRequiredService<IHnmoStateStore>()));
         services.TryAddSingleton<ILoginRules>(x => options.IsDemo
             ? new LoginRules()
             : LoginRules.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>()));
