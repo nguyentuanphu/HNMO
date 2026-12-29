@@ -310,33 +310,6 @@ record WorldBossAnnouncedEvent : GameEvent
 record CommunityHighlightEvent : GameEvent
   new(Byte ServerId, DateTime TimestampUtc, String Category, String HeadlineEn, String HeadlineVi, String SubjectName, String Detail)
 
-record BossContributionOptions
-  new(Int32 MaximumAttackers = 40, Double MinimumDamageShareFraction = 0.005, Int32 PartyProximityDistance = 15, Boolean Enabled = False)
-record BossContributionEntry
-  new(Guid CharacterId, Guid PartyId, Int64 TotalDamage, Double DamageShareFraction, Int16 LastMapNumber, Byte LastX, Byte LastY, DateTime LastHitUtc, Boolean IsEligible)
-record BossContributionSnapshot
-  new(Guid BossInstanceId, Int64 BossMaxHealth, Int64 TotalTrackedDamage, Int32 EvictedCount, IReadOnlyList<BossContributionEntry> Entries, IReadOnlyDictionary<Guid, Int64> PartyDamageTotals)
-interface IBossContributionTracker
-  BossContributionOptions Options { get }
-  Boolean IsEnabledForSeason(String season)
-  Void BeginEncounter(Guid bossInstanceId, Int64 bossMaxHealth)
-  Void RecordDamage(Guid bossInstanceId, Guid characterId, Guid partyId, Int64 damage, Int16 mapNumber, Byte x, Byte y, DateTime hitUtc)
-  Boolean IsWithinPartyProximity(Int16 anchorMapNumber, Byte anchorX, Byte anchorY, Int16 candidateMapNumber, Byte candidateX, Byte candidateY, Int32 maxDistance)
-  BossContributionSnapshot GetSnapshot(Guid bossInstanceId)
-  IReadOnlyList<BossContributionEntry> GetEligibleContributors(Guid bossInstanceId, Int16 bossMapNumber, Byte bossX, Byte bossY)
-  Void EndEncounter(Guid bossInstanceId)
-record SkillCooldownPolicy
-  new(Int32 BaseCooldownMs = 500, Double AgilitySpeedFactor = 0.004, Int32 MinimumAnimationFloorMs = 150, Int32 ToleranceMs = 25, Int32 MaximumTrackedSkillsPerPlayer = 32, Int32 StaleEntryMinutes = 10, Boolean Enabled = False)
-record SkillCooldownCheckResult
-  new(Boolean IsAllowed, Int32 RequiredIntervalMs, Int32 ElapsedMs, Int32 RemainingMs)
-interface ISkillCooldownGuard
-  SkillCooldownPolicy DefaultPolicy { get }
-  Boolean IsEnabledForSeason(String season)
-  Int32 ComputeRequiredIntervalMs(Int32 attackSpeed, SkillCooldownPolicy policy)
-  SkillCooldownCheckResult EvaluateAndRecord(Guid playerId, Int16 skillNumber, Int32 attackSpeed, SkillCooldownPolicy policy)
-  Void RemovePlayer(Guid playerId)
-  Int32 CleanupStaleEntries(TimeSpan maxIdle)
-
 enum SpectatorJoinResult
   Joined = 0, AlreadyJoined = 1, RoomFull = 2, RoomClosed = 3, Disposed = 4
 record SpectatorEventFrame
