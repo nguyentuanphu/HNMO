@@ -55,4 +55,18 @@ public sealed class DropItemDefinition
     {
         return this.DropLevel <= monsterLevel && !(monsterLevel > this.MaximumDropLevel);
     }
+
+    /// <summary>Determines whether this item can drop from a group with the specified level range.</summary>
+    /// <param name="groupMinLevel">Inclusive lower bound of the group level range.</param>
+    /// <param name="groupMaxLevel">Inclusive upper bound of the group level range (or <c>null</c> for unbounded).</param>
+    /// <returns><c>true</c> when the item's drop level range overlaps the group level range.</returns>
+    public bool CanDropFromGroup(int groupMinLevel, int? groupMaxLevel)
+    {
+        if (groupMaxLevel is { } gMax && this.DropLevel > gMax)
+        {
+            return false;
+        }
+
+        return this.MaximumDropLevel is not { } iMax || iMax >= groupMinLevel;
+    }
 }

@@ -195,9 +195,14 @@ internal sealed class DamagePipeline
             this._damage = (int)(this._damage * BlessFactor);
         }
 
-        if (this._damage > 1)
+        var receiveDecrement = this._defender[CombatAttribute.DamageReceiveDecrement];
+        if (receiveDecrement <= 0f)
         {
-            this._damage = (int)(this._damage * this._defender[CombatAttribute.DamageReceiveDecrement]);
+            this._damage = 0;
+        }
+        else if (this._damage > 1)
+        {
+            this._damage = (int)(this._damage * receiveDecrement);
         }
 
         if (this._attack.Skill is { } skill)

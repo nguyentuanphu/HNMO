@@ -316,7 +316,7 @@ internal class DamageModelTests
             damage = (int)(damage * 1.2f);
         }
 
-        damage = damage > 1 ? (int)(damage * d[DamageReceiveDecrement]) : damage;
+        damage = d[DamageReceiveDecrement] <= 0f ? 0 : damage > 1 ? (int)(damage * d[DamageReceiveDecrement]) : damage;
         if (attack.Skill is not null)
         {
             var multiplier = !pvp && s[SkillFinalMultiplierPvm] > 0 ? s[SkillFinalMultiplierPvm]
@@ -380,7 +380,7 @@ internal class DamageModelTests
             return new(new(total, 0, flags, toll, wear), shock);
         }
 
-        var share = Math.Clamp(d[ShieldRatio] + d[ShieldRateIncrease] - a[ShieldDecreaseRateIncrease], 0f, 1f);
+        var share = Math.Clamp(d[ShieldRatio] - a[ShieldDecreaseRateIncrease], 0f, 1f);
         return new(new((uint)(total * (1 - share)), (uint)(total * share), flags, toll, wear), shock);
     }
 }

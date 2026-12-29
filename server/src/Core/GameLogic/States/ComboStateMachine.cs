@@ -12,11 +12,14 @@ using System.Diagnostics;
 /// </summary>
 public sealed class ComboStateMachine
 {
-    /// <summary>The longest time between two skills of a combo.</summary>
+    /// <summary>Skill number for Strike of Destruction, excluded as a combo finisher.</summary>
+    public const int StrikeOfDestructionSkillNumber = 232;
+
+    /// <summary>The longest total window from step 1 to completion of a combo.</summary>
     public static readonly TimeSpan MaximumPause = TimeSpan.FromSeconds(3);
 
     private readonly IClock _clock;
-    private long _lastSkillAt;
+    private long _comboStartedAt;
     private int _secondSkillNumber;
 
     /// <summary>
@@ -41,11 +44,11 @@ public sealed class ComboStateMachine
     public bool RegisterSkill(int skillNumber, int comboStepOrder)
     {
         var now = this._clock.GetTimestamp();
-        var isInTime = Stopwatch.GetElapsedTime(this._lastSkillAt, now) <= MaximumPause;
-        this._lastSkillAt = now;
+        var isInTime = Stopwatch.GetElapsedTime(this._comboStartedAt, now) <= MaximumPause;
         switch (this.Stage)
         {
             case ComboStage.Initial when comboStepOrder == 1:
+                this._comboStartedAt = now;
                 this.Stage = ComboStage.Skill1Used;
                 return false;
             case ComboStage.Skill1Used when comboStepOrder == 2 && isInTime:
@@ -54,7 +57,7 @@ public sealed class ComboStateMachine
                 return false;
             case ComboStage.Skill2Used when comboStepOrder == 2 && isInTime:
                 this.Stage = ComboStage.Initial;
-                return skillNumber != this._secondSkillNumber;
+                return skillNumber != this._secondSkillNumber && skillNumber != StrikeOfDestructionSkillNumber;
             default:
                 this.Stage = ComboStage.Initial;
                 return false;

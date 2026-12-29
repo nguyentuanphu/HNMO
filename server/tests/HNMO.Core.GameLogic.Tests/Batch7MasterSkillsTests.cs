@@ -111,18 +111,18 @@ internal sealed class Batch7MasterSkillsTests : ActionTestBase
         var lateDamage = new LateDamage(this.World.Clock, new AlwaysHitRandom());
         var rng = new AlwaysHitRandom();
 
-        // Stun (339)
-        var stunResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Physical, 10) { SkillNumber = 339 }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
+        // Stun (342)
+        var stunResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Physical, 10) { SkillNumber = 342 }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
         Assert.That(stunResult, Is.EqualTo(MasterSkillProcKind.Stun));
         Assert.That(target.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True);
 
-        // Hold (343)
-        var holdResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Physical, 10) { SkillNumber = 343 }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
+        // Hold (340)
+        var holdResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Physical, 10) { SkillNumber = 340 }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
         Assert.That(holdResult, Is.EqualTo(MasterSkillProcKind.Hold));
         Assert.That(target.HasEffect(MasterSkillProcs.HoldEffectNumber), Is.True);
 
-        // Slow (393)
-        var slowResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Wizardry, 10) { SkillNumber = 393 }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
+        // Slow (343)
+        var slowResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Wizardry, 10) { SkillNumber = 343 }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
         Assert.That(slowResult, Is.EqualTo(MasterSkillProcKind.Slow));
         Assert.That(target.HasEffect(MasterSkillProcs.SlowEffectNumber), Is.True);
 

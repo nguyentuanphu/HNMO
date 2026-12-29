@@ -34,20 +34,20 @@ public static class MasterSkillProcs
     /// <summary>Registered proc definitions for the 14 supported master skills.</summary>
     public static IReadOnlyDictionary<short, MasterSkillProcDefinition> Definitions { get; } = new Dictionary<short, MasterSkillProcDefinition>
     {
-        [339] = new(339, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
-        [340] = new(340, MasterSkillProcKind.Pushback, TimeSpan.Zero, 15f),
-        [342] = new(342, MasterSkillProcKind.Bleed, TimeSpan.FromSeconds(5), 15f),
-        [343] = new(343, MasterSkillProcKind.Hold, TimeSpan.FromSeconds(2), 10f),
-        [393] = new(393, MasterSkillProcKind.Slow, TimeSpan.FromSeconds(5), 20f),
-        [394] = new(394, MasterSkillProcKind.Hold, TimeSpan.FromSeconds(2), 10f),
-        [431] = new(431, MasterSkillProcKind.Pushback, TimeSpan.Zero, 15f),
-        [462] = new(462, MasterSkillProcKind.Drain, TimeSpan.Zero, 100f),
+        [339] = new(339, MasterSkillProcKind.Bleed, TimeSpan.FromSeconds(10), 10f),
+        [340] = new(340, MasterSkillProcKind.Hold, TimeSpan.FromSeconds(3), 10f),
+        [342] = new(342, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
+        [343] = new(343, MasterSkillProcKind.Slow, TimeSpan.FromSeconds(5), 10f),
+        [393] = new(393, MasterSkillProcKind.Hold, TimeSpan.FromSeconds(3), 10f),
+        [394] = new(394, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
+        [431] = new(431, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
+        [462] = new(462, MasterSkillProcKind.Drain, TimeSpan.FromSeconds(5), 100f),
         [463] = new(463, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
-        [491] = new(491, MasterSkillProcKind.Slow, TimeSpan.FromSeconds(5), 20f),
+        [491] = new(491, MasterSkillProcKind.Hold, TimeSpan.FromSeconds(3), 10f),
         [494] = new(494, MasterSkillProcKind.Pushback, TimeSpan.Zero, 15f),
-        [561] = new(561, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
-        [562] = new(562, MasterSkillProcKind.Slow, TimeSpan.FromSeconds(5), 20f),
-        [566] = new(566, MasterSkillProcKind.Bleed, TimeSpan.FromSeconds(5), 15f),
+        [561] = new(561, MasterSkillProcKind.Bleed, TimeSpan.FromSeconds(10), 10f),
+        [562] = new(562, MasterSkillProcKind.Bleed, TimeSpan.FromSeconds(10), 10f),
+        [566] = new(566, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
     };
 
     /// <summary>Attempts to apply a master skill proc and/or Blood Howling bleed after a hit.</summary>
@@ -74,10 +74,12 @@ public static class MasterSkillProcs
         var applied = MasterSkillProcKind.None;
         if (Definitions.TryGetValue(skill.SkillNumber, out var proc))
         {
-            var chance = skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
-                ? skill.MasterValues[0]
-                : proc.DefaultChancePercent;
-            if (chance > 0 && random.NextRandomBool(Math.Clamp(chance, 0f, 100f)))
+            var chance = skill.MasterEffectValue > 0
+                ? skill.MasterEffectValue
+                : skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
+                    ? skill.MasterValues[0]
+                    : proc.DefaultChancePercent;
+            if (chance > 0 && random.NextRandomBool(Math.Clamp(chance, 0f, 100f) / 100.0))
             {
                 if (await ApplyProcAsync(proc, skill, attacker, target, hit, lateDamage, random).ConfigureAwait(false))
                 {
@@ -90,7 +92,7 @@ public static class MasterSkillProcs
         if (bloodHowlingChance > 0
             && target is not CastleSiege.CastleSiegeStructure
             && !target.HasEffect(EffectRules.StrongBleeding)
-            && random.NextRandomBool(Math.Clamp(bloodHowlingChance, 0f, 100f)))
+            && random.NextRandomBool(Math.Clamp(bloodHowlingChance, 0f, 100f) / 100.0))
         {
             var bonus = GetRawStat(attacker, Stats.BloodHowlingBonus);
             var tickDamage = Bleeding.GetMasterDamage(hit, target, attacker.Attributes, bonus, 0f);
@@ -134,6 +136,11 @@ public static class MasterSkillProcs
         switch (proc.Kind)
         {
             case MasterSkillProcKind.Stun:
+                if (target.HasEffect(StunEffectNumber))
+                {
+                    return false;
+                }
+
                 await target.MagicEffectList.AddEffectAsync(new MagicEffect(
                     new MagicEffectDefinition { Number = StunEffectNumber, Name = "Stun" },
                     proc.Duration,
@@ -141,6 +148,11 @@ public static class MasterSkillProcs
                 return true;
 
             case MasterSkillProcKind.Hold:
+                if (target.HasEffect(HoldEffectNumber))
+                {
+                    return false;
+                }
+
                 await target.MagicEffectList.AddEffectAsync(new MagicEffect(
                     new MagicEffectDefinition { Number = HoldEffectNumber, Name = "Hold" },
                     proc.Duration,
@@ -148,6 +160,11 @@ public static class MasterSkillProcs
                 return true;
 
             case MasterSkillProcKind.Slow:
+                if (target.HasEffect(SlowEffectNumber))
+                {
+                    return false;
+                }
+
                 await target.MagicEffectList.AddEffectAsync(new MagicEffect(
                     new MagicEffectDefinition { Number = SlowEffectNumber, Name = "Slow" },
                     proc.Duration,
@@ -171,10 +188,26 @@ public static class MasterSkillProcs
                     return false;
                 }
 
-                var fixedBleed = skill.MasterValues.Count > 1 && skill.MasterValues[1] > 0
-                    ? skill.MasterValues[1]
-                    : Math.Max(1f, hit.TotalDamage * 0.1f);
-                var tickDamage = Bleeding.GetMasterDamage(hit, target, attacker.Attributes, fixedBleed, 0f);
+                float tickDamage;
+                if (proc.SkillNumber == 339)
+                {
+                    var strength = GetRawStat(attacker, Stats.TotalStrength);
+                    tickDamage = Math.Max(1f, strength * 0.10f);
+                }
+                else if (proc.SkillNumber is 561 or 562)
+                {
+                    tickDamage = attacker is Player { GameContext.Realm: RealmKind.SeasonNine }
+                        ? 200f
+                        : 100f;
+                }
+                else
+                {
+                    var fixedBleed = skill.MasterValues.Count > 1 && skill.MasterValues[1] > 0
+                        ? skill.MasterValues[1]
+                        : Math.Max(1f, hit.TotalDamage * 0.1f);
+                    tickDamage = Bleeding.GetMasterDamage(hit, target, attacker.Attributes, fixedBleed, 0f);
+                }
+
                 if (tickDamage <= 0)
                 {
                     return false;
@@ -193,7 +226,7 @@ public static class MasterSkillProcs
             case MasterSkillProcKind.Drain:
                 var share = skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
                     ? Math.Clamp(skill.MasterValues[0] / 100f, 0.01f, 1f)
-                    : 0.1f;
+                    : 0.30f;
                 var heal = Math.Max(1, (int)Math.Round(hit.TotalDamage * share));
                 if (attacker is Player player && player.Attributes is { } attrs)
                 {

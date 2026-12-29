@@ -34,6 +34,18 @@ public sealed class DefaultDropGenerator
 
     private IRandomizer LevelRandomizer => this._levelRandomizer ?? Rand.GetRandomizer();
 
+    /// <summary>Returns the monster's own guaranteed drop groups (<c>Chance &gt;= 1.0</c>) for boss drops.</summary>
+    /// <param name="monster">The killed monster.</param>
+    /// <returns>The guaranteed own groups.</returns>
+    public static IReadOnlyList<DropGroupRule> GetGuaranteedOwnGroups(DropMonster monster)
+        => [.. monster.DropItemGroups.Where(g => g.Chance >= 1.0)];
+
+    /// <summary>Returns the monster's own ancient drop groups for boss drops.</summary>
+    /// <param name="monster">The killed monster.</param>
+    /// <returns>The own ancient groups.</returns>
+    public static IReadOnlyList<DropGroupRule> GetOwnAncientGroups(DropMonster monster)
+        => [.. monster.DropItemGroups.Where(g => g.ItemType == SpecialItemType.Ancient)];
+
     /// <summary>Generates the drops of a kill.</summary>
     /// <param name="kill">The kill.</param>
     /// <returns>The items and the money. The money doesn't include the rate which is applied on pickup.</returns>

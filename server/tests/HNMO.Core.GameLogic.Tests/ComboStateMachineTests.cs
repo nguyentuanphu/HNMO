@@ -49,10 +49,11 @@ internal class ComboStateMachineTests
         Assert.That(combo.Stage, Is.EqualTo(ComboStage.Initial));
     }
 
-    [TestCase(3000, 3000, true)]
+    [TestCase(1500, 1500, true)]
+    [TestCase(3000, 3000, false)]
     [TestCase(3001, 0, false)]
     [TestCase(0, 3001, false)]
-    public void EachPauseLastsThreeSecondsAtMost(int firstPause, int secondPause, bool expected)
+    public void TotalWindowLastsThreeSecondsAtMost(int firstPause, int secondPause, bool expected)
     {
         var clock = new ManualClock();
         var combo = new ComboStateMachine(clock);
@@ -102,6 +103,7 @@ internal class ComboStateMachineTests
         var clock = new ManualClock();
         var combo = new ComboStateMachine(clock);
         var fitting = new List<int>();
+        var totalElapsed = 0;
         var found = 0;
         for (var i = 0; i < 50_000; i++)
         {
@@ -109,9 +111,15 @@ internal class ComboStateMachineTests
             var skill = (step * 10) + input.Next(3);
             var pause = input.Next(3200);
             clock.Advance(pause);
-            var fits = fitting.Count == 0 ? step == 1 : step == 2 && pause <= 3000 && !fitting.Contains(skill);
+            totalElapsed += pause;
+            var fits = fitting.Count == 0 ? step == 1 : step == 2 && totalElapsed <= 3000 && !fitting.Contains(skill);
+            if (fitting.Count == 0 && step == 1)
+            {
+                totalElapsed = 0;
+            }
+
             fitting.Add(skill);
-            var expected = fits && fitting.Count == 3;
+            var expected = fits && fitting.Count == 3 && skill != ComboStateMachine.StrikeOfDestructionSkillNumber;
 
             Assert.That(combo.RegisterSkill(skill, step), Is.EqualTo(expected));
             if (!fits || expected)
@@ -123,6 +131,6 @@ internal class ComboStateMachineTests
             found += expected ? 1 : 0;
         }
 
-        Assert.That(found, Is.GreaterThan(500));
+        Assert.That(found, Is.GreaterThan(200));
     }
 }

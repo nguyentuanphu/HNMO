@@ -120,12 +120,14 @@ public sealed class SkillList : ISkillList, IDisposable
         var definition = skill.Skill ?? throw new ArgumentException("The entry has no skill.", nameof(skill));
         var known = this.GetWithReplaced(skill);
         var result = definition.ToAttackSkill();
+        var skillAttributes = SkillAttributeSystem.Create(definition, known, this._attributes);
         return result with
         {
             SkillNumber = definition.Number,
             Effect = result.Effect ?? known.Select(x => x.Skill!.MagicEffectDef).FirstOrDefault(x => x is not null),
             MasterValues = [.. known.Where(x => x.Skill!.MasterDefinition is { TargetAttribute: null }).Select(x => x.CalculateValue())],
-            Attributes = SkillAttributeSystem.Create(definition, known, this._attributes),
+            MasterEffectValue = this._attributes[Stats.MasterSkillEffectValue],
+            Attributes = skillAttributes,
         };
     }
 

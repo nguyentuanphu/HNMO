@@ -130,6 +130,8 @@ internal sealed class PlayerFight : IDisposable
         PlayerHitResult result;
         AreaChange? change;
 
+        var invincibility = false;
+
         // Under the gate the player can neither leave the map nor get an effect in between.
         lock (this._presence.Gate)
         {
@@ -145,19 +147,33 @@ internal sealed class PlayerFight : IDisposable
                     return;
                 }
 
-                result = this.Apply(hit.Hit);
-                if (this._attributes[Stats.CurrentHealth] < 1)
+                // 1.0.9 Player.AttackByAsync order: invincibility -> hit -> recoveries -> stun.
+                var invincibilityChance = this._attributes[Stats.CastInvincibilityChance];
+                if (hit.Hit.TotalDamage > 0 && invincibilityChance > 0 && this._random.NextRandomBool(NormalizeChance(invincibilityChance)))
                 {
-                    this._attributes[Stats.CurrentHealth] = 0;
-                    death = new(responsible, hit.Hit, [], this._player.Position) { Striker = attacker.Kind };
-                    this._lastDeath = death;
-                    isUnprovoked = PlayerKilling.IsUnprovoked(this._player, responsible);
+                    invincibility = true;
+                    result = new(0, this._attributes[Stats.CurrentShield], this._attributes[Stats.CurrentMana], false);
+                }
+                else
+                {
+                    result = this.Apply(hit.Hit);
+                    if (this._attributes[Stats.CurrentHealth] < 1)
+                    {
+                        this._attributes[Stats.CurrentHealth] = 0;
+                        death = new(responsible, hit.Hit, [], this._player.Position) { Striker = attacker.Kind };
+                        this._lastDeath = death;
+                        isUnprovoked = PlayerKilling.IsUnprovoked(this._player, responsible);
+                    }
+                    else
+                    {
+                        this.ApplyHitRecoveries();
+                    }
                 }
             }
 
             change = map.QueueNotice(this._player, ShowAsync);
             this._presence.Views.Add(() => ShowAsync(this._player));
-            if (hit.Hit.ManaToll > 0)
+            if (!invincibility && hit.Hit.ManaToll > 0)
             {
                 this.QueueValue(Stats.CurrentMana);
             }
@@ -369,6 +385,11 @@ internal sealed class PlayerFight : IDisposable
             return;
         }
 
+        if (!item.IsTrainablePet() && this.HasItemDurabilityProtection())
+        {
+            return;
+        }
+
         double old;
         lock (this._inventory.ItemStorage)
         {
@@ -457,6 +478,33 @@ internal sealed class PlayerFight : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => this.MagicEffects.Dispose();
+
+    private static double NormalizeChance(float value) => value > 1f ? Math.Clamp(value / 100.0, 0.0, 1.0) : Math.Clamp(value, 0.0, 1.0);
+
+    private bool HasItemDurabilityProtection()
+        => this._attributes[Stats.ItemDurabilityProtection] > 0
+            || this._inventory.Items.Any(i => i.Definition is { Group: 13, Number: 82 });
+
+    private void ApplyHitRecoveries()
+    {
+        var hpChance = this._attributes[Stats.FullyRecoverHealthAfterHitChance];
+        if (hpChance > 0 && this._random.NextRandomBool(NormalizeChance(hpChance)))
+        {
+            this.Change(Stats.CurrentHealth, this._attributes[Stats.MaximumHealth]);
+        }
+
+        var mpChance = this._attributes[Stats.FullyRecoverManaAfterHitChance];
+        if (mpChance > 0 && this._random.NextRandomBool(NormalizeChance(mpChance)))
+        {
+            this.Change(Stats.CurrentMana, this._attributes[Stats.MaximumMana]);
+        }
+
+        var sdChance = this._attributes[Stats.FullyRecoverShieldAfterHitChance];
+        if (sdChance > 0 && this._random.NextRandomBool(NormalizeChance(sdChance)))
+        {
+            this.Change(Stats.CurrentShield, this._attributes[Stats.MaximumShield]);
+        }
+    }
 
     private PlayerHitResult Apply(HitInfo hit)
     {
