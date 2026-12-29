@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Administration;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
 
@@ -27,7 +28,9 @@ public static class GameMasterActions
     public static async ValueTask<GameServerAdminResult> SetLevelAsync(Player player, int level, bool master)
     {
         var rules = player.GameContext.Leveling.Rules;
-        var maximum = master ? rules.MaximumMasterLevel : rules.MaximumLevel;
+        var maximum = master
+            ? SeasonNineSystemsPlugIn.GetEffectiveMasterLevelCap(player, rules.MaximumMasterLevel)
+            : rules.MaximumLevel;
         if (level < 1 || level > maximum)
         {
             return Fail($"The level has to be between 1 and {maximum}.");

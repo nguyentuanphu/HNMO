@@ -30,6 +30,14 @@ public class SelectCharacterAction
         }
 
         var played = await rules.GetPlayedCharacterAsync(player, character).ConfigureAwait(false);
+        var realm = player.GameContext.Realm;
+        if ((played.CharacterClass is { } characterClass && !rules.IsClassAllowed(realm, characterClass))
+            || (played.CurrentMap is { } map && !rules.IsMapAllowed(realm, map)))
+        {
+            await player.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
         await player.RunPersistenceExclusiveAsync(() => rules.RefundMasterSkillsAsync(player, played)).ConfigureAwait(false);
         CashShopActions.Leave(player);
         if (!await player.EnterWorldAsync(played).ConfigureAwait(false) && player.PlayerState.CurrentState == PlayerState.CharacterSelection)

@@ -15,6 +15,30 @@ using HNMO.Persistence;
 /// <param name="testAccounts">The test accounts; <c>null</c> if there are none.</param>
 public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : IPlayerRestrictions
 {
+    private static readonly HashSet<NpcWindow> NonClassicWindows =
+    [
+        NpcWindow.ElphisRefinery,
+        NpcWindow.PetTrainer,
+        NpcWindow.RefineStoneMaking,
+        NpcWindow.RemoveJohOption,
+        NpcWindow.IllusionTemple,
+        NpcWindow.ChaosCardCombination,
+        NpcWindow.CherryBlossomBranchesAssembly,
+        NpcWindow.CombineLuckyItem,
+        NpcWindow.CastleSeniorNPC,
+        NpcWindow.CastleSiegeGateNpc,
+        NpcWindow.CastleSiegeLeverNpc,
+        NpcWindow.CastleSiegeGuardsman,
+        NpcWindow.DelgadoLuckyCoinRegistration,
+        NpcWindow.DoorkeeperTitusDuelWatch,
+        NpcWindow.LugardDoppelgangerEntry,
+        NpcWindow.JerintGaionEvententry,
+        NpcWindow.JuliaWarpMarketServer,
+        NpcWindow.SeedMaster,
+        NpcWindow.SeedResearcher,
+        NpcWindow.Lahap,
+    ];
+
     private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<byte, byte>> _pendingSales = new();
 
     /// <summary>Gets the rules of a server without test accounts.</summary>
@@ -163,5 +187,6 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     }
 
     /// <inheritdoc />
-    public bool IsWindowAllowed(RealmKind realm, NpcWindow window) => true;
+    public bool IsWindowAllowed(RealmKind realm, NpcWindow window)
+        => realm != RealmKind.Classic || !NonClassicWindows.Contains(window);
 }
