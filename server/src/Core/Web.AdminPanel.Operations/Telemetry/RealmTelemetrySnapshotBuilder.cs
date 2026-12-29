@@ -17,7 +17,7 @@ public sealed class RealmTelemetrySnapshotBuilder
     public static readonly TimeSpan DefaultStaleThreshold = TimeSpan.FromSeconds(30);
 
     private readonly Lock _sync = new();
-    private readonly Dictionary<(string RealmId, int ServerId), PreviousSample> _previous = [];
+    private readonly Dictionary<(string RealmId, int ServerId), PreviousSample> _previous = new(RealmServerKeyComparer.Instance);
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Initializes a new instance of the <see cref="RealmTelemetrySnapshotBuilder"/> class.</summary>
@@ -109,4 +109,15 @@ public sealed class RealmTelemetrySnapshotBuilder
         => currentBytes >= previousBytes ? (currentBytes - previousBytes) / elapsedSeconds : 0d;
 
     private readonly record struct PreviousSample(long OutboundBytesTotal, long InboundBytesTotal, DateTimeOffset SampledAtUtc);
+
+    private sealed class RealmServerKeyComparer : IEqualityComparer<(string RealmId, int ServerId)>
+    {
+        public static RealmServerKeyComparer Instance { get; } = new();
+
+        public bool Equals((string RealmId, int ServerId) x, (string RealmId, int ServerId) y)
+            => x.ServerId == y.ServerId && StringComparer.OrdinalIgnoreCase.Equals(x.RealmId, y.RealmId);
+
+        public int GetHashCode((string RealmId, int ServerId) obj)
+            => HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(obj.RealmId), obj.ServerId);
+    }
 }

@@ -30,9 +30,23 @@ public static class DiscordWebhookValidator
             return false;
         }
 
-        return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-            && AllowedHosts.Contains(uri.Host)
-            && uri.AbsolutePath.StartsWith("/api/webhooks/", StringComparison.Ordinal);
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !AllowedHosts.Contains(uri.Host))
+        {
+            return false;
+        }
+
+        const string Prefix = "/api/webhooks/";
+        if (!uri.AbsolutePath.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var segments = uri.AbsolutePath[Prefix.Length..].Split('/');
+        return segments.Length == 2
+            && segments[0].Length > 0
+            && segments[0].All(char.IsAsciiDigit)
+            && segments[1].Length > 0;
     }
 
     /// <summary>Redacts known secrets (bot token and webhook URLs/tokens) from <paramref name="text"/> (§8.2).</summary>
