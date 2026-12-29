@@ -39,17 +39,22 @@ public class ItemStacksPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Item
     {
         if (this.Configuration is not { Enabled: true } settings
             || item.Definition is not { } definition
+            || IsTransformingTicketPart(definition.Group, definition.Number)
             || FindMatchingKind(settings, definition.Group, definition.Number) is not { } kind)
         {
             return null;
         }
 
-        if (!kind.Free && (account is null || !this.IsUnlocked(settings, account, kind.Key)))
+        // A stack that already holds more than one piece keeps the limit of its kind,
+        // also when the account has not unlocked it or no player/account is known.
+        var keepsExistingStackLimit = item.Durability > 1;
+        if (!kind.Free && !keepsExistingStackLimit && (account is null || !this.IsUnlocked(settings, account, kind.Key)))
         {
             return null;
         }
 
-        return Math.Clamp(kind.Limit, 1, byte.MaxValue);
+        var ownLimit = Math.Clamp((int)definition.Durability, 1, byte.MaxValue);
+        return Math.Max(ownLimit, Math.Clamp(kind.Limit, 1, byte.MaxValue));
     }
 
     /// <summary>Splits <paramref name="count"/> pieces out of a stack in <paramref name="storageKind"/> (0 = bag, 1 = open vault) into a new slot.</summary>
@@ -226,6 +231,9 @@ public class ItemStacksPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Item
             && new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<ItemStacksPlugIn>() is { } plugin
                 ? plugin.GetEffectiveLimit(player.Account, item)
                 : null;
+
+    private static bool IsTransformingTicketPart(byte group, short number)
+        => group == 14 && number is 29 or 101 or 110;
 
     private static ItemStackKind? FindMatchingKind(ItemStacksConfiguration settings, int group, int number)
     {

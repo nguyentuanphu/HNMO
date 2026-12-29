@@ -90,9 +90,23 @@ public static class ItemExtensions
     /// <returns>The number of pieces.</returns>
     public static int MaximumStackSize(this Item item, int? stackLimitOverride)
     {
-        return item.Definition is { } definition
-            ? Math.Clamp(stackLimitOverride ?? StackLimit?.Invoke(item) ?? definition.Durability, 1, byte.MaxValue)
-            : 1;
+        if (item.Definition is not { } definition)
+        {
+            return 1;
+        }
+
+        var ownLimit = Math.Clamp((int)definition.Durability, 1, byte.MaxValue);
+        if (IsTransformingTicketPart(definition))
+        {
+            return ownLimit;
+        }
+
+        if (stackLimitOverride is { } overrideLimit)
+        {
+            return Math.Clamp(Math.Max(overrideLimit, definition.Durability), 1, byte.MaxValue);
+        }
+
+        return Math.Clamp(StackLimit?.Invoke(item) ?? definition.Durability, 1, byte.MaxValue);
     }
 
     /// <summary>Determines whether all pieces of an item fit on the stack of another one.</summary>
@@ -164,4 +178,7 @@ public static class ItemExtensions
         item.Durability = Math.Max(item.Durability - decrement, 0.0);
         return item.Durability() != previous;
     }
+
+    private static bool IsTransformingTicketPart(ItemDefinition definition)
+        => definition.Group == 14 && definition.Number is 29 or 101 or 110;
 }

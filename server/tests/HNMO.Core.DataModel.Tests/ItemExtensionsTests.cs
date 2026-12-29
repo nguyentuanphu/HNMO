@@ -338,6 +338,57 @@ internal class ItemExtensionsTests
         Assert.That(item.Durability(), Is.EqualTo(shown));
     }
 
+    /// <summary>Override stack limits are never lower than the item's own durability limit.</summary>
+    /// <param name="ownDurability">The item definition durability.</param>
+    /// <param name="overrideLimit">The requested stack limit override.</param>
+    /// <param name="expected">The effective stack limit.</param>
+    [TestCase(10, -5, 10)]
+    [TestCase(10, 0, 10)]
+    [TestCase(10, 3, 10)]
+    [TestCase(10, 50, 50)]
+    [TestCase(10, 300, 255)]
+    [TestCase(1, 5, 5)]
+    public void StackLimitOverrideNeverLowersOwnLimit(byte ownDurability, int overrideLimit, int expected)
+    {
+        var definition = new ItemDefinition { Group = 14, Number = 13, Durability = ownDurability };
+        var item = new Item { Definition = definition, Durability = 1 };
+        var other = new Item { Definition = definition, Durability = expected - 1 };
+
+        Assert.That(item.MaximumStackSize(overrideLimit), Is.EqualTo(expected));
+        Assert.That(item.IsStackable(overrideLimit), Is.EqualTo(expected > 1));
+        Assert.That(item.CanCompletelyStackOn(other, overrideLimit), Is.True);
+        Assert.That(item.CanPartiallyStackOn(other, overrideLimit), Is.True);
+
+        other.Durability = expected;
+        Assert.That(item.CanCompletelyStackOn(other, overrideLimit), Is.False);
+        Assert.That(item.CanPartiallyStackOn(other, overrideLimit), Is.False);
+    }
+
+    /// <summary>Ticket parts that transform on a full stack keep their own limit.</summary>
+    /// <param name="number">The item number in group 14.</param>
+    [TestCase((short)29)]
+    [TestCase((short)101)]
+    [TestCase((short)110)]
+    public void TransformingTicketPartsKeepOwnLimit(short number)
+    {
+        var definition = new ItemDefinition { Group = 14, Number = number, Durability = 5 };
+        var item = new Item { Definition = definition, Durability = 2 };
+        var other = new Item { Definition = definition, Durability = 3 };
+        ItemExtensions.StackLimit = _ => 200;
+
+        Assert.That(item.MaximumStackSize(200), Is.EqualTo(5));
+        Assert.That(item.MaximumStackSize(), Is.EqualTo(5));
+        Assert.That(item.IsStackable(200), Is.True);
+        Assert.That(item.CanCompletelyStackOn(other, 200), Is.True);
+
+        other.Durability = 4;
+        Assert.That(item.CanCompletelyStackOn(other, 200), Is.False);
+        Assert.That(item.CanPartiallyStackOn(other, 200), Is.True);
+
+        other.Durability = 5;
+        Assert.That(item.CanPartiallyStackOn(other, 200), Is.False);
+    }
+
     [Test]
     public void AnyWearMatchesCountingInSmallSteps()
     {

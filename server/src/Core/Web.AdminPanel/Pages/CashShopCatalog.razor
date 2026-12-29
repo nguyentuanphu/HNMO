@@ -1,7 +1,9 @@
 @page "/cash-shop-catalog"
 @attribute [Authorize(Policy = AdminPolicies.CashShop)]
 @using HNMO.DataModel.Configuration
+@using HNMO.Web.AdminPanel.Services
 @inject GameConfiguration? Configuration
+@inject AdminPanelRealmContext RealmContext
 
 <PageTitle>Cash Shop Catalog - HNMO AdminPanel</PageTitle>
 
@@ -29,7 +31,7 @@
             return;
         }
 
-        var isClassic = CashShopCatalogCheck.IsClassic097dConfiguration(Configuration);
+        var isClassic = CashShopCatalogCheck.IsClassic097dConfiguration(RealmContext.SeasonKey);
         _status = isClassic ? "Classic 0.97d catalog scope active." : "Full Season catalog scope active.";
     }
 }

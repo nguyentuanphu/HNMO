@@ -36,6 +36,7 @@ public static class WebApplicationExtensions
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton(configuration);
+        services.TryAddSingleton(_ => new AdminPanelRealmContext(configuration["AdminPanel:Season"] ?? configuration["HNMO_SEASON"] ?? string.Empty));
         services.AddHttpContextAccessor();
         services.AddAdminOperations(configuration);
         services.AddAdminPanelMcp(configuration);

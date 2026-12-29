@@ -64,9 +64,12 @@ internal sealed class Group12EdgeCaseTests : ChatCommandTestBase
         var potion = ModelBuilder.Item(potionDef);
         potion.Durability = 10;
         var jewel = ModelBuilder.Item(jewelDef);
+        jewel.Durability = 1;
 
         Assert.That(plugin.GetEffectiveLimit(this.Bob.Account, potion), Is.EqualTo(200));
         Assert.That(plugin.GetEffectiveLimit(this.Bob.Account, jewel), Is.Null);
+        jewel.Durability = 2;
+        Assert.That(plugin.GetEffectiveLimit(this.Bob.Account, jewel), Is.EqualTo(100));
 
         Assert.That((await plugin.SplitAsync(this.Bob, 0, 12, 0).ConfigureAwait(false)).Success, Is.False);
         Assert.That((await plugin.SplitAsync(this.Bob, 9, 12, 2).ConfigureAwait(false)).Success, Is.False);
