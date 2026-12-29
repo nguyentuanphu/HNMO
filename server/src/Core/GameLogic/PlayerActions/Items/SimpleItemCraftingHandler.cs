@@ -28,6 +28,11 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
     {
         items = [];
         successRateByItems = 0;
+        if (this.Settings.RequiredItems.Count == 0)
+        {
+            return CraftingResult.IncorrectMixItems;
+        }
+
         var rest = player.TemporaryStorage?.Items.ToList() ?? [];
         var rawLinks = new List<(List<Item> Found, ItemCraftingRequiredItem Requirement, int Pieces)>();
         foreach (var requirement in this.Settings.RequiredItems.OrderBy(x => x.PossibleItems.Count == 0).ThenByDescending(x => x.RequiredItemOptions.Count))
