@@ -271,25 +271,51 @@ public partial class CastleSiegeContext
 
     private async ValueTask<bool> TryWithdrawAsync(Player player, uint amount)
     {
-        await this.StoreTributeAsync().ConfigureAwait(false);
-        if (amount is 0 or > int.MaxValue || !await this.TryChangeTributeAsync(-amount).ConfigureAwait(false))
+        if (player.SavesDisabled || player.HasOfferedItems || amount is 0 or > int.MaxValue)
         {
             return false;
         }
 
-        var hasMoney = player.TryAddMoney((int)amount);
-        if (hasMoney && await player.SaveProgressAsync().ConfigureAwait(false))
+        await this.StoreTributeAsync().ConfigureAwait(false);
+        using var tributeContext = this._gameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(DataModel.Entities.CastleSiegeData), false, this._gameContext.Configuration);
+        var data = (await tributeContext.GetAsync<DataModel.Entities.CastleSiegeData>().ConfigureAwait(false)).FirstOrDefault();
+        if (data is null || data.TributeMoney < amount)
         {
-            return true;
+            return false;
         }
 
-        if (hasMoney)
+        if (!player.TryAddMoney((int)amount))
         {
+            return false;
+        }
+
+        var priorTribute = data.TributeMoney;
+        data.TributeMoney -= amount;
+        bool committed;
+        try
+        {
+            committed = await player.PersistenceContext.SavePairAtomicallyAsync(tributeContext).ConfigureAwait(false);
+        }
+        catch (NotSupportedException)
+        {
+            committed = await tributeContext.SaveChangesAsync().ConfigureAwait(false)
+                && await player.SaveProgressAsync().ConfigureAwait(false);
+            if (!committed)
+            {
+                data.TributeMoney = priorTribute;
+                await tributeContext.SaveChangesAsync().ConfigureAwait(false);
+            }
+        }
+
+        if (!committed)
+        {
+            data.TributeMoney = priorTribute;
             player.TryRemoveMoney((int)amount);
+            return false;
         }
 
-        await this.TryChangeTributeAsync(amount).ConfigureAwait(false);
-        return false;
+        this._data = data;
+        return true;
     }
 
     private async ValueTask ShowTaxRatesAsync()

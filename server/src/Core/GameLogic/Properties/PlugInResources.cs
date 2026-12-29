@@ -3616,6 +3616,78 @@ public class PlugInResources
     /// <summary>Gets the text <c>UnlockChatCommandPlugIn_Name</c>.</summary>
     public static string UnlockChatCommandPlugIn_Name => GetText(nameof(UnlockChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>JewelOfElevationConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string JewelOfElevationConsumeHandlerPlugIn_Description => GetText(nameof(JewelOfElevationConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>JewelOfElevationConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string JewelOfElevationConsumeHandlerPlugIn_Name => GetText(nameof(JewelOfElevationConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>JewelOfExtensionConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string JewelOfExtensionConsumeHandlerPlugIn_Description => GetText(nameof(JewelOfExtensionConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>JewelOfExtensionConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string JewelOfExtensionConsumeHandlerPlugIn_Name => GetText(nameof(JewelOfExtensionConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>KalimaTicketConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string KalimaTicketConsumeHandlerPlugIn_Description => GetText(nameof(KalimaTicketConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>KalimaTicketConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string KalimaTicketConsumeHandlerPlugIn_Name => GetText(nameof(KalimaTicketConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetAgilityFruitConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string ResetAgilityFruitConsumeHandlerPlugIn_Description => GetText(nameof(ResetAgilityFruitConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetAgilityFruitConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string ResetAgilityFruitConsumeHandlerPlugIn_Name => GetText(nameof(ResetAgilityFruitConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetCommandFruitConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string ResetCommandFruitConsumeHandlerPlugIn_Description => GetText(nameof(ResetCommandFruitConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetCommandFruitConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string ResetCommandFruitConsumeHandlerPlugIn_Name => GetText(nameof(ResetCommandFruitConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetEnergyFruitConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string ResetEnergyFruitConsumeHandlerPlugIn_Description => GetText(nameof(ResetEnergyFruitConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetEnergyFruitConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string ResetEnergyFruitConsumeHandlerPlugIn_Name => GetText(nameof(ResetEnergyFruitConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetStrengthFruitConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string ResetStrengthFruitConsumeHandlerPlugIn_Description => GetText(nameof(ResetStrengthFruitConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetStrengthFruitConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string ResetStrengthFruitConsumeHandlerPlugIn_Name => GetText(nameof(ResetStrengthFruitConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetVitalityFruitConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string ResetVitalityFruitConsumeHandlerPlugIn_Description => GetText(nameof(ResetVitalityFruitConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetVitalityFruitConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string ResetVitalityFruitConsumeHandlerPlugIn_Name => GetText(nameof(ResetVitalityFruitConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>SantaInvitationConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string SantaInvitationConsumeHandlerPlugIn_Description => GetText(nameof(SantaInvitationConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>SantaInvitationConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string SantaInvitationConsumeHandlerPlugIn_Name => GetText(nameof(SantaInvitationConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>SiegePotionConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string SiegePotionConsumeHandlerPlugIn_Description => GetText(nameof(SiegePotionConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>SiegePotionConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string SiegePotionConsumeHandlerPlugIn_Name => GetText(nameof(SiegePotionConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>TalismanOfMobilityConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string TalismanOfMobilityConsumeHandlerPlugIn_Description => GetText(nameof(TalismanOfMobilityConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>TalismanOfMobilityConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string TalismanOfMobilityConsumeHandlerPlugIn_Name => GetText(nameof(TalismanOfMobilityConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>TalismanOfResurrectionConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string TalismanOfResurrectionConsumeHandlerPlugIn_Description => GetText(nameof(TalismanOfResurrectionConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>TalismanOfResurrectionConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string TalismanOfResurrectionConsumeHandlerPlugIn_Name => GetText(nameof(TalismanOfResurrectionConsumeHandlerPlugIn_Name));
+
     /// <summary>Gets the text <c>UnlockItemChatCommandPlugIn_Description</c>.</summary>
     public static string UnlockItemChatCommandPlugIn_Description => GetText(nameof(UnlockItemChatCommandPlugIn_Description));
 

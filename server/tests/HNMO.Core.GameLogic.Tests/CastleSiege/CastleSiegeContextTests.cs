@@ -454,7 +454,7 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
             await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
             Assert.That(player.Inventory.Items.Select(x => (x.Definition, x.Durability)), Is.EqualTo(new[] { ((HNMO.DataModel.Configuration.Items.ItemDefinition?)kind, 1.0) }));
             Assert.That(views.TakeLog(), Is.EqualTo(i == 0 ? ["new 12 x1"] : Array.Empty<string>()));
-            Assert.That(saves.Log.Count(x => x == nameof(IContext.SaveChangesAsync)), Is.EqualTo(i == 0 ? 2 : 0), "Each reward is stored on its own.");
+            Assert.That(saves.Log.Count(x => x is nameof(IContext.SaveChangesAsync) or nameof(IContext.SavePairAtomicallyAsync)), Is.EqualTo(i == 0 ? 2 : 0), "Each reward is stored on its own.");
         }
 
         using var stored = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegePendingReward), false, this.World.Configuration);

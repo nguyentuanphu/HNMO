@@ -28,7 +28,7 @@ internal class FailingProvider : DispatchProxy
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         this.Root!.Log.Add(targetMethod!.Name);
-        if (targetMethod.Name == nameof(IContext.SaveChangesAsync))
+        if (targetMethod.Name is nameof(IContext.SaveChangesAsync) or nameof(IContext.SavePairAtomicallyAsync))
         {
             this.Root.Saving?.Invoke();
             if (this.Root.IsFailing)

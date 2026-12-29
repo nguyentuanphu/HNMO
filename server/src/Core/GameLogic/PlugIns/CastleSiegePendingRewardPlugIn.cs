@@ -117,15 +117,26 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
                 continue;
             }
 
-            var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
-            if (saved is true)
+            // Stage pending reward deletion and commit item + deletion in one atomic transaction.
+            await storage.DeleteAsync(reward).ConfigureAwait(false);
+            bool? saved;
+            var usedFallback = false;
+            try
             {
-                await storage.DeleteAsync(reward).ConfigureAwait(false);
-                if (!await storage.SaveChangesAsync().ConfigureAwait(false))
+                saved = await player.LeaveIfUnknownAsync(await player.PersistenceContext.SavePairAtomicallyAsync(storage).ConfigureAwait(false)).ConfigureAwait(false);
+            }
+            catch (NotSupportedException)
+            {
+                usedFallback = true;
+                saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                if (saved is true && !await storage.SaveChangesAsync().ConfigureAwait(false))
                 {
                     logger.LogError("Delivered castle siege pending reward {Id} for character {CharacterId}, but failed to delete pending record.", reward.Id, character.Id);
                 }
+            }
 
+            if (saved is true)
+            {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
                 ItemExpirySender.QueueItemExpiry(player, item);
             }
@@ -133,6 +144,12 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
             {
                 await inventory.RemoveItemAsync(item).ConfigureAwait(false);
                 await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                var restored = storage.CreateNew<CastleSiegePendingReward>();
+                (restored.CharacterId, restored.ItemDefinitionId) = (reward.CharacterId, reward.ItemDefinitionId);
+                if (usedFallback)
+                {
+                    await storage.SaveChangesAsync().ConfigureAwait(false);
+                }
             }
             else
             {

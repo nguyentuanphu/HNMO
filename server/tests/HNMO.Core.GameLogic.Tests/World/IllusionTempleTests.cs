@@ -248,6 +248,36 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         static int Class((Player Player, PlayerViews Views) x) => x.Player.SelectedCharacter!.CharacterClass!.Number;
     }
 
+    /// <summary>When no non-XP rewards are configured, winners receive the default 300,000 Zen and a random active drop item.</summary>
+    [Test]
+    public async Task DefaultWinnerPrizeAsync()
+    {
+        this.World.Configuration.MaximumInventoryMoney = 2_000_000_000;
+        var prize = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 14, Name = "Jewel of Soul", Width = 1, Height = 1, Durability = 1, IsActive = true, DropsFromMonsters = true };
+        this.World.Configuration.Items.Add(prize);
+        this.World.SecondMap.Definition.Number = 2;
+        this.World.Configuration.Maps.Add(this.World.SecondMap.Definition);
+        var (game, all) = await this.BattleAsync(2, x => x.GameLevel = 6).ConfigureAwait(false);
+        var (winner, loser) = (all[1], all[0]);
+        await TalkAsync(game, winner.Player, 380).ConfigureAwait(false);
+        await TalkAsync(game, winner.Player, 384).ConfigureAwait(false);
+        await this.PassAsync(5000).ConfigureAwait(false);
+        await this.UntilAsync(() => Statues(game).Length == 1).ConfigureAwait(false);
+        await TalkAsync(game, winner.Player, 380).ConfigureAwait(false);
+        await TalkAsync(game, winner.Player, 384).ConfigureAwait(false);
+        game.FinishEvent();
+        await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
+
+        await game.ClaimRewardAsync(winner.Player).ConfigureAwait(false);
+        await game.ClaimRewardAsync(loser.Player).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(winner.Player.Money, Is.EqualTo(300_000));
+            Assert.That(winner.Player.Inventory!.Items.Any(i => i.Definition == prize), Is.True);
+            Assert.That(loser.Player.Money, Is.Zero);
+        });
+    }
+
     /// <summary>There is no reward before the end, and none with one point.</summary>
     [Test]
     public async Task NoWinnerAsync()

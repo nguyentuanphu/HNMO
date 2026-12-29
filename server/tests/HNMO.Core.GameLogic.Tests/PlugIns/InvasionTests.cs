@@ -56,7 +56,7 @@ internal sealed class InvasionTests : GameContextTestBase
     /// <param name="minutes">The first time in minutes.</param>
     /// <param name="isSingle">Whether all come to one map.</param>
     /// <param name="mobs">The monsters.</param>
-    [TestCase(typeof(GoldenInvasionPlugIn), 30, false, "43x20@0 78x20@3 54x20@2 53x10@2 81x20@7 80x10@7 83x20@8 82x10@8 79x10@0,3,2")]
+    [TestCase(typeof(GoldenInvasionPlugIn), 30, false, "43x20@0 78x20@3 54x20@2 53x10@2 81x20@7 80x10@7 83x20@8 82x10@8 79x10@0,3,2 493x10@2 494x10@4 495x10@33 496x10@10 497x10@37 498x10@38 499x10@57 500x10@56 501x5@8,7 502x10@51")]
     [TestCase(typeof(RedDragonInvasionPlugIn), 90, false, "44x5@0,3,2")]
     [TestCase(typeof(WhiteWizardInvasionPlugIn), 150, true, "135x1@0,3,2! 136x15@0,3,2 137x10@0,3,2")]
     public void Defaults(Type type, int minutes, bool isSingle, string mobs)

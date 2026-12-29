@@ -3606,6 +3606,78 @@
   <data name="ItemExpiryPeriodicTaskPlugIn_Name" xml:space="preserve">
     <value>Quét vật phẩm hết hạn</value>
   </data>
+  <data name="JewelOfElevationConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Tăng cấp một vật phẩm hợp lệ thêm +1, tối đa đến +15.</value>
+  </data>
+  <data name="JewelOfElevationConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Ngọc Thăng Cấp</value>
+  </data>
+  <data name="JewelOfExtensionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Gia hạn vật phẩm có thời hạn thêm một ngày hoặc phục hồi độ bền tối đa.</value>
+  </data>
+  <data name="JewelOfExtensionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Ngọc Gia Hạn</value>
+  </data>
+  <data name="KalimaTicketConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Mở cổng Kalima phù hợp cấp độ khi người chơi sử dụng vé Kalima.</value>
+  </data>
+  <data name="KalimaTicketConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng vé Kalima</value>
+  </data>
+  <data name="ResetAgilityFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hoàn trả tối đa 10 điểm nhanh nhẹn về điểm cộng tự do khi không mặc đồ.</value>
+  </data>
+  <data name="ResetAgilityFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Quả Tẩy Nhanh Nhẹn</value>
+  </data>
+  <data name="ResetCommandFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hoàn trả tối đa 10 điểm mệnh lệnh về điểm cộng tự do khi không mặc đồ.</value>
+  </data>
+  <data name="ResetCommandFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Quả Tẩy Mệnh Lệnh</value>
+  </data>
+  <data name="ResetEnergyFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hoàn trả tối đa 10 điểm năng lượng về điểm cộng tự do khi không mặc đồ.</value>
+  </data>
+  <data name="ResetEnergyFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Quả Tẩy Năng Lượng</value>
+  </data>
+  <data name="ResetStrengthFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hoàn trả tối đa 10 điểm sức mạnh về điểm cộng tự do khi không mặc đồ.</value>
+  </data>
+  <data name="ResetStrengthFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Quả Tẩy Sức Mạnh</value>
+  </data>
+  <data name="ResetVitalityFruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hoàn trả tối đa 10 điểm thể lực về điểm cộng tự do khi không mặc đồ.</value>
+  </data>
+  <data name="ResetVitalityFruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Quả Tẩy Thể Lực</value>
+  </data>
+  <data name="SantaInvitationConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Dịch chuyển người chơi đến Làng Santa khi không ở trong sự kiện.</value>
+  </data>
+  <data name="SantaInvitationConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Thư mời Santa</value>
+  </data>
+  <data name="SiegePotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Tăng sát thương (Bình Bless) hoặc tốc độ đánh (Bình Soul) trong 60 giây.</value>
+  </data>
+  <data name="SiegePotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Bình Công Thành</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Lưu tọa độ ở lần dùng đầu và dịch chuyển quay lại ở lần dùng thứ hai.</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Bùa Dịch Chuyển</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Lưu bản đồ và tọa độ hiện tại làm điểm hồi sinh cho người chơi.</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Bùa Hồi Sinh</value>
+  </data>
   <data name="VipPlugIn_Name" xml:space="preserve">
     <value>Thành viên VIP</value>
   </data>
