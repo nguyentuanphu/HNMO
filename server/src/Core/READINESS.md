@@ -168,3 +168,9 @@ Scanned **4,168** `.cs`/`.razor` files and **50** configuration/project files un
 - Full `GiftBox` claim/delivery pipeline is deferred (`ArenaUnavailable` guard added).
 - `SharedCoinRealmPresence` class is absent in Core (`PostgresBootstrap.Lease.DisposeAsync` already unlocks `pg_advisory_unlock($1)` before closing).
 - `BackupService` / `RestoreDatabaseAsync` in `Persistence.EntityFramework` are absent (`BuildMarkMissedWelcomeCoinsSql()` extracted for both fresh init and future restore paths).
+
+### Chunk 4 Deferred / Outside-Core Notes
+
+- Packet `0x71` is held (owned by `PingResponseHandlerPlugIn`; awaiting exact client-device opcode/subcode).
+- Host/startup-layer items are held outside Core: `SeasonLoginTracker`, folder-seat limits/re-entry, `AdvancedAntiCheat` gating/rules, public Hall of Fame / ban list, and account rename / final deletion coordinators.
+- Absent Core types (not invented): `MuHelperFeaturePolicy`, `MuHelperBlobCodec`, `UltimateAutoPlayConfiguration`, `EventChannels`, `TeleportTarget` on `PlayerMovement` (area skills stay safe while teleporting), cross-server Castle Siege `ExtraPrize` delivery, and `ArcaBattle` event engine (`6 x 30` cap awaits engine; only chat/NPC stubs exist).
