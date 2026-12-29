@@ -242,4 +242,9 @@ endif()
     SOURCES
         test_asset_loader_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/AssetLoaderGuard.cpp
+
+    NAME viewport_and_clipboard_guard_tests
+    SOURCES
+        test_viewport_and_clipboard_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/ViewportAndClipboardGuard.cpp
 )
