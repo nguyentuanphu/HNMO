@@ -54,7 +54,9 @@ dotnet sln server/src/HNMO.Core.sln list
 ## Documentation
 
 - [`BUILD-AND-TEST.md`](BUILD-AND-TEST.md) — build, single-project test commands, `PacketGenerator --verify-csharp`, and embedded Admin Panel launch options
-- [`READINESS.md`](READINESS.md) — Wave 6 baseline snapshot, environment-gated skip breakdown, and real-game runbook
+- [`OPS-AND-MIGRATIONS.md`](OPS-AND-MIGRATIONS.md) — four-realm topology, PostgreSQL bootstrap/advisory locking, shared schema DDL, RealmData manifest verification, Discord keys, and rollback runbook
+- [`READINESS.md`](READINESS.md) — Wave 6 baseline snapshot, 19/19 test scorecard, environment-gated skip breakdown, and source hygiene audit
+- [`WAVE6-CHECKLIST.md`](WAVE6-CHECKLIST.md) — concise Wave 6 completion, live-environment, and owner-decision checklist
 
 ## Localization & Conventions
 
