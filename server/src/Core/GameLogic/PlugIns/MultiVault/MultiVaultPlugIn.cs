@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.MultiVault;
 
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -28,9 +29,24 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 {
     public const string SectionKey = "multiVault.account";
 
+    /// <summary>Parameterized SQL query loading a 1.0.9 <c>multiVault.account</c> payload from <c>hnmo.player_feature_state</c>.</summary>
+    public const string SelectAccountMetaSql =
+        "SELECT scope_id, payload_json::text FROM hnmo.player_feature_state WHERE feature = @feature AND LOWER(scope_id) = LOWER(@scopeId)";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    private static readonly HashSet<string> RecognizedMetaKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "activePage",
+        "activeVaultIndex",
+        "purchasedExtraVaults",
+        "extraVaults",
+        "storageIds",
+        "unconfirmedPages",
+        "pages",
     };
 
     /// <inheritdoc />
@@ -39,9 +55,170 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
     /// <summary>Gets or sets the backing state store.</summary>
     public IHnmoStateStore StateStore { get; set; } = HnmoStateStore.Shared;
 
+    /// <summary>Gets or sets an optional loader returning the raw JSON payload for <see cref="SectionKey"/> from <c>hnmo.player_feature_state</c>.</summary>
+    public Func<string, string?>? FeatureStatePayloadLoader { get; set; }
+
     /// <summary>Finds the active <see cref="MultiVaultPlugIn"/> on <paramref name="context"/>.</summary>
     public static MultiVaultPlugIn? Find(IGameContext context)
         => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<MultiVaultPlugIn>();
+
+    /// <summary>Resolves the active 0-based page by matching <paramref name="activeVault"/>'s ID in <see cref="AccountVaultMeta.StorageIds"/> before falling back to <see cref="AccountVaultMeta.ActivePage"/>.</summary>
+    /// <param name="meta">The account metadata, if present.</param>
+    /// <param name="activeVault">The currently attached <see cref="ItemStorage"/>, if any.</param>
+    /// <returns>The resolved non-negative 0-based page index.</returns>
+    public static int ResolveActivePage(AccountVaultMeta? meta, ItemStorage? activeVault)
+    {
+        if (meta is not null && activeVault is not null)
+        {
+            var activeId = activeVault.GetId();
+            if (activeId != Guid.Empty)
+            {
+                foreach (var (page, storageId) in meta.StorageIds)
+                {
+                    if (storageId == activeId)
+                    {
+                        return Math.Max(0, page);
+                    }
+                }
+            }
+        }
+
+        return Math.Max(0, meta?.ActivePage ?? 0);
+    }
+
+    /// <summary>Parses a 1.0.9 <c>multiVault.account</c> feature-state payload (supporting both <c>ActiveVaultIndex</c>/<c>ActivePage</c> and dict/array <c>StorageIds</c> while preserving unknown JSON fields).</summary>
+    /// <param name="payloadJson">The raw JSON object text.</param>
+    /// <returns>The normalized metadata, or <c>null</c> if invalid.</returns>
+    public static AccountVaultMeta? ParseFeatureStateAccount(string? payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var target = doc.RootElement;
+            if (!HasAnyMetaField(target))
+            {
+                foreach (var wrapper in new[] { "payload", "data", "account" })
+                {
+                    if (TryGetPropertyIgnoreCase(target, wrapper, out var nested) && nested.ValueKind == JsonValueKind.Object && HasAnyMetaField(nested))
+                    {
+                        target = nested;
+                        break;
+                    }
+                }
+            }
+
+            var meta = new AccountVaultMeta();
+            if (TryGetPropertyIgnoreCase(target, "activeVaultIndex", out var avi) && avi.TryGetInt32(out var activeVaultIndex))
+            {
+                meta.ActivePage = Math.Max(0, activeVaultIndex);
+            }
+            else if (TryGetPropertyIgnoreCase(target, "activePage", out var ap) && ap.TryGetInt32(out var activePage))
+            {
+                meta.ActivePage = Math.Max(0, activePage);
+            }
+
+            if (TryGetPropertyIgnoreCase(target, "purchasedExtraVaults", out var pev) && pev.TryGetInt32(out var purchased))
+            {
+                meta.PurchasedExtraVaults = Math.Max(0, purchased);
+            }
+            else if (TryGetPropertyIgnoreCase(target, "extraVaults", out var ev) && ev.TryGetInt32(out var extra))
+            {
+                meta.PurchasedExtraVaults = Math.Max(0, extra);
+            }
+
+            if (TryGetPropertyIgnoreCase(target, "storageIds", out var sids))
+            {
+                if (sids.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in sids.EnumerateObject())
+                    {
+                        if (int.TryParse(prop.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var page)
+                            && page >= 0
+                            && prop.Value.ValueKind == JsonValueKind.String
+                            && Guid.TryParse(prop.Value.GetString(), out var id)
+                            && id != Guid.Empty)
+                        {
+                            meta.StorageIds[page] = id;
+                        }
+                    }
+                }
+                else if (sids.ValueKind == JsonValueKind.Array)
+                {
+                    var index = 0;
+                    foreach (var elem in sids.EnumerateArray())
+                    {
+                        if (elem.ValueKind == JsonValueKind.String
+                            && Guid.TryParse(elem.GetString(), out var id)
+                            && id != Guid.Empty)
+                        {
+                            meta.StorageIds[index] = id;
+                        }
+
+                        index++;
+                    }
+                }
+            }
+
+            if (TryGetPropertyIgnoreCase(target, "unconfirmedPages", out var unconf) && unconf.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var elem in unconf.EnumerateArray())
+                {
+                    if (elem.ValueKind == JsonValueKind.Number && elem.TryGetInt32(out var page) && page >= 0)
+                    {
+                        meta.UnconfirmedPages.Add(page);
+                    }
+                    else if (elem.ValueKind == JsonValueKind.String
+                        && int.TryParse(elem.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPage)
+                        && parsedPage >= 0)
+                    {
+                        meta.UnconfirmedPages.Add(parsedPage);
+                    }
+                }
+            }
+
+            if (TryGetPropertyIgnoreCase(target, "pages", out var pages) && pages.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in pages.EnumerateObject())
+                {
+                    if (int.TryParse(prop.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var page)
+                        && page >= 0
+                        && prop.Value.ValueKind == JsonValueKind.Array)
+                    {
+                        var items = JsonSerializer.Deserialize<List<StoredVaultItem>>(prop.Value.GetRawText(), JsonOptions);
+                        if (items is not null)
+                        {
+                            meta.Pages[page] = items;
+                        }
+                    }
+                }
+            }
+
+            foreach (var prop in target.EnumerateObject())
+            {
+                if (!RecognizedMetaKeys.Contains(prop.Name))
+                {
+                    meta.ExtensionData ??= [];
+                    meta.ExtensionData[prop.Name] = prop.Value.Clone();
+                }
+            }
+
+            return meta;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new MultiVaultConfiguration();
@@ -54,8 +231,8 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         var extra = 0;
         if (player.Account is { } account)
         {
-            var state = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey);
-            if (state is not null && state.Accounts.TryGetValue(account.LoginName, out var rec))
+            var rec = this.LoadEffectiveMeta(cfg, account.LoginName);
+            if (rec is not null)
             {
                 extra = rec.PurchasedExtraVaults;
             }
@@ -144,8 +321,8 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             }
         }
 
-        var meta = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey)?.Accounts.GetValueOrDefault(account.LoginName);
-        var active = Math.Max(0, meta?.ActivePage ?? 0);
+        var meta = this.LoadEffectiveMeta(cfg, account.LoginName);
+        var active = ResolveActivePage(meta, account.Vault);
         var payload = new
         {
             enabled = true,
@@ -161,6 +338,81 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
         var json = JsonSerializer.Serialize(payload, JsonOptions);
         await player.ShowAsync<IHnmoVaultPageViewPlugIn>(v => v.ShowVaultPagesAsync(json)).ConfigureAwait(false);
+    }
+
+    private static bool HasAnyMetaField(JsonElement obj)
+        => RecognizedMetaKeys.Any(k => TryGetPropertyIgnoreCase(obj, k, out _));
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static bool MergeFeatureMetaInto(AccountVaultMeta target, AccountVaultMeta imported)
+    {
+        var changed = false;
+        if (target.ActivePage == 0 && imported.ActivePage > 0 && target.StorageIds.Count == 0)
+        {
+            target.ActivePage = imported.ActivePage;
+            changed = true;
+        }
+
+        if (target.PurchasedExtraVaults == 0 && imported.PurchasedExtraVaults > 0)
+        {
+            target.PurchasedExtraVaults = imported.PurchasedExtraVaults;
+            changed = true;
+        }
+
+        foreach (var (page, storageId) in imported.StorageIds)
+        {
+            if (storageId != Guid.Empty && !target.StorageIds.ContainsKey(page))
+            {
+                target.StorageIds[page] = storageId;
+                changed = true;
+            }
+        }
+
+        foreach (var page in imported.UnconfirmedPages)
+        {
+            if (target.UnconfirmedPages.Add(page))
+            {
+                changed = true;
+            }
+        }
+
+        foreach (var (page, items) in imported.Pages)
+        {
+            if (!target.Pages.ContainsKey(page) && !target.StorageIds.ContainsKey(page))
+            {
+                target.Pages[page] = [.. items];
+                changed = true;
+            }
+        }
+
+        if (imported.ExtensionData is { Count: > 0 })
+        {
+            foreach (var (key, value) in imported.ExtensionData)
+            {
+                target.ExtensionData ??= [];
+                if (!target.ExtensionData.ContainsKey(key))
+                {
+                    target.ExtensionData[key] = value.Clone();
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
     }
 
     private static Item? RestoreItem(Player player, StoredVaultItem snapshot)
@@ -213,6 +465,30 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         return item;
     }
 
+    private AccountVaultMeta? LoadEffectiveMeta(MultiVaultConfiguration cfg, string loginName)
+    {
+        var local = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey)?.Accounts.GetValueOrDefault(loginName);
+        if (this.FeatureStatePayloadLoader is not { } loader || string.IsNullOrWhiteSpace(loginName))
+        {
+            return local;
+        }
+
+        var raw = loader(loginName);
+        if (ParseFeatureStateAccount(raw) is not { } imported)
+        {
+            return local;
+        }
+
+        if (local is null)
+        {
+            return imported;
+        }
+
+        var merged = JsonSerializer.Deserialize<AccountVaultMeta>(JsonSerializer.Serialize(local))!;
+        MergeFeatureMetaInto(merged, imported);
+        return merged;
+    }
+
     private async ValueTask<(bool Success, string Message)> SwitchPageAsync(Player player, MultiVaultConfiguration cfg, int targetPage)
     {
         return await player.RunPersistenceExclusiveAsync(async () =>
@@ -241,11 +517,11 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             var oldStorage = account.Vault;
             var oldStorageId = oldStorage.GetId();
 
-            var existingState = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey);
-            var existingMeta = existingState?.Accounts.GetValueOrDefault(account.LoginName);
+            var existingMeta = this.LoadEffectiveMeta(cfg, account.LoginName);
 
-            // Never clamp the outgoing page to the current unlocked count (prevents overwriting another page on VIP expiry / lowered defaults).
-            var currentPage = Math.Max(0, existingMeta?.ActivePage ?? 0);
+            // Always determine the active page by matching account.Vault.Id inside StorageIds first
+            // (prevents overwriting/orphaning pages when a post-commit metadata write failed).
+            var currentPage = ResolveActivePage(existingMeta, oldStorage);
             var clampedTargetPage = Math.Clamp(targetPage, 0, Math.Max(0, this.GetUnlockedCount(player) - 1));
             if (currentPage == clampedTargetPage)
             {
@@ -256,12 +532,34 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                 && existingMeta.StorageIds.TryGetValue(clampedTargetPage, out var existingTargetId)
                 && existingTargetId != Guid.Empty;
             var targetStorageId = hasTargetMapping ? existingMeta!.StorageIds[clampedTargetPage] : Guid.Empty;
+            var targetIsUnconfirmed = existingMeta?.UnconfirmedPages.Contains(clampedTargetPage) ?? false;
 
             ItemStorage? targetStorage = null;
             var createdTargetStorage = false;
             if (targetStorageId != Guid.Empty)
             {
-                targetStorage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(targetStorageId).ConfigureAwait(false);
+                try
+                {
+                    targetStorage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(targetStorageId).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Failed to read vault page {Page} storage {StorageId} for account {Account}.", clampedTargetPage + 1, targetStorageId, account.LoginName);
+                    return (false, $"Vault page {clampedTargetPage + 1} could not be loaded.");
+                }
+
+                // Refuse to silently replace an unreadable confirmed page with a new empty ItemStorage.
+                if (targetStorage is null && !targetIsUnconfirmed)
+                {
+                    player.Logger.LogWarning("Vault page {Page} storage {StorageId} for account {Account} is missing and confirmed; refusing switch.", clampedTargetPage + 1, targetStorageId, account.LoginName);
+                    return (false, $"Vault page {clampedTargetPage + 1} could not be loaded.");
+                }
+
+                if ((ReferenceEquals(targetStorage, oldStorage) || targetStorage?.GetId() == oldStorageId) && !targetIsUnconfirmed)
+                {
+                    player.Logger.LogWarning("Vault page {Page} storage {StorageId} for account {Account} collides with active storage; refusing switch.", clampedTargetPage + 1, targetStorageId, account.LoginName);
+                    return (false, $"Vault page {clampedTargetPage + 1} could not be loaded.");
+                }
             }
 
             if (targetStorage is null || ReferenceEquals(targetStorage, oldStorage) || targetStorage.GetId() == oldStorageId)
@@ -302,10 +600,14 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                             state.Accounts[account.LoginName] = rec;
                         }
 
-                        var savePage = Math.Max(0, rec.ActivePage);
-                        rec.StorageIds[savePage] = oldStorageId;
+                        if (existingMeta is not null)
+                        {
+                            MergeFeatureMetaInto(rec, existingMeta);
+                        }
+
+                        rec.StorageIds[currentPage] = oldStorageId;
                         rec.StorageIds[clampedTargetPage] = targetStorageId;
-                        rec.UnconfirmedPages.Add(savePage);
+                        rec.UnconfirmedPages.Add(currentPage);
                         rec.UnconfirmedPages.Add(clampedTargetPage);
                         return state;
                     });
@@ -393,10 +695,9 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                             state.Accounts[account.LoginName] = rec;
                         }
 
-                        var savePage = Math.Max(0, rec.ActivePage);
-                        rec.StorageIds[savePage] = oldStorageId;
+                        rec.StorageIds[currentPage] = oldStorageId;
                         rec.StorageIds[clampedTargetPage] = targetStorageId;
-                        rec.UnconfirmedPages.Remove(savePage);
+                        rec.UnconfirmedPages.Remove(currentPage);
                         rec.UnconfirmedPages.Remove(clampedTargetPage);
                         rec.ActivePage = clampedTargetPage;
                         return state;
