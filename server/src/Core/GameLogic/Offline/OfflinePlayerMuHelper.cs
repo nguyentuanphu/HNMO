@@ -141,8 +141,18 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
     {
         var now = this._player.GameContext.Clock.UtcNow;
         if (this._features.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration is not { } configuration
-            || configuration.PayInterval <= TimeSpan.Zero
-            || now - this._lastPayment < configuration.PayInterval)
+            || configuration.PayInterval <= TimeSpan.Zero)
+        {
+            return true;
+        }
+
+        if (now < this._lastPayment)
+        {
+            this._lastPayment = now;
+            return true;
+        }
+
+        if (now - this._lastPayment < configuration.PayInterval)
         {
             return true;
         }

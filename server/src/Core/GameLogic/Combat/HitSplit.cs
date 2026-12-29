@@ -50,7 +50,10 @@ public static class HitSplit
             return (damage, 0);
         }
 
-        var shieldShare = Math.Max(0f, defender[CombatAttribute.ShieldRatio] - attacker.Attributes[CombatAttribute.ShieldDecreaseRateIncrease]);
+        var shieldShare = Math.Clamp(
+            defender[CombatAttribute.ShieldRatio] + defender[CombatAttribute.ShieldRateIncrease] - attacker.Attributes[CombatAttribute.ShieldDecreaseRateIncrease],
+            0f,
+            1f);
         return ((uint)(damage * (1 - shieldShare)), (uint)(damage * shieldShare));
     }
 }

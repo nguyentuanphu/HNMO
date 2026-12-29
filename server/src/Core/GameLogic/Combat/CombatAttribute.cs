@@ -144,4 +144,5 @@ public enum CombatAttribute
     EarthDamageBonus,
     WindDamageBonus,
     WaterDamageBonus,
+    ShieldRateIncrease,
 }
