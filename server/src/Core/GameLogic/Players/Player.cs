@@ -1565,6 +1565,16 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// </remarks>
     private async ValueTask<(GameMap Map, Point Position)> SelectReturnPlaceAsync(GameMap current, Point position)
     {
+        if (PlayerActions.ItemConsumeActions.TalismanOfResurrectionConsumeHandlerPlugIn.GetSavedAnchor(this) is { } anchor)
+        {
+            var anchorDef = this.GameContext.Configuration.Maps.FirstOrDefault(m => m.Number == anchor.MapNumber && m.IsActive);
+            if (anchorDef is not null && await this.GameContext.GetMapForPlayerPlaceAsync(anchorDef).ConfigureAwait(false) is { } anchorMap)
+            {
+                PlayerActions.ItemConsumeActions.TalismanOfResurrectionConsumeHandlerPlugIn.ClearAnchor(this);
+                return (anchorMap, anchor.Position);
+            }
+        }
+
         var map = current;
         if (current.Definition.SafezoneMap is { } safe)
         {

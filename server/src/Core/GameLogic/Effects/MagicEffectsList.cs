@@ -106,6 +106,31 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
                     effect.ExpiresAtUtc = clock.UtcNow + effect.Duration;
                 }
 
+                if (this._effects.TryGetValue(effect.Id, out var existing))
+                {
+                    // Preserve active Poison/Bleeding tick timers when re-applied.
+                    if (existing.Effect is PoisonMagicEffect or BleedingMagicEffect
+                        && effect is PoisonMagicEffect or BleedingMagicEffect)
+                    {
+                        _ = end.CancelAsync();
+                        return;
+                    }
+
+                    // Do not let non-purchased effects overwrite or shorten paid boosts.
+                    if (existing.Effect.IsPurchased && !effect.IsPurchased)
+                    {
+                        _ = end.CancelAsync();
+                        return;
+                    }
+
+                    // Do not let weaker buffs overwrite stronger ones or shorten equal buffs.
+                    if (ShouldKeepExistingBuff(existing.Effect, effect))
+                    {
+                        _ = end.CancelAsync();
+                        return;
+                    }
+                }
+
                 this.TakeOut(effect.Id);
                 foreach (var powerUp in effect.PowerUps)
                 {
@@ -150,6 +175,26 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
                 this.TakeOut(number);
             }
         }
+    }
+
+    private static bool ShouldKeepExistingBuff(MagicEffect existing, MagicEffect incoming)
+    {
+        if (existing.PowerUps.Count == 0 || incoming.PowerUps.Count == 0)
+        {
+            return false;
+        }
+
+        var existingPower = existing.PowerUps.Sum(p => Math.Abs(p.Element.Value));
+        var incomingPower = incoming.PowerUps.Sum(p => Math.Abs(p.Element.Value));
+        if (incomingPower < existingPower)
+        {
+            return true;
+        }
+
+        return Math.Abs(incomingPower - existingPower) < 1e-6
+            && existing.ExpiresAtUtc is { } existingExp
+            && incoming.ExpiresAtUtc is { } incomingExp
+            && existingExp > incomingExp;
     }
 
     private async ValueTask<bool> RemoveAsync(Predicate<MagicEffect> condition, bool isTimeOver = false)

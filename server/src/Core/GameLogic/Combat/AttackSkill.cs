@@ -23,6 +23,9 @@ public sealed record AttackSkill(DamageType DamageType, int AttackDamage)
     /// <summary>Gets the values of learned master skills which strengthen this skill without having a target attribute.</summary>
     public IReadOnlyList<float> MasterValues { get; init; } = [];
 
+    /// <summary>Gets the extra master skill effect value (<c>Stats.MasterSkillEffectValue</c>) carried by this skill.</summary>
+    public float MasterEffectValue { get; init; }
+
     /// <summary>Gets the resistance which works against the skill, if there is one.</summary>
     public CombatAttribute? ElementalModifier { get; init; }
 

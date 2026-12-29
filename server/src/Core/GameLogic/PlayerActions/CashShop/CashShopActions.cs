@@ -124,10 +124,23 @@ public class CashShopActions
     /// <param name="message">What the buyer writes to it.</param>
     /// <returns>The task.</returns>
     public async ValueTask GiftAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, string recipientName, string message)
+        => await this.GiftAsync(player, packageSequence, priceSequence, coinType, recipientName, message, expectedPrice: null, expectedItem: null).ConfigureAwait(false);
+
+    /// <summary>Buys a package for somebody else, optionally validating the client-displayed price and item against the live catalog.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="packageSequence">The sequence of the package.</param>
+    /// <param name="priceSequence">The sequence of the price.</param>
+    /// <param name="coinType">The type of the coins; <c>null</c> if the client wants an unknown one.</param>
+    /// <param name="recipientName">The name of the character which gets it.</param>
+    /// <param name="message">What the buyer writes to it.</param>
+    /// <param name="expectedPrice">Optional price shown to the client when the shop was opened.</param>
+    /// <param name="expectedItem">Optional item identifier displayed to the client.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask GiftAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, string recipientName, string message, int? expectedPrice, ItemIdentifier? expectedItem = null)
     {
         if (!await IsRefusedAsync(player).ConfigureAwait(false))
         {
-            await PurchaseAsync(player, packageSequence, priceSequence, coinType, new(recipientName, message), result => view => view.ShowGiftResultAsync(result)).ConfigureAwait(false);
+            await PurchaseAsync(player, packageSequence, priceSequence, coinType, new(recipientName, message), result => view => view.ShowGiftResultAsync(result), expectedPrice, expectedItem).ConfigureAwait(false);
         }
     }
 

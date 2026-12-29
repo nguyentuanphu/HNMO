@@ -23,6 +23,28 @@ public class RateBalanceTuningPlugIn : IFeaturePlugIn, IRateTuning, ISupportCust
     /// <inheritdoc />
     public RateBalanceTuningConfiguration? Configuration { get; set; }
 
+    /// <summary>Maps legacy <c>ChaosRatesPlugIn</c> settings into <paramref name="target"/> so host overrides survive upgrade.</summary>
+    /// <param name="legacy">The legacy Chaos rates configuration, if present.</param>
+    /// <param name="target">The destination <see cref="RateBalanceTuningConfiguration"/>.</param>
+    public static void MapLegacyChaosRates(GameplayRules.ChaosRatesConfiguration? legacy, RateBalanceTuningConfiguration target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (legacy is not { Enabled: true })
+        {
+            return;
+        }
+
+        target.Enabled = true;
+        target.OverrideChaosRates = true;
+        foreach (var ov in legacy.RecipeOverrides)
+        {
+            if (ov.SuccessRateOverridePercent is { } pct)
+            {
+                target.ChaosRecipeRateOverrides[ov.RecipeNumber] = Math.Clamp(pct, MinPercent, MaxPercent);
+            }
+        }
+    }
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new RateBalanceTuningConfiguration();
 

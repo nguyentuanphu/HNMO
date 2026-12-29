@@ -29,14 +29,14 @@ internal sealed class WingCraftingTests : CraftingTestBase
         var (gear, chaos) = (this.Priced(this.Kind(2, 3, 0), 1_060_000), this.Priced(this.Kind(12, 15), 40_000));
         this.Require(gear, x => (x.MinimumItemLevel, x.MaximumItemLevel, x.FailResult) = (4, 15, MixResult.ChaosWeaponAndFirstWingsDowngradedRandom));
         this.Require(chaos);
-        await this.OpenAsync(56, 2, 1, 1).ConfigureAwait(false);
+        await this.OpenAsync(56, 2, 1).ConfigureAwait(false);
         this.Money = 1_000_000;
         var item = await this.PutAsync(0, gear, 6, 20, (this._damage, 1), (this._luck, 0)).ConfigureAwait(false);
         item.HasSkill = true;
         await this.PutAsync(1, chaos).ConfigureAwait(false);
         Assert.That(await this.PreviewAsync().ConfigureAwait(false), Is.EqualTo("preview 3 55% 550000"));
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 450000", "mix Failed", "store ChaosMachine 1", "money 450000" }));
-        Assert.That((this.Left.Single(), item.Level, item.HasSkill, item.ItemOptions.Single().ItemOption), Is.EqualTo((item, (byte)4, false, (ItemOption)this._damage)));
+        Assert.That((this.Left.Single(), item.Level, item.HasSkill, item.ItemOptions.Count), Is.EqualTo((item, (byte)2, false, 2)));
     }
 
     /// <summary>The better the chance, the better is the new weapon.</summary>

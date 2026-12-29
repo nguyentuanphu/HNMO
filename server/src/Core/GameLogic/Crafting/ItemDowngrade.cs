@@ -12,7 +12,7 @@ public readonly record struct ItemDowngrade(int Level, bool HasSkill, bool HasLu
 {
     private const int MinimumLevel = 4;
 
-    /// <summary>Applies the failure. An item from +4 on loses 1 or 2 levels, and with a chance of one half each its skill and its luck.</summary>
+    /// <summary>Applies the failure. An item from +4 on rolls a new level in <c>0..Level-1</c>, rolls skill loss, and preserves luck.</summary>
     /// <param name="randomizer">The source of random numbers.</param>
     /// <returns>What is left.</returns>
     public ItemDowngrade Apply(IRandomizer randomizer)
@@ -22,9 +22,8 @@ public readonly record struct ItemDowngrade(int Level, bool HasSkill, bool HasLu
             return this;
         }
 
-        var level = this.Level - randomizer.NextInt(1, 3);
+        var level = randomizer.NextInt(0, this.Level);
         var keepsSkill = this.HasSkill && !randomizer.NextRandomBool();
-        var keepsLuck = this.HasLuck && !randomizer.NextRandomBool();
-        return new(level, keepsSkill, keepsLuck);
+        return new(level, keepsSkill, this.HasLuck);
     }
 }

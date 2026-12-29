@@ -56,7 +56,7 @@ internal sealed class CraftingDetailTests : CraftingTestBase
         Assert.That(this.Left.Select(x => x.Definition), Is.EqualTo(isSuccess ? [] : new ItemDefinition[] { sword }));
     }
 
-    /// <summary>The luck of a worse weapon is deleted, and not only taken off.</summary>
+    /// <summary>A failed Chaos Weapon downgrade preserves luck and rolls level in 0..Level-1.</summary>
     [Test]
     public async Task LostLuckAsync()
     {
@@ -67,7 +67,7 @@ internal sealed class CraftingDetailTests : CraftingTestBase
         var item = await this.PutAsync(0, sword, 6, 20, (ModelBuilder.Option(ItemOptionTypes.Luck), 0)).ConfigureAwait(false);
         provider.Log.Clear();
         await this.MixAsync().ConfigureAwait(false);
-        Assert.That((item.ItemOptions.Count, provider.Log.Count(x => x == "DeleteAsync")), Is.EqualTo((0, 1)));
+        Assert.That((item.ItemOptions.Count, provider.Log.Count(x => x == "DeleteAsync"), item.Level), Is.EqualTo((1, 0, (byte)1)));
     }
 
     /// <summary>A maximum of 0 is no limit.</summary>
