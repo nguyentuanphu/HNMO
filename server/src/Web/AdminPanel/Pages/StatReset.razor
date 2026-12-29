@@ -8,7 +8,14 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <InfoTip WhatItChangesEn="Enables /resetstats in safe zones and sets required level, Zen, and item cost."
+             WhatItChangesVi="Bật lệnh /resetstats trong vùng an toàn và đặt yêu cầu cấp độ, Zen, vật phẩm."
+             ImpactEn="Applies immediately to player stat-reset requests in this season."
+             ImpactVi="Áp dụng ngay cho yêu cầu tẩy điểm chỉ số của người chơi trong season này."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpText" />
 <PlugInSettingsEditor PlugInType="typeof(StatResetFeaturePlugIn)" Id="stat-reset-settings" />
 

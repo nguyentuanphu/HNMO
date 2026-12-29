@@ -7,7 +7,14 @@
 
 <AdminPageTitle>@Resources.ArenaSettingsPage</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ArenaSettingsPage" />
-<h1>@Resources.ArenaSettingsPage</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.ArenaSettingsPage</h1>
+    <InfoTip WhatItChangesEn="Configures Arena class presets, match schedules, and entry/win rewards."
+             WhatItChangesVi="Cấu hình bộ nhân vật mẫu theo class trong Đấu trường, lịch thi đấu và phần thưởng."
+             ImpactEn="Applies on the next Arena entry inside the Arena realm."
+             ImpactVi="Áp dụng ở lượt vào Đấu trường tiếp theo trên cụm Arena."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Decide with which character each class fights in the Arena, when the battles are and what they give.", "Chọn nhân vật của từng lớp trong Đấu trường, giờ các trận và phần thưởng.")">
     <ul class="mb-0 mt-1">
         <li>@L("The character of a class is made again at every entry, so a change counts from the next entry.", "Nhân vật của lớp được tạo lại mỗi lần vào, nên thay đổi có hiệu lực từ lần vào sau.")</li>
