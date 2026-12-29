@@ -49,6 +49,12 @@ public sealed class LuckyNumberConfiguration
     [Display(Name = nameof(PlugInResources.LuckyNumberConfiguration_EntryCostZen_Name), Description = nameof(PlugInResources.LuckyNumberConfiguration_EntryCostZen_Description), ResourceType = typeof(PlugInResources))]
     public int EntryCostZen { get; set; }
 
+    /// <summary>Gets or sets the optional coin entry cost per in-game paid pick. <c>0</c> means picks do not charge coins.</summary>
+    public int EntryCostCoins { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether paid picks require an active cash shop.</summary>
+    public bool RequireCashShopForPaidPick { get; set; } = true;
+
     /// <summary>Gets or sets the coins awarded for an exact match.</summary>
     [Range(0, 1_000_000)]
     [Display(Name = nameof(PlugInResources.LuckyNumberConfiguration_ExactMatchCoins_Name), Description = nameof(PlugInResources.LuckyNumberConfiguration_ExactMatchCoins_Description), ResourceType = typeof(PlugInResources))]

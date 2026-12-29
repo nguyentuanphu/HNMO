@@ -145,7 +145,8 @@ internal static class HnmoRewardHelper
             await player.ApplyCoinGrantsAsync().ConfigureAwait(false);
             if (player.SavesDisabled || grant.AppliedAt is null)
             {
-                if (!player.SavesDisabled)
+                var mintingLocked = CashShopFeaturePlugIn.GetSettings(player.GameContext)?.CoinMintingLocked is true;
+                if (!player.SavesDisabled && !mintingLocked)
                 {
                     await player.PersistenceContext.DeleteAsync(grant).ConfigureAwait(false);
                 }

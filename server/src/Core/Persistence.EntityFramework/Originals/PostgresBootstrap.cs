@@ -23,6 +23,9 @@ public static class PostgresBootstrap
     /// <summary>The name of the index which makes the names of guilds unique.</summary>
     public const string GuildNameLowerIndexName = "ix_guild_name_lower";
 
+    /// <summary>The idempotency key marking that missed-welcome-coins backfill must be skipped.</summary>
+    public const string MissedWelcomeCoinsJobName = "missed-welcome-coins-2026-12";
+
     private const string MaintenanceDatabase = "postgres";
 
     private const string Tables =
@@ -154,20 +157,25 @@ public static class PostgresBootstrap
         }
     }
 
-    /// <summary>Marks that the welcome coins, which some accounts missed once, aren't needed in this database, because it's new.</summary>
+    /// <summary>Builds the idempotent SQL statement marking that the missed-welcome-coins backfill must be skipped.</summary>
+    /// <returns>The SQL text.</returns>
+    public static string BuildMarkMissedWelcomeCoinsSql()
+        => $"""
+            CREATE SCHEMA IF NOT EXISTS hnmo;
+            CREATE TABLE IF NOT EXISTS hnmo.one_time_job (name text PRIMARY KEY, done_utc timestamptz NOT NULL, changed_rows integer NOT NULL DEFAULT 0);
+            INSERT INTO hnmo.one_time_job (name, done_utc) VALUES ('{MissedWelcomeCoinsJobName}', now()) ON CONFLICT DO NOTHING;
+            """;
+
+    /// <summary>Marks that the welcome coins, which some accounts missed once, aren't needed in this database, because it's new or restored.</summary>
     /// <param name="connectionString">The connection to the database which all realms share, with the login of its owner.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
     public static async Task MarkMissedWelcomeCoinsAsync(string connectionString, CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(connectionString, null, cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(
-            """
-            CREATE SCHEMA IF NOT EXISTS hnmo;
-            CREATE TABLE IF NOT EXISTS hnmo.one_time_job (name text PRIMARY KEY, done_utc timestamptz NOT NULL, changed_rows integer NOT NULL DEFAULT 0);
-            INSERT INTO hnmo.one_time_job (name, done_utc) VALUES ('missed-welcome-coins-2026-12', now()) ON CONFLICT DO NOTHING;
-            """,
-            connection);
+#pragma warning disable CA2100 // SQL uses a compile-time constant marker name.
+        await using var command = new NpgsqlCommand(BuildMarkMissedWelcomeCoinsSql(), connection);
+#pragma warning restore CA2100
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

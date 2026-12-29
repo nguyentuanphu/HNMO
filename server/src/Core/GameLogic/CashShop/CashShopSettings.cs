@@ -15,4 +15,10 @@ public class CashShopSettings
 
     /// <summary>Gets or sets the highest number of entries in the storage of an account, with the gifts. 0 means that there is no limit.</summary>
     public int MaximumStorageItems { get; set; }
+
+    /// <summary>Gets or sets the welcome coin amount granted once on account creation. <c>0</c> disables welcome coins.</summary>
+    public int WelcomeCoins { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether new coin minting is locked. While locked, pending coin grants wait intact and existing coins remain spendable.</summary>
+    public bool CoinMintingLocked { get; set; }
 }

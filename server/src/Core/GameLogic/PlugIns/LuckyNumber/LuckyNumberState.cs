@@ -21,6 +21,28 @@ public sealed class LuckyNumberState
     /// <summary>Gets or sets recent draw results (newest first, up to 10).</summary>
     public List<DrawEntry> RecentDraws { get; set; } = [];
 
+    /// <summary>Gets or sets payouts deferred because the database was unavailable at execution time.</summary>
+    public List<PendingPayoutEntry> PendingPayouts { get; set; } = [];
+
+    /// <summary>A deferred coin payout waiting for database availability.</summary>
+    public sealed class PendingPayoutEntry
+    {
+        /// <summary>Gets or sets the recipient account login.</summary>
+        public string Login { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the coin currency.</summary>
+        public CashShopCoinType CoinType { get; set; }
+
+        /// <summary>Gets or sets the coin amount.</summary>
+        public int Coins { get; set; }
+
+        /// <summary>Gets or sets the idempotency reference.</summary>
+        public string Reference { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the UTC timestamp when the payout was deferred.</summary>
+        public DateTime QueuedAtUtc { get; set; }
+    }
+
     /// <summary>A single player number pick.</summary>
     public sealed class PickEntry
     {

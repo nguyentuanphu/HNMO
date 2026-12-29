@@ -10,6 +10,7 @@ using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Peer-to-peer escrow contract system (<c>/contract</c>).</summary>
 [Guid("5A9D3F10-6C4E-4B18-9A72-1E3D5F7A9B02")]
@@ -19,10 +20,24 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
 {
     public const string SectionKey = "escrow";
 
+    /// <summary>Window during which direct player-to-player escrow disputes stay open after reservation lapse.</summary>
+    public static readonly TimeSpan DisputeWindowAfterLapse = TimeSpan.FromHours(24);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
+
+    /// <summary>Lifecycle status of an escrow contract.</summary>
+    public enum EscrowContractStatus
+    {
+        Pending = 0,
+        Paid = 1,
+        Held = 2,
+        Released = 3,
+        Disputed = 4,
+        Resolved = 5,
+    }
 
     /// <inheritdoc />
     public EscrowConfiguration? Configuration { get; set; }
@@ -34,6 +49,22 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     public static EscrowContractsPlugIn? Find(IGameContext context)
         => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<EscrowContractsPlugIn>();
 
+    /// <summary>Determines whether a direct player-to-player escrow dispute may still be opened at <paramref name="utcNow"/>.</summary>
+    /// <param name="contract">The contract.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns><c>true</c> while within <see cref="DisputeWindowAfterLapse"/> after <see cref="EscrowContract.ReservationLapsedUtc"/>.</returns>
+    public static bool CanOpenDispute(EscrowContract contract, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        if (contract.Status is EscrowContractStatus.Released or EscrowContractStatus.Resolved)
+        {
+            return false;
+        }
+
+        return contract.ReservationLapsedUtc is not { } lapsed
+            || utcNow.ToUniversalTime() < lapsed.ToUniversalTime() + DisputeWindowAfterLapse;
+    }
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new EscrowConfiguration();
 
@@ -44,6 +75,184 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         var raw = (long)Math.Round(amount * (cfg.FeePercent / 100.0), MidpointRounding.AwayFromZero);
         var fee = Math.Max(cfg.MinFee, raw);
         return cfg.MaxFee > 0 ? Math.Min(cfg.MaxFee, fee) : fee;
+    }
+
+    /// <summary>Applies a contract transition strictly under <paramref name="player"/>'s persistence lock.</summary>
+    /// <param name="player">The player whose persistence lock guards the transition.</param>
+    /// <param name="contractId">The contract identifier.</param>
+    /// <param name="transition">Mutation callback returning <c>true</c> if the contract was updated.</param>
+    /// <returns>The updated contract, or <c>null</c> if not found.</returns>
+    public ValueTask<EscrowContract?> TransitionWithPlayerLockAsync(
+        Player player,
+        string contractId,
+        Func<EscrowContract, DateTime, bool> transition)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(transition);
+        return player.RunPersistenceExclusiveAsync(() =>
+        {
+            var cfg = this.Configuration ?? new EscrowConfiguration();
+            var nowUtc = player.GameContext.Clock.UtcNow;
+            EscrowContract? result = null;
+            this.StateStore.Update<EscrowState>(cfg.FileName, SectionKey, existing =>
+            {
+                var state = existing ?? new EscrowState();
+                if (state.OpenContracts.FirstOrDefault(c => string.Equals(c.Id, contractId, StringComparison.Ordinal)) is { } contract)
+                {
+                    transition(contract, nowUtc);
+                    result = contract;
+                }
+
+                return state;
+            });
+            return ValueTask.FromResult(result);
+        });
+    }
+
+    /// <summary>Records a contract as paid, preserving any prior <see cref="EscrowContract.PaidUtc"/> timestamp.</summary>
+    /// <param name="contractId">The contract identifier.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The updated contract, or <c>null</c> if not found.</returns>
+    public EscrowContract? MarkPaid(string contractId, DateTime utcNow)
+        => this.MutateContract(contractId, c =>
+        {
+            c.PaidUtc ??= utcNow.ToUniversalTime();
+            if (c.Status == EscrowContractStatus.Pending)
+            {
+                c.Status = EscrowContractStatus.Paid;
+            }
+        });
+
+    /// <summary>Records a contract as held, preserving any prior <see cref="EscrowContract.HeldUtc"/> timestamp.</summary>
+    /// <param name="contractId">The contract identifier.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The updated contract, or <c>null</c> if not found.</returns>
+    public EscrowContract? MarkHeld(string contractId, DateTime utcNow)
+        => this.MutateContract(contractId, c =>
+        {
+            c.HeldUtc ??= utcNow.ToUniversalTime();
+            if (c.Status is EscrowContractStatus.Pending or EscrowContractStatus.Paid)
+            {
+                c.Status = EscrowContractStatus.Held;
+            }
+        });
+
+    /// <summary>Releases a contract idempotently, keeping the original <see cref="EscrowContract.ReleasedUtc"/> on repeated calls.</summary>
+    /// <param name="contractId">The contract identifier.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The contract and whether this call performed the release transition.</returns>
+    public (EscrowContract? Contract, bool NewlyReleased) ReleaseIdempotent(string contractId, DateTime utcNow)
+    {
+        var newlyReleased = false;
+        var contract = this.MutateContract(contractId, c =>
+        {
+            if (c.Status == EscrowContractStatus.Released)
+            {
+                return;
+            }
+
+            c.Status = EscrowContractStatus.Released;
+            c.ReleasedUtc ??= utcNow.ToUniversalTime();
+            newlyReleased = true;
+        });
+        return (contract, newlyReleased);
+    }
+
+    /// <summary>Opens a dispute on <paramref name="contractId"/> if allowed within the <c>24 h</c> post-lapse window.</summary>
+    /// <param name="contractId">The contract identifier.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns><c>true</c> if the dispute was opened.</returns>
+    public bool TryOpenDispute(string contractId, DateTime utcNow)
+    {
+        var opened = false;
+        this.MutateContract(contractId, c =>
+        {
+            if (!CanOpenDispute(c, utcNow))
+            {
+                return;
+            }
+
+            c.Status = EscrowContractStatus.Disputed;
+            c.DisputedUtc ??= utcNow.ToUniversalTime();
+            opened = true;
+        });
+        return opened;
+    }
+
+    /// <summary>Records unmatched funds for refund tracking idempotently by <paramref name="reference"/>.</summary>
+    /// <param name="reference">The unique transfer reference.</param>
+    /// <param name="accountLogin">The account login associated with the funds.</param>
+    /// <param name="amount">The unmatched amount.</param>
+    /// <param name="currency">The currency label.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The recorded or existing unmatched-fund entry.</returns>
+    public UnmatchedFundEntry RecordUnmatchedFund(string reference, string accountLogin, long amount, string currency, DateTime utcNow)
+    {
+        var cfg = this.Configuration ?? new EscrowConfiguration();
+        UnmatchedFundEntry? result = null;
+        this.StateStore.Update<EscrowState>(cfg.FileName, SectionKey, existing =>
+        {
+            var state = existing ?? new EscrowState();
+            if (state.UnmatchedFunds.FirstOrDefault(u => string.Equals(u.Reference, reference, StringComparison.Ordinal)) is { } found)
+            {
+                result = found;
+                return state;
+            }
+
+            result = new UnmatchedFundEntry
+            {
+                Reference = reference,
+                AccountLogin = accountLogin,
+                Amount = amount,
+                Currency = currency,
+                RecordedUtc = utcNow.ToUniversalTime(),
+            };
+            state.UnmatchedFunds.Add(result);
+            return state;
+        });
+        return result!;
+    }
+
+    /// <summary>Persists dispute resolution before invoking an optional ban-save callback so ban failures never roll back the resolution.</summary>
+    /// <param name="contractId">The contract identifier.</param>
+    /// <param name="resolutionNote">The resolution summary.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <param name="persistBanAsync">Optional ban-persistence callback whose failure is logged without reverting the resolution.</param>
+    /// <param name="logger">Optional logger for ban-save failures.</param>
+    /// <returns><c>true</c> if the contract dispute resolution was persisted.</returns>
+    public async ValueTask<bool> ResolveDisputeAsync(
+        string contractId,
+        string resolutionNote,
+        DateTime utcNow,
+        Func<Task>? persistBanAsync = null,
+        ILogger? logger = null)
+    {
+        var resolved = false;
+        this.MutateContract(contractId, c =>
+        {
+            c.Status = EscrowContractStatus.Resolved;
+            c.ResolvedUtc ??= utcNow.ToUniversalTime();
+            c.ResolutionNote = resolutionNote;
+            resolved = true;
+        });
+
+        if (!resolved || persistBanAsync is null)
+        {
+            return resolved;
+        }
+
+        try
+        {
+            await persistBanAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Dispute resolution must remain persisted even if saving an associated ban fails.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger?.LogWarning(ex, "Associated ban persistence failed after resolving escrow dispute {ContractId}.", contractId);
+        }
+
+        return true;
     }
 
     /// <summary>Sends <c>HnmoEscrowState</c> camelCase JSON via <see cref="IHnmoEscrowViewPlugIn"/>.</summary>
@@ -92,10 +301,40 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         await player.ShowAsync<IHnmoEscrowViewPlugIn>(v => v.ShowEscrowAsync(json, true)).ConfigureAwait(false);
     }
 
+    private EscrowContract? MutateContract(string contractId, Action<EscrowContract> mutate)
+    {
+        var cfg = this.Configuration ?? new EscrowConfiguration();
+        EscrowContract? result = null;
+        this.StateStore.Update<EscrowState>(cfg.FileName, SectionKey, existing =>
+        {
+            var state = existing ?? new EscrowState();
+            if (state.OpenContracts.FirstOrDefault(c => string.Equals(c.Id, contractId, StringComparison.Ordinal)) is { } contract)
+            {
+                mutate(contract);
+                result = contract;
+            }
+
+            return state;
+        });
+        return result;
+    }
+
     public sealed class EscrowState
     {
         public List<EscrowContract> OpenContracts { get; set; } = [];
         public List<EscrowContract> HistoryContracts { get; set; } = [];
+        public List<UnmatchedFundEntry> UnmatchedFunds { get; set; } = [];
+    }
+
+    public sealed class UnmatchedFundEntry
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N")[..10];
+        public string Reference { get; set; } = string.Empty;
+        public string AccountLogin { get; set; } = string.Empty;
+        public long Amount { get; set; }
+        public string Currency { get; set; } = string.Empty;
+        public DateTime RecordedUtc { get; set; }
+        public bool Refunded { get; set; }
     }
 
     public sealed class EscrowContract
@@ -107,5 +346,13 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         public long Price { get; set; }
         public DateTime CreatedUtc { get; set; }
         public DateTime DeadlineUtc { get; set; }
+        public EscrowContractStatus Status { get; set; } = EscrowContractStatus.Pending;
+        public DateTime? PaidUtc { get; set; }
+        public DateTime? HeldUtc { get; set; }
+        public DateTime? ReleasedUtc { get; set; }
+        public DateTime? ReservationLapsedUtc { get; set; }
+        public DateTime? DisputedUtc { get; set; }
+        public DateTime? ResolvedUtc { get; set; }
+        public string? ResolutionNote { get; set; }
     }
 }
