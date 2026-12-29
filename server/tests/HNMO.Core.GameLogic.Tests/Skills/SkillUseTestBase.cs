@@ -51,7 +51,7 @@ internal abstract class SkillUseTestBase : ActionTestBase
         character.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(Stats.CurrentAbility), 100) { Id = Guid.NewGuid() });
         character.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(Stats.CurrentShield), 0) { Id = Guid.NewGuid() });
         var (player, views) = await this.World.EnterAsync(character).ConfigureAwait(false);
-        foreach (var (attribute, value) in new[] { (Stats.MaximumHealth, 1000f), (Stats.MaximumMana, 100f), (Stats.MaximumAbility, 100f), (Stats.AttackRatePvm, 100000f), (Stats.AttackRatePvp, 100000f), (Stats.Level, 1f), (Stats.AttackDamageIncrease, 1f), (Stats.SkillMultiplier, 1f) })
+        foreach (var (attribute, value) in new[] { (Stats.MaximumHealth, 1000f), (Stats.MaximumMana, 100f), (Stats.MaximumAbility, 100f), (Stats.AttackRatePvm, 100000f), (Stats.AttackRatePvp, 100000f), (Stats.Level, 1f), (Stats.AttackDamageIncrease, 1f), (Stats.SkillMultiplier, 1f), (Stats.DamageReceiveDecrement, 1f) })
         {
             player.Attributes!.AddElement(new SimpleElement(value, AggregateType.AddRaw), attribute);
         }

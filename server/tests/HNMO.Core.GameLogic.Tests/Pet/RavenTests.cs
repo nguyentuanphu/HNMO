@@ -233,8 +233,7 @@ internal sealed class RavenTests : SkillUseTestBase
             }
 
             Assert.That((this.Player.GetDuelOpponent(), this.Player.CurrentMap, other.CurrentMap), Is.EqualTo((other, this.World.SecondMap, this.World.SecondMap)));
-            other.Attributes!.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.DamageReceiveDecrement);
-            other.Attributes[Stats.CurrentHealth] = 1000;
+            other.Attributes![Stats.CurrentHealth] = 1000;
             await this._order.RequestChangeAsync(this.Player, other.Id, PetBehaviour.AttackTarget).ConfigureAwait(false);
             await this.PassAsync().ConfigureAwait(false);
             Assert.That(1000 - other.Attributes[Stats.CurrentHealth], Is.EqualTo(152), "249 instead of 415, and of that the usual part of a raven: without a duel it would be 253.");

@@ -513,11 +513,11 @@ internal sealed class Batch11CrossBatchSoakTests
             Assert.That(clash, Is.Not.Null);
             Assert.That(clash!.AttackerElement, Is.EqualTo(PentagramElement.Fire));
 
-            // HitSplit clamps ShieldRatio + ShieldRateIncrease - ShieldDecreaseRateIncrease.
+            // HitSplit clamps ShieldRatio - ShieldDecreaseRateIncrease (ShieldRateIncrease is already included in ShieldRatio in 1.0.9 data).
             var attacker = TestCombatant.Player(new() { [CombatAttribute.ShieldDecreaseRateIncrease] = 0.125f });
             var defender = TestCombatant.Player(new() { [CombatAttribute.CurrentShield] = 1000f, [CombatAttribute.ShieldRatio] = 0.50f, [CombatAttribute.ShieldRateIncrease] = 0.25f });
             var split = HitSplit.Split(new DamageOutcome(1000, default, 1000, 0), attacker, defender, null, new ScriptedRandomSource(0.99));
-            Assert.That((split.Hit.ShieldDamage, split.Hit.HealthDamage), Is.EqualTo((625, 375)));
+            Assert.That((split.Hit.ShieldDamage, split.Hit.HealthDamage), Is.EqualTo((375, 625)));
 
             // Classic isolation blocks Harmony jewel, master scroll, and S6/S9 NPC windows.
             world.Realm = RealmKind.Classic;

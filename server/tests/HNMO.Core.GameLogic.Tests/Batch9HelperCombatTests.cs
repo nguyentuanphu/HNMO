@@ -34,12 +34,12 @@ internal class Batch9HelperCombatTests : ActionTestBase
             [CombatAttribute.ShieldRateIncrease] = 0.25f,
         });
 
-        // Shield share = clamp(0.50 + 0.25 - 0.125, 0, 1) = 0.625 (exact binary float)
+        // Shield share = clamp(0.50 - 0.125, 0, 1) = 0.375 (ShieldRateIncrease is already included in ShieldRatio in 1.0.9 data)
         var hit = HitSplit.Split(new DamageOutcome(1000, default, 1000, 0), attacker, defender, null, new ScriptedRandomSource(0.99));
-        Assert.That(hit.Hit.ShieldDamage, Is.EqualTo(625));
-        Assert.That(hit.Hit.HealthDamage, Is.EqualTo(375));
+        Assert.That(hit.Hit.ShieldDamage, Is.EqualTo(375));
+        Assert.That(hit.Hit.HealthDamage, Is.EqualTo(625));
 
-        // Clamp upper bound at 1.0 when ShieldRateIncrease pushes share over 1.0
+        // ShieldRateIncrease is already included in ShieldRatio in 1.0.9 data, so ShieldRatio 0.95 stays 95/5
         var highDef = TestCombatant.Player(new()
         {
             [CombatAttribute.CurrentShield] = 500f,
@@ -47,8 +47,8 @@ internal class Batch9HelperCombatTests : ActionTestBase
             [CombatAttribute.ShieldRateIncrease] = 0.30f,
         });
         var clamped = HitSplit.Split(new DamageOutcome(100, default, 100, 0), TestCombatant.Player(), highDef, null, new ScriptedRandomSource(0.99));
-        Assert.That(clamped.Hit.ShieldDamage, Is.EqualTo(100));
-        Assert.That(clamped.Hit.HealthDamage, Is.EqualTo(0));
+        Assert.That(clamped.Hit.ShieldDamage, Is.EqualTo(95));
+        Assert.That(clamped.Hit.HealthDamage, Is.EqualTo(5));
     }
 
     /// <summary>Harmony ShieldBypassChance bypasses SD completely in PvP hits.</summary>

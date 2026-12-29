@@ -36,6 +36,7 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
     };
 
     private static readonly HashSet<string> RecognizedMetaKeys = new(StringComparer.OrdinalIgnoreCase)

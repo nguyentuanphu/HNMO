@@ -145,6 +145,7 @@ public static class GameMasterActions
             return Fail("The effect changes nothing. Choose another one.");
         }
 
+        await player.MagicEffectList.RemoveEffectAsync(effect.Id).ConfigureAwait(false);
         await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
         return GameServerAdminResult.Success;
     }

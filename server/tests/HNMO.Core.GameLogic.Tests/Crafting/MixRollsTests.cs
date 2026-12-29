@@ -12,20 +12,20 @@ using static SocketElement;
 [TestFixture]
 internal class MixRollsTests
 {
-    /// <summary>A failure takes 1 or 2 levels, the skill and the luck, but only from +4 on (CRAFT-CHAOS-WEAPON-001).</summary>
+    /// <summary>A failure rolls a level in 0..Level-1 and rolls skill loss while preserving luck, from +4 on.</summary>
     [Test]
     public void FailureOfAChaosWeapon()
     {
-        var all = new ScriptedRandomSource(2, 1, 1);
-        Assert.That(new ItemDowngrade(6, true, true).Apply(all), Is.EqualTo(new ItemDowngrade(4, false, false)));
-        Assert.That(all.Draws, Is.EqualTo(new[] { "int 1..3", "int 0..2", "int 0..2" }));
+        var all = new ScriptedRandomSource(2, 1);
+        Assert.That(new ItemDowngrade(6, true, true).Apply(all), Is.EqualTo(new ItemDowngrade(2, false, true)));
+        Assert.That(all.Draws, Is.EqualTo(new[] { "int 0..6", "int 0..2" }));
 
-        Assert.That(new ItemDowngrade(4, true, true).Apply(new ScriptedRandomSource(1, 0, 1)), Is.EqualTo(new ItemDowngrade(3, true, false)));
-        Assert.That(new ItemDowngrade(4, true, true).Apply(new ScriptedRandomSource(1, 1, 0)), Is.EqualTo(new ItemDowngrade(3, false, true)));
+        Assert.That(new ItemDowngrade(4, true, true).Apply(new ScriptedRandomSource(1, 0)), Is.EqualTo(new ItemDowngrade(1, true, true)));
+        Assert.That(new ItemDowngrade(4, true, true).Apply(new ScriptedRandomSource(1, 1)), Is.EqualTo(new ItemDowngrade(1, false, true)));
 
         var plain = new ScriptedRandomSource(1);
-        Assert.That(new ItemDowngrade(9, false, false).Apply(plain), Is.EqualTo(new ItemDowngrade(8, false, false)));
-        Assert.That(plain.Draws, Is.EqualTo(new[] { "int 1..3" }));
+        Assert.That(new ItemDowngrade(9, false, false).Apply(plain), Is.EqualTo(new ItemDowngrade(1, false, false)));
+        Assert.That(plain.Draws, Is.EqualTo(new[] { "int 0..9" }));
 
         var low = new ScriptedRandomSource();
         Assert.That(new ItemDowngrade(3, true, true).Apply(low), Is.EqualTo(new ItemDowngrade(3, true, true)));

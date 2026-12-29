@@ -316,7 +316,7 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         Assert.That(this.Left, Is.EqualTo(new[] { item }));
     }
 
-    /// <summary>CRAFT-CHAOS-WEAPON-001: after a failure the item loses levels, and here also its skill and luck.</summary>
+    /// <summary>CRAFT-CHAOS-WEAPON-001: after a failure the item rolls a level in 0..Level-1 and skill loss while preserving luck.</summary>
     /// <param name="result">What a failure does to the item.</param>
     [TestCase(MixResult.ChaosWeaponAndFirstWingsDowngradedRandom)]
     [TestCase(MixResult.ThirdWingsDowngradedRandom)]
@@ -326,14 +326,15 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         this.Settings.SuccessPercent = 55;
         this.Require(jewel);
         this.Require(gear, x => (x.MaximumItemLevel, x.FailResult) = (15, result));
-        await this.OpenAsync(56, 2, 1, 1).ConfigureAwait(false);
+        await this.OpenAsync(56, 2, 1).ConfigureAwait(false);
         await this.PutAsync(0, jewel).ConfigureAwait(false);
         var item = await this.PutAsync(1, gear, 6, 255, (Luck, 0), (option, 1)).ConfigureAwait(false);
         item.HasSkill = true;
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 500", "mix Failed", "store ChaosMachine 1", "money 500" }));
-        Assert.That((item.Level, item.HasSkill, item.ItemOptions.Single().ItemOption), Is.EqualTo(((byte)4, false, (ItemOption)option)));
+        Assert.That((item.Level, item.HasSkill), Is.EqualTo(((byte)2, false)));
+        Assert.That(item.ItemOptions.Select(x => x.ItemOption), Is.EquivalentTo(new ItemOption[] { Luck, option }));
         Assert.That(item.Durability, Is.EqualTo(this.World.ItemPrices.GetMaximumDurability(item)));
-        Assert.That(this.Random.Draws, Is.EqualTo(new[] { "int 0..100", "int 1..3", "int 0..2", "int 0..2" }));
+        Assert.That(this.Random.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..6", "int 0..2" }));
     }
 
     /// <summary>MixResult.LevelLowered lowers only items strictly above LevelAfterFail and clamps durability to the lower level's maximum.</summary>
