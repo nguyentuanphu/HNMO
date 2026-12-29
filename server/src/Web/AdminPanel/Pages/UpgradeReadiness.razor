@@ -1,0 +1,161 @@
+@page "/upgrade-readiness"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+
+<AdminPageTitle>@L("1.0.9 -> 1.1.0 Upgrade Readiness", "Kiểm tra sẵn sàng nâng cấp 1.0.9 -> 1.1.0")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Upgrade Readiness", "Sẵn sàng nâng cấp")" />
+
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("1.0.9 -> 1.1.0 Upgrade Readiness", "Kiểm tra sẵn sàng nâng cấp 1.0.9 -> 1.1.0")</h1>
+    <InfoTip WhatItChangesEn="Read-only pre-flight checklist for hosts upgrading from HNMO 1.0.9 to 1.1.0."
+             WhatItChangesVi="Bảng kiểm tra chỉ đọc trước khi nâng cấp HNMO từ 1.0.9 lên 1.1.0."
+             ImpactEn="No settings are altered on this page; check off each verification step before applying the update."
+             ImpactVi="Trang này không thay đổi cấu hình; hãy xác nhận từng bước trước khi chạy cập nhật."
+             RequiresRestart="false" />
+</div>
+
+<p class="text-muted mb-3">
+    @L("Complete these four read-only pre-flight checks before upgrading an existing 1.0.9 host to 1.1.0.",
+       "Hoàn tất bốn bước kiểm tra chỉ đọc dưới đây trước khi nâng cấp máy chủ 1.0.9 lên 1.1.0.")
+</p>
+
+<div class="card border-primary-subtle mb-3" id="upgrade-readiness-checklist">
+    <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <strong class="small">@L("Pre-Flight Checks", "Kiểm tra trước khi nâng cấp")</strong>
+        <span class="badge @(this._checkedIds.Count == Checks.Count ? "text-bg-success" : "text-bg-primary")">
+            @this._checkedIds.Count / @Checks.Count
+        </span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @foreach (var item in Checks)
+        {
+            var isDone = this._checkedIds.Contains(item.Id);
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3">
+                <label class="form-check-label d-flex align-items-start gap-2 mb-0">
+                    <input type="checkbox"
+                           class="form-check-input mt-1"
+                           id="@($"upgrade-chk-{item.Id}")"
+                           checked="@isDone"
+                           @onchange="e => this.ToggleCheck(item.Id, e.Value is true)" />
+                    <span>
+                        <strong class="@(isDone ? "text-decoration-line-through text-body-secondary" : string.Empty)">
+                            @(IsVi ? item.TitleVi : item.TitleEn)
+                        </strong>
+                        <span class="d-block text-body-secondary">
+                            @(IsVi ? item.DetailVi : item.DetailEn)
+                        </span>
+                    </span>
+                </label>
+                <a class="btn btn-sm btn-outline-primary flex-shrink-0" href="@item.TargetRoute">
+                    @(IsVi ? "Mở" : "Open")
+                </a>
+            </li>
+        }
+    </ul>
+</div>
+
+<div class="card border-warning-subtle mb-3" id="upgrade-readiness-rollback">
+    <div class="card-header py-2">
+        <strong class="small">@L("Safe Rollback Instructions", "Hướng dẫn hoàn tác an toàn")</strong>
+    </div>
+    <div class="card-body py-2 px-3 small">
+        <ol class="mb-0">
+            @foreach (var step in RollbackSteps)
+            {
+                <li class="mb-1">@(IsVi ? step.TextVi : step.TextEn)</li>
+            }
+        </ol>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual 1.0.9 -> 1.1.0 pre-flight upgrade readiness check.
+    /// </summary>
+    public sealed record UpgradeCheckItem(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi,
+        string TargetRoute);
+
+    /// <summary>
+    /// Represents one bilingual rollback step if an upgrade needs to be reverted.
+    /// </summary>
+    public sealed record RollbackStep(string Id, string TextEn, string TextVi);
+
+    /// <summary>
+    /// Ordered pre-flight checks for 1.0.9 -> 1.1.0 upgrades.
+    /// </summary>
+    public static IReadOnlyList<UpgradeCheckItem> Checks { get; } =
+    [
+        new(
+            "pg16-xa",
+            "PostgreSQL 16 & max_prepared_transactions >= 64",
+            "PostgreSQL 16 & max_prepared_transactions >= 64",
+            "Verify PostgreSQL 16 is running and max_prepared_transactions is at least 64 when using separate-DB realms.",
+            "Xác nhận PostgreSQL 16 đang chạy và max_prepared_transactions >= 64 nếu dùng CSDL tách riêng cho các season.",
+            "host-settings"),
+        new(
+            "backup-snapshot",
+            "Verified Pre-Upgrade GFS Backup Snapshot",
+            "Đã kiểm tra bản sao lưu GFS trước nâng cấp",
+            "Take and verify a fresh database + configuration snapshot before applying any 1.1.0 binaries.",
+            "Tạo và kiểm tra bản chụp CSDL + cấu hình mới nhất trước khi cài đặt bản 1.1.0.",
+            "db-log-retention"),
+        new(
+            "disk-headroom",
+            "Free Disk Headroom for Archives & Logs",
+            "Dung lượng đĩa trống cho sao lưu & nhật ký",
+            "Ensure at least 2x your current database and save/archives size is free on the host drive.",
+            "Đảm bảo ổ đĩa còn trống tối thiểu gấp 2 lần dung lượng CSDL và thư mục save/archives hiện tại.",
+            "db-log-retention"),
+        new(
+            "apply-update",
+            "Apply 1.1.0 Update & Verify Online Reachability",
+            "Cập nhật 1.1.0 & kiểm tra kết nối Online",
+            "Run the update from Updates, confirm server startup health, and verify player login before opening.",
+            "Chạy cập nhật tại trang Cập nhật, kiểm tra trạng thái khởi động và thử đăng nhập trước khi mở cho người chơi.",
+            "updates"),
+    ];
+
+    /// <summary>
+    /// Ordered bilingual rollback steps for 1.0.9 -> 1.1.0 upgrades.
+    /// </summary>
+    public static IReadOnlyList<RollbackStep> RollbackSteps { get; } =
+    [
+        new(
+            "stop-servers",
+            "Stop all running GameServer, ConnectServer, and AdminPanel processes before touching database files.",
+            "Dừng toàn bộ GameServer, ConnectServer và AdminPanel trước khi thao tác tệp CSDL."),
+        new(
+            "restore-snapshot",
+            "Restore your pre-upgrade PostgreSQL snapshot and 1.0.9 configuration directory; if moving PCs, re-enter DPAPI-encrypted secrets in AdminPanel.",
+            "Khôi phục bản chụp PostgreSQL 1.0.9 và thư mục cấu hình; nếu chuyển máy khác, nhập lại các khóa mã hóa DPAPI trong AdminPanel."),
+        new(
+            "verify-audit",
+            "Start HNMO 1.0.9, verify Dashboard audit-chain health and /online-guide connectivity, then reopen to players.",
+            "Khởi động lại HNMO 1.0.9, kiểm tra chuỗi nhật ký kiểm toán trên Bảng điều khiển và kết nối /online-guide trước khi mở lại."),
+    ];
+
+    private readonly HashSet<string> _checkedIds = new(StringComparer.Ordinal);
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string L(string en, string vi) => IsVi ? vi : en;
+
+    private void ToggleCheck(string id, bool isChecked)
+    {
+        if (isChecked)
+        {
+            this._checkedIds.Add(id);
+        }
+        else
+        {
+            this._checkedIds.Remove(id);
+        }
+    }
+}
