@@ -118,6 +118,37 @@ internal sealed class BotLifeCycleTests
         Assert.That(this._plugIn.GetManager(this._game).Bots.Select(x => x.Attributes![Stats.Level]), Is.EqualTo(new[] { 1, 1, 1, 1 }));
     }
 
+    /// <summary>An optional host-level <see cref="BotFeaturePlugIn.BotLimit"/> clamps active bots, including 0 and null.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BotLimitClampsActiveBotsAsync()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(BotServerPartition.ApplyBotLimit(10, null), Is.EqualTo(10));
+            Assert.That(BotServerPartition.ApplyBotLimit(10, 4), Is.EqualTo(4));
+            Assert.That(BotServerPartition.ApplyBotLimit(3, 10), Is.EqualTo(3));
+            Assert.That(BotServerPartition.ApplyBotLimit(10, 0), Is.EqualTo(0));
+            Assert.That(BotServerPartition.ApplyBotLimit(10, -5), Is.EqualTo(0));
+        });
+
+        this._settings.StartAsFreshCharacters = true;
+        this._plugIn.BotLimit = 2;
+        await this.PulseAsync().ConfigureAwait(false);
+        Assert.That(this.Count(), Is.Zero);
+        this._plugIn.ForceStart();
+        await this.PulseAsync().ConfigureAwait(false);
+        Assert.That(this.Count(), Is.EqualTo(2));
+
+        // Reset with BotLimit = 0 spawns zero bots.
+        var zeroGame = this.CreateGame(4);
+        this._plugIn.BotLimit = 0;
+        await this.PulseAsync(zeroGame).ConfigureAwait(false);
+        this._plugIn.ForceStart();
+        await this.PulseAsync(zeroGame).ConfigureAwait(false);
+        Assert.That(this.Count(zeroGame), Is.EqualTo(0));
+    }
+
     /// <summary>What isn't switched on doesn't come, but it can be switched on later; and off again.</summary>
     /// <returns>The task.</returns>
     [Test]

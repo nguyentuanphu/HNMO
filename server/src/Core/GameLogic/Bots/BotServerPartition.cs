@@ -18,6 +18,16 @@ public sealed record BotServerPartition(byte ServerId, int FirstAccount, int Acc
     /// <returns>The number of accounts.</returns>
     public static int GetCapacity(int maximumPlayers, int capacityPercent, int charactersPerAccount) => (int)((long)maximumPlayers * capacityPercent / 100) / charactersPerAccount;
 
+    /// <summary>Clamps a bot population limit against an optional host-level hard bot cap.</summary>
+    /// <param name="capacity">The server capacity for bots.</param>
+    /// <param name="botLimit">The optional host-level hard bot cap; <c>null</c> leaves <paramref name="capacity"/> unchanged.</param>
+    /// <returns>The effective maximum number of active bots (never negative).</returns>
+    public static int ApplyBotLimit(int capacity, int? botLimit)
+    {
+        var nonNegativeCapacity = Math.Max(0, capacity);
+        return botLimit is { } limit ? Math.Min(nonNegativeCapacity, Math.Max(0, limit)) : nonNegativeCapacity;
+    }
+
     /// <summary>Splits the accounts among the servers, so that each gets a part which fits its size.</summary>
     /// <param name="capacities">The servers and how many accounts have space there.</param>
     /// <param name="accounts">The wanted number of accounts. What has no space stays offline.</param>

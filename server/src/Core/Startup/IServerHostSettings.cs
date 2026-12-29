@@ -24,6 +24,9 @@ public interface IServerHostSettings
     /// <summary>Gets the most players which the licence allows; without a positive value, there's no such limit.</summary>
     int? PlayerLimit => null;
 
+    /// <summary>Gets the most bots which the host allows; without a value, bots are only bounded by server capacity.</summary>
+    int? BotLimit => null;
+
     /// <summary>Gets the limits for clients before their login; the environment can change each of them.</summary>
     PreAuthGateOptions PreAuthGate => new();
 }
