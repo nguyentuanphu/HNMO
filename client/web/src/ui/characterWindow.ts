@@ -218,7 +218,7 @@ export class CharacterWindow {
     };
     this.syncLabels();
     // Get the document and data ready in the background, so it opens at once.
-    options.connection.onPacket((bytes) => this.receiveValues(bytes));
+    (options.connection as { onPacket?: (cb: (bytes: Uint8Array) => void) => void } | undefined)?.onPacket?.((bytes) => this.receiveValues(bytes));
     prepareDocument('character_info').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.isOpen) this.close();
