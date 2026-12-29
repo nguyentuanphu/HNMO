@@ -52,6 +52,11 @@ public class TradeButtonAction : BaseTradeAction
             return;
         }
 
+        if (tradeButtonState == TradeButtonState.Unchecked)
+        {
+            session.StartConfirmationCooldown();
+        }
+
         partner.Show<IChangeTradeButtonStatePlugIn>(x => x.ChangeTradeButtonStateAsync(tradeButtonState));
 
         // Guard crossing confirm + partner withdrawal: ensure the withdrawn partner sees our current Checked state.

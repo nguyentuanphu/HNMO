@@ -25,8 +25,16 @@ public class CharacterKeyConfigurationPacketHandlerPlugIn : PlayerPacketHandler,
     public override byte Key => SaveKeyConfiguration.SubCode;
 
     /// <inheritdoc />
+    protected override int MinimumLength => 4;
+
+    /// <inheritdoc />
     protected override ValueTask HandleAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < this.MinimumLength)
+        {
+            return default;
+        }
+
         this._action.SaveKeyConfiguration(player, ((SaveKeyConfiguration)packet).Configuration.ToArray());
         return default;
     }

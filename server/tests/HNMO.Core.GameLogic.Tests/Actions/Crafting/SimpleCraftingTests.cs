@@ -316,25 +316,66 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         Assert.That(this.Left, Is.EqualTo(new[] { item }));
     }
 
-    /// <summary>CRAFT-CHAOS-WEAPON-001: after a failure the item rolls a level in 0..Level-1 and skill loss while preserving luck.</summary>
-    /// <param name="result">What a failure does to the item.</param>
-    [TestCase(MixResult.ChaosWeaponAndFirstWingsDowngradedRandom)]
-    [TestCase(MixResult.ThirdWingsDowngradedRandom)]
-    public async Task DowngradeAsync(MixResult result)
+    /// <summary>CRAFT-CHAOS-WEAPON-001: after a failure the item rolls a level in 0..Level-1, preserves luck, rolls skill loss, and has a 50% chance to lower option level by 1 (removing at 0).</summary>
+    /// <param name="optionRoll">The draw for option-level loss (1 drops, 0 keeps).</param>
+    [TestCase(0)]
+    [TestCase(1)]
+    public async Task DowngradeAsync(int optionRoll)
     {
         var (jewel, gear, option) = (this.Kind(12, 15), this.Kind(7, 9, 2), ModelBuilder.Option(ItemOptionTypes.Option));
         this.Settings.SuccessPercent = 55;
         this.Require(jewel);
-        this.Require(gear, x => (x.MaximumItemLevel, x.FailResult) = (15, result));
-        await this.OpenAsync(56, 2, 1).ConfigureAwait(false);
+        this.Require(gear, x => (x.MaximumItemLevel, x.FailResult) = (15, MixResult.ChaosWeaponAndFirstWingsDowngradedRandom));
+        await this.OpenAsync(56, 2, 1, optionRoll).ConfigureAwait(false);
         await this.PutAsync(0, jewel).ConfigureAwait(false);
         var item = await this.PutAsync(1, gear, 6, 255, (Luck, 0), (option, 1)).ConfigureAwait(false);
         item.HasSkill = true;
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 500", "mix Failed", "store ChaosMachine 1", "money 500" }));
         Assert.That((item.Level, item.HasSkill), Is.EqualTo(((byte)2, false)));
-        Assert.That(item.ItemOptions.Select(x => x.ItemOption), Is.EquivalentTo(new ItemOption[] { Luck, option }));
+        ItemOption[] expectedOptions = optionRoll == 1 ? [Luck] : [Luck, option];
+        Assert.That(item.ItemOptions.Select(x => x.ItemOption), Is.EquivalentTo(expectedOptions));
         Assert.That(item.Durability, Is.EqualTo(this.World.ItemPrices.GetMaximumDurability(item)));
-        Assert.That(this.Random.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..6", "int 0..2" }));
+        Assert.That(this.Random.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..6", "int 0..2", "int 0..2" }));
+    }
+
+    /// <summary>Third wings failure drops 2 or 3 levels (clamped to >= 0) and removes ItemOptionTypes.Option.</summary>
+    /// <param name="startLevel">Starting level.</param>
+    /// <param name="drop">Rolled drop (2 or 3).</param>
+    /// <param name="expectedLevel">Expected level.</param>
+    [TestCase((byte)9, 2, (byte)7)]
+    [TestCase((byte)2, 3, (byte)0)]
+    public async Task ThirdWingsDowngradeAsync(byte startLevel, int drop, byte expectedLevel)
+    {
+        var (jewel, wings, option) = (this.Kind(12, 15), this.Kind(12, 36, 7), ModelBuilder.Option(ItemOptionTypes.Option));
+        this.Settings.SuccessPercent = 55;
+        this.Require(jewel);
+        this.Require(wings, x => (x.MaximumItemLevel, x.FailResult) = (15, MixResult.ThirdWingsDowngradedRandom));
+        await this.OpenAsync(56, drop).ConfigureAwait(false);
+        await this.PutAsync(0, jewel).ConfigureAwait(false);
+        var item = await this.PutAsync(1, wings, startLevel, 255, (Luck, 0), (option, 3)).ConfigureAwait(false);
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 500", "mix Failed", "store ChaosMachine 1", "money 500" }));
+        Assert.That(item.Level, Is.EqualTo(expectedLevel));
+        Assert.That(item.ItemOptions.Select(x => x.ItemOption), Is.EquivalentTo(new ItemOption[] { Luck }));
+        Assert.That(item.Durability, Is.EqualTo(this.World.ItemPrices.GetMaximumDurability(item)));
+        Assert.That(this.Random.Draws, Is.EqualTo(new[] { "int 0..100", "int 2..4" }));
+    }
+
+    /// <summary>An excellent chaos weapon keeps its skill on failed downgrade while rolling option-level drop.</summary>
+    [Test]
+    public async Task ExcellentChaosWeaponKeepsSkillAsync()
+    {
+        var (jewel, gear, exc, option) = (this.Kind(12, 15), this.Kind(0, 1, 0), ModelBuilder.Option(ItemOptionTypes.Excellent), ModelBuilder.Option(ItemOptionTypes.Option));
+        this.Settings.SuccessPercent = 55;
+        this.Require(jewel);
+        this.Require(gear, x => (x.MaximumItemLevel, x.FailResult) = (15, MixResult.ChaosWeaponAndFirstWingsDowngradedRandom));
+        await this.OpenAsync(56, 3, 1).ConfigureAwait(false);
+        await this.PutAsync(0, jewel).ConfigureAwait(false);
+        var item = await this.PutAsync(1, gear, 7, 255, (exc, 0), (option, 2)).ConfigureAwait(false);
+        item.HasSkill = true;
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 500", "mix Failed", "store ChaosMachine 1", "money 500" }));
+        Assert.That((item.Level, item.HasSkill), Is.EqualTo(((byte)3, true)));
+        Assert.That(item.ItemOptions.First(x => x.ItemOption == option).Level, Is.EqualTo(1));
+        Assert.That(this.Random.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..7", "int 0..2" }));
     }
 
     /// <summary>MixResult.LevelLowered lowers only items strictly above LevelAfterFail and clamps durability to the lower level's maximum.</summary>

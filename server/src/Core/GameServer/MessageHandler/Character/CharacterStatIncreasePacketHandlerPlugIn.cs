@@ -29,5 +29,8 @@ public class CharacterStatIncreasePacketHandlerPlugIn : PlayerPacketHandler, ISu
     protected override int MinimumLength => IncreaseCharacterStatPoint.Length;
 
     /// <inheritdoc />
-    protected override ValueTask HandleAsync(Player player, Memory<byte> packet) => this._action.IncreaseStatsAsync(player, ((IncreaseCharacterStatPoint)packet).StatType.GetAttributeDefinition());
+    protected override ValueTask HandleAsync(Player player, Memory<byte> packet)
+        => ((IncreaseCharacterStatPoint)packet).StatType.TryGetAttributeDefinition(out var attribute)
+            ? this._action.IncreaseStatsAsync(player, attribute)
+            : default;
 }

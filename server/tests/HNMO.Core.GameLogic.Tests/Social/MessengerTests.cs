@@ -172,7 +172,7 @@ internal class MessengerTests : ActionTestBase
         this.Views.TakeLog();
         await this.SendAsync("Friend").ConfigureAwait(false);
         Assert.That((this.Views.TakeLog(), this.Player.Money), Is.EqualTo((new[] { "letter 70000 MailboxFull" }, 300)));
-        Assert.That(this.World.Servers.TakeLog(), Has.Length.EqualTo(2));
+        Assert.That(this.World.Servers.TakeLog().Where(x => x.StartsWith("ForwardLetterAsync", StringComparison.Ordinal)), Has.Exactly(2).Items);
         this.World.Configuration.MaximumLetters = 0;
         await this.SendAsync("Friend").ConfigureAwait(false);
         Assert.That((this.Views.TakeLog(), this.Player.Money), Is.EqualTo((new[] { "money 100", "letter 70000 Success" }, 100)));

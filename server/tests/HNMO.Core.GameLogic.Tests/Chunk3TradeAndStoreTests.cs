@@ -99,6 +99,7 @@ internal sealed class Chunk3TradeAndStoreTests : ActionTestBase
         // Crossing confirm + partner withdraw: partner receives Checked for the still-agreed player.
         // First uncheck player so partner can press Checked cleanly, then verify crossing state via second confirm.
         await button.TradeButtonChangedAsync(this.Player, TradeButtonState.Unchecked).ConfigureAwait(false);
+        this.World.Clock.Advance(2000);
         await button.TradeButtonChangedAsync(partner, TradeButtonState.Checked).ConfigureAwait(false);
         Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed));
         await button.TradeButtonChangedAsync(this.Player, TradeButtonState.Checked).ConfigureAwait(false);

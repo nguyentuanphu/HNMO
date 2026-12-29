@@ -301,7 +301,6 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                         : link.ItemRequirement.MinimumAmount;
             foreach (var item in link.Items)
             {
-                // Missing: the spec has no rule for failed third wings. They are treated like the first ones.
                 if (result == MixResult.LevelLowered)
                 {
                     var targetLevel = link.ItemRequirement.LevelAfterFail;
@@ -311,7 +310,11 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                         item.Durability = Math.Min(item.Durability, player.GameContext.ItemPrices.GetMaximumDurability(item));
                     }
                 }
-                else if (result is MixResult.ChaosWeaponAndFirstWingsDowngradedRandom or MixResult.ThirdWingsDowngradedRandom)
+                else if (result == MixResult.ThirdWingsDowngradedRandom)
+                {
+                    await DowngradeThirdWingsAsync(player, item).ConfigureAwait(false);
+                }
+                else if (result == MixResult.ChaosWeaponAndFirstWingsDowngradedRandom)
                 {
                     await DowngradeAsync(player, item).ConfigureAwait(false);
                 }
@@ -340,14 +343,36 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         return usedUp;
     }
 
+    private static async ValueTask DowngradeThirdWingsAsync(Player player, Item item)
+    {
+        item.Level = (byte)ItemDowngrade.ApplyThirdWings(item.Level, player.Random);
+        await RemoveOptionsAsync(player, item, ItemOptionTypes.Option).ConfigureAwait(false);
+        item.Durability = Math.Min(item.Durability, player.GameContext.ItemPrices.GetMaximumDurability(item));
+    }
+
     private static async ValueTask DowngradeAsync(Player player, Item item)
     {
         var hasLuck = item.ItemOptions.Any(x => x.ItemOption.GetKind() == ItemOptionKind.Luck);
-        var left = new ItemDowngrade(item.Level, item.HasSkill, hasLuck).Apply(player.Random);
+        var isExcellent = item.ItemOptions.Any(x => x.ItemOption.GetKind() == ItemOptionKind.Excellent);
+        var optionLink = item.ItemOptions.FirstOrDefault(x => x.ItemOption?.OptionType?.Id == ItemOptionTypes.Option.Id);
+        var optionLevel = optionLink?.Level ?? 0;
+        var left = new ItemDowngrade(item.Level, item.HasSkill, hasLuck, isExcellent, optionLevel).Apply(player.Random);
         (item.Level, item.HasSkill) = ((byte)left.Level, left.HasSkill);
         if (!left.HasLuck)
         {
             await RemoveOptionsAsync(player, item, ItemOptionTypes.Luck).ConfigureAwait(false);
+        }
+
+        if (optionLink is not null && left.OptionLevel != optionLevel)
+        {
+            if (left.OptionLevel <= 0)
+            {
+                await RemoveOptionsAsync(player, item, ItemOptionTypes.Option).ConfigureAwait(false);
+            }
+            else
+            {
+                optionLink.Level = left.OptionLevel;
+            }
         }
 
         // Unconfirmed: a lower level can't hold the old durability.
