@@ -534,6 +534,9 @@
 		</div>
 
 		<div class="opt-footer">
+			<div id="btn_report_bug" class="opt-footer-action" data-class-hidden="!can_report_bug" data-event-click="option_click_report_bug">
+				<span class="opt-keycap">Alt+B</span><span class="opt-footer-label">{{report_bug_label}}</span>
+			</div>
 			<div class="opt-footer-action" data-event-click="option_click_close">
 				<span class="opt-keycap">Esc</span><span class="opt-footer-label">{{close_label}}</span>
 			</div>

@@ -462,6 +462,12 @@
 	cursor: pointer;
 	border-radius: 4dp;
 }
+.opt-footer-action + .opt-footer-action {
+	margin-left: 12dp;
+}
+.opt-footer-action.hidden {
+	display: none;
+}
 .opt-footer-action:hover {
 	background-color: rgba(255, 255, 255, 18);
 }

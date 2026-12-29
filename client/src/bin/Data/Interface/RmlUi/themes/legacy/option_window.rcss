@@ -121,6 +121,9 @@
 	color: token(text-primary);
 	decorator: ninepatch(option-tab-active, option-tab-active-inner);
 }
+.option-tab-btn.hidden {
+	display: none;
+}
 
 /* The settings of the active tab, below the tab row. It scrolls with the chat log's scrollbar
    (base.rcss's .scroll-pane) when its rows don't fit; the tabs and the close cross stay where they

@@ -224,6 +224,7 @@ namespace mu::ui::window
         void RmlTexturePackChanged(int index);
         void RmlToggleS6PlayerModels();
         void RmlClickClose();
+        void RmlClickReportBug();
 
         // One tuning slider (UI::Options::TuningRow) as the RmlUi model binds it.
         struct TuningRowModel
@@ -255,6 +256,8 @@ namespace mu::ui::window
             bool hasTitle = true;
             Rml::String title;
             Rml::String closeLabel;
+            bool canReportBug = false;
+            Rml::String reportBugLabel;
 
             // Tab state -- bound/diffed first, matching MyQuestInfoWindow's own convention for its
             // own activeTab field (see BindRmlModel()/SyncRmlModel()). 0=Gameplay, 1=Audio, 2=Video,

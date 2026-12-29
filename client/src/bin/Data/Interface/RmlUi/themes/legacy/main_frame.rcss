@@ -160,7 +160,7 @@
 #skill_slot_2 { position: absolute; left: 64dp;  top: 2dp; width: 32dp; height: 38dp; }
 #skill_slot_3 { position: absolute; left: 96dp;  top: 2dp; width: 32dp; height: 38dp; }
 #skill_slot_4 { position: absolute; left: 128dp; top: 2dp; width: 32dp; height: 38dp; }
-#current_skill_slot { position: absolute; left: 170dp; top: 8dp; width: 20dp; height: 28dp; }
+#current_skill_slot { position: absolute; left: 170dp; top: 8dp; width: 20dp; height: 28dp; background-color: transparent; border-width: 0; }
 
 /* The original's skill boxes: newui_skillbox.jpg, and newui_skillbox2.jpg around the current
    skill (hotkey row and grid). */
