@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 
+#include "Core/Utilities/BugReportContextCollector.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
 #include "Render/Textures/ZzzOpenglUtil.h"
@@ -1068,9 +1069,19 @@ void CHnmoBugReportWindow::Submit()
     if (SocketClient == nullptr || !b.GetModel().canSend)
         return;
     SyncField(b, &BugReportRmlModel::canSend, "can_send", false);
-    const std::string info = "desktop game\nwindow " + std::to_string(WindowWidth) + "x" + std::to_string(WindowHeight)
-                             + "\nlanguage " + (IsVietnamese() ? "vi" : "en");
-    const std::u16string payload = Utf8ToU16(BugReportPayload(m_Category, text, info));
+    const Core::Utilities::BugReportContextInput ctx{
+        GameConfig::GetInstance().GetClientVersion().empty()
+            ? std::string_view("desktop")
+            : std::string_view(GameConfig::GetInstance().GetClientVersion()),
+        static_cast<int>(WindowWidth),
+        static_cast<int>(WindowHeight),
+        GameConfig::GetInstance().GetTargetFps(),
+        IsVietnamese() ? "vi" : "en",
+        {},
+    };
+    const std::string info = Core::Utilities::CollectRedactedBugReportContext(ctx, 1024);
+    const std::string safeText = Core::Utilities::RedactSensitiveDiagnostics(text);
+    const std::u16string payload = Utf8ToU16(BugReportPayload(m_Category, safeText, info));
     SocketClient->ToGameServer()->SendHnmoBugReportCommand(1, payload.c_str());
 }
 

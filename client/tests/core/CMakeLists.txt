@@ -247,4 +247,9 @@ endif()
     SOURCES
         test_viewport_and_clipboard_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/ViewportAndClipboardGuard.cpp
+
+    NAME bug_report_context_collector_tests
+    SOURCES
+        test_bug_report_context_collector.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/BugReportContextCollector.cpp
 )
