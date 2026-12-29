@@ -137,24 +137,30 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             return null;
         }
 
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(FindAccountSql, connection);
-        command.Parameters.AddWithValue("login", loginName.Trim());
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            return null;
-        }
+        var trimmed = loginName.Trim();
+        return await ExecuteIdempotentWithRetryAsync(
+            async ct =>
+            {
+                await using var connection = await this.OpenAsync(ct).ConfigureAwait(false);
+                await using var command = new NpgsqlCommand(FindAccountSql, connection);
+                command.Parameters.AddWithValue("login", trimmed);
+                await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    return null;
+                }
 
-        return new SharedAccount(
-            reader.GetString(0),
-            reader.GetString(1),
-            reader.GetString(2),
-            reader.GetString(3),
-            (AccountState)reader.GetInt32(4),
-            await reader.IsDBNullAsync(5, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(5),
-            await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false) ? null : reader.GetDateTime(6),
-            new CoinBalances(reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9)));
+                return (SharedAccount?)new SharedAccount(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    (AccountState)reader.GetInt32(4),
+                    await reader.IsDBNullAsync(5, ct).ConfigureAwait(false) ? null : reader.GetString(5),
+                    await reader.IsDBNullAsync(6, ct).ConfigureAwait(false) ? null : reader.GetDateTime(6),
+                    new CoinBalances(reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9)));
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -231,22 +237,27 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             return false;
         }
 
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(InsertAccountIfAbsentSql, connection);
-        command.Parameters.AddWithValue("id", GuidV7.NewGuid());
-        command.Parameters.AddWithValue("login", account.LoginName.Trim());
-        command.Parameters.AddWithValue("passwordHash", account.PasswordHash ?? string.Empty);
-        command.Parameters.AddWithValue("securityCode", account.SecurityCode ?? string.Empty);
-        command.Parameters.AddWithValue("email", account.EMail ?? string.Empty);
-        command.Parameters.AddWithValue("language", string.IsNullOrWhiteSpace(account.LanguageIsoCode) ? "en" : account.LanguageIsoCode.Trim());
-        command.Parameters.AddWithValue("chatBanUntil", account.ChatBanUntil.HasValue ? account.ChatBanUntil.Value.ToUniversalTime() : DBNull.Value);
-        command.Parameters.AddWithValue("registrationDate", DateTime.UtcNow);
-        command.Parameters.AddWithValue("state", (int)account.State);
-        command.Parameters.AddWithValue("wc", account.Coins.WCoinC);
-        command.Parameters.AddWithValue("wp", account.Coins.WCoinP);
-        command.Parameters.AddWithValue("gp", account.Coins.GoblinPoints);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        return true;
+        return await ExecuteIdempotentWithRetryAsync(
+            async ct =>
+            {
+                await using var connection = await this.OpenAsync(ct).ConfigureAwait(false);
+                await using var command = new NpgsqlCommand(InsertAccountIfAbsentSql, connection);
+                command.Parameters.AddWithValue("id", GuidV7.NewGuid());
+                command.Parameters.AddWithValue("login", account.LoginName.Trim());
+                command.Parameters.AddWithValue("passwordHash", account.PasswordHash ?? string.Empty);
+                command.Parameters.AddWithValue("securityCode", account.SecurityCode ?? string.Empty);
+                command.Parameters.AddWithValue("email", account.EMail ?? string.Empty);
+                command.Parameters.AddWithValue("language", string.IsNullOrWhiteSpace(account.LanguageIsoCode) ? "en" : account.LanguageIsoCode.Trim());
+                command.Parameters.AddWithValue("chatBanUntil", account.ChatBanUntil.HasValue ? account.ChatBanUntil.Value.ToUniversalTime() : DBNull.Value);
+                command.Parameters.AddWithValue("registrationDate", DateTime.UtcNow);
+                command.Parameters.AddWithValue("state", (int)account.State);
+                command.Parameters.AddWithValue("wc", account.Coins.WCoinC);
+                command.Parameters.AddWithValue("wp", account.Coins.WCoinP);
+                command.Parameters.AddWithValue("gp", account.Coins.GoblinPoints);
+                await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -332,48 +343,68 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
     public async ValueTask CommitPreparedAsync(string gid, CancellationToken cancellationToken = default)
     {
         var sql = BuildCommitPreparedSql(gid);
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(sql, connection);
-        try
-        {
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (PostgresException ex) when (string.Equals(ex.SqlState, "42704", StringComparison.Ordinal))
-        {
-            // Already committed.
-        }
+        _ = await ExecuteIdempotentWithRetryAsync(
+            async ct =>
+            {
+                await using var connection = await this.OpenAsync(ct).ConfigureAwait(false);
+                await using var command = new NpgsqlCommand(sql, connection);
+                try
+                {
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+                catch (PostgresException ex) when (string.Equals(ex.SqlState, "42704", StringComparison.Ordinal))
+                {
+                    // Already committed.
+                }
+
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async ValueTask RollbackPreparedAsync(string gid, CancellationToken cancellationToken = default)
     {
         var sql = BuildRollbackPreparedSql(gid);
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(sql, connection);
-        try
-        {
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (PostgresException ex) when (string.Equals(ex.SqlState, "42704", StringComparison.Ordinal))
-        {
-            // Already rolled back.
-        }
+        _ = await ExecuteIdempotentWithRetryAsync(
+            async ct =>
+            {
+                await using var connection = await this.OpenAsync(ct).ConfigureAwait(false);
+                await using var command = new NpgsqlCommand(sql, connection);
+                try
+                {
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+                catch (PostgresException ex) when (string.Equals(ex.SqlState, "42704", StringComparison.Ordinal))
+                {
+                    // Already rolled back.
+                }
+
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
     {
-        var results = new List<string>();
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(ListPreparedTransactionsSql, connection);
-        command.Parameters.AddWithValue("pattern", SharedCoinGid.LikePatternForRealm(realmId));
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            results.Add(reader.GetString(0));
-        }
+        var pattern = SharedCoinGid.LikePatternForRealm(realmId);
+        return await ExecuteIdempotentWithRetryAsync<IReadOnlyList<string>>(
+            async ct =>
+            {
+                var results = new List<string>();
+                await using var connection = await this.OpenAsync(ct).ConfigureAwait(false);
+                await using var command = new NpgsqlCommand(ListPreparedTransactionsSql, connection);
+                command.Parameters.AddWithValue("pattern", pattern);
+                await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    results.Add(reader.GetString(0));
+                }
 
-        return results;
+                return results;
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -439,6 +470,77 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new SharedDailyOutboxResult(applied.Balances, applied.AppliedCount, wasInserted, isReferenceApplied, fullRefs.Contains(reference));
+    }
+
+    /// <summary>Determines whether an exception represents a transient PostgreSQL connection or serialization fault safe to retry for idempotent operations.</summary>
+    /// <param name="exception">The exception to classify.</param>
+    /// <returns><c>true</c> if the fault is transient; otherwise <c>false</c>.</returns>
+    internal static bool IsTransientPostgresError(Exception? exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is OperationCanceledException or ObjectDisposedException or ArgumentException)
+            {
+                return false;
+            }
+
+            if (current is PostgresException pgEx)
+            {
+                if (pgEx.SqlState is "08000" or "08003" or "08006" or "57P01" or "40001")
+                {
+                    return true;
+                }
+
+                if (pgEx.IsTransient)
+                {
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (current is NpgsqlException { IsTransient: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Executes a strictly idempotent database operation with bounded retry and backoff on transient PostgreSQL errors.</summary>
+    /// <typeparam name="T">The return type.</typeparam>
+    /// <param name="operation">The idempotent operation to invoke.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="maxAttempts">Maximum number of attempts (clamped to at least 1).</param>
+    /// <param name="delaySelector">Optional retry delay calculator receiving the 1-based failed attempt number.</param>
+    /// <returns>The operation result.</returns>
+    internal static async ValueTask<T> ExecuteIdempotentWithRetryAsync<T>(
+        Func<CancellationToken, ValueTask<T>> operation,
+        CancellationToken cancellationToken,
+        int maxAttempts = 3,
+        Func<int, TimeSpan>? delaySelector = null)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var attempts = Math.Max(1, maxAttempts);
+        var computeDelay = delaySelector ?? (attempt => TimeSpan.FromMilliseconds((40 * attempt) + Random.Shared.Next(10, 40)));
+
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return await operation(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (attempt < attempts && IsTransientPostgresError(ex))
+            {
+                var delay = computeDelay(attempt);
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
     }
 
     /// <summary>Builds the validated <c>PREPARE TRANSACTION</c> statement for <paramref name="gid"/>.</summary>
