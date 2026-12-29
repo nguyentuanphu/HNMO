@@ -1452,7 +1452,7 @@ void mu::ui::window::COptionWindow::RmlClickClose()
 void mu::ui::window::COptionWindow::RmlClickReportBug()
 {
     RmlClickClose();
-    CHnmoBugReportWindow::Instance().Open();
+    mu::ui::hnmo::CHnmoBugReportWindow::Instance().Open();
 }
 
 void mu::ui::window::COptionWindow::OnSoundVolumeChanged()
