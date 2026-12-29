@@ -81,12 +81,15 @@ internal class StoreTests : ActionTestBase
         {
             case "level":
                 this.Player.Attributes!.AddElement(new HNMO.AttributeSystem.SimpleElement(-0.5f, HNMO.AttributeSystem.AggregateType.AddRaw), Stats.Level);
+                message = PlayerMessage.PersonalStoreMinimumLevel;
                 break;
             case "price":
                 item.StorePrice = null;
+                message = PlayerMessage.PersonalStoreItemNotPriced;
                 break;
             case "harmony":
                 item.ItemOptions.Add(new Model.ItemOptionLink { Id = Guid.NewGuid(), ItemOption = ModelBuilder.Option(ItemOptionTypes.HarmonyOption), Level = 1 });
+                message = PlayerMessage.PersonalStoreHarmonyNotAllowed;
                 break;
             case "item currency":
                 item.StorePriceItemDefinition = this.Kind();
