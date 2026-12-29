@@ -1,8 +1,8 @@
 # HNMO Core Wave 6 Readiness
 
-This document records the verified Core baseline at `core/integration-check` (`3a30485c`), the 19/19 test scorecard, the `PacketGenerator` / `Packets` audit, the exact breakdown of skipped integration tests, the read-only source hygiene audit, the runbook for the first full real-game Core execution, and the items intentionally parked or deferred past `1.0.9`.
+This document records the verified Core baseline at `core/integration-check` (`ac4303fb`), the 19/19 test scorecard, the `PacketGenerator` / `Packets` audit, the exact breakdown of skipped integration tests, the read-only source hygiene audit, the runbook for the first full real-game Core execution, and the items intentionally parked or deferred past `1.0.9`.
 
-## 1. Verified Baseline (`core/integration-check` @ `3a30485c`)
+## 1. Verified Baseline (`core/integration-check` @ `ac4303fb`)
 
 - **Standalone solution:** `server/src/HNMO.Core.sln` — **50 `.csproj` projects** (52 solution entries including 2 solution folders)
   - `src/`: **31** Core library, generator, tooling, and host projects under `server/src/Core/`
@@ -11,14 +11,14 @@ This document records the verified Core baseline at `core/integration-check` (`3
 - **NuGet audit:** `HNMO.Core.Web.Tests` and `HNMO.Core.Startup.Tests` transitive vulnerability checks report **0 vulnerable packages**.
 - **Embedded Admin Panel seam:** `AdminPanelHostExtensions` embeds `HNMO.Core.Web.AdminPanel` inside `RealmHost` on an opt-in basis (`--with-admin-panel` or explicit `AdminPanelHostExtensions` construction), exposing anonymous `GET /healthz` and guarding `MapStaticAssets()` when running under non-Web SDK hosts (`Startup` / `testhost`).
 
-### 1.1 19/19 Test Scorecard (`3a30485c`)
+### 1.1 19/19 Test Scorecard (`ac4303fb`)
 
 | Test Project | Passed | Failed | Skipped | Verified Commit |
 |---|---:|---:|---:|---|
 | `HNMO.Core.AttributeSystem.Tests` | 110 | 0 | 0 | `eb13484f` |
-| `HNMO.Core.DataModel.Tests` | 905 | 0 | 0 | `3a30485c` |
+| `HNMO.Core.DataModel.Tests` | 911 | 0 | 0 | `93567adf` |
 | `HNMO.Core.Discord.Tests` | 66 | 0 | 0 | `d04dd036` |
-| `HNMO.Core.GameLogic.Tests` | 7,367 | 0 | 0 | `3a30485c` *(0 hangs)* |
+| `HNMO.Core.GameLogic.Tests` | 7,423 | 0 | 0 | `ac4303fb` *(0 hangs)* |
 | `HNMO.Core.GameServer.Tests` | 1,517 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.GeneratorsAndTelemetry.Tests` | 40 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.Interfaces.Tests` | 243 | 0 | 0 | `c7681378` |
@@ -26,15 +26,15 @@ This document records the verified Core baseline at `core/integration-check` (`3
 | `HNMO.Core.Network.Tests` | 36 | 0 | 0 | `2849f458` |
 | `HNMO.Core.Packets.Tests` | 749 | 0 | 0 | `2849f458` |
 | `HNMO.Core.Pathfinding.Tests` | 60 | 0 | 0 | `eb13484f` |
-| `HNMO.Core.Persistence.EntityFramework.Tests` | 436 | 0 | 169 | `80a7ebdb` |
+| `HNMO.Core.Persistence.EntityFramework.Tests` | 441 | 0 | 169 | `66e0372c` |
 | `HNMO.Core.Persistence.InMemory.Tests` | 176 | 0 | 0 | `8639f421` |
 | `HNMO.Core.Persistence.Initialization.Tests` | 283 | 0 | 32 | `80a7ebdb` |
-| `HNMO.Core.Persistence.Tests` | 884 | 0 | 0 | `eb13484f` |
+| `HNMO.Core.Persistence.Tests` | 885 | 0 | 0 | `66e0372c` |
 | `HNMO.Core.PlugIns.Tests` | 56 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.SmallServers.Tests` | 236 | 0 | 0 | `eb13484f` |
-| `HNMO.Core.Startup.Tests` | 252 | 0 | 63 | `3a30485c` |
-| `HNMO.Core.Web.Tests` | 162 | 0 | 0 | `3a30485c` |
-| **Total (19/19 suites)** | **13,657** | **0** | **264** | **`13,921` total** |
+| `HNMO.Core.Startup.Tests` | 257 | 0 | 63 | `66e0372c` |
+| `HNMO.Core.Web.Tests` | 188 | 0 | 0 | `b2d141c6` |
+| **Total (19/19 suites)** | **13,756** | **0** | **264** | **`14,020` total** |
 
 ## 2. Exact Breakdown of Skipped Tests (`264` Total)
 
@@ -133,7 +133,7 @@ Expect **0 failed** and **0 environment-gated skips** (only the realm-specific s
   - whether Season 9 data is present (`hasSeasonNineData`),
   - the old list of realms that already ran together (`previousRealms`),
   - the one season that already had characters (`soleRealmWithCharacters`).
-- **4 `ItemExtensions` stack overloads approved (`3a30485c`):** 3 rules implemented (`14/29`, `14/101`, `14/110`, `>= definition.Durability`, `Durability > 1` keeps limit); item end time awaits spec.
+- **4 `ItemExtensions` stack overloads approved (`3a30485c`) and item end time implemented (`7cefab2f`):** 3 stack rules implemented (`14/29`, `14/101`, `14/110`, `>= definition.Durability`, `Durability > 1` keeps limit); nullable `Item.ExpiresAtUtc` and `CharacterTimedEffect.IsPurchased` landed across all 4 layers; all 8 subsystems of the `22 Dec` Core parity spec are complete across Chunks 1–5 (`ac4303fb`).
 - **`CashShopCatalogCheck.cs:19` `TODO` retired (`3a30485c`):** replaced with `AdminPanelRealmContext(SeasonKey)`.
 - **Paused awaiting specs (reverted from `core/integration-check`):**
   - Price-band evaluator & capability-lease verifier seams (`core/economy-lease-seams-197`, `fc6403c3`, reverted by `96979cd8`).
@@ -174,3 +174,19 @@ Scanned **4,168** `.cs`/`.razor` files and **50** configuration/project files un
 - Packet `0x71` is held (owned by `PingResponseHandlerPlugIn`; awaiting exact client-device opcode/subcode).
 - Host/startup-layer items are held outside Core: `SeasonLoginTracker`, folder-seat limits/re-entry, `AdvancedAntiCheat` gating/rules, public Hall of Fame / ban list, and account rename / final deletion coordinators.
 - Absent Core types (not invented): `MuHelperFeaturePolicy`, `MuHelperBlobCodec`, `UltimateAutoPlayConfiguration`, `EventChannels`, `TeleportTarget` on `PlayerMovement` (area skills stay safe while teleporting), cross-server Castle Siege `ExtraPrize` delivery, and `ArcaBattle` event engine (`6 x 30` cap awaits engine; only chat/NPC stubs exist).
+
+### Chunk 5 Host-Layer Boundary Notes
+
+Items kept cleanly outside Core without speculative stubs:
+
+- `DB_SEASON_*` machine-bound PostgreSQL logins
+- `pg_dump`/`.enc` encrypted backups
+- `HnmoArenaGuildMember` sync
+- `WorldRegistry`
+- Runtime multi-season teardown
+- `StartFolderSeat`, `HostRulesStart`, and `HostFeatureRules`
+- Native security binary tamper fallback
+- Licence sync, revocation, and doubt windows
+- `HostAgreement`
+- Activity-log archiver
+- Storage overflow recovery, quarantine, and expiry
