@@ -51,6 +51,11 @@ dotnet sln server/src/HNMO.Core.sln list
 - **`HNMO_GAME_DATA`:** Optional path to realm data folders (`s6`, `s9`, `arena`, `classic`). When unset, data-dependent tests in `HNMO.Core.Persistence.Initialization.Tests` are skipped cleanly.
 - **`HNMO_TEST_POSTGRES`:** Optional PostgreSQL connection string used by integration tests in `HNMO.Core.Persistence.EntityFramework.Tests`. When unset, database-dependent tests are skipped cleanly.
 
+## Documentation
+
+- [`BUILD-AND-TEST.md`](BUILD-AND-TEST.md) — build, single-project test commands, `PacketGenerator --verify-csharp`, and embedded Admin Panel launch options
+- [`READINESS.md`](READINESS.md) — Wave 6 baseline snapshot, environment-gated skip breakdown, and real-game runbook
+
 ## Localization & Conventions
 
 - Core resources support English (neutral/base) and Vietnamese (`.vi.resx`) only.
