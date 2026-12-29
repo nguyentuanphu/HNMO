@@ -1,0 +1,103 @@
+@using System.Globalization
+
+<div class="card border-secondary-subtle mb-3" id="hub-connection-grace-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <div class="d-flex align-items-center gap-2">
+            <strong class="small">
+                @(IsVi ? "Kết nối HNMO Hub & Thời gian ân hạn Offline 72 giờ" : "HNMO Hub Connection & 72h Offline-Grace Status")
+            </strong>
+            <InfoTip WhatItChangesEn="Explains how your server behaves when Hub is Online, briefly offline (<= 72h grace), or offline over 72 hours."
+                     WhatItChangesVi="Giải thích cách máy chủ hoạt động khi Hub Trực tuyến, mất kết nối ngắn (<= 72h ân hạn), hoặc mất kết nối quá 72 giờ."
+                     ImpactEn="Read-only status explainer; zero player data, accounts, or worlds are ever deleted if Hub is unreachable."
+                     ImpactVi="Thẻ giải thích chỉ đọc; không bao giờ xóa dữ liệu người chơi, tài khoản hay thế giới khi mất kết nối Hub."
+                     RequiresRestart="false" />
+        </div>
+        <span class="badge @CurrentState.BadgeClass" id="hub-grace-status-badge">
+            @(IsVi ? CurrentState.LabelVi : CurrentState.LabelEn)
+        </span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @foreach (var tier in GraceTiers)
+        {
+            <li class="list-group-item py-2 px-3">
+                <div class="fw-semibold">@(IsVi ? tier.TitleVi : tier.TitleEn)</div>
+                <div class="text-body-secondary">@(IsVi ? tier.DetailVi : tier.DetailEn)</div>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>
+    /// Optional offline hours used to preview or evaluate the active Hub grace state.
+    /// </summary>
+    [Parameter]
+    public double? OfflineHours { get; set; }
+
+    /// <summary>
+    /// Represents one Hub connectivity / grace tier explanation.
+    /// </summary>
+    public sealed record HubGraceTier(
+        string Id,
+        string LabelEn,
+        string LabelVi,
+        string BadgeClass,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi);
+
+    /// <summary>
+    /// The three deterministic Hub connectivity states: Online, Offline Grace (&lt;= 72h), and Offline &gt; 72h Free-tier fallback.
+    /// </summary>
+    public static IReadOnlyList<HubGraceTier> GraceTiers { get; } =
+    [
+        new(
+            "online",
+            "Online",
+            "Trực tuyến",
+            "text-bg-success",
+            "1. Connected to Hub (Online)",
+            "1. Đã kết nối Hub (Trực tuyến)",
+            "Your host plan, signed manifest, and optional Hub features stay continuously synchronized with zero interruption.",
+            "Gói dịch vụ, bản kê khai chữ ký và các tính năng Hub tùy chọn được đồng bộ liên tục không gián đoạn."),
+        new(
+            "grace-72h",
+            "Offline Grace <= 72h",
+            "Ân hạn Offline <= 72h",
+            "text-bg-warning",
+            "2. Briefly Offline (Offline Grace <= 72h)",
+            "2. Mất kết nối ngắn (Ân hạn Offline <= 72 giờ)",
+            "All players keep playing normally with your active plan and realms running on local signed cache for up to 72 hours.",
+            "Toàn bộ người chơi vẫn chơi bình thường với gói và các season đang chạy nhờ bộ nhớ đệm có chữ ký tối đa 72 giờ."),
+        new(
+            "fallback-over-72h",
+            "Offline > 72h (Free-Tier Fallback)",
+            "Offline > 72h (Dự phòng Gói Miễn phí)",
+            "text-bg-secondary",
+            "3. Offline > 72h (Graceful Free-Tier Fallback)",
+            "3. Mất kết nối > 72 giờ (Chuyển về Gói Miễn phí an toàn)",
+            "Server falls back gracefully to Free-tier limits without deleting any player data, accounts, items, or worlds; full plan resumes automatically when Hub reconnects.",
+            "Máy chủ chuyển về giới hạn Gói Miễn phí một cách an toàn mà KHÔNG xóa bất kỳ dữ liệu người chơi, tài khoản, vật phẩm hay thế giới nào; gói đầy đủ tự khôi phục ngay khi kết nối lại Hub."),
+    ];
+
+    private HubGraceTier CurrentState => EvaluateState(this.OfflineHours);
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Evaluates which Hub connectivity state applies for a given offline duration (null or &lt;= 0 means Online).
+    /// </summary>
+    public static HubGraceTier EvaluateState(double? offlineHours)
+    {
+        if (offlineHours is null || offlineHours <= 0)
+        {
+            return GraceTiers[0];
+        }
+
+        return offlineHours <= 72
+            ? GraceTiers[1]
+            : GraceTiers[2];
+    }
+}
