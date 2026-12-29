@@ -164,6 +164,15 @@ public class BuyRequestAction
         }
 
         var isKept = false;
+        var restrictions = seller.GameContext.Restrictions as PlayerRestrictions;
+        var sellerCharacter = seller.SelectedCharacter;
+        var markedPending = restrictions is not null && sellerCharacter is not null;
+        if (markedPending)
+        {
+            restrictions!.MarkSalePending(sellerCharacter!, slot);
+        }
+
+        var saveSettled = false;
         try
         {
             ShopPrice.Set(item, null);
@@ -173,6 +182,7 @@ public class BuyRequestAction
             }
 
             var saved = await PersistenceTurns.SaveAsync(buyer, seller, [item], exchange.PaidItems).ConfigureAwait(false);
+            saveSettled = saved != TradeSaveResult.Unknown;
             isKept = saved != TradeSaveResult.NotSaved;
             if (saved == TradeSaveResult.Saved)
             {
@@ -203,6 +213,14 @@ public class BuyRequestAction
                 await bag.RemoveItemAsync(item).ConfigureAwait(false);
                 ShopPrice.Set(item, price);
                 await store.AddItemAsync(slot, item).ConfigureAwait(false);
+                if (markedPending)
+                {
+                    restrictions!.ClearPendingSale(sellerCharacter!, slot);
+                }
+            }
+            else if (saveSettled && markedPending)
+            {
+                restrictions!.ClearPendingSale(sellerCharacter!, slot);
             }
         }
     }

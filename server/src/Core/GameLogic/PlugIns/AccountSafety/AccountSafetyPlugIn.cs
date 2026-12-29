@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.AccountSafety;
 
 using System.ComponentModel.DataAnnotations;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -32,6 +33,11 @@ public class AccountSafetyPlugIn :
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    private static readonly JsonSerializerOptions LegacyJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
     };
 
     private readonly ConditionalWeakTable<Player, SessionUnlock> _unlocks = [];
@@ -235,7 +241,7 @@ public class AccountSafetyPlugIn :
         return ok;
     }
 
-    /// <summary>Verifies <paramref name="pin"/> and unlocks the session if valid.</summary>
+    /// <summary>Verifies <paramref name="pin"/> and unlocks both the session and the vault if valid.</summary>
     public bool TryUnlockSession(Player player, string pin, out string message)
     {
         if (player.Account is null)
@@ -252,16 +258,12 @@ public class AccountSafetyPlugIn :
 
         if (!hasPin)
         {
+            player.UnlockVault();
             message = "No PIN is configured.";
             return true;
         }
 
-        var cfg = this.Configuration ?? new AccountSafetyConfiguration();
-        var now = player.GameContext.Clock.UtcNow;
-        var session = this._unlocks.GetValue(player, _ => new());
-        session.UnlockedUntilUtc = cfg.UnlockedMinutes > 0
-            ? now.AddMinutes(cfg.UnlockedMinutes)
-            : DateTime.MaxValue;
+        this.GrantSessionUnlock(player);
         message = "Account unlocked.";
         return true;
     }
@@ -363,7 +365,7 @@ public class AccountSafetyPlugIn :
             return false;
         }
 
-        var state = this.StateStore.Read<AccountSafetyState>(cfg.FileName, SectionKey);
+        var state = this.ReadStateWithLegacyFallback(cfg);
         if (state is null || !state.Accounts.TryGetValue(account.LoginName, out var rec))
         {
             return false;
@@ -382,7 +384,7 @@ public class AccountSafetyPlugIn :
             return false;
         }
 
-        var state = this.StateStore.Read<AccountSafetyState>(cfg.FileName, SectionKey);
+        var state = this.ReadStateWithLegacyFallback(cfg);
         if (state is null || !state.Accounts.TryGetValue(account.LoginName, out var rec))
         {
             return false;
@@ -400,7 +402,7 @@ public class AccountSafetyPlugIn :
     {
         var cfg = this.Configuration ?? new AccountSafetyConfiguration();
         var login = player.Account?.LoginName ?? string.Empty;
-        var state = this.StateStore.Read<AccountSafetyState>(cfg.FileName, SectionKey);
+        var state = this.ReadStateWithLegacyFallback(cfg);
         AccountSafetyState.AccountRecord? rec = null;
         if (state is not null && !string.IsNullOrEmpty(login))
         {
@@ -443,6 +445,18 @@ public class AccountSafetyPlugIn :
 
         var json = JsonSerializer.Serialize(payload, JsonOptions);
         await player.ShowAsync<IHnmoAccountSafetyViewPlugIn>(v => v.ShowAccountSafetyAsync(json, requested)).ConfigureAwait(false);
+    }
+
+    /// <summary>Marks <paramref name="player"/>'s safety session as unlocked and unlocks the vault.</summary>
+    /// <param name="player">The player.</param>
+    internal void GrantSessionUnlock(Player player)
+    {
+        var cfg = this.Configuration ?? new AccountSafetyConfiguration();
+        var session = this._unlocks.GetValue(player, _ => new());
+        session.UnlockedUntilUtc = cfg.UnlockedMinutes > 0
+            ? player.GameContext.Clock.UtcNow.AddMinutes(cfg.UnlockedMinutes)
+            : DateTime.MaxValue;
+        player.UnlockVault();
     }
 
     private static bool HasIdentity(AccountSafetyState.LockedItemEntry entry)
@@ -544,6 +558,81 @@ public class AccountSafetyPlugIn :
 
         message = limitHit ? "Maximum locked items reached." : added ? "Item locked." : "Could not lock item.";
         return added;
+    }
+
+    private AccountSafetyState? ReadStateWithLegacyFallback(AccountSafetyConfiguration cfg)
+    {
+        var state = this.StateStore.Read<AccountSafetyState>(cfg.FileName, SectionKey);
+        var legacyPath = string.Equals(Path.GetFileName(cfg.FileName), "account-safety.json", StringComparison.OrdinalIgnoreCase)
+            ? cfg.FileName
+            : Path.Combine(Path.GetDirectoryName(cfg.FileName) ?? string.Empty, "account-safety.json");
+        if (!File.Exists(legacyPath))
+        {
+            return state;
+        }
+
+        try
+        {
+            var raw = File.ReadAllText(legacyPath);
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return state;
+            }
+
+            var merged = state ?? new AccountSafetyState();
+            AccountSafetyState? legacy = null;
+            if (doc.RootElement.TryGetProperty("accounts", out _) || doc.RootElement.TryGetProperty("Accounts", out _))
+            {
+                legacy = JsonSerializer.Deserialize<AccountSafetyState>(raw, LegacyJsonOptions);
+            }
+            else
+            {
+                var flat = JsonSerializer.Deserialize<Dictionary<string, AccountSafetyState.AccountRecord>>(raw, LegacyJsonOptions);
+                if (flat is not null)
+                {
+                    legacy = new AccountSafetyState { Accounts = new(flat, StringComparer.OrdinalIgnoreCase) };
+                }
+            }
+
+            if (legacy is null)
+            {
+                return merged;
+            }
+
+            foreach (var (login, legacyRec) in legacy.Accounts)
+            {
+                if (!merged.Accounts.TryGetValue(login, out var target))
+                {
+                    merged.Accounts[login] = legacyRec;
+                    continue;
+                }
+
+                foreach (var entry in legacyRec.LockedItems)
+                {
+                    var exists = target.LockedItems.Any(e =>
+                        (entry.ItemId is { } id && id != Guid.Empty && e.ItemId == id)
+                        || (entry.Serial is { } serial && serial != Guid.Empty && e.Serial == serial)
+                        || (!HasIdentity(e) && !HasIdentity(entry)
+                            && string.Equals(e.Storage, entry.Storage, StringComparison.OrdinalIgnoreCase)
+                            && e.Slot == entry.Slot));
+                    if (!exists)
+                    {
+                        target.LockedItems.Add(entry);
+                    }
+                }
+            }
+
+            return merged;
+        }
+        catch (IOException)
+        {
+            return state;
+        }
+        catch (JsonException)
+        {
+            return state;
+        }
     }
 
     private void UpdateLockedItemLocation(Player player, Item item)

@@ -213,6 +213,11 @@ public class MoveItemAction
             ItemExpirySender.QueueItemExpiry(player, item);
         }
 
+        if (move.Involves(Storages.ChaosMachine))
+        {
+            player.BackupInventory?.MarkOffered(item);
+        }
+
         if (move.Involves(Storages.Trade) && player.TradingPartner is Player partner)
         {
             player.BackupInventory?.MarkOffered(item);
@@ -261,6 +266,12 @@ public class MoveItemAction
         }
 
         player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(other, false));
+        if (move.Involves(Storages.ChaosMachine))
+        {
+            player.BackupInventory?.MarkOffered(item);
+            player.BackupInventory?.MarkOffered(other);
+        }
+
         if (move.Involves(Storages.Trade) && player.TradingPartner is Player partner)
         {
             player.BackupInventory?.MarkOffered(item);

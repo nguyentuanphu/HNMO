@@ -66,16 +66,26 @@ internal class NpcDialogTests : ActionTestBase
         Assert.That(this.Player.Vault, Is.Null);
     }
 
-    /// <summary>The realm or a lock of the account can refuse the vault.</summary>
+    /// <summary>The realm refuses opening the vault; a locked session still opens the vault NPC so the PIN prompt can be shown.</summary>
     /// <param name="isLocked">Whether it's the lock.</param>
     [Test]
     public async Task RefusedVaultAsync([Values] bool isLocked)
     {
         (isLocked ? this.Restrictions.Locked : this.Restrictions.Refused).Add(RestrictedAction.Vault);
         await this.TalkToAsync(this.Npc(NpcWindow.VaultStorage)).ConfigureAwait(false);
-        this.AssertClosed();
-        Assert.That(this.Player.Vault, Is.Null);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"BlueNormal: {(isLocked ? "locked" : "realm")}" }));
+        if (isLocked)
+        {
+            Assert.That(this.Player.Vault, Is.Not.Null);
+            Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "vault" }));
+            await this.CloseAsync().ConfigureAwait(false);
+            Assert.That(this.Player.Vault, Is.Null);
+        }
+        else
+        {
+            this.AssertClosed();
+            Assert.That(this.Player.Vault, Is.Null);
+            Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: realm" }));
+        }
     }
 
     /// <summary>Whoever works on items could lose them, so the state before is kept while the window is open.</summary>

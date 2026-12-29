@@ -31,10 +31,14 @@ public class UnlockVaultAction
         {
             if (player.IsVaultLocked)
             {
-                var ok = AccountSafetyPlugIn.Find(player.GameContext) is { } safety
-                    ? safety.TryVerifyPinWithLockout(player, pin, out _, out _)
-                    : VerifyWithFallbackLockout(player, pin);
-                if (ok)
+                if (AccountSafetyPlugIn.Find(player.GameContext) is { } safety)
+                {
+                    if (safety.TryVerifyPinWithLockout(player, pin, out _, out _))
+                    {
+                        safety.GrantSessionUnlock(player);
+                    }
+                }
+                else if (VerifyWithFallbackLockout(player, pin))
                 {
                     player.UnlockVault();
                 }

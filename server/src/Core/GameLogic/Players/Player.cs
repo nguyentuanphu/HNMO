@@ -1532,9 +1532,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             var offer = this.TradingMoney;
             this.BackupInventory = null;
             this.TradingMoney = 0;
-            await this.RunLoggedAsync(async () => await (backup.IsTradeBackup
-                ? backup.RestoreOfferedOnlyAsync(items, offer)
-                : backup.RestoreAsync(offer)).ConfigureAwait(false)).ConfigureAwait(false);
+            await this.RunLoggedAsync(async () => await backup.RestoreOfferedOnlyAsync(items, offer).ConfigureAwait(false)).ConfigureAwait(false);
             items.AddRange(backup.PutAsideBefore);
         }
 

@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.CastleSiege;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -105,7 +106,12 @@ public partial class CastleSiegeContext
     {
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
         var (result, marks) = (CastleSiegeMarkRegistrationResult.Failed, 0);
-        if (this.State == CastleSiegeState.RegisterMark)
+        var currentState = player.PlayerState.CurrentState;
+        var isBusyWithItems = player.BackupInventory is not null
+            || currentState == PlayerState.TradeOpened
+            || currentState == PlayerState.TradeButtonPressed
+            || (player.OpenedNpc is { Definition.NpcWindow: var window } && NpcWindows.IsCrafting(window));
+        if (this.State == CastleSiegeState.RegisterMark && !isBusyWithItems)
         {
             var item = player.Inventory?.GetItem(slot);
             await this.TakeTurnAsync(async () =>

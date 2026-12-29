@@ -166,6 +166,16 @@ public class TradeButtonAction : BaseTradeAction
         }
 
         var (toFirst, toSecond) = (secondOffer.Items, firstOffer.Items);
+        foreach (var item in toFirst)
+        {
+            second.BackupInventory?.MarkOffered(item);
+        }
+
+        foreach (var item in toSecond)
+        {
+            first.BackupInventory?.MarkOffered(item);
+        }
+
         var prices = toFirst.Concat(toSecond).Select(x => (Item: x, Price: ShopPrice.Of(x))).ToList();
         var (firstGot, secondGot) = (0, 0);
         var isKept = false;
