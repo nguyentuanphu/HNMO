@@ -375,3 +375,25 @@ record ServerBandwidthSnapshot
   new(Int32 ServerId, Int64 OutboundBytesTotal, Int64 InboundBytesTotal, Double OutboundBytesPerSecond, Double InboundBytesPerSecond, Int32 ActiveConnections, Int32 ActiveSpectators, DateTimeOffset SampledAtUtc)
 record RealmHealthTelemetry
   new(RealmHeartbeatStatus Heartbeat, IReadOnlyList<ServerBandwidthSnapshot> Servers, Double TotalOutboundBytesPerSecond, Double TotalInboundBytesPerSecond, Int32 TotalActiveConnections, Int32 TotalActiveSpectators, DateTimeOffset CapturedAtUtc)
+
+enum PriceBand
+  BelowBand = 0, Normal = 1, Elevated = 2, Spike = 3, InsufficientHistory = 4
+record PriceBandOptions
+  new(Boolean Enabled = False, Int32 MinimumSamples = 5, Int32 WindowSize = 50, Decimal BelowBandPercent = 98, Decimal ElevatedMaxPercent = 125, Decimal SpikeThresholdPercent = 200, Decimal BelowBandFeeRate = 0.05, Decimal NormalFeeRate = 0.02, Decimal ElevatedFeeRate = 0.08, Decimal SpikeFeeRate = 0.15)
+  Boolean IsEnabledForSeason(String season)
+record PriceBandEvaluation
+  new(PriceBand Band, Decimal MedianPrice, Decimal Ratio, Decimal FeeRate, Int64 FeeAmount, Int64 NetAmount, Boolean IsAnomalous)
+interface IPriceBandEvaluator
+  PriceBandEvaluation Evaluate(Int64 proposedPrice, IReadOnlyList<Int64> recentPrices, PriceBandOptions options)
+
+record CapabilityLeaseClaims
+  new(String HostId, IReadOnlyList<String> AllowedRealms, String PlanTier, DateTimeOffset ExpUtc, String Nonce)
+enum CapabilityLeaseVerificationStatus
+  Valid = 0, InvalidFormat = 1, InvalidSignature = 2, Expired = 3, ReplayedNonce = 4, HostMismatch = 5, RealmNotAllowed = 6
+record CapabilityLeaseVerificationResult
+  new(CapabilityLeaseVerificationStatus Status, CapabilityLeaseClaims Claims, String Reason)
+interface ICapabilityLeaseVerifier
+  CapabilityLeaseVerificationResult Verify(ReadOnlySpan<Byte> payload, ReadOnlySpan<Byte> signature, String expectedHostId, String requestedRealm)
+class CapabilityLeaseVerifier : ICapabilityLeaseVerifier
+  new(Func<ReadOnlyMemory<Byte>, ReadOnlyMemory<Byte>, Boolean> signatureVerifier, TimeProvider timeProvider = default, Int32 maximumTrackedNonces = 4096)
+  CapabilityLeaseVerificationResult Verify(ReadOnlySpan<Byte> payload, ReadOnlySpan<Byte> signature, String expectedHostId, String requestedRealm)
