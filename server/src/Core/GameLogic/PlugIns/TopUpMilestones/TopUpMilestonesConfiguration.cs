@@ -5,23 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.TopUpMilestones;
 
 using System.ComponentModel.DataAnnotations;
-using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Properties;
-
-/// <summary>A single cumulative VND top-up milestone step.</summary>
-public sealed class TopUpMilestoneStep
-{
-    public string Id { get; set; } = string.Empty;
-    public long ThresholdVnd { get; set; }
-    public string TitleEn { get; set; } = string.Empty;
-    public string TitleVi { get; set; } = string.Empty;
-    public CashShopCoinType CoinType { get; set; } = CashShopCoinType.WCoinC;
-    public int Coins { get; set; }
-    public long Zen { get; set; }
-    public byte ItemGroup { get; set; }
-    public short ItemNumber { get; set; }
-    public int ItemQuantity { get; set; }
-}
 
 /// <summary>Configuration for <see cref="TopUpMilestonesPlugIn"/>.</summary>
 public sealed class TopUpMilestonesConfiguration

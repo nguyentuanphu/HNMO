@@ -8,25 +8,6 @@ using System.ComponentModel.DataAnnotations;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Properties;
 
-/// <summary>Exchange tier for Cherry Blossom or Lucky Coin.</summary>
-public sealed class S6ExchangeTier
-{
-    /// <summary>Gets or sets the required item count.</summary>
-    public int RequiredCount { get; set; } = 10;
-
-    /// <summary>Gets or sets the Zen reward.</summary>
-    public long Zen { get; set; }
-
-    /// <summary>Gets or sets the coin reward.</summary>
-    public int Coins { get; set; }
-
-    /// <summary>Gets or sets the coin currency.</summary>
-    public CashShopCoinType CoinType { get; set; } = CashShopCoinType.WCoinC;
-
-    /// <summary>Gets or sets the item reward options (<c>group:number</c>).</summary>
-    public List<string> RewardItems { get; set; } = [];
-}
-
 /// <summary>Configuration for <see cref="S6EventsPlugIn"/>.</summary>
 public sealed class S6EventsConfiguration
 {

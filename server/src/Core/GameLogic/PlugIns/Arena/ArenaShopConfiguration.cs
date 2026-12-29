@@ -7,15 +7,6 @@ namespace HNMO.GameLogic.PlugIns.Arena;
 using System.ComponentModel.DataAnnotations;
 using HNMO.GameLogic.Properties;
 
-/// <summary>An item sold in the Arena Honor Points shop.</summary>
-public sealed class ArenaShopItem
-{
-    public string Key { get; set; } = string.Empty;
-    public byte Group { get; set; }
-    public short Number { get; set; }
-    public int PricePoints { get; set; }
-}
-
 /// <summary>Configuration for <see cref="ArenaShopPlugIn"/>.</summary>
 public sealed class ArenaShopConfiguration
 {

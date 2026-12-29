@@ -8,24 +8,6 @@ using System.ComponentModel.DataAnnotations;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Properties;
 
-/// <summary>Configured jewel currency entry for <see cref="JewelBankPlugIn"/>.</summary>
-public sealed class JewelBankEntry
-{
-    public string Key { get; set; } = string.Empty;
-
-    public string NameEn { get; set; } = string.Empty;
-
-    public string NameVi { get; set; } = string.Empty;
-
-    public byte Group { get; set; }
-
-    public short Number { get; set; }
-
-    public bool Enabled { get; set; } = true;
-
-    public int MaxCapacity { get; set; } = 10_000;
-}
-
 /// <summary>Configuration for <see cref="JewelBankPlugIn"/>.</summary>
 public sealed class JewelBankConfiguration
 {

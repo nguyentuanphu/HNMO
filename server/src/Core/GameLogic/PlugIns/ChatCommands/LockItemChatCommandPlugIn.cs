@@ -48,15 +48,3 @@ public class LockItemChatCommandPlugIn : ChatCommandPlugInBase<LockItemChatComma
         await plugIn.SendStateAsync(player, requested: true).ConfigureAwait(false);
     }
 }
-
-/// <summary>Arguments for <see cref="LockItemChatCommandPlugIn"/> and <see cref="UnlockItemChatCommandPlugIn"/>.</summary>
-public class LockItemChatCommandArgs : ArgumentsBase
-{
-    /// <summary>Gets or sets the inventory slot.</summary>
-    [Argument("slot")]
-    public byte Slot { get; set; }
-
-    /// <summary>Gets or sets the optional 4-digit PIN.</summary>
-    [Argument("pin", false)]
-    public string? Pin { get; set; }
-}

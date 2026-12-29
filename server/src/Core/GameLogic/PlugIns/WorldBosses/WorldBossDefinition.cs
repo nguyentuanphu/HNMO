@@ -4,8 +4,6 @@
 
 namespace HNMO.GameLogic.PlugIns.WorldBosses;
 
-using HNMO.DataModel.Configuration;
-
 /// <summary>Ranking mode for world boss damage distribution.</summary>
 public enum WorldBossRankBy
 {
@@ -33,22 +31,6 @@ public enum WeeklyCategory
 
     /// <summary>Castle Siege weekly ranking.</summary>
     CastleSiege = 4,
-}
-
-/// <summary>Reward configuration for a world boss tier.</summary>
-public sealed class WorldBossRewardTier
-{
-    /// <summary>Gets or sets the coin currency.</summary>
-    public CashShopCoinType CoinType { get; set; } = CashShopCoinType.GoblinPoints;
-
-    /// <summary>Gets or sets the coin amount.</summary>
-    public int Coins { get; set; }
-
-    /// <summary>Gets or sets the Zen amount.</summary>
-    public long Zen { get; set; }
-
-    /// <summary>Gets or sets optional item reward (<c>group:number:level:count</c>).</summary>
-    public string ItemSpec { get; set; } = string.Empty;
 }
 
 /// <summary>Definition of a scheduled world boss.</summary>
@@ -140,36 +122,4 @@ public sealed class WorldBossDefinition
 
     /// <summary>Gets or sets last-hit bonus reward.</summary>
     public WorldBossRewardTier LastHit { get; set; } = new() { Coins = 10 };
-}
-
-/// <summary>Weekly ranking configuration for Boss Hunt and mini-games.</summary>
-public sealed class WeeklyRankingConfiguration
-{
-    /// <summary>Gets or sets a value indicating whether weekly payouts are enabled.</summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>Gets or sets the coin currency.</summary>
-    public CashShopCoinType CoinType { get; set; } = CashShopCoinType.GoblinPoints;
-
-    /// <summary>Gets or sets coin payouts for ranks 1..10.</summary>
-    public List<int> RankCoins { get; set; } = [200, 120, 80, 30, 30, 30, 30, 30, 30, 30];
-
-    /// <summary>Gets or sets points awarded for finishing a mini-game.</summary>
-    public int PointsFinish { get; set; } = 1;
-
-    /// <summary>Gets or sets points awarded for winning a mini-game.</summary>
-    public int PointsWin { get; set; } = 3;
-}
-
-/// <summary>Weekly Castle Siege payout configuration.</summary>
-public sealed class CastleSiegeWeeklyConfiguration
-{
-    /// <summary>Gets or sets a value indicating whether weekly Castle Siege payouts are enabled.</summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>Gets or sets the coin currency.</summary>
-    public CashShopCoinType CoinType { get; set; } = CashShopCoinType.WCoinC;
-
-    /// <summary>Gets or sets the coins awarded per winning guild member.</summary>
-    public int CoinsPerMember { get; set; } = 50;
 }
