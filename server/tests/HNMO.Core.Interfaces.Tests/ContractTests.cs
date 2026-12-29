@@ -77,7 +77,6 @@ internal class ContractTests
                 "LetterHeader.SenderName", "LetterHeader.ReceiverName", "LetterHeader.Subject", "ItemSpecification.GrantedBy", "ItemSpecification.GrantReason", "GameServerAdminResult.Error",
                 "MiniGameEndedEvent.WinnerName", "InvasionStartedEvent.MapName", "CastleSiegeStateChangedEvent.DefendingAllianceName",
                 "MonsterItemDroppedEvent.KillerName", "ChatMessageEvent.TargetName", "CommunityHighlightEvent.SubjectName", "CommunityHighlightEvent.Detail",
-                "CapabilityLeaseVerificationResult.Claims",
             }));
 
         var results = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts).Where(type => !Originals.Contains(type.Name))
