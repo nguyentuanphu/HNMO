@@ -1206,4 +1206,10 @@
   <data name="OfflineTradeStarted" xml:space="preserve">
     <value>Đã bật treo cửa hàng offline. Cửa hàng của bạn sẽ tiếp tục mở sau khi ngắt kết nối.</value>
   </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Hiệu ứng tăng cường đã mua của bạn đang hoạt động.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>Vật phẩm có thời hạn của bạn đã hết hạn: {0}.</value>
+  </data>
 </root>

@@ -76,6 +76,15 @@ internal class InventoryViewTests : ItemViewTestBase
         Assert.That(await this.ShowOneAsync<IItemRemovedPlugIn>(x => x.RemoveItemAsync(20)).ConfigureAwait(false), Is.EqualTo(Hex("C1 05 28 14 01")));
     }
 
+    /// <summary>A time-limited item slot sends <c>C1 D2:12</c> with little-endian slot and expiration timestamp.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PeriodItemInfoAsync()
+    {
+        var bytes = await this.ShowOneAsync<IPeriodItemInfoPlugIn>(x => x.SendPeriodItemInfoAsync(0x0014, 0x67701234)).ConfigureAwait(false);
+        Assert.That(bytes, Is.EqualTo(Hex("C1 0C D2 12 00 00 14 00 34 12 70 67")));
+    }
+
     /// <summary>The results of setting a price have the same numbers in the game and in the packet.</summary>
     [Test]
     public async Task PriceSetAsync([Values] ItemPriceResult result)

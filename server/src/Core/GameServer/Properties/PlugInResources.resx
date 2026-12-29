@@ -2754,4 +2754,10 @@
   <data name="WhisperedChatMessageHandlerPlugIn_Name" xml:space="preserve">
     <value>Whispered chat message handler</value>
   </data>
+  <data name="PeriodItemInfoPlugIn_Description" xml:space="preserve">
+    <value>Shows the expiration time of a time-limited item slot.</value>
+  </data>
+  <data name="PeriodItemInfoPlugIn_Name" xml:space="preserve">
+    <value>Period item info view</value>
+  </data>
 </root>

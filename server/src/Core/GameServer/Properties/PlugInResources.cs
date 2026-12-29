@@ -2764,6 +2764,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>WhisperedChatMessageHandlerPlugIn_Description</c>.</summary>
     public static string WhisperedChatMessageHandlerPlugIn_Description => GetText(nameof(WhisperedChatMessageHandlerPlugIn_Description));
 
+    /// <summary>Gets the text <c>PeriodItemInfoPlugIn_Description</c>.</summary>
+    public static string PeriodItemInfoPlugIn_Description => GetText(nameof(PeriodItemInfoPlugIn_Description));
+
+    /// <summary>Gets the text <c>PeriodItemInfoPlugIn_Name</c>.</summary>
+    public static string PeriodItemInfoPlugIn_Name => GetText(nameof(PeriodItemInfoPlugIn_Name));
+
     /// <summary>Gets the text <c>WhisperedChatMessageHandlerPlugIn_Name</c>.</summary>
     public static string WhisperedChatMessageHandlerPlugIn_Name => GetText(nameof(WhisperedChatMessageHandlerPlugIn_Name));
 

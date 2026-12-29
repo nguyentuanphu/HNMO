@@ -47,7 +47,7 @@ internal class PlayerMessageTests
         RaklionHatcheryOpensIn:1 RaklionSelupanAppeared:1 RaklionSelupanDefeated:2 RequestedLanguageNotFound:1 RequestedPlayerForParty:1
         RequiredArgumentNotUsed:1 RequiredLevelForReset:1 RequiredLevelForStatReset:1 ResetsInfo:2 SelfDefenseDiminishesFormat:2 SelfDefenseInitiatedFormat:2
         SetLevelResult:1 SetLevelUpPointsResult:1 SetMasterLevelResult:1 SetMasterLevelUpPointsResult:1 SetMoneyResult:1 SetResetsResult:1 SetStatResult:3
-        SkillLearned:1 SkipWaitAnnouncedFormat:1 StatPointInfo:2 StatsResetSuccessfully:1 SummonPartyCountdownFormat:1 TalkingNotImplementedFormat:2
+        SkillLearned:1 SkipWaitAnnouncedFormat:1 StatPointInfo:2 StatsResetSuccessfully:1 SummonPartyCountdownFormat:1 TalkingNotImplementedFormat:2 TimeLimitedItemEnded:1
         UnbanAccountOfCharacterResult:2 UnbanAccountResult:2 UnknownAttribute:1 UnknownWarpIndex:1 VipActiveNotice:2 VipExpiringNotice:2 WorldChatMessage:2
         YouAreChatBanned:1 YouGotKilledBy:1
         """;
@@ -61,7 +61,7 @@ internal class PlayerMessageTests
     public void BothLanguagesHaveAllTexts()
     {
         var names = typeof(PlayerMessage).GetProperties(BindingFlags.Public | BindingFlags.Static).Where(x => x.PropertyType == typeof(string)).Select(x => x.Name).ToList();
-        Assert.That(names, Has.Count.EqualTo(397));
+        Assert.That(names, Has.Count.EqualTo(399));
         Assert.That(GetTexts(CultureInfo.InvariantCulture).Keys, Is.EquivalentTo(names));
         Assert.That(GetTexts(Vietnamese).Keys, Is.EquivalentTo(names));
     }
@@ -88,7 +88,7 @@ internal class PlayerMessageTests
     public void TextsHaveTheirPlaces()
     {
         var expected = Places.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')).ToDictionary(x => x[0], x => int.Parse(x[1], CultureInfo.InvariantCulture));
-        Assert.That(expected, Has.Count.EqualTo(179));
+        Assert.That(expected, Has.Count.EqualTo(180));
         foreach (var (name, text) in GetTexts(CultureInfo.InvariantCulture))
         {
             Assert.That(GetPlaceholders(text), Has.Count.EqualTo(expected.GetValueOrDefault(name)), name);
@@ -102,6 +102,24 @@ internal class PlayerMessageTests
         Assert.That(PlayerMessage.InventoryFull, Is.EqualTo("Your inventory is full."));
         PlayerMessage.Culture = CultureInfo.GetCultureInfo("vi-VN");
         Assert.That(PlayerMessage.InventoryFull, Is.EqualTo("Hành trang của bạn đã đầy."));
+    }
+
+    [Test]
+    public void TimeLimitedItemMessagesExistInBothLanguages()
+    {
+        PlayerMessage.Culture = CultureInfo.InvariantCulture;
+        Assert.Multiple(() =>
+        {
+            Assert.That(PlayerMessage.PurchasedBoostIsActive, Is.Not.Empty);
+            Assert.That(string.Format(CultureInfo.InvariantCulture, PlayerMessage.TimeLimitedItemEnded, "Ring"), Does.Contain("Ring"));
+        });
+
+        PlayerMessage.Culture = CultureInfo.GetCultureInfo("vi-VN");
+        Assert.Multiple(() =>
+        {
+            Assert.That(PlayerMessage.PurchasedBoostIsActive, Is.Not.Empty);
+            Assert.That(string.Format(CultureInfo.InvariantCulture, PlayerMessage.TimeLimitedItemEnded, "Nhẫn"), Does.Contain("Nhẫn"));
+        });
     }
 
     private static Dictionary<string, string> GetTexts(CultureInfo culture)
