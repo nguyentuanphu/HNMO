@@ -38,7 +38,7 @@ public partial class ItemCraftingRequiredItem
     public MixResult FailResult { get; set; }
 
     /// <summary>Gets or sets the item level after a failure when <see cref="FailResult"/> is <see cref="MixResult.LevelLowered"/>.</summary>
-    public byte? LevelAfterFail { get; set; }
+    public byte LevelAfterFail { get; set; }
 
     /// <summary>Gets or sets the divisor of the NPC price.</summary>
     public int NpcPriceDivisor { get; set; }

@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Security.Claims;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
@@ -46,7 +47,8 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<SignInTicketService>();
         services.TryAddSingleton<AdminLoginFailureTracker>();
         services.TryAddSingleton<AdminUserSecretProtector>();
-        services.TryAddSingleton(_ => new AdminUserStore(configuration["AdminPanel:AdminUsersPath"]));
+        var realmSeason = configuration["AdminPanel:Season"] ?? configuration["HNMO_SEASON"];
+        services.TryAddSingleton(_ => new AdminUserStore(ResolveAdminSavePath(configuration["AdminPanel:AdminUsersPath"], realmSeason)));
         services.TryAddSingleton<IAdminUserStore>(sp => sp.GetRequiredService<AdminUserStore>());
         services.TryAddSingleton(sp =>
         {
@@ -57,7 +59,7 @@ public static class WebApplicationExtensions
                     ? Task.FromResult<AdminUser?>(boot)
                     : users.FindByIdAsync(id, ct));
         });
-        services.TryAddSingleton(_ => new ApiKeyRegistry(configuration["AdminPanel:ApiKeysPath"]));
+        services.TryAddSingleton(_ => new ApiKeyRegistry(ResolveAdminSavePath(configuration["AdminPanel:ApiKeysPath"], realmSeason)));
         services.TryAddSingleton<IApiKeyRegistry>(sp => sp.GetRequiredService<ApiKeyRegistry>());
         services.TryAddSingleton<OnlinePlayerHistory>();
         services.TryAddSingleton<ConfigurationSearchIndexCache>();
@@ -211,6 +213,16 @@ public static class WebApplicationExtensions
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
         return app;
     }
+
+    /// <summary>Resolves a configured Admin Panel backing file path relative to the per-realm <c>save/</c> directory, preserving rooted paths.</summary>
+    /// <param name="configuredPath">The configured file path; when <c>null</c> or blank, returns <c>null</c> (in-memory mode).</param>
+    /// <param name="season">Optional realm/season identifier.</param>
+    /// <param name="packageRootDirectory">Optional package root directory containing <c>save/</c>.</param>
+    /// <returns>The resolved absolute path, or <c>null</c> when unconfigured.</returns>
+    public static string? ResolveAdminSavePath(string? configuredPath, string? season = null, string? packageRootDirectory = null)
+        => string.IsNullOrWhiteSpace(configuredPath)
+            ? null
+            : HnmoSaveFolder.ResolveStatePath(configuredPath, season, packageRootDirectory);
 
     private static bool IsApiOrAdminEndpoint(PathString path)
         => path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)

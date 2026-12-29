@@ -5976,20 +5976,20 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                 type: "uuid",
                 nullable: true);
 
-            migrationBuilder.AddColumn<float>(
+            migrationBuilder.AddColumn<short>(
                 name: "ExcellentOptionChance",
                 schema: "config",
                 table: "ItemCraftingResultItem",
-                type: "real",
-                nullable: false,
-                defaultValue: 0f);
+                type: "smallint",
+                nullable: true);
 
             migrationBuilder.AddColumn<byte>(
                 name: "LevelAfterFail",
                 schema: "config",
                 table: "ItemCraftingRequiredItem",
                 type: "smallint",
-                nullable: true);
+                nullable: false,
+                defaultValue: (byte)0);
 
             migrationBuilder.AddColumn<int>(
                 name: "IntroducedIn",
@@ -6044,13 +6044,13 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                 nullable: false,
                 defaultValue: 0);
 
-            migrationBuilder.AddColumn<TimeSpan>(
+            migrationBuilder.AddColumn<int>(
                 name: "LordsMixLimitPeriod",
                 schema: "config",
                 table: "CastleSiegeConfiguration",
-                type: "interval",
+                type: "integer",
                 nullable: false,
-                defaultValue: new TimeSpan(0, 0, 0, 0, 0));
+                defaultValue: 0);
 
             migrationBuilder.CreateTable(
                 name: "WeightedValueTable",
@@ -6058,6 +6058,7 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
                     GameConfigurationId = table.Column<Guid>(type: "uuid", nullable: true),
                     Name = table.Column<string>(type: "text", nullable: false)
                 },

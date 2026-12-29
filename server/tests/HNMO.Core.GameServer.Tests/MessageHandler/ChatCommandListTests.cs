@@ -12,6 +12,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.MessageHandler.Originals;
 using HNMO.Interfaces;
 
 /// <summary>Tests for the list of commands and the group of packets to which its request belongs.</summary>
@@ -165,6 +166,10 @@ internal class ChatCommandListTests : HandlerTestBase
 
     private async Task EnterWithProbesAsync(ClientVersion version)
     {
+        this.World.PlugInManager.DeactivatePlugIn<HnmoTicketLoginHandlerPlugIn>();
+        this.World.PlugInManager.DeactivatePlugIn<HnmoArenaTravelRequestHandlerPlugIn>();
+        this.World.PlugInManager.DeactivatePlugIn<HnmoBugReportCommandHandlerPlugIn>();
+
         this.World.PlugInManager.RegisterPlugIn<IChatCommandPlugIn, ListCommand>();
         this.World.PlugInManager.RegisterPlugIn<ISubPacketHandlerPlugIn, ProbeFE>();
         this.World.PlugInManager.RegisterPlugIn<ISubPacketHandlerPlugIn, Probe24>();

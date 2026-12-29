@@ -1,9 +1,10 @@
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <base href="/" />
+    <base href="@BaseHref" />
     <title>HNMO AdminPanel</title>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -12,3 +13,25 @@
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>
+
+@code {
+    private string BaseHref
+    {
+        get
+        {
+            var pathBase = this.HttpContextAccessor.HttpContext?.Request.PathBase.Value;
+            if (string.IsNullOrWhiteSpace(pathBase))
+            {
+                return "/";
+            }
+
+            var trimmed = pathBase.Trim();
+            if (!trimmed.StartsWith('/'))
+            {
+                trimmed = "/" + trimmed;
+            }
+
+            return trimmed.EndsWith('/') ? trimmed : trimmed + "/";
+        }
+    }
+}

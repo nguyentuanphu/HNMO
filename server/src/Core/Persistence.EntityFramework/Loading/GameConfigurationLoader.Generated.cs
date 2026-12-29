@@ -30,7 +30,7 @@ public sealed partial class GameConfigurationLoader
         "SELECT \"Id\", \"GameConfigurationId\", \"Name\" FROM config.\"MasterSkillRoot\"",
         "SELECT \"Id\", \"Aggregation\", \"DisplayValueFormula\", \"ExtendsDuration\", \"MaximumLevel\", \"MinimumLevel\", \"Rank\", \"ReplacedSkillId\", \"RootId\", \"TargetAttributeId\", \"ValueFormula\" FROM config.\"MasterSkillDefinition\"",
         "SELECT \"Id\", \"AreaSkillSettingsId\", \"AttackDamage\", \"DamageType\", \"ElementalModifierTargetId\", \"GameConfigurationId\", \"ImplicitTargetRange\", \"MagicEffectDefId\", \"MasterDefinitionId\", \"MovesTarget\", \"MovesToTarget\", \"Name\", \"Number\", \"NumberOfHitsPerAttack\", \"Range\", \"SkillType\", \"SkipElementalModifier\", \"Target\", \"TargetRestriction\" FROM config.\"Skill\"",
-        "SELECT \"Id\", \"GameConfigurationId\", \"Name\" FROM config.\"WeightedValueTable\"",
+        "SELECT \"Id\", \"Description\", \"GameConfigurationId\", \"Name\" FROM config.\"WeightedValueTable\"",
         "SELECT \"Id\", \"ConsumeEffectId\", \"DropLevel\", \"DropsFromMonsters\", \"Durability\", \"ExcellentBonus\", \"ExcellentRaisesLevel\", \"GameConfigurationId\", \"Group\", \"Height\", \"IntroducedIn\", \"IsActive\", \"IsAmmunition\", \"IsBoundToCharacter\", \"IsDroppable\", \"IsPersonalStoreSellable\", \"IsQuestItem\", \"IsRepairable\", \"IsSellableToNpc\", \"IsStorable\", \"IsTradable\", \"ItemSlotId\", \"MaximumDropLevel\", \"MaximumItemLevel\", \"MaximumSockets\", \"Name\", \"Number\", \"PetExperienceFormula\", \"PriceDefinitionId\", \"SkillId\", \"SocketCountTableId\", \"StatProfileId\", \"StorageLimitPerCharacter\", \"Value\", \"Width\" FROM config.\"ItemDefinition\"",
         "SELECT \"Id\", \"AttackRespawnAreaId\", \"CastleSiegeMapDefinitionId\", \"CrownHoldTimeSeconds\", \"DefenseRespawnAreaId\", \"Enabled\", \"GateBuyPrice\", \"GateRepairCostPerHealthPoint\", \"GuildScoreCastleSiege\", \"GuildScoreCastleSiegeMembers\", \"LandOfTrialsMapDefinitionId\", \"LordsMixEnabled\", \"LordsMixLimit\", \"LordsMixLimitPeriod\", \"MaxAttackingGuilds\", \"ParticipantRewardMinSeconds\", \"RegisterMinLevel\", \"RegisterMinMembers\", \"RepairCostPerUpgradeLevel\", \"RewardItemDefinitionId\", \"SignOfLordItemDefinitionId\", \"SignOfLordItemLevel\", \"StatueBuyPrice\", \"StatueRepairCostPerHealthPoint\" FROM config.\"CastleSiegeConfiguration\"",
         "SELECT \"Id\", \"Direction\", \"IsSpawnGate\", \"MapId\", \"X1\", \"X2\", \"Y1\", \"Y2\" FROM config.\"ExitGate\"",
@@ -582,11 +582,12 @@ public sealed partial class GameConfigurationLoader
     private void ReadWeightedValueTable(DbDataReader reader)
     {
         var item = this._ofWeightedValueTable.Get(reader.GetGuid(0));
-        item.Name = new global::HNMO.Interfaces.LocalizedString(reader.GetString(2));
-        if (!reader.IsDBNull(1))
+        item.Description = new global::HNMO.Interfaces.LocalizedString(reader.GetString(1));
+        item.Name = new global::HNMO.Interfaces.LocalizedString(reader.GetString(3));
+        if (!reader.IsDBNull(2))
         {
-            var target1 = this._ofGameConfiguration.Get(reader.GetGuid(1));
-            target1.RawWeightedValueTables.Add(item);
+            var target2 = this._ofGameConfiguration.Get(reader.GetGuid(2));
+            target2.RawWeightedValueTables.Add(item);
         }
     }
 
@@ -678,7 +679,7 @@ public sealed partial class GameConfigurationLoader
         item.LandOfTrialsMapDefinitionId = reader.IsDBNull(10) ? default(global::System.Guid?) : reader.GetGuid(10);
         item.LordsMixEnabled = reader.GetBoolean(11);
         item.LordsMixLimit = reader.GetInt32(12);
-        item.LordsMixLimitPeriod = reader.GetFieldValue<global::System.TimeSpan>(13);
+        item.LordsMixLimitPeriod = (global::HNMO.DataModel.Configuration.LordsMixLimitPeriod)reader.GetInt32(13);
         item.MaxAttackingGuilds = reader.GetInt32(14);
         item.ParticipantRewardMinSeconds = reader.GetInt32(15);
         item.RegisterMinLevel = reader.GetInt32(16);
@@ -1530,7 +1531,7 @@ public sealed partial class GameConfigurationLoader
         var item = this._ofItemCraftingRequiredItem.Get(reader.GetGuid(0));
         item.AddPercentage = reader.GetByte(1);
         item.FailResult = (global::HNMO.DataModel.Configuration.ItemCrafting.MixResult)reader.GetInt32(2);
-        item.LevelAfterFail = reader.IsDBNull(3) ? default(global::System.Byte?) : reader.GetByte(3);
+        item.LevelAfterFail = reader.GetByte(3);
         item.MaximumAmount = reader.GetByte(4);
         item.MaximumItemLevel = reader.GetByte(5);
         item.MinimumAmount = reader.GetByte(6);
@@ -1586,7 +1587,7 @@ public sealed partial class GameConfigurationLoader
         var item = this._ofItemCraftingResultItem.Get(reader.GetGuid(0));
         item.AddLevel = reader.GetByte(1);
         item.Durability = reader.IsDBNull(2) ? default(global::System.Byte?) : reader.GetByte(2);
-        item.ExcellentOptionChance = reader.GetFloat(3);
+        item.ExcellentOptionChance = reader.IsDBNull(3) ? default(global::System.Int16?) : reader.GetInt16(3);
         item.ItemDefinitionId = reader.IsDBNull(4) ? default(global::System.Guid?) : reader.GetGuid(4);
         item.RandomMaximumLevel = reader.GetByte(5);
         item.RandomMinimumLevel = reader.GetByte(6);

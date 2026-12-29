@@ -582,6 +582,70 @@ internal sealed class AdminPanelHostExtensionsTests
         Assert.That(await run.ConfigureAwait(false), Is.Zero);
     }
 
+    [Test]
+    public async Task AppBaseHrefRespectsWebsitePrefixEndToEndAsync()
+    {
+        await File.WriteAllTextAsync(Path.Combine(this._folder, "appsettings.json"), "{}").ConfigureAwait(false);
+
+        var users = new AdminUserStore();
+        await users.SaveAsync(
+            new AdminUser
+            {
+                Id = Guid.NewGuid(),
+                LoginName = "prefixadmin",
+                NormalizedLoginName = "PREFIXADMIN",
+                PasswordHash = BCryptPasswordHasher.HashPassword("StrongPass1!"),
+                Role = nameof(AdminRole.Administrator),
+                SecurityStamp = "stamp-prefix",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var extensions = new TestAdminPanelHostExtensions(
+            "http://127.0.0.1:0",
+            services => services.AddSingleton<IAdminUserStore>(users),
+            () => { });
+
+        var host = new RealmHost(extensions)
+        {
+            SettingsFolder = this._folder,
+            GetVariable = x => x == "HNMO_SEASON" ? "s6" : null,
+            Started = services =>
+            {
+                var addresses = services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
+                var address = addresses?.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException("Kestrel did not bind an HTTP address.");
+                started.TrySetResult(address);
+            },
+        };
+
+        var run = host.RunAsync(["-demo", "-autostart", "-resolveIP:loopback"], cts.Token);
+        var completed = await Task.WhenAny(started.Task, run).WaitAsync(cts.Token).ConfigureAwait(false);
+        if (completed == run)
+        {
+            Assert.Fail($"RealmHost exited early with code {await run.ConfigureAwait(false)}.");
+        }
+
+        var baseUrl = await started.Task.ConfigureAwait(false);
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        using var rootResponse = await http.GetAsync("/login", cts.Token).ConfigureAwait(false);
+        var rootHtml = await rootResponse.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        Assert.That(rootResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(rootHtml, Does.Contain("<base href=\"/\" />"));
+
+        using var prefixRequest = new HttpRequestMessage(HttpMethod.Get, "/myadmin/login");
+        prefixRequest.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var prefixResponse = await http.SendAsync(prefixRequest, cts.Token).ConfigureAwait(false);
+        var prefixHtml = await prefixResponse.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        Assert.That(prefixResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(prefixHtml, Does.Contain("<base href=\"/myadmin/\" />"));
+
+        await cts.CancelAsync().ConfigureAwait(false);
+        Assert.That(await run.ConfigureAwait(false), Is.Zero);
+    }
+
     private sealed class TestAdminPanelHostExtensions(
         string listenUrl,
         Action<IServiceCollection> configureOverrides,

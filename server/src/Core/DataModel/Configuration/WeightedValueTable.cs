@@ -13,6 +13,9 @@ public partial class WeightedValueTable
     /// <summary>Gets or sets the name.</summary>
     public LocalizedString Name { get; set; }
 
+    /// <summary>Gets or sets the description.</summary>
+    public LocalizedString Description { get; set; }
+
     /// <summary>Gets the weighted entries.</summary>
     [MemberOfAggregate]
     public virtual ICollection<WeightedValue> Values { get; protected set; } = null!;

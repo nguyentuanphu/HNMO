@@ -78,8 +78,8 @@ public sealed class GuildServerConcurrencyPostgresTests
     {
         using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
         var server = new GuildServer(new NoOpPublisher(), this._provider, NullLogger<GuildServer>.Instance);
-        Assert.That(await server.CreateGuildAsync("Concurrent", "Master", this._characters["Master"], new byte[32], 1).ConfigureAwait(false), Is.True);
-        var guildId = await server.GetGuildIdByNameAsync("Concurrent").ConfigureAwait(false);
+        Assert.That(await server.CreateGuildAsync("Concurr", "Master", this._characters["Master"], new byte[32], 1).ConfigureAwait(false), Is.True);
+        var guildId = await server.GetGuildIdByNameAsync("Concurr").ConfigureAwait(false);
 
         var tasks = new List<Task>();
         foreach (var name in new[] { "M1", "M2", "M3", "M4", "M5" })
@@ -100,7 +100,7 @@ public sealed class GuildServerConcurrencyPostgresTests
 
         await using var connection = new NpgsqlConnection(this._connections.GetOwner());
         await connection.OpenAsync().ConfigureAwait(false);
-        await using var scoreCmd = new NpgsqlCommand("SELECT \"Score\" FROM guild.\"Guild\" WHERE \"Name\" = 'Concurrent'", connection);
+        await using var scoreCmd = new NpgsqlCommand("SELECT \"Score\" FROM guild.\"Guild\" WHERE \"Name\" = 'Concurr'", connection);
         var score = Convert.ToInt32(await scoreCmd.ExecuteScalarAsync().ConfigureAwait(false));
         Assert.That(score, Is.EqualTo(25));
     }

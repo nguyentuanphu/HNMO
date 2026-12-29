@@ -224,8 +224,12 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 // Missing: the spec has no rule for failed third wings. They are treated like the first ones.
                 if (result == MixResult.LevelLowered)
                 {
-                    item.Level = link.ItemRequirement.LevelAfterFail ?? (byte)Math.Max(0, item.Level - 1);
-                    item.Durability = Math.Min(item.Durability, player.GameContext.ItemPrices.GetMaximumDurability(item));
+                    var targetLevel = link.ItemRequirement.LevelAfterFail;
+                    if (item.Level > targetLevel)
+                    {
+                        item.Level = targetLevel;
+                        item.Durability = Math.Min(item.Durability, player.GameContext.ItemPrices.GetMaximumDurability(item));
+                    }
                 }
                 else if (result is MixResult.ChaosWeaponAndFirstWingsDowngradedRandom or MixResult.ThirdWingsDowngradedRandom)
                 {

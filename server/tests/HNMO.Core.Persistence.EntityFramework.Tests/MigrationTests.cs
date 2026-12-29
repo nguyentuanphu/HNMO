@@ -84,13 +84,13 @@ public class MigrationTests
     public async Task TablesAreCreatedAsync()
     {
         const string Tables = "SELECT count(*) FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema = ";
-        Assert.That(await this.GetTextAsync($"{Tables}'config'").ConfigureAwait(false), Is.EqualTo("95"));
+        Assert.That(await this.GetTextAsync($"{Tables}'config'").ConfigureAwait(false), Is.EqualTo("97"));
         Assert.That(await this.GetTextAsync($"{Tables}'data'").ConfigureAwait(false), Is.EqualTo("34"));
         Assert.That(await this.GetTextAsync($"{Tables}'guild'").ConfigureAwait(false), Is.EqualTo("2"));
         Assert.That(await this.GetTextAsync($"{Tables}'friend'").ConfigureAwait(false), Is.EqualTo("1"));
         Assert.That(await this.GetTextAsync("SELECT string_agg(\"MigrationId\", ',') FROM public.\"__EFMigrationsHistory\"").ConfigureAwait(false), Does.EndWith("_GameBaseline"));
-        Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_constraint WHERE contype = 'f'").ConfigureAwait(false), Is.EqualTo("258"));
-        Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_indexes WHERE schemaname IN ('config', 'data', 'guild', 'friend') AND indexname ILIKE 'ix_%'").ConfigureAwait(false), Is.EqualTo("254"));
+        Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_constraint WHERE contype = 'f'").ConfigureAwait(false), Is.EqualTo("266"));
+        Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_indexes WHERE schemaname IN ('config', 'data', 'guild', 'friend') AND indexname ILIKE 'ix_%'").ConfigureAwait(false), Is.EqualTo("262"));
     }
 
     /// <summary>CONN-23: a role has all rights in its schema, and only a few in the one with the data of the players.</summary>
