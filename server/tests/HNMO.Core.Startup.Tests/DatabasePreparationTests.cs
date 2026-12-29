@@ -295,13 +295,43 @@ internal class DatabasePreparationTests
         }
     }
 
+    /// <summary>Shared raw-SQL schema hook runs for primary and secondary realms after preparation and is skipped on failure.</summary>
+    [Test]
+    public async Task SharedRealmSchemaInitializerRunsOnSuccessAndSkipsOnFailureAsync()
+    {
+        var recorder = new FakeSharedRealmSchemaInitializer();
+        this._database.Exists = false;
+        await this.PrepareWithSchemaAsync("s6", recorder).ConfigureAwait(false);
+        await this.PrepareWithSchemaAsync("classic", recorder).ConfigureAwait(false);
+        Assert.That(recorder.Seasons, Is.EqualTo(new[] { "s6", "classic" }));
+
+        recorder.Seasons.Clear();
+        this._database = new() { FailedChecks = 5 };
+        Assert.ThrowsAsync<StartupCancelledException>(() => this.PrepareWithSchemaAsync("s9", recorder));
+        Assert.That(recorder.Seasons, Is.Empty);
+    }
+
     private async Task PrepareAsync(string realm = "s6", params string[] args)
+        => await this.PrepareWithSchemaAsync(realm, null, args).ConfigureAwait(false);
+
+    private async Task PrepareWithSchemaAsync(string realm, ISharedRealmSchemaInitializer? sharedSchema, params string[] args)
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         var updates = new DataUpdateService(this._database, new PlugInManager(null, NullLoggerFactory.Instance, services, null));
         FakeInitialization[] versions = [this._seasonSix, new(this._database, "0.97d")];
-        await new DatabasePreparation(this._database, new(realm), new(args, this._variables.GetValueOrDefault), versions, updates, this._logger, this._time)
+        await new DatabasePreparation(this._database, new(realm), new(args, this._variables.GetValueOrDefault), versions, updates, this._logger, this._time, sharedSchema)
             .PrepareAsync().ConfigureAwait(false);
+    }
+
+    private sealed class FakeSharedRealmSchemaInitializer : ISharedRealmSchemaInitializer
+    {
+        public List<string> Seasons { get; } = [];
+
+        public Task EnsureSchemaAsync(string season, System.Threading.CancellationToken cancellationToken = default)
+        {
+            this.Seasons.Add(season);
+            return Task.CompletedTask;
+        }
     }
 
     private async Task CheckPortsAsync(int[] connect, int[] game, int chat)

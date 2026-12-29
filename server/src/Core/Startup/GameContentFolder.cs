@@ -7,19 +7,33 @@ namespace HNMO.Startup;
 using System.IO;
 using System.Security.Cryptography;
 using HNMO.Persistence.Initialization;
+using HNMO.Persistence.Initialization.RealmData;
 using HNMO.Persistence.Initialization.Tables;
 
 /// <summary>Has the content of new databases in files, which aren't part of this repository.</summary>
 /// <param name="path">The folder. It has a folder for each realm, and the folder <c>clients</c> with the serials of the clients.</param>
 public sealed class GameContentFolder(string path)
 {
-    /// <summary>Gets the content of a realm. The files are read when the first data is written.</summary>
+    /// <summary>Gets the content of a realm. When <c>manifest.json</c> is present, the bundle is verified via <see cref="RealmDataSourceVerifier"/>.</summary>
     /// <param name="season">The key of the realm.</param>
     /// <returns>The content.</returns>
     public IGameContent GetContent(string season)
     {
         var folder = Path.Combine(path, season);
-        return new TableGameContent(ReadTable, this.GetClientSerial);
+        var manifestPath = Path.Combine(folder, RealmDataManifestSerializer.DefaultFileName);
+        if (File.Exists(manifestPath))
+        {
+            var source = new DirectoryRealmDataSource(folder);
+            var errors = new RealmDataSourceVerifier().Verify(source);
+            if (errors.Count > 0)
+            {
+                throw new StartupCancelledException($"The realm data bundle in {folder} failed verification: {string.Join("; ", errors)}");
+            }
+
+            return TableGameContent.FromRealmDataSource(source, this.GetClientSerial);
+        }
+
+        return new TableGameContent(ReadTable, this.GetClientSerial, new TerrainFiles(ReadTable));
 
         byte[]? ReadTable(string name)
         {
