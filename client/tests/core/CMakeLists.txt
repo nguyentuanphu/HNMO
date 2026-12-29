@@ -262,4 +262,9 @@ endif()
     SOURCES
         test_safe_filename_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/SafeFilenameGuard.cpp
+
+    NAME character_stat_format_tests
+    SOURCES
+        test_character_stat_format.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Character/CharacterStatFormat.cpp
 )
