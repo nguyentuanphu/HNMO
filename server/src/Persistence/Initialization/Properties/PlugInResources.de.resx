@@ -1068,6 +1068,8 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Eier und Belohnungskisten bleiben in der Tasche</value></data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Eier, Reward Jars und Evomon-Kisten sind nicht handelbar und lassen sich deshalb auch nicht auf den Boden legen.</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Inhalt der Geschenkkisten</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Description" xml:space="preserve"><value>Füllt die acht Geschenkkisten von Season 9 (Gift of Henchmen, Gifts of Knights, Devil's Boxes und Guardsman's Boxes), die noch leer sind. Kisten mit Inhalt bleiben, wie sie sind.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Gegenstände noch ohne Funktion</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Schaltet 12 unfertige Gegenstände von Season 9 ab: das Bloody-Dragon-Set und sieben Gegenstände ohne Funktion, zum Beispiel die Magic Backpacks. Monster lassen sie nicht mehr fallen. Was Spieler schon haben, bleibt. In der Gegenstandsliste kannst du jeden davon wieder einschalten.</value></data>
   <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Vollständige Sets der Season 9</value></data>

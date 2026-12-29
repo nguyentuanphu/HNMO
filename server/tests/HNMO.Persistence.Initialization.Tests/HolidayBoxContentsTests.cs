@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
 using HNMO.Persistence.InMemory;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -151,5 +152,41 @@ internal class HolidayBoxContentsTests
         var unnamed = s9Config.Items.Where(i => i.Group == 14 && i.Number is >= 254 and <= 262).SelectMany(i => i.DropItems)
             .Where(d => string.IsNullOrEmpty(d.Description.GetOwnTranslation(vietnamese))).Select(d => d.Description.ValueInNeutralLanguage);
         Assert.That(unnamed, Is.Empty);
+    }
+
+    /// <summary>
+    /// In a new Season 9 database the boxes of this season come after the other contents, so an update of its own fills them.
+    /// A box which a host filled is left alone, and the other seasons change nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NewSeasonNineHasContentsInItsOwnBoxesAsync()
+    {
+        var (context, gameConfiguration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        var boxes = new short[] { 254, 256, 257, 258, 259, 260, 261, 262 }
+            .Select(number => gameConfiguration.Items.Single(i => i.Group == 14 && i.Number == number)).ToList();
+        Assert.That(boxes.SelectMany(b => b.DropItems), Is.Empty, "before");
+
+        var hostGroup = context.CreateNew<ItemDropItemGroup>();
+        hostGroup.Chance = 1.0;
+        boxes[0].DropItems.Add(hostGroup);
+
+        await new SeasonNineGiftBoxContentsUpdatePlugIn(() => false).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        Assert.That(boxes.Skip(1).SelectMany(b => b.DropItems), Is.Empty, "another season");
+
+        var update = new SeasonNineGiftBoxContentsUpdatePlugIn(() => true);
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(update.RunsOnNewDatabase, Is.True);
+            Assert.That(update.DependsOn.Select(d => d.Key), Does.Contain(typeof(SeasonNineOnlyItemsUpdatePlugIn).GUID));
+            Assert.That(boxes[0].DropItems.Single(), Is.SameAs(hostGroup), "filled by the host");
+            foreach (var box in boxes.Skip(1))
+            {
+                Assert.That(box.DropItems.Sum(d => d.Chance), Is.EqualTo(1.0).Within(0.001), $"14,{box.Number}");
+                Assert.That(box.DropItems.All(d => d.PossibleItems.Count > 0), Is.True, $"14,{box.Number}");
+            }
+        });
     }
 }
