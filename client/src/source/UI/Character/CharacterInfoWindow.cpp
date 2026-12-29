@@ -3,6 +3,7 @@
 #include "UI/Chat/Chat.h"
 #include "UI/Character/CharacterInfoWindow.h"
 #include "GameLogic/Character/CharacterStatFormat.h"
+#include "Core/Utilities/NumericWidthGuard.h"
 #include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
@@ -873,9 +874,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     {
         if (pItemHelper->Type == ITEM_HORN_OF_FENRIR && pItemHelper->ExcellentFlags == 0x04)
         {
-            WORD wLevel = CharacterAttribute->Level;
-            iAttackDamageMin += (wLevel / 12);
-            iAttackDamageMax += (wLevel / 12);
+            const std::uint32_t wLevel = CharacterAttribute->Level;
+            iAttackDamageMin += static_cast<int>(wLevel / 12u);
+            iAttackDamageMax += static_cast<int>(wLevel / 12u);
         }
         if (pItemHelper->Type == ITEM_DEMON)
         {
@@ -1265,7 +1266,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
     {
-        mu_swprintf(strVitality, I18N::Game::HPDD, CharacterAttribute->Life, Master_Level_Data.wMaxLife);
+        mu_swprintf(strVitality, I18N::Game::HPDD,
+                    Core::Utilities::ClampToNonNegativeInt32(CharacterAttribute->Life),
+                    Core::Utilities::ClampToNonNegativeInt32(Master_Level_Data.wMaxLife));
     }
     else
     {
@@ -1321,7 +1324,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
     {
-        mu_swprintf(strEnergy, I18N::Game::ManaDD, CharacterAttribute->Mana, Master_Level_Data.wMaxMana);
+        mu_swprintf(strEnergy, I18N::Game::ManaDD,
+                    Core::Utilities::ClampToNonNegativeInt32(CharacterAttribute->Mana),
+                    Core::Utilities::ClampToNonNegativeInt32(Master_Level_Data.wMaxMana));
     }
     else
         mu_swprintf(strEnergy, I18N::Game::ManaDD, CharacterAttribute->Mana, CharacterAttribute->ManaMax);
@@ -1420,9 +1425,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
         {
             if (pItemHelper->Type == ITEM_HORN_OF_FENRIR && pItemHelper->ExcellentFlags == 0x04)
             {
-                WORD wLevel = CharacterAttribute->Level;
-                iMagicDamageMin += (wLevel / 25);
-                iMagicDamageMax += (wLevel / 25);
+                const std::uint32_t wLevel = CharacterAttribute->Level;
+                iMagicDamageMin += static_cast<int>(wLevel / 25u);
+                iMagicDamageMax += static_cast<int>(wLevel / 25u);
             }
 
             if (pItemHelper->Type == ITEM_DEMON)

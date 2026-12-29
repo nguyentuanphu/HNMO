@@ -267,4 +267,9 @@ endif()
     SOURCES
         test_character_stat_format.cpp
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Character/CharacterStatFormat.cpp
+
+    NAME numeric_width_guard_tests
+    SOURCES
+        test_numeric_width_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/NumericWidthGuard.cpp
 )
