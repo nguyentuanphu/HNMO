@@ -21,7 +21,7 @@ public static class GensRegister
     /// <param name="context">The running game.</param>
     /// <returns>The settings; <c>null</c> if there are no gens. The classic realm never has them.</returns>
     public static GensConfiguration? GetSettings(IGameContext context)
-        => context.Realm != RealmKind.Classic && new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<GensFeaturePlugIn>() is { } feature ? feature.Settings : null;
+        => Seasons.SeasonRegistry.Get(context.Realm).SupportsGens && new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<GensFeaturePlugIn>() is { } feature ? feature.Settings : null;
 
     /// <summary>Determines whether the gens fight on a map.</summary>
     /// <param name="context">The running game.</param>

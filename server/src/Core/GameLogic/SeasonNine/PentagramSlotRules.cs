@@ -16,6 +16,6 @@ public static class PentagramSlotRules
     /// <returns><c>true</c> if the slot takes the item.</returns>
     public static bool Accepts(RealmKind realm, int itemGroup, int itemNumber)
     {
-        return realm == RealmKind.SeasonNine && itemGroup == 12 && itemNumber is >= 200 and <= 214;
+        return Seasons.SeasonRegistry.Get(realm).AcceptsPentagramItem(itemGroup, itemNumber);
     }
 }

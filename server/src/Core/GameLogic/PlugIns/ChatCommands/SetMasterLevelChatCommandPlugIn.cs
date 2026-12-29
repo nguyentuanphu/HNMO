@@ -27,7 +27,9 @@ public class SetMasterLevelChatCommandPlugIn : TargetChatCommandPlugInBase<Targe
     /// <inheritdoc />
     protected override ValueTask HandleTargetAsync(Player player, Player target, Character character, ItemAwareAttributeSystem attributes, TargetValueChatCommandArgs arguments)
     {
-        var maximum = SeasonNineSystemsPlugIn.GetEffectiveMasterLevelCap(target, player.GameContext.Leveling.Rules.MaximumMasterLevel);
+        var maximum = Seasons.SeasonRegistry.Get(target.GameContext.Realm).SupportsMasterSkills
+            ? SeasonNineSystemsPlugIn.GetEffectiveMasterLevelCap(target, player.GameContext.Leveling.Rules.MaximumMasterLevel)
+            : 0;
         if (arguments.Amount < 1 || arguments.Amount > maximum)
         {
             Show(player, () => PlayerMessage.InvalidCharacterLevel, maximum);

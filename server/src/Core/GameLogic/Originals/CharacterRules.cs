@@ -16,11 +16,11 @@ public sealed class CharacterRules : ICharacterRules
 
     /// <inheritdoc />
     public bool IsClassAllowed(RealmKind realm, CharacterClass characterClass)
-        => realm != RealmKind.Classic || characterClass.Number is 0 or 2 or 4 or 6 or 8 or 10 or 12;
+        => Seasons.SeasonRegistry.Get(realm).IsClassAllowed(characterClass);
 
     /// <inheritdoc />
     public bool IsMapAllowed(RealmKind realm, GameMapDefinition map)
-        => realm != RealmKind.Classic || (map.Number == 9 ? map.Discriminator is >= 1 and <= 4 : map.Number is >= 0 and <= 16);
+        => Seasons.SeasonRegistry.Get(realm).IsMapAllowed(map);
 
     /// <inheritdoc />
     public ValueTask<bool> IsNameAllowedAsync(string name) => new(true);

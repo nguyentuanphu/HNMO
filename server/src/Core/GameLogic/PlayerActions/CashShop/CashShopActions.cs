@@ -144,7 +144,7 @@ public class CashShopActions
     private static ValueTask<bool> IsRefusedAsync(Player player) => player.GameContext.Restrictions.RefuseInRealmAsync(player, RestrictedAction.CashShop);
 
     private static bool CanVisit(Player player)
-        => player.GameContext.Realm != RealmKind.Arena
+        => Seasons.SeasonRegistry.Get(player.GameContext.Realm).SupportsCashShop
             && player.GameContext.Configuration.CashShopConfiguration is not null
             && CashShopFeaturePlugIn.GetSettings(player.GameContext) is not null
             && player.PlayerState.CurrentState == PlayerState.EnteredWorld

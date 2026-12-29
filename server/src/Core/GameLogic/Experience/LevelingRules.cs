@@ -60,8 +60,12 @@ public sealed record LevelingRules
     /// <returns>The limits.</returns>
     public static LevelingRules ForRealm(RealmKind realm, int? effectiveMaximumLevel = null, bool preventExperienceOverflow = false)
     {
-        return realm == RealmKind.Classic
-            ? new(350, 0, 255, effectiveMaximumLevel, preventExperienceOverflow)
-            : new(400, 200, 95, effectiveMaximumLevel, preventExperienceOverflow);
+        var capabilities = Seasons.SeasonRegistry.Get(realm);
+        return new(
+            capabilities.MaximumNormalLevel,
+            capabilities.DefaultMasterLevelCap,
+            capabilities.MinimumMonsterLevelForMasterExperience,
+            effectiveMaximumLevel,
+            preventExperienceOverflow);
     }
 }

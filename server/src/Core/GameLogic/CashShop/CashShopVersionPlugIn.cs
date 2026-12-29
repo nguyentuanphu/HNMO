@@ -24,7 +24,7 @@ public class CashShopVersionPlugIn : IPlayerStateChangedPlugIn
         var context = player.GameContext;
         if (previousState == PlayerState.CharacterSelection
             && currentState == PlayerState.EnteredWorld
-            && context.Realm != RealmKind.Arena
+            && Seasons.SeasonRegistry.Get(context.Realm).SupportsCashShop
             && CashShopFeaturePlugIn.GetSettings(context) is not null
             && context.Configuration.CashShopConfiguration is { } shop)
         {
