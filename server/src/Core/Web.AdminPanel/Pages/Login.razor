@@ -1,7 +1,10 @@
 @page "/login"
 @attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Http
 @inject IAdminUserStore UserStore
-@inject AdminLoginService LoginService
+@inject AdminLoginWorkflow LoginWorkflow
+@inject AdminUserSecretProtector SecretProtector
+@inject IHttpContextAccessor HttpContextAccessor
 
 <PageTitle>Sign in - HNMO AdminPanel</PageTitle>
 
@@ -50,12 +53,22 @@
     private string _totpCode = string.Empty;
     private bool _requiresTotp;
     private bool _trustBrowser;
+    private bool _fromAfar;
     private string? _ticket;
     private string? _error;
+
+    protected override void OnInitialized()
+    {
+        if (HttpContextAccessor.HttpContext is { } ctx)
+        {
+            _fromAfar = AuthEndpoints.IsRemoteRequest(ctx);
+        }
+    }
 
     private async Task SubmitAsync()
     {
         _error = null;
+        _ticket = null;
         if (string.IsNullOrWhiteSpace(_loginName) || string.IsNullOrWhiteSpace(_password))
         {
             _error = "Login name and password are required.";
@@ -63,21 +76,61 @@
         }
 
         var user = await UserStore.FindByLoginNameAsync(_loginName).ConfigureAwait(false);
-        if (user is null || user.IsDisabled || !BCryptPasswordHasher.VerifyHashedPassword(_password, user.PasswordHash))
+        var previousLockout = user?.LockoutEnd;
+        var fromAfar = _fromAfar || (HttpContextAccessor.HttpContext is { } ctx && AuthEndpoints.IsRemoteRequest(ctx));
+        var pwdResult = LoginWorkflow.CheckPassword(
+            user,
+            _password,
+            fromAfar,
+            hasTrustedBrowserCookie: false,
+            isPersistent: _trustBrowser);
+
+        if (user is not null && user.LockoutEnd != previousLockout)
         {
-            _error = "Invalid credentials.";
-            return;
+            await UserStore.SaveAsync(user).ConfigureAwait(false);
         }
 
-        if (user.IsTwoFactorEnabled && string.IsNullOrWhiteSpace(_totpCode))
+        switch (pwdResult.State)
         {
-            _requiresTotp = true;
-            return;
-        }
+            case AdminLoginWorkflow.LoginState.LockedOut:
+                _error = "Account is temporarily locked out. Try again later.";
+                return;
+            case AdminLoginWorkflow.LoginState.TwoFactorSetupRequired:
+                _error = "Two-factor authentication must be configured on the host computer before signing in remotely.";
+                return;
+            case AdminLoginWorkflow.LoginState.TwoFactorRequired:
+                _requiresTotp = true;
+                if (string.IsNullOrWhiteSpace(_totpCode))
+                {
+                    return;
+                }
 
-        var claims = user.IsTwoFactorEnabled
-            ? AdminLoginService.CreateClaims(user, "pwd", "mfa")
-            : AdminLoginService.CreateClaims(user, "pwd");
-        _ticket = LoginService.IssueSessionTicket(claims, _trustBrowser);
+                var mfaResult = LoginWorkflow.VerifyTwoFactor(user, _totpCode, SecretProtector, _trustBrowser, out var changed);
+                if (changed && user is not null)
+                {
+                    await UserStore.SaveAsync(user).ConfigureAwait(false);
+                }
+
+                if (mfaResult.State == AdminLoginWorkflow.LoginState.Succeeded)
+                {
+                    _ticket = mfaResult.Ticket;
+                }
+                else if (mfaResult.State == AdminLoginWorkflow.LoginState.LockedOut)
+                {
+                    _error = "Account is temporarily locked out. Try again later.";
+                }
+                else
+                {
+                    _error = "Invalid verification code.";
+                }
+
+                return;
+            case AdminLoginWorkflow.LoginState.Succeeded:
+                _ticket = pwdResult.Ticket;
+                return;
+            default:
+                _error = "Invalid credentials.";
+                return;
+        }
     }
 }

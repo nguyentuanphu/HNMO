@@ -18,6 +18,7 @@ using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,9 +42,21 @@ public static class WebApplicationExtensions
         services.AddAdminOperations(configuration);
         services.AddAdminPanelMcp(configuration);
 
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<SignInTicketService>();
+        services.TryAddSingleton<AdminLoginFailureTracker>();
+        services.TryAddSingleton<AdminUserSecretProtector>();
         services.TryAddSingleton<AdminUserStore>();
         services.TryAddSingleton<IAdminUserStore>(sp => sp.GetRequiredService<AdminUserStore>());
+        services.TryAddSingleton(sp =>
+        {
+            var users = sp.GetRequiredService<IAdminUserStore>();
+            var bootstrap = sp.GetService<IBootstrapAdminUserProvider>();
+            return new AdminPrincipalValidator(
+                (id, ct) => BootstrapAdminUserProvider.IsBootstrapUser(id) && bootstrap?.User is { } boot
+                    ? Task.FromResult<AdminUser?>(boot)
+                    : users.FindByIdAsync(id, ct));
+        });
         services.TryAddSingleton<ApiKeyRegistry>();
         services.TryAddSingleton<IApiKeyRegistry>(sp => sp.GetRequiredService<ApiKeyRegistry>());
         services.TryAddSingleton<OnlinePlayerHistory>();
@@ -74,6 +87,38 @@ public static class WebApplicationExtensions
             {
                 options.LoginPath = "/login";
                 options.AccessDeniedPath = "/access-denied";
+                options.Events.OnValidatePrincipal = async ctx =>
+                {
+                    var validator = ctx.HttpContext.RequestServices.GetRequiredService<AdminPrincipalValidator>();
+                    var status = await validator.ValidateAsync(ctx.Principal, ctx.HttpContext.RequestAborted).ConfigureAwait(false);
+                    if (status != AdminPrincipalStatus.Valid)
+                    {
+                        ctx.RejectPrincipal();
+                        await ctx.HttpContext.SignOutAsync(AdminAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
+                    }
+                };
+                options.Events.OnRedirectToLogin = ctx =>
+                {
+                    if (IsApiOrAdminEndpoint(ctx.Request.Path))
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        return Task.CompletedTask;
+                    }
+
+                    ctx.Response.Redirect(ctx.RedirectUri);
+                    return Task.CompletedTask;
+                };
+                options.Events.OnRedirectToAccessDenied = ctx =>
+                {
+                    if (IsApiOrAdminEndpoint(ctx.Request.Path))
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        return Task.CompletedTask;
+                    }
+
+                    ctx.Response.Redirect(ctx.RedirectUri);
+                    return Task.CompletedTask;
+                };
             })
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
                 ApiKeyAuthenticationDefaults.AuthenticationScheme,
@@ -119,7 +164,9 @@ public static class WebApplicationExtensions
             SupportedUICultures = supportedCultures,
         });
 
-        app.UseMiddleware<WebsitePrefixMiddleware>();
+        var userStore = app.Services.GetRequiredService<IAdminUserStore>();
+        app.UseMiddleware<WebsitePrefixMiddleware>(() => userStore.AnyExistsAsync());
+        app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseAntiforgery();
@@ -138,10 +185,14 @@ public static class WebApplicationExtensions
         app.MapAdminAuthEndpoints();
         app.MapItemIconEndpoints();
         app.MapAdminPanelMcp();
-        app.MapControllers();
+        app.MapControllers().RequireAuthorization();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
         return app;
     }
+
+    private static bool IsApiOrAdminEndpoint(PathString path)
+        => path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/admin", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasRole(ClaimsPrincipal user, string requiredRole)
         => user.FindAll(ClaimTypes.Role)

@@ -18,9 +18,51 @@ public static class AuthEndpoints
     /// <returns>The endpoint route builder.</returns>
     public static IEndpointRouteBuilder MapAdminAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/auth/complete", (Delegate)CompleteAsync).AllowAnonymous();
-        endpoints.MapPost("/auth/logout", (Delegate)LogoutAsync).AllowAnonymous();
+        endpoints.MapPost("/auth/complete", (Delegate)CompleteHttpAsync).AllowAnonymous().DisableAntiforgery();
+        endpoints.MapPost("/auth/logout", (Delegate)LogoutAsync).AllowAnonymous().DisableAntiforgery();
         return endpoints;
+    }
+
+    /// <summary>Handles HTTP <c>POST /auth/complete</c> accepting both form posts (from <c>Login.razor</c>) and JSON payloads.</summary>
+    /// <param name="httpContext">The HTTP context.</param>
+    /// <param name="tickets">The ticket store.</param>
+    /// <returns>The HTTP result.</returns>
+    internal static async Task<IResult> CompleteHttpAsync(HttpContext httpContext, SignInTicketService tickets)
+    {
+        string? ticketValue;
+        bool isFormSubmission;
+        if (httpContext.Request.HasFormContentType)
+        {
+            isFormSubmission = true;
+            var form = await httpContext.Request.ReadFormAsync(httpContext.RequestAborted).ConfigureAwait(false);
+            ticketValue = form["ticket"].ToString();
+        }
+        else if (httpContext.Request.HasJsonContentType())
+        {
+            isFormSubmission = false;
+            var payload = await httpContext.Request.ReadFromJsonAsync<CompleteRequest>(httpContext.RequestAborted).ConfigureAwait(false);
+            ticketValue = payload?.Ticket;
+        }
+        else
+        {
+            return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        if (string.IsNullOrWhiteSpace(ticketValue))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await CompleteAsync(new CompleteRequest(ticketValue), httpContext, tickets).ConfigureAwait(false);
+        if (isFormSubmission && result is Microsoft.AspNetCore.Http.HttpResults.NoContent)
+        {
+            var redirectTarget = httpContext.Request.PathBase.HasValue
+                ? $"{httpContext.Request.PathBase.Value!.TrimEnd('/')}/"
+                : "/";
+            return Results.Redirect(redirectTarget);
+        }
+
+        return result;
     }
 
     /// <summary>Handles <c>POST /auth/complete</c> by redeeming a single-use ticket and signing in.</summary>

@@ -180,13 +180,17 @@ internal sealed class AdminPanelHostExtensionsTests
         using var accountsNoAuth = await http.GetAsync("/api/accounts/by-email?email=test@example.com", cts.Token).ConfigureAwait(false);
         using var charactersNoAuth = await http.GetAsync("/api/characters/test", cts.Token).ConfigureAwait(false);
         using var backupNoAuth = await http.GetAsync("/admin/backup/full", cts.Token).ConfigureAwait(false);
+        using var statusNoAuth = await http.GetAsync("/api/status", cts.Token).ConfigureAwait(false);
+        using var isOnlineNoAuth = await http.GetAsync("/api/is-online/alice", cts.Token).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
-            Assert.That(cashShopNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
-            Assert.That(accountsNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
-            Assert.That(charactersNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
-            Assert.That(backupNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+            Assert.That(cashShopNoAuth.StatusCode, Is.AnyOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden));
+            Assert.That(accountsNoAuth.StatusCode, Is.AnyOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden));
+            Assert.That(charactersNoAuth.StatusCode, Is.AnyOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden));
+            Assert.That(backupNoAuth.StatusCode, Is.AnyOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden));
+            Assert.That(statusNoAuth.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(isOnlineNoAuth.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         });
 
         await cts.CancelAsync().ConfigureAwait(false);
@@ -281,12 +285,161 @@ internal sealed class AdminPanelHostExtensionsTests
         using var backupWithOpKeyReq = new HttpRequestMessage(HttpMethod.Get, "/admin/backup/full");
         backupWithOpKeyReq.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, operatorKey);
         using var backupWithOpKey = await http.SendAsync(backupWithOpKeyReq, cts.Token).ConfigureAwait(false);
+        using var statusWithViewerReq = new HttpRequestMessage(HttpMethod.Get, "/api/status");
+        statusWithViewerReq.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, viewerKey);
+        using var statusWithViewer = await http.SendAsync(statusWithViewerReq, cts.Token).ConfigureAwait(false);
+        using var isOnlineWithViewerReq = new HttpRequestMessage(HttpMethod.Get, "/api/is-online/alice");
+        isOnlineWithViewerReq.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, viewerKey);
+        using var isOnlineWithViewer = await http.SendAsync(isOnlineWithViewerReq, cts.Token).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(backupNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
-            Assert.That(charsNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
-            Assert.That(backupWithOpKey.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+            Assert.That(backupNoAuth.StatusCode, Is.AnyOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden));
+            Assert.That(charsNoAuth.StatusCode, Is.AnyOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden));
+            Assert.That(backupWithOpKey.StatusCode, Is.AnyOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden));
+            Assert.That(statusWithViewer.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(isOnlineWithViewer.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         });
+
+        await cts.CancelAsync().ConfigureAwait(false);
+        Assert.That(await run.ConfigureAwait(false), Is.Zero);
+    }
+
+    [Test]
+    public async Task AuthCompleteFormJsonPrefixAndPrincipalRevalidationEndToEndAsync()
+    {
+        await File.WriteAllTextAsync(Path.Combine(this._folder, "appsettings.json"), "{}").ConfigureAwait(false);
+
+        var users = new AdminUserStore();
+        var tickets = new SignInTicketService();
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var extensions = new TestAdminPanelHostExtensions(
+            "http://127.0.0.1:0",
+            services =>
+            {
+                services.AddSingleton<IAdminUserStore>(users);
+                services.AddSingleton(tickets);
+            },
+            () => { });
+
+        var errors = new StringWriter();
+        var host = new RealmHost(extensions)
+        {
+            SettingsFolder = this._folder,
+            Error = errors,
+            GetVariable = x => x == "HNMO_SEASON" ? "s6" : null,
+            Started = services =>
+            {
+                var addresses = services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
+                var address = addresses?.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException("Kestrel did not bind an HTTP address.");
+                started.TrySetResult(address);
+            },
+        };
+
+        var run = host.RunAsync(["-demo", "-autostart", "-resolveIP:loopback"], cts.Token);
+        var completed = await Task.WhenAny(started.Task, run).WaitAsync(cts.Token).ConfigureAwait(false);
+        if (completed == run)
+        {
+            Assert.Fail($"RealmHost exited early with code {await run.ConfigureAwait(false)}. Error: {errors}\nLogs:\n{string.Join(Environment.NewLine, extensions.Logs)}");
+        }
+
+        var baseUrl = await started.Task.ConfigureAwait(false);
+        var cookies = new CookieContainer();
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = cookies };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(baseUrl) };
+
+        // 1. Trusted prefix header blocks setup when no admin user exists; /accounts does not redirect to /accounts/login.
+        using var prefixBlockedReq = new HttpRequestMessage(HttpMethod.Get, "/myadmin/login");
+        prefixBlockedReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var prefixBlockedResp = await http.SendAsync(prefixBlockedReq, cts.Token).ConfigureAwait(false);
+        Assert.That(prefixBlockedResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        using var accountsUnauth = await http.GetAsync("/accounts", cts.Token).ConfigureAwait(false);
+        Assert.That(accountsUnauth.Headers.Location?.OriginalString ?? string.Empty, Does.Not.Contain("/accounts/login"));
+
+        // Create a local admin without 2FA.
+        var admin = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "localadmin",
+            NormalizedLoginName = "LOCALADMIN",
+            PasswordHash = BCryptPasswordHasher.HashPassword("secret"),
+            Role = nameof(AdminRole.Administrator),
+            SecurityStamp = "stamp-a",
+            IsTwoFactorEnabled = false,
+            IsDisabled = false,
+        };
+        await users.SaveAsync(admin, cts.Token).ConfigureAwait(false);
+
+        // 2. Trusted prefix works once admin exists; remote ticket without amr=mfa is rejected with 401.
+        using var prefixLoginReq = new HttpRequestMessage(HttpMethod.Get, "/myadmin/login");
+        prefixLoginReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var prefixLoginResp = await http.SendAsync(prefixLoginReq, cts.Token).ConfigureAwait(false);
+        Assert.That(prefixLoginResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var remoteTicket = tickets.Issue(AdminLoginService.CreateClaims(admin, "pwd"), isPersistent: false);
+        using var remoteCompleteReq = new HttpRequestMessage(HttpMethod.Post, "/myadmin/auth/complete")
+        {
+            Content = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", remoteTicket)]),
+        };
+        remoteCompleteReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var remoteCompleteResp = await http.SendAsync(remoteCompleteReq, cts.Token).ConfigureAwait(false);
+        Assert.That(remoteCompleteResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        // 3. Unsupported content type returns 415.
+        using var badTypeResp = await http.PostAsync("/auth/complete", new StringContent("ticket=abc", System.Text.Encoding.UTF8, "text/plain"), cts.Token).ConfigureAwait(false);
+        Assert.That(badTypeResp.StatusCode, Is.EqualTo(HttpStatusCode.UnsupportedMediaType));
+
+        // 4. JSON POST /auth/complete succeeds (204, not 415).
+        var jsonTicket = tickets.Issue(AdminLoginService.CreateClaims(admin, "pwd"), isPersistent: false);
+        using var jsonResp = await http.PostAsync(
+            "/auth/complete",
+            new StringContent(JsonSerializer.Serialize(new { ticket = jsonTicket }), System.Text.Encoding.UTF8, "application/json"),
+            cts.Token).ConfigureAwait(false);
+        Assert.That(jsonResp.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        // 5. Form POST /auth/complete on loopback without 2FA succeeds (302 /, not 415 or 401).
+        var formCookies = new CookieContainer();
+        using var formHandler = new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = formCookies };
+        using var formHttp = new HttpClient(formHandler) { BaseAddress = new Uri(baseUrl) };
+        var formTicket = tickets.Issue(AdminLoginService.CreateClaims(admin, "pwd"), isPersistent: false);
+        using var formResp = await formHttp.PostAsync(
+            "/auth/complete",
+            new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", formTicket)]),
+            cts.Token).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(formResp.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(formResp.Headers.Location?.OriginalString, Is.EqualTo("/"));
+        });
+
+        // 6. Authenticated cookie grants /api/status (200); disabling or changing role revokes immediately (401).
+        using var statusOk = await formHttp.GetAsync("/api/status", cts.Token).ConfigureAwait(false);
+        Assert.That(statusOk.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        admin.Role = nameof(AdminRole.Viewer);
+        await users.SaveAsync(admin, cts.Token).ConfigureAwait(false);
+        using var statusRoleChanged = await formHttp.GetAsync("/api/status", cts.Token).ConfigureAwait(false);
+        Assert.That(statusRoleChanged.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        // Restore role and test disable revocation.
+        admin.Role = nameof(AdminRole.Administrator);
+        await users.SaveAsync(admin, cts.Token).ConfigureAwait(false);
+        var formTicket2 = tickets.Issue(AdminLoginService.CreateClaims(admin, "pwd"), isPersistent: false);
+        using var formResp2 = await formHttp.PostAsync(
+            "/auth/complete",
+            new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", formTicket2)]),
+            cts.Token).ConfigureAwait(false);
+        Assert.That(formResp2.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        using var statusOk2 = await formHttp.GetAsync("/api/status", cts.Token).ConfigureAwait(false);
+        Assert.That(statusOk2.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        admin.IsDisabled = true;
+        await users.SaveAsync(admin, cts.Token).ConfigureAwait(false);
+        using var statusDisabled = await formHttp.GetAsync("/api/status", cts.Token).ConfigureAwait(false);
+        Assert.That(statusDisabled.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
         await cts.CancelAsync().ConfigureAwait(false);
         Assert.That(await run.ConfigureAwait(false), Is.Zero);
