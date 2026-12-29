@@ -122,6 +122,7 @@ public sealed class SkillList : ISkillList, IDisposable
         var result = definition.ToAttackSkill();
         return result with
         {
+            SkillNumber = definition.Number,
             Effect = result.Effect ?? known.Select(x => x.Skill!.MagicEffectDef).FirstOrDefault(x => x is not null),
             MasterValues = [.. known.Where(x => x.Skill!.MasterDefinition is { TargetAttribute: null }).Select(x => x.CalculateValue())],
             Attributes = SkillAttributeSystem.Create(definition, known, this._attributes),
@@ -221,7 +222,14 @@ public sealed class SkillList : ISkillList, IDisposable
             }
 
             // What is worn now counts, because the notice of an older change can come later than the one of a newer change.
-            var given = this._inventory.EquippedItems.Where(x => x.HasSkill).Select(x => x.Definition?.Skill).OfType<Skill>().DistinctBy(x => x.Number).ToList();
+            var characterClass = this._character.CharacterClass;
+            var given = this._inventory.EquippedItems
+                .Where(x => x.HasSkill)
+                .Select(x => x.Definition?.Skill)
+                .OfType<Skill>()
+                .Where(x => characterClass is null || x.QualifiedCharacters.Count == 0 || x.QualifiedCharacters.Contains(characterClass))
+                .DistinctBy(x => x.Number)
+                .ToList();
             var before = this._skills;
             this._ofItems = given.ConvertAll(x => this._ofItems.Find(entry => entry.Skill == x) ?? new SkillEntry { Skill = x });
             this.Update();
@@ -247,7 +255,8 @@ public sealed class SkillList : ISkillList, IDisposable
 
     private void AddPassive(SkillEntry skill)
     {
-        if (skill.Skill is { SkillType: SkillType.PassiveBoost, MasterDefinition: { } definition })
+        if (skill.Skill is { MasterDefinition: { } definition }
+            && (skill.Skill.SkillType == SkillType.PassiveBoost || definition.PassivePowerUps.Count > 0))
         {
             try
             {

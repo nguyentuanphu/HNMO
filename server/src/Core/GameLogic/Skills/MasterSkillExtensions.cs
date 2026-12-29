@@ -24,11 +24,15 @@ public static class MasterSkillExtensions
     /// <returns>The value.</returns>
     public static float CalculateDisplayValue(this SkillEntry skillEntry) => skillEntry.CalculateDisplayValue(skillEntry.Level);
 
-    /// <summary>Calculates the value which the client shows for the next level.</summary>
+    /// <summary>Calculates the value which the client shows for the next level, capped at <see cref="MasterSkillDefinition.MaximumLevel"/> when positive.</summary>
     /// <param name="skillEntry">The learned skill.</param>
     /// <returns>The value.</returns>
-    /// <remarks>Unconfirmed: it's also calculated beyond the highest level.</remarks>
-    public static float CalculateNextDisplayValue(this SkillEntry skillEntry) => skillEntry.CalculateDisplayValue(skillEntry.Level + 1);
+    public static float CalculateNextDisplayValue(this SkillEntry skillEntry)
+    {
+        var maxLevel = skillEntry.Skill?.MasterDefinition?.MaximumLevel ?? 0;
+        var nextLevel = maxLevel > 0 ? Math.Min(skillEntry.Level + 1, maxLevel) : skillEntry.Level + 1;
+        return skillEntry.CalculateDisplayValue(nextLevel);
+    }
 
     /// <summary>Calculates the value of a skill.</summary>
     /// <param name="skillEntry">The learned skill.</param>

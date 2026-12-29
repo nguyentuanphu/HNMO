@@ -108,13 +108,21 @@ public class ClearMasterChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatComma
                 player.GameContext.Clock.UtcNow);
         }
 
+        var removedEntries = character.LearnedSkills.Where(s => s.Skill?.MasterDefinition is not null).ToList();
         var removed = ((SkillList)skills).RemoveLearnedMasterSkills();
+        foreach (var entry in removedEntries)
+        {
+            await player.PersistenceContext.DeleteAsync(entry).ConfigureAwait(false);
+        }
+
         var refunded = removed.Sum(x => x.Level);
         character.MasterLevelUpPoints += refunded;
 
         var saved = await player.TrySaveProgressAsync().ConfigureAwait(false);
         if (saved is true)
         {
+            await player.InvokeViewPlugInAsync<ISkillListViewPlugIn>(x => x.UpdateSkillListAsync()).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IUpdateMasterSkillsPlugIn>(x => x.UpdateMasterSkillsAsync()).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
             player.ShowMessage(() => player.GetText(
                 $"Cleared master skills and refunded {refunded} Master points.",

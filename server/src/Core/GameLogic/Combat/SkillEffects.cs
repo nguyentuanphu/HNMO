@@ -50,6 +50,8 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
             await target.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
         }
 
+        await MasterSkillProcs.TryApplyAsync(skill, attacker, target, hit, this._lateDamage, random).ConfigureAwait(false);
+
         return true;
     }
 

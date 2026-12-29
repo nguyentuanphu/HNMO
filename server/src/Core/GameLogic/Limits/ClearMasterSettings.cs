@@ -12,7 +12,7 @@ using HNMO.DataModel.Configuration;
 /// <param name="ClearMasterCoins">Coin fee required.</param>
 /// <param name="ClearMasterCoinType">Currency type for the coin fee.</param>
 public sealed record ClearMasterSettings(
-    bool AllowClearMasterSkills = false,
-    int ClearMasterZen = 0,
+    bool AllowClearMasterSkills = true,
+    int ClearMasterZen = 5_000_000,
     int ClearMasterCoins = 0,
     CashShopCoinType ClearMasterCoinType = CashShopCoinType.GoblinPoints);
