@@ -310,19 +310,27 @@ public class GuildServer : IGuildServer
     /// <inheritdoc />
     public async ValueTask<bool> ChangeGuildMemberPositionByNameAsync(uint guildId, string characterName, GuildPosition role, int masterTotalLevel)
     {
-        if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
-        {
-            return false;
-        }
-
         Guid? matchedCharacterId = null;
-        foreach (var pair in record.Roster)
+        await this._coordinationGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (string.Equals(pair.Value.PlayerName, characterName, StringComparison.OrdinalIgnoreCase))
+            if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
             {
-                matchedCharacterId = pair.Key;
-                break;
+                return false;
             }
+
+            foreach (var pair in record.Roster)
+            {
+                if (string.Equals(pair.Value.PlayerName, characterName, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchedCharacterId = pair.Key;
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            this._coordinationGate.Release();
         }
 
         if (!matchedCharacterId.HasValue)
@@ -1092,8 +1100,13 @@ public class GuildServer : IGuildServer
 
         var priorRivalries = AllianceRivalryEvaluator.CaptureCanonicalRivalPairs(this._guildsByRuntimeId.Values.ToArray());
 
+        var previousAlliance = targetRecord.Entity.AllianceGuild;
         targetRecord.Entity.AllianceGuild = null;
-        await targetRecord.Context.SaveChangesAsync().ConfigureAwait(false);
+        if (!await targetRecord.Context.SaveChangesAsync().ConfigureAwait(false))
+        {
+            targetRecord.Entity.AllianceGuild = previousAlliance;
+            return false;
+        }
 
         if (masterRuntimeId != 0)
         {
@@ -1111,10 +1124,17 @@ public class GuildServer : IGuildServer
 
         if (remainingCount < 2 && masterRecord is not null)
         {
+            var previousMasterAlliance = masterRecord.Entity.AllianceGuild;
             masterRecord.Entity.AllianceGuild = null;
-            await masterRecord.Context.SaveChangesAsync().ConfigureAwait(false);
-            this._loadedAllianceMasters.Remove(masterGuid);
-            await this._publisher.AllianceDisbandedAsync(masterRecord.RuntimeId, masterRecord.RuntimeId).ConfigureAwait(false);
+            if (await masterRecord.Context.SaveChangesAsync().ConfigureAwait(false))
+            {
+                this._loadedAllianceMasters.Remove(masterGuid);
+                await this._publisher.AllianceDisbandedAsync(masterRecord.RuntimeId, masterRecord.RuntimeId).ConfigureAwait(false);
+            }
+            else
+            {
+                masterRecord.Entity.AllianceGuild = previousMasterAlliance;
+            }
         }
 
         await AllianceRivalryEvaluator.ReconcileAndPublishAsync(
@@ -1140,10 +1160,21 @@ public class GuildServer : IGuildServer
             .Where(candidate => candidate.AllianceMasterGuid == masterGuid)
             .ToArray();
 
+        var allSaved = true;
         foreach (var member in membersToClear)
         {
+            var previousAlliance = member.Entity.AllianceGuild;
             member.Entity.AllianceGuild = null;
-            await member.Context.SaveChangesAsync().ConfigureAwait(false);
+            if (!await member.Context.SaveChangesAsync().ConfigureAwait(false))
+            {
+                member.Entity.AllianceGuild = previousAlliance;
+                allSaved = false;
+            }
+        }
+
+        if (!allSaved)
+        {
+            return false;
         }
 
         this._loadedAllianceMasters.Remove(masterGuid);

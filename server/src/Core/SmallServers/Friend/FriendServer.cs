@@ -6,6 +6,7 @@ namespace HNMO.FriendServer;
 
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public class FriendServer : IFriendServer
     private readonly IChatServer _chatCoordinator;
     private readonly IPersistenceContextProvider _persistenceProvider;
     private readonly ILogger<FriendServer> _logger;
+    private readonly SemaphoreSlim _mutationGate = new(1, 1);
     private readonly ConcurrentDictionary<string, OnlineFriend> _onlineRoster = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -70,10 +72,19 @@ public class FriendServer : IFriendServer
     /// <inheritdoc />
     public async ValueTask<bool> FriendRequestAsync(string playerName, string friendName)
     {
+        if (string.IsNullOrWhiteSpace(playerName)
+            || string.IsNullOrWhiteSpace(friendName)
+            || string.Equals(playerName, friendName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         var savedOk = true;
         bool createdFreshRow;
-        using (var store = this._persistenceProvider.CreateNewFriendServerContext())
+        await this._mutationGate.WaitAsync().ConfigureAwait(false);
+        try
         {
+            using var store = this._persistenceProvider.CreateNewFriendServerContext();
             var relation = await store.GetFriendByNamesAsync(playerName, friendName).ConfigureAwait(false);
             createdFreshRow = relation is null;
             if (createdFreshRow)
@@ -83,6 +94,10 @@ public class FriendServer : IFriendServer
                 relation.RequestOpen = true;
                 savedOk = await store.SaveChangesAsync().ConfigureAwait(false);
             }
+        }
+        finally
+        {
+            this._mutationGate.Release();
         }
 
         if (savedOk && this._onlineRoster.TryGetValue(friendName, out var onlineTarget))
@@ -97,8 +112,10 @@ public class FriendServer : IFriendServer
     public async ValueTask FriendResponseAsync(string characterName, string friendName, bool accepted)
     {
         bool saved;
-        using (var store = this._persistenceProvider.CreateNewFriendServerContext())
+        await this._mutationGate.WaitAsync().ConfigureAwait(false);
+        try
         {
+            using var store = this._persistenceProvider.CreateNewFriendServerContext();
             var requesterRecord = await store.GetFriendByNamesAsync(friendName, characterName).ConfigureAwait(false);
             if (requesterRecord is null)
             {
@@ -118,6 +135,10 @@ public class FriendServer : IFriendServer
 
             saved = await store.SaveChangesAsync().ConfigureAwait(false);
         }
+        finally
+        {
+            this._mutationGate.Release();
+        }
 
         if (saved
             && accepted
@@ -133,17 +154,25 @@ public class FriendServer : IFriendServer
     /// <inheritdoc />
     public async ValueTask DeleteFriendAsync(string name, string friendName)
     {
-        if (this._onlineRoster.TryGetValue(name, out var firstOnline)
-            && this._onlineRoster.TryGetValue(friendName, out var secondOnline))
+        await this._mutationGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            firstOnline.RemoveSubscriber(secondOnline);
-            secondOnline.RemoveSubscriber(firstOnline);
-        }
+            if (this._onlineRoster.TryGetValue(name, out var firstOnline)
+                && this._onlineRoster.TryGetValue(friendName, out var secondOnline))
+            {
+                firstOnline.RemoveSubscriber(secondOnline);
+                secondOnline.RemoveSubscriber(firstOnline);
+            }
 
-        using var store = this._persistenceProvider.CreateNewFriendServerContext();
-        await store.DeleteAsync(name, friendName).ConfigureAwait(false);
-        await store.DeleteAsync(friendName, name).ConfigureAwait(false);
-        await store.SaveChangesAsync().ConfigureAwait(false);
+            using var store = this._persistenceProvider.CreateNewFriendServerContext();
+            await store.DeleteAsync(name, friendName).ConfigureAwait(false);
+            await store.DeleteAsync(friendName, name).ConfigureAwait(false);
+            await store.SaveChangesAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            this._mutationGate.Release();
+        }
     }
 
     /// <inheritdoc />

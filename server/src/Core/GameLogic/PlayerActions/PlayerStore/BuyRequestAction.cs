@@ -106,7 +106,7 @@ public class BuyRequestAction
     /// <summary>Checks everything but the payment. It runs in the turn of both players.</summary>
     private static ItemBuyResult? GetRefusal(Player buyer, Player seller, IShopStorage store, byte slot, ShownOffer offer)
     {
-        if (buyer.BackupInventory is not null || seller.BackupInventory is not null)
+        if (buyer.HasOfferedItems || seller.HasOfferedItems)
         {
             return ItemBuyResult.ItemBlock;
         }

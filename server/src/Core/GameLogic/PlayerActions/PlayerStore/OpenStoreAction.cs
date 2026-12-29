@@ -70,7 +70,7 @@ public class OpenStoreAction
         }
 
         // Whoever trades, talks to an NPC, is dead or is in a duel can't open it.
-        var isBusy = player.PlayerState.CurrentState != PlayerState.EnteredWorld || !player.IsAlive || player.BackupInventory is not null || player.DuelRoom is not null;
+        var isBusy = player.PlayerState.CurrentState != PlayerState.EnteredWorld || !player.IsAlive || player.HasOfferedItems || player.DuelRoom is not null;
         var items = store.Items;
         var result = isBusy
             ? StoreOpeningResult.Refused
