@@ -747,7 +747,12 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     IsGift = table.Column<bool>(type: "boolean", nullable: false),
                     GiftSenderName = table.Column<string>(type: "text", nullable: true),
                     GiftMessage = table.Column<string>(type: "text", nullable: true),
-                    AddedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    AddedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ItemGroup = table.Column<byte>(type: "smallint", nullable: true),
+                    ItemNumber = table.Column<short>(type: "smallint", nullable: true),
+                    ItemLevel = table.Column<byte>(type: "smallint", nullable: true),
+                    Quantity = table.Column<int>(type: "integer", nullable: true),
+                    Duration = table.Column<TimeSpan>(type: "interval", nullable: true)
                 },
                 constraints: table =>
                 {

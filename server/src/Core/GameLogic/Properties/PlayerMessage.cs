@@ -94,8 +94,14 @@ public class PlayerMessage
     /// <summary>Gets the text <c>CantResetWithOpenedWindows</c>.</summary>
     public static string CantResetWithOpenedWindows => GetText(nameof(CantResetWithOpenedWindows));
 
+    /// <summary>Gets the text <c>CashShopBoostStarted</c>.</summary>
+    public static string CashShopBoostStarted => GetText(nameof(CashShopBoostStarted));
+
     /// <summary>Gets the text <c>CashShopCharacterClassUnlocked</c>.</summary>
     public static string CashShopCharacterClassUnlocked => GetText(nameof(CashShopCharacterClassUnlocked));
+
+    /// <summary>Gets the text <c>CashShopGiftBlockedAfterTestSpeedUp</c>.</summary>
+    public static string CashShopGiftBlockedAfterTestSpeedUp => GetText(nameof(CashShopGiftBlockedAfterTestSpeedUp));
 
     /// <summary>Gets the text <c>CashShopInventoryExtended</c>.</summary>
     public static string CashShopInventoryExtended => GetText(nameof(CashShopInventoryExtended));

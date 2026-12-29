@@ -72,8 +72,9 @@ internal sealed class Batch7CashShopTests : CashShopTestBase
         this.Package(1, product);
         await this.OpenAsync().ConfigureAwait(false);
         await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
-        var storedId = (await this.StoredAsync().ConfigureAwait(false)).Single().Id;
-        Assert.That(CashShopBoughtProduct.TryGet(storedId, out _), Is.True);
+        var stored = (await this.StoredAsync().ConfigureAwait(false)).Single();
+        Assert.That(CashShopBoughtProduct.HasSnapshot(stored), Is.True);
+        CashShopBoughtProduct.ClearCacheForTests();
 
         // Mutate and remove catalog entry after purchase.
         product.ItemDefinition = mutatedDef;
@@ -86,6 +87,7 @@ internal sealed class Batch7CashShopTests : CashShopTestBase
         await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
 
         var item = this.Player.Inventory!.Items.Single();
+        var remaining = await this.StoredAsync().ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use Success"));
@@ -93,7 +95,7 @@ internal sealed class Batch7CashShopTests : CashShopTestBase
             Assert.That(item.Level, Is.EqualTo(5));
             Assert.That(item.Durability, Is.EqualTo(1));
             Assert.That(item.ExpiresAtUtc, Is.EqualTo(expectedExpiry));
-            Assert.That(CashShopBoughtProduct.TryGet(storedId, out _), Is.False);
+            Assert.That(remaining, Is.Empty);
         });
     }
 

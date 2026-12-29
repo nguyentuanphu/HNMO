@@ -1244,6 +1244,11 @@ Entities.CashShopStorageItem
     GiftSenderName string?
     GiftMessage string?
     AddedAt DateTime
+    ItemGroup byte?
+    ItemNumber short?
+    ItemLevel byte?
+    Quantity int?
+    Duration TimeSpan?
 
 Configuration.WeightedValue
     [Cloneable]

@@ -71,6 +71,11 @@ internal abstract class CashShopTestBase : ActionTestBase
     {
         var result = this.Kind();
         (result.Group, result.Number, result.Durability, result.IsActive) = (group, number, stack, true);
+        if (!this.World.Configuration.Items.Any(x => x.Group == group && x.Number == number))
+        {
+            this.World.Configuration.Items.Add(result);
+        }
+
         return result;
     }
 

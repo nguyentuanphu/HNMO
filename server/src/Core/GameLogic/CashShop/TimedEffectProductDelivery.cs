@@ -149,7 +149,11 @@ public sealed class TimedEffectProductDelivery(ItemIdentifier key) : ICashShopPr
         targetRow.ExpiresAtUtc = newExpiresAtUtc;
         targetRow.IsPurchased = true;
 
-        return (CashShopUseResult.Success, () => default, async () =>
+        return (CashShopUseResult.Success, () =>
+        {
+            player.ShowMessage(() => string.Format(player.Culture, PlayerMessage.CashShopBoostStarted, definition.Name.GetTranslation(player.Culture)));
+            return default;
+        }, async () =>
         {
             await player.MagicEffectList.RemoveEffectAsync(replacement.Id).ConfigureAwait(false);
             if (removedEffect is not null && removedEffect is not IDisposable)

@@ -11,7 +11,9 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CashShop;
+using Microsoft.Extensions.Logging;
 
 /// <summary>What a player can do in the cash shop.</summary>
 /// <remarks>
@@ -289,9 +291,7 @@ public class CashShopActions
             return CashShopUseResult.ItemNotFound;
         }
 
-        var product = CashShopBoughtProduct.TryGet(item.Id, out var snapshot) && snapshot is not null
-            ? snapshot.ToCashShopProduct()
-            : player.GameContext.Configuration.CashShopConfiguration?.FindProduct(item);
+        var product = ResolveProduct(player, item);
         if (product is null)
         {
             return CashShopUseResult.ItemNotFound;
@@ -320,9 +320,27 @@ public class CashShopActions
             return CashShopUseResult.SaveFailed;
         }
 
-        CashShopBoughtProduct.Remove(item.Id);
         await player.RunLoggedAsync(finish).ConfigureAwait(false);
+        player.Logger.LogInformation(
+            "Cash shop item used: account={Account}, character={Character}, storageItem={StorageItemId}, product={ProductSequence}, price={PriceSequence}.",
+            player.Account?.LoginName,
+            player.SelectedCharacter?.Name,
+            item.Id,
+            item.ProductSequence,
+            item.PriceSequence);
         return CashShopUseResult.Success;
+    }
+
+    private static CashShopProduct? ResolveProduct(Player player, CashShopStorageItem item)
+    {
+        if (CashShopBoughtProduct.HasSnapshot(item))
+        {
+            return CashShopBoughtProduct.TryReadFrom(item, player.GameContext.Configuration, out var snapshot) && snapshot is not null
+                ? snapshot.ToCashShopProduct()
+                : null;
+        }
+
+        return player.GameContext.Configuration.CashShopConfiguration?.FindProduct(item);
     }
 
     /// <summary>Finds who gets a gift.</summary>
@@ -381,6 +399,14 @@ public class CashShopActions
         ItemIdentifier? expectedItem = null)
     {
         var account = player.Account!;
+        if (gift is not null
+            && CashShopFeaturePlugIn.GetSettings(player.GameContext) is { BlockGiftingAfterTestSpeedUp: true }
+            && CashShopTestSpeedUpTracker.HasUsed(account.GetAccountId()))
+        {
+            player.ShowMessage(() => PlayerMessage.CashShopGiftBlockedAfterTestSpeedUp);
+            return (CashShopGiftResult.RefusedByPlugIn, null);
+        }
+
         var (result, receiverId) = gift is null
             ? (CashShopGiftResult.Success, account.GetAccountId())
             : await FindRecipientAsync(player, gift.RecipientName).ConfigureAwait(false);
@@ -426,7 +452,6 @@ public class CashShopActions
     {
         var context = player.PersistenceContext;
         var added = new List<object>();
-        var snapshotIds = new List<Guid>();
         foreach (var product in order.Products)
         {
             var item = context.CreateNew<CashShopStorageItem>();
@@ -437,8 +462,7 @@ public class CashShopActions
 
             (item.AccountId, item.ProductSequence, item.PriceSequence, item.AddedAt) = (receiverId, product.ProductSequence, product.PriceSequence, player.GameContext.Clock.UtcNow);
             (item.IsGift, item.GiftSenderName, item.GiftMessage) = (gift is not null, gift is null ? null : player.SelectedCharacter?.Name, gift?.Message);
-            CashShopBoughtProduct.Capture(item.Id, product);
-            snapshotIds.Add(item.Id);
+            CashShopBoughtProduct.CaptureTo(item, product);
             added.Add(item);
         }
 
@@ -446,17 +470,24 @@ public class CashShopActions
         var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
         if (saved is false)
         {
-            foreach (var snapshotId in snapshotIds)
-            {
-                CashShopBoughtProduct.Remove(snapshotId);
-            }
-
             foreach (var entry in added)
             {
                 await context.DeleteAsync(entry).ConfigureAwait(false);
             }
 
             player.GiveCoinsBack(order.Package.CoinType, order.Price, CashShopBalanceReason.CashShopPurchase);
+        }
+        else if (saved is true)
+        {
+            player.Logger.LogInformation(
+                "Cash shop purchase: account={Account}, character={Character}, package={PackageSequence}, price={Price}, coin={CoinType}, gift={IsGift}, recipient={Recipient}.",
+                player.Account?.LoginName,
+                player.SelectedCharacter?.Name,
+                order.Package.PackageSequence,
+                order.Price,
+                order.Package.CoinType,
+                gift is not null,
+                gift?.RecipientName);
         }
 
         return saved is true;

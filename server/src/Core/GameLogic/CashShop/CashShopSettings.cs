@@ -21,4 +21,7 @@ public class CashShopSettings
 
     /// <summary>Gets or sets a value indicating whether new coin minting is locked. While locked, pending coin grants wait intact and existing coins remain spendable.</summary>
     public bool CoinMintingLocked { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether gifting is blocked for accounts that used the test speed-up.</summary>
+    public bool BlockGiftingAfterTestSpeedUp { get; set; } = true;
 }

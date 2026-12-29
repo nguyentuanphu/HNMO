@@ -38,6 +38,11 @@ public static class CashShopProductExtensions
         while (left > 0)
         {
             var item = new TemporaryItem { Definition = definition, Level = product.ItemLevel, Durability = Math.Max((byte)1, definition.Durability) };
+            if (definition.MaximumSockets > 0)
+            {
+                item.SocketCount = definition.MaximumSockets;
+            }
+
             var pieces = 1;
             if (!item.IsWearable())
             {

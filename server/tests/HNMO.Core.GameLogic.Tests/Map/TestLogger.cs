@@ -28,7 +28,11 @@ internal sealed class TestLogger : ILogger
     /// <inheritdoc />
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
-        this.Errors.Add(exception);
+        if (logLevel >= LogLevel.Warning || exception is not null)
+        {
+            this.Errors.Add(exception);
+        }
+
         this.Messages.Add(formatter(state, exception));
         this.Levels.Add(logLevel);
     }

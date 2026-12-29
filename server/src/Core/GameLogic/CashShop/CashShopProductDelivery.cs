@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.CashShop;
 
 using System.Collections.Concurrent;
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
@@ -13,6 +14,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.CashShop;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.Persistence;
 
 /// <summary>Chooses who delivers a product: the plug-in of its item, the one of its group, or otherwise the inventory.</summary>
 internal static class CashShopProductDelivery
@@ -175,9 +177,11 @@ internal static class CashShopProductDelivery
             return (CashShopUseResult.InventoryFull, () => default, null);
         }
 
+        var nowUtc = CharacterTimedEffectRestore.NormalizeUtc(timeProvider?.GetUtcNow().UtcDateTime ?? player.GameContext.Clock.UtcNow);
         var expiresAtUtc = product.Duration > TimeSpan.Zero
-            ? CharacterTimedEffectRestore.NormalizeUtc(timeProvider?.GetUtcNow().UtcDateTime ?? player.GameContext.Clock.UtcNow) + product.Duration
+            ? nowUtc + product.Duration
             : (DateTime?)null;
+        var origins = new List<ItemOriginRecord>();
 
         foreach (var values in items)
         {
@@ -185,6 +189,27 @@ internal static class CashShopProductDelivery
             if (expiresAtUtc is { } expiration)
             {
                 item.ExpiresAtUtc = expiration;
+            }
+
+            if (item.Definition is { } def)
+            {
+                var serial = item.EnsureSerial();
+                origins.Add(new ItemOriginRecord(
+                    Serial: serial,
+                    SourceKind: "cashshop",
+                    SourceDetail: $"product:{product.ProductSequence};price:{product.PriceSequence}",
+                    MapName: player.CurrentMap?.Definition.Name.Value,
+                    MonsterName: null,
+                    AdminUser: null,
+                    GiftId: null,
+                    CreatedAtUtc: new DateTimeOffset(nowUtc, TimeSpan.Zero),
+                    Group: def.Group,
+                    Number: def.Number,
+                    Level: item.Level,
+                    ItemName: def.Name.Value ?? string.Empty,
+                    Reason: "cashshop",
+                    OwnerAccount: player.Account?.LoginName,
+                    OwnerCharacter: player.SelectedCharacter?.Name));
             }
 
             added.Add(item);
@@ -213,7 +238,7 @@ internal static class CashShopProductDelivery
             }
             : null;
 
-        return (CashShopUseResult.Success, () =>
+        return (CashShopUseResult.Success, async () =>
         {
             foreach (var item in added)
             {
@@ -221,7 +246,10 @@ internal static class CashShopProductDelivery
                 ItemExpirySender.QueueItemExpiry(player, item);
             }
 
-            return default;
+            if (origins.Count > 0)
+            {
+                await ItemTraceRegistry.RecordOriginsAsync(origins, CancellationToken.None).ConfigureAwait(false);
+            }
         }, rollback);
     }
 }

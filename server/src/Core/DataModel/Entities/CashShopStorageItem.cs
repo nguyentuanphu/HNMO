@@ -33,4 +33,19 @@ public class CashShopStorageItem
 
     /// <summary>Gets or sets the time at which the item was added.</summary>
     public DateTime AddedAt { get; set; }
+
+    /// <summary>Gets or sets the snapshotted item group captured at purchase time, if recorded.</summary>
+    public byte? ItemGroup { get; set; }
+
+    /// <summary>Gets or sets the snapshotted item number captured at purchase time, if recorded.</summary>
+    public short? ItemNumber { get; set; }
+
+    /// <summary>Gets or sets the snapshotted item level captured at purchase time, if recorded.</summary>
+    public byte? ItemLevel { get; set; }
+
+    /// <summary>Gets or sets the snapshotted quantity captured at purchase time, if recorded.</summary>
+    public int? Quantity { get; set; }
+
+    /// <summary>Gets or sets the snapshotted duration captured at purchase time, if recorded.</summary>
+    public TimeSpan? Duration { get; set; }
 }

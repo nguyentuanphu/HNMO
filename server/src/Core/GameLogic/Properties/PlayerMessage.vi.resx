@@ -81,8 +81,14 @@
   <data name="CantResetWithOpenedWindows" xml:space="preserve">
     <value>Hãy đóng hết cửa sổ trước khi reset.</value>
   </data>
+  <data name="CashShopBoostStarted" xml:space="preserve">
+    <value>Hiệu ứng tăng cường đã bắt đầu: {0}.</value>
+  </data>
   <data name="CashShopCharacterClassUnlocked" xml:space="preserve">
     <value>Bây giờ bạn có thể tạo nhân vật lớp {0}.</value>
+  </data>
+  <data name="CashShopGiftBlockedAfterTestSpeedUp" xml:space="preserve">
+    <value>Tài khoản đã dùng tăng tốc thử nghiệm không thể tặng quà.</value>
   </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
     <value>Hành trang của bạn đã được mở rộng. Hãy chọn lại nhân vật để dùng chỗ mới.</value>

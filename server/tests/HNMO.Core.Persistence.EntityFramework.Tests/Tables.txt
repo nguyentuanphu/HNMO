@@ -1361,12 +1361,17 @@ table data.CashShopCoinGrant key(Id)
 table data.CashShopStorageItem key(Id)
   column AccountId uuid not null
   column AddedAt timestamp with time zone not null
+  column Duration interval
   column GiftMessage text
   column GiftSenderName text
   column Id uuid not null
   column IsGift boolean not null
+  column ItemGroup smallint
+  column ItemLevel smallint
+  column ItemNumber smallint
   column PriceSequence integer not null
   column ProductSequence integer not null
+  column Quantity integer
   reference(AccountId) data.Account(Id) Cascade
   index(AccountId)
 table config.WeightedValue key(Id)
