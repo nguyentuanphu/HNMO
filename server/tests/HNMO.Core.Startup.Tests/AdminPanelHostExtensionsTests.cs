@@ -212,7 +212,6 @@ internal sealed class AdminPanelHostExtensionsTests
             "http://127.0.0.1:0",
             services =>
             {
-                services.AddSingleton(apiKeys);
                 services.AddSingleton<IApiKeyRegistry>(apiKeys);
                 services.AddSingleton<ILoggedInAccountService>(loggedIn);
                 services.AddSingleton<IAdminAuditRepository>(customAudit);
