@@ -41,10 +41,12 @@ public abstract class UpdatePlugInBase : IConfigurationUpdatePlugIn
     public virtual IEnumerable<UpdateDependency> DependsOn => [];
 
     /// <inheritdoc />
-    /// <remarks>As in the present server, the first note with the key counts, also when it isn't installed.</remarks>
+    /// <remarks>Selects the highest-version row for this key with <see cref="ConfigurationUpdate.InstalledAt"/> set, matching <see cref="DataUpdateService"/>.</remarks>
     public async ValueTask ApplyUpdateAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        var note = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).FirstOrDefault(x => x.Key == this.Key);
+        var note = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false))
+            .Where(x => x.Key == this.Key && x.InstalledAt is not null)
+            .MaxBy(x => x.Version);
         await this.ApplyAsync(context, gameConfiguration, note?.Version).ConfigureAwait(false);
         UpdateNote.Write(note ?? context.CreateNew<ConfigurationUpdate>(), this);
     }

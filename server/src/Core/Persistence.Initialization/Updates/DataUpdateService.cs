@@ -12,8 +12,11 @@ using Nito.AsyncEx;
 /// <param name="contextProvider">The provider of contexts.</param>
 /// <param name="plugInManager">The manager which has the updates.</param>
 /// <remarks>
-/// One instance must not install twice at the same time. As in the present server, an update also runs when one which it needs was blocked in the same call.
-/// Unconfirmed: a save which didn't work ends the call like any other error.
+/// One instance must not install twice at the same time. Each update runs in its own fresh <see cref="IContext"/> so partial mutations from a
+/// blocked or failed update cannot leak into subsequent saves. When an update throws <see cref="ConfigurationUpdateBlockedException"/>,
+/// subsequent updates whose <see cref="IConfigurationUpdatePlugIn.DependsOn"/> transitively reference it are skipped and recorded in
+/// <see cref="BlockedUpdates"/>. <see cref="ConfigurationUpdateState"/> is expected to be a singleton row; when multiple rows exist, the
+/// service selects deterministically ordered by <see cref="IIdentifiable.Id"/>.
 /// </remarks>
 public class DataUpdateService(IPersistenceContextProvider contextProvider, PlugInManager plugInManager)
 {
@@ -56,17 +59,32 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
     /// <exception cref="InvalidOperationException">There is no configuration, the updates don't fit together, or one couldn't be saved.</exception>
     public async Task ApplyUpdatesAsync(IReadOnlyCollection<IConfigurationUpdatePlugIn> updates, IProgress<(Guid CurrentUpdatingKey, bool IsCompleted)> progress)
     {
-        using var context = contextProvider.CreateNewContext();
-        var installed = GetVersions(await GetInstalledAsync(context).ConfigureAwait(false));
-        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
-        var sorted = UpdateOrder.Sort(updates, installed);
-        var state = (await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault() ?? context.CreateNew<ConfigurationUpdateState>();
+        List<IConfigurationUpdatePlugIn> sorted;
+        using (var initialContext = contextProvider.CreateNewContext())
+        {
+            var installed = GetVersions(await GetInstalledAsync(initialContext).ConfigureAwait(false));
+            _ = (await initialContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            sorted = [.. UpdateOrder.Sort(updates, installed)];
+        }
 
         var blocked = new List<ConfigurationUpdateBlockedException>();
+        var blockedKeys = new HashSet<Guid>();
         this.BlockedUpdates = blocked;
         foreach (var update in sorted)
         {
+            var blockedDependencies = update.DependsOn.Select(x => x.Key).Where(blockedKeys.Contains).Distinct().ToList();
+            if (blockedDependencies.Count > 0)
+            {
+                blockedKeys.Add(update.Key);
+                blocked.Add(new ConfigurationUpdateBlockedException(update.Name, $"Depends on blocked update(s): {string.Join(", ", blockedDependencies)}."));
+                continue;
+            }
+
             progress.Report((update.Key, false));
+            using var context = contextProvider.CreateNewContext();
+            var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            var state = OrderStates(await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault()
+                ?? context.CreateNew<ConfigurationUpdateState>();
             try
             {
                 if (update is IUpdatePreflight preflight)
@@ -78,6 +96,7 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
             }
             catch (ConfigurationUpdateBlockedException ex)
             {
+                blockedKeys.Add(update.Key);
                 blocked.Add(ex);
                 continue;
             }
@@ -98,6 +117,9 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
         }
     }
 
+    private static IOrderedEnumerable<ConfigurationUpdateState> OrderStates(IEnumerable<ConfigurationUpdateState> states)
+        => states.OrderBy(x => x is IIdentifiable identifiable ? identifiable.Id : Guid.Empty);
+
     private static async ValueTask<Dictionary<Guid, (int Version, DateTime InstalledAt)>> GetInstalledAsync(IContext context)
         => (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false))
             .Where(x => x.InstalledAt is not null)
@@ -108,7 +130,7 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
 
     private static async ValueTask<string> GetInitializationKeyAsync(IContext context)
     {
-        if ((await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault(x => x.InitializationKey is not null) is { InitializationKey: { } key })
+        if (OrderStates(await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault(x => x.InitializationKey is not null) is { InitializationKey: { } key })
         {
             return key;
         }

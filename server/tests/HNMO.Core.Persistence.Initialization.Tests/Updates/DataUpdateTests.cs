@@ -132,7 +132,8 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
             Assert.That((await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Select(x => x.Key), Is.EqualTo(installed.EnumerateArray().Select(x => x.GetGuid())));
         }
 
-        Assert.That((await this.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).Single().InitializationKey, Is.EqualTo(error is null ? "season6" : null));
+        var expectedStateKey = error is null && this._log.Contains("save") ? "season6" : null;
+        Assert.That((await this.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).SingleOrDefault()?.InitializationKey, Is.EqualTo(expectedStateKey));
     }
 
     /// <summary>Without updates only the end is told, and the last blocked ones are forgotten.</summary>
@@ -292,14 +293,103 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
         var start = DateTime.UtcNow;
         await update.ApplyUpdateAsync(context, context.CreateNew<GameConfiguration>()).ConfigureAwait(false);
         await context.SaveChangesAsync().ConfigureAwait(false);
-        var note = (await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(x => x.Key == new Guid("0C40D2A2-96BE-4703-BE10-D0F6A0C2A8C2"));
+        var note = (await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(x => x.Key == new Guid("0C40D2A2-96BE-4703-BE10-D0F6A0C2A8C2") && x.InstalledAt is not null);
         Assert.Multiple(() =>
         {
-            Assert.That(update.InstalledVersion, Is.EqualTo(installedBefore));
+            Assert.That(update.InstalledVersion, Is.EqualTo(isInstalled ? installedBefore : null));
             Assert.That((note.Version, note.CreatedAt, note.UpdatedAt), Is.EqualTo((2, update.CreatedAt, update.UpdatedAt)));
             Assert.That((note.Name.Value, note.Description.Value), Is.EqualTo((update.Name, "There were settings: False")));
             Assert.That(note.InstalledAt, Is.InRange(start, DateTime.UtcNow));
         });
+    }
+
+    /// <summary>OQ-4: blocking an update transitively skips its dependents while allowing independent updates to run.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BlockedDependencySkipsTransitiveDependentsAsync()
+    {
+        await this.StoreAsync("season6", default, false).ConfigureAwait(false);
+        var a = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "A", UpdatedAt = DateTime.UnixEpoch.AddDays(1), Error = new ConfigurationUpdateBlockedException("A", "reason") };
+        var b = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "B", UpdatedAt = DateTime.UnixEpoch.AddDays(2), DependsOn = [a.Key] };
+        var c = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "C", UpdatedAt = DateTime.UnixEpoch.AddDays(3), DependsOn = [b.Key] };
+        var d = new FakeUpdate(Guid.NewGuid(), this._log) { Name = "D", UpdatedAt = DateTime.UnixEpoch.AddDays(4) };
+
+        await this._service.ApplyUpdatesAsync([c, d, b, a], this).ConfigureAwait(false);
+
+        Assert.That(this._service.BlockedUpdates.Select(x => x.UpdateName), Is.EqualTo(new[] { "A", "B", "C" }));
+        Assert.That((await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Select(x => x.Key), Is.EqualTo(new[] { d.Key }));
+    }
+
+    /// <summary>OQ-5: each update iteration receives its own fresh context so partial failures never share context state.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EachUpdateRunsInFreshContextAsync()
+    {
+        await this.StoreAsync("season6", default, false).ConfigureAwait(false);
+        var seenContexts = new List<IContext>();
+        var first = new RecordingUpdate(Guid.NewGuid(), DateTime.UnixEpoch.AddDays(1), ctx =>
+        {
+            seenContexts.Add(ctx);
+            throw new ConfigurationUpdateBlockedException("First", "blocked");
+        });
+        var second = new RecordingUpdate(Guid.NewGuid(), DateTime.UnixEpoch.AddDays(2), ctx =>
+        {
+            seenContexts.Add(ctx);
+            var note = ctx.CreateNew<ConfigurationUpdate>();
+            (note.Key, note.Version, note.InstalledAt) = (Guid.NewGuid(), 1, DateTime.UtcNow);
+        });
+
+        await this._service.ApplyUpdatesAsync([first, second], this).ConfigureAwait(false);
+
+        Assert.That(seenContexts, Has.Count.EqualTo(2));
+        Assert.That(seenContexts[0], Is.Not.SameAs(seenContexts[1]));
+        Assert.That(this._service.BlockedUpdates, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>OQ-6: UpdatePlugInBase selects the highest-version row whose InstalledAt is set, ignoring uninstalled rows.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BaseSelectsHighestInstalledVersionIgnoringUninstalledAsync()
+    {
+        var update = new UpdateForSeasonSix();
+        using var context = this._storage.CreateNewContext();
+        var v1 = context.CreateNew<ConfigurationUpdate>();
+        (v1.Key, v1.Version, v1.InstalledAt) = (update.Key, 1, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var v3 = context.CreateNew<ConfigurationUpdate>();
+        (v3.Key, v3.Version, v3.InstalledAt) = (update.Key, 3, new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc));
+        var v5Uninstalled = context.CreateNew<ConfigurationUpdate>();
+        (v5Uninstalled.Key, v5Uninstalled.Version, v5Uninstalled.InstalledAt) = (update.Key, 5, null);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+
+        await update.ApplyUpdateAsync(context, context.CreateNew<GameConfiguration>()).ConfigureAwait(false);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+
+        var rows = (await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Where(x => x.Key == update.Key).ToList();
+        Assert.That(update.InstalledVersion, Is.EqualTo(3));
+        Assert.That(rows, Has.Count.EqualTo(3));
+        Assert.That(rows.Count(x => x.InstalledAt is null && x.Version == 5), Is.EqualTo(1));
+    }
+
+    /// <summary>OQ-7: when multiple ConfigurationUpdateState rows exist, selection is deterministically ordered by Id.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MultipleUpdateStatesSelectLowestIdDeterministicallyAsync()
+    {
+        var lowId = new Guid("00000000-0000-0000-0000-000000000001");
+        var highId = new Guid("00000000-0000-0000-0000-000000000002");
+        using (var context = this._storage.CreateNewContext())
+        {
+            context.CreateNew<GameConfiguration>();
+            var high = (ConfigurationUpdateState)context.CreateNewWithId(typeof(ConfigurationUpdateState), highId);
+            high.InitializationKey = "0.97d";
+            var low = (ConfigurationUpdateState)context.CreateNewWithId(typeof(ConfigurationUpdateState), lowId);
+            low.InitializationKey = "season6";
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var available = new FakeUpdate(Guid.NewGuid(), this._log) { DataInitializationKey = "season6" };
+        this.Register([available]);
+        Assert.That((await this._service.DetermineAvailableUpdatesAsync().ConfigureAwait(false)).Select(x => x.Key), Is.EqualTo(new[] { available.Key }));
     }
 
     /// <summary>An update has these values if it says nothing else.</summary>
@@ -443,6 +533,29 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
     {
         using var context = this._storage.CreateNewContext();
         return [.. await context.GetAsync<T>().ConfigureAwait(false)];
+    }
+
+    private sealed class RecordingUpdate(Guid key, DateTime updatedAt, Action<IContext> onApply) : IConfigurationUpdatePlugIn
+    {
+        public Guid Key => key;
+
+        public string DataInitializationKey => "season6";
+
+        public string Name => "Recording";
+
+        public string Description => "Test";
+
+        public bool IsMandatory => true;
+
+        public DateTime CreatedAt => updatedAt;
+
+        public DateTime UpdatedAt => updatedAt;
+
+        public ValueTask ApplyUpdateAsync(IContext context, GameConfiguration gameConfiguration)
+        {
+            onApply(context);
+            return default;
+        }
     }
 
     private sealed class SmallUpdate : IConfigurationUpdatePlugIn

@@ -49,6 +49,20 @@ internal sealed class SharedRealmSchemaSqlTests
             Does.Contain("""CREATE INDEX IF NOT EXISTS "IX_GmCommandLog_TimeUtc" ON data."GmCommandLog" ("TimeUtc" DESC);"""));
     }
 
+    /// <summary>Verifies <c>hnmo.player_feature_state</c> upsert increments <c>version</c> on conflict (Q6).</summary>
+    [Test]
+    public void FeatureStateUpsertIncrementsVersionOnConflict()
+    {
+        var state = new FeatureStateWrite("bank", "row", """{"a":2}""", DateTimeOffset.UnixEpoch);
+        var sql = PlayerContext.BuildFeatureStateUpsertSql(state).Format;
+        Assert.Multiple(() =>
+        {
+            Assert.That(sql, Does.Contain("INSERT INTO hnmo.player_feature_state"));
+            Assert.That(sql, Does.Contain("ON CONFLICT (feature, scope_id) DO UPDATE SET"));
+            Assert.That(sql, Does.Contain("version = hnmo.player_feature_state.version + 1"));
+        });
+    }
+
     /// <summary>Verifies the combined script contains exactly all 9 runtime raw-SQL tables and uses idempotent DDL.</summary>
     [Test]
     public void AllTablesSqlContainsAllNineTablesIdempotently()
