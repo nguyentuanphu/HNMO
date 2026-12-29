@@ -220,34 +220,37 @@ public class TopRacesPlugIn :
     }
 
     /// <summary>Claims any owed Zen rewards for <paramref name="player"/>.</summary>
-    public ValueTask<int> ClaimAsync(Player player)
+    public async ValueTask<int> ClaimAsync(Player player)
     {
         if (player.Account is not { } account)
         {
-            return ValueTask.FromResult(0);
+            return 0;
         }
 
-        var cfg = this.Configuration ?? new TopRacesConfiguration();
-        var claimed = 0;
-        this.UpdateState(cfg, state =>
+        return await player.RunPersistenceExclusiveAsync(() =>
         {
-            if (!state.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
+            var cfg = this.Configuration ?? new TopRacesConfiguration();
+            var claimed = 0;
+            this.UpdateState(cfg, state =>
             {
-                return;
-            }
-
-            for (var i = list.Count - 1; i >= 0; i--)
-            {
-                var owed = list[i];
-                if (owed.Zen > 0 && string.IsNullOrEmpty(owed.ItemSpec) && player.TryAddMoney((int)Math.Min(int.MaxValue, owed.Zen)))
+                if (!state.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
                 {
-                    list.RemoveAt(i);
-                    claimed++;
+                    return;
                 }
-            }
-        });
 
-        return ValueTask.FromResult(claimed);
+                for (var i = list.Count - 1; i >= 0; i--)
+                {
+                    var owed = list[i];
+                    if (owed.Zen > 0 && string.IsNullOrEmpty(owed.ItemSpec) && player.TryAddMoney((int)Math.Min(int.MaxValue, owed.Zen)))
+                    {
+                        list.RemoveAt(i);
+                        claimed++;
+                    }
+                }
+            });
+
+            return ValueTask.FromResult(claimed);
+        }).ConfigureAwait(false);
     }
 
     /// <summary>Sends the <c>HnmoTopRacesState</c> camelCase JSON snapshot to <paramref name="player"/>.</summary>

@@ -139,7 +139,7 @@ public class VipPlugIn : IFeaturePlugIn, IExperienceCalculationPlugIn, ISupportC
     }
 
     /// <summary>Sends <c>HnmoVipState</c> camelCase JSON via <see cref="IHnmoVipViewPlugIn"/>.</summary>
-    public async ValueTask SendStateAsync(Player player, string status = "ok", string rule = "")
+    public async ValueTask SendStateAsync(Player player, string status = "ok", string rule = "", uint requestId = 0)
     {
         var cfg = this.Configuration ?? new VipConfiguration();
         var now = player.GameContext.Clock.UtcNow;
@@ -191,7 +191,7 @@ public class VipPlugIn : IFeaturePlugIn, IExperienceCalculationPlugIn, ISupportC
         };
 
         var json = JsonSerializer.Serialize(payload, JsonOptions);
-        await player.ShowAsync<IHnmoVipViewPlugIn>(v => v.ShowVipAsync(0, json)).ConfigureAwait(false);
+        await player.ShowAsync<IHnmoVipViewPlugIn>(v => v.ShowVipAsync(requestId, json)).ConfigureAwait(false);
     }
 
     private VipLevelDefinition? GetActiveLevel(string login, DateTime nowUtc)

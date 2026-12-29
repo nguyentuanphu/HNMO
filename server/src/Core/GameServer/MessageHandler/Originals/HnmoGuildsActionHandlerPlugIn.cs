@@ -52,16 +52,33 @@ public class HnmoGuildsActionHandlerPlugIn : ISubPacketHandlerPlugIn
 
         if (request.Action == HnmoGuildsAction.HnmoGuildsActionType.ClaimRewards)
         {
-            if (sender.GuildStatus is not { GuildId: > 0 })
+            if (HnmoF5HandlerGuards.HasOfferedItems(sender))
             {
-                var notInGuild = sender.GetText("You are not in a guild.", "Bạn chưa gia nhập bang hội.");
-                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(notInGuild, MessageType.BlueNormal)).ConfigureAwait(false);
+                var busy = sender.GetText("Finish your trade or crafting window first.", "Hãy đóng giao dịch hoặc máy Chaos trước.");
+                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(busy, MessageType.BlueNormal)).ConfigureAwait(false);
             }
             else
             {
-                await plugIn.RefreshPlayerBuffAsync(sender).ConfigureAwait(false);
-                var refreshed = sender.GetText("Guild blessings refreshed.", "Đã làm mới phúc lợi bang hội.");
-                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(refreshed, MessageType.BlueNormal)).ConfigureAwait(false);
+                var inGuild = sender.GuildStatus is { GuildId: > 0 };
+                var hasOwed = sender.Account is { } acc && plugIn.HasOwedRewards(acc.LoginName);
+                if (!inGuild && !hasOwed)
+                {
+                    var notInGuild = sender.GetText("You are not in a guild.", "Bạn chưa gia nhập bang hội.");
+                    await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(notInGuild, MessageType.BlueNormal)).ConfigureAwait(false);
+                }
+                else
+                {
+                    var claimed = await plugIn.ClaimRewardsAsync(sender).ConfigureAwait(false);
+                    if (inGuild)
+                    {
+                        await plugIn.RefreshPlayerBuffAsync(sender).ConfigureAwait(false);
+                    }
+
+                    var message = claimed > 0
+                        ? sender.GetText($"Claimed {claimed} guild reward(s).", $"Đã nhận {claimed} phần thưởng bang hội.")
+                        : sender.GetText("No pending guild rewards; blessings refreshed.", "Không có phần thưởng bang hội chờ nhận; đã làm mới phúc lợi.");
+                    await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(message, MessageType.BlueNormal)).ConfigureAwait(false);
+                }
             }
         }
 

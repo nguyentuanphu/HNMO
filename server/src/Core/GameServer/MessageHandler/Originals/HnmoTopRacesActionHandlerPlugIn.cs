@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.TopRaces;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:19 top race actions.</summary>
@@ -41,21 +42,41 @@ public class HnmoTopRacesActionHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (packet.Length >= 5)
+        if (sender.GameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<TopRacesPlugIn>().FirstOrDefault() is not { } plugIn)
         {
-            var request = (HnmoTopRacesActionRef)packet.Span;
-            if (!HnmoF5HandlerGuards.IsSafeText(request.Argument, HnmoF5HandlerGuards.MaxC1Length))
-            {
-                return;
-            }
+            await sender.InvokeViewPlugInAsync<IHnmoTopRacesViewPlugIn>(v => v.ShowTopRacesAsync(UnavailableJson, true)).ConfigureAwait(false);
+            return;
         }
 
-        if (sender.GameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<TopRacesPlugIn>().FirstOrDefault() is { } plugIn)
+        if (packet.Length < 5)
         {
             await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
             return;
         }
 
-        await sender.InvokeViewPlugInAsync<IHnmoTopRacesViewPlugIn>(v => v.ShowTopRacesAsync(UnavailableJson, true)).ConfigureAwait(false);
+        var request = (HnmoTopRacesActionRef)packet.Span;
+        if (!HnmoF5HandlerGuards.IsSafeText(request.Argument, HnmoF5HandlerGuards.MaxC1Length))
+        {
+            return;
+        }
+
+        if (request.Action == HnmoTopRacesAction.HnmoTopRacesActionType.ClaimRewards)
+        {
+            if (HnmoF5HandlerGuards.HasOfferedItems(sender))
+            {
+                var busy = sender.GetText("Finish your trade or crafting window first.", "Hãy đóng giao dịch hoặc máy Chaos trước.");
+                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(busy, MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+            else
+            {
+                var claimed = await plugIn.ClaimAsync(sender).ConfigureAwait(false);
+                var msg = claimed > 0
+                    ? sender.GetText($"Claimed {claimed} race reward(s).", $"Đã nhận {claimed} phần thưởng đua top.")
+                    : sender.GetText("No race rewards available to claim.", "Hiện không có phần thưởng đua top để nhận.");
+                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+        }
+
+        await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
     }
 }

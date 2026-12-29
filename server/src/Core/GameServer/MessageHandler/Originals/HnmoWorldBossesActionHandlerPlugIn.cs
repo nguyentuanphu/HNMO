@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:0D world boss actions.</summary>
@@ -41,21 +42,41 @@ public class HnmoWorldBossesActionHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (packet.Length >= 5)
+        if (sender.GameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<WorldBossesPlugIn>().FirstOrDefault() is not { } plugIn)
         {
-            var request = (HnmoWorldBossesActionRef)packet.Span;
-            if (!HnmoF5HandlerGuards.IsSafeText(request.Argument, HnmoF5HandlerGuards.MaxC1Length))
-            {
-                return;
-            }
+            await sender.InvokeViewPlugInAsync<IHnmoWorldBossesViewPlugIn>(v => v.ShowWorldBossesAsync(UnavailableJson, true)).ConfigureAwait(false);
+            return;
         }
 
-        if (sender.GameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<WorldBossesPlugIn>().FirstOrDefault() is { } plugIn)
+        if (packet.Length < 5)
         {
             await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
             return;
         }
 
-        await sender.InvokeViewPlugInAsync<IHnmoWorldBossesViewPlugIn>(v => v.ShowWorldBossesAsync(UnavailableJson, true)).ConfigureAwait(false);
+        var request = (HnmoWorldBossesActionRef)packet.Span;
+        if (!HnmoF5HandlerGuards.IsSafeText(request.Argument, HnmoF5HandlerGuards.MaxC1Length))
+        {
+            return;
+        }
+
+        if (request.Action == HnmoWorldBossesAction.HnmoWorldBossesActionType.ClaimRewards)
+        {
+            if (HnmoF5HandlerGuards.HasOfferedItems(sender))
+            {
+                var busy = sender.GetText("Finish your trade or crafting window first.", "Hãy đóng giao dịch hoặc máy Chaos trước.");
+                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(busy, MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+            else
+            {
+                var claimed = await plugIn.ClaimOwedAsync(sender).ConfigureAwait(false);
+                var msg = claimed > 0
+                    ? sender.GetText($"Claimed {claimed} world boss reward(s).", $"Đã nhận {claimed} phần thưởng boss thế giới.")
+                    : sender.GetText("No world boss rewards available to claim.", "Hiện không có phần thưởng boss thế giới để nhận.");
+                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+        }
+
+        await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
     }
 }
