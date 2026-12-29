@@ -19,7 +19,8 @@ public static class HandSlotRules
         return otherHand is { HasWearableSlots: true } && item.HasWearableSlots && slot switch
         {
             EquipmentSlots.LeftHandSlot => NeedsBothHands(item) && !otherHand.IsAmmunition,
-            EquipmentSlots.RightHandSlot => (item.IsShield || item.FitsEitherHand) && NeedsBothHands(otherHand),
+            EquipmentSlots.RightHandSlot => ((item.IsShield || item.FitsEitherHand) && NeedsBothHands(otherHand))
+                || (!item.IsShield && NeedsBothHands(item) && !otherHand.IsAmmunition),
             _ => false,
         };
     }
