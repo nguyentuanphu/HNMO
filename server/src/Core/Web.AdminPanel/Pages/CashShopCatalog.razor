@@ -1,5 +1,5 @@
 @page "/cash-shop-catalog"
-@attribute [Authorize(Policy = AdminPolicies.CashShop)]
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.DataModel.Configuration
 @using HNMO.Web.AdminPanel.Services
 @inject GameConfiguration? Configuration

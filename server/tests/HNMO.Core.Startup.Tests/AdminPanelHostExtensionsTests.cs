@@ -445,6 +445,110 @@ internal sealed class AdminPanelHostExtensionsTests
         Assert.That(await run.ConfigureAwait(false), Is.Zero);
     }
 
+    [Test]
+    public async Task CookiePathAdminPageAndViewerSetupRefusalEndToEndAsync()
+    {
+        await File.WriteAllTextAsync(Path.Combine(this._folder, "appsettings.json"), "{}").ConfigureAwait(false);
+
+        var users = new AdminUserStore();
+        var tickets = new SignInTicketService();
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var extensions = new TestAdminPanelHostExtensions(
+            "http://127.0.0.1:0",
+            services =>
+            {
+                services.AddSingleton<IAdminUserStore>(users);
+                services.AddSingleton(tickets);
+            },
+            () => { });
+
+        var errors = new StringWriter();
+        var host = new RealmHost(extensions)
+        {
+            SettingsFolder = this._folder,
+            Error = errors,
+            GetVariable = x => x == "HNMO_SEASON" ? "s6" : null,
+            Started = services =>
+            {
+                var addresses = services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
+                var address = addresses?.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException("Kestrel did not bind an HTTP address.");
+                started.TrySetResult(address);
+            },
+        };
+
+        var run = host.RunAsync(["-demo", "-autostart", "-resolveIP:loopback"], cts.Token);
+        var completed = await Task.WhenAny(started.Task, run).WaitAsync(cts.Token).ConfigureAwait(false);
+        if (completed == run)
+        {
+            Assert.Fail($"RealmHost exited early with code {await run.ConfigureAwait(false)}. Error: {errors}\nLogs:\n{string.Join(Environment.NewLine, extensions.Logs)}");
+        }
+
+        var baseUrl = await started.Task.ConfigureAwait(false);
+        var admin = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "rootadmin",
+            NormalizedLoginName = "ROOTADMIN",
+            PasswordHash = BCryptPasswordHasher.HashPassword("StrongPass1!"),
+            Role = nameof(AdminRole.Administrator),
+            SecurityStamp = "stamp-admin",
+        };
+        var viewer = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "readonly",
+            NormalizedLoginName = "READONLY",
+            PasswordHash = BCryptPasswordHasher.HashPassword("StrongPass1!"),
+            Role = nameof(AdminRole.Viewer),
+            SecurityStamp = "stamp-viewer",
+        };
+        await users.SaveAsync(admin, cts.Token).ConfigureAwait(false);
+        await users.SaveAsync(viewer, cts.Token).ConfigureAwait(false);
+
+        // 1. Admin signs in: auth cookie Path must be "/", opening /admin-users must return 200 (not bounce to /login).
+        var adminCookies = new CookieContainer();
+        using var adminHandler = new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = adminCookies };
+        using var adminHttp = new HttpClient(adminHandler) { BaseAddress = new Uri(baseUrl) };
+        var adminTicket = tickets.Issue(AdminLoginService.CreateClaims(admin, "pwd"), isPersistent: false);
+        using var adminSignIn = await adminHttp.PostAsync(
+            "/auth/complete",
+            new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", adminTicket)]),
+            cts.Token).ConfigureAwait(false);
+        Assert.That(adminSignIn.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+
+        var setCookie = adminSignIn.Headers.TryGetValues("Set-Cookie", out var cookieHeaders)
+            ? string.Join("; ", cookieHeaders)
+            : string.Empty;
+        Assert.Multiple(() =>
+        {
+            Assert.That(setCookie, Does.Contain("path=/").IgnoreCase);
+            Assert.That(setCookie, Does.Not.Contain("path=/auth").IgnoreCase);
+        });
+
+        using var adminPage = await adminHttp.GetAsync("/admin-users", cts.Token).ConfigureAwait(false);
+        Assert.That(adminPage.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // 2. Viewer signs in: /setup must return 403 once an admin exists.
+        var viewerCookies = new CookieContainer();
+        using var viewerHandler = new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = viewerCookies };
+        using var viewerHttp = new HttpClient(viewerHandler) { BaseAddress = new Uri(baseUrl) };
+        var viewerTicket = tickets.Issue(AdminLoginService.CreateClaims(viewer, "pwd"), isPersistent: false);
+        using var viewerSignIn = await viewerHttp.PostAsync(
+            "/auth/complete",
+            new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", viewerTicket)]),
+            cts.Token).ConfigureAwait(false);
+        Assert.That(viewerSignIn.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+
+        using var viewerSetup = await viewerHttp.GetAsync("/setup", cts.Token).ConfigureAwait(false);
+        Assert.That(viewerSetup.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        await cts.CancelAsync().ConfigureAwait(false);
+        Assert.That(await run.ConfigureAwait(false), Is.Zero);
+    }
+
     private sealed class TestAdminPanelHostExtensions(
         string listenUrl,
         Action<IServiceCollection> configureOverrides,

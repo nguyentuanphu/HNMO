@@ -1,5 +1,5 @@
 @page "/server-control"
-@attribute [Authorize(Policy = AdminPolicies.Operator)]
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Operations
 @inject IEnumerable<IManageableServer> ManageableServers

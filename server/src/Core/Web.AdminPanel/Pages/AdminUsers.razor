@@ -1,7 +1,14 @@
 @page "/admin-users"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Security.Claims
+@using System.Text.Json
+@using System.Threading
+@using HNMO.Persistence
 @using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Operations
 @inject IAdminUserStore UserStore
+@inject IAdminAuditRepository AuditRepository
+@inject AuthenticationStateProvider AuthStateProvider
 
 <PageTitle>Admin Users</PageTitle>
 
@@ -82,21 +89,37 @@
 
     private async Task CreateUserAsync()
     {
-        if (string.IsNullOrWhiteSpace(_loginName) || string.IsNullOrWhiteSpace(_password))
+        var login = _loginName.Trim();
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(_password))
         {
             _status = "Login name and password are required.";
+            return;
+        }
+
+        if (!AccountPasswordRules.IsValid(_password))
+        {
+            _status = AccountPasswordRules.ValidationErrorMessage;
+            return;
+        }
+
+        if (await UserStore.FindByLoginNameAsync(login).ConfigureAwait(false) is not null)
+        {
+            _status = $"An admin user named '{login}' already exists.";
             return;
         }
 
         var user = new AdminUser
         {
             Id = Guid.NewGuid(),
-            LoginName = _loginName.Trim(),
-            NormalizedLoginName = _loginName.Trim().ToUpperInvariant(),
+            LoginName = login,
+            NormalizedLoginName = login.ToUpperInvariant(),
             PasswordHash = BCryptPasswordHasher.HashPassword(_password),
             Role = _role,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            CreatedAtUtc = DateTime.UtcNow,
         };
         await UserStore.SaveAsync(user).ConfigureAwait(false);
+        await RecordAuditAsync("admin-users.create", new { userId = user.Id, loginName = user.LoginName, role = user.Role }).ConfigureAwait(false);
         _users = await UserStore.ListAsync().ConfigureAwait(false);
         _status = $"Admin user '{user.LoginName}' saved.";
         _loginName = string.Empty;
@@ -105,16 +128,67 @@
 
     private async Task ToggleDisableAsync(AdminUser user)
     {
+        _users = await UserStore.ListAsync().ConfigureAwait(false);
+        try
+        {
+            AdminUserManagementService.ValidateUpdate(user, user.Role, !user.IsDisabled, _users, reauthenticated: true);
+        }
+        catch (AdminOperationException ex)
+        {
+            _status = ex.Message;
+            return;
+        }
+
         user.IsDisabled = !user.IsDisabled;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         await UserStore.SaveAsync(user).ConfigureAwait(false);
+        await RecordAuditAsync("admin-users.toggle-disable", new { userId = user.Id, loginName = user.LoginName, isDisabled = user.IsDisabled }).ConfigureAwait(false);
         _users = await UserStore.ListAsync().ConfigureAwait(false);
         _status = $"Admin user '{user.LoginName}' {(user.IsDisabled ? "disabled" : "enabled")}.";
     }
 
     private async Task DeleteUserAsync(Guid userId)
     {
+        _users = await UserStore.ListAsync().ConfigureAwait(false);
+        var target = _users.FirstOrDefault(u => u.Id == userId);
+        if (target is null)
+        {
+            _status = "Admin user not found.";
+            return;
+        }
+
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync().ConfigureAwait(false);
+        _ = Guid.TryParse(auth.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actingId);
+        try
+        {
+            AdminUserManagementService.ValidateDelete(actingId, target, _users);
+        }
+        catch (AdminOperationException ex)
+        {
+            _status = ex.Message;
+            return;
+        }
+
         await UserStore.DeleteAsync(userId).ConfigureAwait(false);
+        await RecordAuditAsync("admin-users.delete", new { userId = target.Id, loginName = target.LoginName, role = target.Role }).ConfigureAwait(false);
         _users = await UserStore.ListAsync().ConfigureAwait(false);
         _status = "Admin user removed.";
+    }
+
+    private async Task RecordAuditAsync(string operation, object args)
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync().ConfigureAwait(false);
+        var entry = new AdminAuditEntry
+        {
+            CreatedAt = DateTimeOffset.UtcNow,
+            ActorId = auth.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+            ActorName = auth.User.Identity?.Name ?? string.Empty,
+            Frontend = "AdminPanel",
+            Operation = operation,
+            ArgumentsJson = JsonSerializer.Serialize(args),
+            Status = "Succeeded",
+        };
+        await AuditRepository.AddAsync(entry, CancellationToken.None).ConfigureAwait(false);
+        await AuditRepository.CompleteAsync(entry.Id, "Succeeded", null, null, CancellationToken.None).ConfigureAwait(false);
     }
 }

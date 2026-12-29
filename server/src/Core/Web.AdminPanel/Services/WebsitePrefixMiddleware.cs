@@ -29,8 +29,14 @@ public sealed partial class WebsitePrefixMiddleware(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var trustedPrefix = ResolveTrustedPrefix(context.Request.Headers);
         var path = context.Request.Path.Value;
+        if (!string.IsNullOrEmpty(path) && MatchesPrefixSegment(path, "/mcp"))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var trustedPrefix = ResolveTrustedPrefix(context.Request.Headers);
         if (trustedPrefix is not null && !string.IsNullOrEmpty(path) && MatchesPrefixSegment(path, trustedPrefix))
         {
             context.Items[WebsitePrefixItemKey] = trustedPrefix;

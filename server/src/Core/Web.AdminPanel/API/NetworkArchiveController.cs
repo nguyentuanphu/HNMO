@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <summary>Downloads recorded network packet capture archives (§3, §6).</summary>
 [ApiController]
 [Route("api/network-archive")]
-[Authorize(Policy = AdminPolicies.Operator)]
+[Authorize(Policy = AdminPolicies.Administrator)]
 public sealed partial class NetworkArchiveController(NetworkArchiveController.IPacketArchive? archive = null) : ControllerBase
 {
     /// <summary>Abstraction for packet archive retrieval.</summary>

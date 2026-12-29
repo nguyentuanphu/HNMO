@@ -85,6 +85,7 @@ public static class WebApplicationExtensions
         services.AddAuthentication(AdminAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(AdminAuthenticationDefaults.AuthenticationScheme, options =>
             {
+                options.Cookie.Path = "/";
                 options.LoginPath = "/login";
                 options.AccessDeniedPath = "/access-denied";
                 options.Events.OnValidatePrincipal = async ctx =>
@@ -169,6 +170,26 @@ public static class WebApplicationExtensions
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/setup", StringComparison.OrdinalIgnoreCase)
+                && await userStore.AnyExistsAsync(ctx.RequestAborted).ConfigureAwait(false))
+            {
+                if (ctx.User.Identity?.IsAuthenticated is not true)
+                {
+                    ctx.Response.Redirect(ctx.Request.PathBase.Add("/login"));
+                    return;
+                }
+
+                if (!HasRole(ctx.User, nameof(AdminRole.Administrator)))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+            }
+
+            await next().ConfigureAwait(false);
+        });
         app.UseAntiforgery();
 
         var entryAssemblyName = Assembly.GetEntryAssembly()?.GetName().Name ?? app.Environment.ApplicationName;

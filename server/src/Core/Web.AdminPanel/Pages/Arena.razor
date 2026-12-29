@@ -1,5 +1,5 @@
 @page "/arena"
-@attribute [Authorize(Policy = AdminPolicies.Viewer)]
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Web.AdminPanel.Operations
 @inject MiniGameReadOperations MiniGameOps
 
