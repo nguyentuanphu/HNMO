@@ -1,0 +1,76 @@
+.hn-infotip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin-inline-start: 0.35rem;
+}
+
+.hn-infotip__trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    border: 1px solid var(--hn-control-border, #6c757d);
+    background: var(--hn-surface, transparent);
+    color: var(--hn-text, inherit);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+}
+
+.hn-infotip__bubble {
+    display: none;
+    position: absolute;
+    z-index: 1080;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    width: min(20rem, 82vw);
+    padding: 0.65rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--hn-control-border, rgba(255, 255, 255, 0.2));
+    background: var(--hn-surface-elevated, #1f2430);
+    color: var(--hn-text, #f8f9fa);
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.35);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: start;
+}
+
+.hn-infotip:hover .hn-infotip__bubble,
+.hn-infotip:focus-within .hn-infotip__bubble,
+.hn-infotip.is-open .hn-infotip__bubble {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.hn-infotip__row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.hn-infotip__badge {
+    align-self: flex-start;
+    margin-top: 0.15rem;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.hn-infotip__badge.is-live {
+    background: rgba(25, 135, 84, 0.2);
+    color: #75b798;
+}
+
+.hn-infotip__badge.is-restart {
+    background: rgba(255, 193, 7, 0.2);
+    color: #ffda6a;
+}

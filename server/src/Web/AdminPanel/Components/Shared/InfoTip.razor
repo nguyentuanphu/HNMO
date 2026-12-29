@@ -1,0 +1,56 @@
+@using System.Globalization
+
+<span class="hn-infotip @(this._open ? "is-open" : null)" @onmouseleave="@(() => this._open = false)">
+    <button type="button"
+            class="hn-infotip__trigger"
+            aria-expanded="@this._open"
+            aria-label="@L("More info", "Thông tin chi tiết")"
+            @onclick="@this.Toggle">
+        <span aria-hidden="true">?</span>
+    </button>
+    <span class="hn-infotip__bubble" role="tooltip">
+        <span class="hn-infotip__row">
+            <strong>@L("What it changes:", "Thay đổi gì:")</strong>
+            <span>@(IsVi ? this.WhatItChangesVi : this.WhatItChangesEn)</span>
+        </span>
+        <span class="hn-infotip__row">
+            <strong>@L("Impact:", "Ảnh hưởng:")</strong>
+            <span>@(IsVi ? this.ImpactVi : this.ImpactEn)</span>
+        </span>
+        <span class="hn-infotip__badge @(this.RequiresRestart ? "is-restart" : "is-live")">
+            @(this.RequiresRestart
+                ? L("Requires restart", "Cần khởi động lại")
+                : L("Applies immediately", "Áp dụng ngay"))
+        </span>
+    </span>
+</span>
+
+@code {
+    private bool _open;
+
+    private static bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets what this setting changes (English).</summary>
+    [Parameter, EditorRequired]
+    public string WhatItChangesEn { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets what this setting changes (Vietnamese).</summary>
+    [Parameter, EditorRequired]
+    public string WhatItChangesVi { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the operational impact (English).</summary>
+    [Parameter, EditorRequired]
+    public string ImpactEn { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the operational impact (Vietnamese).</summary>
+    [Parameter, EditorRequired]
+    public string ImpactVi { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether applying this change requires a server restart.</summary>
+    [Parameter]
+    public bool RequiresRestart { get; set; }
+
+    private static string L(string en, string vi) => IsVi ? vi : en;
+
+    private void Toggle() => this._open = !this._open;
+}

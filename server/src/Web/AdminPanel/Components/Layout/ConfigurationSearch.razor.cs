@@ -175,9 +175,7 @@ public partial class ConfigurationSearch : IDisposable
 
     private static string Normalize(string value)
     {
-        return string.Join(
-            ' ',
-            value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        return HostFaqCatalog.NormalizeText(value);
     }
 
     private void OnSearchFocus(FocusEventArgs e)
@@ -270,6 +268,18 @@ public partial class ConfigurationSearch : IDisposable
                 $"admin-guide?q={Uri.EscapeDataString(normalizedQuery)}",
                 article.LocalizedTitle,
                 article.LocalizedTitle));
+        }
+
+        // 2b. Host FAQ & 3-Way Online Guide (diacritic-insensitive + EN/VI synonyms)
+        var faqTag = L("FAQ", "Hỏi đáp");
+        foreach (var faq in HostFaqCatalog.Search(this._searchText, 4))
+        {
+            this._searchResults.Add(new ConfigurationSearchEntry(
+                $"[{faqTag}] {faq.LocalizedQuestion}",
+                faq.LocalizedAnswer,
+                faq.TargetRoute,
+                HostFaqCatalog.NormalizeText(faq.LocalizedQuestion),
+                HostFaqCatalog.NormalizeText(faq.LocalizedQuestion)));
         }
 
         // 3. Players & Items (safe optional lookup if DataSource is available in DI)
