@@ -61,6 +61,49 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
     /// <summary>Gets or sets an optional loader returning the raw JSON payload for <see cref="SectionKey"/> from <c>hnmo.player_feature_state</c>.</summary>
     public Func<string, string?>? FeatureStatePayloadLoader { get; set; }
 
+    /// <summary>Gets or sets an optional tri-state receipt verifier for carried-over 1.0.9 <c>pendingPurchases</c> (<c>true</c> = paid, <c>false</c> = unpaid, <c>null</c> = indeterminate/unavailable).</summary>
+    public Func<Player, string, ValueTask<bool?>>? ReceiptExistsChecker { get; set; }
+
+    /// <summary>Builds the expected <c>CashShopCoinGrant.Reference</c> key (<c>hnmo-extra-vault:{login}:{operation}</c>) for a pending purchase entry.</summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="pendingEntry">The raw JSON entry from <c>pendingPurchases</c>.</param>
+    /// <returns>The receipt reference string, or <c>null</c> if no operation identifier can be extracted.</returns>
+    public static string? BuildExtraVaultReceiptReference(string loginName, JsonElement pendingEntry)
+    {
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return null;
+        }
+
+        string? operation = null;
+        if (pendingEntry.ValueKind == JsonValueKind.String)
+        {
+            operation = pendingEntry.GetString()?.Trim();
+        }
+        else if (pendingEntry.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var field in new[] { "reference", "receiptRef", "grantRef", "operation", "operationId", "id" })
+            {
+                if (TryGetPropertyIgnoreCase(pendingEntry, field, out var prop)
+                    && prop.ValueKind == JsonValueKind.String
+                    && prop.GetString()?.Trim() is { Length: > 0 } val)
+                {
+                    operation = val;
+                    break;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(operation))
+        {
+            return null;
+        }
+
+        return operation.StartsWith("hnmo-extra-vault:", StringComparison.OrdinalIgnoreCase)
+            ? operation
+            : $"hnmo-extra-vault:{loginName}:{operation}";
+    }
+
     /// <summary>Finds the active <see cref="MultiVaultPlugIn"/> on <paramref name="context"/>.</summary>
     public static MultiVaultPlugIn? Find(IGameContext context)
         => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<MultiVaultPlugIn>();
@@ -301,7 +344,17 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             var existingMeta = this.LoadEffectiveMeta(cfg, account.LoginName);
             if (existingMeta is { PendingPurchases.Count: > 0 })
             {
+                var checks = new List<(JsonElement Entry, string Key, bool? Verified)>(existingMeta.PendingPurchases.Count);
+                foreach (var pending in existingMeta.PendingPurchases)
+                {
+                    var key = GetPendingPurchaseKey(pending);
+                    var verified = await this.CheckPendingPurchaseReceiptAsync(player, account, pending).ConfigureAwait(false);
+                    checks.Add((pending, key, verified));
+                }
+
                 var applied = 0;
+                var dropped = 0;
+                var keptIndeterminate = 0;
                 this.StateStore.Update<MultiVaultState>(
                     cfg.FileName,
                     SectionKey,
@@ -315,21 +368,53 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                         }
 
                         MergeFeatureMetaInto(rec, existingMeta);
-                        foreach (var pending in rec.PendingPurchases)
+                        var retained = new List<JsonElement>();
+                        foreach (var (entry, key, verified) in checks)
                         {
-                            var key = GetPendingPurchaseKey(pending);
-                            if (rec.CompletedPendingPurchases.Add(key) && rec.PurchasedExtraVaults < maxExtra)
+                            if (verified is null)
                             {
-                                rec.PurchasedExtraVaults++;
-                                applied++;
+                                retained.Add(entry.Clone());
+                                keptIndeterminate++;
+                            }
+                            else if (verified.Value)
+                            {
+                                if (rec.CompletedPendingPurchases.Add(key) && rec.PurchasedExtraVaults < maxExtra)
+                                {
+                                    rec.PurchasedExtraVaults++;
+                                    applied++;
+                                }
+                            }
+                            else
+                            {
+                                rec.CompletedPendingPurchases.Add(key);
+                                dropped++;
                             }
                         }
 
                         rec.PendingPurchases.Clear();
+                        rec.PendingPurchases.AddRange(retained);
                         return state;
                     });
-                message = applied > 0 ? "Completed pending vault purchase." : "Maximum vaults already unlocked.";
-                success = applied > 0;
+                if (applied > 0)
+                {
+                    success = true;
+                    message = "Completed pending vault purchase.";
+                }
+                else if (keptIndeterminate > 0)
+                {
+                    success = false;
+                    message = "Pending vault purchase could not be verified yet. Please try again later.";
+                }
+                else if (dropped > 0)
+                {
+                    success = false;
+                    message = "Removed unpaid pending vault purchase.";
+                }
+                else
+                {
+                    success = false;
+                    message = "Maximum vaults already unlocked.";
+                }
             }
             else
             {
@@ -559,6 +644,38 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         }
 
         return item;
+    }
+
+    private async ValueTask<bool?> CheckPendingPurchaseReceiptAsync(Player player, Account account, JsonElement pending)
+    {
+        var receiptRef = BuildExtraVaultReceiptReference(account.LoginName, pending);
+        if (string.IsNullOrWhiteSpace(receiptRef))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (this.ReceiptExistsChecker is { } custom)
+            {
+                return await custom(player, receiptRef).ConfigureAwait(false);
+            }
+
+            var accountId = account.GetAccountId();
+            if (accountId == Guid.Empty)
+            {
+                return null;
+            }
+
+            return await HnmoRewardHelper.HasCoinGrantReferenceAsync(player, accountId, receiptRef).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Indeterminate receipt lookup must retain the pending entry rather than dropping a paid purchase.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogWarning(ex, "Could not verify extra vault receipt {ReceiptRef} for account {Account}; keeping pending entry.", receiptRef, account.LoginName);
+            return null;
+        }
     }
 
     private AccountVaultMeta? LoadEffectiveMeta(MultiVaultConfiguration cfg, string loginName)

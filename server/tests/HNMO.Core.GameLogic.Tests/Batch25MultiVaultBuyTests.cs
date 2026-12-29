@@ -120,8 +120,17 @@ internal sealed class Batch25MultiVaultBuyTests
         {
             player.Account!.LoginName = "pending109";
             player.Account.WCoinC = 300;
+            var receipt = player.PersistenceContext.CreateNew<CashShopCoinGrant>();
+            receipt.AccountId = player.Account.GetId();
+            receipt.CoinType = CashShopCoinType.WCoinC;
+            receipt.Amount = -100;
+            receipt.Reference = "hnmo-extra-vault:pending109:tx-legacy-001";
+            receipt.Reason = "ExtraVault";
+            receipt.CreatedAt = world.Clock.UtcNow;
+            receipt.AppliedAt = world.Clock.UtcNow;
+            Assert.That(await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
 
-            // First buy finalizes the carried-over pending purchase without charging again.
+            // First buy verifies the receipt and finalizes the carried-over pending purchase without charging again.
             await plugIn.HandleCommandAsync(player, "buy").ConfigureAwait(false);
 
             var afterPending = store.Read<MultiVaultPlugIn.MultiVaultState>(cfg.FileName, MultiVaultPlugIn.SectionKey)!.Accounts["pending109"];
