@@ -228,4 +228,39 @@ internal static class AccountCoinDeltaHelper
         bool GoblinPointsModified,
         int OriginalGoblinPoints,
         int CurrentGoblinPoints);
+
+    /// <summary>Holds pending coin deltas and their returned DB balances until an outer transaction commits or rolls back.</summary>
+    internal sealed class PendingCoinDeltaBatch(
+        IReadOnlyList<PendingAccountCoinDelta> pending,
+        IReadOnlyList<(PendingAccountCoinDelta Pending, int WCoinC, int WCoinP, int GoblinPoints)> returned)
+    {
+        private bool _settled;
+
+        /// <summary>Gets a value indicating whether this batch has already been committed or restored.</summary>
+        internal bool IsSettled => this._settled;
+
+        /// <summary>Applies authoritative returned balances after the owning transaction has committed.</summary>
+        internal void Commit()
+        {
+            if (this._settled)
+            {
+                return;
+            }
+
+            this._settled = true;
+            ApplyReturnedBalances(returned);
+        }
+
+        /// <summary>Restores pre-save coin property values and dirty flags after a non-commit exit.</summary>
+        internal void Restore()
+        {
+            if (this._settled)
+            {
+                return;
+            }
+
+            this._settled = true;
+            RestoreModifiedState(pending);
+        }
+    }
 }
