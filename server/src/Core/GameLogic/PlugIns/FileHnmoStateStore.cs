@@ -314,13 +314,42 @@ public sealed class FileHnmoStateStore : IHnmoStateStore
             Directory.CreateDirectory(directory);
         }
 
-        if (File.Exists(key) && TryParseJsonObject(key) is not null)
+        if (File.Exists(key) && (File.GetAttributes(key) & FileAttributes.ReadOnly) == 0 && TryParseJsonObject(key) is not null)
         {
-            File.Copy(key, GetBackupPath(key), overwrite: true);
+            var backupPath = GetBackupPath(key);
+            if (File.Exists(backupPath) && (File.GetAttributes(backupPath) & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(backupPath, FileAttributes.Normal);
+            }
+
+            File.Copy(key, backupPath, overwrite: true);
+            if ((File.GetAttributes(backupPath) & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(backupPath, FileAttributes.Normal);
+            }
         }
 
         var tempPath = $"{key}.{Guid.NewGuid():N}.tmp";
-        File.WriteAllText(tempPath, root.ToJsonString(JsonOptions));
-        File.Move(tempPath, key, overwrite: true);
+        try
+        {
+            File.WriteAllText(tempPath, root.ToJsonString(JsonOptions));
+            File.Move(tempPath, key, overwrite: true);
+        }
+        catch
+        {
+            if (File.Exists(tempPath))
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (IOException)
+                {
+                    // Best-effort cleanup of temp file.
+                }
+            }
+
+            throw;
+        }
     }
 }
