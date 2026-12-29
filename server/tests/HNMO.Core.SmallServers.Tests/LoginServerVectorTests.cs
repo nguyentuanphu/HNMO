@@ -250,4 +250,34 @@ public sealed class LoginServerVectorTests
         await sut.LogOffAsync("AdminTarget", 1);
         Assert.That(await sut.TryLoginAsync("AdminTarget", 1), Is.False);
     }
+
+    [Test]
+    public async Task MultiCycleReserveReleaseAndExpiryAreIdempotentAsync()
+    {
+        var clock = new AdjustableClock(DateTimeOffset.Parse("2026-12-21T00:00:00Z"));
+        var sut = new LoginServer(clock);
+
+        // Releasing an unknown reservation is a safe no-op.
+        await sut.ReleaseAccountReservationAsync("nobody", 999);
+        Assert.That(await sut.TryLoginAsync("nobody", 1), Is.True);
+        await sut.LogOffAsync("nobody", 1);
+
+        // Cycle 1: reserve -> release twice (idempotent) -> login -> logoff.
+        Assert.That(await sut.TryReserveAccountAsync("cycleAcct", 400), Is.True);
+        await sut.ReleaseAccountReservationAsync("cycleAcct", 400);
+        await sut.ReleaseAccountReservationAsync("cycleAcct", 400);
+        Assert.That(await sut.TryLoginAsync("cycleAcct", 2), Is.True);
+        await sut.LogOffAsync("cycleAcct", 2);
+
+        // Cycle 2: reserve -> expire at 5m -> release expired (no-op) -> re-reserve with new id.
+        Assert.That(await sut.TryReserveAccountAsync("cycleAcct", 401), Is.True);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        await sut.ReleaseAccountReservationAsync("cycleAcct", 401);
+        Assert.That(await sut.TryReserveAccountAsync("cycleAcct", 402), Is.True);
+        Assert.That(await sut.TryLoginAsync("cycleAcct", 3), Is.False);
+
+        // Cycle 3: release active lease -> login allowed.
+        await sut.ReleaseAccountReservationAsync("CYCLEACCT", 402);
+        Assert.That(await sut.TryLoginAsync("cycleAcct", 3), Is.True);
+    }
 }
