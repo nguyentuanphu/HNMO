@@ -102,6 +102,70 @@ internal sealed class Chunk5FileHnmoStateStoreTests
         Assert.That(FileHnmoStateStore.IsQuarantinedStateFile(statePath), Is.False);
     }
 
+    /// <summary>FileHnmoStateStore shares the unified HnmoStateStore engine and isolates per-realm save/ paths.</summary>
+    [Test]
+    public void UnifiedStoreIsolatesPerRealmSavePaths()
+    {
+        Assert.That(FileHnmoStateStore.Instance, Is.SameAs(HnmoStateStore.Shared));
+
+        var s9 = new HnmoStateStore("s9");
+        var classic = new HnmoStateStore("classic");
+        var s6 = new HnmoStateStore("s6");
+
+        var s9Path = s9.ResolvePath("hnmo-state.json");
+        var classicPath = classic.ResolvePath("hnmo-state.json");
+        var s6Path = s6.ResolvePath("hnmo-state.json");
+
+        Assert.That(s9Path, Does.Contain(Path.Combine("save", "s9", "hnmo-state.json")));
+        Assert.That(classicPath, Does.Contain(Path.Combine("save", "classic", "hnmo-state.json")));
+        Assert.That(s9Path, Is.Not.EqualTo(classicPath));
+        Assert.That(s9Path, Is.Not.EqualTo(s6Path));
+        Assert.That(classicPath, Is.Not.EqualTo(s6Path));
+    }
+
+    /// <summary>Updating a typed section preserves unknown sibling sections and unknown JSON fields inside the section.</summary>
+    [Test]
+    public void UpdatePreservesUnknownFieldsAndSiblingSections()
+    {
+        var statePath = Path.Combine(this._tempDir, "hnmo-state.json");
+        File.WriteAllText(
+            statePath,
+            """
+            {
+              "counter": { "count": 5, "unknownField": "keep-me", "nestedUnknown": { "flag": true } },
+              "unknownSibling": { "note": "untouched" }
+            }
+            """);
+
+        var store = new HnmoStateStore();
+        store.Update<CounterState>(statePath, "counter", s => new CounterState { Count = (s?.Count ?? 0) + 1 });
+
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(statePath))!.AsObject();
+        Assert.That(root["counter"]!["count"]!.GetValue<int>(), Is.EqualTo(6));
+        Assert.That(root["counter"]!["unknownField"]!.GetValue<string>(), Is.EqualTo("keep-me"));
+        Assert.That(root["counter"]!["nestedUnknown"]!["flag"]!.GetValue<bool>(), Is.True);
+        Assert.That(root["unknownSibling"]!["note"]!.GetValue<string>(), Is.EqualTo("untouched"));
+    }
+
+    /// <summary>A transient IOException / sharing violation does not quarantine a valid state file.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TransientIoExceptionDoesNotQuarantineValidFileAsync()
+    {
+        var statePath = Path.Combine(this._tempDir, "hnmo-state.json");
+        var store = new HnmoStateStore();
+        store.Update<CounterState>(statePath, "counter", _ => new CounterState { Count = 42 });
+
+        await using (var exclusiveHandle = new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Throws<IOException>(() => store.Read<CounterState>(statePath, "counter"));
+        }
+
+        Assert.That(File.Exists(statePath), Is.True);
+        Assert.That(store.ListQuarantinedFiles(statePath), Is.Empty);
+        Assert.That(store.Read<CounterState>(statePath, "counter")?.Count, Is.EqualTo(42));
+    }
+
     private sealed class CounterState
     {
         public int Count { get; set; }
