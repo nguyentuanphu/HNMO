@@ -737,7 +737,7 @@ internal sealed class Group2PlugInsTests : GameContextTestBase
 
         await new MuunChatCommandPlugIn().HandleCommandAsync(s9Player, "/muun").ConfigureAwait(false);
         await new PentagramChatCommandPlugIn().HandleCommandAsync(s9Player, "/pentagram").ConfigureAwait(false);
-        Assert.That(s9Views.MuunPayloads.Last(), Does.Contain("\"enabled\":false"));
+        Assert.That(s9Views.MuunPayloads.Last(), Does.Contain("\"enabled\":true"));
         Assert.That(s9Views.MuunPayloads.Last(), Does.Contain("\"equipped\":[]"));
         Assert.That(s9Views.PentagramPayloads.Last(), Does.Contain("\"enabled\":true"));
         Assert.That(s9Views.PentagramPayloads.Last(), Does.Contain("\"pentagrams\":[]"));

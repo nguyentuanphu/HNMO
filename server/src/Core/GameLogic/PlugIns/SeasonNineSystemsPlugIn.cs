@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Muun;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 
@@ -23,8 +24,23 @@ public class SeasonNineSystemsPlugIn :
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
 {
+    private MuunService? _muuns;
+
     /// <inheritdoc />
     public SeasonNineSystemsConfiguration? Configuration { get; set; }
+
+    /// <summary>Gets or sets the state store backing Muun companion persistence.</summary>
+    public IHnmoStateStore StateStore { get; set; } = HnmoStateStore.Shared;
+
+    /// <summary>Gets or sets the state file name backing Muun companion persistence.</summary>
+    public string? StateFileName { get; set; } = HnmoSaveFolder.DefaultStateFileName;
+
+    /// <summary>Gets the Season 9 Muun companion gameplay service.</summary>
+    public MuunService Muuns => this._muuns ??= new(
+        () => this.StateStore,
+        () => this.StateFileName,
+        () => this.Configuration ??= new(),
+        this.IsActiveFor);
 
     /// <summary>Builds a safe disabled Muun state payload with empty lists so clients never dereference missing arrays.</summary>
     /// <param name="message">Optional status message.</param>
@@ -75,11 +91,20 @@ public class SeasonNineSystemsPlugIn :
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
+        if (currentState == PlayerState.CharacterSelection
+            || currentState == PlayerState.Disconnected
+            || currentState == PlayerState.Finished)
+        {
+            this.Muuns.ClearPlayerEffects(player);
+            return;
+        }
+
         if (previousState != PlayerState.CharacterSelection || currentState != PlayerState.EnteredWorld || !this.IsActiveFor(player))
         {
             return;
         }
 
+        await this.Muuns.RefreshPlayerEffectsAsync(player, notifyClient: true).ConfigureAwait(false);
         await this.SendMuunStateAsync(player, requested: false).ConfigureAwait(false);
         await this.SendPentagramStateAsync(player).ConfigureAwait(false);
     }
@@ -98,29 +123,8 @@ public class SeasonNineSystemsPlugIn :
     /// <param name="requested">Whether explicitly requested.</param>
     /// <param name="message">Optional message.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Emits <c>enabled: false</c> with safe empty arrays until full F5:2B gameplay is wired.</remarks>
     public ValueTask SendMuunStateAsync(Player player, bool requested = true, string? message = null)
-    {
-        var settings = this.Configuration ??= new();
-        var json = JsonSerializer.Serialize(new
-        {
-            enabled = false,
-            equipped = Array.Empty<object>(),
-            inventory = Array.Empty<object>(),
-            items = Array.Empty<object>(),
-            pets = Array.Empty<object>(),
-            evoPointMultiplier = settings.MuunEvoPointMultiplier,
-            strictConditions = settings.MuunStrictConditions,
-            enforceDatePeriod = settings.MuunEnforceDatePeriod,
-            levelUpEnergyCost = settings.MuunLevelUpEnergyCost,
-            exchangeEnabled = settings.MuunExchangeEnabled,
-            exchangeNpcNumber = settings.MuunExchangeNpcNumber,
-            exchangeEvolutionStones = settings.MuunExchangeEvolutionStones,
-            message = message ?? string.Empty,
-        });
-
-        return player.InvokeViewPlugInAsync<IHnmoMuunViewPlugIn>(x => x.ShowMuunAsync(json, requested));
-    }
+        => this.Muuns.SendStateAsync(player, requested, message);
 
     /// <summary>Sends Pentagram/Errtel system state to <see cref="IHnmoPentagramViewPlugIn"/>.</summary>
     /// <param name="player">The player.</param>
