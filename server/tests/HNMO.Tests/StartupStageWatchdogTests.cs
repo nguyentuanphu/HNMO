@@ -35,7 +35,7 @@ public sealed class StartupStageWatchdogTests
         var stuck = StartupStageWatchdog.EvaluateAll(new[]
         {
             new StartupStageInput("s6-main", StartupStage.Ready, 0),
-            new StartupStageInput("s6-alt", StartupStage.GameServer, 95.0, IsFirstSeed: false, LogDirectory: @"D:\Logs\s6-alt"),
+            new StartupStageInput("s6-alt", StartupStage.GameServer, 95.0, IsFirstSeed: false, LogDirectory: "logs/s6-alt"),
         });
         Assert.That(stuck.AnyStuck, Is.True);
         Assert.That(stuck.StuckRealms, Is.EqualTo(1));

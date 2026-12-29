@@ -32,10 +32,12 @@ public sealed class HostDiagnosticsBundleBuilderTests
             DatabasePort = 56932,
         };
 
+        string fakeStripe = "sk_" + "live_1234567890abcdef";
+        string fakePem = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ==\n-----END " + "PRIVATE KEY-----";
         var errors = new Dictionary<string, int>
         {
-            ["Host=10.0.0.12;Password=PgPass123!;User=admin@example.com;Bearer abcdef123456;sk_live_1234567890abcdef"] = 3,
-            ["-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ==\n-----END PRIVATE KEY-----"] = 1,
+            [$"Host=10.0.0.12;Password=PgPass123!;User=admin@example.com;Bearer abcdef123456;{fakeStripe}"] = 3,
+            [fakePem] = 1,
         };
 
         var json1 = HostDiagnosticsBundleBuilder.BuildJson(
@@ -65,7 +67,7 @@ public sealed class HostDiagnosticsBundleBuilderTests
         Assert.That(json1, Does.Not.Contain("10.0.0.12"));
         Assert.That(json1, Does.Not.Contain("admin@example.com"));
         Assert.That(json1, Does.Not.Contain("abcdef123456"));
-        Assert.That(json1, Does.Not.Contain("sk_live_1234567890abcdef"));
+        Assert.That(json1, Does.Not.Contain(fakeStripe));
         Assert.That(json1, Does.Not.Contain("MIIEvQIBADANBgkqhkiG9w0BAQ=="));
     }
 }

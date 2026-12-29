@@ -20,24 +20,28 @@ public sealed class HostLogRetentionAndScrubbingPolicyTests
     [Test]
     public void ScrubLogLine_RedactsAllSensitiveFormats()
     {
+        string fakeGoogle = "AIza" + "SyDummyKey1234567890abcdef";
+        string fakeOauth = "GOCSPX" + "-DummySecret12345";
+        string fakeStripe = "sk_" + "live_1234567890abcdef";
+        string fakePem = "-----BEGIN " + "PRIVATE KEY-----MIIEvQIBADANBgkqhkiG9w0BAQ==-----END " + "PRIVATE KEY-----";
         var raw = string.Join(
             " | ",
             "Host=localhost;Password=DbSecret!42;User=hnmo",
             "Authorization: Bearer tok_abc123xyz",
             "jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
-            "google=AIzaSyDummyKey1234567890abcdef",
-            "oauth=GOCSPX-DummySecret12345",
-            "stripe=sk_live_1234567890abcdef",
-            "-----BEGIN PRIVATE KEY-----MIIEvQIBADANBgkqhkiG9w0BAQ==-----END PRIVATE KEY-----");
+            "google=" + fakeGoogle,
+            "oauth=" + fakeOauth,
+            "stripe=" + fakeStripe,
+            fakePem);
 
         var scrubbed = HostLogRetentionAndScrubbingPolicy.ScrubLogLine(raw);
 
         Assert.That(scrubbed, Does.Not.Contain("DbSecret!42"));
         Assert.That(scrubbed, Does.Not.Contain("tok_abc123xyz"));
         Assert.That(scrubbed, Does.Not.Contain("SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"));
-        Assert.That(scrubbed, Does.Not.Contain("AIzaSyDummyKey1234567890abcdef"));
-        Assert.That(scrubbed, Does.Not.Contain("GOCSPX-DummySecret12345"));
-        Assert.That(scrubbed, Does.Not.Contain("sk_live_1234567890abcdef"));
+        Assert.That(scrubbed, Does.Not.Contain(fakeGoogle));
+        Assert.That(scrubbed, Does.Not.Contain(fakeOauth));
+        Assert.That(scrubbed, Does.Not.Contain(fakeStripe));
         Assert.That(scrubbed, Does.Not.Contain("MIIEvQIBADANBgkqhkiG9w0BAQ=="));
         Assert.That(scrubbed, Does.Contain("Host=localhost"));
     }

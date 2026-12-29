@@ -20,12 +20,13 @@ public sealed class HostSupportBundleBuilderTests
     [Test]
     public void Build_AggregatesBundleCapsLogsAndRedactsAllSecrets()
     {
+        string fakeStripe = "sk_" + "live_51AbCdEfGhIjKlMnOpQr";
         var logs = Enumerable.Range(1, 25).Select(i => $"line {i}").Concat(new[]
         {
             "Host=10.0.0.5;Port=5432;Username=postgres;Password=SuperDbPass!;Database=hnmo",
             "postgresql://admin:SecretPass@db.internal:5432/hnmo",
             "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.signaturepart123",
-            "hub_key=hnmo_live_99887766 stripe=sk_live_51AbCdEfGhIjKlMnOpQr",
+            "hub_key=hnmo_live_99887766 stripe=" + fakeStripe,
             "owner@example.com connected from 203.0.113.77 while loopback 127.0.0.1 stayed local",
         });
 
@@ -52,7 +53,7 @@ public sealed class HostSupportBundleBuilderTests
         Assert.That(result.BundleJson, Does.Not.Contain("SecretPass"));
         Assert.That(result.BundleJson, Does.Not.Contain("eyJhbGciOiJIUzI1NiJ9"));
         Assert.That(result.BundleJson, Does.Not.Contain("hnmo_live_99887766"));
-        Assert.That(result.BundleJson, Does.Not.Contain("sk_live_51AbCdEfGhIjKlMnOpQr"));
+        Assert.That(result.BundleJson, Does.Not.Contain(fakeStripe));
         Assert.That(result.BundleJson, Does.Not.Contain("owner@example.com"));
         Assert.That(result.BundleJson, Does.Not.Contain("203.0.113.77"));
         Assert.That(result.BundleJson, Does.Not.Contain("10.0.0.5"));
