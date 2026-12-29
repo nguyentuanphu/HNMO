@@ -10,8 +10,10 @@ using HNMO.DataModel.Entities;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP write tools for accounts, servers, Cash Shop, Castle Siege, logs, and online player moderation (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class AdminWriteTools(
     AccountWriteOperations accountOps,
     ServerWriteOperations serverOps,
@@ -28,6 +30,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.CreateAsync))]
+    [McpServerTool(Name = "accounts_create")]
     public Task<CallToolResult> AccountsCreateAsync(string loginName, string password, string? email = null, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.CreateAsync(loginName, password, email, cancellationToken).AsTask(), logger);
 
@@ -37,6 +40,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.SetStateAsync))]
+    [McpServerTool(Name = "accounts_set_state")]
     public Task<CallToolResult> AccountsSetStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.SetStateAsync(loginName, state, cancellationToken).AsTask(), logger);
 
@@ -46,6 +50,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.ResetPasswordAsync))]
+    [McpServerTool(Name = "accounts_reset_password")]
     public Task<CallToolResult> AccountsResetPasswordAsync(string loginName, string newPassword, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.ResetPasswordAsync(loginName, newPassword, cancellationToken).AsTask(), logger);
 
@@ -54,6 +59,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.SoftDeleteAsync))]
+    [McpServerTool(Name = "accounts_soft_delete")]
     public Task<CallToolResult> AccountsSoftDeleteAsync(string loginName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.SoftDeleteAsync(loginName, cancellationToken).AsTask(), logger);
 
@@ -62,6 +68,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.RestoreAsync))]
+    [McpServerTool(Name = "accounts_restore")]
     public Task<CallToolResult> AccountsRestoreAsync(string loginName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.RestoreAsync(loginName, cancellationToken).AsTask(), logger);
 
@@ -70,6 +77,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.PermanentDeleteAsync))]
+    [McpServerTool(Name = "accounts_permanent_delete")]
     public Task<CallToolResult> AccountsPermanentDeleteAsync(string loginName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.PermanentDeleteAsync(loginName, cancellationToken).AsTask(), logger);
 
@@ -78,6 +86,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ServerWriteOperations), nameof(ServerWriteOperations.StartAsync))]
+    [McpServerTool(Name = "server_start")]
     public Task<CallToolResult> ServerStartAsync(int serverId, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => serverOps.StartAsync(serverId, cancellationToken).AsTask(), logger);
 
@@ -86,6 +95,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ServerWriteOperations), nameof(ServerWriteOperations.StopAsync))]
+    [McpServerTool(Name = "server_stop")]
     public Task<CallToolResult> ServerStopAsync(int serverId, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => serverOps.StopAsync(serverId, cancellationToken).AsTask(), logger);
 
@@ -98,6 +108,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CashShopOperations), nameof(CashShopOperations.GrantAsync))]
+    [McpServerTool(Name = "cash_shop_grant")]
     public Task<CallToolResult> CashShopGrantAsync(
         string loginName,
         CashShopCoinType coinType,
@@ -114,6 +125,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetTaxesAsync))]
+    [McpServerTool(Name = "castle_siege_set_taxes")]
     public Task<CallToolResult> CastleSiegeSetTaxesAsync(int chaosTaxRate, int storeTaxRate, int huntZoneFee, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => castleSiegeOps.SetTaxesAsync(chaosTaxRate, storeTaxRate, huntZoneFee, cancellationToken).AsTask(), logger);
 
@@ -121,6 +133,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.ClearTributeAsync))]
+    [McpServerTool(Name = "castle_siege_clear_tribute")]
     public Task<CallToolResult> CastleSiegeClearTributeAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => castleSiegeOps.ClearTributeAsync(cancellationToken).AsTask(), logger);
 
@@ -129,6 +142,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AdminDiagnosticsOperations), nameof(AdminDiagnosticsOperations.SetLoggingLevelAsync))]
+    [McpServerTool(Name = "logs_set_level")]
     public Task<CallToolResult> LogsSetLevelAsync(string level, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(async () => (object)await diagnosticsOps.SetLoggingLevelAsync(level, cancellationToken).ConfigureAwait(false), logger);
 
@@ -138,6 +152,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.BanAsync))]
+    [McpServerTool(Name = "players_ban")]
     public Task<CallToolResult> PlayersBanAsync(string characterName, string reason, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => characterOps.BanAsync(characterName, reason, cancellationToken).AsTask(), logger);
 
@@ -146,6 +161,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.DisconnectAsync))]
+    [McpServerTool(Name = "players_disconnect")]
     public Task<CallToolResult> PlayersDisconnectAsync(string characterName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => characterOps.DisconnectAsync(characterName, cancellationToken).AsTask(), logger);
 
@@ -154,6 +170,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.SetDeletionRetentionDaysAsync))]
+    [McpServerTool(Name = "accounts_delete_retention")]
     public Task<CallToolResult> AccountsDeleteRetentionAsync(int retentionDays, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.SetDeletionRetentionDaysAsync(retentionDays, cancellationToken).AsTask(), logger);
 
@@ -161,6 +178,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.PurgeExpiredDeletedAccountsAsync))]
+    [McpServerTool(Name = "accounts_purge_expired")]
     public Task<CallToolResult> AccountsPurgeExpiredAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.PurgeExpiredDeletedAccountsAsync(cancellationToken).AsTask(), logger);
 
@@ -171,6 +189,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ServerWriteOperations), nameof(ServerWriteOperations.SendMessageAsync))]
+    [McpServerTool(Name = "server_send_message")]
     public Task<CallToolResult> ServerSendMessageAsync(
         string message,
         string messageType = "GoldenCenter",
@@ -185,6 +204,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.RemoveRegistrationAsync))]
+    [McpServerTool(Name = "castle_siege_remove_registration")]
     public Task<CallToolResult> CastleSiegeRemoveRegistrationAsync(int serverId, Guid guildId, string reason, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => castleSiegeOps.RemoveRegistrationAsync(serverId, guildId, reason, cancellationToken).AsTask(), logger);
 
@@ -194,6 +214,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.ResetCycleAsync))]
+    [McpServerTool(Name = "castle_siege_reset_cycle")]
     public Task<CallToolResult> CastleSiegeResetCycleAsync(int serverId, string reason, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => castleSiegeOps.ResetCycleAsync(serverId, reason, cancellationToken).AsTask(), logger);
 
@@ -204,6 +225,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetOwnerAsync))]
+    [McpServerTool(Name = "castle_siege_set_owner")]
     public Task<CallToolResult> CastleSiegeSetOwnerAsync(int serverId, string guildName, string reason, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => castleSiegeOps.SetOwnerAsync(serverId, guildName, reason, cancellationToken).AsTask(), logger);
 
@@ -214,6 +236,7 @@ public sealed class AdminWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetStateAsync))]
+    [McpServerTool(Name = "castle_siege_set_state")]
     public Task<CallToolResult> CastleSiegeSetStateAsync(int serverId, string state, string reason, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => castleSiegeOps.SetStateAsync(serverId, state, reason, cancellationToken).AsTask(), logger);
 }

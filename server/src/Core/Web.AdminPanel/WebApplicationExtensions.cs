@@ -168,6 +168,7 @@ public static class WebApplicationExtensions
         var userStore = app.Services.GetRequiredService<IAdminUserStore>();
         app.UseMiddleware<WebsitePrefixMiddleware>(() => userStore.AnyExistsAsync());
         app.UseRouting();
+        app.UseAdminPanelMcpSecurity();
         app.UseAuthentication();
         app.UseAuthorization();
         app.Use(async (ctx, next) =>

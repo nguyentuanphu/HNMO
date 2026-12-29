@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
@@ -27,10 +28,12 @@ public sealed class AdminOperationContext(
             var name = user.FindFirstValue(ClaimTypes.Name) ?? "admin";
             var roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var toolGroups = user.FindFirstValue(AdminToolGroups.ClaimType) ?? string.Empty;
+            var permissions = ParsePermissions(user.FindFirstValue(ApiKeyAuthenticationHandler.PermissionsClaimType));
             var frontend = ResolveFrontend(httpContext);
             return new AdminActor(id, name, frontend, roles)
             {
                 AllowedToolGroups = toolGroups,
+                Permissions = permissions,
             };
         }
 
@@ -47,6 +50,23 @@ public sealed class AdminOperationContext(
         }
 
         throw new AdminOperationException("Authentication is required.", AdminOperationErrorKind.Forbidden);
+    }
+
+    private static IReadOnlyDictionary<string, AdminPermissionLevel>? ParsePermissions(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, AdminPermissionLevel>>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static string ResolveFrontend(HttpContext? httpContext)

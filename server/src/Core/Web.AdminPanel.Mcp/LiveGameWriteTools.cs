@@ -8,8 +8,10 @@ using System.Threading;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP write tools for live player manipulation (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class LiveGameWriteTools(
     LiveGameOperations liveOps,
     ILogger<LiveGameWriteTools> logger)
@@ -22,6 +24,7 @@ public sealed class LiveGameWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.TeleportPlayerAsync))]
+    [McpServerTool(Name = "players_teleport")]
     public Task<CallToolResult> PlayersTeleportAsync(string characterName, short mapNumber, byte x, byte y, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => liveOps.TeleportPlayerAsync(characterName, mapNumber, x, y, cancellationToken).AsTask(), logger);
 
@@ -31,6 +34,7 @@ public sealed class LiveGameWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.SetPlayerLevelAsync))]
+    [McpServerTool(Name = "players_set_level")]
     public Task<CallToolResult> PlayersSetLevelAsync(string characterName, int level, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => liveOps.SetPlayerLevelAsync(characterName, level, cancellationToken).AsTask(), logger);
 
@@ -43,6 +47,7 @@ public sealed class LiveGameWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.StartEventAsync))]
+    [McpServerTool(Name = "events_start")]
     public Task<CallToolResult> EventsStartAsync(
         int serverId,
         string eventType,
@@ -61,6 +66,7 @@ public sealed class LiveGameWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.GiveItemAsync))]
+    [McpServerTool(Name = "players_give_item")]
     public Task<CallToolResult> PlayersGiveItemAsync(
         string characterName,
         AdminItemGrantSpec item,

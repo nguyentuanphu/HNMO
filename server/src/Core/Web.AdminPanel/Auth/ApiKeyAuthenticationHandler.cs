@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Auth;
 
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using HNMO.Persistence.AdminAuth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,9 @@ public sealed class ApiKeyAuthenticationHandler(
     IApiKeyRegistry registry)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
+    /// <summary>Claim type storing serialized fine-grained RBAC permissions for an API key.</summary>
+    public const string PermissionsClaimType = "hnmo:permissions";
+
     /// <inheritdoc />
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -52,6 +56,11 @@ public sealed class ApiKeyAuthenticationHandler(
             new(ApiKeyAuthenticationDefaults.ClientIdClaimType, client.Id.ToString()),
             new(AdminToolGroups.ClaimType, client.AllowedToolGroups),
         };
+
+        if (client.Permissions is { Count: > 0 })
+        {
+            claims.Add(new(PermissionsClaimType, JsonSerializer.Serialize(client.Permissions)));
+        }
 
         foreach (var role in client.Roles.SelectMany(AdminRoles.GetEffectiveRoles).Distinct(StringComparer.OrdinalIgnoreCase))
         {

@@ -8,8 +8,10 @@ using System.Threading;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP write tools backed by <see cref="ConfigurationWriteOperations"/>, <see cref="ContentActivationOperations"/>, <see cref="ConfigurationTaskOperations"/>, <see cref="CharacterWriteOperations"/>, and <see cref="PluginOperations"/> (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class ConfigurationWriteTools(
     ConfigurationWriteOperations configOps,
     ContentActivationOperations contentOps,
@@ -24,6 +26,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.SetRatesAsync))]
+    [McpServerTool(Name = "rates_set")]
     public Task<CallToolResult> RatesSetAsync(float experienceRate, float masterExperienceRate, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.SetRatesAsync(experienceRate, masterExperienceRate, cancellationToken).AsTask(), logger);
 
@@ -35,6 +38,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ContentActivationOperations), nameof(ContentActivationOperations.SetActiveAsync))]
+    [McpServerTool(Name = "content_set_active")]
     public Task<CallToolResult> ContentSetActiveAsync(
         IReadOnlyList<Guid>? activateIds = null,
         IReadOnlyList<Guid>? deactivateIds = null,
@@ -50,6 +54,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ContentActivationOperations), nameof(ContentActivationOperations.RestrictToGameVersionAsync))]
+    [McpServerTool(Name = "content_restrict_to_version")]
     public Task<CallToolResult> ContentRestrictToVersionAsync(
         string target,
         bool apply = false,
@@ -65,6 +70,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationTaskOperations), nameof(ConfigurationTaskOperations.SpawnsUpdateAsync))]
+    [McpServerTool(Name = "spawns_update")]
     public Task<CallToolResult> SpawnsUpdateAsync(
         Guid spawnId,
         string patch,
@@ -82,6 +88,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationTaskOperations), nameof(ConfigurationTaskOperations.DropsUpdateAsync))]
+    [McpServerTool(Name = "drops_update")]
     public Task<CallToolResult> DropsUpdateAsync(
         Guid groupId,
         double chance,
@@ -101,6 +108,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.CreateAsync))]
+    [McpServerTool(Name = "config_create")]
     public Task<CallToolResult> ConfigCreateAsync(
         string parentType,
         Guid parentId,
@@ -120,6 +128,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.UpdateAsync))]
+    [McpServerTool(Name = "config_update")]
     public Task<CallToolResult> ConfigUpdateAsync(
         string type,
         Guid id,
@@ -139,6 +148,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.DeleteAsync))]
+    [McpServerTool(Name = "config_delete")]
     public Task<CallToolResult> ConfigDeleteAsync(
         string parentType,
         Guid parentId,
@@ -157,6 +167,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.AddItemAsync))]
+    [McpServerTool(Name = "characters_add_item")]
     public Task<CallToolResult> CharactersAddItemAsync(
         string characterName,
         byte group,
@@ -174,6 +185,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CharacterWriteOperations), nameof(CharacterWriteOperations.UpdateAsync))]
+    [McpServerTool(Name = "characters_update")]
     public Task<CallToolResult> CharactersUpdateAsync(
         string characterName,
         string patch,
@@ -191,6 +203,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(PluginOperations), nameof(PluginOperations.SetActiveConfirmedAsync))]
+    [McpServerTool(Name = "plugins_set_active")]
     public Task<CallToolResult> PluginsSetActiveAsync(
         Guid pluginId,
         bool active,
@@ -207,6 +220,7 @@ public sealed class ConfigurationWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(PluginOperations), nameof(PluginOperations.UpdateConfigurationAsync))]
+    [McpServerTool(Name = "plugins_update_configuration")]
     public Task<CallToolResult> PluginsUpdateConfigurationAsync(
         Guid pluginId,
         string patch,

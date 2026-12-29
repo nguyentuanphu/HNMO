@@ -8,8 +8,10 @@ using System.Threading;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP read tools backed by read operation services (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class AdminReadTools(
     ServerReadOperations serverOps,
     AccountReadOperations accountOps,
@@ -23,6 +25,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ServerReadOperations), nameof(ServerReadOperations.GetOverviewAsync))]
+    [McpServerTool(Name = "server_overview")]
     public Task<CallToolResult> ServerOverviewAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => serverOps.GetOverviewAsync(cancellationToken).AsTask(), logger);
 
@@ -30,6 +33,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ServerReadOperations), nameof(ServerReadOperations.GetStatisticsAsync))]
+    [McpServerTool(Name = "server_statistics")]
     public Task<CallToolResult> ServerStatisticsAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => serverOps.GetStatisticsAsync(cancellationToken).AsTask(), logger);
 
@@ -40,6 +44,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountReadOperations), nameof(AccountReadOperations.SearchAsync))]
+    [McpServerTool(Name = "accounts_search")]
     public Task<CallToolResult> AccountsSearchAsync(string? query = null, int offset = 0, int limit = 25, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.SearchAsync(query, offset, limit, cancellationToken).AsTask(), logger);
 
@@ -48,6 +53,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountReadOperations), nameof(AccountReadOperations.GetAsync))]
+    [McpServerTool(Name = "accounts_get")]
     public Task<CallToolResult> AccountsGetAsync(string loginName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.GetAsync(loginName, cancellationToken).AsTask(), logger);
 
@@ -57,6 +63,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountReadOperations), nameof(AccountReadOperations.ListDeletedAsync))]
+    [McpServerTool(Name = "accounts_deleted_list")]
     public Task<CallToolResult> AccountsDeletedListAsync(int offset = 0, int limit = 25, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.ListDeletedAsync(offset, limit, cancellationToken).AsTask(), logger);
 
@@ -64,6 +71,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.TypesAsync))]
+    [McpServerTool(Name = "config_types")]
     public Task<CallToolResult> ConfigTypesAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.TypesAsync(cancellationToken).AsTask(), logger);
 
@@ -72,6 +80,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.DescribeAsync))]
+    [McpServerTool(Name = "config_describe")]
     public Task<CallToolResult> ConfigDescribeAsync(string type, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.DescribeAsync(type, cancellationToken).AsTask(), logger);
 
@@ -82,6 +91,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.GetAsync))]
+    [McpServerTool(Name = "config_get")]
     public Task<CallToolResult> ConfigGetAsync(string type, Guid id, int depth = 1, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.GetAsync(type, id, depth, cancellationToken).AsTask(), logger);
 
@@ -96,6 +106,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.QueryAsync))]
+    [McpServerTool(Name = "config_query")]
     public Task<CallToolResult> ConfigQueryAsync(
         string type,
         string? field = null,
@@ -114,6 +125,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.SearchAsync))]
+    [McpServerTool(Name = "config_search")]
     public Task<CallToolResult> ConfigSearchAsync(string text, int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.SearchAsync(text, offset, limit, cancellationToken).AsTask(), logger);
 
@@ -122,6 +134,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AccountReadOperations), nameof(AccountReadOperations.GetCharacterAsync))]
+    [McpServerTool(Name = "characters_get")]
     public Task<CallToolResult> CharactersGetAsync(string characterName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => accountOps.GetCharacterAsync(characterName, cancellationToken).AsTask(), logger);
 
@@ -129,6 +142,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ServerReadOperations), nameof(ServerReadOperations.DiagnosticsAsync))]
+    [McpServerTool(Name = "diagnostics_check")]
     public Task<CallToolResult> DiagnosticsCheckAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => serverOps.DiagnosticsAsync(cancellationToken).AsTask(), logger);
 
@@ -141,6 +155,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ServerReadOperations), nameof(ServerReadOperations.PlayersAsync))]
+    [McpServerTool(Name = "players_list")]
     public Task<CallToolResult> PlayersListAsync(
         int? serverId = null,
         int? mapNumber = null,
@@ -155,6 +170,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(GuildReadOperations), nameof(GuildReadOperations.GetAsync))]
+    [McpServerTool(Name = "guilds_get")]
     public Task<CallToolResult> GuildsGetAsync(string name, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => guildOps.GetAsync(name, cancellationToken).AsTask(), logger);
 
@@ -165,6 +181,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(GuildReadOperations), nameof(GuildReadOperations.SearchAsync))]
+    [McpServerTool(Name = "guilds_search")]
     public Task<CallToolResult> GuildsSearchAsync(string text = "", int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => guildOps.SearchAsync(text, offset, limit, cancellationToken).AsTask(), logger);
 
@@ -174,6 +191,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(MiniGameReadOperations), nameof(MiniGameReadOperations.LeaderboardAsync))]
+    [McpServerTool(Name = "minigames_leaderboard")]
     public Task<CallToolResult> MinigamesLeaderboardAsync(string? miniGameType = null, int? days = null, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => miniGameOps.LeaderboardAsync(miniGameType, days, cancellationToken).AsTask(), logger);
 
@@ -184,6 +202,7 @@ public sealed class AdminReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(PluginReadOperations), nameof(PluginReadOperations.ListAsync))]
+    [McpServerTool(Name = "plugins_list")]
     public Task<CallToolResult> PluginsListAsync(string text = "", int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => pluginOps.ListAsync(text, offset, limit, cancellationToken).AsTask(), logger);
 }

@@ -336,13 +336,13 @@ internal sealed class WebOperationsTests
         Assert.That(unavailableEx?.Kind, Is.EqualTo(AdminOperationErrorKind.Unavailable));
 
         var mcpSetupExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "agent", "mcp", ["Administrator"]) { IsInitialSetup = true }),
+            new StaticActorContext(new AdminActor("1", "agent", "mcp", ["Administrator"]) { IsInitialSetup = true, AllowedToolGroups = "test_*" }),
             failingAudit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
             NullLogger<AdminOperationExecutor>.Instance);
         var mcpEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
-            await mcpSetupExec.ExecuteAsync("Administrator", "op", new { }, _ => ValueTask.FromResult(1), CancellationToken.None).ConfigureAwait(false));
+            await mcpSetupExec.ExecuteAsync("Administrator", "test_op", new { }, _ => ValueTask.FromResult(1), CancellationToken.None).ConfigureAwait(false));
         Assert.That(mcpEx?.Kind, Is.EqualTo(AdminOperationErrorKind.Unavailable));
 
         var panelSetupExec = new AdminOperationExecutor(
@@ -481,7 +481,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var viewerExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "viewer", "mcp", ["Viewer"])),
+            new StaticActorContext(new AdminActor("1", "viewer", "mcp", ["Viewer"]) { AllowedToolGroups = "server_*,accounts_*" }),
             audit,
             new AdminWriteSettings(),
             new AdminAuditSettings(),
@@ -517,7 +517,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var opExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"])),
+            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"]) { AllowedToolGroups = "accounts_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
@@ -567,7 +567,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var cashShopExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "cash", "mcp", ["CashShop"])),
+            new StaticActorContext(new AdminActor("1", "cash", "mcp", ["CashShop"]) { AllowedToolGroups = "cashshop_*,audit_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
@@ -611,7 +611,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var adminExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "admin", "mcp", ["Administrator"])),
+            new StaticActorContext(new AdminActor("1", "admin", "mcp", ["Administrator"]) { AllowedToolGroups = "rates_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
@@ -645,7 +645,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var viewerExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "v", "mcp", ["Viewer"])),
+            new StaticActorContext(new AdminActor("1", "v", "mcp", ["Viewer"]) { AllowedToolGroups = "events_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
@@ -655,7 +655,7 @@ internal sealed class WebOperationsTests
         Assert.That(sched.IsError, Is.Not.True);
 
         var opExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"])),
+            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"]) { AllowedToolGroups = "players_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
@@ -673,7 +673,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var opExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"])),
+            new StaticActorContext(new AdminActor("1", "op", "mcp", ["Operator"]) { AllowedToolGroups = "plugin_operations_*,castle_siege_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
@@ -718,7 +718,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var viewerExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "v", "mcp", ["Viewer"])),
+            new StaticActorContext(new AdminActor("1", "v", "mcp", ["Viewer"]) { AllowedToolGroups = "diagnostics_*,vip_*" }),
             audit,
             new AdminWriteSettings(),
             new AdminAuditSettings(),
@@ -764,7 +764,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var adminExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("1", "admin", "mcp", ["Administrator"])),
+            new StaticActorContext(new AdminActor("1", "admin", "mcp", ["Administrator"]) { AllowedToolGroups = "audit_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),
@@ -866,7 +866,7 @@ internal sealed class WebOperationsTests
     {
         var audit = new InMemoryAuditRepo();
         var executor = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("v-1", "viewer", "mcp", ["Viewer"])),
+            new StaticActorContext(new AdminActor("v-1", "viewer", "mcp", ["Viewer"]) { AllowedToolGroups = "config_*,diagnostics_*,players_*,guilds_*,minigames_*,plugins_*,characters_*" }),
             audit,
             new AdminWriteSettings(),
             new AdminAuditSettings(),
@@ -926,7 +926,7 @@ internal sealed class WebOperationsTests
         Assert.That(config.Maps.Any(m => m.Number == 0), Is.False);
 
         var opExec = new AdminOperationExecutor(
-            new StaticActorContext(new AdminActor("op-1", "op", "mcp", ["Operator"])),
+            new StaticActorContext(new AdminActor("op-1", "op", "mcp", ["Operator"]) { AllowedToolGroups = "accounts_*,server_*,castle_siege_*,characters_*" }),
             audit,
             new AdminWriteSettings { ReadOnly = false },
             new AdminAuditSettings(),

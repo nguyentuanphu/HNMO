@@ -9,8 +9,10 @@ using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP read tools for audit entries, Cash Shop balances, Castle Siege, and logs (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class AdminOperationReadTools(
     AdminOperationExecutor executor,
     CashShopOperations cashShopOps,
@@ -23,6 +25,7 @@ public sealed class AdminOperationReadTools(
     /// <param name="limit">Page size (1..100).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
+    [McpServerTool(Name = "audit_list")]
     public Task<CallToolResult> AuditListAsync(int offset = 0, int limit = 25, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync<object>(
             async () =>
@@ -39,6 +42,7 @@ public sealed class AdminOperationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CashShopOperations), nameof(CashShopOperations.GetBalanceAsync))]
+    [McpServerTool(Name = "cash_shop_get_balance")]
     public Task<CallToolResult> CashShopGetBalanceAsync(string loginName, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => cashShopOps.GetBalanceAsync(loginName, cancellationToken).AsTask(), logger);
 
@@ -46,6 +50,7 @@ public sealed class AdminOperationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.GetAsync))]
+    [McpServerTool(Name = "castle_siege_get")]
     public Task<CallToolResult> CastleSiegeGetAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => castleSiegeOps.GetAsync(cancellationToken).AsTask(), logger);
 
@@ -53,6 +58,7 @@ public sealed class AdminOperationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AdminDiagnosticsOperations), nameof(AdminDiagnosticsOperations.GetLoggingLevelAsync))]
+    [McpServerTool(Name = "logs_get_level")]
     public Task<CallToolResult> LogsGetLevelAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(async () => (object)await diagnosticsOps.GetLoggingLevelAsync(cancellationToken).ConfigureAwait(false), logger);
 
@@ -62,6 +68,7 @@ public sealed class AdminOperationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AdminDiagnosticsOperations), nameof(AdminDiagnosticsOperations.SearchLogsAsync))]
+    [McpServerTool(Name = "logs_search")]
     public Task<CallToolResult> LogsSearchAsync(string? query = null, int limit = 50, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => diagnosticsOps.SearchLogsAsync(query, limit, cancellationToken).AsTask(), logger);
 }

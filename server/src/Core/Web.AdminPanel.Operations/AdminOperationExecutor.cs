@@ -28,17 +28,57 @@ public sealed class AdminOperationExecutor(
     /// <summary>Gets the underlying audit repository.</summary>
     internal IAdminAuditRepository Audit => audit;
 
-    /// <summary>Authorizes the current actor for <paramref name="requiredRole"/>.</summary>
+    /// <summary>Ensures an MCP actor's API key explicitly allows <paramref name="operation"/> (empty allowlist denies all).</summary>
+    /// <param name="actor">The authenticated actor.</param>
+    /// <param name="operation">The operation or MCP tool name.</param>
+    public static void EnsureToolAllowed(AdminActor actor, string operation)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        if (string.Equals(actor.Frontend, "mcp", StringComparison.OrdinalIgnoreCase)
+            && !AdminToolGroups.AllowsForApiKey(actor.AllowedToolGroups, operation))
+        {
+            throw new AdminOperationException($"Tool '{operation}' is not permitted for this API key.", AdminOperationErrorKind.Forbidden);
+        }
+    }
+
+    /// <summary>Ensures an actor has <c>Administrator</c> role before modifying a privileged GM/Admin target.</summary>
+    /// <param name="actor">The authenticated actor.</param>
+    /// <param name="targetIsPrivileged">Whether the target account/character is privileged.</param>
+    /// <param name="targetName">The target display name.</param>
+    public static void EnsureCanTargetPrivileged(AdminActor actor, bool targetIsPrivileged, string targetName)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        if (!targetIsPrivileged)
+        {
+            return;
+        }
+
+        var isAdmin = actor.Roles.Any(r => AdminRoles.GetEffectiveRoles(r).Contains(nameof(AdminRole.Administrator), StringComparer.OrdinalIgnoreCase));
+        if (!isAdmin)
+        {
+            throw new AdminOperationException(
+                $"Targeting privileged account '{targetName}' requires role '{nameof(AdminRole.Administrator)}'.",
+                AdminOperationErrorKind.Forbidden);
+        }
+    }
+
+    /// <summary>Authorizes the current actor for <paramref name="requiredRole"/> and optionally enforces MCP tool-group limits.</summary>
     /// <param name="requiredRole">The required role.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="operation">Optional operation/tool name to verify against API-key tool-group limits.</param>
     /// <returns>The authorized actor.</returns>
-    public async ValueTask<AdminActor> RequireAsync(string requiredRole, CancellationToken cancellationToken)
+    public async ValueTask<AdminActor> RequireAsync(string requiredRole, CancellationToken cancellationToken, string? operation = null)
     {
         var actor = await context.GetActorAsync(cancellationToken).ConfigureAwait(false);
         var hasRole = actor.Roles.Any(r => AdminRoles.GetEffectiveRoles(r).Contains(requiredRole, StringComparer.OrdinalIgnoreCase));
         if (!hasRole && !IsRoleSatisfiedByPermissions(actor.Permissions, requiredRole))
         {
             throw new AdminOperationException($"Role '{requiredRole}' is required.", AdminOperationErrorKind.Forbidden);
+        }
+
+        if (operation is not null)
+        {
+            EnsureToolAllowed(actor, operation);
         }
 
         return actor;
@@ -65,10 +105,7 @@ public sealed class AdminOperationExecutor(
 
         if (string.Equals(actor.Frontend, "mcp", StringComparison.OrdinalIgnoreCase))
         {
-            if (!AdminToolGroups.Allows(actor.AllowedToolGroups, operation))
-            {
-                throw new AdminOperationException($"Tool '{operation}' is not permitted for this API key.", AdminOperationErrorKind.Forbidden);
-            }
+            EnsureToolAllowed(actor, operation);
 
             if (writeSettings.ReadOnly)
             {
