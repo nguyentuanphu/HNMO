@@ -25,6 +25,20 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
     /// <inheritdoc />
     public object CreateDefaultConfig() => new ArenaShopConfiguration();
 
+    /// <summary>Buys an Arena shop item using <paramref name="rankingStore"/> with automatic refund on failure.</summary>
+    public ValueTask<(bool Ok, string Error)> BuyWithStoreAsync(
+        Player player,
+        string itemKey,
+        HNMO.GameLogic.Arena.ArenaRankingStore rankingStore)
+    {
+        ArgumentNullException.ThrowIfNull(rankingStore);
+        return this.BuyAsync(
+            player,
+            itemKey,
+            (login, price) => rankingStore.TrySpendPoints(login, price, $"arena_shop:{itemKey}", player.GameContext.Clock.UtcNow),
+            (login, price) => rankingStore.RefundPoints(login, price, $"arena_shop_refund:{itemKey}", player.GameContext.Clock.UtcNow));
+    }
+
     /// <summary>Buys an Arena shop item using <paramref name="trySpendPoints"/> and refunds on inventory failure.</summary>
     public async ValueTask<(bool Ok, string Error)> BuyAsync(
         Player player,
