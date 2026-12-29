@@ -32,9 +32,9 @@ internal sealed class Batch24CombatProcsDropsExpTests : ActionTestBase
         var hit = new HitInfo(100, 0, default);
         var late = new LateDamage(this.World.Clock, new ScriptedRandomSource());
 
-        // 10% chance with roll 0.50 must NOT fire (previously NextRandomBool(10f) always fired).
+        // 10% chance (0.10f fraction) with roll 0.50 must NOT fire.
         var miss = await MasterSkillProcs.TryApplyAsync(
-            new AttackSkill(DamageType.Physical, 10) { SkillNumber = 342, MasterEffectValue = 10f },
+            new AttackSkill(DamageType.Physical, 10) { SkillNumber = 342, MasterEffectValue = 0.10f },
             this.Player,
             target,
             hit,
@@ -42,9 +42,9 @@ internal sealed class Batch24CombatProcsDropsExpTests : ActionTestBase
             new ScriptedRandomSource(0.50)).ConfigureAwait(false);
         Assert.That(miss, Is.EqualTo(MasterSkillProcKind.None));
 
-        // 10% chance with roll 0.05 fires Stun on 342.
+        // 10% chance (0.10f fraction) with roll 0.05 fires Stun on 342.
         var applied = await MasterSkillProcs.TryApplyAsync(
-            new AttackSkill(DamageType.Physical, 10) { SkillNumber = 342, MasterEffectValue = 10f },
+            new AttackSkill(DamageType.Physical, 10) { SkillNumber = 342, MasterEffectValue = 0.10f },
             this.Player,
             target,
             hit,
@@ -54,7 +54,7 @@ internal sealed class Batch24CombatProcsDropsExpTests : ActionTestBase
 
         // Second application skips target already holding stun.
         var skipped = await MasterSkillProcs.TryApplyAsync(
-            new AttackSkill(DamageType.Physical, 10) { SkillNumber = 431, MasterEffectValue = 100f },
+            new AttackSkill(DamageType.Physical, 10) { SkillNumber = 431, MasterEffectValue = 1.0f },
             this.Player,
             target,
             hit,

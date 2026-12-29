@@ -31,12 +31,15 @@ public class CashShopItemGiftRequestHandlerPlugIn : PlayerPacketHandler, ISubPac
     protected override ValueTask HandleAsync(Player player, Memory<byte> packet)
     {
         CashShopItemGiftRequest message = packet;
+        var packageSequence = unchecked((int)message.PackageMainIndex);
+        var priceSequence = unchecked((int)message.ProductMainIndex);
         return this._actions.GiftAsync(
             player,
-            unchecked((int)message.PackageMainIndex),
-            unchecked((int)message.ProductMainIndex),
+            packageSequence,
+            priceSequence,
             message.CoinIndex.ToCoinType(),
             message.GiftReceiverName,
-            message.GiftText);
+            message.GiftText,
+            expectedPrice: CashShopActions.GetShownPrice(player, packageSequence, priceSequence));
     }
 }

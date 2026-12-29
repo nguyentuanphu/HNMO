@@ -23,6 +23,18 @@ public class CashShopActions
 {
     private static readonly ConditionalWeakTable<Player, Visit> Visits = [];
 
+    /// <summary>Gets the catalog price recorded when <paramref name="player"/> opened the cash shop, if any.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="packageSequence">The package sequence.</param>
+    /// <param name="priceSequence">The price sequence.</param>
+    /// <returns>The recorded price, or <c>null</c> when unavailable.</returns>
+    public static int? GetShownPrice(Player player, int packageSequence, int priceSequence)
+        => Visits.TryGetValue(player, out var visit)
+            && visit.IsOpen
+            && visit.ShownPrices.TryGetValue((packageSequence, priceSequence), out var shownPrice)
+            ? shownPrice
+            : null;
+
     /// <summary>Opens the shop.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
@@ -476,7 +488,6 @@ public class CashShopActions
             {
                 var effectiveExpectedPrice = expectedPrice;
                 if (effectiveExpectedPrice is null
-                    && gift is null
                     && Visits.TryGetValue(player, out var visit)
                     && visit.ShownPrices.TryGetValue((packageSequence, priceSequence), out var shownPrice))
                 {

@@ -26,6 +26,9 @@ public sealed record AttackSkill(DamageType DamageType, int AttackDamage)
     /// <summary>Gets the extra master skill effect value (<c>Stats.MasterSkillEffectValue</c>) carried by this skill.</summary>
     public float MasterEffectValue { get; init; }
 
+    /// <summary>Gets the skill number chain starting from this skill and walking down <c>ReplacedSkill</c> links.</summary>
+    public IReadOnlyList<short> ReplacedSkillChain { get; init; } = [];
+
     /// <summary>Gets the resistance which works against the skill, if there is one.</summary>
     public CombatAttribute? ElementalModifier { get; init; }
 
