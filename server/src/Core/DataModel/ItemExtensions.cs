@@ -77,7 +77,8 @@ public static class ItemExtensions
     /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns><c>true</c> if they do.</returns>
     public static bool IsStackable(this Item item, int? stackLimitOverride)
-        => !item.IsWearable()
+        => item.ExpiresAtUtc is null
+           && !item.IsWearable()
            && item.Definition is { } definition
            && !IsNonStackableItem(definition)
            && item.MaximumStackSize(stackLimitOverride) > 1;
@@ -93,7 +94,7 @@ public static class ItemExtensions
     /// <returns>The number of pieces.</returns>
     public static int MaximumStackSize(this Item item, int? stackLimitOverride)
     {
-        if (item.Definition is not { } definition || IsNonStackableItem(definition))
+        if (item.ExpiresAtUtc is not null || item.Definition is not { } definition || IsNonStackableItem(definition))
         {
             return 1;
         }
@@ -135,7 +136,9 @@ public static class ItemExtensions
     /// <returns><c>true</c> if they do.</returns>
     public static bool CanCompletelyStackOn(this Item item, Item otherItem, int? stackLimitOverride)
     {
-        return CanStackByRule(otherItem, stackLimitOverride)
+        return item.ExpiresAtUtc is null
+            && otherItem.ExpiresAtUtc is null
+            && CanStackByRule(otherItem, stackLimitOverride)
             && item.IsSameItemAs(otherItem)
             && item.Durability + otherItem.Durability <= otherItem.MaximumStackSize(stackLimitOverride);
     }
@@ -153,7 +156,9 @@ public static class ItemExtensions
     /// <returns><c>true</c> if it does.</returns>
     public static bool CanPartiallyStackOn(this Item item, Item otherItem, int? stackLimitOverride)
     {
-        return CanStackByRule(otherItem, stackLimitOverride)
+        return item.ExpiresAtUtc is null
+            && otherItem.ExpiresAtUtc is null
+            && CanStackByRule(otherItem, stackLimitOverride)
             && item.IsSameItemAs(otherItem)
             && otherItem.Durability < otherItem.MaximumStackSize(stackLimitOverride);
     }

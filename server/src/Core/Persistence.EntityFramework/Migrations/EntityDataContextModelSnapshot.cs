@@ -1321,6 +1321,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsPurchased")
+                        .HasColumnType("boolean");
+
                     b.Property<float>("Value")
                         .HasColumnType("real");
 
@@ -2356,6 +2359,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
 
                     b.Property<double>("Durability")
                         .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("HasSkill")
                         .HasColumnType("boolean");

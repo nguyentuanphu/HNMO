@@ -61,6 +61,9 @@ public partial class Item
     /// <summary>Gets or sets the errtels of a pentagram, or the options of an errtel, as text.</summary>
     public string? PentagramErrtels { get; set; }
 
+    /// <summary>Gets or sets the UTC end time of a time-limited item, or <c>null</c> if permanent.</summary>
+    public virtual DateTime? ExpiresAtUtc { get; set; }
+
     /// <summary>Gives the item a <see cref="Serial"/> if it has none yet.</summary>
     /// <returns>The serial number.</returns>
     public Guid EnsureSerial()
@@ -91,6 +94,7 @@ public partial class Item
         this.Serial = otherItem.Serial;
         this.PentagramElement = otherItem.PentagramElement;
         this.PentagramErrtels = otherItem.PentagramErrtels;
+        this.ExpiresAtUtc = otherItem.ExpiresAtUtc;
 
         if (otherItem.ItemOptions is { Count: > 0 } options)
         {

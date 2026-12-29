@@ -434,6 +434,36 @@ internal class ItemExtensionsTests
         });
     }
 
+    /// <summary>Time-limited items never stack, keep stack size 1, copy ExpiresAtUtc in AssignValues, and timed effects default IsPurchased to false.</summary>
+    [Test]
+    public void TimeLimitedItemsDoNotStackAndCopyExpiresAtUtc()
+    {
+        var endUtc = new DateTime(2027, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        var definition = new ItemDefinition { Group = 14, Number = 13, Durability = 10 };
+        var timed = new Item { Definition = definition, Durability = 1, ExpiresAtUtc = endUtc };
+        var permanent = new Item { Definition = definition, Durability = 1 };
+        ItemExtensions.StackLimit = _ => 200;
+
+        var copy = new Item();
+        copy.AssignValues(timed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(timed.IsStackable(), Is.False);
+            Assert.That(timed.IsStackable(200), Is.False);
+            Assert.That(timed.MaximumStackSize(), Is.EqualTo(1));
+            Assert.That(timed.MaximumStackSize(200), Is.EqualTo(1));
+            Assert.That(timed.CanCompletelyStackOn(permanent), Is.False);
+            Assert.That(permanent.CanCompletelyStackOn(timed), Is.False);
+            Assert.That(timed.CanPartiallyStackOn(permanent), Is.False);
+            Assert.That(permanent.CanPartiallyStackOn(timed), Is.False);
+            Assert.That(timed.CanCompletelyStackOn(permanent, 200), Is.False);
+            Assert.That(permanent.CanPartiallyStackOn(timed, 200), Is.False);
+            Assert.That(copy.ExpiresAtUtc, Is.EqualTo(endUtc));
+            Assert.That(new CharacterTimedEffect().IsPurchased, Is.False);
+        });
+    }
+
     [Test]
     public void AnyWearMatchesCountingInSmallSteps()
     {
