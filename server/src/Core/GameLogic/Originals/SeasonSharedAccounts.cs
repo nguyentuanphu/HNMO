@@ -101,6 +101,21 @@ public static class SeasonSharedAccounts
             return 0;
         }
 
+        if (await store.FindAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is null)
+        {
+            var snapshot = new SharedAccount(
+                account.LoginName,
+                account.PasswordHash ?? string.Empty,
+                account.SecurityCode ?? string.Empty,
+                account.EMail ?? string.Empty,
+                account.State,
+                account.LanguageIsoCode,
+                account.ChatBanUntil,
+                CoinBalances.Of(account));
+            await store.EnsureAccountAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            SharedCoinCoordinator.SetBaseline(account, snapshot.Coins);
+        }
+
         if (await store.ApplyPendingGrantsAsync(account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false) is not { } applied)
         {
             return 0;

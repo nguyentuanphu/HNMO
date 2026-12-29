@@ -75,6 +75,7 @@ internal class SharedCoinsTests : CashShopTestBase
     {
         var stored = this.Player.Account!;
         (stored.IsBot, stored.IsTemplate, stored.LoginName) = (account == "bot", account == "template", account switch { "nameless" => string.Empty, "short" => "x", _ => "login" });
+        SharedCoinCoordinator.SetBaseline(stored, default);
         SharedAccountStore.Current = !hasStore ? null : canPrepare ? DispatchProxy.Create<ICoordinatedSharedCoinStore, NoStore>() : DispatchProxy.Create<ISharedAccountStore, NoStore>();
         var saves = 0;
         var result = await SharedCoins.Instance.SaveAsync(this.Player, () =>
@@ -171,6 +172,59 @@ internal class SharedCoinsTests : CashShopTestBase
         Assert.That(failed, Is.False);
         Assert.That((await inner.FindAsync(account.LoginName).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(260));
         Assert.That(SharedCoinCoordinator.EnsureBaseline(account).WCoinC, Is.EqualTo(260));
+    }
+
+    /// <summary>When a non-coordinated store is unreachable, zero-delta saves succeed while non-zero-delta saves still block.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ZeroDeltaSaveSucceedsAndNonZeroDeltaBlocksWhenStoreUnreachableAsync()
+    {
+        SharedAccountStore.Current = DispatchProxy.Create<ISharedAccountStore, NoStore>();
+        var account = this.Player.Account!;
+        account.LoginName = "offline_save_user";
+        SharedCoinCoordinator.SetBaseline(account, CoinBalances.Of(account));
+
+        var saves = 0;
+        var zeroResult = await SharedCoins.Instance.SaveAsync(this.Player, () =>
+        {
+            saves++;
+            return new(true);
+        }).ConfigureAwait(false);
+        Assert.That((zeroResult, saves), Is.EqualTo(((bool?)true, 1)));
+
+        account.WCoinC += 10;
+        var nonZeroResult = await SharedCoins.Instance.SaveAsync(this.Player, () =>
+        {
+            saves++;
+            return new(true);
+        }).ConfigureAwait(false);
+        Assert.That((nonZeroResult, saves), Is.EqualTo(((bool?)false, 1)));
+        this.World.Logger.Errors.Clear();
+    }
+
+    /// <summary>ApplyGrantsAsync mirrors an unknown account into the shared store without overwriting an existing account.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ApplyGrantsMirrorsUnknownAccountWithoutOverwritingExistingAsync()
+    {
+        var store = new InMemorySharedAccountStore();
+        SharedAccountStore.Current = store;
+
+        var account = this.Player.Account!;
+        account.LoginName = "mirror_user";
+        account.WCoinC = 120;
+        account.WCoinP = 30;
+        account.GoblinPoints = 5;
+
+        await SharedCoins.Instance.ApplyGrantsAsync(this.Player).ConfigureAwait(false);
+        var mirrored = await store.FindAsync("mirror_user").ConfigureAwait(false);
+        Assert.That(mirrored, Is.Not.Null);
+        Assert.That(mirrored!.Coins, Is.EqualTo(new CoinBalances(120, 30, 5)));
+
+        // Mutating local balance and calling EnsureAccountAsync must never overwrite the canonical shared record.
+        account.WCoinC = 9999;
+        await SharedCoins.Instance.ApplyGrantsAsync(this.Player).ConfigureAwait(false);
+        Assert.That((await store.FindAsync("mirror_user").ConfigureAwait(false))!.Coins, Is.EqualTo(new CoinBalances(120, 30, 5)));
     }
 
     private sealed class NonCoordinatedAdapter(InMemorySharedAccountStore inner) : ISharedAccountStore

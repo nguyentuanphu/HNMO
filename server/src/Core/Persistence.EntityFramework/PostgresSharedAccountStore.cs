@@ -9,9 +9,46 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using Npgsql;
 
-/// <summary>PostgreSQL-backed <see cref="ISharedAccountStore"/> executing parameterized atomic queries against <c>data."Account"</c> and <c>data."CashShopCoinGrant"</c>.</summary>
-public sealed class PostgresSharedAccountStore : ISharedAccountStore
+/// <summary>PostgreSQL-backed <see cref="ICoordinatedSharedCoinStore"/> executing parameterized atomic and two-phase queries against <c>data."Account"</c> and <c>data."CashShopCoinGrant"</c>.</summary>
+/// <remarks>Two-phase commit operations (<see cref="BeginPreparedCoinChangeAsync"/>, <see cref="CommitPreparedAsync"/>, <see cref="RollbackPreparedAsync"/>) require PostgreSQL <c>max_prepared_transactions &gt; 0</c>.</remarks>
+public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
 {
+    /// <summary>SQL setting the per-transaction lock timeout before preparing a coin change.</summary>
+    internal const string SetLockTimeoutSql = "SET LOCAL lock_timeout = '5000ms'";
+
+    /// <summary>Parameterized SQL listing prepared transactions belonging to a realm.</summary>
+    internal const string ListPreparedTransactionsSql =
+        """
+        SELECT gid
+        FROM pg_prepared_xacts
+        WHERE database = current_database() AND gid LIKE @pattern ESCAPE '!'
+        ORDER BY gid
+        """;
+
+    /// <summary>Parameterized SQL attempting a non-blocking session advisory lock.</summary>
+    internal const string TryAdvisoryLockSql = "SELECT pg_try_advisory_lock(@key)";
+
+    /// <summary>Parameterized SQL releasing a session advisory lock.</summary>
+    internal const string AdvisoryUnlockSql = "SELECT pg_advisory_unlock(@key)";
+
+    /// <summary>Parameterized SQL mirroring a local account row when absent.</summary>
+    internal const string InsertAccountIfAbsentSql =
+        """
+        INSERT INTO data."Account" (
+            "Id", "LoginName", "PasswordHash", "SecurityCode", "EMail",
+            "LanguageIsoCode", "ChatBanUntil", "RegistrationDate", "State",
+            "TimeZone", "VaultPassword", "IsVaultExtended",
+            "WCoinC", "WCoinP", "GoblinPoints",
+            "IsTemplate", "IsBot", "IsNetworkObservationActive")
+        VALUES (
+            @id, @login, @passwordHash, @securityCode, @email,
+            @language, @chatBanUntil, @registrationDate, @state,
+            0, '', FALSE,
+            @wc, @wp, @gp,
+            FALSE, FALSE, FALSE)
+        ON CONFLICT DO NOTHING
+        """;
+
     /// <summary>Parameterized SQL selecting a shared account row.</summary>
     internal const string FindAccountSql =
         """
@@ -186,6 +223,168 @@ public sealed class PostgresSharedAccountStore : ISharedAccountStore
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> EnsureAccountAsync(SharedAccount account, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (string.IsNullOrWhiteSpace(account.LoginName))
+        {
+            return false;
+        }
+
+        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(InsertAccountIfAbsentSql, connection);
+        command.Parameters.AddWithValue("id", GuidV7.NewGuid());
+        command.Parameters.AddWithValue("login", account.LoginName.Trim());
+        command.Parameters.AddWithValue("passwordHash", account.PasswordHash ?? string.Empty);
+        command.Parameters.AddWithValue("securityCode", account.SecurityCode ?? string.Empty);
+        command.Parameters.AddWithValue("email", account.EMail ?? string.Empty);
+        command.Parameters.AddWithValue("language", string.IsNullOrWhiteSpace(account.LanguageIsoCode) ? "en" : account.LanguageIsoCode.Trim());
+        command.Parameters.AddWithValue("chatBanUntil", account.ChatBanUntil.HasValue ? account.ChatBanUntil.Value.ToUniversalTime() : DBNull.Value);
+        command.Parameters.AddWithValue("registrationDate", DateTime.UtcNow);
+        command.Parameters.AddWithValue("state", (int)account.State);
+        command.Parameters.AddWithValue("wc", account.Coins.WCoinC);
+        command.Parameters.AddWithValue("wp", account.Coins.WCoinP);
+        command.Parameters.AddWithValue("gp", account.Coins.GoblinPoints);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<PreparedCoinTransaction?> BeginPreparedCoinChangeAsync(
+        string loginName,
+        CoinBalances change,
+        string gid,
+        long operationLockKey,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateGid(gid);
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return null;
+        }
+
+        var opLock = await this.TryLockOperationAsync(operationLockKey, cancellationToken).ConfigureAwait(false);
+        if (opLock is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var beginCmd = new NpgsqlCommand($"BEGIN; {SetLockTimeoutSql}", connection))
+            {
+                await beginCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            (Guid AccountId, CoinBalances Balances)? locked;
+            await using (var lockCmd = new NpgsqlCommand(LockAccountForUpdateSql, connection))
+            {
+                lockCmd.Parameters.AddWithValue("login", loginName.Trim());
+                await using var reader = await lockCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                locked = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                    ? (reader.GetGuid(0), new CoinBalances(reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3)))
+                    : null;
+            }
+
+            if (locked is not var (accountId, before))
+            {
+                await TryRollbackOpenTransactionAsync(connection).ConfigureAwait(false);
+                await opLock.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
+
+            var wc = (long)before.WCoinC + change.WCoinC;
+            var wp = (long)before.WCoinP + change.WCoinP;
+            var gp = (long)before.GoblinPoints + change.GoblinPoints;
+            if (wc is < 0 or > int.MaxValue || wp is < 0 or > int.MaxValue || gp is < 0 or > int.MaxValue)
+            {
+                await TryRollbackOpenTransactionAsync(connection).ConfigureAwait(false);
+                await opLock.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
+
+            var after = new CoinBalances((int)wc, (int)wp, (int)gp);
+            await using (var updateCmd = new NpgsqlCommand(UpdateBalancesSql, connection))
+            {
+                updateCmd.Parameters.AddWithValue("wc", after.WCoinC);
+                updateCmd.Parameters.AddWithValue("wp", after.WCoinP);
+                updateCmd.Parameters.AddWithValue("gp", after.GoblinPoints);
+                updateCmd.Parameters.AddWithValue("id", accountId);
+                await updateCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using (var prepareCmd = new NpgsqlCommand(BuildPrepareTransactionSql(gid), connection))
+            {
+                await prepareCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return new PreparedCoinTransaction(gid, before, after, opLock);
+        }
+        catch
+        {
+            await opLock.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask CommitPreparedAsync(string gid, CancellationToken cancellationToken = default)
+    {
+        var sql = BuildCommitPreparedSql(gid);
+        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(sql, connection);
+        try
+        {
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (string.Equals(ex.SqlState, "42704", StringComparison.Ordinal))
+        {
+            // Already committed.
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RollbackPreparedAsync(string gid, CancellationToken cancellationToken = default)
+    {
+        var sql = BuildRollbackPreparedSql(gid);
+        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(sql, connection);
+        try
+        {
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (string.Equals(ex.SqlState, "42704", StringComparison.Ordinal))
+        {
+            // Already rolled back.
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+    {
+        var results = new List<string>();
+        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(ListPreparedTransactionsSql, connection);
+        command.Parameters.AddWithValue("pattern", SharedCoinGid.LikePatternForRealm(realmId));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            results.Add(reader.GetString(0));
+        }
+
+        return results;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IAsyncDisposable?> TryAcquireRecoveryLockAsync(string realmId, CancellationToken cancellationToken = default)
+        => this.TryAcquireAdvisoryLockAsync(SharedCoinGid.RecoveryLockKey(realmId), cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<IAsyncDisposable?> TryLockOperationAsync(long operationLockKey, CancellationToken cancellationToken = default)
+        => this.TryAcquireAdvisoryLockAsync(operationLockKey, cancellationToken);
+
+    /// <inheritdoc />
     public async ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
         string loginName,
         string hostDay,
@@ -240,6 +439,53 @@ public sealed class PostgresSharedAccountStore : ISharedAccountStore
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new SharedDailyOutboxResult(applied.Balances, applied.AppliedCount, wasInserted, isReferenceApplied, fullRefs.Contains(reference));
+    }
+
+    /// <summary>Builds the validated <c>PREPARE TRANSACTION</c> statement for <paramref name="gid"/>.</summary>
+    /// <param name="gid">The prepared transaction identifier.</param>
+    /// <returns>The SQL statement.</returns>
+    internal static string BuildPrepareTransactionSql(string gid)
+    {
+        ValidateGid(gid);
+        return $"PREPARE TRANSACTION '{gid}'";
+    }
+
+    /// <summary>Builds the validated <c>COMMIT PREPARED</c> statement for <paramref name="gid"/>.</summary>
+    /// <param name="gid">The prepared transaction identifier.</param>
+    /// <returns>The SQL statement.</returns>
+    internal static string BuildCommitPreparedSql(string gid)
+    {
+        ValidateGid(gid);
+        return $"COMMIT PREPARED '{gid}'";
+    }
+
+    /// <summary>Builds the validated <c>ROLLBACK PREPARED</c> statement for <paramref name="gid"/>.</summary>
+    /// <param name="gid">The prepared transaction identifier.</param>
+    /// <returns>The SQL statement.</returns>
+    internal static string BuildRollbackPreparedSql(string gid)
+    {
+        ValidateGid(gid);
+        return $"ROLLBACK PREPARED '{gid}'";
+    }
+
+    private static void ValidateGid(string gid)
+    {
+        if (!SharedCoinGid.IsValid(gid))
+        {
+            throw new ArgumentException($"Invalid prepared transaction GID '{gid}'.", nameof(gid));
+        }
+    }
+
+    private static async ValueTask TryRollbackOpenTransactionAsync(NpgsqlConnection connection)
+    {
+        try
+        {
+            await using var rollbackCmd = new NpgsqlCommand("ROLLBACK", connection);
+            await rollbackCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+        catch (PostgresException)
+        {
+        }
     }
 
     private static async Task<(Guid AccountId, CoinBalances Balances)?> LockAccountAsync(
@@ -336,6 +582,29 @@ public sealed class PostgresSharedAccountStore : ISharedAccountStore
         return (new SharedCoinGrantApplyResult(current, appliedDelta, appliedCount), fullRefs);
     }
 
+    private async ValueTask<IAsyncDisposable?> TryAcquireAdvisoryLockAsync(long key, CancellationToken cancellationToken)
+    {
+        var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var cmd = new NpgsqlCommand(TryAdvisoryLockSql, connection);
+            cmd.Parameters.AddWithValue("key", key);
+            var acquired = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+            if (!acquired)
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
+
+            return new AdvisoryLockLease(connection, key);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(this._connectionString);
@@ -348,6 +617,35 @@ public sealed class PostgresSharedAccountStore : ISharedAccountStore
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+    }
+
+    private sealed class AdvisoryLockLease(NpgsqlConnection connection, long key) : IAsyncDisposable
+    {
+        private int _disposed;
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                await using var cmd = new NpgsqlCommand(AdvisoryUnlockSql, connection);
+                cmd.Parameters.AddWithValue("key", key);
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Best-effort unlock before closing the owning session connection.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
+            finally
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 }

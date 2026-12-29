@@ -58,7 +58,14 @@ public sealed class SharedCoins : ISharedCoins
         var account = player.Account!;
         if (await SeasonSharedAccounts.TrySyncCoinsAsync(store, account).ConfigureAwait(false) is not { } receipt)
         {
-            return false;
+            var delta = CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account);
+            if (!delta.IsZero)
+            {
+                return false;
+            }
+
+            player.Logger.LogWarning("The shared coins couldn't be reached; saving character progress without coin changes.");
+            return await save().ConfigureAwait(false);
         }
 
         var isSaved = false;
