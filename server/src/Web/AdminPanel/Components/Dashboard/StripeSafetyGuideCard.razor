@@ -1,0 +1,67 @@
+@using System.Globalization
+
+<div class="card border-info-subtle mb-3" id="stripe-safety-guide-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <strong class="small">
+            @(IsVi ? "Hướng dẫn An toàn Thanh toán Stripe & Webhook" : "Stripe Payment-Toggle & Webhook Safety Guide")
+        </strong>
+        <span class="badge text-bg-info">
+            @(IsVi ? "Mặc định tắt (false)" : "Default Disabled (false)")
+        </span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @foreach (var rule in GuideRules)
+        {
+            <li class="list-group-item py-2 px-3">
+                <div class="fw-semibold">@(IsVi ? rule.TitleVi : rule.TitleEn)</div>
+                <div class="text-body-secondary">@(IsVi ? rule.DetailVi : rule.DetailEn)</div>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual Stripe payment and webhook safety rule.
+    /// </summary>
+    public sealed record StripeGuideRule(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi);
+
+    /// <summary>
+    /// Ordered bilingual safety rules covering live-key hygiene, default-off payment toggle, enforceFeatureGates, webhook verification, and secret rotation.
+    /// </summary>
+    public static IReadOnlyList<StripeGuideRule> GuideRules { get; } =
+    [
+        new(
+            "explicit-toggle-default-false",
+            "1. Explicit Enable/Disable Toggle (Default: false)",
+            "1. Công tắc Bật/Tắt rõ ràng (Mặc định: false)",
+            "Stripe checkout stays disabled (false) by default with enforceFeatureGates = false so unconfigured hosts never expose broken payment buttons.",
+            "Cổng thanh toán Stripe mặc định tắt (false) cùng enforceFeatureGates = false để máy chủ chưa cấu hình không hiển thị nút nạp lỗi."),
+        new(
+            "live-key-safety",
+            "2. Live-Key & DPAPI Storage Safety",
+            "2. An toàn khóa Live & lưu trữ DPAPI",
+            "Never share secret API keys in support logs or exports. Keys saved through AdminPanel are protected at rest via Windows DPAPI and must be re-entered if you move PCs.",
+            "Không bao giờ dán khóa bí mật vào log hỗ trợ hoặc tệp xuất. Khóa lưu qua AdminPanel được bảo vệ bằng Windows DPAPI và cần nhập lại khi chuyển máy."),
+        new(
+            "webhook-verification",
+            "3. Webhook Endpoint & Signature Verification",
+            "3. Xác minh Webhook Endpoint & Chữ ký",
+            "Confirm your public HTTPS endpoint is reachable before enabling checkout, and always configure the webhook signing secret so coin grants only settle on verified Stripe events.",
+            "Đảm bảo địa chỉ HTTPS công khai truy cập được trước khi bật thanh toán, và luôn cấu hình khóa ký webhook để chỉ cộng coin khi sự kiện Stripe đã được xác minh."),
+        new(
+            "zero-downtime-rotation",
+            "4. Zero-Downtime Secret Rotation",
+            "4. Xoay vòng khóa không gián đoạn",
+            "When rotating API or webhook secrets, generate the replacement key in Stripe first, update it in AdminPanel and Save, then revoke the old key after confirming a test checkout.",
+            "Khi xoay vòng khóa API hoặc webhook, hãy tạo khóa mới trên Stripe trước, cập nhật và Lưu trong AdminPanel, rồi mới thu hồi khóa cũ sau khi kiểm tra giao dịch thử."),
+    ];
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+}
