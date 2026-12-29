@@ -39,4 +39,30 @@ internal static class CraftingKinds
     /// <returns>The item; <c>null</c> if there is none.</returns>
     public static Item? GetReferenced(IEnumerable<CraftingRequiredItemLink> links, byte reference)
         => links.Where(x => x.ItemRequirement.Reference == reference).SelectMany(x => x.Items).FirstOrDefault();
+
+    /// <summary>Determines whether the resulting items fit in the crafting window alongside the staying items.</summary>
+    /// <param name="staying">The items which stay in the window.</param>
+    /// <param name="newItems">The new items to place in the window.</param>
+    /// <returns><c>true</c> if all new items fit.</returns>
+    public static bool CanFitInWindow(IEnumerable<Item> staying, IEnumerable<ItemDefinition> newItems)
+    {
+        var content = new TemporaryItemStorage();
+        foreach (var item in staying)
+        {
+            content.Items.Add(new TemporaryItem { Definition = item.Definition, ItemSlot = item.ItemSlot });
+        }
+
+        foreach (var item in newItems.Select(x => new TemporaryItem { Definition = x }))
+        {
+            if (new Storage(StorageLayout.Temporary, content).CheckInvSpace(item) is not { } slot)
+            {
+                return false;
+            }
+
+            item.ItemSlot = slot;
+            content.Items.Add(item);
+        }
+
+        return true;
+    }
 }
