@@ -1,4 +1,4 @@
-@page "/create-host-account"
+﻿@page "/create-host-account"
 @layout HNMO.Web.AdminPanel.Components.Layout.LoginLayout
 @attribute [AllowAnonymous]
 @using HNMO.Web.AdminPanel.Auth
@@ -15,7 +15,7 @@
             <div class="d-flex align-items-center gap-2">
                 <h2 class="h4 card-title mb-0" data-copy="haTitle">@(IsVi ? "Tạo tài khoản chủ máy" : "Create the host account")</h2>
                 <InfoTip WhatItChangesEn="Creates the initial host administrator account (Google or local credentials) on the host machine."
-                         WhatItChangesVi="Tạo tài khoản quản trị viên đầu tiên (Google hoặc cục bộ) trực tiếp trên máy chủ."
+                         WhatItChangesVi="Tạo tài khoản quản trị viên đầu tiên (Google hoặc cục bộ) trực tiếp trên server."
                          ImpactEn="Grants initial Administrator access immediately; blocked from remote browsers for safety."
                          ImpactVi="Cấp quyền Quản trị viên ban đầu ngay lập tức; bị chặn từ trình duyệt từ xa để bảo mật."
                          RequiresRestart="false" />

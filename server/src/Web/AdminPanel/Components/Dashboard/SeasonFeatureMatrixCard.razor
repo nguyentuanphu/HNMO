@@ -1,4 +1,4 @@
-@using System.Globalization
+﻿@using System.Globalization
 
 <div class="card border-secondary-subtle mb-3" id="season-feature-matrix-card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
@@ -6,7 +6,7 @@
             @(IsVi ? "Bảng so sánh nhanh các Season (Classic 0.97d / S6.3 / S9 / Arena)" : "Season Quick-Comparison Matrix (Classic 0.97d / S6.3 / S9 / Arena)")
         </strong>
         <span class="badge text-bg-secondary">
-            @(IsVi ? "4 phiên bản HNMO" : "4 HNMO Realms")
+            @(IsVi ? "4 phiên bản HNMO" : "4 HNMO Seasons")
         </span>
     </div>
     <div class="table-responsive">
@@ -54,7 +54,7 @@
         string ArenaVi);
 
     /// <summary>
-    /// Bilingual feature comparison rows across all four HNMO realms.
+    /// Bilingual feature comparison rows across all four HNMO Seasons.
     /// </summary>
     public static IReadOnlyList<SeasonMatrixRow> Rows { get; } =
     [

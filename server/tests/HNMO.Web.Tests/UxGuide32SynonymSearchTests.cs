@@ -1,4 +1,4 @@
-// <copyright file="UxGuide32SynonymSearchTests.cs" company="HNMO">
+﻿// <copyright file="UxGuide32SynonymSearchTests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -20,7 +20,7 @@ public class UxGuide32SynonymSearchTests
     [TestCase("shop item level 0", "merchants")]
     [TestCase("cloudflare", "online-guide")]
     [TestCase("mở online", "online-guide")]
-    [TestCase("realm A B", "seasons")]
+    [TestCase("season A B", "seasons")]
     [TestCase("khôi phục", "db-log-retention")]
     [TestCase("hoàn tác", "db-log-retention")]
     [TestCase("xoay camera", "help-hub")]

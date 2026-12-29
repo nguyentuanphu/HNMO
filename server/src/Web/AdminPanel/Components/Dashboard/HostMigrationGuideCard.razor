@@ -4,12 +4,12 @@
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
         <div class="d-flex align-items-center gap-2">
             <strong class="small">
-                @(IsVi ? "Hướng dẫn Chuyển máy chủ (PC Nhà <-> VPS)" : "Host-Machine Migration Guide (Home PC <-> VPS)")
+                @(IsVi ? "Hướng dẫn Chuyển server (PC Nhà <-> VPS)" : "Host-Machine Migration Guide (Home PC <-> VPS)")
             </strong>
             <InfoTip WhatItChangesEn="Step-by-step migration guide for moving HNMO cleanly between a home PC and a cloud VPS without losing data."
                      WhatItChangesVi="Hướng dẫn từng bước chuyển HNMO an toàn giữa máy tính tại nhà và VPS mà không mất dữ liệu."
                      ImpactEn="Read-only guide card; follow the 5 steps in order before retiring the old host."
-                     ImpactVi="Thẻ hướng dẫn chỉ đọc; hãy làm theo đúng 5 bước trước khi tắt máy chủ cũ."
+                     ImpactVi="Thẻ hướng dẫn chỉ đọc; hãy làm theo đúng 5 bước trước khi tắt server cũ."
                      RequiresRestart="false" />
         </div>
         <span class="badge text-bg-info">
@@ -70,9 +70,9 @@
             "rebind-hub-license",
             3,
             "Rebind Hub Server Plan Without Downtime",
-            "Gắn lại Gói máy chủ Hub không gián đoạn",
+            "Gắn lại Gói server Hub không gián đoạn",
             "Sign in with your HNMO Hub account on the new machine to bind the active server plan while players remain undisturbed.",
-            "Đăng nhập tài khoản HNMO Hub trên máy mới để gắn gói máy chủ đang hoạt động mà không làm gián đoạn người chơi.",
+            "Đăng nhập tài khoản HNMO Hub trên máy mới để gắn gói server đang hoạt động mà không làm gián đoạn người chơi.",
             "server-plan"),
         new(
             "verify-ports-tunnel",
@@ -86,9 +86,9 @@
             "retire-old-host",
             5,
             "Verify Login & Retire Old Host",
-            "Thử đăng nhập & Ngừng máy chủ cũ",
+            "Thử đăng nhập & Ngừng server cũ",
             "Test one player login and world entry on the new host, then cleanly stop and retire the old host instance.",
-            "Thử đăng nhập và vào game trên máy mới, sau đó dừng hẳn và thu hồi máy chủ cũ.",
+            "Thử đăng nhập và vào game trên máy mới, sau đó dừng hẳn và thu hồi server cũ.",
             "server-control"),
     ];
 

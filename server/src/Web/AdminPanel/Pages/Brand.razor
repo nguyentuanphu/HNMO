@@ -1,4 +1,4 @@
-@page "/brand"
+﻿@page "/brand"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Interfaces
 
@@ -8,7 +8,7 @@
     <h1 class="mb-0">@L("Brand & Identity", "Thương hiệu & Nhận diện")</h1>
     <HNMO.Web.AdminPanel.Components.Shared.InfoTip
         WhatItChangesEn="Server name, logo, accent colors, and public community links."
-        WhatItChangesVi="Tên máy chủ, logo, màu nhấn và liên kết cộng đồng."
+        WhatItChangesVi="Tên server, logo, màu nhấn và liên kết cộng đồng."
         ImpactEn="Updates website, launcher, host window, and AdminPanel branding."
         ImpactVi="Cập nhật đồng bộ trên website, launcher, cửa sổ host và AdminPanel."
         RequiresRestart="false" />
@@ -195,7 +195,7 @@ else
                         <article class="hn-surface-card" id="preview-admin">
                             <header class="hn-surface-head">
                                 <strong>@L("Admin", "Quản trị")</strong>
-                                <span class="hn-pill-realms">@L("Season 6.3 · Season 9 · Arena · Classic 0.97d", "Season 6.3 · Season 9 · Đấu trường · Classic 0.97d")</span>
+                                <span class="hn-pill-Seasons">@L("Season 6.3 · Season 9 · Arena · Classic 0.97d", "Season 6.3 · Season 9 · Đấu trường · Classic 0.97d")</span>
                             </header>
                             <div class="hn-mini-row">
                                 <span class="hn-mini-mark">
@@ -252,7 +252,7 @@ else
                                 <div class="fw-bold min-w-0 text-break">@this.PreviewDisplayName</div>
                                 <span class="hn-mini-cta ms-auto">@L("PLAY", "CHƠI")</span>
                             </div>
-                            <div class="hn-realm-chips">
+                            <div class="hn-Season-chips">
                                 <span>@("Season 6.3")</span>
                                 <span>@("Season 9")</span>
                                 <span>@L("Arena", "Đấu trường")</span>

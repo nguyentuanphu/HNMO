@@ -1,4 +1,4 @@
-// <copyright file="HostFaqCatalog.cs" company="HNMO">
+﻿// <copyright file="HostFaqCatalog.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -38,7 +38,7 @@ public static class HostFaqCatalog
         ("tailscale", ["share", "vpn", "mesh", "desktop", "44406", "45901"]),
         ("vps", ["port forward", "port-forward", "nat", "router", "public ip", "44406"]),
         ("shop", ["npc", "merchant", "cua hang", "ban do", "+0", "do nguyen ban", "nguyen ban", "plain"]),
-        ("brand", ["ten server", "doi ten", "logo", "tieu de", "realm a", "realm b", "server name"]),
+        ("brand", ["ten server", "doi ten", "logo", "tieu de", "Season a", "Season b", "server name"]),
         ("clock", ["dong ho", "skew", "google", "expired", "iat"]),
         ("camera", ["khoa goc nhin", "goc nhin", "yaw", "home", "khoa camera", "lock camera"]),
         ("season", ["cum", "da cum", "multi-season", "s6", "s9", "arena", "classic"]),
@@ -69,12 +69,12 @@ public static class HostFaqCatalog
             ["npc", "shop", "+0", "plain", "merchant", "cua hang", "do trang", "do nguyen ban", "nguyen ban"]),
         new(
             "brand-rename",
-            "How do I rename Realm A / Realm B, server name, and upload a custom logo?",
-            "Đổi tên Realm A / Realm B, tên máy chủ và tải logo riêng ở đâu?",
-            "Open Brand (/brand) to change the server name, realm labels, tagline, and logo across the website, launcher, and AdminPanel.",
-            "Mở Thương hiệu (/brand) để đổi tên server, nhãn cụm, khẩu hiệu và logo đồng bộ trên web, launcher và AdminPanel.",
+            "How do I rename Season A / Season B, server name, and upload a custom logo?",
+            "Đổi tên Season A / Season B, tên server và tải logo riêng ở đâu?",
+            "Open Brand (/brand) to change the server name, Season labels, tagline, and logo across the website, launcher, and AdminPanel.",
+            "Mở Thương hiệu (/brand) để đổi tên server, nhãn season, khẩu hiệu và logo đồng bộ trên web, launcher và AdminPanel.",
             "brand",
-            ["brand", "rename", "logo", "doi ten", "ten server", "server name", "realm a", "realm b"]),
+            ["brand", "rename", "logo", "doi ten", "ten server", "server name", "Season a", "Season b"]),
         new(
             "google-clock-skew",
             "Google Sign-In fails with expired / hub_claim_iat_future",
@@ -95,8 +95,8 @@ public static class HostFaqCatalog
             "multi-season-switch",
             "How to enable multi-season single-account switching?",
             "Cách bật chọn nhiều Season trên một tài khoản?",
-            "Enable Multi-Season Selector in /seasons and turn on the target realms.",
-            "Bật Bộ chọn nhiều Season tại /seasons và mở các cụm mong muốn.",
+            "Enable Multi-Season Selector in /seasons and turn on the target Seasons.",
+            "Bật Bộ chọn nhiều Season tại /seasons và mở các season mong muốn.",
             "seasons",
             ["multi-season", "season", "s6", "s9", "arena", "classic", "da cum"]),
         new(
@@ -112,7 +112,7 @@ public static class HostFaqCatalog
             "How to fix port conflict or check GameServer ports and channels?",
             "Cách xử lý xung đột cổng (port conflict) và xem cổng GameServer?",
             "Open Servers (/servers) to inspect ConnectServer and GameServer ports, detect port conflicts, and check restart status.",
-            "Mở Máy chủ (/servers) để kiểm tra cổng ConnectServer/GameServer, phát hiện trùng cổng và trạng thái khởi động.",
+            "Mở server (/servers) để kiểm tra cổng ConnectServer/GameServer, phát hiện trùng cổng và trạng thái khởi động.",
             "servers",
             ["server", "port", "port conflict", "conflict", "channel", "max players", "may chu", "cong", "trung cong"]),
         new(
@@ -144,15 +144,15 @@ public static class HostFaqCatalog
             "Why is Live View / Event Live disabled on offline hosts?",
             "Tại sao Xem trực tiếp (Live View) bị khóa khi chưa liên kết Google?",
             "Live View requires a Google-linked host (including free hosts). Link Google in /host-profile first.",
-            "Live View yêu cầu máy chủ đã liên kết Google (kể cả gói miễn phí). Hãy liên kết tại /host-profile.",
+            "Live View yêu cầu server đã liên kết Google (kể cả gói miễn phí). Hãy liên kết tại /host-profile.",
             "live-view",
             ["live", "spectate", "google", "link", "xem truc tiep"]),
         new(
             "armory-catalog",
             "How does the public /armory catalog stay synced?",
             "Trang /armory đồng bộ dữ liệu như thế nào?",
-            "The /armory JSON snapshot syncs live from GameConfiguration per realm and invalidates on AdminPanel saves.",
-            "Dữ liệu /armory đồng bộ trực tiếp từ GameConfiguration theo từng cụm và tự làm mới khi lưu AdminPanel.",
+            "The /armory JSON snapshot syncs live from GameConfiguration per Season and invalidates on AdminPanel saves.",
+            "Dữ liệu /armory đồng bộ trực tiếp từ GameConfiguration theo từng season và tự làm mới khi lưu AdminPanel.",
             "website-appearance",
             ["armory", "item guide", "catalog", "etag", "vat pham"]),
         new(
@@ -191,8 +191,8 @@ public static class HostFaqCatalog
             "resets-relife",
             "Where to configure Reset and Relife requirements?",
             "Chỉnh điều kiện Reset và Relife ở đâu?",
-            "Open /resets-relife to set level, Zen, point rewards, and daily caps per realm.",
-            "Mở /resets-relife để đặt cấp độ, Zen, điểm thưởng và giới hạn mỗi ngày cho từng cụm.",
+            "Open /resets-relife to set level, Zen, point rewards, and daily caps per Season.",
+            "Mở /resets-relife để đặt cấp độ, Zen, điểm thưởng và giới hạn mỗi ngày cho từng season.",
             "resets-relife",
             ["reset", "relife", "points", "tai sinh"]),
         new(
@@ -288,7 +288,7 @@ public static class HostFaqCatalog
             "How does canary test host rollout work for updates?",
             "Cơ chế canary test host cho bản cập nhật hoạt động ra sao?",
             "Mark a host as a canary test host under Updates (/updates) to verify releases before promoting to all hosts.",
-            "Đánh dấu máy chủ thử nghiệm (canary test host) tại Cập nhật (/updates) để kiểm thử bản mới trước khi phát hành rộng.",
+            "Đánh dấu server thử nghiệm (canary test host) tại Cập nhật (/updates) để kiểm thử bản mới trước khi phát hành rộng.",
             "updates",
             ["canary", "test host", "canary test host", "update", "thu nghiem", "ban thu nghiem", "update channel", "cap nhat"]),
         new(
@@ -308,13 +308,13 @@ public static class HostFaqCatalog
             "online-guide",
             ["cloudflare", "mo online", "cloudflared", "tunnel", "go online"]),
         new(
-            "realm-a-b-config",
-            "How to configure Realm A / Realm B names?",
-            "Cách cấu hình tên Realm A B và các cụm máy chủ?",
-            "Open Seasons & Worlds (/seasons) to configure Realm A, Realm B, and active season slot names.",
-            "Mở Các Season & Thế giới (/seasons) để cấu hình tên Realm A B và các cụm đang bật.",
+            "Season-a-b-config",
+            "How to configure Season A / Season B names?",
+            "Cách cấu hình tên Season A B và các season server?",
+            "Open Seasons & Worlds (/seasons) to configure Season A, Season B, and active season slot names.",
+            "Mở Các Season & Thế giới (/seasons) để cấu hình tên Season A B và các season đang bật.",
             "seasons",
-            ["realm a b", "realm name", "realm", "seasons", "cum server"]),
+            ["Season a b", "Season name", "Season", "seasons", "cum server"]),
         new(
             "web-camera-lock",
             "How to lock or reset camera rotation in the Web Client?",

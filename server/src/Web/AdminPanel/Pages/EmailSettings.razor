@@ -1,4 +1,4 @@
-@page "/email-settings"
+﻿@page "/email-settings"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
@@ -7,7 +7,7 @@
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@Resources.WebsiteMailTitle</h1>
     <InfoTip WhatItChangesEn="Sets SMTP host, port, sender address, and TLS credentials for website verification & password reset emails."
-             WhatItChangesVi="Cấu hình máy chủ SMTP, cổng, địa chỉ gửi và xác thực TLS cho email xác minh/đặt lại mật khẩu."
+             WhatItChangesVi="Cấu hình server SMTP, cổng, địa chỉ gửi và xác thực TLS cho email xác minh/đặt lại mật khẩu."
              ImpactEn="Applies immediately to outgoing account verification and recovery emails across all seasons."
              ImpactVi="Áp dụng ngay cho email xác minh tài khoản và khôi phục mật khẩu trên mọi season."
              RequiresRestart="false" />

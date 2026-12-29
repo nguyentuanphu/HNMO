@@ -1,4 +1,4 @@
-@page "/online-guide"
+﻿@page "/online-guide"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Globalization
@@ -19,7 +19,7 @@
 
 <p class="text-muted mb-3">
     @L("Choose the option that matches your players. No changes are applied until you run the commands or save settings on the linked pages.",
-       "Chọn phương án phù hợp với nhóm người chơi của bạn. Trang này chỉ hướng dẫn và không tự thay đổi cấu hình máy chủ.")
+       "Chọn phương án phù hợp với nhóm người chơi của bạn. Trang này chỉ hướng dẫn và không tự thay đổi cấu hình server.")
 </p>
 <PageHelp Text='@L("Step-by-step guide for opening HNMO online via LAN/Tailscale, Cloudflare Tunnel, or Public IP / VPS.", "Hướng dẫn từng bước mở HNMO trực tuyến qua LAN/Tailscale, đường hầm Cloudflare hoặc IP công khai / VPS.")' />
 
@@ -47,7 +47,7 @@
                 <h2 class="h5">@L("Option 1: Private Group (LAN / Tailscale) — Zero Port-Forwarding", "Cách 1: Nhóm riêng (LAN / Tailscale) — Không cần mở port")</h2>
                 <p class="mb-2">@L("Fastest way for friends and private testing. Works for both Web (:11080) and Desktop TCP (:44405..44706, :55901+) without touching router NAT.", "Cách nhanh nhất cho bạn bè và thử nghiệm riêng. Hỗ trợ cả Web (:11080) lẫn Desktop TCP (:44405..44706, :55901+) mà không cần mở port router.")</p>
                 <ol class="mb-3">
-                    <li>@L("Install Tailscale on the host PC and invite friends into your Tailnet (or share the node).", "Cài Tailscale trên máy chủ và mời bạn bè vào Tailnet (hoặc chia sẻ node).")</li>
+                    <li>@L("Install Tailscale on the host PC and invite friends into your Tailnet (or share the node).", "Cài Tailscale trên server và mời bạn bè vào Tailnet (hoặc chia sẻ node).")</li>
                     <li>@L("Give players your Tailscale IPv4/MagicDNS address for both Web and Desktop Launcher.", "Gửi địa chỉ Tailscale IPv4/MagicDNS cho người chơi để vào Web hoặc Desktop Launcher.")</li>
                 </ol>
                 <div class="input-group input-group-sm mb-2">
@@ -83,10 +83,10 @@
         <section class="card @(this._selectedOption == 3 ? "border-primary shadow-sm" : string.Empty)" id="online-option-vps">
             <div class="card-body">
                 <h2 class="h5">@L("Option 3: Public IP / VPS — Full Web + Desktop TCP & Multi-VPS Scaling", "Cách 3: IP Công khai / VPS — Đủ Web + Desktop TCP & Mở rộng Multi-VPS")</h2>
-                <p class="mb-2">@L("Required for public Desktop clients without Tailscale and for multi-VPS realm scaling (one shared PostgreSQL/Portal node plus per-season GameServer nodes).", "Bắt buộc cho bản Desktop công khai không dùng Tailscale và khi mở rộng nhiều VPS (một node PostgreSQL/Portal dùng chung + các node GameServer theo season).")</p>
+                <p class="mb-2">@L("Required for public Desktop clients without Tailscale and for multi-VPS Season scaling (one shared PostgreSQL/Portal node plus per-season GameServer nodes).", "Bắt buộc cho bản Desktop công khai không dùng Tailscale và khi mở rộng nhiều VPS (một node PostgreSQL/Portal dùng chung + các node GameServer theo season).")</p>
                 <ul class="mb-3">
                     <li><code>@("11080/TCP")</code> — @L("Website, Webgame & AdminPanel HTTP/HTTPS origin", "Cổng gốc Website, Webgame & AdminPanel HTTP/HTTPS")</li>
-                    <li><code>@("44405..44706/TCP")</code> — @L("ConnectServer ports (44405..44408 / 44706 per realm)", "Cổng ConnectServer (44405..44408 / 44706 theo từng cụm)")</li>
+                    <li><code>@("44405..44706/TCP")</code> — @L("ConnectServer ports (44405..44408 / 44706 per Season)", "Cổng ConnectServer (44405..44408 / 44706 theo từng season)")</li>
                     <li><code>@("55901+/TCP")</code> — @L("GameServer ports (55901, 55902, ... per channel/season)", "Cổng GameServer (55901, 55902, ... theo từng kênh/season)")</li>
                 </ul>
                 <div class="input-group input-group-sm mb-2">
@@ -118,7 +118,7 @@
                     <tr>
                         <td><code>@("Google OAuth expired / iat_future")</code></td>
                         <td>@L("PC clock skewed beyond 300s tolerance", "Đồng hồ máy lệch quá 300 giây")</td>
-                        <td>@L("Sync Windows/Linux NTP clock and timezone, then retry sign-in.", "Đồng bộ lại đồng hồ NTP và múi giờ máy chủ, rồi đăng nhập lại.")</td>
+                        <td>@L("Sync Windows/Linux NTP clock and timezone, then retry sign-in.", "Đồng bộ lại đồng hồ NTP và múi giờ server, rồi đăng nhập lại.")</td>
                     </tr>
                     <tr>
                         <td><code>@("Port conflict / bind failed")</code></td>

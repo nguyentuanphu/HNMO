@@ -1,4 +1,4 @@
-@page "/upgrade-readiness"
+﻿@page "/upgrade-readiness"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Globalization
@@ -17,7 +17,7 @@
 
 <p class="text-muted mb-3">
     @L("Complete these four read-only pre-flight checks before upgrading an existing 1.0.9 host to 1.1.0.",
-       "Hoàn tất bốn bước kiểm tra chỉ đọc dưới đây trước khi nâng cấp máy chủ 1.0.9 lên 1.1.0.")
+       "Hoàn tất bốn bước kiểm tra chỉ đọc dưới đây trước khi nâng cấp server 1.0.9 lên 1.1.0.")
 </p>
 <PageHelp Text='@L("Pre-flight checks for PostgreSQL 16, GFS backups, disk headroom, and safe rollback before upgrading to 1.1.0.", "Kiểm tra PostgreSQL 16, sao lưu GFS, dung lượng đĩa trống và hoàn tác an toàn trước khi nâng cấp lên 1.1.0.")' />
 
@@ -96,7 +96,7 @@
             "pg16-xa",
             "PostgreSQL 16 & max_prepared_transactions >= 64",
             "PostgreSQL 16 & max_prepared_transactions >= 64",
-            "Verify PostgreSQL 16 is running and max_prepared_transactions is at least 64 when using separate-DB realms.",
+            "Verify PostgreSQL 16 is running and max_prepared_transactions is at least 64 when using separate-DB Seasons.",
             "Xác nhận PostgreSQL 16 đang chạy và max_prepared_transactions >= 64 nếu dùng CSDL tách riêng cho các season.",
             "host-settings"),
         new(

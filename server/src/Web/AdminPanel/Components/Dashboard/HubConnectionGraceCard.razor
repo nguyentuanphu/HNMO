@@ -7,7 +7,7 @@
                 @(IsVi ? "Kết nối HNMO Hub & Thời gian ân hạn Offline 72 giờ" : "HNMO Hub Connection & 72h Offline-Grace Status")
             </strong>
             <InfoTip WhatItChangesEn="Explains how your server behaves when Hub is Online, briefly offline (<= 72h grace), or offline over 72 hours."
-                     WhatItChangesVi="Giải thích cách máy chủ hoạt động khi Hub Trực tuyến, mất kết nối ngắn (<= 72h ân hạn), hoặc mất kết nối quá 72 giờ."
+                     WhatItChangesVi="Giải thích cách server hoạt động khi Hub Trực tuyến, mất kết nối ngắn (<= 72h ân hạn), hoặc mất kết nối quá 72 giờ."
                      ImpactEn="Read-only status explainer; zero player data, accounts, or worlds are ever deleted if Hub is unreachable."
                      ImpactVi="Thẻ giải thích chỉ đọc; không bao giờ xóa dữ liệu người chơi, tài khoản hay thế giới khi mất kết nối Hub."
                      RequiresRestart="false" />
@@ -68,7 +68,7 @@
             "text-bg-warning",
             "2. Briefly Offline (Offline Grace <= 72h)",
             "2. Mất kết nối ngắn (Ân hạn Offline <= 72 giờ)",
-            "All players keep playing normally with your active plan and realms running on local signed cache for up to 72 hours.",
+            "All players keep playing normally with your active plan and seasons running on local signed cache for up to 72 hours.",
             "Toàn bộ người chơi vẫn chơi bình thường với gói và các season đang chạy nhờ bộ nhớ đệm có chữ ký tối đa 72 giờ."),
         new(
             "fallback-over-72h",
@@ -78,7 +78,7 @@
             "3. Offline > 72h (Graceful Free-Tier Fallback)",
             "3. Mất kết nối > 72 giờ (Chuyển về Gói Miễn phí an toàn)",
             "Server falls back gracefully to Free-tier limits without deleting any player data, accounts, items, or worlds; full plan resumes automatically when Hub reconnects.",
-            "Máy chủ chuyển về giới hạn Gói Miễn phí một cách an toàn mà KHÔNG xóa bất kỳ dữ liệu người chơi, tài khoản, vật phẩm hay thế giới nào; gói đầy đủ tự khôi phục ngay khi kết nối lại Hub."),
+            "Server chuyển về giới hạn Gói Miễn phí một cách an toàn mà KHÔNG xóa bất kỳ dữ liệu người chơi, tài khoản, vật phẩm hay thế giới nào; gói đầy đủ tự khôi phục ngay khi kết nối lại Hub."),
     ];
 
     private HubGraceTier CurrentState => EvaluateState(this.OfflineHours);

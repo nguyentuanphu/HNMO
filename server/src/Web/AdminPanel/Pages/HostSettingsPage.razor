@@ -1,4 +1,4 @@
-@page "/host-settings"
+﻿@page "/host-settings"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Interfaces
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
@@ -9,7 +9,7 @@
     <h1 class="mb-0">@Resources.HostSettingsPage</h1>
     <HNMO.Web.AdminPanel.Components.Shared.InfoTip
         WhatItChangesEn="Global host ports, tunnel/online routing, and database connection settings."
-        WhatItChangesVi="Cổng máy chủ, cấu hình mở Online/Tunnel và kết nối cơ sở dữ liệu."
+        WhatItChangesVi="Cổng server, cấu hình mở Online/Tunnel và kết nối cơ sở dữ liệu."
         ImpactEn="Affects server startup, public web (:8080), and TCP (:44406) reachability."
         ImpactVi="Ảnh hưởng khởi động server, cổng web (:8080) và TCP game (:44406)."
         RequiresRestart="true" />
