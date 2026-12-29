@@ -279,4 +279,9 @@ endif()
 )
 target_compile_definitions(vi_label_wrap_guard_tests PRIVATE
     HNMO_TEST_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
+
+    NAME host_brand_config_validator_tests
+    SOURCES
+        test_host_brand_config_validator.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/HostBrandConfigValidator.cpp
 )
