@@ -10,12 +10,15 @@ using HNMO.GameLogic.Consumption;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.NPC;
 
-/// <summary>Refines an unworn Lucky Armor piece into the configured refining jewel at an 80% success rate.</summary>
+/// <summary>Refines an unworn Lucky Armor piece into the configured refining jewel using full- vs damaged-durability success rates.</summary>
 /// <param name="settings">The settings.</param>
 public class LuckyItemRefiningCrafting(SimpleCraftingSettings settings) : SimpleItemCraftingHandler(settings)
 {
-    /// <summary>Default success rate percentage for Lucky Item Refining.</summary>
+    /// <summary>Default success rate percentage for Lucky Item Refining at full durability.</summary>
     public const byte LuckyRefiningSuccessRatePercent = 80;
+
+    /// <summary>Default success rate percentage for Lucky Item Refining below full durability.</summary>
+    public const byte LuckyRefiningDamagedSuccessRatePercent = 30;
 
     /// <inheritdoc />
     public override CraftingResult? TryGetRequiredItems(Player player, out IList<CraftingRequiredItemLink> items, out byte successRate)
@@ -33,7 +36,10 @@ public class LuckyItemRefiningCrafting(SimpleCraftingSettings settings) : Simple
             return CraftingResult.IncorrectMixItems;
         }
 
-        successRate = LuckyRefiningSuccessRatePercent;
+        var fullRate = this.Settings.SuccessPercent > 0 ? this.Settings.SuccessPercent : LuckyRefiningSuccessRatePercent;
+        var isFullDurability = inputs.All(x =>
+            x.Durability >= Math.Max(player.GameContext.ItemPrices.GetMaximumDurability(x), x.Definition?.Durability ?? 0));
+        successRate = isFullDurability ? fullRate : Math.Min(LuckyRefiningDamagedSuccessRatePercent, fullRate);
         return null;
     }
 

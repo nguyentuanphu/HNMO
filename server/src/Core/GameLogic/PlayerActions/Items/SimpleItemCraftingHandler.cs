@@ -330,7 +330,11 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
                 continue;
             }
 
-            var minTake = isProtector ? Math.Max(1, (int)req.MinimumAmount) : (int)req.MinimumAmount;
+            var minTake = isProtector
+                ? Math.Max(1, (int)req.MinimumAmount)
+                : req.MinimumAmount == 0
+                    ? found.Count
+                    : (int)req.MinimumAmount;
             var maxTake = req.MaximumAmount > 0 ? Math.Min(pieces, (int)req.MaximumAmount) : pieces;
             result[i] = Math.Clamp(minTake, 0, maxTake);
             anyCapped = true;
@@ -557,5 +561,7 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         public int BatchCount { get; }
 
         public int? ExactConsumeAmount { get; }
+
+        public bool IsOptional => this.RateMinimumAmount == 0;
     }
 }

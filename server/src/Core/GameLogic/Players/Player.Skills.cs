@@ -60,6 +60,11 @@ public partial class Player
         var place = map.Terrain.RandomWalkableCoordinate(TileArea.Around(this.Position, 1), this._random) ?? this.Position;
         var area = new MonsterSpawnArea { MonsterDefinition = definition, GameMap = map.Definition, X1 = place.X, X2 = place.X, Y1 = place.Y, Y2 = place.Y, Quantity = 1 };
         var summon = new Monster(area, definition, map, this.GameContext.Realm, x => new SummonedMonsterIntelligence(x, this), this.GameContext.Clock, this._random) { SummonedBy = this };
+        if (this.Attributes is { } ownerAttributes)
+        {
+            ApplySummonBonuses(summon.Attributes, ownerAttributes);
+        }
+
         await RemoveSummonAsync(Interlocked.Exchange(ref this._summon, summon)).ConfigureAwait(false);
         await summon.SpawnAsync().ConfigureAwait(false);
         if (this.CurrentMap != map)
@@ -162,6 +167,29 @@ public partial class Player
 
     /// <summary>Disturbs a skill which takes time. Whoever waits for it goes on elsewhere, so locks don't matter.</summary>
     internal void Disturb() => _ = Interlocked.Exchange(ref this._channel, null)?.CancelAsync();
+
+    private static void ApplySummonBonuses(MonsterAttributeHolder summonAttributes, IAttributeSystem ownerAttributes)
+    {
+        var hpIncrease = ownerAttributes[Stats.SummonedMonsterHealthIncrease];
+        if (hpIncrease > 0)
+        {
+            var factor = 1f + (hpIncrease > 1f ? hpIncrease / 100f : hpIncrease);
+            summonAttributes.AddElement(new SimpleElement(factor, AggregateType.Multiplicate), Stats.MaximumHealth);
+        }
+
+        var defenseIncrease = ownerAttributes[Stats.SummonedMonsterDefenseIncrease];
+        if (defenseIncrease > 0)
+        {
+            summonAttributes.AddElement(new SimpleElement(defenseIncrease, AggregateType.AddRaw), Stats.DefenseBase);
+        }
+
+        var attackIncrease = ownerAttributes[Stats.SummonedMonsterAttackIncrease];
+        if (attackIncrease > 0)
+        {
+            summonAttributes.AddElement(new SimpleElement(attackIncrease, AggregateType.AddRaw), Stats.MinimumPhysBaseDmg);
+            summonAttributes.AddElement(new SimpleElement(attackIncrease, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
+        }
+    }
 
     private static async ValueTask RemoveSummonAsync(Monster? summon)
     {

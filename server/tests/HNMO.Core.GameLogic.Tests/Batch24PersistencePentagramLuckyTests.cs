@@ -232,7 +232,7 @@ internal sealed class Batch24PersistencePentagramLuckyTests
             Assert.That(await player.Inventory.AddItemAsync(18, harJewel).ConfigureAwait(false), Is.True);
             Assert.That(await harmony.ConsumeItemAsync(player, harJewel, lucky, FruitUsage.Undefined).ConfigureAwait(false), Is.False);
 
-            // LuckyItemRefiningCrafting honors 80% for unworn Lucky Armor and rejects normal armor.
+            // LuckyItemRefiningCrafting honors 80% only at full durability (else 30%) for unworn Lucky Armor.
             var refineSettings = new Model.SimpleCraftingSettings { Id = Guid.NewGuid() };
             refineSettings.RequiredItems.Add(new Model.ItemCraftingRequiredItem
             {
@@ -248,8 +248,12 @@ internal sealed class Batch24PersistencePentagramLuckyTests
             luckyCopy.Definition = luckyDef;
             luckyCopy.Durability = 100;
             Assert.That(await player.TemporaryStorage!.AddItemAsync(luckyCopy).ConfigureAwait(false), Is.True);
-            Assert.That(refine.TryGetRequiredItems(player, out _, out var rate), Is.Null);
-            Assert.That(rate, Is.EqualTo(80));
+            Assert.That(refine.TryGetRequiredItems(player, out _, out var damagedRate), Is.Null);
+            Assert.That(damagedRate, Is.EqualTo(30));
+
+            luckyCopy.Durability = luckyDef.Durability;
+            Assert.That(refine.TryGetRequiredItems(player, out _, out var fullRate), Is.Null);
+            Assert.That(fullRate, Is.EqualTo(80));
         }
         finally
         {

@@ -43,7 +43,15 @@ public static class ItemWear
     /// <param name="petDamage">The damage from <see cref="HitInfo.PetDamage"/>.</param>
     /// <param name="reductionFactor">The value of <see cref="CombatAttribute.DurabilityReductionFactor"/>.</param>
     /// <returns>The loss, to be added to the losses before.</returns>
-    public static double GetWeaponLoss(int petDamage, float reductionFactor) => petDamage / DamagePerDurability * reductionFactor;
+    public static double GetWeaponLoss(int petDamage, float reductionFactor) => GetWeaponLoss(petDamage, reductionFactor, 0);
+
+    /// <summary>Gets how much durability the weapon loses, accounting for weapon/armor duration increase bonuses.</summary>
+    /// <param name="petDamage">The damage from <see cref="HitInfo.PetDamage"/>.</param>
+    /// <param name="reductionFactor">The value of <see cref="CombatAttribute.DurabilityReductionFactor"/>.</param>
+    /// <param name="durationIncrease">Combined weapon and weapon/armor duration increase bonus.</param>
+    /// <returns>The loss, to be added to the losses before.</returns>
+    public static double GetWeaponLoss(int petDamage, float reductionFactor, float durationIncrease)
+        => petDamage / (DamagePerDurability + Math.Max(0, durationIncrease)) * reductionFactor;
 
     /// <summary>Gets how much durability the attacking pet loses.</summary>
     /// <param name="petDamage">The damage from <see cref="HitInfo.PetDamage"/>.</param>
@@ -54,8 +62,22 @@ public static class ItemWear
     public static double GetPetLoss(int petDamage, double hitsPerDurability, float durationIncrease)
         => petDamage * PetWearPerDamage / (((hitsPerDurability > 0 ? hitsPerDurability : HitsPerDurability) * (PetHits / HitsPerDurability)) + Math.Max(0, durationIncrease));
 
+    /// <summary>Scales a pet durability loss by the owner's pet duration increase bonus.</summary>
+    /// <param name="loss">The base durability loss.</param>
+    /// <param name="durationIncrease">How much longer the pets of the owner last.</param>
+    /// <returns>The adjusted loss.</returns>
+    public static double ApplyPetDurationIncrease(double loss, float durationIncrease)
+        => durationIncrease > 0 ? loss * PetHits / (PetHits + durationIncrease) : loss;
+
     /// <summary>Gets how much durability an armor part loses by a hit.</summary>
     /// <param name="reductionFactor">The value of <see cref="CombatAttribute.DurabilityReductionFactor"/>.</param>
     /// <returns>The loss, to be added to the losses before.</returns>
-    public static double GetArmorLoss(float reductionFactor) => 1.0 / HitsPerDurability * reductionFactor;
+    public static double GetArmorLoss(float reductionFactor) => GetArmorLoss(reductionFactor, 0);
+
+    /// <summary>Gets how much durability an armor part loses by a hit, accounting for weapon/armor duration increase bonuses.</summary>
+    /// <param name="reductionFactor">The value of <see cref="CombatAttribute.DurabilityReductionFactor"/>.</param>
+    /// <param name="durationIncrease">The weapon/armor duration increase bonus.</param>
+    /// <returns>The loss, to be added to the losses before.</returns>
+    public static double GetArmorLoss(float reductionFactor, float durationIncrease)
+        => 1.0 / (HitsPerDurability + Math.Max(0, durationIncrease)) * reductionFactor;
 }

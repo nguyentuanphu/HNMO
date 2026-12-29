@@ -26,6 +26,9 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     {
         /// <summary>Gets the exact piece count to consume, or <c>null</c> to use default requirement rules.</summary>
         int? ExactConsumeAmount { get; }
+
+        /// <summary>Gets a value indicating whether the original requirement is optional (<c>MinimumAmount == 0</c>).</summary>
+        bool IsOptional => false;
     }
 
     /// <summary>Gets or sets the number of the recipe, by which the host changes its chance.</summary>
@@ -299,7 +302,34 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                         || link.ItemRequirement.MinimumAmount <= 0
                         ? int.MaxValue
                         : link.ItemRequirement.MinimumAmount;
-            foreach (var item in link.Items)
+            var itemList = link.Items.ToList();
+            var isOptional = link.ItemRequirement.MinimumAmount == 0
+                || link.ItemRequirement is IExactConsumeRequirement { IsOptional: true };
+            if (isOptional
+                && itemList.Count > 1
+                && result is not (MixResult.DisappearAndProtectReferencedItems or MixResult.LevelLowered or MixResult.ChaosWeaponAndFirstWingsDowngradedRandom or MixResult.ThirdWingsDowngradedRandom)
+                && remainingToConsume >= itemList.Count)
+            {
+                var remainingItems = new List<Item>(itemList.Count);
+                foreach (var item in itemList)
+                {
+                    if (item.IsStackable() && GetPieces(item) > 1)
+                    {
+                        item.Durability -= 1;
+                        remainingToConsume -= 1;
+                        remainingItems.Add(item);
+                    }
+                    else if (await window.RemoveItemAsync(item).ConfigureAwait(false))
+                    {
+                        usedUp.Add(item);
+                        remainingToConsume -= GetPieces(item);
+                    }
+                }
+
+                itemList = remainingItems;
+            }
+
+            foreach (var item in itemList)
             {
                 // Missing: the spec has no rule for failed third wings. They are treated like the first ones.
                 if (result == MixResult.LevelLowered)

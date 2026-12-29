@@ -99,6 +99,10 @@ internal sealed class PlayerAttack : IDisposable
         {
             await this._effects.ApplyAsync(skill, this._player, target, hit.Hit).ConfigureAwait(false);
         }
+        else
+        {
+            await this._effects.TryApplyAttributeProcsAsync(this._player, target, hit.Hit).ConfigureAwait(false);
+        }
 
         return hit;
     }
@@ -122,8 +126,11 @@ internal sealed class PlayerAttack : IDisposable
         if (petDamage > 0)
         {
             var attributes = this._fight.CombatAttributes;
+            var durationIncrease = this._player.Attributes is { } raw
+                ? Math.Max(0f, raw[Stats.WeaponAndArmorDurationIncrease]) + Math.Max(0f, raw[Stats.WeaponDurationIncrease])
+                : 0f;
             var slot = ItemWear.SelectWeaponSlot(attributes[CombatAttribute.HasDoubleWield] > 0, this._random);
-            this._fight.WearOff(slot, ItemWear.GetWeaponLoss(petDamage, attributes[CombatAttribute.DurabilityReductionFactor]));
+            this._fight.WearOff(slot, ItemWear.GetWeaponLoss(petDamage, attributes[CombatAttribute.DurabilityReductionFactor], durationIncrease));
         }
     }
 
