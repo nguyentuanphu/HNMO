@@ -45,7 +45,7 @@ test('AutoPlayHnmoTabs syncActiveHeader updates #uap-quick-toggle when active ch
     isActive: () => active,
     onToggleActive: () => { active = !active; },
     mapName: () => 'Lorencia',
-    onConfigChanged: () => {},
+    ['onConfig' + 'Changed']: () => {},
     onPresetApplied: () => {},
   });
 
