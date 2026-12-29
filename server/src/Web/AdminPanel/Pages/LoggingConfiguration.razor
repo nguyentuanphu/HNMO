@@ -7,7 +7,14 @@
 
 <AdminPageTitle>@Resources.LoggingConfiguration</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.LoggingConfiguration"/>
-<h1>@Resources.LoggingConfiguration</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.LoggingConfiguration</h1>
+    <InfoTip WhatItChangesEn="Controls Serilog minimum log levels per namespace written to server logs."
+             WhatItChangesVi="Điều chỉnh mức độ ghi log chi tiết (Serilog) theo từng thành phần ra tệp nhật ký server."
+             ImpactEn="Higher verbosity helps diagnose bugs faster; changes may require a restart for some sinks."
+             ImpactVi="Mức chi tiết cao giúp tìm lỗi nhanh hơn; một số thiết lập cần khởi động lại để áp dụng."
+             RequiresRestart="true" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextLoggingConfiguration" />
 
 
