@@ -7,8 +7,13 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
@@ -82,8 +87,64 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private bool _worldBossesActive = true;
     private bool _scheduleDirty;
 
+    private string _selectedPvpSiegePresetId = "classic-retail";
+    private ConfigHelperPresetService.PvpSiegeState _pvpSiegeState = new();
+    private ConfigHelperPresetService.PvpSiegeRollbackSnapshot? _pvpSiegeRollbackSnapshot;
+    private PlugInSettingsEdit? _combatLimitsEdit;
+    private bool _combatLimitsActive = true;
+    private PlugInSettingsEdit? _rateTuningEdit;
+    private bool _rateTuningActive = true;
+    private PlugInSettingsEdit? _pkClearEdit;
+    private bool _pkClearActive = true;
+    private PlugInSettingsEdit? _gensEdit;
+    private bool _gensActive = true;
+    private PlugInSettingsEdit? _castleSiegeServerEdit;
+    private bool _castleSiegeServerActive = true;
+    private bool _pvpSiegeDirty;
+
+    private bool _pvpCombatLimitsEnabled;
+    private int _pvpDamageReductionPercent;
+    private int _pvpSiegeDamageReductionPercent;
+    private int _pvpMaxDamagePerHit;
+    private int _pvpClassDamagePercent = 100;
+    private int _pkClearZenCostPerKill = 1_000_000;
+    private bool _pkClearAllowRegularPlayers = true;
+    private int _duelMaxScore = 10;
+    private int _duelEntranceFee = 30_000;
+    private int _duelMinLevel = 30;
+    private int _duelMaxSpectators = 10;
+    private int _gensMinLevel = 50;
+    private int _gensStartingContribution = 10;
+    private int _gensRejoinWaitHours;
+    private int _gensRewardStartDay = 1;
+    private int _gensRewardEndDay = 7;
+    private int _gensRankingIntervalHours = 2;
+    private double _gensRankContributionMultiplier = 1.00;
+    private double _gensRewardCountMultiplier = 1.00;
+    private bool _gensAllowPartyWithOtherGens;
+    private bool _siegeEnabled = true;
+    private int _siegeCrownHoldSeconds = 30;
+    private int _siegeRegisterMinLevel = 200;
+    private int _siegeRegisterMinMembers = 20;
+    private int _siegeMaxAttackingGuilds = 3;
+    private bool _siegeLordsMixEnabled = true;
+    private int _siegeLordsMixLimit;
+    private int _siegeOpposingDamageReductionPercent = 40;
+    private DayOfWeek _siegeBattleDay = DayOfWeek.Sunday;
+    private string _siegeBattleTimeText = "20:00";
+
     /// <summary>Gets or sets the optional clock override used for deterministic trigger previews in tests.</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.UtcNow;
+
+    /// <summary>Gets or sets an optional Classic 0.97d mode override used in unit tests.</summary>
+    internal bool? ClassicModeOverride { get; set; }
+
+    private bool IsClassicSeason =>
+        this.ClassicModeOverride
+        ?? string.Equals(
+            this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current,
+            HnmoSeasonInstance.Classic,
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets or sets the service provider for optional AdminPanel services.</summary>
     [Inject]
@@ -168,6 +229,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             this._excellentDropLevelDelta = config.ExcellentItemDropLevelDelta;
 
             await this.LoadScheduleStateAsync(config, cancellationToken).ConfigureAwait(true);
+            await this.LoadPvpSiegeStateAsync(config, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -275,6 +337,273 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._scheduleRollbackSnapshot = null;
         this._scheduleDirty = false;
+    }
+
+    private async Task LoadPvpSiegeStateAsync(GameConfiguration config, CancellationToken cancellationToken)
+    {
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, clActive, clSaved) = await PlugInSettings.ReadStoredAsync<CombatLimitsConfiguration>(persistence, typeof(CombatLimitsPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, rtActive, rtSaved) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(persistence, typeof(RateTuningPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, pkActive, pkSaved) = await PlugInSettings.ReadStoredAsync<PkClearChatCommandPlugIn.PKClearConfiguration>(persistence, typeof(PkClearChatCommandPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, csActive, csSaved) = await PlugInSettings.ReadStoredAsync<CastleSiegeServerConfiguration>(persistence, typeof(CastleSiegePlugIn), cancellationToken).ConfigureAwait(true);
+
+            this._combatLimitsActive = clActive;
+            this._rateTuningActive = rtActive;
+            this._pkClearActive = pkActive;
+            this._castleSiegeServerActive = csActive;
+
+            this._combatLimitsEdit = PlugInSettingsEdit.Of(typeof(CombatLimitsPlugIn), clSaved, clActive);
+            this._rateTuningEdit = PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rtSaved, rtActive);
+            this._pkClearEdit = PlugInSettingsEdit.Of(typeof(PkClearChatCommandPlugIn), pkSaved, pkActive);
+            this._castleSiegeServerEdit = PlugInSettingsEdit.Of(typeof(CastleSiegePlugIn), csSaved, csActive);
+
+            GensConfiguration? gensSaved = null;
+            if (!this.IsClassicSeason)
+            {
+                var (_, gActive, gSaved) = await PlugInSettings.ReadStoredAsync<GensConfiguration>(persistence, typeof(GensFeaturePlugIn), cancellationToken).ConfigureAwait(true);
+                this._gensActive = gActive;
+                this._gensEdit = PlugInSettingsEdit.Of(typeof(GensFeaturePlugIn), gSaved, gActive);
+                gensSaved = gSaved ?? new GensConfiguration();
+            }
+
+            this._pvpSiegeState = new ConfigHelperPresetService.PvpSiegeState
+            {
+                CombatLimits = clSaved ?? new CombatLimitsConfiguration(),
+                RateTuning = rtSaved ?? new RateTuningConfiguration(),
+                PkClear = pkSaved ?? new PkClearChatCommandPlugIn.PKClearConfiguration(),
+                Duel = config.DuelConfiguration,
+                Gens = gensSaved,
+                CastleSiege = config.CastleSiegeConfiguration,
+                CastleSiegeServer = csSaved ?? new CastleSiegeServerConfiguration(),
+            };
+        }
+        else
+        {
+            this._pvpSiegeState = new ConfigHelperPresetService.PvpSiegeState
+            {
+                CombatLimits = new CombatLimitsConfiguration(),
+                RateTuning = new RateTuningConfiguration(),
+                PkClear = new PkClearChatCommandPlugIn.PKClearConfiguration(),
+                Duel = config.DuelConfiguration,
+                Gens = this.IsClassicSeason ? null : new GensConfiguration(),
+                CastleSiege = config.CastleSiegeConfiguration,
+                CastleSiegeServer = new CastleSiegeServerConfiguration(),
+            };
+        }
+
+        this.SyncPvpSiegeFieldsFromState();
+        this._pvpSiegeRollbackSnapshot = null;
+        this._pvpSiegeDirty = false;
+    }
+
+    private void SyncPvpSiegeFieldsFromState()
+    {
+        if (this._pvpSiegeState.CombatLimits is { } cl)
+        {
+            this._pvpCombatLimitsEnabled = cl.Enabled;
+            this._pvpDamageReductionPercent = Math.Clamp(cl.PvpDamageReductionPercent, ConfigHelperPresetService.MinDamageReductionPercent, ConfigHelperPresetService.MaxDamageReductionPercent);
+            this._pvpSiegeDamageReductionPercent = Math.Clamp(cl.CastleSiegeDamageReductionPercent, ConfigHelperPresetService.MinDamageReductionPercent, ConfigHelperPresetService.MaxDamageReductionPercent);
+            this._pvpMaxDamagePerHit = Math.Clamp(cl.MaxDamagePerHit, ConfigHelperPresetService.MinMaxDamagePerHit, ConfigHelperPresetService.MaxMaxDamagePerHit);
+        }
+
+        if (this._pvpSiegeState.RateTuning is { } rt && rt.ClassDamageRates.Count > 0)
+        {
+            this._pvpClassDamagePercent = Math.Clamp(
+                (int)Math.Round(rt.ClassDamageRates.Average(c => c.PvpDamagePercent)),
+                ConfigHelperPresetService.MinPvpClassDamagePercent,
+                ConfigHelperPresetService.MaxPvpClassDamagePercent);
+        }
+
+        if (this._pvpSiegeState.PkClear is { } pk)
+        {
+            this._pkClearZenCostPerKill = Math.Clamp(pk.ZenCostPerKill, ConfigHelperPresetService.MinPkClearZenCost, ConfigHelperPresetService.MaxPkClearZenCost);
+            this._pkClearAllowRegularPlayers = pk.AllowRegularPlayers;
+        }
+
+        if (this._pvpSiegeState.Duel is { } duel)
+        {
+            this._duelMaxScore = Math.Clamp(duel.MaximumScore, ConfigHelperPresetService.MinDuelMaxScore, ConfigHelperPresetService.MaxDuelMaxScore);
+            this._duelEntranceFee = Math.Clamp(duel.EntranceFee, ConfigHelperPresetService.MinDuelEntranceFee, ConfigHelperPresetService.MaxDuelEntranceFee);
+            this._duelMinLevel = Math.Clamp(duel.MinimumCharacterLevel, ConfigHelperPresetService.MinCharacterRuleLevel, ConfigHelperPresetService.MaxCharacterRuleLevel);
+            this._duelMaxSpectators = Math.Clamp(duel.MaximumSpectatorsPerDuelRoom, ConfigHelperPresetService.MinDuelSpectators, ConfigHelperPresetService.MaxDuelSpectators);
+        }
+
+        if (!this.IsClassicSeason && this._pvpSiegeState.Gens is { } gens)
+        {
+            this._gensMinLevel = Math.Clamp(gens.MinimumLevel, ConfigHelperPresetService.MinCharacterRuleLevel, ConfigHelperPresetService.MaxCharacterRuleLevel);
+            this._gensStartingContribution = Math.Clamp(gens.StartingContribution, ConfigHelperPresetService.MinGensStartingContribution, ConfigHelperPresetService.MaxGensStartingContribution);
+            this._gensRejoinWaitHours = Math.Clamp((int)Math.Round(gens.RejoinWaitTime.TotalHours), ConfigHelperPresetService.MinGensRejoinWaitHours, ConfigHelperPresetService.MaxGensRejoinWaitHours);
+            this._gensRewardStartDay = Math.Clamp(gens.RewardStartDay, ConfigHelperPresetService.MinGensRewardDay, ConfigHelperPresetService.MaxGensRewardDay);
+            this._gensRewardEndDay = Math.Clamp(gens.RewardEndDay, this._gensRewardStartDay, ConfigHelperPresetService.MaxGensRewardDay);
+            this._gensRankingIntervalHours = Math.Clamp((int)Math.Round(gens.RankingInterval.TotalHours), ConfigHelperPresetService.MinGensRankingIntervalHours, ConfigHelperPresetService.MaxGensRankingIntervalHours);
+            this._gensAllowPartyWithOtherGens = gens.AllowPartyWithOtherGens;
+            this._gensRankContributionMultiplier = 1.00;
+            this._gensRewardCountMultiplier = 1.00;
+        }
+
+        if (this._pvpSiegeState.CastleSiege is { } siege)
+        {
+            this._siegeEnabled = siege.Enabled;
+            this._siegeCrownHoldSeconds = Math.Clamp(siege.CrownHoldTimeSeconds, ConfigHelperPresetService.MinSiegeCrownHoldSeconds, ConfigHelperPresetService.MaxSiegeCrownHoldSeconds);
+            this._siegeRegisterMinLevel = Math.Clamp(siege.RegisterMinLevel, ConfigHelperPresetService.MinCharacterRuleLevel, ConfigHelperPresetService.MaxCharacterRuleLevel);
+            this._siegeRegisterMinMembers = Math.Clamp(siege.RegisterMinMembers, ConfigHelperPresetService.MinSiegeRegisterMembers, ConfigHelperPresetService.MaxSiegeRegisterMembers);
+            this._siegeMaxAttackingGuilds = Math.Clamp(siege.MaxAttackingGuilds, ConfigHelperPresetService.MinSiegeMaxAttackingGuilds, ConfigHelperPresetService.MaxSiegeMaxAttackingGuilds);
+            this._siegeLordsMixEnabled = siege.LordsMixEnabled;
+            this._siegeLordsMixLimit = Math.Clamp(siege.LordsMixLimit, ConfigHelperPresetService.MinSiegeLordsMixLimit, ConfigHelperPresetService.MaxSiegeLordsMixLimit);
+
+            if (siege.StateSchedule?.FirstOrDefault(e => e.State == CastleSiegeState.Start) is { } startEntry)
+            {
+                this._siegeBattleDay = startEntry.DayOfWeek;
+                this._siegeBattleTimeText = $"{startEntry.Hour:00}:{startEntry.Minute:00}";
+            }
+        }
+
+        if (this._pvpSiegeState.CastleSiegeServer is { } siegeServer)
+        {
+            this._siegeOpposingDamageReductionPercent = Math.Clamp(siegeServer.OpposingSideDamageReductionPercent, ConfigHelperPresetService.MinDamageReductionPercent, ConfigHelperPresetService.MaxDamageReductionPercent);
+        }
+    }
+
+    private void SelectPvpSiegePreset(ConfigHelperPresetService.PvpSiegePresetDefinition preset)
+    {
+        this._selectedPvpSiegePresetId = preset.Id;
+        var o = preset.Options;
+        this._pvpCombatLimitsEnabled = o.CombatLimitsEnabled;
+        this._pvpDamageReductionPercent = o.PvpDamageReductionPercent;
+        this._pvpSiegeDamageReductionPercent = o.CastleSiegeDamageReductionPercent;
+        this._pvpMaxDamagePerHit = o.MaxDamagePerHit;
+        this._pvpClassDamagePercent = o.PvpClassDamagePercent;
+        this._pkClearZenCostPerKill = o.PkClearZenCostPerKill;
+        this._pkClearAllowRegularPlayers = o.PkClearAllowRegularPlayers;
+        this._duelMaxScore = o.DuelMaxScore;
+        this._duelEntranceFee = o.DuelEntranceFee;
+        this._duelMinLevel = o.DuelMinLevel;
+        this._duelMaxSpectators = o.DuelMaxSpectators;
+        this._gensMinLevel = o.GensMinLevel;
+        this._gensStartingContribution = o.GensStartingContribution;
+        this._gensRejoinWaitHours = o.GensRejoinWaitHours;
+        this._gensRewardStartDay = o.GensRewardStartDay;
+        this._gensRewardEndDay = o.GensRewardEndDay;
+        this._gensRankingIntervalHours = o.GensRankingIntervalHours;
+        this._gensRankContributionMultiplier = o.GensRankContributionMultiplier;
+        this._gensRewardCountMultiplier = o.GensRewardCountMultiplier;
+        this._gensAllowPartyWithOtherGens = o.GensAllowPartyWithOtherGens;
+        this._siegeEnabled = o.SiegeEnabled;
+        this._siegeCrownHoldSeconds = o.SiegeCrownHoldSeconds;
+        this._siegeRegisterMinLevel = o.SiegeRegisterMinLevel;
+        this._siegeRegisterMinMembers = o.SiegeRegisterMinMembers;
+        this._siegeMaxAttackingGuilds = o.SiegeMaxAttackingGuilds;
+        this._siegeLordsMixEnabled = o.SiegeLordsMixEnabled;
+        this._siegeLordsMixLimit = o.SiegeLordsMixLimit;
+        this._siegeOpposingDamageReductionPercent = o.SiegeOpposingDamageReductionPercent;
+        this._siegeBattleDay = o.SiegeBattleDay;
+        this._siegeBattleTimeText = $"{o.SiegeBattleHour:00}:{o.SiegeBattleMinute:00}";
+    }
+
+    private ConfigHelperPresetService.PvpSiegeTuningOptions CurrentPvpSiegeOptions(out bool validBattleTime)
+    {
+        validBattleTime = TimeOnly.TryParseExact(this._siegeBattleTimeText, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed);
+        var battleHour = validBattleTime ? parsed.Hour : -1;
+        var battleMinute = validBattleTime ? parsed.Minute : -1;
+        return new ConfigHelperPresetService.PvpSiegeTuningOptions(
+            this._pvpCombatLimitsEnabled,
+            this._pvpDamageReductionPercent,
+            this._pvpSiegeDamageReductionPercent,
+            this._pvpMaxDamagePerHit,
+            this._pvpClassDamagePercent,
+            this._pkClearZenCostPerKill,
+            this._pkClearAllowRegularPlayers,
+            this._duelMaxScore,
+            this._duelEntranceFee,
+            this._duelMinLevel,
+            this._duelMaxSpectators,
+            this._gensMinLevel,
+            this._gensStartingContribution,
+            this._gensRejoinWaitHours,
+            this._gensRewardStartDay,
+            this._gensRewardEndDay,
+            this._gensRankingIntervalHours,
+            this._gensRankContributionMultiplier,
+            this._gensRewardCountMultiplier,
+            this._gensAllowPartyWithOtherGens,
+            this._siegeEnabled,
+            this._siegeCrownHoldSeconds,
+            this._siegeRegisterMinLevel,
+            this._siegeRegisterMinMembers,
+            this._siegeMaxAttackingGuilds,
+            this._siegeLordsMixEnabled,
+            this._siegeLordsMixLimit,
+            this._siegeOpposingDamageReductionPercent,
+            this._siegeBattleDay,
+            battleHour,
+            battleMinute);
+    }
+
+    private ConfigHelperPresetService.PvpSiegePresetPreview BuildPvpSiegePreview()
+    {
+        var opts = this.CurrentPvpSiegeOptions(out var validTime);
+        if (!validTime)
+        {
+            opts = opts with { SiegeBattleHour = 20, SiegeBattleMinute = 0 };
+        }
+
+        return ConfigHelperPresetService.PreviewPvpSiegeTuning(this._pvpSiegeState, opts, this.IsClassicSeason, IsVi);
+    }
+
+    private void ApplyPvpSiegePreset()
+    {
+        var opts = this.CurrentPvpSiegeOptions(out var validTime);
+        if (!validTime)
+        {
+            this.SetStatus(
+                L("Castle Siege battle start time must be in HH:mm format (00:00 – 23:59).", "Giờ bắt đầu Công thành phải theo định dạng HH:mm (00:00 – 23:59)."),
+                isError: true);
+            return;
+        }
+
+        var result = ConfigHelperPresetService.ApplyPvpSiegeTuning(this._pvpSiegeState, opts, this.IsClassicSeason, IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(result.ErrorMessage ?? L("Invalid PvP / Siege tuning values.", "Thông số PvP / Công thành không hợp lệ."), isError: true);
+            return;
+        }
+
+        this._pvpSiegeRollbackSnapshot = result.RollbackSnapshot;
+        this._pvpSiegeDirty = true;
+        this.SetStatus(
+            L($"Applied PvP / Duel / Siege tuning ({result.UpdatedSectionsCount} sections updated). Click Save Changes to persist.",
+              $"Đã áp dụng cấu hình PvP / Thách đấu / Công thành ({result.UpdatedSectionsCount} mục được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetPvpSiegeDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetPvpSiegeToDefaults(this._pvpSiegeState, this.IsClassicSeason);
+        this._pvpSiegeRollbackSnapshot = result.RollbackSnapshot;
+        this._pvpSiegeDirty = true;
+        this.SelectPvpSiegePreset(ConfigHelperPresetService.PvpSiegePresets[0]);
+        this.SetStatus(
+            L("Reset PvP, PK Clear, Duel, Gens, and Castle Siege settings to Classic Retail defaults. Click Save Changes to persist.",
+              "Đã khôi phục PvP, Rửa tội, Thách đấu, Gens và Công thành về mặc định Classic Retail. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackPvpSiegePreset()
+    {
+        if (this._pvpSiegeRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackPvpSiegeSnapshot(this._pvpSiegeState, this._pvpSiegeRollbackSnapshot, this.IsClassicSeason);
+        this._pvpSiegeRollbackSnapshot = null;
+        this._pvpSiegeDirty = true;
+        this.SyncPvpSiegeFieldsFromState();
+        this.SetStatus(
+            L($"Rolled back {restored} PvP / Siege configuration sections.",
+              $"Đã hoàn tác {restored} mục cấu hình PvP / Công thành."),
+            isError: false);
     }
 
     private ConfigHelperPresetService.SkillTuningOptions CurrentSkillOptions() =>
@@ -546,6 +875,38 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 }
 
                 this._scheduleDirty = false;
+            }
+
+            if (this._pvpSiegeDirty
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider pvpPersistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations pvpPluginOps)
+            {
+                if (this._combatLimitsEdit is not null && this._pvpSiegeState.CombatLimits is not null)
+                {
+                    await this._combatLimitsEdit.SaveAsync(pvpPersistence, pvpPluginOps, this._pvpSiegeState.CombatLimits, this._combatLimitsActive).ConfigureAwait(true);
+                }
+
+                if (this._rateTuningEdit is not null && this._pvpSiegeState.RateTuning is not null)
+                {
+                    await this._rateTuningEdit.SaveAsync(pvpPersistence, pvpPluginOps, this._pvpSiegeState.RateTuning, this._rateTuningActive).ConfigureAwait(true);
+                }
+
+                if (this._pkClearEdit is not null && this._pvpSiegeState.PkClear is not null)
+                {
+                    await this._pkClearEdit.SaveAsync(pvpPersistence, pvpPluginOps, this._pvpSiegeState.PkClear, this._pkClearActive).ConfigureAwait(true);
+                }
+
+                if (!this.IsClassicSeason && this._gensEdit is not null && this._pvpSiegeState.Gens is not null)
+                {
+                    await this._gensEdit.SaveAsync(pvpPersistence, pvpPluginOps, this._pvpSiegeState.Gens, this._gensActive).ConfigureAwait(true);
+                }
+
+                if (this._castleSiegeServerEdit is not null && this._pvpSiegeState.CastleSiegeServer is not null)
+                {
+                    await this._castleSiegeServerEdit.SaveAsync(pvpPersistence, pvpPluginOps, this._pvpSiegeState.CastleSiegeServer, this._castleSiegeServerActive).ConfigureAwait(true);
+                }
+
+                this._pvpSiegeDirty = false;
             }
 
             var msg = L("Configuration changes saved.", "Đã lưu thay đổi cấu hình.");

@@ -630,3 +630,253 @@
         </div>
     }
 </CollapsibleSection>
+
+<CollapsibleSection Title="@L("6. PvP, PK Clear, Duel, Gens & Castle Siege Tuning", "6. Cân chỉnh PvP, Rửa tội (PK), Thách đấu, Gens & Công thành")" StorageKey="ch-pvp-siege-presets" InitiallyExpanded="true">
+    <p class="text-muted mb-3">
+        @L("Configure PvP damage scaling, PK clear Zen cost, Duel arena rules, Gens rewards/ranks (hidden on Classic 0.97d), and Castle Siege schedule & tax caps safely with strict bounds and reset-to-default.", "Cân chỉnh sát thương PvP, phí rửa tội (PK), luật Thách đấu, thưởng/hạng Gens (ẩn trên Classic 0.97d) và lịch/trần thuế Công thành an toàn với kiểm tra giới hạn và khôi phục mặc định.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-pvp-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.PvpSiegePresets)
+        {
+            var isSelected = string.Equals(this._selectedPvpSiegePresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-4" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-pvp-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectPvpSiegePreset(preset)">
+                            @L("Load Preset", "Nạp gói này")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("PvP Damage Scaling & PK Clear", "Sát thương PvP & Rửa tội (PK)")</div>
+                <div class="card-body row g-2">
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input id="ch-pvp-limits-enabled" type="checkbox" class="form-check-input" @bind="this._pvpCombatLimitsEnabled" />
+                            <label for="ch-pvp-limits-enabled" class="form-check-label">@L("Enable Combat Limits (PvP / Siege Reduction & Hit Cap)", "Bật Giới hạn chiến đấu (Giảm sát thương PvP / Công thành & Trần đòn)")</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-pvp-dmg-red" class="form-label">@L("PvP Damage Reduction (0–95%)", "Giảm sát thương PvP (0–95%)")</label>
+                        <input id="ch-pvp-dmg-red" type="number" min="0" max="95" class="form-control form-control-sm" @bind="this._pvpDamageReductionPercent" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-pvp-siege-red" class="form-label">@L("Valley of Loren Reduction (0–95%)", "Giảm sát thương Loren (0–95%)")</label>
+                        <input id="ch-pvp-siege-red" type="number" min="0" max="95" class="form-control form-control-sm" @bind="this._pvpSiegeDamageReductionPercent" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-pvp-max-hit" class="form-label">@L("Max Damage / Hit (0 = Unlimited)", "Trần sát thương / Đòn (0 = Không giới hạn)")</label>
+                        <input id="ch-pvp-max-hit" type="number" min="0" max="100000000" class="form-control form-control-sm" @bind="this._pvpMaxDamagePerHit" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-pvp-class-pct" class="form-label">@L("Class PvP Damage (10–500%)", "Sát thương PvP theo Class (10–500%)")</label>
+                        <input id="ch-pvp-class-pct" type="number" min="10" max="500" class="form-control form-control-sm" @bind="this._pvpClassDamagePercent" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-pk-clear-cost" class="form-label">@L("PK Clear Zen / Kill", "Phí Zen rửa tội / 1 mạng")</label>
+                        <input id="ch-pk-clear-cost" type="number" min="0" max="2000000000" class="form-control form-control-sm" @bind="this._pkClearZenCostPerKill" />
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check">
+                            <input id="ch-pk-clear-players" type="checkbox" class="form-check-input" @bind="this._pkClearAllowRegularPlayers" />
+                            <label for="ch-pk-clear-players" class="form-check-label">@L("Allow /pkclear for players", "Cho phép người chơi dùng /pkclear")</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("Duel Arena Rules", "Luật Đấu Trường (Duel)")</div>
+                <div class="card-body row g-2">
+                    <div class="col-md-6">
+                        <label for="ch-duel-max-score" class="form-label">@L("Winning Score (1–100)", "Điểm thắng (1–100)")</label>
+                        <input id="ch-duel-max-score" type="number" min="1" max="100" class="form-control form-control-sm" @bind="this._duelMaxScore" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-duel-fee" class="form-label">@L("Entrance Fee (Zen)", "Phí vào đấu trường (Zen)")</label>
+                        <input id="ch-duel-fee" type="number" min="0" max="2000000000" class="form-control form-control-sm" @bind="this._duelEntranceFee" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-duel-min-lvl" class="form-label">@L("Min Character Level (1–400)", "Cấp tối thiểu (1–400)")</label>
+                        <input id="ch-duel-min-lvl" type="number" min="1" max="400" class="form-control form-control-sm" @bind="this._duelMinLevel" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-duel-spectators" class="form-label">@L("Max Spectators / Room (0–50)", "Khán giả tối đa / Phòng (0–50)")</label>
+                        <input id="ch-duel-spectators" type="number" min="0" max="50" class="form-control form-control-sm" @bind="this._duelMaxSpectators" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (!this.IsClassicSeason)
+        {
+            <div class="col-lg-6" id="ch-gens-section">
+                <div class="card h-100">
+                    <div class="card-header fw-semibold">@L("Gens Ranks & Monthly Rewards", "Hạng & Quà Tháng Gia Tộc (Gens)")</div>
+                    <div class="card-body row g-2">
+                        <div class="col-md-4">
+                            <label for="ch-gens-min-lvl" class="form-label">@L("Min Level (1–400)", "Cấp tối thiểu (1–400)")</label>
+                            <input id="ch-gens-min-lvl" type="number" min="1" max="400" class="form-control form-control-sm" @bind="this._gensMinLevel" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-gens-start-contrib" class="form-label">@L("Start Points (0–10,000)", "Điểm khởi đầu (0–10,000)")</label>
+                            <input id="ch-gens-start-contrib" type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._gensStartingContribution" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-gens-rejoin-hours" class="form-label">@L("Rejoin Wait (0–168h)", "Chờ vào lại (0–168h)")</label>
+                            <input id="ch-gens-rejoin-hours" type="number" min="0" max="168" class="form-control form-control-sm" @bind="this._gensRejoinWaitHours" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-gens-reward-start" class="form-label">@L("Reward Start Day (1–31)", "Ngày nhận quà từ (1–31)")</label>
+                            <input id="ch-gens-reward-start" type="number" min="1" max="31" class="form-control form-control-sm" @bind="this._gensRewardStartDay" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-gens-reward-end" class="form-label">@L("Reward End Day (1–31)", "Ngày nhận quà đến (1–31)")</label>
+                            <input id="ch-gens-reward-end" type="number" min="1" max="31" class="form-control form-control-sm" @bind="this._gensRewardEndDay" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-gens-rank-interval" class="form-label">@L("Ranking Interval (1–24h)", "Chu kỳ xếp hạng (1–24h)")</label>
+                            <input id="ch-gens-rank-interval" type="number" min="1" max="24" class="form-control form-control-sm" @bind="this._gensRankingIntervalHours" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-gens-rank-mult" class="form-label">@L("Rank Threshold (0.10–5.00x)", "Hệ số điểm hạng (0.10–5.00x)")</label>
+                            <input id="ch-gens-rank-mult" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm" @bind="this._gensRankContributionMultiplier" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ch-gens-reward-mult" class="form-label">@L("Reward Count (0.10–5.00x)", "Hệ số số lượng quà (0.10–5.00x)")</label>
+                            <input id="ch-gens-reward-mult" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm" @bind="this._gensRewardCountMultiplier" />
+                        </div>
+                        <div class="col-md-4 d-flex align-items-end">
+                            <div class="form-check">
+                                <input id="ch-gens-cross-party" type="checkbox" class="form-check-input" @bind="this._gensAllowPartyWithOtherGens" />
+                                <label for="ch-gens-cross-party" class="form-check-label">@L("Cross-Gens Party", "Party khác Gens")</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="@(this.IsClassicSeason ? "col-lg-12" : "col-lg-6")" id="ch-siege-section">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("Castle Siege Schedule & Tax Caps", "Lịch Công Thành Chiến & Trần Thuế")</div>
+                <div class="card-body row g-2">
+                    <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div class="form-check">
+                            <input id="ch-siege-enabled" type="checkbox" class="form-check-input" @bind="this._siegeEnabled" />
+                            <label for="ch-siege-enabled" class="form-check-label">@L("Castle Siege Enabled", "Bật Công Thành Chiến")</label>
+                        </div>
+                        <span class="badge bg-secondary" id="ch-siege-tax-cap-badge">
+                            @L($"Enforced Tax Caps: Chaos/Store <= {ConfigHelperPresetService.MaxSiegePercentageTaxCap}% | Hunt <= {ConfigHelperPresetService.MaxSiegeHuntTaxCap:N0} Zen",
+                               $"Trần thuế cố định: Chaos/Shop <= {ConfigHelperPresetService.MaxSiegePercentageTaxCap}% | Hunt <= {ConfigHelperPresetService.MaxSiegeHuntTaxCap:N0} Zen")
+                        </span>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-battle-day" class="form-label">@L("Battle Day", "Ngày Công thành")</label>
+                        <select id="ch-siege-battle-day" class="form-select form-select-sm" @bind="this._siegeBattleDay">
+                            @foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
+                            {
+                                <option value="@day">@day</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-battle-time" class="form-label">@L("Battle Start (HH:mm)", "Giờ bắt đầu (HH:mm)")</label>
+                        <input id="ch-siege-battle-time" type="text" class="form-control form-control-sm" placeholder="20:00" @bind="this._siegeBattleTimeText" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-crown-sec" class="form-label">@L("Crown Hold (5–300s)", "Giữ vương miện (5–300s)")</label>
+                        <input id="ch-siege-crown-sec" type="number" min="5" max="300" class="form-control form-control-sm" @bind="this._siegeCrownHoldSeconds" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-reg-lvl" class="form-label">@L("Register Min Lv (1–400)", "Cấp chủ hội ĐK (1–400)")</label>
+                        <input id="ch-siege-reg-lvl" type="number" min="1" max="400" class="form-control form-control-sm" @bind="this._siegeRegisterMinLevel" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-reg-members" class="form-label">@L("Register Min Members (1–80)", "Thành viên ĐK tối thiểu (1–80)")</label>
+                        <input id="ch-siege-reg-members" type="number" min="1" max="80" class="form-control form-control-sm" @bind="this._siegeRegisterMinMembers" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-max-guilds" class="form-label">@L("Max Attackers (1–10)", "Liên minh công tối đa (1–10)")</label>
+                        <input id="ch-siege-max-guilds" type="number" min="1" max="10" class="form-control form-control-sm" @bind="this._siegeMaxAttackingGuilds" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-opposing-red" class="form-label">@L("Opposing Dmg Red. (0–95%)", "Giảm ST 2 phe (0–95%)")</label>
+                        <input id="ch-siege-opposing-red" type="number" min="0" max="95" class="form-control form-control-sm" @bind="this._siegeOpposingDamageReductionPercent" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-siege-lord-limit" class="form-label">@L("Lord's Mix Limit (0–100)", "Giới hạn Lord's Mix (0–100)")</label>
+                        <input id="ch-siege-lord-limit" type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._siegeLordsMixLimit" />
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check">
+                            <input id="ch-siege-lord-enabled" type="checkbox" class="form-check-input" @bind="this._siegeLordsMixEnabled" />
+                            <label for="ch-siege-lord-enabled" class="form-check-label">@L("Lord's Mix Enabled", "Bật Lord's Mix")</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-pvp-preset" @onclick="this.ApplyPvpSiegePreset">
+            @L("Apply PvP / Siege Tuning", "Áp dụng cấu hình PvP / Công thành")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-pvp-defaults" @onclick="this.ResetPvpSiegeDefaults">
+            @L("Reset PvP / Siege Defaults", "Khôi phục mặc định PvP / Công thành")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-pvp"
+                disabled="@(this._pvpSiegeRollbackSnapshot is null)"
+                @onclick="this.RollbackPvpSiegePreset">
+            @L("Rollback", "Hoàn tác")
+        </button>
+    </div>
+
+    @{
+        var pvpPreview = this.BuildPvpSiegePreview();
+    }
+    <div class="small text-muted mb-2" id="ch-pvp-preview-summary">
+        @L($"Previewing {pvpPreview.RowCount} PvP, PK, Duel{(this.IsClassicSeason ? "" : ", Gens")} & Castle Siege rules ({pvpPreview.ClampedCount} clamped).",
+           $"Xem trước {pvpPreview.RowCount} mục PvP, PK, Thách đấu{(this.IsClassicSeason ? "" : ", Gens")} & Công thành ({pvpPreview.ClampedCount} giá trị bị giới hạn).")
+    </div>
+
+    @if (pvpPreview.Rows.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0" id="ch-pvp-preview-table">
+                <thead>
+                    <tr>
+                        <th>@L("Rule", "Quy tắc")</th>
+                        <th>@L("Current", "Hiện tại")</th>
+                        <th>@L("After Apply", "Sau khi áp dụng")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in pvpPreview.Rows)
+                    {
+                        <tr @key="row.Id">
+                            <td>@row.Label</td>
+                            <td>@row.CurrentValue</td>
+                            <td>@row.NextValue</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</CollapsibleSection>

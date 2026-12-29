@@ -15,6 +15,10 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -401,6 +405,16 @@ public sealed class ConfigHelperTests
                 page.Find("#ch-reset-schedule-defaults").Click();
                 Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Dark Elf 412 = 3h"));
 
+                Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("Classic Retail"));
+                Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("Balanced PvP"));
+                Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("Fast Arena"));
+                Assert.That(page.FindAll("#ch-gens-section"), Has.Count.EqualTo(1));
+                page.Find("#ch-pvp-preset-balanced-pvp").Click();
+                page.Find("#ch-apply-pvp-preset").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied PvP / Duel / Siege tuning"));
+                page.Find("#ch-reset-pvp-defaults").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Classic Retail defaults"));
+
                 page.Find("#ch-save-all").Click();
                 toastMock.Verify(t => t.ShowSuccess(It.IsAny<string>(), null), Times.Once);
             }
@@ -411,6 +425,9 @@ public sealed class ConfigHelperTests
                 Assert.That(page.Find("#ch-monster-preset-list").TextContent, Does.Contain("Thử Thách Tổ Đội"));
                 Assert.That(page.Find("#ch-schedule-preset-list").TextContent, Does.Contain("Mỗi 30 phút"));
                 Assert.That(page.Find("#ch-schedule-preset-list").TextContent, Does.Contain("Mặc định Dark Elf S9"));
+                Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("Cổ Điển Nguyên Bản"));
+                Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("PvP Cân Bằng"));
+                Assert.That(page.Find("#ch-pvp-preset-list").TextContent, Does.Contain("Đấu Trường Nhanh"));
             }
         }
     }
@@ -524,6 +541,143 @@ public sealed class ConfigHelperTests
         Assert.That(reset.Success, Is.True);
         Assert.That(state.DarkElf412.RespawnDelay, Is.EqualTo(TimeSpan.FromHours(3)));
         Assert.That(state.BloodCastle.Timetable, Is.EqualTo(BloodCastleStartConfiguration.Default.Timetable));
+    }
+
+    /// <summary>UX-RAW-04 presets (Classic Retail, Balanced PvP, Fast Arena) preview, apply, rollback, and reset safely.</summary>
+    [Test]
+    public void PvpSiegePresetsPreviewApplyRollbackAndResetWorkSafely()
+    {
+        Assert.That(
+            ConfigHelperPresetService.PvpSiegePresets.Select(p => p.Id).ToArray(),
+            Is.EqualTo(new[] { "classic-retail", "balanced-pvp", "fast-arena" }));
+
+        foreach (var preset in ConfigHelperPresetService.PvpSiegePresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+        }
+
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSamplePvpSiegeState(config);
+
+        var fastArena = ConfigHelperPresetService.PvpSiegePresets.Single(p => p.Id == "fast-arena");
+        var preview = ConfigHelperPresetService.PreviewPvpSiegeTuning(state, fastArena.Options, isClassic: false, vi: false);
+        Assert.That(preview.RowCount, Is.GreaterThanOrEqualTo(6));
+        Assert.That(preview.Rows.Any(r => r.Id == "gens-rules"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "siege-tax-caps"), Is.True);
+
+        // Preview must not mutate underlying data
+        Assert.That(state.Duel!.MaximumScore, Is.EqualTo(10));
+        Assert.That(state.PkClear!.ZenCostPerKill, Is.EqualTo(1_000_000));
+
+        // Apply Fast Arena
+        var applyResult = ConfigHelperPresetService.ApplyPvpSiegeTuning(state, fastArena.Options, isClassic: false);
+        Assert.That(applyResult.Success, Is.True);
+        Assert.That(applyResult.RollbackSnapshot, Is.Not.Null);
+        Assert.That(state.CombatLimits!.Enabled, Is.True);
+        Assert.That(state.CombatLimits.PvpDamageReductionPercent, Is.EqualTo(10));
+        Assert.That(state.RateTuning!.ClassDamageRates.All(c => c.PvpDamagePercent == 120), Is.True);
+        Assert.That(state.PkClear.ZenCostPerKill, Is.EqualTo(250_000));
+        Assert.That(state.Duel.MaximumScore, Is.EqualTo(5));
+        Assert.That(state.Duel.EntranceFee, Is.EqualTo(10_000));
+        Assert.That(state.Gens!.MinimumLevel, Is.EqualTo(30));
+        Assert.That(state.Gens.Rewards.First().Count, Is.EqualTo(60));
+        Assert.That(state.CastleSiege!.CrownHoldTimeSeconds, Is.EqualTo(20));
+        Assert.That(state.CastleSiege.StateSchedule.First().DayOfWeek, Is.EqualTo(DayOfWeek.Saturday));
+        Assert.That(state.CastleSiegeServer!.OpposingSideDamageReductionPercent, Is.EqualTo(25));
+
+        // Rollback restores original values
+        var restored = ConfigHelperPresetService.RollbackPvpSiegeSnapshot(state, applyResult.RollbackSnapshot!, isClassic: false);
+        Assert.That(restored, Is.GreaterThanOrEqualTo(6));
+        Assert.That(state.Duel.MaximumScore, Is.EqualTo(10));
+        Assert.That(state.PkClear.ZenCostPerKill, Is.EqualTo(1_000_000));
+        Assert.That(state.Gens.Rewards.First().Count, Is.EqualTo(30));
+        Assert.That(state.CastleSiege.StateSchedule.First().DayOfWeek, Is.EqualTo(DayOfWeek.Sunday));
+
+        // Apply Balanced PvP then Reset to Classic Retail defaults
+        var balanced = ConfigHelperPresetService.PvpSiegePresets.Single(p => p.Id == "balanced-pvp");
+        Assert.That(ConfigHelperPresetService.ApplyPvpSiegeTuning(state, balanced.Options, isClassic: false).Success, Is.True);
+        Assert.That(state.CombatLimits.PvpDamageReductionPercent, Is.EqualTo(25));
+
+        var reset = ConfigHelperPresetService.ResetPvpSiegeToDefaults(state, isClassic: false);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(state.CombatLimits.Enabled, Is.False);
+        Assert.That(state.CombatLimits.PvpDamageReductionPercent, Is.EqualTo(0));
+        Assert.That(state.RateTuning.ClassDamageRates.All(c => c.PvpDamagePercent == 100), Is.True);
+        Assert.That(state.PkClear.ZenCostPerKill, Is.EqualTo(1_000_000));
+        Assert.That(state.Duel.MaximumScore, Is.EqualTo(10));
+        Assert.That(state.CastleSiege.CrownHoldTimeSeconds, Is.EqualTo(30));
+    }
+
+    /// <summary>UX-RAW-04 strict range validation rejects out-of-bounds PvP, PK, Duel, Gens, and Siege values in EN/VI.</summary>
+    [Test]
+    public void PvpSiegeValidationRejectsOutOfBoundsInputs()
+    {
+        var baseOpts = ConfigHelperPresetService.PvpSiegePresets[0].Options;
+
+        var badPvpRed = ConfigHelperPresetService.ValidatePvpSiegeTuning(baseOpts with { PvpDamageReductionPercent = 96 }, vi: false);
+        Assert.That(badPvpRed.IsValid, Is.False);
+        Assert.That(badPvpRed.ErrorMessage, Does.Contain("95%"));
+
+        var badClassPct = ConfigHelperPresetService.ValidatePvpSiegeTuning(baseOpts with { PvpClassDamagePercent = 5 }, vi: true);
+        Assert.That(badClassPct.IsValid, Is.False);
+        Assert.That(badClassPct.ErrorMessage, Does.Contain("10%").And.Contain("500%"));
+
+        var badPkCost = ConfigHelperPresetService.ValidatePvpSiegeTuning(baseOpts with { PkClearZenCostPerKill = -1 }, vi: false);
+        Assert.That(badPkCost.IsValid, Is.False);
+        Assert.That(badPkCost.ErrorMessage, Does.Contain("PK clear"));
+
+        var badDuelScore = ConfigHelperPresetService.ValidatePvpSiegeTuning(baseOpts with { DuelMaxScore = 0 }, vi: true);
+        Assert.That(badDuelScore.IsValid, Is.False);
+        Assert.That(badDuelScore.ErrorMessage, Does.Contain("Thách đấu"));
+
+        var badGensDays = ConfigHelperPresetService.ValidatePvpSiegeTuning(baseOpts with { GensRewardStartDay = 10, GensRewardEndDay = 5 }, isClassic: false, vi: false);
+        Assert.That(badGensDays.IsValid, Is.False);
+        Assert.That(badGensDays.ErrorMessage, Does.Contain("Gens reward"));
+
+        // On Classic, Gens validation is skipped
+        var classicSkipsGens = ConfigHelperPresetService.ValidatePvpSiegeTuning(baseOpts with { GensRewardStartDay = 10, GensRewardEndDay = 5 }, isClassic: true, vi: false);
+        Assert.That(classicSkipsGens.IsValid, Is.True);
+
+        var badSiegeCrown = ConfigHelperPresetService.ValidatePvpSiegeTuning(baseOpts with { SiegeCrownHoldSeconds = 2 }, vi: true);
+        Assert.That(badSiegeCrown.IsValid, Is.False);
+        Assert.That(badSiegeCrown.ErrorMessage, Does.Contain("vương miện"));
+    }
+
+    /// <summary>Classic 0.97d hides Gens in both service logic and bUnit AdminPanel rendering.</summary>
+    [Test]
+    public async Task ClassicSeasonHidesGensInServiceAndRenderedAdminPanelAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = CreateSampleConfiguration(setup);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var state = CreateSamplePvpSiegeState(config);
+        var fastArena = ConfigHelperPresetService.PvpSiegePresets.Single(p => p.Id == "fast-arena");
+
+        var classicPreview = ConfigHelperPresetService.PreviewPvpSiegeTuning(state, fastArena.Options, isClassic: true);
+        Assert.That(classicPreview.Rows.Any(r => r.Id.StartsWith("gens-", StringComparison.Ordinal)), Is.False);
+
+        Assert.That(ConfigHelperPresetService.ApplyPvpSiegeTuning(state, fastArena.Options, isClassic: true).Success, Is.True);
+        Assert.That(state.Gens!.MinimumLevel, Is.EqualTo(50));
+        Assert.That(state.Duel!.MaximumScore, Is.EqualTo(5));
+
+        using var ctx = CreateBunitContext(provider, config, out _);
+        ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.Classic));
+        var page = ctx.Render<ConfigHelper>();
+
+        page.WaitForElement("#ch-pvp-preset-list", TimeSpan.FromSeconds(5));
+        Assert.That(page.FindAll("#ch-gens-section"), Is.Empty);
+        Assert.That(page.FindAll("#ch-siege-section"), Has.Count.EqualTo(1));
+        Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
     }
 
     private static BunitContext CreateBunitContext(
@@ -645,6 +799,29 @@ public sealed class ConfigHelperTests
         darkElf.RespawnDelay = TimeSpan.FromHours(3);
         config.Monsters.Add(darkElf);
 
+        var duelConfig = context.CreateNew<DuelConfiguration>();
+        duelConfig.MaximumScore = 10;
+        duelConfig.EntranceFee = 30_000;
+        duelConfig.MinimumCharacterLevel = 30;
+        duelConfig.MaximumSpectatorsPerDuelRoom = 10;
+        config.DuelConfiguration = duelConfig;
+
+        var siegeConfig = context.CreateNew<CastleSiegeConfiguration>();
+        siegeConfig.Enabled = true;
+        siegeConfig.CrownHoldTimeSeconds = 30;
+        siegeConfig.RegisterMinLevel = 200;
+        siegeConfig.RegisterMinMembers = 20;
+        siegeConfig.MaxAttackingGuilds = 3;
+        siegeConfig.LordsMixEnabled = true;
+        siegeConfig.LordsMixLimit = 0;
+        var siegeStart = context.CreateNew<CastleSiegeStateScheduleEntry>();
+        siegeStart.State = CastleSiegeState.Start;
+        siegeStart.DayOfWeek = DayOfWeek.Sunday;
+        siegeStart.Hour = 20;
+        siegeStart.Minute = 0;
+        siegeConfig.StateSchedule.Add(siegeStart);
+        config.CastleSiegeConfiguration = siegeConfig;
+
         var lorencia = context.CreateNew<GameMapDefinition>();
         lorencia.Number = 0;
         lorencia.Name = "Lorencia";
@@ -682,6 +859,18 @@ public sealed class ConfigHelperTests
             IllusionTemple = IllusionTempleStartConfiguration.Default,
             WorldBosses = new WorldBossesConfiguration(),
             DarkElf412 = config.Monsters.Single(m => m.Number == ConfigHelperPresetService.DarkElfMonsterNumber),
+        };
+
+    private static ConfigHelperPresetService.PvpSiegeState CreateSamplePvpSiegeState(GameConfiguration config) =>
+        new()
+        {
+            CombatLimits = new CombatLimitsConfiguration(),
+            RateTuning = new RateTuningConfiguration(),
+            PkClear = new PkClearChatCommandPlugIn.PKClearConfiguration(),
+            Duel = config.DuelConfiguration,
+            Gens = new GensConfiguration(),
+            CastleSiege = config.CastleSiegeConfiguration,
+            CastleSiegeServer = new CastleSiegeServerConfiguration(),
         };
 
     private static MonsterDefinition CreateSampleMonster(

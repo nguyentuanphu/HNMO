@@ -9,6 +9,10 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 
@@ -1876,4 +1880,978 @@ public static class ConfigHelperPresetService
         string? ErrorMessage,
         int UpdatedEntriesCount,
         ScheduleRollbackSnapshot? RollbackSnapshot);
+
+    // -------------------------------------------------------------------------
+    // UX-RAW-04: PvP, PK Clear, Duel, Gens (hidden on Classic) & Castle Siege
+    // -------------------------------------------------------------------------
+
+    /// <summary>Minimum allowed PvP / Castle Siege damage reduction percentage.</summary>
+    public const int MinDamageReductionPercent = 0;
+
+    /// <summary>Maximum allowed PvP / Castle Siege damage reduction percentage.</summary>
+    public const int MaxDamageReductionPercent = 95;
+
+    /// <summary>Minimum allowed per-class PvP damage percentage.</summary>
+    public const int MinPvpClassDamagePercent = 10;
+
+    /// <summary>Maximum allowed per-class PvP damage percentage.</summary>
+    public const int MaxPvpClassDamagePercent = 500;
+
+    /// <summary>Minimum allowed max damage per hit (0 = unlimited).</summary>
+    public const int MinMaxDamagePerHit = 0;
+
+    /// <summary>Maximum allowed max damage per hit.</summary>
+    public const int MaxMaxDamagePerHit = 100_000_000;
+
+    /// <summary>Minimum allowed PK clear Zen cost per kill.</summary>
+    public const int MinPkClearZenCost = 0;
+
+    /// <summary>Maximum allowed PK clear Zen cost per kill.</summary>
+    public const int MaxPkClearZenCost = 2_000_000_000;
+
+    /// <summary>Minimum allowed Duel winning score.</summary>
+    public const int MinDuelMaxScore = 1;
+
+    /// <summary>Maximum allowed Duel winning score.</summary>
+    public const int MaxDuelMaxScore = 100;
+
+    /// <summary>Minimum allowed Duel entrance fee in Zen.</summary>
+    public const int MinDuelEntranceFee = 0;
+
+    /// <summary>Maximum allowed Duel entrance fee in Zen.</summary>
+    public const int MaxDuelEntranceFee = 2_000_000_000;
+
+    /// <summary>Minimum allowed character level for Duel or Gens.</summary>
+    public const int MinCharacterRuleLevel = 1;
+
+    /// <summary>Maximum allowed character level for Duel or Gens.</summary>
+    public const int MaxCharacterRuleLevel = 400;
+
+    /// <summary>Minimum allowed Duel spectators per room.</summary>
+    public const int MinDuelSpectators = 0;
+
+    /// <summary>Maximum allowed Duel spectators per room.</summary>
+    public const int MaxDuelSpectators = 50;
+
+    /// <summary>Minimum allowed Gens starting contribution.</summary>
+    public const int MinGensStartingContribution = 0;
+
+    /// <summary>Maximum allowed Gens starting contribution.</summary>
+    public const int MaxGensStartingContribution = 10_000;
+
+    /// <summary>Minimum allowed Gens rejoin wait time in hours.</summary>
+    public const int MinGensRejoinWaitHours = 0;
+
+    /// <summary>Maximum allowed Gens rejoin wait time in hours.</summary>
+    public const int MaxGensRejoinWaitHours = 168;
+
+    /// <summary>Minimum allowed Gens monthly reward day.</summary>
+    public const int MinGensRewardDay = 1;
+
+    /// <summary>Maximum allowed Gens monthly reward day.</summary>
+    public const int MaxGensRewardDay = 31;
+
+    /// <summary>Minimum allowed Gens ranking interval in hours.</summary>
+    public const int MinGensRankingIntervalHours = 1;
+
+    /// <summary>Maximum allowed Gens ranking interval in hours.</summary>
+    public const int MaxGensRankingIntervalHours = 24;
+
+    /// <summary>Minimum allowed Castle Siege crown hold duration in seconds.</summary>
+    public const int MinSiegeCrownHoldSeconds = 5;
+
+    /// <summary>Maximum allowed Castle Siege crown hold duration in seconds.</summary>
+    public const int MaxSiegeCrownHoldSeconds = 300;
+
+    /// <summary>Minimum allowed Castle Siege guild member registration count.</summary>
+    public const int MinSiegeRegisterMembers = 1;
+
+    /// <summary>Maximum allowed Castle Siege guild member registration count.</summary>
+    public const int MaxSiegeRegisterMembers = 80;
+
+    /// <summary>Minimum allowed Castle Siege attacking alliance count.</summary>
+    public const int MinSiegeMaxAttackingGuilds = 1;
+
+    /// <summary>Maximum allowed Castle Siege attacking alliance count.</summary>
+    public const int MaxSiegeMaxAttackingGuilds = 10;
+
+    /// <summary>Minimum allowed Castle Siege Lord's Mix limit (0 = unlimited).</summary>
+    public const int MinSiegeLordsMixLimit = 0;
+
+    /// <summary>Maximum allowed Castle Siege Lord's Mix limit.</summary>
+    public const int MaxSiegeLordsMixLimit = 100;
+
+    /// <summary>Enforced Castle Siege Chaos Machine / Store tax cap (%).</summary>
+    public static int MaxSiegePercentageTaxCap => CastleSiegeTaxProvider.MaximumPercentageTax;
+
+    /// <summary>Enforced Castle Siege Land of Trials entry fee cap (Zen).</summary>
+    public static int MaxSiegeHuntTaxCap => CastleSiegeTaxProvider.MaximumHuntTax;
+
+    /// <summary>
+    /// Built-in human-readable presets (<c>Classic Retail</c>, <c>Balanced PvP</c>, <c>Fast Arena</c>)
+    /// for PvP damage scaling, PK clear, Duel rules, Gens, and Castle Siege tuning.
+    /// </summary>
+    public static IReadOnlyList<PvpSiegePresetDefinition> PvpSiegePresets { get; } =
+    [
+        new(
+            Id: "classic-retail",
+            NameEn: "Classic Retail",
+            NameVi: "Cổ Điển Nguyên Bản (Classic Retail)",
+            DescriptionEn: "Unscaled 100% PvP, 1M Zen PK clear, 10-pt Duel (Lv30, 30k Zen), official Gens, Sunday 20:00 Siege (30s crown).",
+            DescriptionVi: "PvP 100% nguyên bản, rửa tội 1M Zen, Thách đấu 10 điểm (Lv30, 30k Zen), Gens chuẩn, Công thành Chủ Nhật 20:00 (30s vương miện).",
+            Options: new PvpSiegeTuningOptions(
+                CombatLimitsEnabled: false,
+                PvpDamageReductionPercent: 0,
+                CastleSiegeDamageReductionPercent: 0,
+                MaxDamagePerHit: 0,
+                PvpClassDamagePercent: 100,
+                PkClearZenCostPerKill: 1_000_000,
+                PkClearAllowRegularPlayers: true,
+                DuelMaxScore: 10,
+                DuelEntranceFee: 30_000,
+                DuelMinLevel: 30,
+                DuelMaxSpectators: 10,
+                GensMinLevel: 50,
+                GensStartingContribution: 10,
+                GensRejoinWaitHours: 0,
+                GensRewardStartDay: 1,
+                GensRewardEndDay: 7,
+                GensRankingIntervalHours: 2,
+                GensRankContributionMultiplier: 1.00,
+                GensRewardCountMultiplier: 1.00,
+                GensAllowPartyWithOtherGens: false,
+                SiegeEnabled: true,
+                SiegeCrownHoldSeconds: 30,
+                SiegeRegisterMinLevel: 200,
+                SiegeRegisterMinMembers: 20,
+                SiegeMaxAttackingGuilds: 3,
+                SiegeLordsMixEnabled: true,
+                SiegeLordsMixLimit: 0,
+                SiegeOpposingDamageReductionPercent: 40,
+                SiegeBattleDay: DayOfWeek.Sunday,
+                SiegeBattleHour: 20,
+                SiegeBattleMinute: 0)),
+        new(
+            Id: "balanced-pvp",
+            NameEn: "Balanced PvP",
+            NameVi: "PvP Cân Bằng (Balanced PvP)",
+            DescriptionEn: "25% PvP & 30% Siege dmg reduction, 65k hit cap, 2M PK clear, 24h Gens rejoin, 45s crown hold.",
+            DescriptionVi: "Giảm 25% sát thương PvP & 30% Công thành, trần 65k/hit, rửa tội 2M Zen, Gens chờ 24h, giữ vương miện 45s.",
+            Options: new PvpSiegeTuningOptions(
+                CombatLimitsEnabled: true,
+                PvpDamageReductionPercent: 25,
+                CastleSiegeDamageReductionPercent: 30,
+                MaxDamagePerHit: 65_000,
+                PvpClassDamagePercent: 100,
+                PkClearZenCostPerKill: 2_000_000,
+                PkClearAllowRegularPlayers: true,
+                DuelMaxScore: 10,
+                DuelEntranceFee: 50_000,
+                DuelMinLevel: 50,
+                DuelMaxSpectators: 15,
+                GensMinLevel: 50,
+                GensStartingContribution: 25,
+                GensRejoinWaitHours: 24,
+                GensRewardStartDay: 1,
+                GensRewardEndDay: 7,
+                GensRankingIntervalHours: 2,
+                GensRankContributionMultiplier: 1.00,
+                GensRewardCountMultiplier: 1.25,
+                GensAllowPartyWithOtherGens: false,
+                SiegeEnabled: true,
+                SiegeCrownHoldSeconds: 45,
+                SiegeRegisterMinLevel: 200,
+                SiegeRegisterMinMembers: 15,
+                SiegeMaxAttackingGuilds: 3,
+                SiegeLordsMixEnabled: true,
+                SiegeLordsMixLimit: 2,
+                SiegeOpposingDamageReductionPercent: 45,
+                SiegeBattleDay: DayOfWeek.Sunday,
+                SiegeBattleHour: 20,
+                SiegeBattleMinute: 0)),
+        new(
+            Id: "fast-arena",
+            NameEn: "Fast Arena",
+            NameVi: "Đấu Trường Nhanh (Fast Arena)",
+            DescriptionEn: "120% PvP class dmg, 250k PK clear, 5-pt Duel (Lv15, 10k Zen), 2x Gens rewards, Saturday 20:00 Siege (20s crown).",
+            DescriptionVi: "120% sát thương PvP theo class, rửa tội 250k Zen, Thách đấu 5 điểm (Lv15), x2 quà Gens, Công thành Thứ 7 20:00 (20s).",
+            Options: new PvpSiegeTuningOptions(
+                CombatLimitsEnabled: true,
+                PvpDamageReductionPercent: 10,
+                CastleSiegeDamageReductionPercent: 15,
+                MaxDamagePerHit: 150_000,
+                PvpClassDamagePercent: 120,
+                PkClearZenCostPerKill: 250_000,
+                PkClearAllowRegularPlayers: true,
+                DuelMaxScore: 5,
+                DuelEntranceFee: 10_000,
+                DuelMinLevel: 15,
+                DuelMaxSpectators: 20,
+                GensMinLevel: 30,
+                GensStartingContribution: 50,
+                GensRejoinWaitHours: 0,
+                GensRewardStartDay: 1,
+                GensRewardEndDay: 10,
+                GensRankingIntervalHours: 1,
+                GensRankContributionMultiplier: 0.75,
+                GensRewardCountMultiplier: 2.00,
+                GensAllowPartyWithOtherGens: true,
+                SiegeEnabled: true,
+                SiegeCrownHoldSeconds: 20,
+                SiegeRegisterMinLevel: 150,
+                SiegeRegisterMinMembers: 10,
+                SiegeMaxAttackingGuilds: 5,
+                SiegeLordsMixEnabled: true,
+                SiegeLordsMixLimit: 5,
+                SiegeOpposingDamageReductionPercent: 25,
+                SiegeBattleDay: DayOfWeek.Saturday,
+                SiegeBattleHour: 20,
+                SiegeBattleMinute: 0)),
+    ];
+
+    /// <summary>Validates PvP, PK Clear, Duel, Gens, and Castle Siege tuning options against strict bounds.</summary>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="isClassic">When <see langword="true"/>, Gens validation is skipped because Classic 0.97d has no Gens.</param>
+    /// <param name="vi">Whether to format error messages in Vietnamese.</param>
+    /// <returns>Validation result.</returns>
+    public static PresetValidationResult ValidatePvpSiegeTuning(
+        PvpSiegeTuningOptions options,
+        bool isClassic = false,
+        bool vi = false)
+    {
+        if (options.PvpDamageReductionPercent is < MinDamageReductionPercent or > MaxDamageReductionPercent)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giảm sát thương PvP phải từ {MinDamageReductionPercent}% đến {MaxDamageReductionPercent}%."
+                : $"PvP damage reduction must be between {MinDamageReductionPercent}% and {MaxDamageReductionPercent}%.");
+        }
+
+        if (options.CastleSiegeDamageReductionPercent is < MinDamageReductionPercent or > MaxDamageReductionPercent)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giảm sát thương Công thành phải từ {MinDamageReductionPercent}% đến {MaxDamageReductionPercent}%."
+                : $"Castle Siege damage reduction must be between {MinDamageReductionPercent}% and {MaxDamageReductionPercent}%.");
+        }
+
+        if (options.MaxDamagePerHit is < MinMaxDamagePerHit or > MaxMaxDamagePerHit)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Trần sát thương mỗi đòn phải từ {MinMaxDamagePerHit} đến {MaxMaxDamagePerHit:N0}."
+                : $"Max damage per hit must be between {MinMaxDamagePerHit} and {MaxMaxDamagePerHit:N0}.");
+        }
+
+        if (options.PvpClassDamagePercent is < MinPvpClassDamagePercent or > MaxPvpClassDamagePercent)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Tỉ lệ sát thương PvP theo class phải từ {MinPvpClassDamagePercent}% đến {MaxPvpClassDamagePercent}%."
+                : $"Per-class PvP damage percent must be between {MinPvpClassDamagePercent}% and {MaxPvpClassDamagePercent}%.");
+        }
+
+        if (options.PkClearZenCostPerKill is < MinPkClearZenCost or > MaxPkClearZenCost)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Phí Zen rửa tội phải từ {MinPkClearZenCost} đến {MaxPkClearZenCost:N0}."
+                : $"PK clear Zen cost per kill must be between {MinPkClearZenCost} and {MaxPkClearZenCost:N0}.");
+        }
+
+        if (options.DuelMaxScore is < MinDuelMaxScore or > MaxDuelMaxScore)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Điểm thắng Thách đấu phải từ {MinDuelMaxScore} đến {MaxDuelMaxScore}."
+                : $"Duel winning score must be between {MinDuelMaxScore} and {MaxDuelMaxScore}.");
+        }
+
+        if (options.DuelEntranceFee is < MinDuelEntranceFee or > MaxDuelEntranceFee)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Phí vào Thách đấu phải từ {MinDuelEntranceFee} đến {MaxDuelEntranceFee:N0} Zen."
+                : $"Duel entrance fee must be between {MinDuelEntranceFee} and {MaxDuelEntranceFee:N0} Zen.");
+        }
+
+        if (options.DuelMinLevel is < MinCharacterRuleLevel or > MaxCharacterRuleLevel)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Cấp tối thiểu Thách đấu phải từ {MinCharacterRuleLevel} đến {MaxCharacterRuleLevel}."
+                : $"Duel minimum character level must be between {MinCharacterRuleLevel} and {MaxCharacterRuleLevel}.");
+        }
+
+        if (options.DuelMaxSpectators is < MinDuelSpectators or > MaxDuelSpectators)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số khán giả Thách đấu tối đa phải từ {MinDuelSpectators} đến {MaxDuelSpectators}."
+                : $"Duel max spectators must be between {MinDuelSpectators} and {MaxDuelSpectators}.");
+        }
+
+        if (!isClassic)
+        {
+            if (options.GensMinLevel is < MinCharacterRuleLevel or > MaxCharacterRuleLevel)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Cấp tối thiểu gia nhập Gens phải từ {MinCharacterRuleLevel} đến {MaxCharacterRuleLevel}."
+                    : $"Gens minimum level must be between {MinCharacterRuleLevel} and {MaxCharacterRuleLevel}.");
+            }
+
+            if (options.GensStartingContribution is < MinGensStartingContribution or > MaxGensStartingContribution)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Điểm cống hiến khởi đầu Gens phải từ {MinGensStartingContribution} đến {MaxGensStartingContribution:N0}."
+                    : $"Gens starting contribution must be between {MinGensStartingContribution} and {MaxGensStartingContribution:N0}.");
+            }
+
+            if (options.GensRejoinWaitHours is < MinGensRejoinWaitHours or > MaxGensRejoinWaitHours)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Thời gian chờ gia nhập lại Gens phải từ {MinGensRejoinWaitHours} đến {MaxGensRejoinWaitHours} giờ."
+                    : $"Gens rejoin wait time must be between {MinGensRejoinWaitHours} and {MaxGensRejoinWaitHours} hours.");
+            }
+
+            if (options.GensRewardStartDay is < MinGensRewardDay or > MaxGensRewardDay
+                || options.GensRewardEndDay is < MinGensRewardDay or > MaxGensRewardDay
+                || options.GensRewardStartDay > options.GensRewardEndDay)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Ngày nhận thưởng Gens phải từ {MinGensRewardDay} đến {MaxGensRewardDay} và ngày bắt đầu <= ngày kết thúc."
+                    : $"Gens reward window days must be between {MinGensRewardDay} and {MaxGensRewardDay} with start <= end.");
+            }
+
+            if (options.GensRankingIntervalHours is < MinGensRankingIntervalHours or > MaxGensRankingIntervalHours)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Chu kỳ xếp hạng Gens phải từ {MinGensRankingIntervalHours} đến {MaxGensRankingIntervalHours} giờ."
+                    : $"Gens ranking interval must be between {MinGensRankingIntervalHours} and {MaxGensRankingIntervalHours} hours.");
+            }
+
+            if (!IsValidMultiplier(options.GensRankContributionMultiplier))
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Hệ số điểm hạng Gens phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                    : $"Gens rank contribution multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+            }
+
+            if (!IsValidMultiplier(options.GensRewardCountMultiplier))
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Hệ số số lượng quà Gens phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                    : $"Gens reward count multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+            }
+        }
+
+        if (options.SiegeCrownHoldSeconds is < MinSiegeCrownHoldSeconds or > MaxSiegeCrownHoldSeconds)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thời gian giữ vương miện Công thành phải từ {MinSiegeCrownHoldSeconds} đến {MaxSiegeCrownHoldSeconds} giây."
+                : $"Castle Siege crown hold time must be between {MinSiegeCrownHoldSeconds} and {MaxSiegeCrownHoldSeconds} seconds.");
+        }
+
+        if (options.SiegeRegisterMinLevel is < MinCharacterRuleLevel or > MaxCharacterRuleLevel)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Cấp chủ hội đăng ký Công thành phải từ {MinCharacterRuleLevel} đến {MaxCharacterRuleLevel}."
+                : $"Castle Siege register minimum level must be between {MinCharacterRuleLevel} and {MaxCharacterRuleLevel}.");
+        }
+
+        if (options.SiegeRegisterMinMembers is < MinSiegeRegisterMembers or > MaxSiegeRegisterMembers)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số thành viên đăng ký Công thành tối thiểu phải từ {MinSiegeRegisterMembers} đến {MaxSiegeRegisterMembers}."
+                : $"Castle Siege register minimum members must be between {MinSiegeRegisterMembers} and {MaxSiegeRegisterMembers}.");
+        }
+
+        if (options.SiegeMaxAttackingGuilds is < MinSiegeMaxAttackingGuilds or > MaxSiegeMaxAttackingGuilds)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số liên minh công thành tối đa phải từ {MinSiegeMaxAttackingGuilds} đến {MaxSiegeMaxAttackingGuilds}."
+                : $"Castle Siege max attacking guilds must be between {MinSiegeMaxAttackingGuilds} and {MaxSiegeMaxAttackingGuilds}.");
+        }
+
+        if (options.SiegeLordsMixLimit is < MinSiegeLordsMixLimit or > MaxSiegeLordsMixLimit)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giới hạn Lord's Mix phải từ {MinSiegeLordsMixLimit} đến {MaxSiegeLordsMixLimit}."
+                : $"Castle Siege Lord's Mix limit must be between {MinSiegeLordsMixLimit} and {MaxSiegeLordsMixLimit}.");
+        }
+
+        if (options.SiegeOpposingDamageReductionPercent is < MinDamageReductionPercent or > MaxDamageReductionPercent)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giảm sát thương giữa 2 phe Công thành phải từ {MinDamageReductionPercent}% đến {MaxDamageReductionPercent}%."
+                : $"Castle Siege opposing-side damage reduction must be between {MinDamageReductionPercent}% and {MaxDamageReductionPercent}%.");
+        }
+
+        if (options.SiegeBattleHour is < 0 or > 23 || options.SiegeBattleMinute is < 0 or > 59)
+        {
+            return PresetValidationResult.Fail(vi
+                ? "Giờ bắt đầu Công thành phải hợp lệ (00:00 – 23:59)."
+                : "Castle Siege battle start time must be valid (00:00 – 23:59).");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Computes a non-mutating preview of applying <paramref name="options"/> across PvP, PK Clear, Duel, Gens, and Castle Siege.</summary>
+    /// <param name="state">The current configuration state.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="isClassic">Whether Classic 0.97d mode is active (hides Gens).</param>
+    /// <param name="vi">Whether to localize labels in Vietnamese.</param>
+    /// <returns>The non-mutating preview.</returns>
+    public static PvpSiegePresetPreview PreviewPvpSiegeTuning(
+        PvpSiegeState state,
+        PvpSiegeTuningOptions options,
+        bool isClassic = false,
+        bool vi = false)
+    {
+        var rows = new List<PvpSiegePreviewRow>();
+        var clampedCount = 0;
+
+        if (state.CombatLimits is { } cl)
+        {
+            var nextReduction = Math.Clamp(options.PvpDamageReductionPercent, MinDamageReductionPercent, MaxDamageReductionPercent);
+            var nextSiegeRed = Math.Clamp(options.CastleSiegeDamageReductionPercent, MinDamageReductionPercent, MaxDamageReductionPercent);
+            rows.Add(new PvpSiegePreviewRow(
+                "pvp-reduction",
+                vi ? "PvP: Giảm sát thương toàn server" : "PvP: Global Damage Reduction",
+                cl.Enabled ? $"{cl.PvpDamageReductionPercent}%" : (vi ? "Tắt (0%)" : "Off (0%)"),
+                options.CombatLimitsEnabled ? $"{nextReduction}%" : (vi ? "Tắt (0%)" : "Off (0%)")));
+            rows.Add(new PvpSiegePreviewRow(
+                "pvp-siege-reduction",
+                vi ? "PvP: Giảm sát thương tại Loren (Siege)" : "PvP: Valley of Loren Reduction",
+                cl.Enabled ? $"{cl.CastleSiegeDamageReductionPercent}%" : (vi ? "Tắt (0%)" : "Off (0%)"),
+                options.CombatLimitsEnabled ? $"{nextSiegeRed}%" : (vi ? "Tắt (0%)" : "Off (0%)")));
+        }
+
+        if (state.RateTuning is { } rt)
+        {
+            var avgBefore = rt.ClassDamageRates.Count > 0
+                ? (int)Math.Round(rt.ClassDamageRates.Average(c => c.PvpDamagePercent))
+                : 100;
+            var nextPct = Math.Clamp(options.PvpClassDamagePercent, MinPvpClassDamagePercent, MaxPvpClassDamagePercent);
+            if (nextPct != options.PvpClassDamagePercent)
+            {
+                clampedCount++;
+            }
+
+            rows.Add(new PvpSiegePreviewRow(
+                "pvp-class-dmg",
+                vi ? "PvP: Sát thương theo Class (TB)" : "PvP: Class Damage Scaling (Avg)",
+                $"{avgBefore}%",
+                $"{nextPct}%"));
+        }
+
+        if (state.PkClear is { } pk)
+        {
+            var nextCost = Math.Clamp(options.PkClearZenCostPerKill, MinPkClearZenCost, MaxPkClearZenCost);
+            rows.Add(new PvpSiegePreviewRow(
+                "pk-clear-cost",
+                vi ? "PK Clear: Phí Zen / 1 mạng" : "PK Clear: Zen Cost / Kill",
+                $"{pk.ZenCostPerKill:N0} Zen ({(pk.AllowRegularPlayers ? (vi ? "Mọi người" : "Players") : "GM")})",
+                $"{nextCost:N0} Zen ({(options.PkClearAllowRegularPlayers ? (vi ? "Mọi người" : "Players") : "GM")})"));
+        }
+
+        if (state.Duel is { } duel)
+        {
+            var nextScore = Math.Clamp(options.DuelMaxScore, MinDuelMaxScore, MaxDuelMaxScore);
+            var nextFee = Math.Clamp(options.DuelEntranceFee, MinDuelEntranceFee, MaxDuelEntranceFee);
+            var nextLvl = Math.Clamp(options.DuelMinLevel, MinCharacterRuleLevel, MaxCharacterRuleLevel);
+            rows.Add(new PvpSiegePreviewRow(
+                "duel-rules",
+                vi ? "Duel: Điểm thắng / Phí / Cấp" : "Duel: Score / Fee / Min Lv",
+                $"{duel.MaximumScore} pts | {duel.EntranceFee:N0} Zen | Lv {duel.MinimumCharacterLevel}",
+                $"{nextScore} pts | {nextFee:N0} Zen | Lv {nextLvl}"));
+        }
+
+        if (!isClassic && state.Gens is { } gens)
+        {
+            var nextMinLvl = Math.Clamp(options.GensMinLevel, MinCharacterRuleLevel, MaxCharacterRuleLevel);
+            var nextWait = Math.Clamp(options.GensRejoinWaitHours, MinGensRejoinWaitHours, MaxGensRejoinWaitHours);
+            rows.Add(new PvpSiegePreviewRow(
+                "gens-rules",
+                vi ? "Gens: Cấp / Chờ gia nhập lại / Thưởng" : "Gens: Min Lv / Rejoin / Reward Days",
+                $"Lv {gens.MinimumLevel} | {gens.RejoinWaitTime.TotalHours:0.#}h | Day {gens.RewardStartDay}-{gens.RewardEndDay}",
+                $"Lv {nextMinLvl} | {nextWait}h | Day {options.GensRewardStartDay}-{options.GensRewardEndDay}"));
+
+            var firstReward = gens.Rewards.OrderBy(r => r.Rank).FirstOrDefault();
+            if (firstReward is not null)
+            {
+                var nextCount = Math.Clamp((int)Math.Round(firstReward.Count * options.GensRewardCountMultiplier, MidpointRounding.AwayFromZero), 1, 255);
+                if (firstReward.Count * options.GensRewardCountMultiplier > 255)
+                {
+                    clampedCount++;
+                }
+
+                rows.Add(new PvpSiegePreviewRow(
+                    "gens-reward-rank1",
+                    vi ? "Gens: Quà Hạng 1 (Số lượng)" : "Gens: Rank 1 Reward Count",
+                    $"{firstReward.Count}",
+                    $"{nextCount}"));
+            }
+        }
+
+        if (state.CastleSiege is { } siege)
+        {
+            var nextCrown = Math.Clamp(options.SiegeCrownHoldSeconds, MinSiegeCrownHoldSeconds, MaxSiegeCrownHoldSeconds);
+            var startEntry = siege.StateSchedule?.FirstOrDefault(e => e.State == CastleSiegeState.Start);
+            var currentBattle = startEntry is not null
+                ? $"{startEntry.DayOfWeek} {startEntry.Hour:00}:{startEntry.Minute:00}"
+                : (vi ? "Chưa đặt" : "Unset");
+            var nextBattle = $"{options.SiegeBattleDay} {options.SiegeBattleHour:00}:{options.SiegeBattleMinute:00}";
+            rows.Add(new PvpSiegePreviewRow(
+                "siege-schedule",
+                vi ? "Công thành: Lịch đánh & Giữ vương miện" : "Castle Siege: Battle & Crown Hold",
+                $"{currentBattle} ({siege.CrownHoldTimeSeconds}s)",
+                $"{nextBattle} ({nextCrown}s)"));
+
+            rows.Add(new PvpSiegePreviewRow(
+                "siege-tax-caps",
+                vi ? "Công thành: Trần thuế (Cố định)" : "Castle Siege: Enforced Tax Caps",
+                $"Chaos/Store <= {MaxSiegePercentageTaxCap}% | Hunt <= {MaxSiegeHuntTaxCap:N0} Zen",
+                $"Chaos/Store <= {MaxSiegePercentageTaxCap}% | Hunt <= {MaxSiegeHuntTaxCap:N0} Zen"));
+        }
+
+        return new PvpSiegePresetPreview(rows.Count, clampedCount, rows);
+    }
+
+    /// <summary>Captures a rollback snapshot for PvP, PK Clear, Duel, Gens, and Castle Siege settings.</summary>
+    /// <param name="state">The current state.</param>
+    /// <returns>The captured snapshot.</returns>
+    public static PvpSiegeRollbackSnapshot CapturePvpSiegeSnapshot(PvpSiegeState state)
+    {
+        var classPvp = state.RateTuning?.ClassDamageRates
+            .ToDictionary(c => c.ClassLine, c => c.PvpDamagePercent)
+            ?? [];
+        var gensRankMins = state.Gens?.Ranks
+            .ToDictionary(r => r.Rank, r => r.MinimumContribution)
+            ?? [];
+        var gensRewardCounts = state.Gens?.Rewards
+            .ToDictionary(r => r.Rank, r => r.Count)
+            ?? [];
+        var startEntry = state.CastleSiege?.StateSchedule?.FirstOrDefault(e => e.State == CastleSiegeState.Start);
+
+        return new PvpSiegeRollbackSnapshot(
+            CombatLimitsEnabled: state.CombatLimits?.Enabled,
+            PvpDamageReductionPercent: state.CombatLimits?.PvpDamageReductionPercent,
+            CastleSiegeDamageReductionPercent: state.CombatLimits?.CastleSiegeDamageReductionPercent,
+            MaxDamagePerHit: state.CombatLimits?.MaxDamagePerHit,
+            RateTuningEnabled: state.RateTuning?.Enabled,
+            ClassPvpDamagePercents: classPvp,
+            PkClearZenCostPerKill: state.PkClear?.ZenCostPerKill,
+            PkClearAllowRegularPlayers: state.PkClear?.AllowRegularPlayers,
+            DuelMaxScore: state.Duel?.MaximumScore,
+            DuelEntranceFee: state.Duel?.EntranceFee,
+            DuelMinLevel: state.Duel?.MinimumCharacterLevel,
+            DuelMaxSpectators: state.Duel?.MaximumSpectatorsPerDuelRoom,
+            GensMinLevel: state.Gens?.MinimumLevel,
+            GensStartingContribution: state.Gens?.StartingContribution,
+            GensRejoinWaitTime: state.Gens?.RejoinWaitTime,
+            GensRewardStartDay: state.Gens?.RewardStartDay,
+            GensRewardEndDay: state.Gens?.RewardEndDay,
+            GensRankingInterval: state.Gens?.RankingInterval,
+            GensAllowPartyWithOtherGens: state.Gens?.AllowPartyWithOtherGens,
+            GensRankMinContributions: gensRankMins,
+            GensRewardCounts: gensRewardCounts,
+            SiegeEnabled: state.CastleSiege?.Enabled,
+            SiegeCrownHoldSeconds: state.CastleSiege?.CrownHoldTimeSeconds,
+            SiegeRegisterMinLevel: state.CastleSiege?.RegisterMinLevel,
+            SiegeRegisterMinMembers: state.CastleSiege?.RegisterMinMembers,
+            SiegeMaxAttackingGuilds: state.CastleSiege?.MaxAttackingGuilds,
+            SiegeLordsMixEnabled: state.CastleSiege?.LordsMixEnabled,
+            SiegeLordsMixLimit: state.CastleSiege?.LordsMixLimit,
+            SiegeOpposingDamageReductionPercent: state.CastleSiegeServer?.OpposingSideDamageReductionPercent,
+            SiegeBattleDay: startEntry?.DayOfWeek,
+            SiegeBattleHour: startEntry?.Hour,
+            SiegeBattleMinute: startEntry?.Minute);
+    }
+
+    /// <summary>Restores a previously captured <see cref="PvpSiegeRollbackSnapshot"/>.</summary>
+    /// <param name="state">The state to restore.</param>
+    /// <param name="snapshot">The snapshot to restore.</param>
+    /// <param name="isClassic">Whether Classic 0.97d mode is active (skips Gens).</param>
+    /// <returns>The number of configuration sections restored.</returns>
+    public static int RollbackPvpSiegeSnapshot(
+        PvpSiegeState state,
+        PvpSiegeRollbackSnapshot snapshot,
+        bool isClassic = false)
+    {
+        var restored = 0;
+
+        if (state.CombatLimits is { } cl && snapshot.CombatLimitsEnabled.HasValue)
+        {
+            cl.Enabled = snapshot.CombatLimitsEnabled.Value;
+            cl.PvpDamageReductionPercent = snapshot.PvpDamageReductionPercent ?? cl.PvpDamageReductionPercent;
+            cl.CastleSiegeDamageReductionPercent = snapshot.CastleSiegeDamageReductionPercent ?? cl.CastleSiegeDamageReductionPercent;
+            cl.MaxDamagePerHit = snapshot.MaxDamagePerHit ?? cl.MaxDamagePerHit;
+            restored++;
+        }
+
+        if (state.RateTuning is { } rt && snapshot.RateTuningEnabled.HasValue)
+        {
+            rt.Enabled = snapshot.RateTuningEnabled.Value;
+            foreach (var entry in rt.ClassDamageRates)
+            {
+                if (snapshot.ClassPvpDamagePercents.TryGetValue(entry.ClassLine, out var pct))
+                {
+                    entry.PvpDamagePercent = pct;
+                }
+            }
+
+            restored++;
+        }
+
+        if (state.PkClear is { } pk && snapshot.PkClearZenCostPerKill.HasValue)
+        {
+            pk.ZenCostPerKill = snapshot.PkClearZenCostPerKill.Value;
+            pk.AllowRegularPlayers = snapshot.PkClearAllowRegularPlayers ?? pk.AllowRegularPlayers;
+            restored++;
+        }
+
+        if (state.Duel is { } duel && snapshot.DuelMaxScore.HasValue)
+        {
+            duel.MaximumScore = snapshot.DuelMaxScore.Value;
+            duel.EntranceFee = snapshot.DuelEntranceFee ?? duel.EntranceFee;
+            duel.MinimumCharacterLevel = snapshot.DuelMinLevel ?? duel.MinimumCharacterLevel;
+            duel.MaximumSpectatorsPerDuelRoom = snapshot.DuelMaxSpectators ?? duel.MaximumSpectatorsPerDuelRoom;
+            restored++;
+        }
+
+        if (!isClassic && state.Gens is { } gens && snapshot.GensMinLevel.HasValue)
+        {
+            gens.MinimumLevel = snapshot.GensMinLevel.Value;
+            gens.StartingContribution = snapshot.GensStartingContribution ?? gens.StartingContribution;
+            gens.RejoinWaitTime = snapshot.GensRejoinWaitTime ?? gens.RejoinWaitTime;
+            gens.RewardStartDay = snapshot.GensRewardStartDay ?? gens.RewardStartDay;
+            gens.RewardEndDay = snapshot.GensRewardEndDay ?? gens.RewardEndDay;
+            gens.RankingInterval = snapshot.GensRankingInterval ?? gens.RankingInterval;
+            gens.AllowPartyWithOtherGens = snapshot.GensAllowPartyWithOtherGens ?? gens.AllowPartyWithOtherGens;
+            foreach (var rank in gens.Ranks)
+            {
+                if (snapshot.GensRankMinContributions.TryGetValue(rank.Rank, out var minContrib))
+                {
+                    rank.MinimumContribution = minContrib;
+                }
+            }
+
+            foreach (var reward in gens.Rewards)
+            {
+                if (snapshot.GensRewardCounts.TryGetValue(reward.Rank, out var count))
+                {
+                    reward.Count = count;
+                }
+            }
+
+            restored++;
+        }
+
+        if (state.CastleSiege is { } siege && snapshot.SiegeEnabled.HasValue)
+        {
+            siege.Enabled = snapshot.SiegeEnabled.Value;
+            siege.CrownHoldTimeSeconds = snapshot.SiegeCrownHoldSeconds ?? siege.CrownHoldTimeSeconds;
+            siege.RegisterMinLevel = snapshot.SiegeRegisterMinLevel ?? siege.RegisterMinLevel;
+            siege.RegisterMinMembers = snapshot.SiegeRegisterMinMembers ?? siege.RegisterMinMembers;
+            siege.MaxAttackingGuilds = snapshot.SiegeMaxAttackingGuilds ?? siege.MaxAttackingGuilds;
+            siege.LordsMixEnabled = snapshot.SiegeLordsMixEnabled ?? siege.LordsMixEnabled;
+            siege.LordsMixLimit = snapshot.SiegeLordsMixLimit ?? siege.LordsMixLimit;
+            if (snapshot.SiegeBattleDay.HasValue
+                && siege.StateSchedule?.FirstOrDefault(e => e.State == CastleSiegeState.Start) is { } startEntry)
+            {
+                startEntry.DayOfWeek = snapshot.SiegeBattleDay.Value;
+                startEntry.Hour = snapshot.SiegeBattleHour ?? startEntry.Hour;
+                startEntry.Minute = snapshot.SiegeBattleMinute ?? startEntry.Minute;
+            }
+
+            restored++;
+        }
+
+        if (state.CastleSiegeServer is { } siegeServer && snapshot.SiegeOpposingDamageReductionPercent.HasValue)
+        {
+            siegeServer.OpposingSideDamageReductionPercent = snapshot.SiegeOpposingDamageReductionPercent.Value;
+            restored++;
+        }
+
+        return restored;
+    }
+
+    /// <summary>Applies <paramref name="options"/> safely across PvP, PK Clear, Duel, Gens (unless Classic), and Castle Siege.</summary>
+    /// <param name="state">The state to mutate.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="isClassic">When <see langword="true"/>, Gens is skipped/hidden for Classic 0.97d.</param>
+    /// <param name="vi">Whether to localize validation errors in Vietnamese.</param>
+    /// <returns>The apply result.</returns>
+    public static PvpSiegePresetApplyResult ApplyPvpSiegeTuning(
+        PvpSiegeState state,
+        PvpSiegeTuningOptions options,
+        bool isClassic = false,
+        bool vi = false)
+    {
+        var validation = ValidatePvpSiegeTuning(options, isClassic, vi);
+        if (!validation.IsValid)
+        {
+            return new PvpSiegePresetApplyResult(false, validation.ErrorMessage, 0, null);
+        }
+
+        var snapshot = CapturePvpSiegeSnapshot(state);
+        var updated = 0;
+
+        if (state.CombatLimits is { } cl)
+        {
+            cl.Enabled = options.CombatLimitsEnabled;
+            cl.PvpDamageReductionPercent = Math.Clamp(options.PvpDamageReductionPercent, MinDamageReductionPercent, MaxDamageReductionPercent);
+            cl.CastleSiegeDamageReductionPercent = Math.Clamp(options.CastleSiegeDamageReductionPercent, MinDamageReductionPercent, MaxDamageReductionPercent);
+            cl.MaxDamagePerHit = Math.Clamp(options.MaxDamagePerHit, MinMaxDamagePerHit, MaxMaxDamagePerHit);
+            updated++;
+        }
+
+        if (state.RateTuning is { } rt)
+        {
+            var clampedPct = Math.Clamp(options.PvpClassDamagePercent, MinPvpClassDamagePercent, MaxPvpClassDamagePercent);
+            if (clampedPct != 100)
+            {
+                rt.Enabled = true;
+            }
+
+            foreach (var entry in rt.ClassDamageRates)
+            {
+                entry.PvpDamagePercent = clampedPct;
+            }
+
+            updated++;
+        }
+
+        if (state.PkClear is { } pk)
+        {
+            pk.ZenCostPerKill = Math.Clamp(options.PkClearZenCostPerKill, MinPkClearZenCost, MaxPkClearZenCost);
+            pk.AllowRegularPlayers = options.PkClearAllowRegularPlayers;
+            updated++;
+        }
+
+        if (state.Duel is { } duel)
+        {
+            duel.MaximumScore = Math.Clamp(options.DuelMaxScore, MinDuelMaxScore, MaxDuelMaxScore);
+            duel.EntranceFee = Math.Clamp(options.DuelEntranceFee, MinDuelEntranceFee, MaxDuelEntranceFee);
+            duel.MinimumCharacterLevel = Math.Clamp(options.DuelMinLevel, MinCharacterRuleLevel, MaxCharacterRuleLevel);
+            duel.MaximumSpectatorsPerDuelRoom = Math.Clamp(options.DuelMaxSpectators, MinDuelSpectators, MaxDuelSpectators);
+            updated++;
+        }
+
+        if (!isClassic && state.Gens is { } gens)
+        {
+            gens.MinimumLevel = Math.Clamp(options.GensMinLevel, MinCharacterRuleLevel, MaxCharacterRuleLevel);
+            gens.StartingContribution = Math.Clamp(options.GensStartingContribution, MinGensStartingContribution, MaxGensStartingContribution);
+            gens.RejoinWaitTime = TimeSpan.FromHours(Math.Clamp(options.GensRejoinWaitHours, MinGensRejoinWaitHours, MaxGensRejoinWaitHours));
+            gens.RewardStartDay = Math.Clamp(options.GensRewardStartDay, MinGensRewardDay, MaxGensRewardDay);
+            gens.RewardEndDay = Math.Clamp(options.GensRewardEndDay, gens.RewardStartDay, MaxGensRewardDay);
+            gens.RankingInterval = TimeSpan.FromHours(Math.Clamp(options.GensRankingIntervalHours, MinGensRankingIntervalHours, MaxGensRankingIntervalHours));
+            gens.AllowPartyWithOtherGens = options.GensAllowPartyWithOtherGens;
+
+            foreach (var rank in gens.Ranks)
+            {
+                if (rank.MinimumContribution > 0)
+                {
+                    var scaled = (int)Math.Round(rank.MinimumContribution * options.GensRankContributionMultiplier, MidpointRounding.AwayFromZero);
+                    rank.MinimumContribution = Math.Clamp(scaled, 1, 1_000_000);
+                }
+            }
+
+            foreach (var reward in gens.Rewards)
+            {
+                if (reward.Count > 0)
+                {
+                    var scaled = (int)Math.Round(reward.Count * options.GensRewardCountMultiplier, MidpointRounding.AwayFromZero);
+                    reward.Count = Math.Clamp(scaled, 1, 255);
+                }
+            }
+
+            updated++;
+        }
+
+        if (state.CastleSiege is { } siege)
+        {
+            siege.Enabled = options.SiegeEnabled;
+            siege.CrownHoldTimeSeconds = Math.Clamp(options.SiegeCrownHoldSeconds, MinSiegeCrownHoldSeconds, MaxSiegeCrownHoldSeconds);
+            siege.RegisterMinLevel = Math.Clamp(options.SiegeRegisterMinLevel, MinCharacterRuleLevel, MaxCharacterRuleLevel);
+            siege.RegisterMinMembers = Math.Clamp(options.SiegeRegisterMinMembers, MinSiegeRegisterMembers, MaxSiegeRegisterMembers);
+            siege.MaxAttackingGuilds = Math.Clamp(options.SiegeMaxAttackingGuilds, MinSiegeMaxAttackingGuilds, MaxSiegeMaxAttackingGuilds);
+            siege.LordsMixEnabled = options.SiegeLordsMixEnabled;
+            siege.LordsMixLimit = Math.Clamp(options.SiegeLordsMixLimit, MinSiegeLordsMixLimit, MaxSiegeLordsMixLimit);
+
+            if (siege.StateSchedule?.FirstOrDefault(e => e.State == CastleSiegeState.Start) is { } startEntry)
+            {
+                startEntry.DayOfWeek = options.SiegeBattleDay;
+                startEntry.Hour = (byte)Math.Clamp(options.SiegeBattleHour, 0, 23);
+                startEntry.Minute = (byte)Math.Clamp(options.SiegeBattleMinute, 0, 59);
+            }
+
+            updated++;
+        }
+
+        if (state.CastleSiegeServer is { } siegeServer)
+        {
+            siegeServer.OpposingSideDamageReductionPercent = Math.Clamp(options.SiegeOpposingDamageReductionPercent, MinDamageReductionPercent, MaxDamageReductionPercent);
+            updated++;
+        }
+
+        return new PvpSiegePresetApplyResult(true, null, updated, snapshot);
+    }
+
+    /// <summary>Resets PvP, PK Clear, Duel, Gens (unless Classic), and Castle Siege settings to official retail defaults.</summary>
+    /// <param name="state">The state to reset.</param>
+    /// <param name="isClassic">When <see langword="true"/>, Gens is skipped for Classic 0.97d.</param>
+    /// <returns>The apply result containing a rollback snapshot.</returns>
+    public static PvpSiegePresetApplyResult ResetPvpSiegeToDefaults(PvpSiegeState state, bool isClassic = false)
+    {
+        var classicRetail = PvpSiegePresets[0].Options;
+        var snapshot = CapturePvpSiegeSnapshot(state);
+        var result = ApplyPvpSiegeTuning(state, classicRetail, isClassic);
+        if (!result.Success)
+        {
+            return result;
+        }
+
+        // Also restore exact default Gens ranks/rewards if not Classic
+        if (!isClassic && state.Gens is { } gens)
+        {
+            var defaults = new GensConfiguration();
+            gens.Ranks.Clear();
+            foreach (var r in defaults.Ranks)
+            {
+                gens.Ranks.Add(r);
+            }
+
+            gens.Rewards.Clear();
+            foreach (var r in defaults.Rewards)
+            {
+                gens.Rewards.Add(r);
+            }
+        }
+
+        return new PvpSiegePresetApplyResult(true, null, result.UpdatedSectionsCount, snapshot);
+    }
+
+    /// <summary>Mutable container of PvP, PK Clear, Duel, Gens, and Castle Siege configurations.</summary>
+    public sealed class PvpSiegeState
+    {
+        /// <summary>Gets or sets the combat limits configuration.</summary>
+        public CombatLimitsConfiguration? CombatLimits { get; set; }
+
+        /// <summary>Gets or sets the rate tuning configuration (per-class PvP damage).</summary>
+        public RateTuningConfiguration? RateTuning { get; set; }
+
+        /// <summary>Gets or sets the PK clear command configuration.</summary>
+        public PkClearChatCommandPlugIn.PKClearConfiguration? PkClear { get; set; }
+
+        /// <summary>Gets or sets the Duel configuration.</summary>
+        public DuelConfiguration? Duel { get; set; }
+
+        /// <summary>Gets or sets the Gens configuration (unused on Classic 0.97d).</summary>
+        public GensConfiguration? Gens { get; set; }
+
+        /// <summary>Gets or sets the Castle Siege configuration.</summary>
+        public CastleSiegeConfiguration? CastleSiege { get; set; }
+
+        /// <summary>Gets or sets the Castle Siege server configuration.</summary>
+        public CastleSiegeServerConfiguration? CastleSiegeServer { get; set; }
+    }
+
+    /// <summary>PvP, PK Clear, Duel, Gens, and Castle Siege tuning options.</summary>
+    public sealed record PvpSiegeTuningOptions(
+        bool CombatLimitsEnabled,
+        int PvpDamageReductionPercent,
+        int CastleSiegeDamageReductionPercent,
+        int MaxDamagePerHit,
+        int PvpClassDamagePercent,
+        int PkClearZenCostPerKill,
+        bool PkClearAllowRegularPlayers,
+        int DuelMaxScore,
+        int DuelEntranceFee,
+        int DuelMinLevel,
+        int DuelMaxSpectators,
+        int GensMinLevel,
+        int GensStartingContribution,
+        int GensRejoinWaitHours,
+        int GensRewardStartDay,
+        int GensRewardEndDay,
+        int GensRankingIntervalHours,
+        double GensRankContributionMultiplier,
+        double GensRewardCountMultiplier,
+        bool GensAllowPartyWithOtherGens,
+        bool SiegeEnabled,
+        int SiegeCrownHoldSeconds,
+        int SiegeRegisterMinLevel,
+        int SiegeRegisterMinMembers,
+        int SiegeMaxAttackingGuilds,
+        bool SiegeLordsMixEnabled,
+        int SiegeLordsMixLimit,
+        int SiegeOpposingDamageReductionPercent,
+        DayOfWeek SiegeBattleDay,
+        int SiegeBattleHour,
+        int SiegeBattleMinute);
+
+    /// <summary>Named PvP / Duel / Gens / Castle Siege preset definition.</summary>
+    public sealed record PvpSiegePresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        PvpSiegeTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Preview row for PvP / Duel / Gens / Castle Siege tuning.</summary>
+    public sealed record PvpSiegePreviewRow(
+        string Id,
+        string Label,
+        string CurrentValue,
+        string NextValue);
+
+    /// <summary>Non-mutating PvP / Duel / Gens / Castle Siege preset preview.</summary>
+    public sealed record PvpSiegePresetPreview(
+        int RowCount,
+        int ClampedCount,
+        IReadOnlyList<PvpSiegePreviewRow> Rows);
+
+    /// <summary>Rollback snapshot captured before applying or resetting PvP / Duel / Gens / Castle Siege tuning.</summary>
+    public sealed record PvpSiegeRollbackSnapshot(
+        bool? CombatLimitsEnabled,
+        int? PvpDamageReductionPercent,
+        int? CastleSiegeDamageReductionPercent,
+        int? MaxDamagePerHit,
+        bool? RateTuningEnabled,
+        IReadOnlyDictionary<byte, int> ClassPvpDamagePercents,
+        int? PkClearZenCostPerKill,
+        bool? PkClearAllowRegularPlayers,
+        int? DuelMaxScore,
+        int? DuelEntranceFee,
+        int? DuelMinLevel,
+        int? DuelMaxSpectators,
+        int? GensMinLevel,
+        int? GensStartingContribution,
+        TimeSpan? GensRejoinWaitTime,
+        int? GensRewardStartDay,
+        int? GensRewardEndDay,
+        TimeSpan? GensRankingInterval,
+        bool? GensAllowPartyWithOtherGens,
+        IReadOnlyDictionary<byte, int> GensRankMinContributions,
+        IReadOnlyDictionary<byte, int> GensRewardCounts,
+        bool? SiegeEnabled,
+        int? SiegeCrownHoldSeconds,
+        int? SiegeRegisterMinLevel,
+        int? SiegeRegisterMinMembers,
+        int? SiegeMaxAttackingGuilds,
+        bool? SiegeLordsMixEnabled,
+        int? SiegeLordsMixLimit,
+        int? SiegeOpposingDamageReductionPercent,
+        DayOfWeek? SiegeBattleDay,
+        byte? SiegeBattleHour,
+        byte? SiegeBattleMinute);
+
+    /// <summary>Result of applying or resetting PvP / Duel / Gens / Castle Siege tuning.</summary>
+    public sealed record PvpSiegePresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedSectionsCount,
+        PvpSiegeRollbackSnapshot? RollbackSnapshot);
 }
