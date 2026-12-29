@@ -24,6 +24,86 @@ int ValidateServerPort(int value, int defaultPort)
     return value > 0 && value <= 65535 ? value : defaultPort;
 }
 
+int ValidateWindowWidth(int value, int defaultWidth)
+{
+    if (value <= 0)
+    {
+        return std::clamp(defaultWidth, 640, 7680);
+    }
+    return std::clamp(value, 640, 7680);
+}
+
+int ValidateWindowHeight(int value, int defaultHeight)
+{
+    if (value <= 0)
+    {
+        return std::clamp(defaultHeight, 480, 4320);
+    }
+    return std::clamp(value, 480, 4320);
+}
+
+int ValidateAudioVolume(int value, int defaultVolume)
+{
+    (void)defaultVolume;
+    return std::clamp(value, 0, 10);
+}
+
+int ValidateFpsCap(int value)
+{
+    if (value <= 0)
+    {
+        return -1;
+    }
+    return std::clamp(value, 15, 500);
+}
+
+int ParseBoundedInt(std::wstring_view text, int defaultValue, int minValue, int maxValue)
+{
+    const auto first = text.find_first_not_of(L" \t\r\n");
+    if (first == std::wstring_view::npos)
+    {
+        return defaultValue;
+    }
+    const auto last = text.find_last_not_of(L" \t\r\n");
+    std::wstring_view token = text.substr(first, last - first + 1);
+
+    bool negative = false;
+    if (token.front() == L'-' || token.front() == L'+')
+    {
+        negative = (token.front() == L'-');
+        token.remove_prefix(1);
+    }
+    if (token.empty())
+    {
+        return defaultValue;
+    }
+
+    long long accum = 0;
+    for (const wchar_t ch : token)
+    {
+        if (ch < L'0' || ch > L'9')
+        {
+            return defaultValue;
+        }
+        accum = accum * 10 + (ch - L'0');
+        if (accum > 1000000000LL)
+        {
+            return negative ? minValue : maxValue;
+        }
+    }
+
+    const long long signedVal = negative ? -accum : accum;
+    if (signedVal < minValue)
+    {
+        return minValue;
+    }
+    if (signedVal > maxValue)
+    {
+        return maxValue;
+    }
+    return static_cast<int>(signedVal);
+}
+
 int ParseWebPort(const std::wstring& value)
 {
     const auto first = value.find_first_not_of(L" \t\r\n");

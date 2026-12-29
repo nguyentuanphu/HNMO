@@ -226,4 +226,10 @@ endif()
     SOURCES
         test_utf8_glyph_metrics.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8GlyphMetrics.cpp
+
+    NAME game_config_bounds_tests
+    SOURCES
+        test_game_config_bounds.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8Path.cpp
 )
