@@ -127,7 +127,8 @@ public class CashShopActions
             if (IsVisiting(player) && player.Account is { } account)
             {
                 var items = await GetStorageAsync(player, account.GetAccountId()).ConfigureAwait(false);
-                player.Show<ICashShopViewPlugIn>(x => x.ShowStorageAsync(items, pageNumber, isGiftStorage));
+                var displayItems = SanitizeForDisplay(items);
+                player.Show<ICashShopViewPlugIn>(x => x.ShowStorageAsync(displayItems, pageNumber, isGiftStorage));
             }
         }).ConfigureAwait(false);
     }
@@ -331,6 +332,36 @@ public class CashShopActions
         return CashShopUseResult.Success;
     }
 
+    private static IReadOnlyList<CashShopStorageItem> SanitizeForDisplay(IReadOnlyList<CashShopStorageItem> items)
+    {
+        if (!items.Any(x => CashShopBoughtProduct.IsLegacySnapshotPayload(x.GiftMessage)))
+        {
+            return items;
+        }
+
+        return
+        [
+            .. items.Select(item => CashShopBoughtProduct.IsLegacySnapshotPayload(item.GiftMessage)
+                ? new CashShopStorageItem
+                {
+                    Id = item.Id,
+                    AccountId = item.AccountId,
+                    ProductSequence = item.ProductSequence,
+                    PriceSequence = item.PriceSequence,
+                    IsGift = item.IsGift,
+                    GiftSenderName = item.GiftSenderName,
+                    GiftMessage = CashShopBoughtProduct.SanitizeGiftMessage(item.GiftMessage),
+                    AddedAt = item.AddedAt,
+                    ItemGroup = item.ItemGroup,
+                    ItemNumber = item.ItemNumber,
+                    ItemLevel = item.ItemLevel,
+                    Quantity = item.Quantity,
+                    Duration = item.Duration,
+                }
+                : item),
+        ];
+    }
+
     private static CashShopProduct? ResolveProduct(Player player, CashShopStorageItem item)
     {
         if (CashShopBoughtProduct.HasSnapshot(item))
@@ -338,6 +369,16 @@ public class CashShopActions
             return CashShopBoughtProduct.TryReadFrom(item, player.GameContext.Configuration, out var snapshot) && snapshot is not null
                 ? snapshot.ToCashShopProduct()
                 : null;
+        }
+
+        if (CashShopBoughtProduct.TryReadLegacyGiftMessage(item, player.GameContext.Configuration, out var legacySnapshot, out var hasLegacySnapshot))
+        {
+            return legacySnapshot!.ToCashShopProduct();
+        }
+
+        if (hasLegacySnapshot)
+        {
+            return null;
         }
 
         return player.GameContext.Configuration.CashShopConfiguration?.FindProduct(item);

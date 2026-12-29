@@ -81,7 +81,25 @@ public class AccountSafetyPlugIn :
                 return [];
             }
 
-            return ParseLocksFromRecordElement(doc.RootElement);
+            var parsed = ParseLocksFromRecordElement(doc.RootElement);
+            if (parsed.Count > 0)
+            {
+                return parsed;
+            }
+
+            foreach (var wrapperName in new[] { "payload", "data", "account" })
+            {
+                if (TryGetPropertyIgnoreCase(doc.RootElement, wrapperName, out var nested) && nested.ValueKind == JsonValueKind.Object)
+                {
+                    parsed = ParseLocksFromRecordElement(nested);
+                    if (parsed.Count > 0)
+                    {
+                        return parsed;
+                    }
+                }
+            }
+
+            return parsed;
         }
         catch (JsonException)
         {
@@ -665,7 +683,7 @@ public class AccountSafetyPlugIn :
     private static List<AccountSafetyState.LockedItemEntry> ParseLocksFromRecordElement(JsonElement recordElement)
     {
         var entries = new List<AccountSafetyState.LockedItemEntry>();
-        foreach (var arrayName in new[] { "LockedItems", "Locks" })
+        foreach (var arrayName in new[] { "LockedItems", "Locks", "AccountLocks" })
         {
             if (!TryGetPropertyIgnoreCase(recordElement, arrayName, out var arr) || arr.ValueKind != JsonValueKind.Array)
             {
@@ -686,7 +704,9 @@ public class AccountSafetyPlugIn :
                     Storage = TryGetPropertyIgnoreCase(elem, "Storage", out var st) && st.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(st.GetString())
                         ? st.GetString()!
                         : "inventory",
-                    Slot = TryGetPropertyIgnoreCase(elem, "Slot", out var sl) && sl.ValueKind == JsonValueKind.Number && sl.TryGetByte(out var b)
+                    Slot = TryGetPropertyIgnoreCase(elem, "Slot", out var sl)
+                        && ((sl.ValueKind == JsonValueKind.Number && sl.TryGetByte(out var b))
+                            || (sl.ValueKind == JsonValueKind.String && byte.TryParse(sl.GetString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out b)))
                         ? b
                         : (byte)0,
                     Name = TryGetPropertyIgnoreCase(elem, "Description", out var desc) && desc.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(desc.GetString())

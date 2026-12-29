@@ -23,6 +23,7 @@ public class SeasonNineSystemsConfiguration
     public bool MuunEnabled { get; set; } = true;
 
     /// <summary>Gets or sets the Muun evolution point multiplier.</summary>
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public double MuunEvoPointMultiplier { get; set; } = 1.0;
 
     /// <summary>Gets or sets a value indicating whether strict Muun equip/upgrade conditions apply.</summary>
