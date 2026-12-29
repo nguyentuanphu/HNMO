@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic.CashShop;
 
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -97,6 +99,103 @@ public sealed record CashShopBoughtProduct(
         return true;
     }
 
+    /// <summary>Attempts to parse a legacy 1.0.9 JSON snapshot payload embedded in <see cref="CashShopStorageItem.GiftMessage"/>.</summary>
+    /// <param name="storageItem">The storage item loaded from persistence.</param>
+    /// <param name="configuration">The active game configuration used to resolve the item definition by group and number.</param>
+    /// <param name="snapshot">The reconstructed snapshot when valid and resolvable.</param>
+    /// <param name="hasLegacySnapshot"><c>true</c> when <c>GiftMessage</c> contains a machine JSON snapshot object (even if its item definition is missing).</param>
+    /// <returns><c>true</c> if a usable snapshot was reconstructed; otherwise, <c>false</c>.</returns>
+    public static bool TryReadLegacyGiftMessage(
+        CashShopStorageItem storageItem,
+        GameConfiguration? configuration,
+        out CashShopBoughtProduct? snapshot,
+        out bool hasLegacySnapshot)
+    {
+        ArgumentNullException.ThrowIfNull(storageItem);
+        snapshot = null;
+        hasLegacySnapshot = false;
+        if (!TryParseLegacySnapshotObject(storageItem.GiftMessage, out var root))
+        {
+            return false;
+        }
+
+        using (root)
+        {
+            var obj = root.RootElement;
+            var hasGroup = TryReadByte(obj, out var group, "itemGroup", "group");
+            var hasNumber = TryReadInt16(obj, out var number, "itemNumber", "number");
+            if (!hasGroup || !hasNumber)
+            {
+                return false;
+            }
+
+            hasLegacySnapshot = true;
+            var definition = configuration?.Items.FirstOrDefault(x => x.Group == group && x.Number == number);
+            if (definition is null)
+            {
+                return false;
+            }
+
+            var level = TryReadByte(obj, out var parsedLevel, "itemLevel", "level") ? parsedLevel : (byte)0;
+            var quantity = TryReadInt32(obj, out var parsedQuantity, "quantity", "count") && parsedQuantity > 0 ? parsedQuantity : 1;
+            var duration = TryReadDuration(obj);
+            snapshot = new CashShopBoughtProduct(
+                storageItem.ProductSequence,
+                storageItem.PriceSequence,
+                definition,
+                level,
+                quantity,
+                duration);
+            return true;
+        }
+    }
+
+    /// <summary>Returns user-facing gift text, stripping legacy 1.0.9 JSON snapshot payloads so raw JSON is never sent to clients.</summary>
+    /// <param name="giftMessage">The stored gift message.</param>
+    /// <returns>The sanitized plain-text gift message, or empty string when a machine JSON payload has no user message.</returns>
+    public static string SanitizeGiftMessage(string? giftMessage)
+    {
+        if (string.IsNullOrEmpty(giftMessage))
+        {
+            return string.Empty;
+        }
+
+        if (!TryParseLegacySnapshotObject(giftMessage, out var root))
+        {
+            return giftMessage;
+        }
+
+        using (root)
+        {
+            var obj = root.RootElement;
+            if (TryGetPropertyIgnoreCase(obj, "message", out var msg) && msg.ValueKind == JsonValueKind.String)
+            {
+                return msg.GetString() ?? string.Empty;
+            }
+
+            if (TryGetPropertyIgnoreCase(obj, "giftMessage", out var nested) && nested.ValueKind == JsonValueKind.String)
+            {
+                return nested.GetString() ?? string.Empty;
+            }
+
+            return string.Empty;
+        }
+    }
+
+    /// <summary>Determines whether <paramref name="giftMessage"/> contains a machine JSON snapshot payload.</summary>
+    /// <param name="giftMessage">The stored gift message.</param>
+    /// <returns><c>true</c> if it parses as a legacy snapshot JSON object; otherwise, <c>false</c>.</returns>
+    public static bool IsLegacySnapshotPayload(string? giftMessage)
+    {
+        if (!TryParseLegacySnapshotObject(giftMessage, out var doc))
+        {
+            return false;
+        }
+
+        doc.Dispose();
+        return true;
+    }
+
     /// <summary>Captures and stores an in-process snapshot for <paramref name="storageItemId"/>.</summary>
     /// <param name="storageItemId">The owning <see cref="CashShopStorageItem.Id"/>.</param>
     /// <param name="product">The catalog product at purchase time.</param>
@@ -140,4 +239,172 @@ public sealed record CashShopBoughtProduct(
         Quantity = this.Quantity,
         Duration = this.Duration,
     };
+
+    private static bool TryParseLegacySnapshotObject(string? raw, out JsonDocument document)
+    {
+        document = null!;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.AsSpan().TrimStart();
+        if (trimmed.IsEmpty || trimmed[0] != '{')
+        {
+            return false;
+        }
+
+        try
+        {
+            var parsed = JsonDocument.Parse(raw);
+            if (parsed.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                parsed.Dispose();
+                return false;
+            }
+
+            var obj = parsed.RootElement;
+            var looksLikeSnapshot =
+                HasProperty(obj, "itemGroup")
+                || HasProperty(obj, "itemNumber")
+                || HasProperty(obj, "productSequence")
+                || HasProperty(obj, "priceSequence")
+                || (HasProperty(obj, "group") && HasProperty(obj, "number"))
+                || (HasProperty(obj, "duration") && (HasProperty(obj, "quantity") || HasProperty(obj, "level") || HasProperty(obj, "itemLevel")));
+            if (!looksLikeSnapshot)
+            {
+                parsed.Dispose();
+                return false;
+            }
+
+            document = parsed;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasProperty(JsonElement obj, string name) => TryGetPropertyIgnoreCase(obj, name, out _);
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static bool TryReadByte(JsonElement obj, out byte result, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var prop))
+            {
+                continue;
+            }
+
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetByte(out result))
+            {
+                return true;
+            }
+
+            if (prop.ValueKind == JsonValueKind.String && byte.TryParse(prop.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
+            {
+                return true;
+            }
+        }
+
+        result = 0;
+        return false;
+    }
+
+    private static bool TryReadInt16(JsonElement obj, out short result, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var prop))
+            {
+                continue;
+            }
+
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt16(out result))
+            {
+                return true;
+            }
+
+            if (prop.ValueKind == JsonValueKind.String && short.TryParse(prop.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
+            {
+                return true;
+            }
+        }
+
+        result = 0;
+        return false;
+    }
+
+    private static bool TryReadInt32(JsonElement obj, out int result, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var prop))
+            {
+                continue;
+            }
+
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out result))
+            {
+                return true;
+            }
+
+            if (prop.ValueKind == JsonValueKind.String && int.TryParse(prop.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
+            {
+                return true;
+            }
+        }
+
+        result = 0;
+        return false;
+    }
+
+    private static TimeSpan TryReadDuration(JsonElement obj)
+    {
+        if (TryGetPropertyIgnoreCase(obj, "durationSeconds", out var secProp))
+        {
+            if (secProp.ValueKind == JsonValueKind.Number && secProp.TryGetDouble(out var secs) && secs >= 0)
+            {
+                return TimeSpan.FromSeconds(secs);
+            }
+
+            if (secProp.ValueKind == JsonValueKind.String && double.TryParse(secProp.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedSecs) && parsedSecs >= 0)
+            {
+                return TimeSpan.FromSeconds(parsedSecs);
+            }
+        }
+
+        if (!TryGetPropertyIgnoreCase(obj, "duration", out var prop))
+        {
+            return TimeSpan.Zero;
+        }
+
+        if (prop.ValueKind == JsonValueKind.String && TimeSpan.TryParse(prop.GetString(), CultureInfo.InvariantCulture, out var span) && span >= TimeSpan.Zero)
+        {
+            return span;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var numericSeconds) && numericSeconds >= 0)
+        {
+            return TimeSpan.FromSeconds(numericSeconds);
+        }
+
+        return TimeSpan.Zero;
+    }
 }
