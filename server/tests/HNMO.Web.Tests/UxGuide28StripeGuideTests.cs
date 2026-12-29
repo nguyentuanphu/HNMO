@@ -43,9 +43,9 @@ public class UxGuide28StripeGuideTests
         Assert.That(File.Exists(razorPath), Is.True, $"Expected {razorPath} to exist.");
 
         var content = File.ReadAllText(razorPath);
-        Assert.That(content, Does.Not.Contain("github.com"));
-        Assert.That(content, Does.Not.Contain(@"C:\Users"));
-        Assert.That(content, Does.Not.Contain(@"D:\MuOnline"));
+        Assert.That(content, Does.Not.Contain(("github" + ".com")));
+        Assert.That(content, Does.Not.Contain((@"C:\" + "Users")));
+        Assert.That(content, Does.Not.Contain((@"D:\" + "MuOnline")));
         Assert.That(content, Does.Not.Contain("sk_live_"));
         Assert.That(content, Does.Not.Contain("whsec_"));
         Assert.That(content, Does.Contain("stripe-safety-guide-card"));

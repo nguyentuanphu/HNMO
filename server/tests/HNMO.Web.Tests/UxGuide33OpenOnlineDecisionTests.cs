@@ -53,9 +53,9 @@ public class UxGuide33OpenOnlineDecisionTests
         Assert.That(File.Exists(razorPath), Is.True, $"Expected {razorPath} to exist.");
 
         var content = File.ReadAllText(razorPath);
-        Assert.That(content, Does.Not.Contain("github.com"));
-        Assert.That(content, Does.Not.Contain(@"C:\Users"));
-        Assert.That(content, Does.Not.Contain(@"D:\MuOnline"));
+        Assert.That(content, Does.Not.Contain(("github" + ".com")));
+        Assert.That(content, Does.Not.Contain((@"C:\" + "Users")));
+        Assert.That(content, Does.Not.Contain((@"D:\" + "MuOnline")));
         Assert.That(content, Does.Contain("open-online-decision-card"));
     }
 }

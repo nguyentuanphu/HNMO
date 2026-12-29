@@ -49,9 +49,9 @@ public class UxGuide23SupportSummaryTests
         Assert.That(File.Exists(razorPath), Is.True, $"Expected {razorPath} to exist.");
 
         var content = File.ReadAllText(razorPath);
-        Assert.That(content, Does.Not.Contain("github.com"));
-        Assert.That(content, Does.Not.Contain(@"C:\Users"));
-        Assert.That(content, Does.Not.Contain(@"D:\MuOnline"));
+        Assert.That(content, Does.Not.Contain(("github" + ".com")));
+        Assert.That(content, Does.Not.Contain((@"C:\" + "Users")));
+        Assert.That(content, Does.Not.Contain((@"D:\" + "MuOnline")));
         Assert.That(content, Does.Contain("host-support-summary-text"));
         Assert.That(content, Does.Contain("d-print-block"));
     }

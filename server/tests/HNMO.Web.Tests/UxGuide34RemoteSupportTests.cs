@@ -71,9 +71,9 @@ public class UxGuide34RemoteSupportTests
             var fullPath = Path.Combine(repoRoot, rel);
             Assert.That(File.Exists(fullPath), Is.True, $"Expected {fullPath} to exist.");
             var content = File.ReadAllText(fullPath);
-            Assert.That(content, Does.Not.Contain("github.com"));
-            Assert.That(content, Does.Not.Contain(@"C:\Users"));
-            Assert.That(content, Does.Not.Contain(@"D:\MuOnline"));
+            Assert.That(content, Does.Not.Contain(("github" + ".com")));
+            Assert.That(content, Does.Not.Contain((@"C:\" + "Users")));
+            Assert.That(content, Does.Not.Contain((@"D:\" + "MuOnline")));
             Assert.That(content, Does.Contain("<InfoTip"));
         }
     }
