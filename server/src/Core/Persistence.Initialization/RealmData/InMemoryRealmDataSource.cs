@@ -29,7 +29,11 @@ public sealed class InMemoryRealmDataSource : IRealmDataSource
                 }
 
                 ArgumentNullException.ThrowIfNull(data);
-                this._assets[NormalizeKey(path)] = [.. data];
+                var normalized = NormalizeKey(path);
+                if (!this._assets.TryAdd(normalized, [.. data]))
+                {
+                    throw new ArgumentException($"Asset path '{path}' duplicates an existing entry.", nameof(assets));
+                }
             }
         }
     }
