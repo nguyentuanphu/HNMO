@@ -19,6 +19,9 @@ using HNMO.Network.Packets.ClientToServer;
 [Guid("493B12F2-5115-4587-B0CF-B1E4F9B77249")]
 public class MuHelperSaveDataRequestHandlerPlugin : PlayerPacketHandler, IPacketHandlerPlugIn
 {
+    /// <summary>The maximum accepted size for a serialized helper configuration payload.</summary>
+    public const int MaximumConfigurationBytes = 1024;
+
     private readonly UpdateMuHelperConfigurationAction _action = new();
 
     /// <inheritdoc />
@@ -30,8 +33,18 @@ public class MuHelperSaveDataRequestHandlerPlugin : PlayerPacketHandler, IPacket
     /// <inheritdoc />
     protected override async ValueTask HandleAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length > MaximumConfigurationBytes)
+        {
+            return;
+        }
+
         var data = ((MuHelperSaveDataRequest)packet).HelperData.ToArray();
+        if (MuHelperSettingsSerializer.TryDeserialize(data) is not { } settings)
+        {
+            return;
+        }
+
         await this._action.SaveDataAsync(player, data).ConfigureAwait(false);
-        player.MuHelperSettings = MuHelperSettingsSerializer.TryDeserialize(data);
+        player.MuHelperSettings = settings;
     }
 }
