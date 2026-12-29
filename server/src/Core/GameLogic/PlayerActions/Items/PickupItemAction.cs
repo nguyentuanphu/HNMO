@@ -109,8 +109,7 @@ public class PickupItemAction
             return PlayerMessage.QuestItemNotNeeded;
         }
 
-        var stackLimit = PlugIns.ItemStacksPlugIn.GetLimit(player, item);
-        return inventory.FindStack(item, x => HasSameUse(player, item, x), stackLimit) is null && inventory.CheckInvSpace(item) is null ? PlayerMessage.InventoryFull : null;
+        return inventory.FindStack(item, x => HasSameUse(player, item, x), x => PlugIns.ItemStacksPlugIn.GetLimit(player, x)) is null && inventory.CheckInvSpace(item) is null ? PlayerMessage.InventoryFull : null;
     }
 
     private static bool IsNeededForQuest(Player player, Item item, Storage inventory)
@@ -135,8 +134,7 @@ public class PickupItemAction
             return false;
         }
 
-        var stackLimit = PlugIns.ItemStacksPlugIn.GetLimit(player, item);
-        if (inventory.StackFromOutside(item, x => HasSameUse(player, item, x), stackLimit) is { } stack)
+        if (inventory.StackFromOutside(item, x => HasSameUse(player, item, x), x => PlugIns.ItemStacksPlugIn.GetLimit(player, x)) is { } stack)
         {
             // The client doesn't get an item, only the new amount.
             player.Show<IItemPickUpFailedPlugIn>(x => x.ItemPickUpFailedAsync(ItemPickFailReason.ItemStacked));

@@ -384,7 +384,15 @@ public class Storage : IStorage
     /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns>The stack; <c>null</c> if there is none.</returns>
     internal Item? FindStack(Item item, Func<Item, bool> isPossible, int? stackLimitOverride = null)
-        => this.GetAllItems().Where(x => item.CanCompletelyStackOn(x, stackLimitOverride) && isPossible(x)).MinBy(x => x.ItemSlot);
+        => this.FindStack(item, isPossible, _ => stackLimitOverride);
+
+    /// <summary>Finds the first stack on which all pieces of an item from outside fit, resolving limits per candidate stack.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="isPossible">Whether a stack is the right one.</param>
+    /// <param name="resolveStackLimit">Resolves the optional stack limit override for each candidate stack.</param>
+    /// <returns>The stack; <c>null</c> if there is none.</returns>
+    internal Item? FindStack(Item item, Func<Item, bool> isPossible, Func<Item, int?> resolveStackLimit)
+        => this.GetAllItems().Where(x => item.CanCompletelyStackOn(x, resolveStackLimit(x)) && isPossible(x)).MinBy(x => x.ItemSlot);
 
     /// <summary>Puts all pieces of an item from outside on the first stack on which they fit.</summary>
     /// <param name="item">The item.</param>
@@ -392,10 +400,18 @@ public class Storage : IStorage
     /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns>The stack; <c>null</c> if there is none.</returns>
     internal Item? StackFromOutside(Item item, Func<Item, bool> isPossible, int? stackLimitOverride = null)
+        => this.StackFromOutside(item, isPossible, _ => stackLimitOverride);
+
+    /// <summary>Puts all pieces of an item from outside on the first stack on which they fit, resolving limits per candidate stack.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="isPossible">Whether a stack is the right one.</param>
+    /// <param name="resolveStackLimit">Resolves the optional stack limit override for each candidate stack.</param>
+    /// <returns>The stack; <c>null</c> if there is none.</returns>
+    internal Item? StackFromOutside(Item item, Func<Item, bool> isPossible, Func<Item, int?> resolveStackLimit)
     {
         lock (this.ItemStorage)
         {
-            var stack = this.FindStack(item, isPossible, stackLimitOverride);
+            var stack = this.FindStack(item, isPossible, resolveStackLimit);
             if (stack is not null)
             {
                 stack.Durability += item.Durability;

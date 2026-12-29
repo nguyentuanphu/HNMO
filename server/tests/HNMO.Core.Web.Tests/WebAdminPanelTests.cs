@@ -436,24 +436,24 @@ internal sealed class WebAdminPanelTests
         Assert.That(ServerStatistics.GetPlayerCapacity(unlimited), Is.Null);
     }
 
-    /// <summary>CashShopCatalogCheck enforces Classic 0.97d precedence, sellability, and ordered EN/VI issues.</summary>
+    /// <summary>CashShopCatalogCheck enforces explicit season-key Classic 0.97d scoping, sellability, and ordered EN/VI issues.</summary>
     [Test]
     public void CashShopCatalogCheckValidatesClassicAndIssues()
     {
-        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration((GameConfiguration?)null), Is.False);
-        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("classic"), Is.True);
-        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("Classic"), Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("classic"), Is.True);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("Classic"), Is.False);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("0.97d"), Is.False);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("s6"), Is.False);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("s9"), Is.False);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("arena"), Is.False);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(null), Is.False);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(string.Empty), Is.False);
+            Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration("   "), Is.False);
+        });
 
         var cfg = new Model.GameConfiguration();
-        var s6Map = new Model.GameMapDefinition { IsActive = true, IntroducedIn = GameVersion.Season6Episode3 };
-        var classicClass = new Model.CharacterClass { IsActive = true, IntroducedIn = GameVersion.Version097d };
-        cfg.Maps.Add(s6Map);
-        cfg.CharacterClasses.Add(classicClass);
-        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(cfg), Is.False);
-
-        cfg.Maps.Clear();
-        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(cfg), Is.True);
-
         var s6Item = new Model.ItemDefinition { Group = 0, Number = 1, Name = "Archangel", IsActive = true, IntroducedIn = GameVersion.Season6Episode3 };
         var pkg = new Model.CashShopPackage { PackageSequence = 1, IsForSale = true, IsBundle = true, Price = -5 };
         pkg.Products.Add(new Model.CashShopProduct { PriceSequence = 2, Price = 10, Quantity = 1, ItemDefinition = s6Item });

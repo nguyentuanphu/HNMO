@@ -97,6 +97,8 @@ internal sealed class AdminPanelHostExtensionsTests
 
         Assert.That(endpoints, Has.Count.EqualTo(1));
         Assert.That(endpoints[0], Is.EqualTo(new IPEndPoint(IPAddress.Loopback, expectedPort)));
+        Assert.That(provider.GetRequiredService<AdminPanelRealmContext>().SeasonKey, Is.EqualTo(season));
+        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(provider.GetRequiredService<AdminPanelRealmContext>().SeasonKey), Is.EqualTo(season == "classic"));
     }
 
     [Test]

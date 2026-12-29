@@ -6,12 +6,14 @@ namespace HNMO.Startup;
 
 using System.Net;
 using HNMO.Web.AdminPanel;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 /// <summary>
@@ -86,6 +88,7 @@ public class AdminPanelHostExtensions : HostExtensions
 
         // Overrides run before AddAdminPanel because AddAdminPanel registers defaults with TryAddSingleton.
         this._configureOverrides?.Invoke(services);
+        services.TryAddSingleton(new AdminPanelRealmContext(realm.Season));
         services.AddAdminPanel(configuration);
 
         if (string.IsNullOrWhiteSpace(this._listenUrl) && string.IsNullOrWhiteSpace(configuration["ASPNETCORE_URLS"]))

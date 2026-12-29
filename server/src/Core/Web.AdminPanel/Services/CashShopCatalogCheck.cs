@@ -11,39 +11,6 @@ using HNMO.DataModel.Configuration.Items;
 /// <summary>Validates Cash Shop packages and Classic 0.97d catalog scope (§5.5).</summary>
 public static class CashShopCatalogCheck
 {
-    /// <summary>Determines whether <paramref name="gameConfiguration"/> represents a Classic 0.97d realm (§5.5).</summary>
-    /// <param name="gameConfiguration">The game configuration.</param>
-    /// <returns><c>true</c> when Classic 0.97d scope applies.</returns>
-    public static bool IsClassic097dConfiguration(GameConfiguration? gameConfiguration)
-    {
-        // TODO: Replace this inference once an explicit Classic realm flag is wired.
-        if (gameConfiguration is null)
-        {
-            return false;
-        }
-
-        var activeMaps = gameConfiguration.Maps?
-            .Where(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown)
-            .ToList() ?? [];
-        if (activeMaps.Count > 0)
-        {
-            return activeMaps.All(m => m.IntroducedIn <= GameVersion.Version097d);
-        }
-
-        var activeClasses = gameConfiguration.CharacterClasses?
-            .Where(c => c.IsActive && c.IntroducedIn > GameVersion.Unknown)
-            .ToList() ?? [];
-        if (activeClasses.Count > 0)
-        {
-            return activeClasses.All(c => c.IntroducedIn <= GameVersion.Version097d);
-        }
-
-        var activeItems = gameConfiguration.Items?
-            .Where(i => i.IsActive && i.IntroducedIn > GameVersion.Unknown)
-            .ToList() ?? [];
-        return activeItems.Count > 0 && activeItems.All(i => i.IntroducedIn <= GameVersion.Version097d);
-    }
-
     /// <summary>Determines whether <paramref name="seasonKey"/> equals <c>"classic"</c> (ordinal case-sensitive).</summary>
     /// <param name="seasonKey">The season key.</param>
     /// <returns><c>true</c> if <paramref name="seasonKey"/> is <c>"classic"</c>.</returns>
