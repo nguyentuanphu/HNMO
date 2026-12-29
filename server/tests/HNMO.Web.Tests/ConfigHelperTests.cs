@@ -15,10 +15,16 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.ItemAuction;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -680,6 +686,169 @@ public sealed class ConfigHelperTests
         Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
     }
 
+    /// <summary>UX-RAW-05 Economy presets provide EN/VI labels, non-mutating preview, jewel multipliers, rollback, and reset-to-default.</summary>
+    [Test]
+    public void EconomyPresetsPreviewApplyRollbackAndResetSafely()
+    {
+        Assert.That(
+            ConfigHelperPresetService.EconomyPresets.Select(p => p.Id).ToArray(),
+            Is.EqualTo(new[] { "classic-retail", "balanced-economy", "high-rate-fun" }));
+
+        foreach (var preset in ConfigHelperPresetService.EconomyPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+        }
+
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleEconomyState(setup, config);
+
+        var highRate = ConfigHelperPresetService.EconomyPresets.Single(p => p.Id == "high-rate-fun");
+        var preview = ConfigHelperPresetService.PreviewEconomyTuning(state, highRate.Options, vi: false);
+        Assert.That(preview.RowCount, Is.GreaterThanOrEqualTo(10));
+        Assert.That(preview.Rows.Any(r => r.Id == "jewel-bless"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "jewel-creation"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "auction-tax"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "market-tax"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "vault-limits"), Is.True);
+
+        // Preview must not mutate underlying data
+        Assert.That(state.Auction!.FeePercent, Is.EqualTo(5.0));
+        Assert.That(state.MultiVault!.DefaultVaultCount, Is.EqualTo(2));
+
+        // Apply High-Rate Fun
+        var applyResult = ConfigHelperPresetService.ApplyEconomyTuning(state, highRate.Options);
+        Assert.That(applyResult.Success, Is.True);
+        Assert.That(applyResult.RollbackSnapshot, Is.Not.Null);
+        Assert.That(applyResult.UpdatedJewelGroupsCount, Is.EqualTo(5));
+        Assert.That(config.ClampMoneyOnPickup, Is.True);
+        Assert.That(state.RateTuning!.ZenDropMultiplierPercent, Is.EqualTo(300));
+        Assert.That(state.PlayerShopCurrencies!.MaximumCoinAmount, Is.EqualTo(10_000_000));
+        Assert.That(state.PlayerShopCurrencies.MaximumItemAmount, Is.EqualTo(65_535));
+        Assert.That(state.GoblinPoints!.Points, Is.EqualTo(30));
+        Assert.That(state.Auction.FeePercent, Is.EqualTo(2.0));
+        Assert.That(state.Market!.FeePercent, Is.EqualTo(2.0));
+        Assert.That(state.Escrow!.FeePercent, Is.EqualTo(1.0));
+        Assert.That(state.MultiVault.DefaultVaultCount, Is.EqualTo(3));
+        Assert.That(state.MultiVault.MaxVaultsPerAccount, Is.EqualTo(10));
+        Assert.That(state.OfflineTrade!.MaxDurationHours, Is.EqualTo(168));
+
+        var blessGroup = config.DropItemGroups.Single(g => ConfigHelperPresetService.ClassifyJewelDropGroup(g) == ConfigHelperPresetService.JewelKind.Bless);
+        var creationGroup = config.DropItemGroups.Single(g => ConfigHelperPresetService.ClassifyJewelDropGroup(g) == ConfigHelperPresetService.JewelKind.Creation);
+        Assert.That(blessGroup.Chance, Is.EqualTo(0.0025).Within(0.00001));
+        Assert.That(creationGroup.Chance, Is.EqualTo(0.0020).Within(0.00001));
+
+        // Rollback restores original values including jewel chances
+        var restored = ConfigHelperPresetService.RollbackEconomySnapshot(state, applyResult.RollbackSnapshot!);
+        Assert.That(restored, Is.GreaterThanOrEqualTo(8));
+        Assert.That(state.Auction.FeePercent, Is.EqualTo(5.0));
+        Assert.That(state.MultiVault.DefaultVaultCount, Is.EqualTo(2));
+        Assert.That(blessGroup.Chance, Is.EqualTo(0.001).Within(0.00001));
+
+        // Apply Balanced Economy then Reset to Classic Retail defaults
+        var balanced = ConfigHelperPresetService.EconomyPresets.Single(p => p.Id == "balanced-economy");
+        Assert.That(ConfigHelperPresetService.ApplyEconomyTuning(state, balanced.Options).Success, Is.True);
+        Assert.That(state.Market.FeePercent, Is.EqualTo(4.0));
+
+        var reset = ConfigHelperPresetService.ResetEconomyToDefaults(state);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(state.Auction.FeePercent, Is.EqualTo(5.0));
+        Assert.That(state.Market.FeePercent, Is.EqualTo(5.0));
+        Assert.That(state.MultiVault.DefaultVaultCount, Is.EqualTo(1));
+        Assert.That(state.OfflineTrade.MaxDurationHours, Is.EqualTo(24));
+        Assert.That(state.RateTuning.ZenDropMultiplierPercent, Is.EqualTo(100));
+    }
+
+    /// <summary>UX-RAW-05 strict range validation rejects out-of-bounds economy, tax, vault, trade, and jewel inputs in EN/VI.</summary>
+    [Test]
+    public void EconomyValidationRejectsOutOfBoundsInputs()
+    {
+        var baseOpts = ConfigHelperPresetService.EconomyPresets[0].Options;
+
+        var badZenCap = ConfigHelperPresetService.ValidateEconomyTuning(baseOpts with { MaxInventoryMoney = 500 }, vi: false);
+        Assert.That(badZenCap.IsValid, Is.False);
+        Assert.That(badZenCap.ErrorMessage, Does.Contain("Zen caps"));
+
+        var badShopItem = ConfigHelperPresetService.ValidateEconomyTuning(baseOpts with { ShopMaxItemAmount = 70_000 }, vi: true);
+        Assert.That(badShopItem.IsValid, Is.False);
+        Assert.That(badShopItem.ErrorMessage, Does.Contain("65,535"));
+
+        var badAuctionTax = ConfigHelperPresetService.ValidateEconomyTuning(baseOpts with { AuctionFeePercent = 55.0 }, vi: false);
+        Assert.That(badAuctionTax.IsValid, Is.False);
+        Assert.That(badAuctionTax.ErrorMessage, Does.Contain("Auction fee"));
+
+        var badEscrowTax = ConfigHelperPresetService.ValidateEconomyTuning(baseOpts with { EscrowFeePercent = 30.0 }, vi: true);
+        Assert.That(badEscrowTax.IsValid, Is.False);
+        Assert.That(badEscrowTax.ErrorMessage, Does.Contain("Escrow"));
+
+        var badVaultRange = ConfigHelperPresetService.ValidateEconomyTuning(baseOpts with { DefaultVaultCount = 6, MaxVaultsPerAccount = 4 }, vi: false);
+        Assert.That(badVaultRange.IsValid, Is.False);
+        Assert.That(badVaultRange.ErrorMessage, Does.Contain("vault"));
+
+        var badOfftradeHours = ConfigHelperPresetService.ValidateEconomyTuning(baseOpts with { OfflineTradeMaxDurationHours = 999 }, vi: true);
+        Assert.That(badOfftradeHours.IsValid, Is.False);
+        Assert.That(badOfftradeHours.ErrorMessage, Does.Contain("Offtrade"));
+
+        var badJewelMult = ConfigHelperPresetService.ValidateEconomyTuning(baseOpts with { BlessDropMultiplier = 9.0 }, vi: false);
+        Assert.That(badJewelMult.IsValid, Is.False);
+        Assert.That(badJewelMult.ErrorMessage, Does.Contain("Jewel drop multipliers"));
+    }
+
+    /// <summary>UX-RAW-05 renders all 3 presets, accessible labels, EN/VI localization, and 0 GitHub links in AdminPanel.</summary>
+    [Test]
+    public async Task EconomySectionRendersPresetsAccessibleLabelsAndZeroGitHubLinksAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = CreateSampleConfiguration(setup);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var ctx = CreateBunitContext(provider, config, out _);
+        var page = ctx.Render<ConfigHelper>();
+
+        page.WaitForElement("#ch-eco-preset-list", TimeSpan.FromSeconds(5));
+        Assert.That(page.FindAll("#ch-eco-preset-classic-retail"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#ch-eco-preset-balanced-economy"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#ch-eco-preset-high-rate-fun"), Has.Count.EqualTo(1));
+        Assert.That(page.Markup, Does.Contain("Classic Retail"));
+        Assert.That(page.Markup, Does.Contain("Balanced Economy"));
+        Assert.That(page.Markup, Does.Contain("High-Rate Fun"));
+        Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+        var html = new HtmlParser().ParseDocument(page.Markup);
+        var ecoInputs = html.QuerySelectorAll("input[id^='ch-eco-']");
+        Assert.That(ecoInputs.Length, Is.GreaterThanOrEqualTo(20));
+        foreach (var input in ecoInputs)
+        {
+            var id = input.GetAttribute("id");
+            Assert.That(html.QuerySelector($"label[for='{id}']"), Is.Not.Null, $"Missing <label for='{id}'>");
+        }
+
+        // Interactive load + apply + reset
+        page.Find("#ch-eco-preset-high-rate-fun").Click();
+        page.Find("#ch-apply-eco-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied economy tuning"));
+
+        page.Find("#ch-reset-eco-defaults").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Classic Retail defaults"));
+
+        // Vietnamese culture renders VI labels
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        using var ctxVi = CreateBunitContext(provider, config, out _);
+        var pageVi = ctxVi.Render<ConfigHelper>();
+        pageVi.WaitForElement("#ch-eco-preset-list", TimeSpan.FromSeconds(5));
+        Assert.That(pageVi.Markup, Does.Contain("Kinh tế, Trần Tiền tệ, Thuế Giao dịch/Đấu giá"));
+        Assert.That(pageVi.Markup, Does.Contain("Kinh Tế Cân Bằng"));
+        Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
     private static BunitContext CreateBunitContext(
         InMemoryPersistenceContextProvider provider,
         GameConfiguration config,
@@ -872,6 +1041,50 @@ public sealed class ConfigHelperTests
             CastleSiege = config.CastleSiegeConfiguration,
             CastleSiegeServer = new CastleSiegeServerConfiguration(),
         };
+
+    private static ConfigHelperPresetService.EconomyState CreateSampleEconomyState(IContext context, GameConfiguration config)
+    {
+        config.MaximumInventoryMoney = 2_000_000_000;
+        config.MaximumVaultMoney = 2_000_000_000;
+
+        var jewelDefs = new (byte Group, short Number, string Name)[]
+        {
+            (14, 13, "Jewel of Bless"),
+            (14, 14, "Jewel of Soul"),
+            (12, 15, "Jewel of Chaos"),
+            (14, 16, "Jewel of Life"),
+            (14, 22, "Jewel of Creation"),
+        };
+
+        foreach (var (group, number, name) in jewelDefs)
+        {
+            var itemDef = context.CreateNew<ItemDefinition>();
+            itemDef.Group = group;
+            itemDef.Number = number;
+            itemDef.Name = name;
+            config.Items.Add(itemDef);
+
+            var dropGroup = context.CreateNew<DropItemGroup>();
+            dropGroup.Description = name;
+            dropGroup.ItemType = SpecialItemType.Jewel;
+            dropGroup.Chance = 0.001;
+            dropGroup.PossibleItems.Add(itemDef);
+            config.DropItemGroups.Add(dropGroup);
+        }
+
+        return new ConfigHelperPresetService.EconomyState
+        {
+            GameConfiguration = config,
+            RateTuning = new RateTuningConfiguration(),
+            PlayerShopCurrencies = new PlayerShopCurrenciesConfiguration(),
+            GoblinPoints = new GoblinPointsForPlayTimeConfiguration(),
+            Auction = new AuctionConfiguration(),
+            Market = new MarketConfiguration(),
+            Escrow = new EscrowConfiguration(),
+            MultiVault = new MultiVaultConfiguration(),
+            OfflineTrade = new OfflineTradeConfiguration(),
+        };
+    }
 
     private static MonsterDefinition CreateSampleMonster(
         IContext context,

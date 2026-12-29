@@ -9,10 +9,16 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.ItemAuction;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 
@@ -2854,4 +2860,919 @@ public static class ConfigHelperPresetService
         string? ErrorMessage,
         int UpdatedSectionsCount,
         PvpSiegeRollbackSnapshot? RollbackSnapshot);
+
+    // -------------------------------------------------------------------------
+    // UX-RAW-05: Economy, Currency Caps, Trade/Auction Fees & Jewel Rates
+    // -------------------------------------------------------------------------
+
+    /// <summary>Minimum allowed inventory or vault Zen cap.</summary>
+    public const int MinZenCap = 100_000;
+
+    /// <summary>Maximum allowed inventory or vault Zen cap.</summary>
+    public const int MaxZenCap = int.MaxValue;
+
+    /// <summary>Minimum allowed monster Zen drop multiplier percentage (10% = 0.1x).</summary>
+    public const int MinZenDropMultiplierPercent = 10;
+
+    /// <summary>Maximum allowed monster Zen drop multiplier percentage (1000% = 10x).</summary>
+    public const int MaxZenDropMultiplierPercent = 1000;
+
+    /// <summary>Minimum allowed Personal Shop account coin price cap.</summary>
+    public const int MinShopCoinCap = 0;
+
+    /// <summary>Maximum allowed Personal Shop account coin price cap.</summary>
+    public const int MaxShopCoinCap = 100_000_000;
+
+    /// <summary>Minimum allowed Personal Shop item/jewel price cap.</summary>
+    public const int MinShopItemCap = 1;
+
+    /// <summary>Maximum allowed Personal Shop item/jewel price cap (16-bit protocol limit).</summary>
+    public const int MaxShopItemCap = 65_535;
+
+    /// <summary>Minimum allowed Goblin Points awarded per playtime interval.</summary>
+    public const int MinGoblinPointsPerInterval = 0;
+
+    /// <summary>Maximum allowed Goblin Points awarded per playtime interval.</summary>
+    public const int MaxGoblinPointsPerInterval = 10_000;
+
+    /// <summary>Minimum allowed Auction or Market fee percentage.</summary>
+    public const double MinTradeTaxPercent = 0.0;
+
+    /// <summary>Maximum allowed Auction or Market fee percentage.</summary>
+    public const double MaxTradeTaxPercent = 50.0;
+
+    /// <summary>Maximum allowed Escrow fee percentage.</summary>
+    public const double MaxEscrowTaxPercent = 25.0;
+
+    /// <summary>Maximum allowed Auction or Market listing Zen fee.</summary>
+    public const int MaxListingZenFee = 100_000_000;
+
+    /// <summary>Minimum allowed active listings/auctions per account.</summary>
+    public const int MinAccountListingLimit = 1;
+
+    /// <summary>Maximum allowed active listings/auctions per account.</summary>
+    public const int MaxAccountListingLimit = 50;
+
+    /// <summary>Minimum allowed vault page count.</summary>
+    public const int MinDefaultVaultCount = 1;
+
+    /// <summary>Maximum allowed default vault page count.</summary>
+    public const int MaxDefaultVaultCount = 20;
+
+    /// <summary>Maximum allowed total vault pages per account.</summary>
+    public const int MaxVaultsPerAccountCap = 30;
+
+    /// <summary>Maximum allowed VIP extra vaults.</summary>
+    public const int MaxVipExtraVaultsCap = 20;
+
+    /// <summary>Maximum allowed coin cost to purchase an extra vault.</summary>
+    public const int MaxVaultPurchaseCost = 1_000_000;
+
+    /// <summary>Maximum allowed offline trade duration in hours (0 = unlimited).</summary>
+    public const int MaxOfflineTradeHours = 720;
+
+    /// <summary>Maximum allowed offline trade open Zen fee.</summary>
+    public const int MaxOfflineTradeOpenFeeZen = 100_000_000;
+
+    /// <summary>
+    /// Built-in presets for Economy, Currency Caps, Trade/Auction Fees &amp; Jewel Drop Multipliers (<c>UX-RAW-05</c>).
+    /// </summary>
+    public static IReadOnlyList<EconomyPresetDefinition> EconomyPresets { get; } =
+    [
+        new(
+            Id: "classic-retail",
+            NameEn: "Classic Retail",
+            NameVi: "Chuẩn Retail Cổ Điển",
+            DescriptionEn: "2B Zen caps, 100% Zen drop, 5% Auction/Market tax, 1 free vault, 24h offtrade, 1.00x Jewel drops.",
+            DescriptionVi: "Trần 2 tỷ Zen, 100% Zen rơi, thuế Đấu giá/Chợ 5%, 1 rương miễn phí, offtrade 24h, tỉ lệ Ngọc 1.00x.",
+            Options: new EconomyTuningOptions(
+                MaxInventoryMoney: 2_000_000_000,
+                MaxVaultMoney: 2_000_000_000,
+                ClampMoneyOnPickup: false,
+                ZenDropMultiplierPercent: 100,
+                ShopMaxCoinAmount: 1_000_000,
+                ShopMaxItemAmount: 1_000,
+                GoblinPointsPerInterval: 10,
+                AuctionFeePercent: 5.0,
+                AuctionListingZenFee: 10_000,
+                MaxAuctionsPerAccount: 5,
+                MarketFeePercent: 5.0,
+                MarketListingZenFee: 10_000,
+                MaxMarketListingsPerAccount: 10,
+                EscrowFeePercent: 2.5,
+                DefaultVaultCount: 1,
+                MaxVaultsPerAccount: 3,
+                VipExtraVaults: 1,
+                PurchaseExtraVaultCost: 300,
+                OfflineTradeMaxDurationHours: 24,
+                OfflineTradeOpenFeeZen: 50_000,
+                OfflineTradeMinimumLevel: 50,
+                OfflineTradeAllowCoinCurrencies: true,
+                BlessDropMultiplier: 1.00,
+                SoulDropMultiplier: 1.00,
+                ChaosDropMultiplier: 1.00,
+                LifeDropMultiplier: 1.00,
+                CreationDropMultiplier: 1.00)),
+        new(
+            Id: "balanced-economy",
+            NameEn: "Balanced Economy",
+            NameVi: "Kinh Tế Cân Bằng",
+            DescriptionEn: "2B Zen caps with pickup clamp, 120% Zen drop, 4% Auction/Market tax, 2 vaults, 48h offtrade, 1.25x Jewels.",
+            DescriptionVi: "Trần 2 tỷ Zen (tự cắt gọn khi nhặt), 120% Zen rơi, thuế 4%, 2 rương, offtrade 48h, Ngọc 1.25x.",
+            Options: new EconomyTuningOptions(
+                MaxInventoryMoney: 2_000_000_000,
+                MaxVaultMoney: 2_000_000_000,
+                ClampMoneyOnPickup: true,
+                ZenDropMultiplierPercent: 120,
+                ShopMaxCoinAmount: 2_000_000,
+                ShopMaxItemAmount: 5_000,
+                GoblinPointsPerInterval: 15,
+                AuctionFeePercent: 4.0,
+                AuctionListingZenFee: 10_000,
+                MaxAuctionsPerAccount: 8,
+                MarketFeePercent: 4.0,
+                MarketListingZenFee: 10_000,
+                MaxMarketListingsPerAccount: 12,
+                EscrowFeePercent: 2.0,
+                DefaultVaultCount: 2,
+                MaxVaultsPerAccount: 5,
+                VipExtraVaults: 1,
+                PurchaseExtraVaultCost: 200,
+                OfflineTradeMaxDurationHours: 48,
+                OfflineTradeOpenFeeZen: 0,
+                OfflineTradeMinimumLevel: 6,
+                OfflineTradeAllowCoinCurrencies: true,
+                BlessDropMultiplier: 1.25,
+                SoulDropMultiplier: 1.25,
+                ChaosDropMultiplier: 1.25,
+                LifeDropMultiplier: 1.25,
+                CreationDropMultiplier: 1.15)),
+        new(
+            Id: "high-rate-fun",
+            NameEn: "High-Rate Fun",
+            NameVi: "High-Rate Giải Trí",
+            DescriptionEn: "300% Zen drop, 10M Shop coin cap, 2% Auction/Market tax, 3–10 vaults, 168h offtrade, 2.50x Jewels.",
+            DescriptionVi: "300% Zen rơi, trần 10M coin shop, thuế 2%, 3–10 rương, offtrade 168h, tỉ lệ Ngọc 2.50x.",
+            Options: new EconomyTuningOptions(
+                MaxInventoryMoney: 2_000_000_000,
+                MaxVaultMoney: 2_000_000_000,
+                ClampMoneyOnPickup: true,
+                ZenDropMultiplierPercent: 300,
+                ShopMaxCoinAmount: 10_000_000,
+                ShopMaxItemAmount: 65_535,
+                GoblinPointsPerInterval: 30,
+                AuctionFeePercent: 2.0,
+                AuctionListingZenFee: 0,
+                MaxAuctionsPerAccount: 15,
+                MarketFeePercent: 2.0,
+                MarketListingZenFee: 0,
+                MaxMarketListingsPerAccount: 25,
+                EscrowFeePercent: 1.0,
+                DefaultVaultCount: 3,
+                MaxVaultsPerAccount: 10,
+                VipExtraVaults: 3,
+                PurchaseExtraVaultCost: 50,
+                OfflineTradeMaxDurationHours: 168,
+                OfflineTradeOpenFeeZen: 0,
+                OfflineTradeMinimumLevel: 1,
+                OfflineTradeAllowCoinCurrencies: true,
+                BlessDropMultiplier: 2.50,
+                SoulDropMultiplier: 2.50,
+                ChaosDropMultiplier: 2.50,
+                LifeDropMultiplier: 2.50,
+                CreationDropMultiplier: 2.00)),
+    ];
+
+    /// <summary>Validates economy, currency cap, tax, vault/trade, and jewel drop tuning options.</summary>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="vi">Whether to format validation errors in Vietnamese.</param>
+    /// <returns>Validation result.</returns>
+    public static PresetValidationResult ValidateEconomyTuning(EconomyTuningOptions options, bool vi = false)
+    {
+        if (options.MaxInventoryMoney < MinZenCap || options.MaxVaultMoney < MinZenCap)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giới hạn Zen túi đồ và rương phải tối thiểu {MinZenCap:N0} Zen."
+                : $"Inventory and Vault Zen caps must be at least {MinZenCap:N0} Zen.");
+        }
+
+        if (options.ZenDropMultiplierPercent is < MinZenDropMultiplierPercent or > MaxZenDropMultiplierPercent)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số rơi Zen phải từ {MinZenDropMultiplierPercent}% đến {MaxZenDropMultiplierPercent}%."
+                : $"Zen drop multiplier must be between {MinZenDropMultiplierPercent}% and {MaxZenDropMultiplierPercent}%.");
+        }
+
+        if (options.ShopMaxCoinAmount is < MinShopCoinCap or > MaxShopCoinCap)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Trần giá Coin cửa hàng cá nhân phải từ {MinShopCoinCap:N0} đến {MaxShopCoinCap:N0}."
+                : $"Personal Shop coin cap must be between {MinShopCoinCap:N0} and {MaxShopCoinCap:N0}.");
+        }
+
+        if (options.ShopMaxItemAmount is < MinShopItemCap or > MaxShopItemCap)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Trần số lượng Ngọc cửa hàng cá nhân phải từ {MinShopItemCap} đến {MaxShopItemCap:N0}."
+                : $"Personal Shop item/jewel cap must be between {MinShopItemCap} and {MaxShopItemCap:N0}.");
+        }
+
+        if (options.GoblinPointsPerInterval is < MinGoblinPointsPerInterval or > MaxGoblinPointsPerInterval)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Điểm Goblin thưởng theo giờ phải từ {MinGoblinPointsPerInterval} đến {MaxGoblinPointsPerInterval:N0}."
+                : $"Goblin Points per interval must be between {MinGoblinPointsPerInterval} and {MaxGoblinPointsPerInterval:N0}.");
+        }
+
+        if (!IsValidBoundedDouble(options.AuctionFeePercent, MinTradeTaxPercent, MaxTradeTaxPercent))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thuế Đấu giá (Auction) phải từ {MinTradeTaxPercent:0.#}% đến {MaxTradeTaxPercent:0.#}%."
+                : $"Auction fee must be between {MinTradeTaxPercent:0.#}% and {MaxTradeTaxPercent:0.#}%.");
+        }
+
+        if (!IsValidBoundedDouble(options.MarketFeePercent, MinTradeTaxPercent, MaxTradeTaxPercent))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thuế Chợ (Market) phải từ {MinTradeTaxPercent:0.#}% đến {MaxTradeTaxPercent:0.#}%."
+                : $"Market fee must be between {MinTradeTaxPercent:0.#}% and {MaxTradeTaxPercent:0.#}%.");
+        }
+
+        if (!IsValidBoundedDouble(options.EscrowFeePercent, MinTradeTaxPercent, MaxEscrowTaxPercent))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Phí Giao dịch Trung gian (Escrow) phải từ {MinTradeTaxPercent:0.#}% đến {MaxEscrowTaxPercent:0.#}%."
+                : $"Escrow fee must be between {MinTradeTaxPercent:0.#}% and {MaxEscrowTaxPercent:0.#}%.");
+        }
+
+        if (options.AuctionListingZenFee is < 0 or > MaxListingZenFee || options.MarketListingZenFee is < 0 or > MaxListingZenFee)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Phí đăng bán Zen phải từ 0 đến {MaxListingZenFee:N0}."
+                : $"Listing Zen fee must be between 0 and {MaxListingZenFee:N0}.");
+        }
+
+        if (options.MaxAuctionsPerAccount is < MinAccountListingLimit or > MaxAccountListingLimit
+            || options.MaxMarketListingsPerAccount is < MinAccountListingLimit or > MaxAccountListingLimit)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số đơn đấu giá / chợ tối đa mỗi tài khoản phải từ {MinAccountListingLimit} đến {MaxAccountListingLimit}."
+                : $"Max auctions/listings per account must be between {MinAccountListingLimit} and {MaxAccountListingLimit}.");
+        }
+
+        if (options.DefaultVaultCount is < MinDefaultVaultCount or > MaxDefaultVaultCount
+            || options.MaxVaultsPerAccount is < MinDefaultVaultCount or > MaxVaultsPerAccountCap
+            || options.DefaultVaultCount > options.MaxVaultsPerAccount)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số rương mặc định (1–{MaxDefaultVaultCount}) không được vượt quá trần rương tài khoản (1–{MaxVaultsPerAccountCap})."
+                : $"Default vault count (1–{MaxDefaultVaultCount}) cannot exceed max vaults per account (1–{MaxVaultsPerAccountCap}).");
+        }
+
+        if (options.VipExtraVaults is < 0 or > MaxVipExtraVaultsCap
+            || options.PurchaseExtraVaultCost is < 0 or > MaxVaultPurchaseCost)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Rương VIP thêm (0–{MaxVipExtraVaultsCap}) hoặc giá mở rương (0–{MaxVaultPurchaseCost:N0}) không hợp lệ."
+                : $"VIP extra vaults (0–{MaxVipExtraVaultsCap}) or vault unlock cost (0–{MaxVaultPurchaseCost:N0}) is out of range.");
+        }
+
+        if (options.OfflineTradeMaxDurationHours is < 0 or > MaxOfflineTradeHours
+            || options.OfflineTradeOpenFeeZen is < 0 or > MaxOfflineTradeOpenFeeZen
+            || options.OfflineTradeMinimumLevel is < MinCharacterRuleLevel or > MaxCharacterRuleLevel)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giới hạn Offtrade phải hợp lệ (giờ 0–{MaxOfflineTradeHours}, phí 0–{MaxOfflineTradeOpenFeeZen:N0}, cấp {MinCharacterRuleLevel}–{MaxCharacterRuleLevel})."
+                : $"Offline trade limits must be valid (hours 0–{MaxOfflineTradeHours}, fee 0–{MaxOfflineTradeOpenFeeZen:N0}, level {MinCharacterRuleLevel}–{MaxCharacterRuleLevel}).");
+        }
+
+        if (!IsValidMultiplier(options.BlessDropMultiplier)
+            || !IsValidMultiplier(options.SoulDropMultiplier)
+            || !IsValidMultiplier(options.ChaosDropMultiplier)
+            || !IsValidMultiplier(options.LifeDropMultiplier)
+            || !IsValidMultiplier(options.CreationDropMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số rơi các loại Ngọc (Bless/Soul/Chaos/Life/Creation) phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Jewel drop multipliers (Bless/Soul/Chaos/Life/Creation) must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Computes a non-mutating preview of applying <paramref name="options"/> to <paramref name="state"/>.</summary>
+    /// <param name="state">The current economy state.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="vi">Whether to format labels in Vietnamese.</param>
+    /// <returns>The preview summary.</returns>
+    public static EconomyPresetPreview PreviewEconomyTuning(
+        EconomyState state,
+        EconomyTuningOptions options,
+        bool vi = false)
+    {
+        var rows = new List<EconomyPreviewRow>();
+        var clampedCount = 0;
+
+        if (state.GameConfiguration is { } gc)
+        {
+            var nextInv = Math.Clamp(options.MaxInventoryMoney, MinZenCap, MaxZenCap);
+            var nextVault = Math.Clamp(options.MaxVaultMoney, MinZenCap, MaxZenCap);
+            rows.Add(new EconomyPreviewRow(
+                "zen-caps",
+                vi ? "Zen: Trần túi đồ / Rương" : "Zen: Inventory / Vault Caps",
+                $"{gc.MaximumInventoryMoney:N0} / {gc.MaximumVaultMoney:N0}",
+                $"{nextInv:N0} / {nextVault:N0}"));
+        }
+
+        if (state.RateTuning is { } rt)
+        {
+            var nextZenPct = Math.Clamp(options.ZenDropMultiplierPercent, MinZenDropMultiplierPercent, MaxZenDropMultiplierPercent);
+            if (nextZenPct != options.ZenDropMultiplierPercent)
+            {
+                clampedCount++;
+            }
+
+            rows.Add(new EconomyPreviewRow(
+                "zen-drop-mult",
+                vi ? "Zen: Hệ số rơi từ quái" : "Zen: Monster Drop Multiplier",
+                $"{rt.ZenDropMultiplierPercent}%",
+                $"{nextZenPct}%"));
+        }
+
+        if (state.PlayerShopCurrencies is { } shop)
+        {
+            var nextCoin = Math.Clamp(options.ShopMaxCoinAmount, MinShopCoinCap, MaxShopCoinCap);
+            var nextItem = Math.Clamp(options.ShopMaxItemAmount, MinShopItemCap, MaxShopItemCap);
+            rows.Add(new EconomyPreviewRow(
+                "shop-caps",
+                vi ? "Cửa hàng cá nhân: Trần Coin / Ngọc" : "Personal Shop: Coin / Item Caps",
+                $"{shop.MaximumCoinAmount:N0} / {shop.MaximumItemAmount:N0}",
+                $"{nextCoin:N0} / {nextItem:N0}"));
+        }
+
+        if (state.GoblinPoints is { } gp)
+        {
+            var nextGp = Math.Clamp(options.GoblinPointsPerInterval, MinGoblinPointsPerInterval, MaxGoblinPointsPerInterval);
+            rows.Add(new EconomyPreviewRow(
+                "goblin-points",
+                vi ? "Goblin Points: Thưởng mỗi chu kỳ" : "Goblin Points: Reward / Interval",
+                $"{gp.Points:N0}",
+                $"{nextGp:N0}"));
+        }
+
+        if (state.Auction is { } auction)
+        {
+            var nextFee = ClampDouble(options.AuctionFeePercent, MinTradeTaxPercent, MaxTradeTaxPercent);
+            rows.Add(new EconomyPreviewRow(
+                "auction-tax",
+                vi ? "Đấu giá: Thuế % / Trần tin" : "Auction: Tax % / Max Active",
+                $"{auction.FeePercent:0.#}% / {auction.MaxAuctionsPerAccount}",
+                $"{nextFee:0.#}% / {Math.Clamp(options.MaxAuctionsPerAccount, MinAccountListingLimit, MaxAccountListingLimit)}"));
+        }
+
+        if (state.Market is { } market)
+        {
+            var nextFee = ClampDouble(options.MarketFeePercent, MinTradeTaxPercent, MaxTradeTaxPercent);
+            rows.Add(new EconomyPreviewRow(
+                "market-tax",
+                vi ? "Chợ (Market): Thuế % / Trần tin" : "Market: Tax % / Max Listings",
+                $"{market.FeePercent:0.#}% / {market.MaxListingsPerAccount}",
+                $"{nextFee:0.#}% / {Math.Clamp(options.MaxMarketListingsPerAccount, MinAccountListingLimit, MaxAccountListingLimit)}"));
+        }
+
+        if (state.Escrow is { } escrow)
+        {
+            var nextFee = ClampDouble(options.EscrowFeePercent, MinTradeTaxPercent, MaxEscrowTaxPercent);
+            rows.Add(new EconomyPreviewRow(
+                "escrow-tax",
+                vi ? "Trung gian (Escrow): Phí %" : "Escrow: Service Fee %",
+                $"{escrow.FeePercent:0.#}%",
+                $"{nextFee:0.#}%"));
+        }
+
+        if (state.MultiVault is { } vault)
+        {
+            var nextDef = Math.Clamp(options.DefaultVaultCount, MinDefaultVaultCount, MaxDefaultVaultCount);
+            var nextMax = Math.Clamp(options.MaxVaultsPerAccount, nextDef, MaxVaultsPerAccountCap);
+            rows.Add(new EconomyPreviewRow(
+                "vault-limits",
+                vi ? "Rương mở rộng: Mặc định / Trần" : "Multi-Vault: Default / Max Pages",
+                $"{vault.DefaultVaultCount} / {vault.MaxVaultsPerAccount}",
+                $"{nextDef} / {nextMax}"));
+        }
+
+        if (state.OfflineTrade is { } offtrade)
+        {
+            var nextHours = Math.Clamp(options.OfflineTradeMaxDurationHours, 0, MaxOfflineTradeHours);
+            var nextFee = Math.Clamp(options.OfflineTradeOpenFeeZen, 0, MaxOfflineTradeOpenFeeZen);
+            rows.Add(new EconomyPreviewRow(
+                "offtrade-limits",
+                vi ? "Offtrade: Thời hạn / Phí mở" : "Offline Trade: Max Hours / Open Fee",
+                $"{offtrade.MaxDurationHours}h / {offtrade.OpenFeeZen:N0} Zen",
+                $"{nextHours}h / {nextFee:N0} Zen"));
+        }
+
+        if (state.GameConfiguration is { } jewelConfig)
+        {
+            foreach (var kind in Enum.GetValues<JewelKind>())
+            {
+                var mult = GetJewelMultiplier(options, kind);
+                var matching = jewelConfig.DropItemGroups
+                    .Where(g => ClassifyJewelDropGroup(g) == kind && g.Chance > 0)
+                    .ToList();
+
+                if (matching.Count == 0)
+                {
+                    continue;
+                }
+
+                var avgBefore = matching.Average(g => g.Chance);
+                var avgAfter = matching.Average(g =>
+                {
+                    if (g.Chance * mult > MaxDropChance)
+                    {
+                        clampedCount++;
+                    }
+
+                    return ClampDropChance(g.Chance, mult);
+                });
+
+                rows.Add(new EconomyPreviewRow(
+                    $"jewel-{kind.ToString().ToLowerInvariant()}",
+                    vi ? $"Ngọc {JewelLabelVi(kind)} ({matching.Count} nhóm)" : $"{JewelLabelEn(kind)} ({matching.Count} groups)",
+                    $"{avgBefore * 100:0.####}%",
+                    $"{avgAfter * 100:0.####}% ({mult:0.00}x)"));
+            }
+        }
+
+        return new EconomyPresetPreview(rows.Count, clampedCount, rows);
+    }
+
+    /// <summary>Captures a rollback snapshot for Economy, Currency Caps, Trade/Auction Fees &amp; Jewel Drops.</summary>
+    /// <param name="state">The current economy state.</param>
+    /// <returns>The captured snapshot.</returns>
+    public static EconomyRollbackSnapshot CaptureEconomySnapshot(EconomyState state)
+    {
+        var jewelChances = state.GameConfiguration?.DropItemGroups
+            .Where(g => ClassifyJewelDropGroup(g).HasValue)
+            .Select(g => (g, g.Chance))
+            .ToList()
+            ?? [];
+
+        return new EconomyRollbackSnapshot(
+            MaxInventoryMoney: state.GameConfiguration?.MaximumInventoryMoney,
+            MaxVaultMoney: state.GameConfiguration?.MaximumVaultMoney,
+            ClampMoneyOnPickup: state.GameConfiguration?.ClampMoneyOnPickup,
+            ZenDropMultiplierPercent: state.RateTuning?.ZenDropMultiplierPercent,
+            ShopMaxCoinAmount: state.PlayerShopCurrencies?.MaximumCoinAmount,
+            ShopMaxItemAmount: state.PlayerShopCurrencies?.MaximumItemAmount,
+            GoblinPointsPerInterval: state.GoblinPoints?.Points,
+            AuctionFeePercent: state.Auction?.FeePercent,
+            AuctionListingZenFee: state.Auction?.ListingZenFee,
+            MaxAuctionsPerAccount: state.Auction?.MaxAuctionsPerAccount,
+            MarketFeePercent: state.Market?.FeePercent,
+            MarketListingZenFee: state.Market?.ListingZenFee,
+            MaxMarketListingsPerAccount: state.Market?.MaxListingsPerAccount,
+            EscrowFeePercent: state.Escrow?.FeePercent,
+            DefaultVaultCount: state.MultiVault?.DefaultVaultCount,
+            MaxVaultsPerAccount: state.MultiVault?.MaxVaultsPerAccount,
+            VipExtraVaults: state.MultiVault?.VipExtraVaults,
+            PurchaseExtraVaultCost: state.MultiVault?.PurchaseExtraVaultCost,
+            OfflineTradeMaxDurationHours: state.OfflineTrade?.MaxDurationHours,
+            OfflineTradeOpenFeeZen: state.OfflineTrade?.OpenFeeZen,
+            OfflineTradeMinimumLevel: state.OfflineTrade?.MinimumLevel,
+            OfflineTradeAllowCoinCurrencies: state.OfflineTrade?.AllowCoinCurrencies,
+            JewelGroupChances: jewelChances);
+    }
+
+    /// <summary>Restores a previously captured <see cref="EconomyRollbackSnapshot"/>.</summary>
+    /// <param name="state">The economy state to restore.</param>
+    /// <param name="snapshot">The snapshot to restore.</param>
+    /// <returns>The number of configuration sections restored.</returns>
+    public static int RollbackEconomySnapshot(EconomyState state, EconomyRollbackSnapshot snapshot)
+    {
+        var restored = 0;
+
+        if (state.GameConfiguration is { } gc && snapshot.MaxInventoryMoney.HasValue)
+        {
+            gc.MaximumInventoryMoney = snapshot.MaxInventoryMoney.Value;
+            gc.MaximumVaultMoney = snapshot.MaxVaultMoney ?? gc.MaximumVaultMoney;
+            gc.ClampMoneyOnPickup = snapshot.ClampMoneyOnPickup ?? gc.ClampMoneyOnPickup;
+            foreach (var (group, chance) in snapshot.JewelGroupChances)
+            {
+                group.Chance = chance;
+            }
+
+            restored++;
+        }
+
+        if (state.RateTuning is { } rt && snapshot.ZenDropMultiplierPercent.HasValue)
+        {
+            rt.ZenDropMultiplierPercent = snapshot.ZenDropMultiplierPercent.Value;
+            restored++;
+        }
+
+        if (state.PlayerShopCurrencies is { } shop && snapshot.ShopMaxCoinAmount.HasValue)
+        {
+            shop.MaximumCoinAmount = snapshot.ShopMaxCoinAmount.Value;
+            shop.MaximumItemAmount = snapshot.ShopMaxItemAmount ?? shop.MaximumItemAmount;
+            restored++;
+        }
+
+        if (state.GoblinPoints is { } gp && snapshot.GoblinPointsPerInterval.HasValue)
+        {
+            gp.Points = snapshot.GoblinPointsPerInterval.Value;
+            restored++;
+        }
+
+        if (state.Auction is { } auction && snapshot.AuctionFeePercent.HasValue)
+        {
+            auction.FeePercent = snapshot.AuctionFeePercent.Value;
+            auction.ListingZenFee = snapshot.AuctionListingZenFee ?? auction.ListingZenFee;
+            auction.MaxAuctionsPerAccount = snapshot.MaxAuctionsPerAccount ?? auction.MaxAuctionsPerAccount;
+            restored++;
+        }
+
+        if (state.Market is { } market && snapshot.MarketFeePercent.HasValue)
+        {
+            market.FeePercent = snapshot.MarketFeePercent.Value;
+            market.ListingZenFee = snapshot.MarketListingZenFee ?? market.ListingZenFee;
+            market.MaxListingsPerAccount = snapshot.MaxMarketListingsPerAccount ?? market.MaxListingsPerAccount;
+            restored++;
+        }
+
+        if (state.Escrow is { } escrow && snapshot.EscrowFeePercent.HasValue)
+        {
+            escrow.FeePercent = snapshot.EscrowFeePercent.Value;
+            restored++;
+        }
+
+        if (state.MultiVault is { } vault && snapshot.DefaultVaultCount.HasValue)
+        {
+            vault.DefaultVaultCount = snapshot.DefaultVaultCount.Value;
+            vault.MaxVaultsPerAccount = snapshot.MaxVaultsPerAccount ?? vault.MaxVaultsPerAccount;
+            vault.VipExtraVaults = snapshot.VipExtraVaults ?? vault.VipExtraVaults;
+            vault.PurchaseExtraVaultCost = snapshot.PurchaseExtraVaultCost ?? vault.PurchaseExtraVaultCost;
+            restored++;
+        }
+
+        if (state.OfflineTrade is { } offtrade && snapshot.OfflineTradeMaxDurationHours.HasValue)
+        {
+            offtrade.MaxDurationHours = snapshot.OfflineTradeMaxDurationHours.Value;
+            offtrade.OpenFeeZen = snapshot.OfflineTradeOpenFeeZen ?? offtrade.OpenFeeZen;
+            offtrade.MinimumLevel = snapshot.OfflineTradeMinimumLevel ?? offtrade.MinimumLevel;
+            offtrade.AllowCoinCurrencies = snapshot.OfflineTradeAllowCoinCurrencies ?? offtrade.AllowCoinCurrencies;
+            restored++;
+        }
+
+        return restored;
+    }
+
+    /// <summary>Applies <paramref name="options"/> safely across Economy, Currency Caps, Trade/Auction Fees &amp; Jewel Drops.</summary>
+    /// <param name="state">The economy state to mutate.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="vi">Whether to localize validation errors in Vietnamese.</param>
+    /// <returns>The apply result.</returns>
+    public static EconomyPresetApplyResult ApplyEconomyTuning(
+        EconomyState state,
+        EconomyTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateEconomyTuning(options, vi);
+        if (!validation.IsValid)
+        {
+            return new EconomyPresetApplyResult(false, validation.ErrorMessage, 0, 0, null);
+        }
+
+        var snapshot = CaptureEconomySnapshot(state);
+        var updatedSections = 0;
+        var updatedJewelGroups = 0;
+
+        if (state.GameConfiguration is { } gc)
+        {
+            gc.MaximumInventoryMoney = Math.Clamp(options.MaxInventoryMoney, MinZenCap, MaxZenCap);
+            gc.MaximumVaultMoney = Math.Clamp(options.MaxVaultMoney, MinZenCap, MaxZenCap);
+            gc.ClampMoneyOnPickup = options.ClampMoneyOnPickup;
+
+            foreach (var group in gc.DropItemGroups)
+            {
+                if (ClassifyJewelDropGroup(group) is { } kind && group.Chance > 0)
+                {
+                    var mult = GetJewelMultiplier(options, kind);
+                    group.Chance = ClampDropChance(group.Chance, mult);
+                    updatedJewelGroups++;
+                }
+            }
+
+            updatedSections++;
+        }
+
+        if (state.RateTuning is { } rt)
+        {
+            var nextZenPct = Math.Clamp(options.ZenDropMultiplierPercent, MinZenDropMultiplierPercent, MaxZenDropMultiplierPercent);
+            if (nextZenPct != 100)
+            {
+                rt.Enabled = true;
+            }
+
+            rt.ZenDropMultiplierPercent = nextZenPct;
+            updatedSections++;
+        }
+
+        if (state.PlayerShopCurrencies is { } shop)
+        {
+            shop.MaximumCoinAmount = Math.Clamp(options.ShopMaxCoinAmount, MinShopCoinCap, MaxShopCoinCap);
+            shop.MaximumItemAmount = Math.Clamp(options.ShopMaxItemAmount, MinShopItemCap, MaxShopItemCap);
+            updatedSections++;
+        }
+
+        if (state.GoblinPoints is { } gp)
+        {
+            gp.Points = Math.Clamp(options.GoblinPointsPerInterval, MinGoblinPointsPerInterval, MaxGoblinPointsPerInterval);
+            updatedSections++;
+        }
+
+        if (state.Auction is { } auction)
+        {
+            auction.FeePercent = ClampDouble(options.AuctionFeePercent, MinTradeTaxPercent, MaxTradeTaxPercent);
+            auction.ListingZenFee = Math.Clamp(options.AuctionListingZenFee, 0, MaxListingZenFee);
+            auction.MaxAuctionsPerAccount = Math.Clamp(options.MaxAuctionsPerAccount, MinAccountListingLimit, MaxAccountListingLimit);
+            updatedSections++;
+        }
+
+        if (state.Market is { } market)
+        {
+            market.FeePercent = ClampDouble(options.MarketFeePercent, MinTradeTaxPercent, MaxTradeTaxPercent);
+            market.ListingZenFee = Math.Clamp(options.MarketListingZenFee, 0, MaxListingZenFee);
+            market.MaxListingsPerAccount = Math.Clamp(options.MaxMarketListingsPerAccount, MinAccountListingLimit, MaxAccountListingLimit);
+            updatedSections++;
+        }
+
+        if (state.Escrow is { } escrow)
+        {
+            escrow.FeePercent = ClampDouble(options.EscrowFeePercent, MinTradeTaxPercent, MaxEscrowTaxPercent);
+            updatedSections++;
+        }
+
+        if (state.MultiVault is { } vault)
+        {
+            vault.DefaultVaultCount = Math.Clamp(options.DefaultVaultCount, MinDefaultVaultCount, MaxDefaultVaultCount);
+            vault.MaxVaultsPerAccount = Math.Clamp(options.MaxVaultsPerAccount, vault.DefaultVaultCount, MaxVaultsPerAccountCap);
+            vault.VipExtraVaults = Math.Clamp(options.VipExtraVaults, 0, MaxVipExtraVaultsCap);
+            vault.PurchaseExtraVaultCost = Math.Clamp(options.PurchaseExtraVaultCost, 0, MaxVaultPurchaseCost);
+            updatedSections++;
+        }
+
+        if (state.OfflineTrade is { } offtrade)
+        {
+            offtrade.MaxDurationHours = Math.Clamp(options.OfflineTradeMaxDurationHours, 0, MaxOfflineTradeHours);
+            offtrade.OpenFeeZen = Math.Clamp(options.OfflineTradeOpenFeeZen, 0, MaxOfflineTradeOpenFeeZen);
+            offtrade.MinimumLevel = Math.Clamp(options.OfflineTradeMinimumLevel, MinCharacterRuleLevel, MaxCharacterRuleLevel);
+            offtrade.AllowCoinCurrencies = options.OfflineTradeAllowCoinCurrencies;
+            updatedSections++;
+        }
+
+        return new EconomyPresetApplyResult(true, null, updatedSections, updatedJewelGroups, snapshot);
+    }
+
+    /// <summary>Resets Economy, Currency Caps, Trade/Auction Fees &amp; Jewel Drops to Classic Retail defaults.</summary>
+    /// <param name="state">The economy state to reset.</param>
+    /// <returns>The apply result containing a rollback snapshot.</returns>
+    public static EconomyPresetApplyResult ResetEconomyToDefaults(EconomyState state)
+        => ApplyEconomyTuning(state, EconomyPresets[0].Options);
+
+    /// <summary>Classifies a <see cref="DropItemGroup"/> into one of the five core jewels if applicable.</summary>
+    /// <param name="group">The drop item group.</param>
+    /// <returns>The jewel kind, or <see langword="null"/> if not a core jewel group.</returns>
+    public static JewelKind? ClassifyJewelDropGroup(DropItemGroup group)
+    {
+        if (group.ItemType != SpecialItemType.Jewel)
+        {
+            return null;
+        }
+
+        foreach (var item in group.PossibleItems)
+        {
+            switch ((item.Group, item.Number))
+            {
+                case (14, 13):
+                    return JewelKind.Bless;
+                case (14, 14):
+                    return JewelKind.Soul;
+                case (12, 15):
+                    return JewelKind.Chaos;
+                case (14, 16):
+                    return JewelKind.Life;
+                case (14, 22):
+                    return JewelKind.Creation;
+            }
+        }
+
+        var desc = $"{group.Description.ValueInNeutralLanguage} {group.Description}";
+        if (desc.Contains("Bless", StringComparison.OrdinalIgnoreCase))
+        {
+            return JewelKind.Bless;
+        }
+
+        if (desc.Contains("Soul", StringComparison.OrdinalIgnoreCase))
+        {
+            return JewelKind.Soul;
+        }
+
+        if (desc.Contains("Chaos", StringComparison.OrdinalIgnoreCase))
+        {
+            return JewelKind.Chaos;
+        }
+
+        if (desc.Contains("Life", StringComparison.OrdinalIgnoreCase))
+        {
+            return JewelKind.Life;
+        }
+
+        if (desc.Contains("Creation", StringComparison.OrdinalIgnoreCase))
+        {
+            return JewelKind.Creation;
+        }
+
+        return null;
+    }
+
+    private static bool IsValidBoundedDouble(double value, double min, double max)
+        => !double.IsNaN(value) && !double.IsInfinity(value) && value >= min && value <= max;
+
+    private static double ClampDouble(double value, double min, double max)
+        => Math.Round(Math.Clamp(value, min, max), 2);
+
+    private static double GetJewelMultiplier(EconomyTuningOptions options, JewelKind kind) => kind switch
+    {
+        JewelKind.Bless => options.BlessDropMultiplier,
+        JewelKind.Soul => options.SoulDropMultiplier,
+        JewelKind.Chaos => options.ChaosDropMultiplier,
+        JewelKind.Life => options.LifeDropMultiplier,
+        JewelKind.Creation => options.CreationDropMultiplier,
+        _ => 1.00,
+    };
+
+    private static string JewelLabelEn(JewelKind kind) => kind switch
+    {
+        JewelKind.Bless => "Jewel of Bless",
+        JewelKind.Soul => "Jewel of Soul",
+        JewelKind.Chaos => "Jewel of Chaos",
+        JewelKind.Life => "Jewel of Life",
+        JewelKind.Creation => "Jewel of Creation",
+        _ => kind.ToString(),
+    };
+
+    private static string JewelLabelVi(JewelKind kind) => kind switch
+    {
+        JewelKind.Bless => "Ước Nguyện (Bless)",
+        JewelKind.Soul => "Tâm Linh (Soul)",
+        JewelKind.Chaos => "Hỗn Nguyên (Chaos)",
+        JewelKind.Life => "Sinh Mệnh (Life)",
+        JewelKind.Creation => "Sáng Tạo (Creation)",
+        _ => kind.ToString(),
+    };
+
+    /// <summary>Core jewel kinds supported by <c>UX-RAW-05</c> drop multipliers.</summary>
+    public enum JewelKind
+    {
+        /// <summary>Jewel of Bless (14, 13).</summary>
+        Bless,
+
+        /// <summary>Jewel of Soul (14, 14).</summary>
+        Soul,
+
+        /// <summary>Jewel of Chaos (12, 15).</summary>
+        Chaos,
+
+        /// <summary>Jewel of Life (14, 16).</summary>
+        Life,
+
+        /// <summary>Jewel of Creation (14, 22).</summary>
+        Creation,
+    }
+
+    /// <summary>Mutable container of Economy, Currency Caps, Trade/Auction Fees &amp; Jewel Drop configurations.</summary>
+    public sealed class EconomyState
+    {
+        /// <summary>Gets or sets the game configuration (Zen caps &amp; jewel drop groups).</summary>
+        public GameConfiguration? GameConfiguration { get; set; }
+
+        /// <summary>Gets or sets the rate tuning configuration (Zen drop multiplier).</summary>
+        public RateTuningConfiguration? RateTuning { get; set; }
+
+        /// <summary>Gets or sets the personal shop currency caps configuration.</summary>
+        public PlayerShopCurrenciesConfiguration? PlayerShopCurrencies { get; set; }
+
+        /// <summary>Gets or sets the Goblin Points playtime reward configuration.</summary>
+        public GoblinPointsForPlayTimeConfiguration? GoblinPoints { get; set; }
+
+        /// <summary>Gets or sets the Item Auction configuration.</summary>
+        public AuctionConfiguration? Auction { get; set; }
+
+        /// <summary>Gets or sets the Item Market configuration.</summary>
+        public MarketConfiguration? Market { get; set; }
+
+        /// <summary>Gets or sets the Escrow Contracts configuration.</summary>
+        public EscrowConfiguration? Escrow { get; set; }
+
+        /// <summary>Gets or sets the Multi-Vault configuration.</summary>
+        public MultiVaultConfiguration? MultiVault { get; set; }
+
+        /// <summary>Gets or sets the Offline Trade configuration.</summary>
+        public OfflineTradeConfiguration? OfflineTrade { get; set; }
+    }
+
+    /// <summary>Economy, Currency Caps, Trade/Auction Fees &amp; Jewel Drop tuning options.</summary>
+    public sealed record EconomyTuningOptions(
+        int MaxInventoryMoney,
+        int MaxVaultMoney,
+        bool ClampMoneyOnPickup,
+        int ZenDropMultiplierPercent,
+        int ShopMaxCoinAmount,
+        int ShopMaxItemAmount,
+        int GoblinPointsPerInterval,
+        double AuctionFeePercent,
+        int AuctionListingZenFee,
+        int MaxAuctionsPerAccount,
+        double MarketFeePercent,
+        int MarketListingZenFee,
+        int MaxMarketListingsPerAccount,
+        double EscrowFeePercent,
+        int DefaultVaultCount,
+        int MaxVaultsPerAccount,
+        int VipExtraVaults,
+        int PurchaseExtraVaultCost,
+        int OfflineTradeMaxDurationHours,
+        int OfflineTradeOpenFeeZen,
+        int OfflineTradeMinimumLevel,
+        bool OfflineTradeAllowCoinCurrencies,
+        double BlessDropMultiplier,
+        double SoulDropMultiplier,
+        double ChaosDropMultiplier,
+        double LifeDropMultiplier,
+        double CreationDropMultiplier);
+
+    /// <summary>Named Economy preset definition.</summary>
+    public sealed record EconomyPresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        EconomyTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Preview row for Economy &amp; Jewel tuning.</summary>
+    public sealed record EconomyPreviewRow(
+        string Id,
+        string Label,
+        string CurrentValue,
+        string NextValue);
+
+    /// <summary>Non-mutating Economy preset preview.</summary>
+    public sealed record EconomyPresetPreview(
+        int RowCount,
+        int ClampedCount,
+        IReadOnlyList<EconomyPreviewRow> Rows);
+
+    /// <summary>Rollback snapshot captured before applying or resetting Economy tuning.</summary>
+    public sealed record EconomyRollbackSnapshot(
+        int? MaxInventoryMoney,
+        int? MaxVaultMoney,
+        bool? ClampMoneyOnPickup,
+        int? ZenDropMultiplierPercent,
+        int? ShopMaxCoinAmount,
+        int? ShopMaxItemAmount,
+        int? GoblinPointsPerInterval,
+        double? AuctionFeePercent,
+        int? AuctionListingZenFee,
+        int? MaxAuctionsPerAccount,
+        double? MarketFeePercent,
+        int? MarketListingZenFee,
+        int? MaxMarketListingsPerAccount,
+        double? EscrowFeePercent,
+        int? DefaultVaultCount,
+        int? MaxVaultsPerAccount,
+        int? VipExtraVaults,
+        int? PurchaseExtraVaultCost,
+        int? OfflineTradeMaxDurationHours,
+        int? OfflineTradeOpenFeeZen,
+        int? OfflineTradeMinimumLevel,
+        bool? OfflineTradeAllowCoinCurrencies,
+        IReadOnlyList<(DropItemGroup Group, double Chance)> JewelGroupChances);
+
+    /// <summary>Result of applying or resetting Economy tuning.</summary>
+    public sealed record EconomyPresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedSectionsCount,
+        int UpdatedJewelGroupsCount,
+        EconomyRollbackSnapshot? RollbackSnapshot);
 }

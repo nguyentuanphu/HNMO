@@ -7,10 +7,16 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.ItemAuction;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -133,6 +139,53 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private DayOfWeek _siegeBattleDay = DayOfWeek.Sunday;
     private string _siegeBattleTimeText = "20:00";
 
+    private string _selectedEconomyPresetId = "classic-retail";
+    private ConfigHelperPresetService.EconomyState _economyState = new();
+    private ConfigHelperPresetService.EconomyRollbackSnapshot? _economyRollbackSnapshot;
+    private PlugInSettingsEdit? _playerShopEdit;
+    private bool _playerShopActive = true;
+    private PlugInSettingsEdit? _goblinPointsEdit;
+    private bool _goblinPointsActive = true;
+    private PlugInSettingsEdit? _auctionEdit;
+    private bool _auctionActive = true;
+    private PlugInSettingsEdit? _marketEdit;
+    private bool _marketActive = true;
+    private PlugInSettingsEdit? _escrowEdit;
+    private bool _escrowActive = true;
+    private PlugInSettingsEdit? _multiVaultEdit;
+    private bool _multiVaultActive = true;
+    private PlugInSettingsEdit? _offlineTradeEdit;
+    private bool _offlineTradeActive = true;
+    private bool _economyDirty;
+
+    private int _ecoMaxInventoryMoney = 2_000_000_000;
+    private int _ecoMaxVaultMoney = 2_000_000_000;
+    private bool _ecoClampMoneyOnPickup;
+    private int _ecoZenDropMultiplierPercent = 100;
+    private int _ecoShopMaxCoinAmount = 1_000_000;
+    private int _ecoShopMaxItemAmount = 1_000;
+    private int _ecoGoblinPointsPerInterval = 10;
+    private double _ecoAuctionFeePercent = 5.0;
+    private int _ecoAuctionListingZenFee = 10_000;
+    private int _ecoMaxAuctionsPerAccount = 5;
+    private double _ecoMarketFeePercent = 5.0;
+    private int _ecoMarketListingZenFee = 10_000;
+    private int _ecoMaxMarketListingsPerAccount = 10;
+    private double _ecoEscrowFeePercent = 2.5;
+    private int _ecoDefaultVaultCount = 2;
+    private int _ecoMaxVaultsPerAccount = 5;
+    private int _ecoVipExtraVaults = 1;
+    private int _ecoPurchaseExtraVaultCost = 200;
+    private int _ecoOfflineTradeMaxDurationHours = 48;
+    private int _ecoOfflineTradeOpenFeeZen;
+    private int _ecoOfflineTradeMinimumLevel = 6;
+    private bool _ecoOfflineTradeAllowCoinCurrencies = true;
+    private double _ecoBlessDropMultiplier = 1.00;
+    private double _ecoSoulDropMultiplier = 1.00;
+    private double _ecoChaosDropMultiplier = 1.00;
+    private double _ecoLifeDropMultiplier = 1.00;
+    private double _ecoCreationDropMultiplier = 1.00;
+
     /// <summary>Gets or sets the optional clock override used for deterministic trigger previews in tests.</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.UtcNow;
 
@@ -230,6 +283,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
             await this.LoadScheduleStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadPvpSiegeStateAsync(config, cancellationToken).ConfigureAwait(true);
+            await this.LoadEconomyStateAsync(config, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -606,6 +660,241 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             isError: false);
     }
 
+    private async Task LoadEconomyStateAsync(GameConfiguration config, CancellationToken cancellationToken)
+    {
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, psActive, psSaved) = await PlugInSettings.ReadStoredAsync<PlayerShopCurrenciesConfiguration>(persistence, typeof(PlayerShopCurrenciesFeaturePlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, gpActive, gpSaved) = await PlugInSettings.ReadStoredAsync<GoblinPointsForPlayTimeConfiguration>(persistence, typeof(GoblinPointsForPlayTimePlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, aucActive, aucSaved) = await PlugInSettings.ReadStoredAsync<AuctionConfiguration>(persistence, typeof(ItemAuctionPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, mktActive, mktSaved) = await PlugInSettings.ReadStoredAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, escActive, escSaved) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(persistence, typeof(EscrowContractsPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, mvActive, mvSaved) = await PlugInSettings.ReadStoredAsync<MultiVaultConfiguration>(persistence, typeof(MultiVaultPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, otActive, otSaved) = await PlugInSettings.ReadStoredAsync<OfflineTradeConfiguration>(persistence, typeof(OfflineTradePlugIn), cancellationToken).ConfigureAwait(true);
+
+            this._playerShopActive = psActive;
+            this._goblinPointsActive = gpActive;
+            this._auctionActive = aucActive;
+            this._marketActive = mktActive;
+            this._escrowActive = escActive;
+            this._multiVaultActive = mvActive;
+            this._offlineTradeActive = otActive;
+
+            this._playerShopEdit = PlugInSettingsEdit.Of(typeof(PlayerShopCurrenciesFeaturePlugIn), psSaved, psActive);
+            this._goblinPointsEdit = PlugInSettingsEdit.Of(typeof(GoblinPointsForPlayTimePlugIn), gpSaved, gpActive);
+            this._auctionEdit = PlugInSettingsEdit.Of(typeof(ItemAuctionPlugIn), aucSaved, aucActive);
+            this._marketEdit = PlugInSettingsEdit.Of(typeof(MarketPlugIn), mktSaved, mktActive);
+            this._escrowEdit = PlugInSettingsEdit.Of(typeof(EscrowContractsPlugIn), escSaved, escActive);
+            this._multiVaultEdit = PlugInSettingsEdit.Of(typeof(MultiVaultPlugIn), mvSaved, mvActive);
+            this._offlineTradeEdit = PlugInSettingsEdit.Of(typeof(OfflineTradePlugIn), otSaved, otActive);
+
+            this._economyState = new ConfigHelperPresetService.EconomyState
+            {
+                GameConfiguration = config,
+                RateTuning = this._pvpSiegeState.RateTuning,
+                PlayerShopCurrencies = psSaved ?? new PlayerShopCurrenciesConfiguration(),
+                GoblinPoints = gpSaved ?? new GoblinPointsForPlayTimeConfiguration(),
+                Auction = aucSaved ?? new AuctionConfiguration(),
+                Market = mktSaved ?? new MarketConfiguration(),
+                Escrow = escSaved ?? new EscrowConfiguration(),
+                MultiVault = mvSaved ?? new MultiVaultConfiguration(),
+                OfflineTrade = otSaved ?? new OfflineTradeConfiguration(),
+            };
+        }
+        else
+        {
+            this._economyState = new ConfigHelperPresetService.EconomyState
+            {
+                GameConfiguration = config,
+                RateTuning = this._pvpSiegeState.RateTuning,
+                PlayerShopCurrencies = new PlayerShopCurrenciesConfiguration(),
+                GoblinPoints = new GoblinPointsForPlayTimeConfiguration(),
+                Auction = new AuctionConfiguration(),
+                Market = new MarketConfiguration(),
+                Escrow = new EscrowConfiguration(),
+                MultiVault = new MultiVaultConfiguration(),
+                OfflineTrade = new OfflineTradeConfiguration(),
+            };
+        }
+
+        this.SyncEconomyFieldsFromState();
+        this._economyRollbackSnapshot = null;
+        this._economyDirty = false;
+    }
+
+    private void SyncEconomyFieldsFromState()
+    {
+        if (this._economyState.GameConfiguration is { } gc)
+        {
+            this._ecoMaxInventoryMoney = gc.MaximumInventoryMoney;
+            this._ecoMaxVaultMoney = gc.MaximumVaultMoney;
+            this._ecoClampMoneyOnPickup = gc.ClampMoneyOnPickup;
+        }
+
+        if (this._economyState.RateTuning is { } rt)
+        {
+            this._ecoZenDropMultiplierPercent = rt.ZenDropMultiplierPercent;
+        }
+
+        if (this._economyState.PlayerShopCurrencies is { } shop)
+        {
+            this._ecoShopMaxCoinAmount = shop.MaximumCoinAmount;
+            this._ecoShopMaxItemAmount = shop.MaximumItemAmount;
+        }
+
+        if (this._economyState.GoblinPoints is { } gp)
+        {
+            this._ecoGoblinPointsPerInterval = gp.Points;
+        }
+
+        if (this._economyState.Auction is { } auction)
+        {
+            this._ecoAuctionFeePercent = auction.FeePercent;
+            this._ecoAuctionListingZenFee = auction.ListingZenFee;
+            this._ecoMaxAuctionsPerAccount = auction.MaxAuctionsPerAccount;
+        }
+
+        if (this._economyState.Market is { } market)
+        {
+            this._ecoMarketFeePercent = market.FeePercent;
+            this._ecoMarketListingZenFee = market.ListingZenFee;
+            this._ecoMaxMarketListingsPerAccount = market.MaxListingsPerAccount;
+        }
+
+        if (this._economyState.Escrow is { } escrow)
+        {
+            this._ecoEscrowFeePercent = escrow.FeePercent;
+        }
+
+        if (this._economyState.MultiVault is { } vault)
+        {
+            this._ecoDefaultVaultCount = vault.DefaultVaultCount;
+            this._ecoMaxVaultsPerAccount = vault.MaxVaultsPerAccount;
+            this._ecoVipExtraVaults = vault.VipExtraVaults;
+            this._ecoPurchaseExtraVaultCost = vault.PurchaseExtraVaultCost;
+        }
+
+        if (this._economyState.OfflineTrade is { } offtrade)
+        {
+            this._ecoOfflineTradeMaxDurationHours = offtrade.MaxDurationHours;
+            this._ecoOfflineTradeOpenFeeZen = offtrade.OpenFeeZen;
+            this._ecoOfflineTradeMinimumLevel = offtrade.MinimumLevel;
+            this._ecoOfflineTradeAllowCoinCurrencies = offtrade.AllowCoinCurrencies;
+        }
+    }
+
+    private void SelectEconomyPreset(ConfigHelperPresetService.EconomyPresetDefinition preset)
+    {
+        this._selectedEconomyPresetId = preset.Id;
+        var o = preset.Options;
+        this._ecoMaxInventoryMoney = o.MaxInventoryMoney;
+        this._ecoMaxVaultMoney = o.MaxVaultMoney;
+        this._ecoClampMoneyOnPickup = o.ClampMoneyOnPickup;
+        this._ecoZenDropMultiplierPercent = o.ZenDropMultiplierPercent;
+        this._ecoShopMaxCoinAmount = o.ShopMaxCoinAmount;
+        this._ecoShopMaxItemAmount = o.ShopMaxItemAmount;
+        this._ecoGoblinPointsPerInterval = o.GoblinPointsPerInterval;
+        this._ecoAuctionFeePercent = o.AuctionFeePercent;
+        this._ecoAuctionListingZenFee = o.AuctionListingZenFee;
+        this._ecoMaxAuctionsPerAccount = o.MaxAuctionsPerAccount;
+        this._ecoMarketFeePercent = o.MarketFeePercent;
+        this._ecoMarketListingZenFee = o.MarketListingZenFee;
+        this._ecoMaxMarketListingsPerAccount = o.MaxMarketListingsPerAccount;
+        this._ecoEscrowFeePercent = o.EscrowFeePercent;
+        this._ecoDefaultVaultCount = o.DefaultVaultCount;
+        this._ecoMaxVaultsPerAccount = o.MaxVaultsPerAccount;
+        this._ecoVipExtraVaults = o.VipExtraVaults;
+        this._ecoPurchaseExtraVaultCost = o.PurchaseExtraVaultCost;
+        this._ecoOfflineTradeMaxDurationHours = o.OfflineTradeMaxDurationHours;
+        this._ecoOfflineTradeOpenFeeZen = o.OfflineTradeOpenFeeZen;
+        this._ecoOfflineTradeMinimumLevel = o.OfflineTradeMinimumLevel;
+        this._ecoOfflineTradeAllowCoinCurrencies = o.OfflineTradeAllowCoinCurrencies;
+        this._ecoBlessDropMultiplier = o.BlessDropMultiplier;
+        this._ecoSoulDropMultiplier = o.SoulDropMultiplier;
+        this._ecoChaosDropMultiplier = o.ChaosDropMultiplier;
+        this._ecoLifeDropMultiplier = o.LifeDropMultiplier;
+        this._ecoCreationDropMultiplier = o.CreationDropMultiplier;
+    }
+
+    private ConfigHelperPresetService.EconomyTuningOptions CurrentEconomyOptions() =>
+        new(
+            this._ecoMaxInventoryMoney,
+            this._ecoMaxVaultMoney,
+            this._ecoClampMoneyOnPickup,
+            this._ecoZenDropMultiplierPercent,
+            this._ecoShopMaxCoinAmount,
+            this._ecoShopMaxItemAmount,
+            this._ecoGoblinPointsPerInterval,
+            this._ecoAuctionFeePercent,
+            this._ecoAuctionListingZenFee,
+            this._ecoMaxAuctionsPerAccount,
+            this._ecoMarketFeePercent,
+            this._ecoMarketListingZenFee,
+            this._ecoMaxMarketListingsPerAccount,
+            this._ecoEscrowFeePercent,
+            this._ecoDefaultVaultCount,
+            this._ecoMaxVaultsPerAccount,
+            this._ecoVipExtraVaults,
+            this._ecoPurchaseExtraVaultCost,
+            this._ecoOfflineTradeMaxDurationHours,
+            this._ecoOfflineTradeOpenFeeZen,
+            this._ecoOfflineTradeMinimumLevel,
+            this._ecoOfflineTradeAllowCoinCurrencies,
+            this._ecoBlessDropMultiplier,
+            this._ecoSoulDropMultiplier,
+            this._ecoChaosDropMultiplier,
+            this._ecoLifeDropMultiplier,
+            this._ecoCreationDropMultiplier);
+
+    private ConfigHelperPresetService.EconomyPresetPreview BuildEconomyPreview() =>
+        ConfigHelperPresetService.PreviewEconomyTuning(this._economyState, this.CurrentEconomyOptions(), IsVi);
+
+    private void ApplyEconomyPreset()
+    {
+        var result = ConfigHelperPresetService.ApplyEconomyTuning(this._economyState, this.CurrentEconomyOptions(), IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(result.ErrorMessage ?? L("Invalid economy tuning values.", "Thông số kinh tế không hợp lệ."), isError: true);
+            return;
+        }
+
+        this._economyRollbackSnapshot = result.RollbackSnapshot;
+        this._economyDirty = true;
+        this.SetStatus(
+            L($"Applied economy tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedJewelGroupsCount} jewel drop groups updated). Click Save Changes to persist.",
+              $"Đã áp dụng cấu hình kinh tế ({result.UpdatedSectionsCount} mục, {result.UpdatedJewelGroupsCount} nhóm rơi Ngọc). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetEconomyDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetEconomyToDefaults(this._economyState);
+        this._economyRollbackSnapshot = result.RollbackSnapshot;
+        this._economyDirty = true;
+        this.SelectEconomyPreset(ConfigHelperPresetService.EconomyPresets[0]);
+        this.SetStatus(
+            L("Reset Economy, Currency Caps, Trade/Auction Fees & Jewel Rates to Classic Retail defaults. Click Save Changes to persist.",
+              "Đã khôi phục Kinh tế, Trần tiền tệ, Thuế giao dịch & Tỉ lệ Ngọc về mặc định Classic Retail. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackEconomyPreset()
+    {
+        if (this._economyRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackEconomySnapshot(this._economyState, this._economyRollbackSnapshot);
+        this._economyRollbackSnapshot = null;
+        this._economyDirty = true;
+        this.SyncEconomyFieldsFromState();
+        this.SetStatus(
+            L($"Rolled back {restored} economy configuration sections.",
+              $"Đã hoàn tác {restored} mục cấu hình kinh tế."),
+            isError: false);
+    }
+
     private ConfigHelperPresetService.SkillTuningOptions CurrentSkillOptions() =>
         new(this._manaMultiplier, this._abilityMultiplier, this._buffDurationMultiplier);
 
@@ -877,6 +1166,15 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._scheduleDirty = false;
             }
 
+            if ((this._pvpSiegeDirty || this._economyDirty)
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider rtPersistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations rtPluginOps
+                && this._rateTuningEdit is not null
+                && this._pvpSiegeState.RateTuning is not null)
+            {
+                await this._rateTuningEdit.SaveAsync(rtPersistence, rtPluginOps, this._pvpSiegeState.RateTuning, this._rateTuningActive).ConfigureAwait(true);
+            }
+
             if (this._pvpSiegeDirty
                 && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider pvpPersistence
                 && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations pvpPluginOps)
@@ -884,11 +1182,6 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 if (this._combatLimitsEdit is not null && this._pvpSiegeState.CombatLimits is not null)
                 {
                     await this._combatLimitsEdit.SaveAsync(pvpPersistence, pvpPluginOps, this._pvpSiegeState.CombatLimits, this._combatLimitsActive).ConfigureAwait(true);
-                }
-
-                if (this._rateTuningEdit is not null && this._pvpSiegeState.RateTuning is not null)
-                {
-                    await this._rateTuningEdit.SaveAsync(pvpPersistence, pvpPluginOps, this._pvpSiegeState.RateTuning, this._rateTuningActive).ConfigureAwait(true);
                 }
 
                 if (this._pkClearEdit is not null && this._pvpSiegeState.PkClear is not null)
@@ -907,6 +1200,48 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 }
 
                 this._pvpSiegeDirty = false;
+            }
+
+            if (this._economyDirty
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider ecoPersistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations ecoPluginOps)
+            {
+                if (this._playerShopEdit is not null && this._economyState.PlayerShopCurrencies is not null)
+                {
+                    await this._playerShopEdit.SaveAsync(ecoPersistence, ecoPluginOps, this._economyState.PlayerShopCurrencies, this._playerShopActive).ConfigureAwait(true);
+                }
+
+                if (this._goblinPointsEdit is not null && this._economyState.GoblinPoints is not null)
+                {
+                    await this._goblinPointsEdit.SaveAsync(ecoPersistence, ecoPluginOps, this._economyState.GoblinPoints, this._goblinPointsActive).ConfigureAwait(true);
+                }
+
+                if (this._auctionEdit is not null && this._economyState.Auction is not null)
+                {
+                    await this._auctionEdit.SaveAsync(ecoPersistence, ecoPluginOps, this._economyState.Auction, this._auctionActive).ConfigureAwait(true);
+                }
+
+                if (this._marketEdit is not null && this._economyState.Market is not null)
+                {
+                    await this._marketEdit.SaveAsync(ecoPersistence, ecoPluginOps, this._economyState.Market, this._marketActive).ConfigureAwait(true);
+                }
+
+                if (this._escrowEdit is not null && this._economyState.Escrow is not null)
+                {
+                    await this._escrowEdit.SaveAsync(ecoPersistence, ecoPluginOps, this._economyState.Escrow, this._escrowActive).ConfigureAwait(true);
+                }
+
+                if (this._multiVaultEdit is not null && this._economyState.MultiVault is not null)
+                {
+                    await this._multiVaultEdit.SaveAsync(ecoPersistence, ecoPluginOps, this._economyState.MultiVault, this._multiVaultActive).ConfigureAwait(true);
+                }
+
+                if (this._offlineTradeEdit is not null && this._economyState.OfflineTrade is not null)
+                {
+                    await this._offlineTradeEdit.SaveAsync(ecoPersistence, ecoPluginOps, this._economyState.OfflineTrade, this._offlineTradeActive).ConfigureAwait(true);
+                }
+
+                this._economyDirty = false;
             }
 
             var msg = L("Configuration changes saved.", "Đã lưu thay đổi cấu hình.");

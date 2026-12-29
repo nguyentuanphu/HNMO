@@ -880,3 +880,224 @@
         </div>
     }
 </CollapsibleSection>
+
+<CollapsibleSection Title="@L("7. Economy, Currency Caps, Trade/Auction Fees & Jewel Rates", "7. Kinh tế, Trần Tiền tệ, Thuế Giao dịch/Đấu giá & Tỉ lệ Ngọc")" StorageKey="ch-economy-presets" InitiallyExpanded="true">
+    <p class="text-muted mb-3">
+        @L("Configure Zen, WCoin & Goblin Point caps, Auction/Market/Escrow fees, Multi-Vault & Offline Trade limits, and per-jewel drop multipliers (Bless/Soul/Chaos/Life/Creation) safely with strict bounds, preview, rollback, and reset-to-default.",
+           "Cân chỉnh trần Zen, WCoin & Goblin Point, thuế Đấu giá/Chợ/Trung gian, giới hạn Rương & Treo bán Offline, cùng hệ số rơi từng loại Ngọc (Bless/Soul/Chaos/Life/Creation) an toàn với kiểm tra giới hạn, xem trước, hoàn tác và khôi phục mặc định.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-eco-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.EconomyPresets)
+        {
+            var isSelected = string.Equals(this._selectedEconomyPresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-4" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-eco-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectEconomyPreset(preset)">
+                            @L("Load Preset", "Nạp gói này")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6" id="ch-eco-currency-section">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("Zen, WCoin & Goblin Point Caps", "Trần Zen, WCoin & Goblin Point")</div>
+                <div class="card-body row g-2">
+                    <div class="col-md-6">
+                        <label for="ch-eco-inv-zen" class="form-label">@L("Inventory Zen Cap", "Trần Zen Túi đồ")</label>
+                        <input id="ch-eco-inv-zen" type="number" min="100000" max="2147483647" class="form-control form-control-sm" @bind="this._ecoMaxInventoryMoney" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-eco-vault-zen" class="form-label">@L("Vault Zen Cap", "Trần Zen Rương")</label>
+                        <input id="ch-eco-vault-zen" type="number" min="100000" max="2147483647" class="form-control form-control-sm" @bind="this._ecoMaxVaultMoney" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-zen-mult" class="form-label">@L("Zen Drop % (10–1000%)", "Hệ số Zen rơi (10–1000%)")</label>
+                        <input id="ch-eco-zen-mult" type="number" min="10" max="1000" class="form-control form-control-sm" @bind="this._ecoZenDropMultiplierPercent" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-shop-coin" class="form-label">@L("Shop Coin Cap (WCoin/GP)", "Trần Coin Shop (WCoin/GP)")</label>
+                        <input id="ch-eco-shop-coin" type="number" min="0" max="100000000" class="form-control form-control-sm" @bind="this._ecoShopMaxCoinAmount" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-shop-item" class="form-label">@L("Shop Jewel Cap (1–65,535)", "Trần Ngọc Shop (1–65,535)")</label>
+                        <input id="ch-eco-shop-item" type="number" min="1" max="65535" class="form-control form-control-sm" @bind="this._ecoShopMaxItemAmount" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-eco-gp-points" class="form-label">@L("Goblin Points / Interval", "Goblin Points / Chu kỳ chơi")</label>
+                        <input id="ch-eco-gp-points" type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._ecoGoblinPointsPerInterval" />
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check">
+                            <input id="ch-eco-clamp-zen" type="checkbox" class="form-check-input" @bind="this._ecoClampMoneyOnPickup" />
+                            <label for="ch-eco-clamp-zen" class="form-check-label">@L("Clamp Zen on Pickup", "Tự cắt gọn Zen khi nhặt")</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6" id="ch-eco-tax-section">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("Auction, Market & Escrow Fees", "Thuế Đấu giá, Chợ & Trung gian")</div>
+                <div class="card-body row g-2">
+                    <div class="col-md-4">
+                        <label for="ch-eco-auction-fee" class="form-label">@L("Auction Tax (0–50%)", "Thuế Đấu giá (0–50%)")</label>
+                        <input id="ch-eco-auction-fee" type="number" step="0.5" min="0" max="50" class="form-control form-control-sm" @bind="this._ecoAuctionFeePercent" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-auction-zen" class="form-label">@L("Auction Listing Zen", "Phí đăng Đấu giá (Zen)")</label>
+                        <input id="ch-eco-auction-zen" type="number" min="0" max="100000000" class="form-control form-control-sm" @bind="this._ecoAuctionListingZenFee" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-auction-max" class="form-label">@L("Max Auctions / Acc (1–50)", "Đấu giá tối đa / TK (1–50)")</label>
+                        <input id="ch-eco-auction-max" type="number" min="1" max="50" class="form-control form-control-sm" @bind="this._ecoMaxAuctionsPerAccount" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-market-fee" class="form-label">@L("Market Tax (0–50%)", "Thuế Chợ (0–50%)")</label>
+                        <input id="ch-eco-market-fee" type="number" step="0.5" min="0" max="50" class="form-control form-control-sm" @bind="this._ecoMarketFeePercent" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-market-zen" class="form-label">@L("Market Listing Zen", "Phí đăng Chợ (Zen)")</label>
+                        <input id="ch-eco-market-zen" type="number" min="0" max="100000000" class="form-control form-control-sm" @bind="this._ecoMarketListingZenFee" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-market-max" class="form-label">@L("Max Market / Acc (1–50)", "Tin Chợ tối đa / TK (1–50)")</label>
+                        <input id="ch-eco-market-max" type="number" min="1" max="50" class="form-control form-control-sm" @bind="this._ecoMaxMarketListingsPerAccount" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-eco-escrow-fee" class="form-label">@L("Escrow Service Fee (0–25%)", "Phí Trung gian Escrow (0–25%)")</label>
+                        <input id="ch-eco-escrow-fee" type="number" step="0.5" min="0" max="25" class="form-control form-control-sm" @bind="this._ecoEscrowFeePercent" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6" id="ch-eco-vault-trade-section">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("Multi-Vault & Offline Trade Limits", "Giới hạn Rương mở rộng & Offtrade")</div>
+                <div class="card-body row g-2">
+                    <div class="col-md-3">
+                        <label for="ch-eco-vault-def" class="form-label">@L("Free Vaults (1–20)", "Rương free (1–20)")</label>
+                        <input id="ch-eco-vault-def" type="number" min="1" max="20" class="form-control form-control-sm" @bind="this._ecoDefaultVaultCount" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="ch-eco-vault-max" class="form-label">@L("Max Vaults (1–30)", "Trần Rương (1–30)")</label>
+                        <input id="ch-eco-vault-max" type="number" min="1" max="30" class="form-control form-control-sm" @bind="this._ecoMaxVaultsPerAccount" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="ch-eco-vault-vip" class="form-label">@L("VIP Extra (0–20)", "Rương VIP (0–20)")</label>
+                        <input id="ch-eco-vault-vip" type="number" min="0" max="20" class="form-control form-control-sm" @bind="this._ecoVipExtraVaults" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="ch-eco-vault-cost" class="form-label">@L("Unlock Coin Cost", "Giá mở Rương")</label>
+                        <input id="ch-eco-vault-cost" type="number" min="0" max="1000000" class="form-control form-control-sm" @bind="this._ecoPurchaseExtraVaultCost" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-offtrade-hours" class="form-label">@L("Offtrade Hours (0–720)", "Giờ Offtrade (0–720)")</label>
+                        <input id="ch-eco-offtrade-hours" type="number" min="0" max="720" class="form-control form-control-sm" @bind="this._ecoOfflineTradeMaxDurationHours" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-offtrade-fee" class="form-label">@L("Offtrade Open Fee (Zen)", "Phí mở Offtrade (Zen)")</label>
+                        <input id="ch-eco-offtrade-fee" type="number" min="0" max="100000000" class="form-control form-control-sm" @bind="this._ecoOfflineTradeOpenFeeZen" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-offtrade-lvl" class="form-label">@L("Offtrade Min Lv (1–400)", "Cấp Offtrade (1–400)")</label>
+                        <input id="ch-eco-offtrade-lvl" type="number" min="1" max="400" class="form-control form-control-sm" @bind="this._ecoOfflineTradeMinimumLevel" />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input id="ch-eco-offtrade-coins" type="checkbox" class="form-check-input" @bind="this._ecoOfflineTradeAllowCoinCurrencies" />
+                            <label for="ch-eco-offtrade-coins" class="form-check-label">@L("Allow Coin / Jewel Currencies in Offline Trade", "Cho phép bán bằng Coin / Ngọc khi Offtrade")</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6" id="ch-eco-jewel-section">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">@L("Jewel Drop Multipliers (0.10–5.00x)", "Hệ số Rơi Ngọc (0.10–5.00x)")</div>
+                <div class="card-body row g-2">
+                    <div class="col-md-4">
+                        <label for="ch-eco-jewel-bless" class="form-label">@L("Jewel of Bless", "Ngọc Ước Nguyện (Bless)")</label>
+                        <input id="ch-eco-jewel-bless" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm" @bind="this._ecoBlessDropMultiplier" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-jewel-soul" class="form-label">@L("Jewel of Soul", "Ngọc Tâm Linh (Soul)")</label>
+                        <input id="ch-eco-jewel-soul" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm" @bind="this._ecoSoulDropMultiplier" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ch-eco-jewel-chaos" class="form-label">@L("Jewel of Chaos", "Ngọc Hỗn Nguyên (Chaos)")</label>
+                        <input id="ch-eco-jewel-chaos" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm" @bind="this._ecoChaosDropMultiplier" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-eco-jewel-life" class="form-label">@L("Jewel of Life", "Ngọc Sinh Mệnh (Life)")</label>
+                        <input id="ch-eco-jewel-life" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm" @bind="this._ecoLifeDropMultiplier" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ch-eco-jewel-creation" class="form-label">@L("Jewel of Creation", "Ngọc Sáng Tạo (Creation)")</label>
+                        <input id="ch-eco-jewel-creation" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm" @bind="this._ecoCreationDropMultiplier" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-eco-preset" @onclick="this.ApplyEconomyPreset">
+            @L("Apply Economy & Jewel Tuning", "Áp dụng cấu hình Kinh tế & Ngọc")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-eco-defaults" @onclick="this.ResetEconomyDefaults">
+            @L("Reset Economy Defaults", "Khôi phục mặc định Kinh tế")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-eco"
+                disabled="@(this._economyRollbackSnapshot is null)"
+                @onclick="this.RollbackEconomyPreset">
+            @L("Rollback", "Hoàn tác")
+        </button>
+    </div>
+
+    @{
+        var ecoPreview = this.BuildEconomyPreview();
+    }
+    <div class="small text-muted mb-2" id="ch-eco-preview-summary">
+        @L($"Previewing {ecoPreview.RowCount} Economy, Currency Cap, Tax, Vault/Trade & Jewel Drop rules ({ecoPreview.ClampedCount} clamped).",
+           $"Xem trước {ecoPreview.RowCount} mục Kinh tế, Trần tiền tệ, Thuế, Rương/Offtrade & Tỉ lệ Ngọc ({ecoPreview.ClampedCount} giá trị chạm trần).")
+    </div>
+
+    @if (ecoPreview.Rows.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0" id="ch-eco-preview-table">
+                <thead>
+                    <tr>
+                        <th>@L("Rule", "Quy tắc")</th>
+                        <th>@L("Current", "Hiện tại")</th>
+                        <th>@L("After Apply", "Sau khi áp dụng")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in ecoPreview.Rows)
+                    {
+                        <tr @key="row.Id">
+                            <td>@row.Label</td>
+                            <td>@row.CurrentValue</td>
+                            <td>@row.NextValue</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</CollapsibleSection>
