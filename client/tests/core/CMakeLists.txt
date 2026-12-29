@@ -216,3 +216,9 @@ mu_add_test(
 if(WIN32)
     target_link_libraries(brand_shortcut_helper_tests PRIVATE ole32 shell32 uuid)
 endif()
+
+    NAME packet_parser_bounds_tests
+    SOURCES
+        test_packet_parser_bounds.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Network/Server/PacketParserBounds.cpp
+)
