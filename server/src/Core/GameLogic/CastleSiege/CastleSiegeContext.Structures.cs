@@ -148,6 +148,15 @@ public partial class CastleSiegeContext
     private static CastleSiegeNpcState? FindStructure(CastleSiegeData data, short number, uint instanceId)
         => data.NpcStates.FirstOrDefault(x => x.MonsterNumber == number && x.InstanceId == instanceId);
 
+    private static bool IsBusyWithItems(Player player)
+    {
+        var currentState = player.PlayerState.CurrentState;
+        return player.BackupInventory is not null
+            || currentState == PlayerState.TradeOpened
+            || currentState == PlayerState.TradeButtonPressed
+            || (player.OpenedNpc is { Definition.NpcWindow: var window } && NPC.NpcWindows.IsCrafting(window));
+    }
+
     private static int GetPieces(Item item) => item.IsStackable() ? item.Durability() : 1;
 
     private static async ValueTask<CastleSiegeNpcOperationResult> TryPayAsync(Player player, long price, int jewels, List<TakenJewels> taken)
@@ -279,7 +288,7 @@ public partial class CastleSiegeContext
         Func<CastleSiegeNpcState, (CastleSiegeNpcOperationResult Result, long Price, int Jewels)> plan,
         Action<CastleSiegeNpcState> change) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        if (this.IsEventRunning)
+        if (this.IsEventRunning || IsBusyWithItems(player))
         {
             return (CastleSiegeNpcOperationResult.Failed, null);
         }

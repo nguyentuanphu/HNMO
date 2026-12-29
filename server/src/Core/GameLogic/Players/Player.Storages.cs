@@ -29,6 +29,9 @@ public partial class Player
         && this.BackupInventory is not null
         && (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed);
 
+    /// <summary>Gets or sets a value indicating whether the player is disconnecting solely to hand off to an offline session.</summary>
+    internal bool IsHandingOffToOffline { get; set; }
+
     /// <summary>Gets a value indicating whether the player currently has items detached in a trade or crafting window.</summary>
     internal bool HasOfferedItems => this.BackupInventory is not null || this.TradeSession is not null || this._loaded?.Temporary.Items.Count > 0;
 
@@ -225,6 +228,7 @@ public partial class Player
             item.Durability -= amount.Value;
             if (await this.SaveProgressAsync().ConfigureAwait(false))
             {
+                this.BackupInventory?.Keep(item);
                 return true;
             }
 
@@ -244,6 +248,7 @@ public partial class Player
         await this.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
         if (await this.SaveProgressAsync().ConfigureAwait(false))
         {
+            this.BackupInventory?.Remove(item);
             return true;
         }
 

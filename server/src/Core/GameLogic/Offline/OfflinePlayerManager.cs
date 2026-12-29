@@ -214,6 +214,7 @@ public sealed class OfflinePlayerManager
     {
         var game = session.Game;
         var (character, settings) = (realPlayer.SelectedCharacter?.Name, realPlayer.MuHelperSettings);
+        realPlayer.IsHandingOffToOffline = true;
         await realPlayer.DisconnectAsync().ConfigureAwait(false);
         await realPlayer.WaitForLogOffAsync().ConfigureAwait(false);
         if (character is null || (game is IGameServerContext server && !await server.LoginServer.TryLoginAsync(session.LoginName, server.Id).ConfigureAwait(false)))
@@ -250,6 +251,7 @@ public sealed class OfflinePlayerManager
             }
         }
 
+        realPlayer.IsHandingOffToOffline = true;
         await realPlayer.DisconnectAsync().ConfigureAwait(false);
         await realPlayer.WaitForLogOffAsync().ConfigureAwait(false);
         if (characterName is null || (game is IGameServerContext server && !await server.LoginServer.TryLoginAsync(session.LoginName, server.Id).ConfigureAwait(false)))
