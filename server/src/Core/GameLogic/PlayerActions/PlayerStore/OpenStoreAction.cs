@@ -9,6 +9,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.PlayerShop;
 
 /// <summary>Opens the own store.</summary>
@@ -85,6 +86,21 @@ public class OpenStoreAction
         {
             var refused = items.Select(ShopPrice.Of).OfType<ShopPrice>().First(x => !ShopPrices.IsAllowed(player.GameContext, x));
             player.ShowMessage(() => ShopPrices.GetRefusal(refused));
+        }
+        else if (!isBusy && result == StoreOpeningResult.Refused)
+        {
+            if ((int)attributes[Stats.Level] < StoreOpening.MinimumLevel)
+            {
+                player.ShowMessage(() => PlayerMessage.PersonalStoreMinimumLevel);
+            }
+            else if (items.Any(x => x.StorePrice is null))
+            {
+                player.ShowMessage(() => PlayerMessage.PersonalStoreItemNotPriced);
+            }
+            else if (items.Any(HasHarmonyOption))
+            {
+                player.ShowMessage(() => PlayerMessage.PersonalStoreHarmonyNotAllowed);
+            }
         }
 
         return false;

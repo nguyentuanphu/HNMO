@@ -36,6 +36,11 @@ public class TradeButtonAction : BaseTradeAction
             return;
         }
 
+        if (tradeButtonState == TradeButtonState.Checked && session.IsConfirmationBlocked())
+        {
+            return;
+        }
+
         var isChanged = tradeButtonState switch
         {
             TradeButtonState.Checked => await player.PlayerState.TryAdvanceFromAsync([PlayerState.TradeOpened], PlayerState.TradeButtonPressed).ConfigureAwait(false),
@@ -48,6 +53,12 @@ public class TradeButtonAction : BaseTradeAction
         }
 
         partner.Show<IChangeTradeButtonStatePlugIn>(x => x.ChangeTradeButtonStateAsync(tradeButtonState));
+
+        // Guard crossing confirm + partner withdrawal: ensure the withdrawn partner sees our current Checked state.
+        if (tradeButtonState == TradeButtonState.Unchecked && HasAgreed(partner))
+        {
+            player.Show<IChangeTradeButtonStatePlugIn>(x => x.ChangeTradeButtonStateAsync(TradeButtonState.Checked));
+        }
 
         if (HasAgreed(player) && HasAgreed(partner))
         {
@@ -66,6 +77,18 @@ public class TradeButtonAction : BaseTradeAction
             var outcome = await FinishAsync(player, partner, session, given).ConfigureAwait(false);
             if (!session.EndFinish(outcome != Outcome.NotAgreed))
             {
+                if (outcome == Outcome.NotAgreed)
+                {
+                    if (HasAgreed(player) && !HasAgreed(partner))
+                    {
+                        partner.Show<IChangeTradeButtonStatePlugIn>(x => x.ChangeTradeButtonStateAsync(TradeButtonState.Checked));
+                    }
+                    else if (HasAgreed(partner) && !HasAgreed(player))
+                    {
+                        player.Show<IChangeTradeButtonStatePlugIn>(x => x.ChangeTradeButtonStateAsync(TradeButtonState.Checked));
+                    }
+                }
+
                 continue;
             }
 

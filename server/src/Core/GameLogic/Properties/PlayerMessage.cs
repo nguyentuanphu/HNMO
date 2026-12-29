@@ -1213,6 +1213,15 @@ public class PlayerMessage
     /// <summary>Gets the text <c>OfflineTradeStarted</c>.</summary>
     public static string OfflineTradeStarted => GetText(nameof(OfflineTradeStarted));
 
+    /// <summary>Gets the text <c>PersonalStoreHarmonyNotAllowed</c>.</summary>
+    public static string PersonalStoreHarmonyNotAllowed => GetText(nameof(PersonalStoreHarmonyNotAllowed));
+
+    /// <summary>Gets the text <c>PersonalStoreItemNotPriced</c>.</summary>
+    public static string PersonalStoreItemNotPriced => GetText(nameof(PersonalStoreItemNotPriced));
+
+    /// <summary>Gets the text <c>PersonalStoreMinimumLevel</c>.</summary>
+    public static string PersonalStoreMinimumLevel => GetText(nameof(PersonalStoreMinimumLevel));
+
     /// <summary>Gets the text <c>PurchasedBoostIsActive</c>.</summary>
     public static string PurchasedBoostIsActive => GetText(nameof(PurchasedBoostIsActive));
 

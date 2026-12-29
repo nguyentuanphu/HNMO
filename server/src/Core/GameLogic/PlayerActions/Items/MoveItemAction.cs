@@ -210,6 +210,7 @@ public class MoveItemAction
 
         if (move.Involves(Storages.Trade) && player.TradingPartner is Player partner)
         {
+            player.BackupInventory?.MarkOffered(item);
             if (move.FromStorage == Storages.Trade)
             {
                 partner.Show<ITradeItemDisappearPlugIn>(x => x.TradeItemDisappearAsync(move.FromSlot, item));
@@ -257,6 +258,9 @@ public class MoveItemAction
         player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(other, false));
         if (move.Involves(Storages.Trade) && player.TradingPartner is Player partner)
         {
+            player.BackupInventory?.MarkOffered(item);
+            player.BackupInventory?.MarkOffered(other);
+
             // Unconfirmed: the partner sees the new amount as an item which is offered anew.
             var (slot, offered) = move.ToStorage == Storages.Trade ? (move.ToSlot, other) : (move.FromSlot, item);
             ShowAgain(partner, slot, offered);

@@ -1206,6 +1206,15 @@
   <data name="OfflineTradeStarted" xml:space="preserve">
     <value>Đã bật treo cửa hàng offline. Cửa hàng của bạn sẽ tiếp tục mở sau khi ngắt kết nối.</value>
   </data>
+  <data name="PersonalStoreHarmonyNotAllowed" xml:space="preserve">
+    <value>Không thể bán vật phẩm có dòng Ngọc Hòa Hợp trong cửa hàng cá nhân.</value>
+  </data>
+  <data name="PersonalStoreItemNotPriced" xml:space="preserve">
+    <value>Hãy đặt giá cho tất cả vật phẩm trước khi mở cửa hàng.</value>
+  </data>
+  <data name="PersonalStoreMinimumLevel" xml:space="preserve">
+    <value>Bạn cần đạt ít nhất cấp 6 để mở cửa hàng cá nhân.</value>
+  </data>
   <data name="PurchasedBoostIsActive" xml:space="preserve">
     <value>Hiệu ứng tăng cường đã mua của bạn đang hoạt động.</value>
   </data>

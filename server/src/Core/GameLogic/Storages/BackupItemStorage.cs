@@ -15,6 +15,7 @@ public sealed class BackupItemStorage
     private readonly Storage _storage;
     private readonly List<StoredPlace> _places;
     private readonly List<(Item Item, double Durability)> _putAside = [];
+    private readonly HashSet<Item> _offeredItems = [];
     private readonly int _money;
 
     /// <summary>Initializes a new instance of the <see cref="BackupItemStorage"/> class.</summary>
@@ -38,10 +39,17 @@ public sealed class BackupItemStorage
     /// <summary>Gets the items which were already put aside before.</summary>
     internal IEnumerable<Item> PutAsideBefore => this._putAside.Select(x => x.Item);
 
+    /// <summary>Gets or sets a value indicating whether this backup belongs to a player-to-player trade (restores only offered items).</summary>
+    internal bool IsTradeBackup { get; set; }
+
     /// <summary>Brings back the items and the money, while nobody else can change the storage.</summary>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
     /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
     public ValueTask<bool> RestoreAsync() => this.RestoreAsync(null);
+
+    /// <summary>Marks an item as offered or modified as part of a trade offer so it is restored on cancel/disconnect.</summary>
+    /// <param name="item">The offered or touched item.</param>
+    internal void MarkOffered(Item item) => this._offeredItems.Add(item);
 
     /// <summary>Brings back the items, while nobody else can change the storage.</summary>
     /// <param name="offer">Money which is added to the current one; <c>null</c> if the money from before comes back.</param>
@@ -56,6 +64,22 @@ public sealed class BackupItemStorage
         }
 
         return new(this._storage.Restore(this._places, offer ?? this._money, offer is not null));
+    }
+
+    /// <summary>Restores only offered/touched items and offered Zen, preserving non-offered items acquired or modified mid-trade.</summary>
+    /// <param name="temporaryItems">Items currently sitting in the temporary trade storage.</param>
+    /// <param name="offer">Offered Zen added back to current money.</param>
+    /// <returns><c>true</c> if every restored item returned to its original slot.</returns>
+    internal ValueTask<bool> RestoreOfferedOnlyAsync(IReadOnlyCollection<Item> temporaryItems, int offer)
+    {
+        foreach (var (item, durability) in this._putAside)
+        {
+            item.Durability = durability;
+        }
+
+        var offered = new HashSet<Item>(this._offeredItems);
+        offered.UnionWith(temporaryItems);
+        return new(this._storage.RestoreOfferedOnly(this._places, offered, offer));
     }
 
     /// <summary>Gets the original inventory slot of <paramref name="item"/> recorded in this backup, if any.</summary>
