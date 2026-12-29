@@ -373,6 +373,24 @@ internal sealed class HostResilienceTests
         Assert.That(await host.RunAsync(["-demo", "-autostart", "-resolveIP:loopback"], cts.Token).ConfigureAwait(false), Is.Zero);
         Assert.That(events, Is.EqualTo(new[] { $"commit:{gid}", "started" }));
 
+        // Verify DI-registered ISharedAccountStore is wired to SharedAccountStore.Current automatically.
+        SharedAccountStore.Current = null;
+        var diStore = new StartupFakeStore([], gid);
+        using var ctsDi = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var diExtensions = new PanelHostExtensions([], wrapNonGenericBuilder: false)
+        {
+            ExtraServices = services => services.AddSingleton<ISharedAccountStore>(diStore),
+        };
+        var hostDi = new RealmHost(diExtensions)
+        {
+            SettingsFolder = this._folder,
+            GetVariable = x => x == "HNMO_SEASON" ? "s9" : null,
+            Started = _ => ctsDi.Cancel(),
+        };
+        Assert.That(await hostDi.RunAsync(["-demo", "-autostart", "-resolveIP:loopback"], ctsDi.Token).ConfigureAwait(false), Is.Zero);
+        Assert.That(SharedAccountStore.Current, Is.SameAs(diStore));
+        SharedAccountStore.Current = store;
+
         // Failure of startup recovery must be logged and not prevent startup.
         store.ThrowOnRecoveryLock = true;
         events.Clear();
@@ -486,6 +504,8 @@ internal sealed class HostResilienceTests
     {
         public Func<IServiceProvider, CancellationToken, Task>? OnDbReady { get; init; }
 
+        public Action<IServiceCollection>? ExtraServices { get; init; }
+
         public IServerHostSettings? ServerSettingsOverride { get; init; }
 
         public PanelState? Panel { get; private set; }
@@ -517,7 +537,10 @@ internal sealed class HostResilienceTests
             IConfiguration configuration,
             RealmProfile realm,
             StartupOptions options)
-            => AddTestInitializers(services);
+        {
+            AddTestInitializers(services);
+            this.ExtraServices?.Invoke(services);
+        }
 
         public override void AddServicesAfterContainers(
             IServiceCollection services,

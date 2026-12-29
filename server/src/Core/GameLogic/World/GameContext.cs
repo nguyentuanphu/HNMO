@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Diagnostics.Metrics;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -41,12 +42,14 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly Lock _lock = new();
     private readonly Dictionary<(short Number, int Discriminator), TaskCompletionSource<GameMap?>> _maps = [];
     private readonly HashSet<Player> _players = [];
+    private readonly ConditionalWeakTable<StateMachine, StrongBox<int>> _waitingFlags = [];
     private readonly ILogger _logger;
     private readonly PeriodicWork _tasks;
     private readonly PeriodicWork _recovery;
     private readonly PeriodicWork _eachSecond;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
+    private int _waitingForLoginCount;
     private IMapInitializer? _mapInitializer;
     private IMiniGameManager? _miniGames;
     private ExperienceAward? _leveling;
@@ -336,7 +339,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     }
 
     /// <summary>Gets the number of players who are connected but not logged in yet.</summary>
-    public int WaitingForLoginCount => this.Players.Count(x => x.PlayerState.CurrentState.IsWaitingForLogin());
+    public int WaitingForLoginCount => Math.Max(0, Volatile.Read(ref this._waitingForLoginCount));
 
     /// <summary>Gets the number of players who are logged in.</summary>
     public int LoggedInPlayerCount => this.Players.Count(x => x.PlayerState.CurrentState.IsLoggedIn());
@@ -379,6 +382,7 @@ public class GameContext : IGameContext, IAsyncDisposable
 
         player.PlayerDisconnected += this.OnPlayerDisconnectedAsync;
         player.PlayerState.StateChanged += this.OnPlayerStateChanged;
+        this.SetWaitingForLogin(player.PlayerState, player.PlayerState.CurrentState.IsWaitingForLogin());
         if (!player.IsDisconnected && !player.PlayerState.CurrentState.IsDisconnectedOrFinished())
         {
             return true;
@@ -622,12 +626,24 @@ public class GameContext : IGameContext, IAsyncDisposable
     {
         player.PlayerDisconnected -= this.OnPlayerDisconnectedAsync;
         player.PlayerState.StateChanged -= this.OnPlayerStateChanged;
+        this.SetWaitingForLogin(player.PlayerState, false);
         lock (this._lock)
         {
             if (this._players.Remove(player))
             {
                 PlayerCounter.Add(-1);
             }
+        }
+    }
+
+    private void SetWaitingForLogin(StateMachine stateMachine, bool isWaiting)
+    {
+        var flag = this._waitingFlags.GetValue(stateMachine, static _ => new(0));
+        var next = isWaiting ? 1 : 0;
+        var prev = Interlocked.Exchange(ref flag.Value, next);
+        if (prev != next)
+        {
+            Interlocked.Add(ref this._waitingForLoginCount, next - prev);
         }
     }
 
@@ -639,6 +655,11 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     private void OnPlayerStateChanged(object? sender, StateChangedEventArgs args)
     {
+        if (sender is StateMachine stateMachine)
+        {
+            this.SetWaitingForLogin(stateMachine, args.Current.IsWaitingForLogin());
+        }
+
         if (args.Previous.IsLoggedIn() == args.Current.IsLoggedIn())
         {
             return;

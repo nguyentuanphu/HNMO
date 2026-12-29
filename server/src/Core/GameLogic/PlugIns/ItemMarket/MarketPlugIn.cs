@@ -9,8 +9,10 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.Persistence;
 
 /// <summary>Player-to-player Item Market with fee rules, expiry, and pending deliveries.</summary>
 [Guid("A41D9B83-27F6-409C-B1E4-5C83D2F6E790")]
@@ -58,45 +60,114 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
+        if (player.Inventory is not Storage inventory)
+        {
+            error = "noInventory";
+            return false;
+        }
+
+        var matching = inventory.Items
+            .Where(i => i.Definition?.Group == group && i.Definition?.Number == number && i.Level == level)
+            .OrderBy(i => i.ItemSlot)
+            .ToList();
+        if (matching.Count == 0)
+        {
+            error = "itemNotFound";
+            return false;
+        }
+
+        var safety = AccountSafetyPlugIn.Find(player.GameContext);
+        var item = matching.FirstOrDefault(i =>
+            i.ExpiresAtUtc is null
+            && !player.GameContext.Restrictions.IsBound(i)
+            && (safety is null || !safety.IsItemLocked(player, i)));
+        if (item is null)
+        {
+            error = matching.Any(i => i.ExpiresAtUtc is not null) ? "timedItem"
+                : matching.Any(player.GameContext.Restrictions.IsBound) ? "boundItem"
+                : "itemLocked";
+            return false;
+        }
+
+        var currentState = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+        if (currentState is not null
+            && currentState.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase)) >= Math.Max(1, cfg.MaxListingsPerAccount))
+        {
+            error = "listingCapReached";
+            return false;
+        }
+
         if (cfg.ListingZenFee > 0 && !player.TryRemoveMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee)))
         {
             error = "notEnoughZen";
             return false;
         }
 
+        var originalSlot = item.ItemSlot;
+        if (!inventory.TryRemoveItem(item))
+        {
+            if (cfg.ListingZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
+            }
+
+            error = "itemNotFound";
+            return false;
+        }
+
         var now = player.GameContext.Clock.UtcNow;
         var added = false;
-        this.StateStore.Update<MarketState>(
-            cfg.FileName,
-            SectionKey,
-            existing =>
-            {
-                var state = existing ?? new MarketState();
-                var mine = state.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase));
-                if (mine >= Math.Max(1, cfg.MaxListingsPerAccount))
-                {
-                    return state;
-                }
-
-                state.Listings.Add(new MarketListing
-                {
-                    SellerLogin = account.LoginName,
-                    SellerName = character.Name,
-                    Currency = currency,
-                    Price = price,
-                    ListedAtUtc = now,
-                    ExpiresAtUtc = now.AddHours(Math.Max(1, cfg.ExpiryHours)),
-                    Group = group,
-                    Number = number,
-                    Level = level,
-                });
-                added = true;
-                return state;
-            });
-
-        if (!added && cfg.ListingZenFee > 0)
+        try
         {
-            player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
+            this.StateStore.Update<MarketState>(
+                cfg.FileName,
+                SectionKey,
+                existing =>
+                {
+                    var state = existing ?? new MarketState();
+                    var mine = state.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase));
+                    if (mine >= Math.Max(1, cfg.MaxListingsPerAccount))
+                    {
+                        return state;
+                    }
+
+                    state.Listings.Add(new MarketListing
+                    {
+                        SellerLogin = account.LoginName,
+                        SellerName = character.Name,
+                        Currency = currency,
+                        Price = price,
+                        ListedAtUtc = now,
+                        ExpiresAtUtc = now.AddHours(Math.Max(1, cfg.ExpiryHours)),
+                        Group = group,
+                        Number = number,
+                        Level = level,
+                        ItemId = item.GetId(),
+                        Serial = item.Serial,
+                    });
+                    added = true;
+                    return state;
+                });
+        }
+        catch
+        {
+            inventory.TryAddItem(originalSlot, item);
+            if (cfg.ListingZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
+            }
+
+            throw;
+        }
+
+        if (!added)
+        {
+            inventory.TryAddItem(originalSlot, item);
+            if (cfg.ListingZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
+            }
+
             error = "listingCapReached";
         }
 
@@ -180,5 +251,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         public byte Group { get; set; }
         public short Number { get; set; }
         public byte Level { get; set; }
+        public Guid? ItemId { get; set; }
+        public Guid? Serial { get; set; }
     }
 }

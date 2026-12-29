@@ -8,6 +8,9 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 
@@ -61,44 +64,146 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             return false;
         }
 
+        if (player.Inventory is not Storage inventory)
+        {
+            error = "noInventory";
+            return false;
+        }
+
+        var safety = AccountSafetyPlugIn.Find(player.GameContext);
+        var candidates = inventory.Items
+            .Where(i => i.Definition?.Group == def.Group
+                && i.Definition?.Number == def.Number
+                && i.ExpiresAtUtc is null
+                && player.GameContext.Restrictions.IsBound(i) == bound
+                && (safety is null || !safety.IsItemLocked(player, i)))
+            .OrderBy(i => i.ItemSlot)
+            .ToList();
+
+        static int GetPieces(Item item) => item.IsStackable() ? Math.Max(1, (int)item.Durability()) : 1;
+        if (candidates.Sum(GetPieces) < quantity)
+        {
+            error = "notEnoughJewels";
+            return false;
+        }
+
+        var balanceKey = bound ? $"bound:{def.Key}" : def.Key;
+        var currentState = this.StateStore.Read<JewelBankState>(cfg.FileName, SectionKey);
+        var currentBalance = currentState is not null
+            && currentState.BalancesByAccount.TryGetValue(account.LoginName, out var existingBalances)
+            ? existingBalances.GetValueOrDefault(balanceKey)
+            : 0;
+        if ((long)currentBalance + quantity > def.MaxCapacity)
+        {
+            error = "capacityExceeded";
+            return false;
+        }
+
         if (cfg.DepositZenFee > 0 && !player.TryRemoveMoney((int)Math.Min(int.MaxValue, cfg.DepositZenFee)))
         {
             error = "notEnoughZen";
             return false;
         }
 
-        var balanceKey = bound ? $"bound:{def.Key}" : def.Key;
-        var ok = false;
-        this.StateStore.Update<JewelBankState>(
-            cfg.FileName,
-            SectionKey,
-            existing =>
-            {
-                var state = existing ?? new JewelBankState();
-                if (!state.BalancesByAccount.TryGetValue(account.LoginName, out var balances))
-                {
-                    balances = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                    state.BalancesByAccount[account.LoginName] = balances;
-                }
-
-                var current = balances.GetValueOrDefault(balanceKey);
-                if (current + quantity > def.MaxCapacity)
-                {
-                    return state;
-                }
-
-                balances[balanceKey] = current + quantity;
-                ok = true;
-                return state;
-            });
-
-        if (!ok && cfg.DepositZenFee > 0)
+        // Remove real jewels from inventory BEFORE crediting the bank.
+        var remaining = quantity;
+        var removedItems = new List<(Item Item, byte Slot)>();
+        var decrementedStacks = new List<(Item Item, double OldDurability)>();
+        foreach (var item in candidates)
         {
-            player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.DepositZenFee));
+            if (remaining <= 0)
+            {
+                break;
+            }
+
+            var pieces = GetPieces(item);
+            if (item.IsStackable() && pieces > remaining)
+            {
+                decrementedStacks.Add((item, item.Durability));
+                item.Durability -= remaining;
+                remaining = 0;
+            }
+            else if (inventory.TryRemoveItem(item))
+            {
+                removedItems.Add((item, item.ItemSlot));
+                remaining -= pieces;
+            }
+        }
+
+        if (remaining > 0)
+        {
+            RestoreInventory();
+            if (cfg.DepositZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.DepositZenFee));
+            }
+
+            error = "notEnoughJewels";
+            return false;
+        }
+
+        var ok = false;
+        try
+        {
+            this.StateStore.Update<JewelBankState>(
+                cfg.FileName,
+                SectionKey,
+                existing =>
+                {
+                    var state = existing ?? new JewelBankState();
+                    if (!state.BalancesByAccount.TryGetValue(account.LoginName, out var balances))
+                    {
+                        balances = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        state.BalancesByAccount[account.LoginName] = balances;
+                    }
+
+                    var current = balances.GetValueOrDefault(balanceKey);
+                    if ((long)current + quantity > def.MaxCapacity)
+                    {
+                        return state;
+                    }
+
+                    balances[balanceKey] = current + quantity;
+                    ok = true;
+                    return state;
+                });
+        }
+        catch
+        {
+            RestoreInventory();
+            if (cfg.DepositZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.DepositZenFee));
+            }
+
+            throw;
+        }
+
+        if (!ok)
+        {
+            RestoreInventory();
+            if (cfg.DepositZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.DepositZenFee));
+            }
+
             error = "capacityExceeded";
         }
 
         return ok;
+
+        void RestoreInventory()
+        {
+            foreach (var (stackItem, oldDurability) in decrementedStacks)
+            {
+                stackItem.Durability = oldDurability;
+            }
+
+            foreach (var (removedItem, slot) in removedItems)
+            {
+                inventory.TryAddItem(slot, removedItem);
+            }
+        }
     }
 
     /// <summary>Gets current balance for <paramref name="key"/> (or <c>bound:&lt;key&gt;</c>).</summary>
