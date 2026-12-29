@@ -8,10 +8,13 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Vault;
 
 /// <summary>Manages multiple vault pages per account and <c>/vault</c> switching/purchasing.</summary>
 [Guid("9D1E4F28-7A3B-4C95-B812-6F0E3C7D9A24")]
@@ -131,22 +134,9 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             }
             else
             {
-                this.StateStore.Update<MultiVaultState>(
-                    cfg.FileName,
-                    SectionKey,
-                    existing =>
-                    {
-                        var state = existing ?? new MultiVaultState();
-                        if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
-                        {
-                            rec = new AccountVaultMeta();
-                            state.Accounts[account.LoginName] = rec;
-                        }
-
-                        rec.ActivePage = pageOneBased - 1;
-                        return state;
-                    });
-                message = $"Switched to vault page {pageOneBased}.";
+                var (switched, switchMessage) = await this.SwitchPageAsync(player, cfg, pageOneBased - 1).ConfigureAwait(false);
+                success = switched;
+                message = switchMessage;
             }
         }
 
@@ -169,6 +159,155 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         await player.ShowAsync<IHnmoVaultPageViewPlugIn>(v => v.ShowVaultPagesAsync(json)).ConfigureAwait(false);
     }
 
+    private static StoredVaultItem SnapshotItem(Player player, Item item)
+    {
+        var snapshot = new StoredVaultItem
+        {
+            ItemSlot = item.ItemSlot,
+            Group = item.Definition?.Group ?? 0,
+            Number = item.Definition?.Number ?? 0,
+            Level = item.Level,
+            Durability = item.Durability,
+            HasSkill = item.HasSkill,
+            SocketCount = item.SocketCount,
+            StorePrice = item.StorePrice,
+            ExpiresAtUtc = item.ExpiresAtUtc,
+            IsBound = player.GameContext.Restrictions.IsBound(item),
+        };
+
+        foreach (var link in item.ItemOptions)
+        {
+            if (link.ItemOption is { } opt)
+            {
+                snapshot.Options.Add(new StoredVaultOption
+                {
+                    OptionTypeId = opt.OptionType?.Id ?? Guid.Empty,
+                    Number = opt.Number,
+                    Level = link.Level,
+                    Index = link.Index,
+                });
+            }
+        }
+
+        return snapshot;
+    }
+
+    private static Item? RestoreItem(Player player, StoredVaultItem snapshot)
+    {
+        var def = player.GameContext.Configuration.Items
+            .FirstOrDefault(x => x.Group == snapshot.Group && x.Number == snapshot.Number);
+        if (def is null)
+        {
+            return null;
+        }
+
+        var item = player.PersistenceContext.CreateNew<Item>();
+        item.Definition = def;
+        item.ItemSlot = snapshot.ItemSlot;
+        item.Level = snapshot.Level;
+        item.Durability = snapshot.Durability;
+        item.HasSkill = snapshot.HasSkill;
+        item.SocketCount = snapshot.SocketCount;
+        item.StorePrice = snapshot.StorePrice;
+        item.ExpiresAtUtc = snapshot.ExpiresAtUtc;
+
+        var possibleOptions = def.PossibleItemOptions.SelectMany(x => x.PossibleOptions).ToList();
+        foreach (var optSnap in snapshot.Options)
+        {
+            var option = possibleOptions.FirstOrDefault(x => x.Number == optSnap.Number && (optSnap.OptionTypeId == Guid.Empty || x.OptionType?.Id == optSnap.OptionTypeId));
+            if (option is not null)
+            {
+                var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
+                link.ItemOption = option;
+                link.Level = optSnap.Level;
+                link.Index = optSnap.Index;
+                item.ItemOptions.Add(link);
+            }
+        }
+
+        if (snapshot.IsBound)
+        {
+            GiftItemRegistry.Instance.Bind(item);
+        }
+
+        return item;
+    }
+
+    private async ValueTask<(bool Success, string Message)> SwitchPageAsync(Player player, MultiVaultConfiguration cfg, int targetPage)
+    {
+        return await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (player.Account is not { } account)
+            {
+                return (false, "Account not loaded.");
+            }
+
+            if (player.IsVaultLocked)
+            {
+                return (false, PlayerMessage.TheVaultIsLocked);
+            }
+
+            if (player.HasOfferedItems)
+            {
+                return (false, "Close trade or crafting before switching vault pages.");
+            }
+
+            account.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
+            var existingMeta = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey)?.Accounts.GetValueOrDefault(account.LoginName);
+            var currentPage = Math.Clamp(existingMeta?.ActivePage ?? 0, 0, Math.Max(0, this.GetUnlockedCount(player) - 1));
+            if (currentPage == targetPage)
+            {
+                return (true, $"Switched to vault page {targetPage + 1}.");
+            }
+
+            var outgoing = account.Vault.Items.Select(item => SnapshotItem(player, item)).ToList();
+            List<StoredVaultItem> incoming = [];
+
+            this.StateStore.Update<MultiVaultState>(
+                cfg.FileName,
+                SectionKey,
+                existing =>
+                {
+                    var state = existing ?? new MultiVaultState();
+                    if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                    {
+                        rec = new AccountVaultMeta();
+                        state.Accounts[account.LoginName] = rec;
+                    }
+
+                    rec.Pages[currentPage] = outgoing;
+                    incoming = rec.Pages.TryGetValue(targetPage, out var stored) ? [.. stored] : [];
+                    rec.Pages.Remove(targetPage);
+                    rec.ActivePage = targetPage;
+                    return state;
+                });
+
+            var oldItems = account.Vault.Items.ToList();
+            account.Vault.Items.Clear();
+            foreach (var oldItem in oldItems)
+            {
+                await player.PersistenceContext.DeleteAsync(oldItem).ConfigureAwait(false);
+            }
+
+            foreach (var snap in incoming)
+            {
+                if (RestoreItem(player, snap) is { } restored)
+                {
+                    account.Vault.Items.Add(restored);
+                }
+            }
+
+            if (player.Vault is not null)
+            {
+                player.OpenVault();
+                await player.ShowAsync<IShowVaultPlugIn>(x => x.ShowVaultAsync()).ConfigureAwait(false);
+            }
+
+            await player.SaveProgressAsync().ConfigureAwait(false);
+            return (true, $"Switched to vault page {targetPage + 1}.");
+        }).ConfigureAwait(false);
+    }
+
     public sealed class MultiVaultState
     {
         public Dictionary<string, AccountVaultMeta> Accounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -179,5 +318,43 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         public int ActivePage { get; set; }
 
         public int PurchasedExtraVaults { get; set; }
+
+        public Dictionary<int, List<StoredVaultItem>> Pages { get; set; } = [];
+    }
+
+    public sealed class StoredVaultItem
+    {
+        public byte ItemSlot { get; set; }
+
+        public byte Group { get; set; }
+
+        public short Number { get; set; }
+
+        public byte Level { get; set; }
+
+        public double Durability { get; set; }
+
+        public bool HasSkill { get; set; }
+
+        public int SocketCount { get; set; }
+
+        public int? StorePrice { get; set; }
+
+        public DateTime? ExpiresAtUtc { get; set; }
+
+        public bool IsBound { get; set; }
+
+        public List<StoredVaultOption> Options { get; set; } = [];
+    }
+
+    public sealed class StoredVaultOption
+    {
+        public Guid OptionTypeId { get; set; }
+
+        public int Number { get; set; }
+
+        public int Level { get; set; }
+
+        public int Index { get; set; }
     }
 }

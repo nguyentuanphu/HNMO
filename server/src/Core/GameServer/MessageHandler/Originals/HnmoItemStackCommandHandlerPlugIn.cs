@@ -23,13 +23,13 @@ using HNMO.Network.Packets.ClientToServer;
 public class HnmoItemStackCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
     /// <summary>Action value requesting a state refresh.</summary>
-    internal const byte ActionRequest = 1;
+    internal const byte ActionState = 0;
 
     /// <summary>Action value splitting a stack.</summary>
-    internal const byte ActionSplit = 2;
+    internal const byte ActionSplit = 1;
 
     /// <summary>Action value unlocking a paid stack kind.</summary>
-    internal const byte ActionUnlock = 3;
+    internal const byte ActionUnlock = 2;
 
     /// <inheritdoc />
     public byte Key => 0x50;
@@ -63,7 +63,7 @@ public class HnmoItemStackCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         string? message;
         switch (request.Action)
         {
-            case 0 or ActionRequest:
+            case ActionState:
                 ok = true;
                 message = null;
                 break;

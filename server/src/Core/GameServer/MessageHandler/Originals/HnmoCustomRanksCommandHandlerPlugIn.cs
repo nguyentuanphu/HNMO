@@ -22,10 +22,10 @@ using HNMO.Network.Packets.ClientToServer;
 public class HnmoCustomRanksCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
     /// <summary>Action value requesting a state refresh.</summary>
-    internal const byte ActionRequest = 1;
+    internal const byte ActionState = 0;
 
     /// <summary>Action value selecting an unlocked custom rank.</summary>
-    internal const byte ActionSelect = 2;
+    internal const byte ActionSelect = 1;
 
     /// <inheritdoc />
     public byte Key => 0x48;
@@ -57,7 +57,7 @@ public class HnmoCustomRanksCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
         switch (request.Action)
         {
-            case 0 or ActionRequest:
+            case ActionState:
                 await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
                 break;
             case ActionSelect:
