@@ -294,4 +294,9 @@ target_compile_definitions(vi_label_wrap_guard_tests PRIVATE
     SOURCES
         test_pack_asset_preflight_validator.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/PackAssetPreflightValidator.cpp
+
+    NAME vault_page_and_market_formatter_tests
+    SOURCES
+        test_vault_page_and_market_formatter.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/VaultPageAndMarketFormatter.cpp
 )
