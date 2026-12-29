@@ -29,7 +29,13 @@ public class VaultMoneyHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
     protected override async ValueTask HandleAsync(Player player, Memory<byte> packet)
     {
         VaultMoveMoneyRequest message = packet;
-        var amount = unchecked((int)message.Amount);
+        if (message.Amount > int.MaxValue)
+        {
+            await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(x => x.UpdateVaultMoneyAsync(true)).ConfigureAwait(false);
+            return;
+        }
+
+        var amount = (int)message.Amount;
         switch (message.Direction)
         {
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault:

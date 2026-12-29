@@ -54,7 +54,9 @@ public class SellItemToNpcAction
         // The values are read before, because a deleted item may lose its options.
         var copy = new TemporaryItem();
         copy.AssignValues(item);
-        if (player.GameContext.ItemPrices.GetSellingPrice(item) is not { } price || !await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+        if (player.GameContext.ItemPrices.GetSellingPrice(item) is not { } price
+            || price is < 0 or > int.MaxValue
+            || !await inventory.RemoveItemAsync(item).ConfigureAwait(false))
         {
             ShowFailure();
             return false;

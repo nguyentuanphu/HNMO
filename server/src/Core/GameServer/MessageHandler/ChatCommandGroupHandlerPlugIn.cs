@@ -40,6 +40,11 @@ public class ChatCommandGroupHandlerPlugIn(IClientVersionProvider clientVersionP
 
     private static bool IsAllowed(Player player, Span<byte> packet)
     {
+        if (packet.Length == 0)
+        {
+            return false;
+        }
+
         var index = packet[0] % 2 == 1 ? 3 : 4;
         return packet.Length > index
             && (packet[index] < FirstLimited
