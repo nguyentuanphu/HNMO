@@ -271,9 +271,9 @@ div { display: block; }
 #panel[data-panel="side"], #panel[data-panel="side"] .hnmo-content, #panel[data-panel="side"] rml { display: flex; flex-direction: column; }
 #panel[data-panel="side"] .hnmo-content, #panel[data-panel="side"] rml { flex: 0 1 auto; min-height: 0; }
 #panel[data-panel="side"] .hnmo-footer { flex: 0 0 auto; }
-#panel[data-panel="side"] .hnmo-scroll { flex: 0 1 auto; max-height: calc(100vh - 266dp); }
+#panel[data-panel="side"] .hnmo-scroll { flex: 0 1 auto; max-height: calc(100vh - 266dp); padding-right: 10dp; }
 
-.hnmo-line { display: block; }
+.hnmo-line { display: block; white-space: normal; }
 .hnmo-muted { color: token(text-muted); }
 .hnmo-hint, .hnmo-line.mine { color: token(text-hint); }
 .hnmo-info { color: token(text-info); }

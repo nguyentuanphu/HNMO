@@ -493,6 +493,19 @@ void mu::ui::window::CMoveCommandWindow::SyncRmlModel()
 
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
 
+    SyncField(m_RmlView.Binder(), &MoveCommandRmlModel::titleText, "title_text",
+              StringUtils::WideToNarrow(I18N::Game::WarpCommandWindow));
+    SyncField(m_RmlView.Binder(), &MoveCommandRmlModel::headStrife, "head_strife",
+              StringUtils::WideToNarrow(I18N::Game::BattleZone));
+    SyncField(m_RmlView.Binder(), &MoveCommandRmlModel::headMap, "head_map",
+              StringUtils::WideToNarrow(I18N::Game::Map));
+    SyncField(m_RmlView.Binder(), &MoveCommandRmlModel::headLevel, "head_level",
+              StringUtils::WideToNarrow(I18N::Game::MinLevel));
+    SyncField(m_RmlView.Binder(), &MoveCommandRmlModel::headZen, "head_zen",
+              StringUtils::WideToNarrow(I18N::Game::Cost));
+    SyncField(m_RmlView.Binder(), &MoveCommandRmlModel::closeText, "close_text",
+              StringUtils::WideToNarrow(I18N::Game::Close388));
+
     SettingCanMoveMap();
     RebuildRowModel();
 
