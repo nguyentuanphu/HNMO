@@ -266,6 +266,13 @@ mu_add_test(
 target_include_directories(test_s9_server_features PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 mu_add_test(
+    NAME test_multi_season_class_and_slot_guard
+    SOURCES
+        test_multi_season_class_and_slot_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/SeasonNine/MultiSeasonClassAndSlotGuard.cpp
+)
+
+mu_add_test(
     NAME test_hnmo_pak
     SOURCES
         test_hnmo_pak.cpp
