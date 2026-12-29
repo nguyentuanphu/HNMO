@@ -204,6 +204,11 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 continue;
             }
 
+            var remainingToConsume = link.ItemRequirement is TransientItemCraftingRequiredItem
+                || link.ItemRequirement.MaximumAmount <= 0
+                || link.ItemRequirement.MinimumAmount <= 0
+                ? int.MaxValue
+                : link.ItemRequirement.MinimumAmount;
             foreach (var item in link.Items)
             {
                 // Missing: the spec has no rule for failed third wings. They are treated like the first ones.
@@ -211,9 +216,24 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 {
                     await DowngradeAsync(player, item).ConfigureAwait(false);
                 }
+                else if (remainingToConsume <= 0)
+                {
+                    continue;
+                }
+                else if (item.IsStackable() && GetPieces(item) is var pieces && pieces > remainingToConsume)
+                {
+                    // Consume only the required pieces from the stack; the leftover stack stays in the window
+                    // and remains in items.Except(usedUp) so bound tracking applies to both leftover and output.
+                    item.Durability -= remainingToConsume;
+                    remainingToConsume = 0;
+                }
                 else if (await window.RemoveItemAsync(item).ConfigureAwait(false))
                 {
                     usedUp.Add(item);
+                    if (remainingToConsume != int.MaxValue)
+                    {
+                        remainingToConsume -= GetPieces(item);
+                    }
                 }
             }
         }

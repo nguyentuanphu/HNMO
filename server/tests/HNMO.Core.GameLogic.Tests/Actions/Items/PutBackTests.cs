@@ -70,23 +70,23 @@ internal class PutBackTests : ActionTestBase
         Assert.That((this.Player.ShopStorage!.GetItem(Shop)?.Durability, this.Player.Inventory!.GetItem(20)), Is.EqualTo(((double?)5, (Item?)null)));
     }
 
-    /// <summary>What was left in the window of an NPC isn't lost when it's taken out in the next dialog and the player leaves then.</summary>
+    /// <summary>What was left in the window of an NPC returns to its former inventory slot when the dialog closes.</summary>
     /// <param name="how">How the dialog ends.</param>
     /// <param name="expected">Where the item is.</param>
-    [TestCase("leave", "12:5")]
-    [TestCase("die", "12:5")]
-    [TestCase("close", "20:5")]
+    [TestCase("leave", "30:5")]
+    [TestCase("die", "30:5")]
+    [TestCase("close", "30:5")]
     public async Task LeftItemAsync(string how, string expected)
     {
         await this.LeaveInWindowAsync().ConfigureAwait(false);
         await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
-        await this.MoveAsync(Storages.ChaosMachine, 0, Storages.Inventory, 20).ConfigureAwait(false);
-        Assert.That(this.Content(), Is.EqualTo("20:5"));
+        Assert.That(this.Player.TemporaryStorage!.Items, Is.Empty);
+        Assert.That(this.Content(), Is.EqualTo("30:5"));
         await this.EndAsync(how).ConfigureAwait(false);
         Assert.That(this.Content(), Is.EqualTo(expected));
     }
 
-    /// <summary>The same if parts of the bag and of what was left are stacked.</summary>
+    /// <summary>After closing returns the left item to its former slot, reopening and stacking behaves normally.</summary>
     /// <param name="isFromBag">Whether the item of the bag is put on the other one.</param>
     /// <param name="how">How the dialog ends.</param>
     [Test]
@@ -95,15 +95,16 @@ internal class PutBackTests : ActionTestBase
         await this.LeaveInWindowAsync().ConfigureAwait(false);
         await this.AddAsync(20, this._potion, 8).ConfigureAwait(false);
         await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
+        await this.MoveAsync(Storages.Inventory, 30, Storages.ChaosMachine, 0).ConfigureAwait(false);
         await (isFromBag
             ? this.MoveAsync(Storages.Inventory, 20, Storages.ChaosMachine, 0)
             : this.MoveAsync(Storages.ChaosMachine, 0, Storages.Inventory, 20)).ConfigureAwait(false);
         await this.EndAsync(how).ConfigureAwait(false);
         Assert.That(this.Content(), Is.EqualTo((how, isFromBag) switch
         {
-            ("close", true) => "12:10 20:3",
-            ("close", false) => "12:3 20:10",
-            _ => "12:5 20:8",
+            ("close", true) => "20:3 30:10",
+            ("close", false) => "20:10 30:3",
+            _ => "20:8 30:5",
         }));
     }
 
@@ -222,7 +223,8 @@ internal class PutBackTests : ActionTestBase
         await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         await this.MoveAsync(Storages.Inventory, 30, Storages.ChaosMachine, 0).ConfigureAwait(false);
         await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
-        Assert.That(this.Player.TemporaryStorage!.Items, Has.Count.EqualTo(1));
+        Assert.That(this.Player.TemporaryStorage!.Items, Is.Empty);
+        Assert.That(this.Content(), Is.EqualTo("30:5"));
     }
 
     private async Task EndAsync(string how)

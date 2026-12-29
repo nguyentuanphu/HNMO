@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
+using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.NPC;
 
@@ -45,8 +46,20 @@ public class CloseNpcDialogAction
     /// <param name="player">The player.</param>
     /// <returns>The NPC; <c>null</c> if no dialog was open.</returns>
     internal static async ValueTask<NonPlayerCharacter?> CloseAsync(Player player)
-        => player.OpenedNpc is not null
-            && await player.PlayerState.TryAdvanceFromAsync([PlayerState.NpcDialogOpened], PlayerState.EnteredWorld).ConfigureAwait(false)
-            ? player.CloseDialog()
-            : null;
+    {
+        if (player.OpenedNpc is null
+            || !await player.PlayerState.TryAdvanceFromAsync([PlayerState.NpcDialogOpened], PlayerState.EnteredWorld).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var backup = player.BackupInventory;
+        var npc = player.CloseDialog();
+        if (npc is not null && NpcWindows.IsCrafting(npc.Definition.NpcWindow))
+        {
+            await TemporaryStorageReturner.ReturnAsync(player, player.TemporaryStorage, backup).ConfigureAwait(false);
+        }
+
+        return npc;
+    }
 }
