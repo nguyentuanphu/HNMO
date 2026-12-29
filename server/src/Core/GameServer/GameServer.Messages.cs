@@ -169,7 +169,7 @@ public sealed partial class GameServer
         var count = 0;
         await Task.WhenAll(players.Select(x => this.RunLoggedAsync(async () =>
         {
-            if (await x.SaveProgressAsync().ConfigureAwait(false))
+            if (await x.SaveProgressBeforeRestartAsync().ConfigureAwait(false))
             {
                 Interlocked.Increment(ref count);
             }

@@ -61,6 +61,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
     private int _isDisconnected;
+    private int _savePendingWhileOffered;
     private long _lastSignOfLife;
     private Point _position;
     private TaskCompletionSource _left = new();
@@ -137,6 +138,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Gets or sets what the bag was like before an open trade or craft. It's brought back if the player leaves meanwhile.</summary>
     public BackupItemStorage? BackupInventory { get; set; }
+
+    /// <summary>Gets a value indicating whether a save was deferred because trade or crafting items were detached from the bag.</summary>
+    public bool HasDeferredSave => Volatile.Read(ref this._savePendingWhileOffered) != 0;
 
     /// <summary>Gets the money of the character.</summary>
     public int Money => this.Inventory?.ItemStorage.Money ?? 0;
@@ -336,6 +340,72 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Saves the progress.</summary>
     /// <returns><c>false</c> if it wasn't saved.</returns>
     public ValueTask<bool> SaveProgressAsync() => this._persistence.SaveAsync();
+
+    /// <summary>Returns any offered trade or crafting items to the inventory and then saves progress before a restart or shutdown.</summary>
+    /// <returns><c>false</c> if the progress wasn't saved.</returns>
+    public async ValueTask<bool> SaveProgressBeforeRestartAsync()
+    {
+        if (this.TradeSession is { } session)
+        {
+            await this.RunLoggedAsync(() => BaseTradeAction.CancelTradeAsync(this, session)).ConfigureAwait(false);
+        }
+
+        return await this.RunPersistenceExclusiveAsync(async () =>
+        {
+            var returnedItems = false;
+            if (this._loaded is { } loaded)
+            {
+                if (this.OpenedNpc is not null)
+                {
+                    await this.PlayerState.TryAdvanceFromAsync([GameLogic.PlayerState.NpcDialogOpened], GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+                    var backup = this.BackupInventory;
+                    var npc = this.CloseDialog();
+                    if (this.BackupInventory is null && backup is not null)
+                    {
+                        this.BackupInventory = backup;
+                    }
+
+                    if (npc is not null)
+                    {
+                        this.Show<Views.NPC.INpcDialogClosedPlugIn>(x => x.DialogClosedAsync(npc.Definition));
+                    }
+                }
+
+                if (this.BackupInventory is not null || loaded.Temporary.Items.Count > 0)
+                {
+                    await this.PutBackItemsAsync(loaded).ConfigureAwait(false);
+                    returnedItems = true;
+                }
+            }
+
+            if (returnedItems)
+            {
+                this.Show<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync());
+                await ItemExpirySender.SendInventoryExpiriesAsync(this).ConfigureAwait(false);
+                this.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
+            }
+
+            Interlocked.Exchange(ref this._savePendingWhileOffered, 0);
+            return await this.SaveProgressAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Saves progress immediately when no trade or crafting items are detached from the bag;
+    /// otherwise defers the save until the offer or crafting window closes.
+    /// </summary>
+    /// <returns><c>true</c> if saved immediately; <c>false</c> if deferred or if saving failed.</returns>
+    public ValueTask<bool> SaveProgressOnceNothingIsOfferedAsync()
+    {
+        if (this.HasOfferedItems)
+        {
+            Interlocked.Exchange(ref this._savePendingWhileOffered, 1);
+            return new(false);
+        }
+
+        Interlocked.Exchange(ref this._savePendingWhileOffered, 0);
+        return this.SaveProgressAsync();
+    }
 
     /// <summary>Comes into the world with a character.</summary>
     /// <param name="character">The character.</param>
@@ -823,6 +893,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     {
         this.TradingMoney = 0;
         this.BackupInventory = null;
+        Interlocked.Exchange(ref this._savePendingWhileOffered, 0);
     }
 
     /// <summary>Gets ready for the offers of a trade.</summary>
@@ -862,6 +933,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             }
 
             this.TradeSession = null;
+            await this.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
             return true;
         }).ConfigureAwait(false);
         if (!isEnded)
@@ -923,6 +995,16 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Saves the progress, and tells more about the result.</summary>
     /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
     internal ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
+
+    /// <summary>Flushes a previously deferred save once no trade or crafting items remain detached from the bag.</summary>
+    /// <returns>The task.</returns>
+    internal async ValueTask FlushDeferredSaveIfReadyAsync()
+    {
+        if (!this.HasOfferedItems && Interlocked.Exchange(ref this._savePendingWhileOffered, 0) != 0)
+        {
+            await this.SaveProgressAsync().ConfigureAwait(false);
+        }
+    }
 
     /// <summary>Makes sure that nothing is saved any more, and tells it to the player. The caller lets the player leave.</summary>
     internal void BlockSaves()

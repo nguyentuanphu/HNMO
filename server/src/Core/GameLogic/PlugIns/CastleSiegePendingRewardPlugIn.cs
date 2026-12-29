@@ -39,6 +39,12 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
             return;
         }
 
+        if (player.HasOfferedItems)
+        {
+            _ = await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
+            return;
+        }
+
         var game = player.GameContext;
         var logger = game.LoggerFactory.CreateLogger<CastleSiegePendingRewardPlugIn>();
         using var storage = game.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegePendingReward), false, game.Configuration);

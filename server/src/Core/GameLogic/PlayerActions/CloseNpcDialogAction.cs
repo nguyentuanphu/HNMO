@@ -58,6 +58,7 @@ public class CloseNpcDialogAction
         if (npc is not null && NpcWindows.IsCrafting(npc.Definition.NpcWindow))
         {
             await TemporaryStorageReturner.ReturnAsync(player, player.TemporaryStorage, backup).ConfigureAwait(false);
+            await player.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
         }
 
         return npc;

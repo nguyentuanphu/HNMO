@@ -158,7 +158,7 @@ public static class GensRegister
                 : settings.GetKillContribution(levels.Killer, levels.Victim, winner.Rank, rank).KillerContribution;
             if (!await ChangeContributionAsync(killer, gain, settings).ConfigureAwait(false))
             {
-                await killer.SaveProgressAsync().ConfigureAwait(false);
+                await killer.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
     }
@@ -268,7 +268,7 @@ public static class GensRegister
         }
 
         member.Rank = settings.GetRank(member.Contribution, member.RankingPosition);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
         await ShowAsync(player).ConfigureAwait(false);
         player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, change > 0 ? PlayerMessage.GensContributionGainedFormat : PlayerMessage.GensContributionLostFormat, Math.Abs(change)));
         return true;
@@ -308,7 +308,7 @@ public static class GensRegister
 
             killer.GensKills[victimId] = entry;
             var result = Count(entry);
-            await killer.SaveProgressAsync().ConfigureAwait(false);
+            await killer.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
             return result;
         }).ConfigureAwait(false);
 
