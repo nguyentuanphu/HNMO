@@ -53,7 +53,7 @@ public sealed class AccountReadOperations(
     /// <returns>Paged result envelope.</returns>
     public async ValueTask<object> SearchAsync(string? query, int offset = 0, int limit = 25, CancellationToken cancellationToken = default)
     {
-        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken).ConfigureAwait(false);
+        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken, "accounts_search").ConfigureAwait(false);
         AdminReadResult.ValidatePage(offset, limit);
         if (source is null)
         {
@@ -70,7 +70,7 @@ public sealed class AccountReadOperations(
     /// <returns>The account summary.</returns>
     public async ValueTask<object> GetAsync(string loginName, CancellationToken cancellationToken = default)
     {
-        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken).ConfigureAwait(false);
+        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken, "accounts_get").ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(loginName))
         {
             throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
@@ -92,7 +92,7 @@ public sealed class AccountReadOperations(
     /// <returns>Paged result envelope.</returns>
     public async ValueTask<object> ListDeletedAsync(int offset = 0, int limit = 25, CancellationToken cancellationToken = default)
     {
-        await executor.RequireAsync(nameof(AdminRole.Operator), cancellationToken).ConfigureAwait(false);
+        await executor.RequireAsync(nameof(AdminRole.Operator), cancellationToken, "accounts_deleted_list").ConfigureAwait(false);
         AdminReadResult.ValidatePage(offset, limit);
         if (source is null)
         {
@@ -109,7 +109,7 @@ public sealed class AccountReadOperations(
     /// <returns>The character summary.</returns>
     public async ValueTask<object> GetCharacterAsync(string characterName, CancellationToken cancellationToken = default)
     {
-        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken).ConfigureAwait(false);
+        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken, "characters_get").ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(characterName))
         {
             throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);

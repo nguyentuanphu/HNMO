@@ -21,9 +21,10 @@ internal static class AdminChangeExecution
         AdminOperationExecutor executor,
         AdminWriteSettings settings,
         string requiredRole,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? operation = null)
     {
-        var actor = await executor.RequireAsync(requiredRole, cancellationToken).ConfigureAwait(false);
+        var actor = await executor.RequireAsync(requiredRole, cancellationToken, operation).ConfigureAwait(false);
         if (string.Equals(actor.Frontend, "mcp", StringComparison.OrdinalIgnoreCase) && settings.ReadOnly)
         {
             throw new AdminOperationException("MCP server is in read-only mode.", AdminOperationErrorKind.Conflict);

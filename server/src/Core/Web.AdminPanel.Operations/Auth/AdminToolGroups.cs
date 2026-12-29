@@ -59,6 +59,13 @@ public static class AdminToolGroups
         return true;
     }
 
+    /// <summary>Returns whether <paramref name="tool"/> is permitted for an API key allowlist, denying all when empty.</summary>
+    /// <param name="value">The raw API key allowlist string.</param>
+    /// <param name="tool">The MCP tool name.</param>
+    /// <returns><c>true</c> if explicitly allowed; <c>false</c> when empty, invalid, or unmatched.</returns>
+    public static bool AllowsForApiKey(string? value, string tool)
+        => !string.IsNullOrWhiteSpace(value) && Allows(value, tool);
+
     /// <summary>Returns whether <paramref name="tool"/> is permitted by <paramref name="value"/>.</summary>
     /// <param name="value">The raw allowlist string.</param>
     /// <param name="tool">The MCP tool name.</param>

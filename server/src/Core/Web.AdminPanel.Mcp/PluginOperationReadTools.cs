@@ -8,8 +8,10 @@ using System.Threading;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP read tools for plug-in operations (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class PluginOperationReadTools(
     PluginOperations pluginOps,
     ILogger<PluginOperationReadTools> logger)
@@ -18,6 +20,7 @@ public sealed class PluginOperationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(PluginOperations), nameof(PluginOperations.ListOperationsAsync))]
+    [McpServerTool(Name = "plugin_operations_list")]
     public Task<CallToolResult> PluginOperationsListAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => pluginOps.ListOperationsAsync(cancellationToken).AsTask(), logger);
 
@@ -27,6 +30,7 @@ public sealed class PluginOperationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(PluginOperations), nameof(PluginOperations.ReadOperationAsync))]
+    [McpServerTool(Name = "plugin_operations_read")]
     public Task<CallToolResult> PluginOperationsReadAsync(string operationName, string? argumentsJson = null, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => pluginOps.ReadOperationAsync(operationName, argumentsJson, cancellationToken).AsTask(), logger);
 }

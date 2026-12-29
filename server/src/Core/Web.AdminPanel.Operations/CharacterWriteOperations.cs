@@ -51,6 +51,13 @@ public sealed class CharacterWriteOperations(
         /// <returns><c>true</c> if updated.</returns>
         Task<bool> UpdateCharacterAsync(string characterName, string patch, string? reason, CancellationToken cancellationToken)
             => Task.FromResult(false);
+
+        /// <summary>Returns whether <paramref name="characterName"/> belongs to a privileged GM/Admin account.</summary>
+        /// <param name="characterName">The character name.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> if privileged.</returns>
+        Task<bool> IsPrivilegedCharacterAsync(string characterName, CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 
     /// <summary>Disconnects an online player (<c>Operator</c>).</summary>
@@ -62,12 +69,17 @@ public sealed class CharacterWriteOperations(
             nameof(AdminRole.Operator),
             "players_disconnect",
             new { characterName },
-            async _ =>
+            async actor =>
             {
                 if (bridge is null)
                 {
                     throw new AdminOperationException("Character bridge is unavailable.", AdminOperationErrorKind.Unavailable);
                 }
+
+                AdminOperationExecutor.EnsureCanTargetPrivileged(
+                    actor,
+                    await bridge.IsPrivilegedCharacterAsync(characterName, cancellationToken).ConfigureAwait(false),
+                    characterName);
 
                 if (!await bridge.DisconnectAsync(characterName, cancellationToken).ConfigureAwait(false))
                 {
@@ -88,7 +100,7 @@ public sealed class CharacterWriteOperations(
             nameof(AdminRole.Operator),
             "players_ban",
             new { characterName, reason },
-            async _ =>
+            async actor =>
             {
                 if (string.IsNullOrWhiteSpace(reason))
                 {
@@ -99,6 +111,11 @@ public sealed class CharacterWriteOperations(
                 {
                     throw new AdminOperationException("Character bridge is unavailable.", AdminOperationErrorKind.Unavailable);
                 }
+
+                AdminOperationExecutor.EnsureCanTargetPrivileged(
+                    actor,
+                    await bridge.IsPrivilegedCharacterAsync(characterName, cancellationToken).ConfigureAwait(false),
+                    characterName);
 
                 if (!await bridge.BanAsync(characterName, reason, cancellationToken).ConfigureAwait(false))
                 {
@@ -121,7 +138,7 @@ public sealed class CharacterWriteOperations(
             nameof(AdminRole.Operator),
             "characters_add_item",
             new { characterName, group, number, level },
-            async _ =>
+            async actor =>
             {
                 if (level > 15)
                 {
@@ -132,6 +149,11 @@ public sealed class CharacterWriteOperations(
                 {
                     throw new AdminOperationException("Character bridge is unavailable.", AdminOperationErrorKind.Unavailable);
                 }
+
+                AdminOperationExecutor.EnsureCanTargetPrivileged(
+                    actor,
+                    await bridge.IsPrivilegedCharacterAsync(characterName, cancellationToken).ConfigureAwait(false),
+                    characterName);
 
                 if (!await bridge.AddItemAsync(characterName, group, number, level, cancellationToken).ConfigureAwait(false))
                 {
@@ -158,10 +180,18 @@ public sealed class CharacterWriteOperations(
         string? reason = null,
         CancellationToken cancellationToken = default)
     {
-        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken).ConfigureAwait(false);
+        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken, "characters_update").ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(characterName))
         {
             throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        if (bridge is not null)
+        {
+            AdminOperationExecutor.EnsureCanTargetPrivileged(
+                actor,
+                await bridge.IsPrivilegedCharacterAsync(characterName, cancellationToken).ConfigureAwait(false),
+                characterName);
         }
 
         var patchNode = ConfigurationPatch.Parse(patch);

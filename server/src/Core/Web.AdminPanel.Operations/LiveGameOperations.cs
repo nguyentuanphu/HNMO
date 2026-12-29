@@ -65,6 +65,13 @@ public sealed class LiveGameOperations(
         /// <returns><c>true</c> if delivered.</returns>
         Task<bool> GiveItemAsync(string characterName, AdminItemGrantSpec item, string? reason, CancellationToken cancellationToken)
             => Task.FromResult(false);
+
+        /// <summary>Returns whether <paramref name="characterName"/> belongs to a privileged GM/Admin account.</summary>
+        /// <param name="characterName">The character name.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> if privileged.</returns>
+        Task<bool> IsPrivilegedCharacterAsync(string characterName, CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 
     /// <summary>Gets live player details (<c>Viewer</c>).</summary>
@@ -73,7 +80,7 @@ public sealed class LiveGameOperations(
     /// <returns>The player details.</returns>
     public async ValueTask<object> GetPlayerAsync(string characterName, CancellationToken cancellationToken = default)
     {
-        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken).ConfigureAwait(false);
+        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken, "players_get").ConfigureAwait(false);
         if (bridge is null)
         {
             throw new AdminOperationException("Live game bridge is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -88,7 +95,7 @@ public sealed class LiveGameOperations(
     /// <returns>The schedule envelope.</returns>
     public async ValueTask<object> GetEventScheduleAsync(CancellationToken cancellationToken = default)
     {
-        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken).ConfigureAwait(false);
+        await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken, "events_schedule").ConfigureAwait(false);
         if (bridge is null)
         {
             return AdminReadResult.Page(Array.Empty<object>(), 0, 0, 25);
@@ -110,12 +117,17 @@ public sealed class LiveGameOperations(
             nameof(AdminRole.Operator),
             "players_teleport",
             new { characterName, mapNumber, x, y },
-            async _ =>
+            async actor =>
             {
                 if (bridge is null)
                 {
                     throw new AdminOperationException("Live game bridge is unavailable.", AdminOperationErrorKind.Unavailable);
                 }
+
+                AdminOperationExecutor.EnsureCanTargetPrivileged(
+                    actor,
+                    await bridge.IsPrivilegedCharacterAsync(characterName, cancellationToken).ConfigureAwait(false),
+                    characterName);
 
                 if (!await bridge.TeleportPlayerAsync(characterName, mapNumber, x, y, cancellationToken).ConfigureAwait(false))
                 {
@@ -136,7 +148,7 @@ public sealed class LiveGameOperations(
             nameof(AdminRole.Operator),
             "players_set_level",
             new { characterName, level },
-            async _ =>
+            async actor =>
             {
                 if (level < 1)
                 {
@@ -147,6 +159,11 @@ public sealed class LiveGameOperations(
                 {
                     throw new AdminOperationException("Live game bridge is unavailable.", AdminOperationErrorKind.Unavailable);
                 }
+
+                AdminOperationExecutor.EnsureCanTargetPrivileged(
+                    actor,
+                    await bridge.IsPrivilegedCharacterAsync(characterName, cancellationToken).ConfigureAwait(false),
+                    characterName);
 
                 if (!await bridge.SetPlayerLevelAsync(characterName, level, cancellationToken).ConfigureAwait(false))
                 {
@@ -173,7 +190,7 @@ public sealed class LiveGameOperations(
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
     {
-        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken).ConfigureAwait(false);
+        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken, "events_start").ConfigureAwait(false);
         if (serverId < 0 || string.IsNullOrWhiteSpace(eventType))
         {
             throw new AdminOperationException("ServerId and eventType are required.", AdminOperationErrorKind.InvalidInput);
@@ -232,10 +249,18 @@ public sealed class LiveGameOperations(
         string? reason = null,
         CancellationToken cancellationToken = default)
     {
-        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken).ConfigureAwait(false);
+        var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Operator), cancellationToken, "players_give_item").ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(characterName) || item is null)
         {
             throw new AdminOperationException("CharacterName and item are required.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        if (bridge is not null)
+        {
+            AdminOperationExecutor.EnsureCanTargetPrivileged(
+                actor,
+                await bridge.IsPrivilegedCharacterAsync(characterName, cancellationToken).ConfigureAwait(false),
+                characterName);
         }
 
         var args = new { characterName, item, reason };

@@ -8,8 +8,10 @@ using System.Threading;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP read tools backed by <see cref="ConfigurationReadOperations"/>, <see cref="ContentActivationOperations"/>, and <see cref="ConfigurationTaskOperations"/> (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class ConfigurationReadTools(
     ConfigurationReadOperations configOps,
     ContentActivationOperations contentOps,
@@ -20,6 +22,7 @@ public sealed class ConfigurationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationReadOperations), nameof(ConfigurationReadOperations.GetRatesAsync))]
+    [McpServerTool(Name = "rates_get")]
     public Task<CallToolResult> RatesGetAsync(CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => configOps.GetRatesAsync(cancellationToken).AsTask(), logger);
 
@@ -32,6 +35,7 @@ public sealed class ConfigurationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ContentActivationOperations), nameof(ContentActivationOperations.ListAsync))]
+    [McpServerTool(Name = "content_list")]
     public Task<CallToolResult> ContentListAsync(
         string type,
         bool? isActive = null,
@@ -48,6 +52,7 @@ public sealed class ConfigurationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationTaskOperations), nameof(ConfigurationTaskOperations.SpawnsListAsync))]
+    [McpServerTool(Name = "spawns_list")]
     public Task<CallToolResult> SpawnsListAsync(
         short mapNumber,
         int offset = 0,
@@ -63,6 +68,7 @@ public sealed class ConfigurationReadTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(ConfigurationTaskOperations), nameof(ConfigurationTaskOperations.DropsExplainAsync))]
+    [McpServerTool(Name = "drops_explain")]
     public Task<CallToolResult> DropsExplainAsync(
         short monsterNumber,
         short mapNumber,

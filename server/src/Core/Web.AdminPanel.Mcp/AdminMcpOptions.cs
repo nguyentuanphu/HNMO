@@ -24,6 +24,9 @@ public sealed class AdminMcpOptions : AdminWriteSettings
     /// <summary>Gets or sets the per-key requests-per-minute rate limit.</summary>
     public int RequestsPerMinute { get; set; } = 120;
 
+    /// <summary>Gets or sets the maximum allowed HTTP request body size in bytes for <c>/mcp</c>.</summary>
+    public long MaxRequestBodyBytes { get; set; } = 1024 * 1024;
+
     /// <summary>Gets or sets a value indicating whether plain HTTP is allowed on non-loopback hosts.</summary>
     public bool AllowPlainHttp { get; set; }
 

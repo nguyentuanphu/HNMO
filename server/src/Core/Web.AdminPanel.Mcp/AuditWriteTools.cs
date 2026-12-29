@@ -8,8 +8,10 @@ using System.Threading;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>MCP write tool for reverting audited changes (§2.4.2).</summary>
+[McpServerToolType]
 public sealed class AuditWriteTools(
     AuditRevertOperations revertOps,
     ILogger<AuditWriteTools> logger)
@@ -19,6 +21,7 @@ public sealed class AuditWriteTools(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The MCP tool result.</returns>
     [ExposesOperation(typeof(AuditRevertOperations), nameof(AuditRevertOperations.RevertAsync))]
+    [McpServerTool(Name = "audit_revert")]
     public Task<CallToolResult> AuditRevertAsync(Guid auditEntryId, CancellationToken cancellationToken = default)
         => AdminToolExecution.RunAsync(() => revertOps.RevertAsync(auditEntryId, cancellationToken).AsTask(), logger);
 }
