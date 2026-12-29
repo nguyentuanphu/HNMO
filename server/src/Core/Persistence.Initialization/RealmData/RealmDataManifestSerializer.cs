@@ -6,6 +6,7 @@ namespace HNMO.Persistence.Initialization.RealmData;
 
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 /// <summary>Serializes and strictly deserializes <see cref="IRealmDataManifest"/> JSON documents (<c>manifest.json</c>).</summary>
 public static class RealmDataManifestSerializer
@@ -24,6 +25,7 @@ public static class RealmDataManifestSerializer
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Disallow,
         AllowTrailingCommas = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
     /// <summary>Serializes <paramref name="manifest"/> to UTF-8 JSON bytes.</summary>
