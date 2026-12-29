@@ -3501,6 +3501,12 @@
   <data name="EscrowContractsPlugIn_Name" xml:space="preserve">
     <value>Hợp đồng ký gửi</value>
   </data>
+  <data name="BugReportsPlugIn_Description" xml:space="preserve">
+    <value>Lưu trữ có giới hạn và kiểm tra hợp lệ báo lỗi người chơi và báo lỗi tự động từ client.</value>
+  </data>
+  <data name="BugReportsPlugIn_Name" xml:space="preserve">
+    <value>Báo lỗi</value>
+  </data>
   <data name="GremoryCaseSessionPlugIn_Description" xml:space="preserve">
     <value>Xóa bộ nhớ đệm Hòm Gremory khi người chơi Season 9 rời thế giới.</value>
   </data>

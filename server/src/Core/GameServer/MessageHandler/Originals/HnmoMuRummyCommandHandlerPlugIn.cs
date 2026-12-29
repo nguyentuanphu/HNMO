@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
@@ -19,7 +20,7 @@ using HNMO.Network.Packets.ClientToServer;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 public class HnmoMuRummyCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
-    private const string UnavailableJson = "{\"ok\":false,\"active\":false,\"message\":\"unavailable\"}";
+    private const string UnavailableJson = "{\"ok\":false,\"enabled\":false,\"active\":false,\"error\":\"disabled\",\"message\":\"Mu Rummy is disabled.\"}";
 
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
@@ -42,6 +43,12 @@ public class HnmoMuRummyCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         var json = packet.Length >= 5 ? ((HnmoMuRummyCommandRef)packet.Span).Json : string.Empty;
         if (!HnmoF5HandlerGuards.IsSafeText(json, HnmoF5HandlerGuards.MaxC2JsonLength))
         {
+            return;
+        }
+
+        if (S6EventsPlugIn.Find(sender.GameContext) is { } plugIn)
+        {
+            await plugIn.HandleMuRummyAsync(sender, json).ConfigureAwait(false);
             return;
         }
 

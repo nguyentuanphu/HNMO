@@ -3502,6 +3502,12 @@
   <data name="EscrowContractsPlugIn_Name" xml:space="preserve">
     <value>Escrow Contracts</value>
   </data>
+  <data name="BugReportsPlugIn_Description" xml:space="preserve">
+    <value>Stores bounded, validated player bug reports and automated client error reports.</value>
+  </data>
+  <data name="BugReportsPlugIn_Name" xml:space="preserve">
+    <value>Bug Reports</value>
+  </data>
   <data name="GremoryCaseSessionPlugIn_Description" xml:space="preserve">
     <value>Clears cached Gremory Case view state when a Season 9 player leaves world.</value>
   </data>

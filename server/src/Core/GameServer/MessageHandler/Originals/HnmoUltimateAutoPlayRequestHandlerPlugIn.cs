@@ -6,8 +6,11 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 
@@ -19,6 +22,11 @@ using HNMO.GameServer.Properties;
 public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
     private const string UnavailableJson = "{\"enabled\":false,\"allowed\":false}";
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
@@ -38,6 +46,60 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        await sender.InvokeViewPlugInAsync<IHnmoUltimateAutoPlayViewPlugIn>(v => v.ShowUltimateAutoPlayPolicyAsync(UnavailableJson)).ConfigureAwait(false);
+        if (HnmoF5HandlerGuards.GetFeature<MuHelperFeaturePlugIn>(sender)?.Configuration is not { } cfg)
+        {
+            await sender.InvokeViewPlugInAsync<IHnmoUltimateAutoPlayViewPlugIn>(v => v.ShowUltimateAutoPlayPolicyAsync(UnavailableJson)).ConfigureAwait(false);
+            return;
+        }
+
+        var attributes = sender.Attributes;
+        var isVip = attributes is not null && attributes[Stats.IsVip] > 0;
+        var level = attributes is not null ? (int)attributes[Stats.Level] : 0;
+        var masterLevel = attributes is not null ? (int)attributes[Stats.MasterLevel] : 0;
+        var active = attributes is not null && attributes[Stats.IsMuHelperActive] > 0;
+        var minLevel = cfg.GetMinimumLevel(isVip);
+        var maxLevel = cfg.MaxLevel;
+
+        string reason;
+        if (!cfg.Enabled)
+        {
+            reason = "disabled";
+        }
+        else if (level < minLevel)
+        {
+            reason = "below_min_level";
+        }
+        else if (maxLevel > 0 && level > maxLevel)
+        {
+            reason = "above_max_level";
+        }
+        else
+        {
+            reason = string.Empty;
+        }
+
+        var allowed = reason.Length == 0;
+        var zenCost = cfg.Enabled ? Math.Max(0, MuHelperZenCostCalculator.Calculate(sender, cfg, sender.GameContext.Clock.UtcNow)) : 0;
+
+        var json = JsonSerializer.Serialize(
+            new
+            {
+                enabled = cfg.Enabled,
+                allowed,
+                active,
+                reason,
+                isVip,
+                level,
+                masterLevel,
+                minLevel,
+                maxLevel,
+                zenCost,
+                payIntervalSeconds = (int)Math.Max(0, cfg.PayInterval.TotalSeconds),
+                stageIntervalSeconds = (int)Math.Max(0, cfg.StageInterval.TotalSeconds),
+                costPerStage = cfg.CostPerStage,
+            },
+            JsonOptions);
+
+        await sender.InvokeViewPlugInAsync<IHnmoUltimateAutoPlayViewPlugIn>(v => v.ShowUltimateAutoPlayPolicyAsync(json)).ConfigureAwait(false);
     }
 }

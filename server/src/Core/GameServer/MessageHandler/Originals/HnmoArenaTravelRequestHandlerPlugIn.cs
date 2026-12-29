@@ -6,8 +6,11 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
@@ -21,7 +24,12 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
-    private const string UnavailableJson = "{\"enabled\":false,\"ok\":false,\"message\":\"unavailable\"}";
+    private const string UnavailableJson = "{\"enabled\":false,\"ok\":false,\"inArena\":false,\"schedules\":[],\"shopItems\":[],\"message\":\"unavailable\"}";
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 
     /// <inheritdoc />
     public byte Key => 0x52;
@@ -40,7 +48,56 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        _ = (HnmoArenaTravelRequestRef)packet.Span;
-        await sender.InvokeViewPlugInAsync<IHnmoArenaTravelViewPlugIn>(v => v.ShowArenaTravelAsync(UnavailableJson)).ConfigureAwait(false);
+        var request = (HnmoArenaTravelRequestRef)packet.Span;
+        var shopPlugIn = HnmoF5HandlerGuards.GetFeature<ArenaShopPlugIn>(sender);
+        var hasNotices = sender.GameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<ArenaScheduleNoticesPlugIn>().Any();
+        var hasRules = sender.GameContext.PlugInManager.GetActivePlugInsOf<IPlayerAttackRestrictionPlugIn>().OfType<ArenaTeamRulesPlugIn>().Any();
+        var inArena = sender.GameContext.Realm == RealmKind.Arena;
+
+        if (shopPlugIn is null && !hasNotices && !hasRules && !inArena)
+        {
+            await sender.InvokeViewPlugInAsync<IHnmoArenaTravelViewPlugIn>(v => v.ShowArenaTravelAsync(UnavailableJson)).ConfigureAwait(false);
+            return;
+        }
+
+        var now = sender.GameContext.Clock.UtcNow;
+        var schedules = ArenaScheduleNoticesPlugIn.Schedules(now)
+            .Select(s => new
+            {
+                kind = s.Kind,
+                startUtc = s.StartUtc,
+                durationMinutes = s.DurationMinutes,
+            })
+            .ToList();
+
+        var shopCfg = shopPlugIn?.StateOf(sender.GameContext);
+        var shopItems = (shopCfg?.Items ?? [])
+            .Select(i => new
+            {
+                key = i.Key,
+                group = i.Group,
+                number = i.Number,
+                pricePoints = i.PricePoints,
+            })
+            .ToList();
+
+        var isQuery = request.Action == 0;
+        var json = JsonSerializer.Serialize(
+            new
+            {
+                enabled = true,
+                ok = isQuery,
+                error = isQuery ? string.Empty : "transfer_unavailable",
+                action = request.Action,
+                index = request.Index,
+                realm = sender.GameContext.Realm.ToString(),
+                inArena,
+                schedules,
+                shopEnabled = shopCfg is not null,
+                shopItems,
+            },
+            JsonOptions);
+
+        await sender.InvokeViewPlugInAsync<IHnmoArenaTravelViewPlugIn>(v => v.ShowArenaTravelAsync(json)).ConfigureAwait(false);
     }
 }
