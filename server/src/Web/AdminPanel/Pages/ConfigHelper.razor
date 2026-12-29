@@ -46,6 +46,125 @@
     <a class="btn btn-outline-secondary" href="timetable">@L("Open Timetable", "Mở Lịch sự kiện")</a>
 </div>
 
+<div class="card mb-4 border-primary" id="ch-master-hub">
+    <div class="card-header bg-primary bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h5 mb-0">@L("Config Helper Master Hub & Preset Catalog", "Trung tâm Cấu hình & Danh mục Gói Cài Sẵn")</h2>
+            <small class="text-muted">@L("Search all 10 helper categories (12 sections), filter by season, preview affected settings, and jump straight to any section.", "Tìm kiếm cả 10 nhóm trợ lý (12 mục), lọc theo mùa, xem trước thông số ảnh hưởng và nhảy nhanh đến từng mục.")</small>
+        </div>
+        <span class="badge bg-primary" id="ch-hub-count">
+            @L($"{this.FilteredCatalogEntries.Count} presets", $"{this.FilteredCatalogEntries.Count} gói")
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-6">
+                <label for="ch-hub-search" class="form-label">@L("Search Presets & Settings (EN / VI)", "Tìm gói cấu hình & thông số (EN / VI)")</label>
+                <input id="ch-hub-search"
+                       type="search"
+                       class="form-control form-control-sm"
+                       placeholder="@L("e.g. Dark Elf, Pentagram, Anti-Flood, Zen, Guild...", "VD: Dark Elf, Pentagram, Chống Flood, Zen, Bang hội...")"
+                       @bind="this._catalogSearchQuery"
+                       @bind:event="oninput" />
+            </div>
+            <div class="col-md-4">
+                <label for="ch-hub-season" class="form-label">@L("Season Filter", "Lọc theo Mùa")</label>
+                <select id="ch-hub-season" class="form-select form-select-sm" @bind="this._catalogSeasonFilter">
+                    <option value="@ConfigHelperPresetService.CatalogSeasonAll">@L("All Seasons", "Tất cả mùa")</option>
+                    <option value="@ConfigHelperPresetService.CatalogSeasonCurrent">@L("Current Season", "Mùa hiện tại")</option>
+                    <option value="@HNMO.Interfaces.HnmoSeasonInstance.SeasonSix">S6.3</option>
+                    <option value="@HNMO.Interfaces.HnmoSeasonInstance.SeasonNine">S9</option>
+                    <option value="@HNMO.Interfaces.HnmoSeasonInstance.Arena">Arena</option>
+                    <option value="@HNMO.Interfaces.HnmoSeasonInstance.Classic">@L("Classic (0.97d)", "Classic (0.97d)")</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="button" id="ch-hub-clear" class="btn btn-sm btn-outline-secondary w-100" @onclick="this.ClearCatalogFilters">
+                    @L("Reset", "Đặt lại")
+                </button>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-1 mb-3" id="ch-hub-anchors" role="navigation" aria-label="@L("Quick jump to Config Helper sections", "Nhảy nhanh đến các mục cấu hình")">
+            @foreach (var sec in this.VisibleMasterHubSections)
+            {
+                <a class="btn btn-sm btn-outline-secondary" href="@sec.SectionAnchor" id="@($"ch-hub-jump-{sec.SectionNumber}")">
+                    @($"{sec.SectionNumber}. {sec.LocalizedTitle(IsVi)}")
+                </a>
+            }
+        </div>
+
+        @if (this.ActiveCatalogPreview is { } preview)
+        {
+            <div class="alert alert-info mb-3" id="ch-hub-preview-panel">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                    <strong>@($"{preview.TicketId} · {preview.LocalizedCategoryName(IsVi)} — {preview.LocalizedPresetName(IsVi)}")</strong>
+                    <div class="d-flex align-items-center gap-2">
+                        <a class="btn btn-sm btn-primary" href="@preview.SectionAnchor">@L($"Go to Section {preview.SectionNumber}", $"Đến Mục {preview.SectionNumber}")</a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-hub-preview-close" @onclick="() => this.SelectCatalogPreview(preview.EntryId)">
+                            @L("Close Preview", "Đóng xem trước")
+                        </button>
+                    </div>
+                </div>
+                <p class="small mb-2">@preview.LocalizedSummary(IsVi)</p>
+                <ul class="small mb-0">
+                    @foreach (var item in preview.LocalizedAffectedSettings(IsVi))
+                    {
+                        <li>@item</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (this.FilteredCatalogEntries.Count == 0)
+        {
+            <p class="text-muted small mb-0" id="ch-hub-empty">
+                @L("No matching presets found for the current search and season filter.", "Không tìm thấy gói cấu hình phù hợp với từ khóa và bộ lọc mùa hiện tại.")
+            </p>
+        }
+        else
+        {
+            <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+                <table class="table table-sm table-hover align-middle mb-0" id="ch-hub-results">
+                    <thead>
+                        <tr>
+                            <th>@L("Ticket", "Mã")</th>
+                            <th>@L("Category", "Nhóm")</th>
+                            <th>@L("Preset", "Gói cài sẵn")</th>
+                            <th>@L("Summary", "Tóm tắt")</th>
+                            <th class="text-end">@L("Actions", "Thao tác")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in this.FilteredCatalogEntries)
+                        {
+                            var isPreviewing = string.Equals(this._previewedCatalogEntryId, entry.EntryId, StringComparison.Ordinal);
+                            <tr @key="entry.EntryId" class="@(isPreviewing ? "table-info" : string.Empty)">
+                                <td><span class="badge bg-secondary">@entry.TicketId</span></td>
+                                <td class="small fw-semibold">@entry.LocalizedCategoryName(IsVi)</td>
+                                <td class="small">@entry.LocalizedPresetName(IsVi)</td>
+                                <td class="small text-muted">@entry.LocalizedSummary(IsVi)</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button"
+                                            id="@($"ch-hub-preview-btn-{entry.EntryId}")"
+                                            class="btn btn-sm @(isPreviewing ? "btn-info" : "btn-outline-info") me-1"
+                                            @onclick="() => this.SelectCatalogPreview(entry.EntryId)">
+                                        @L("Preview", "Xem trước")
+                                    </button>
+                                    <a class="btn btn-sm btn-outline-primary" href="@entry.SectionAnchor">
+                                        @L($"#{entry.SectionNumber}", $"#{entry.SectionNumber}")
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<div id="section-1">
 <CollapsibleSection Title="@L("1. Skill Mana / AG & Buff Duration Presets", "1. Gói cấu hình Mana / Nội lực (AG) & Thời gian buff kỹ năng")" StorageKey="ch-skill-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Choose a preset or enter custom multipliers (0.10x – 5.00x). Values are clamped safely so non-zero resource costs never drop below 1.", "Chọn gói cài sẵn hoặc nhập hệ số tùy chỉnh (0.10x – 5.00x). Giá trị được giới hạn an toàn để kỹ năng có tiêu hao không bị về 0.")
@@ -208,7 +327,9 @@
         </div>
     </div>
 </CollapsibleSection>
+</div>
 
+<div id="section-2">
 <CollapsibleSection Title="@L("2. Drop-Rate & Ground Drop Presets", "2. Gói cấu hình Tỉ lệ rơi đồ & Thời gian nhặt")" StorageKey="ch-drop-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Scale drop group chances safely (clamped between 0.01% and 100%) and align ground drop timers and max Life option caps.", "Điều chỉnh tỉ lệ các nhóm rơi đồ an toàn (giới hạn từ 0.01% đến 100%) cùng thời gian tồn tại trên đất và mốc Life tối đa.")
@@ -324,7 +445,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-3">
 <CollapsibleSection Title="@L("3. Chaos Mix Rate & Zen Cost Presets", "3. Gói cấu hình Tỉ lệ Chaos Mix & Phí Zen")" StorageKey="ch-chaos-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Adjust Chaos Machine and crafting success rates (clamped 1%–100%) and Zen fees safely with live before/after previews.", "Điều chỉnh tỉ lệ thành công Máy Chaos và chế tạo (giới hạn 1%–100%) cùng phí Zen an toàn với xem trước.")
@@ -418,7 +541,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-4">
 <CollapsibleSection Title="@L("4. Per-Map Monster HP / DMG / DEF Presets", "4. Gói cấu hình Máu / Sát thương / Thủ quái theo Bản đồ")" StorageKey="ch-monster-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Scale monster HP, physical damage, and defense for a specific map or map tier (0.10x – 5.00x) with safe caps.", "Điều chỉnh Máu (HP), Sát thương (DMG) và Phòng thủ (DEF) quái theo từng bản đồ hoặc phân tầng (0.10x – 5.00x) với giới hạn an toàn.")
@@ -526,7 +651,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-5">
 <CollapsibleSection Title="@L("5. Event Schedules, World Boss Respawn & Dark Elf 412 (S9 3h Default)", "5. Lịch Sự Kiện, Hồi Sinh Boss Thế Giới & Dark Elf 412 (Mặc định S9 3h)")" StorageKey="ch-schedule-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Configure Blood Castle, Devil Square, Chaos Castle, Illusion Temple, World Bosses, and Dark Elf 412 (Season 9 3h default) using human-readable presets (30m – 12h), next-3 trigger previews, and safe rollback.", "Cấu hình Huyết Lâu, Quảng Trường Quỷ, Hỗn Nguyên Lâu, Đền Ảo Ảnh, Boss Thế Giới và Dark Elf 412 (mặc định Season 9: 3 giờ) bằng gói chu kỳ dễ hiểu (30m – 12h), xem trước 3 lần kích hoạt tiếp theo và hoàn tác an toàn.")
@@ -630,7 +757,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-6">
 <CollapsibleSection Title="@L("6. PvP, PK Clear, Duel, Gens & Castle Siege Tuning", "6. Cân chỉnh PvP, Rửa tội (PK), Thách đấu, Gens & Công thành")" StorageKey="ch-pvp-siege-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Configure PvP damage scaling, PK clear Zen cost, Duel arena rules, Gens rewards/ranks (hidden on Classic 0.97d), and Castle Siege schedule & tax caps safely with strict bounds and reset-to-default.", "Cân chỉnh sát thương PvP, phí rửa tội (PK), luật Thách đấu, thưởng/hạng Gens (ẩn trên Classic 0.97d) và lịch/trần thuế Công thành an toàn với kiểm tra giới hạn và khôi phục mặc định.")
@@ -880,7 +1009,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-7">
 <CollapsibleSection Title="@L("7. Economy, Currency Caps, Trade/Auction Fees & Jewel Rates", "7. Kinh tế, Trần Tiền tệ, Thuế Giao dịch/Đấu giá & Tỉ lệ Ngọc")" StorageKey="ch-economy-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Configure Zen, WCoin & Goblin Point caps, Auction/Market/Escrow fees, Multi-Vault & Offline Trade limits, and per-jewel drop multipliers (Bless/Soul/Chaos/Life/Creation) safely with strict bounds, preview, rollback, and reset-to-default.",
@@ -1101,7 +1232,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-8">
 <CollapsibleSection Title="@L("8. Character Progression, Reset/Relife Curves & Class Multipliers", "8. Tiến trình Nhân vật, Đường cong Reset/Relife & Hệ số Phái")" StorageKey="ch-progression-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">
         @L("Configure EXP/Master-EXP multipliers, Reset/Relife level & Zen cost curves, stat points per level/reset, and per-class PvP/PvM/Defense multipliers safely with strict range checks, live preview, rollback, and reset-to-default.",
@@ -1347,7 +1480,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-9">
 <CollapsibleSection Title="@L("9. Cash Shop, VIP & WebShop Pricing Safety", "9. An toàn giá Cash Shop, VIP & WebShop")" StorageKey="ch-shop-vip" InitiallyExpanded="false">
     <p class="text-muted mb-3">
         @L("Validate non-negative prices, block timed permanent items, preview discount % safely, and reset Cash Shop, VIP & WebShop pricing to defaults.",
@@ -1526,7 +1661,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-10">
 <CollapsibleSection Title="@L("10. Guild, Alliance, Party-EXP & Social Limits", "10. Bang hội, Liên minh, EXP Tổ đội & Giới hạn Giao tiếp")" StorageKey="ch-guild-party-social" InitiallyExpanded="false">
     <p class="text-muted mb-3">
         @L("Configure Guild creation level, member cap, alliance cap, Party EXP scaling (2–5 members & different-class bonus), and /post or Whisper limits safely.",
@@ -1695,7 +1832,9 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
+<div id="section-11">
 <CollapsibleSection Title="@L("11. Anti-Flood, Login-Rate & IP-Cap Security Guard", "11. Bảo vệ Chống Flood, Giới hạn Đăng nhập & Giới hạn IP")" StorageKey="ch-security-guard" InitiallyExpanded="false">
     <p class="text-muted mb-3">
         @L("Tune per-IP connection caps, login brute-force lockout windows (>= 1 min/sec), packet-flood thresholds, and trade/chat anti-spam limits. Loopback (127.0.0.1 / ::1) is always exempt and lockout can never be 0.",
@@ -1886,9 +2025,11 @@
         </div>
     }
 </CollapsibleSection>
+</div>
 
 @if (this.IsSeasonNine)
 {
+    <div id="section-12">
     <CollapsibleSection Title="@L("12. Season 9 Master Skill, Muun & Pentagram Tuning", "12. Cân chỉnh Master Skill, Muun & Pentagram Season 9")" StorageKey="ch-s9-tuning" InitiallyExpanded="true">
         <p class="text-muted mb-3">
             @L("Tune Season 9 Master Level cap (200–400), Muun evolution point multiplier (0.1–10.0x), Pentagram material requirements, elemental monster combat, and elemental critical bonus safely with live previews and rollback.",
@@ -2001,4 +2142,5 @@
             </div>
         }
     </CollapsibleSection>
+    </div>
 }

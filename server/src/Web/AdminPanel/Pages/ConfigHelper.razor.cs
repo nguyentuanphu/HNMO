@@ -276,6 +276,10 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private PlugInSettingsEdit? _seasonNineEdit;
     private bool _seasonNineActive = true;
     private bool _seasonNineDirty;
+
+    private string _catalogSearchQuery = string.Empty;
+    private string _catalogSeasonFilter = ConfigHelperPresetService.CatalogSeasonCurrent;
+    private string? _previewedCatalogEntryId;
     private short _s9MasterLevelMaxCap = 330;
     private double _s9MuunEvoPointMultiplier = 1.0;
     private bool _s9PentagramMaterialsEnabled = true;
@@ -2447,5 +2451,38 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             L($"Rolled back {restored} Season 9 Master Skill, Muun & Pentagram settings.",
               $"Đã hoàn tác {restored} mục cấu hình Master Skill, Muun & Pentagram Season 9."),
             isError: false);
+    }
+
+    private string ActiveCatalogSeasonKey =>
+        this.IsClassicSeason
+            ? HnmoSeasonInstance.Classic
+            : this.IsSeasonNine
+                ? HnmoSeasonInstance.SeasonNine
+                : (this.Services is not null ? AdminPanelSeason.Of(this.Services) : HnmoSeasonInstance.Current);
+
+    private IReadOnlyList<ConfigHelperPresetService.CatalogSectionInfo> VisibleMasterHubSections =>
+        ConfigHelperPresetService.GetVisibleMasterHubSections(this._catalogSeasonFilter, this.ActiveCatalogSeasonKey);
+
+    private IReadOnlyList<ConfigHelperPresetService.PresetCatalogEntry> FilteredCatalogEntries =>
+        ConfigHelperPresetService.SearchPresetCatalog(
+            this._catalogSearchQuery,
+            this._catalogSeasonFilter,
+            this.ActiveCatalogSeasonKey);
+
+    private ConfigHelperPresetService.CatalogPresetPreview? ActiveCatalogPreview =>
+        ConfigHelperPresetService.PreviewCatalogPreset(this._previewedCatalogEntryId);
+
+    private void SelectCatalogPreview(string entryId)
+    {
+        this._previewedCatalogEntryId = string.Equals(this._previewedCatalogEntryId, entryId, StringComparison.Ordinal)
+            ? null
+            : entryId;
+    }
+
+    private void ClearCatalogFilters()
+    {
+        this._catalogSearchQuery = string.Empty;
+        this._catalogSeasonFilter = ConfigHelperPresetService.CatalogSeasonCurrent;
+        this._previewedCatalogEntryId = null;
     }
 }

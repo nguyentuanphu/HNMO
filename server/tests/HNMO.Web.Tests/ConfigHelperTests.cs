@@ -2019,6 +2019,147 @@ public sealed class ConfigHelperTests
         Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
     }
 
+    /// <summary>Unit tests verifying UX-RAW-11 Master Hub catalog indexing, EN/VI search, season gating, and non-mutating preview.</summary>
+    [Test]
+    public void MasterHubCatalogIndexesAllTenCategoriesFiltersByEnViAndSeasonAndPreviewsNonMutating()
+    {
+        // All 10 UX-RAW-01..10 tickets and all 12 sections are indexed
+        var ticketIds = ConfigHelperPresetService.CatalogEntries
+            .Select(e => e.TicketId)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(t => t, StringComparer.Ordinal)
+            .ToArray();
+        Assert.That(ticketIds, Is.EqualTo(new[]
+        {
+            "UX-RAW-01", "UX-RAW-02", "UX-RAW-03", "UX-RAW-04", "UX-RAW-05",
+            "UX-RAW-06", "UX-RAW-07", "UX-RAW-08", "UX-RAW-09", "UX-RAW-10",
+        }));
+        Assert.That(ConfigHelperPresetService.MasterHubSections.Select(s => s.SectionAnchor), Is.EqualTo(new[]
+        {
+            "#section-1", "#section-2", "#section-3", "#section-4", "#section-5", "#section-6",
+            "#section-7", "#section-8", "#section-9", "#section-10", "#section-11", "#section-12",
+        }));
+
+        // EN search across key presets/terms
+        var darkElfHits = ConfigHelperPresetService.SearchPresetCatalog("Dark Elf", ConfigHelperPresetService.CatalogSeasonAll);
+        Assert.That(darkElfHits.Any(e => e.TicketId == "UX-RAW-03" && e.PresetId == "3h"), Is.True);
+
+        var pentagramHits = ConfigHelperPresetService.SearchPresetCatalog("Pentagram", ConfigHelperPresetService.CatalogSeasonAll);
+        Assert.That(pentagramHits.Any(e => e.TicketId == "UX-RAW-10" && e.IsSeasonNineOnly), Is.True);
+
+        var antiFloodHits = ConfigHelperPresetService.SearchPresetCatalog("Anti-Flood", ConfigHelperPresetService.CatalogSeasonAll);
+        Assert.That(antiFloodHits.Any(e => e.TicketId == "UX-RAW-09"), Is.True);
+
+        var zenHits = ConfigHelperPresetService.SearchPresetCatalog("Zen", ConfigHelperPresetService.CatalogSeasonAll);
+        Assert.That(zenHits.Any(e => e.TicketId == "UX-RAW-05"), Is.True);
+
+        var guildHits = ConfigHelperPresetService.SearchPresetCatalog("Guild", ConfigHelperPresetService.CatalogSeasonAll);
+        Assert.That(guildHits.Any(e => e.TicketId == "UX-RAW-08"), Is.True);
+
+        // VI search
+        var viFloodHits = ConfigHelperPresetService.SearchPresetCatalog("Chống Flood", ConfigHelperPresetService.CatalogSeasonAll);
+        Assert.That(viFloodHits.Any(e => e.TicketId == "UX-RAW-09"), Is.True);
+
+        var viGuildHits = ConfigHelperPresetService.SearchPresetCatalog("Bang hội", ConfigHelperPresetService.CatalogSeasonAll);
+        Assert.That(viGuildHits.Any(e => e.TicketId == "UX-RAW-08"), Is.True);
+
+        // Season filtering: Classic excludes S9 Master/Muun/Pentagram AND excludes Gens
+        var classicEntries = ConfigHelperPresetService.SearchPresetCatalog(null, HnmoSeasonInstance.Classic);
+        Assert.That(classicEntries.Any(e => e.IsSeasonNineOnly), Is.False);
+        Assert.That(classicEntries.Any(e => e.IsGensOnly), Is.False);
+        Assert.That(classicEntries.Any(e => e.TicketId == "UX-RAW-04" && !e.IsGensOnly), Is.True);
+
+        // S6.3 excludes S9-only, keeps Gens
+        var s6Entries = ConfigHelperPresetService.SearchPresetCatalog(null, "S6.3");
+        Assert.That(s6Entries.Any(e => e.IsSeasonNineOnly), Is.False);
+        Assert.That(s6Entries.Any(e => e.IsGensOnly), Is.True);
+
+        // S9 includes S9-only and Gens
+        var s9Entries = ConfigHelperPresetService.SearchPresetCatalog(null, HnmoSeasonInstance.SeasonNine);
+        Assert.That(s9Entries.Any(e => e.IsSeasonNineOnly), Is.True);
+        Assert.That(s9Entries.Any(e => e.IsGensOnly), Is.True);
+
+        // Current Season resolves via currentSeason parameter
+        var currentAsClassic = ConfigHelperPresetService.SearchPresetCatalog(
+            "Pentagram",
+            ConfigHelperPresetService.CatalogSeasonCurrent,
+            HnmoSeasonInstance.Classic);
+        Assert.That(currentAsClassic, Is.Empty);
+
+        // Quick Preset Preview is non-mutating and provides EN/VI summary & affected settings
+        var targetEntry = darkElfHits.First(e => e.PresetId == "3h");
+        var preview = ConfigHelperPresetService.PreviewCatalogPreset(targetEntry.EntryId);
+        Assert.That(preview, Is.Not.Null);
+        Assert.That(preview!.SectionAnchor, Is.EqualTo("#section-5"));
+        Assert.That(preview.LocalizedAffectedSettings(vi: false), Is.Not.Empty);
+        Assert.That(preview.LocalizedAffectedSettings(vi: true), Is.Not.Empty);
+    }
+
+    /// <summary>bUnit test verifying UX-RAW-11 Master Hub renders in EN &amp; VI with search, season filter, quick preview, section anchors, and 0 GitHub links.</summary>
+    [Test]
+    public async Task ConfigHelperMasterHubRendersEnViSearchSeasonFilterPreviewWithoutGithubLinksAsync()
+    {
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = CreateSampleConfiguration(setup);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using var ctx = CreateBunitContext(provider, config, out _);
+            ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonNine));
+            var page = ctx.Render<ConfigHelper>();
+
+            page.WaitForElement("#ch-master-hub", TimeSpan.FromSeconds(5));
+            Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+            Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".io")).IgnoreCase);
+            Assert.That(page.Markup, Does.Not.Contain(string.Concat("githubusercontent", ".com")).IgnoreCase);
+
+            // Accessible <label for=...> checks
+            Assert.That(page.Find("label[for='ch-hub-search']").TextContent, Does.Contain("Search Presets"));
+            Assert.That(page.Find("label[for='ch-hub-season']").TextContent, Does.Contain("Season Filter"));
+
+            // Quick-jump anchor links #section-1 .. #section-12
+            for (var i = 1; i <= 12; i++)
+            {
+                var anchor = page.Find($"#ch-hub-jump-{i}");
+                Assert.That(anchor.GetAttribute("href"), Is.EqualTo($"#section-{i}"));
+                Assert.That(page.Find($"#section-{i}"), Is.Not.Null);
+            }
+
+            // Live search for "Dark Elf" & open Quick Preset Preview
+            page.Find("#ch-hub-search").Input("Dark Elf");
+            Assert.That(page.Find("#ch-hub-results").TextContent, Does.Contain("UX-RAW-03"));
+            page.Find("button[id='ch-hub-preview-btn-ux-raw-03:schedule:3h']").Click();
+            var previewPanel = page.Find("#ch-hub-preview-panel");
+            Assert.That(previewPanel.TextContent, Does.Contain("180 minutes"));
+
+            // Season filter to Classic hides S9 Pentagram & Gens
+            page.Find("#ch-hub-search").Input("Pentagram");
+            page.Find("#ch-hub-season").Change(HnmoSeasonInstance.Classic);
+            Assert.That(page.Find("#ch-hub-empty").TextContent, Does.Contain("No matching presets"));
+            Assert.That(page.FindAll("#ch-hub-jump-12"), Is.Empty);
+
+            // Vietnamese localization check
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var pageVi = ctx.Render<ConfigHelper>();
+            pageVi.WaitForElement("#ch-master-hub", TimeSpan.FromSeconds(5));
+            Assert.That(pageVi.Markup, Does.Contain("Trung tâm Cấu hình &amp; Danh mục Gói Cài Sẵn"));
+            Assert.That(pageVi.Find("label[for='ch-hub-search']").TextContent, Does.Contain("Tìm gói cấu hình"));
+            Assert.That(pageVi.Find("label[for='ch-hub-season']").TextContent, Does.Contain("Lọc theo Mùa"));
+            Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
     private static ConfigHelperPresetService.SeasonNineState CreateSampleSeasonNineState() =>
         new()
         {

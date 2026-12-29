@@ -7060,4 +7060,668 @@ public static class ConfigHelperPresetService
         string? ErrorMessage,
         int UpdatedCount,
         SeasonNineRollbackSnapshot? RollbackSnapshot);
+
+    // =========================================================================
+    // UX-RAW-11: Unified /config-helper Master Hub & Searchable Preset Catalog
+    // =========================================================================
+
+    /// <summary>Season filter value showing all catalog entries regardless of season.</summary>
+    public const string CatalogSeasonAll = "all";
+
+    /// <summary>Season filter value resolving to the currently active server season.</summary>
+    public const string CatalogSeasonCurrent = "current";
+
+    /// <summary>
+    /// All 12 helper sections across <c>UX-RAW-01</c>..`<c>UX-RAW-10</c>` for Master Hub quick-jump links.
+    /// </summary>
+    public static IReadOnlyList<CatalogSectionInfo> MasterHubSections { get; } =
+    [
+        new(1, "#section-1", "UX-RAW-01", "Skill Mana / AG & Buffs", "Mana / AG & Buff Kỹ năng", false, false),
+        new(2, "#section-2", "UX-RAW-01", "Drop-Rate & Ground Drops", "Tỉ lệ rơi đồ & Rơi đất", false, false),
+        new(3, "#section-3", "UX-RAW-02", "Chaos Mix & Zen Cost", "Tỉ lệ Chaos Mix & Phí Zen", false, false),
+        new(4, "#section-4", "UX-RAW-02", "Per-Map Monster Tuning", "Chỉ số Quái theo bản đồ", false, false),
+        new(5, "#section-5", "UX-RAW-03", "Events, Bosses & Dark Elf 412", "Sự kiện, Boss & Dark Elf 412", false, false),
+        new(6, "#section-6", "UX-RAW-04", "PvP, PK, Duel, Gens & Siege", "PvP, Rửa tội, Đấu tay đôi, Gens & Công thành", false, false),
+        new(7, "#section-7", "UX-RAW-05", "Economy, Zen & Jewel Rates", "Kinh tế, Zen & Tỉ lệ Ngọc", false, false),
+        new(8, "#section-8", "UX-RAW-06", "Progression, Resets & Classes", "Tiến trình, Reset & Chủng tộc", false, false),
+        new(9, "#section-9", "UX-RAW-07", "Cash Shop, VIP & WebShop", "Cash Shop, VIP & WebShop", false, false),
+        new(10, "#section-10", "UX-RAW-08", "Guild, Party-EXP & Social", "Bang hội, Party-EXP & Xã hội", false, false),
+        new(11, "#section-11", "UX-RAW-09", "Anti-Flood & Security Guard", "Chống Flood & Bảo vệ", false, false),
+        new(12, "#section-12", "UX-RAW-10", "S9 Master, Muun & Pentagram", "Master S9, Muun & Pentagram", true, false),
+    ];
+
+    /// <summary>
+    /// Unified catalog indexing every preset category and preset across <c>UX-RAW-01</c>..<c>UX-RAW-10</c>.
+    /// </summary>
+    public static IReadOnlyList<PresetCatalogEntry> CatalogEntries { get; } = BuildCatalogEntries();
+
+    /// <summary>
+    /// Filters <see cref="MasterHubSections"/> by <paramref name="seasonFilter"/>, hiding S9-only sections on
+    /// Classic/S6.3/Arena and resolving <see cref="CatalogSeasonCurrent"/> via <paramref name="currentSeason"/>.
+    /// </summary>
+    public static IReadOnlyList<CatalogSectionInfo> GetVisibleMasterHubSections(
+        string? seasonFilter,
+        string? currentSeason = null)
+    {
+        var effectiveSeason = ResolveEffectiveCatalogSeason(seasonFilter, currentSeason);
+        if (string.Equals(effectiveSeason, CatalogSeasonAll, StringComparison.Ordinal))
+        {
+            return MasterHubSections;
+        }
+
+        var isS9 = string.Equals(effectiveSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase);
+        var isClassic = string.Equals(effectiveSeason, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
+
+        return MasterHubSections
+            .Where(s => (!s.IsSeasonNineOnly || isS9) && (!s.IsGensOnly || !isClassic))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Searches <see cref="CatalogEntries"/> by EN/VI keywords, category/preset names, or section tags,
+    /// and applies season gating (hides S9-only entries on Classic/S6.3/Arena and hides Gens on Classic).
+    /// </summary>
+    public static IReadOnlyList<PresetCatalogEntry> SearchPresetCatalog(
+        string? query,
+        string? seasonFilter = CatalogSeasonAll,
+        string? currentSeason = null)
+    {
+        var effectiveSeason = ResolveEffectiveCatalogSeason(seasonFilter, currentSeason);
+        var restrictSeason = !string.Equals(effectiveSeason, CatalogSeasonAll, StringComparison.Ordinal);
+        var isS9 = string.Equals(effectiveSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase);
+        var isClassic = string.Equals(effectiveSeason, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
+
+        IEnumerable<PresetCatalogEntry> filtered = CatalogEntries;
+        if (restrictSeason)
+        {
+            filtered = filtered.Where(e =>
+                (!e.IsSeasonNineOnly || isS9)
+                && (!e.IsGensOnly || !isClassic));
+        }
+
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return filtered.ToArray();
+        }
+
+        var tokens = query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return filtered
+            .Where(entry => tokens.All(token => MatchesCatalogToken(entry, token)))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Builds a pure, non-mutating Quick Preset Preview for a catalog entry by <paramref name="entryId"/>.
+    /// </summary>
+    public static CatalogPresetPreview? PreviewCatalogPreset(string? entryId)
+    {
+        if (string.IsNullOrWhiteSpace(entryId))
+        {
+            return null;
+        }
+
+        var entry = CatalogEntries.FirstOrDefault(e => string.Equals(e.EntryId, entryId, StringComparison.OrdinalIgnoreCase));
+        return entry is null ? null : PreviewCatalogPreset(entry);
+    }
+
+    /// <summary>
+    /// Builds a pure, non-mutating Quick Preset Preview for <paramref name="entry"/>.
+    /// </summary>
+    public static CatalogPresetPreview PreviewCatalogPreset(PresetCatalogEntry entry) =>
+        new(
+            EntryId: entry.EntryId,
+            TicketId: entry.TicketId,
+            SectionNumber: entry.SectionNumber,
+            SectionAnchor: entry.SectionAnchor,
+            CategoryNameEn: entry.CategoryNameEn,
+            CategoryNameVi: entry.CategoryNameVi,
+            PresetNameEn: entry.PresetNameEn,
+            PresetNameVi: entry.PresetNameVi,
+            SummaryEn: entry.SummaryEn,
+            SummaryVi: entry.SummaryVi,
+            AffectedSettingsEn: entry.AffectedSettingsEn,
+            AffectedSettingsVi: entry.AffectedSettingsVi,
+            IsSeasonNineOnly: entry.IsSeasonNineOnly,
+            IsGensOnly: entry.IsGensOnly);
+
+    /// <summary>
+    /// Normalizes a season filter string (<c>all</c>, <c>current</c>, <c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).
+    /// </summary>
+    public static string ResolveEffectiveCatalogSeason(string? seasonFilter, string? currentSeason = null)
+    {
+        if (string.IsNullOrWhiteSpace(seasonFilter) ||
+            string.Equals(seasonFilter.Trim(), CatalogSeasonAll, StringComparison.OrdinalIgnoreCase))
+        {
+            return CatalogSeasonAll;
+        }
+
+        var trimmed = seasonFilter.Trim();
+        if (string.Equals(trimmed, CatalogSeasonCurrent, StringComparison.OrdinalIgnoreCase))
+        {
+            var active = string.IsNullOrWhiteSpace(currentSeason) ? HnmoSeasonInstance.Current : currentSeason.Trim();
+            return NormalizeSeasonKey(active);
+        }
+
+        return NormalizeSeasonKey(trimmed);
+    }
+
+    private static string NormalizeSeasonKey(string value)
+    {
+        if (value.Equals("s6.3", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("season6", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals(HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+        {
+            return HnmoSeasonInstance.SeasonSix;
+        }
+
+        if (value.Equals("season9", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals(HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase))
+        {
+            return HnmoSeasonInstance.SeasonNine;
+        }
+
+        if (value.Equals(HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase))
+        {
+            return HnmoSeasonInstance.Arena;
+        }
+
+        if (value.Equals("0.97d", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("classic097d", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals(HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
+        {
+            return HnmoSeasonInstance.Classic;
+        }
+
+        return HnmoSeasonInstance.Parse(value);
+    }
+
+    private static bool MatchesCatalogToken(PresetCatalogEntry entry, string token) =>
+        entry.TicketId.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.CategoryNameEn.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.CategoryNameVi.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.PresetId.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.PresetNameEn.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.PresetNameVi.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.SummaryEn.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.SummaryVi.Contains(token, StringComparison.OrdinalIgnoreCase)
+        || entry.SearchTags.Any(t => t.Contains(token, StringComparison.OrdinalIgnoreCase))
+        || entry.AffectedSettingsEn.Any(s => s.Contains(token, StringComparison.OrdinalIgnoreCase))
+        || entry.AffectedSettingsVi.Any(s => s.Contains(token, StringComparison.OrdinalIgnoreCase));
+
+    private static IReadOnlyList<PresetCatalogEntry> BuildCatalogEntries()
+    {
+        var entries = new List<PresetCatalogEntry>(64);
+
+        foreach (var p in SkillPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-01:skill:{p.Id}",
+                TicketId: "UX-RAW-01",
+                SectionNumber: 1,
+                SectionAnchor: "#section-1",
+                CategoryId: "skill",
+                CategoryNameEn: "Skill Mana / AG & Buff Duration",
+                CategoryNameVi: "Mana / Nội lực (AG) & Thời gian buff",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Mana cost multiplier: {p.Options.ManaMultiplier:0.00}x",
+                    $"Ability (AG) multiplier: {p.Options.AbilityMultiplier:0.00}x",
+                    $"Buff duration multiplier: {p.Options.BuffDurationMultiplier:0.00}x",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Hệ số tiêu hao Mana: {p.Options.ManaMultiplier:0.00}x",
+                    $"Hệ số Nội lực (AG): {p.Options.AbilityMultiplier:0.00}x",
+                    $"Hệ số thời gian buff: {p.Options.BuffDurationMultiplier:0.00}x",
+                ],
+                SearchTags: ["skill", "mana", "ag", "ability", "buff", "duration", "kỹ năng", "nội lực", "thời gian buff"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in DropPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-01:drop:{p.Id}",
+                TicketId: "UX-RAW-01",
+                SectionNumber: 2,
+                SectionAnchor: "#section-2",
+                CategoryId: "drop",
+                CategoryNameEn: "Drop-Rate & Ground Drop",
+                CategoryNameVi: "Tỉ lệ rơi đồ & Rơi trên đất",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Drop chance multiplier: {p.Options.DropChanceMultiplier:0.00}x",
+                    $"Item ground duration: {p.Options.ItemDropDurationSeconds}s | Money: {p.Options.MoneyDropDurationSeconds}s",
+                    $"Max option level: +{p.Options.MaxItemOptionLevel * 4} | Excellent delta: {p.Options.ExcellentDropLevelDelta}",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Hệ số tỉ lệ rơi: {p.Options.DropChanceMultiplier:0.00}x",
+                    $"Thời gian đồ trên đất: {p.Options.ItemDropDurationSeconds}s | Zen: {p.Options.MoneyDropDurationSeconds}s",
+                    $"Cấp option tối đa: +{p.Options.MaxItemOptionLevel * 4} | Độ lệch Excellent: {p.Options.ExcellentDropLevelDelta}",
+                ],
+                SearchTags: ["drop", "rate", "item", "ground", "excellent", "rơi đồ", "tỉ lệ rơi", "vật phẩm"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in ChaosMixPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-02:chaos:{p.Id}",
+                TicketId: "UX-RAW-02",
+                SectionNumber: 3,
+                SectionAnchor: "#section-3",
+                CategoryId: "chaos-mix",
+                CategoryNameEn: "Chaos Mix Rate & Zen Cost",
+                CategoryNameVi: "Tỉ lệ Chaos Mix & Phí Zen",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Success multiplier: {p.Options.SuccessRateMultiplier:0.00}x (max cap {p.Options.MaxSuccessPercentCap}%)",
+                    $"Zen cost multiplier: {p.Options.ZenCostMultiplier:0.00}x",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Hệ số tỉ lệ thành công: {p.Options.SuccessRateMultiplier:0.00}x (trần {p.Options.MaxSuccessPercentCap}%)",
+                    $"Hệ số phí Zen: {p.Options.ZenCostMultiplier:0.00}x",
+                ],
+                SearchTags: ["chaos", "mix", "goblin", "zen", "wings", "máy chaos", "ép đồ", "cánh"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in MonsterPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-02:monster:{p.Id}",
+                TicketId: "UX-RAW-02",
+                SectionNumber: 4,
+                SectionAnchor: "#section-4",
+                CategoryId: "monster",
+                CategoryNameEn: "Per-Map Monster HP / DMG / DEF",
+                CategoryNameVi: "Máu / Sát thương / Phòng thủ Quái theo bản đồ",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Monster HP: {p.HealthMultiplier:0.00}x | DMG: {p.DamageMultiplier:0.00}x | DEF: {p.DefenseMultiplier:0.00}x",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Máu quái: {p.HealthMultiplier:0.00}x | Sát thương: {p.DamageMultiplier:0.00}x | Phòng thủ: {p.DefenseMultiplier:0.00}x",
+                ],
+                SearchTags: ["monster", "map", "hp", "dmg", "def", "quái", "bản đồ", "máu", "sát thương", "phòng thủ"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in ScheduleIntervalPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-03:schedule:{p.Id}",
+                TicketId: "UX-RAW-03",
+                SectionNumber: 5,
+                SectionAnchor: "#section-5",
+                CategoryId: "event-boss",
+                CategoryNameEn: "Event Schedules, World Bosses & Dark Elf 412",
+                CategoryNameVi: "Lịch Sự kiện, Boss Thế Giới & Dark Elf 412",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Schedule / respawn interval: {p.IntervalMinutes} minutes",
+                    "Applies to Blood Castle, Devil Square, Chaos Castle, Illusion Temple, World Bosses & Dark Elf 412",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Chu kỳ lịch / hồi sinh: {p.IntervalMinutes} phút",
+                    "Áp dụng cho Blood Castle, Devil Square, Chaos Castle, Illusion Temple, Boss Thế Giới & Dark Elf 412",
+                ],
+                SearchTags: ["event", "boss", "world boss", "dark elf", "412", "3h", "180m", "blood castle", "devil square", "chaos castle", "illusion temple", "sự kiện", "hồi sinh"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in PvpSiegePresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-04:pvp:{p.Id}",
+                TicketId: "UX-RAW-04",
+                SectionNumber: 6,
+                SectionAnchor: "#section-6",
+                CategoryId: "pvp-siege",
+                CategoryNameEn: "PvP, PK Clear, Duel, Gens & Castle Siege",
+                CategoryNameVi: "PvP, Rửa tội, Đấu tay đôi, Gens & Công thành chiến",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"PvP damage reduction: {p.Options.PvpDamageReductionPercent}% | Class damage: {p.Options.PvpClassDamagePercent}%",
+                    $"PK clear cost/kill: {p.Options.PkClearZenCostPerKill:N0} Zen | Duel max score: {p.Options.DuelMaxScore}",
+                    $"Castle Siege crown hold: {p.Options.SiegeCrownHoldSeconds}s | Min members: {p.Options.SiegeRegisterMinMembers}",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Giảm sát thương PvP: {p.Options.PvpDamageReductionPercent}% | Sát thương tộc: {p.Options.PvpClassDamagePercent}%",
+                    $"Phí rửa tội/mạng: {p.Options.PkClearZenCostPerKill:N0} Zen | Điểm tối đa Duel: {p.Options.DuelMaxScore}",
+                    $"Giữ vương miện Công thành: {p.Options.SiegeCrownHoldSeconds}s | Thành viên tối thiểu: {p.Options.SiegeRegisterMinMembers}",
+                ],
+                SearchTags: ["pvp", "pk", "duel", "siege", "castle siege", "arena", "rửa tội", "đấu tay đôi", "công thành"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        entries.Add(new PresetCatalogEntry(
+            EntryId: "ux-raw-04:gens:gens-rules",
+            TicketId: "UX-RAW-04",
+            SectionNumber: 6,
+            SectionAnchor: "#section-6",
+            CategoryId: "gens",
+            CategoryNameEn: "Gens System & Family Ranking",
+            CategoryNameVi: "Hệ thống Gens & Xếp hạng Gia tộc",
+            PresetId: "gens-rules",
+            PresetNameEn: "Gens Duprian vs Vanert Rules",
+            PresetNameVi: "Quy tắc Gia tộc Gens Duprian / Vanert",
+            SummaryEn: "Configure Gens min level, rejoin cooldown, contribution multipliers, and monthly reward days (hidden on Classic 0.97d).",
+            SummaryVi: "Cấu hình cấp tối thiểu Gens, thời gian chờ gia nhập lại, hệ số cống hiến và ngày nhận thưởng tháng (ẩn trên Classic 0.97d).",
+            AffectedSettingsEn:
+            [
+                "Gens minimum level, starting contribution & rejoin wait hours",
+                "Ranking interval, contribution multiplier & reward count multiplier",
+            ],
+            AffectedSettingsVi:
+            [
+                "Cấp tối thiểu Gens, điểm cống hiến đầu & giờ chờ gia nhập lại",
+                "Chu kỳ xếp hạng, hệ số cống hiến & hệ số phần thưởng",
+            ],
+            SearchTags: ["gens", "duprian", "vanert", "gia tộc", "cống hiến"],
+            IsSeasonNineOnly: false,
+            IsGensOnly: true));
+
+        foreach (var p in EconomyPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-05:economy:{p.Id}",
+                TicketId: "UX-RAW-05",
+                SectionNumber: 7,
+                SectionAnchor: "#section-7",
+                CategoryId: "economy",
+                CategoryNameEn: "Economy, Currency Caps & Jewel Rates",
+                CategoryNameVi: "Kinh tế, Giới hạn Tiền tệ & Tỉ lệ Ngọc",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Max Zen Inventory: {p.Options.MaxInventoryMoney:N0} | Vault: {p.Options.MaxVaultMoney:N0}",
+                    $"Auction fee: {p.Options.AuctionFeePercent:0.##}% | Market fee: {p.Options.MarketFeePercent:0.##}%",
+                    $"Bless drop: {p.Options.BlessDropMultiplier:0.00}x | Soul: {p.Options.SoulDropMultiplier:0.00}x | Life: {p.Options.LifeDropMultiplier:0.00}x",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Trần Zen Túi đồ: {p.Options.MaxInventoryMoney:N0} | Rương: {p.Options.MaxVaultMoney:N0}",
+                    $"Phí Đấu giá: {p.Options.AuctionFeePercent:0.##}% | Phí Chợ: {p.Options.MarketFeePercent:0.##}%",
+                    $"Tỉ lệ rơi Bless: {p.Options.BlessDropMultiplier:0.00}x | Soul: {p.Options.SoulDropMultiplier:0.00}x | Life: {p.Options.LifeDropMultiplier:0.00}x",
+                ],
+                SearchTags: ["economy", "zen", "jewel", "soul", "life", "harmony", "auction", "market", "trade", "kinh tế", "ngọc", "đấu giá", "giao dịch"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in ProgressionPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-06:progression:{p.Id}",
+                TicketId: "UX-RAW-06",
+                SectionNumber: 8,
+                SectionAnchor: "#section-8",
+                CategoryId: "progression",
+                CategoryNameEn: "Character Progression & Reset Curves",
+                CategoryNameVi: "Tiến trình Nhân vật & Đường cong Reset",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"EXP rate: {p.Options.ExperienceRate:0.##}x | Master EXP: {p.Options.MasterExperienceRate:0.##}x",
+                    $"Max Level: {p.Options.MaximumLevel} | Tier 1 reset points: {p.Options.Tier1Points}",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Tỉ lệ EXP: {p.Options.ExperienceRate:0.##}x | Master EXP: {p.Options.MasterExperienceRate:0.##}x",
+                    $"Cấp tối đa: {p.Options.MaximumLevel} | Điểm Reset bậc 1: {p.Options.Tier1Points}",
+                ],
+                SearchTags: ["progression", "reset", "relife", "exp", "level", "class", "tiến trình", "kinh nghiệm", "chủng tộc"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in ShopVipPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-07:shop-vip:{p.Id}",
+                TicketId: "UX-RAW-07",
+                SectionNumber: 9,
+                SectionAnchor: "#section-9",
+                CategoryId: "shop-vip",
+                CategoryNameEn: "Cash Shop, VIP & WebShop Pricing Safety",
+                CategoryNameVi: "An toàn giá Cash Shop, VIP & WebShop",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"CashShop price multiplier: {p.Options.CashShopPriceMultiplier:0.00}x | Global discount: {p.Options.GlobalDiscountPercent}%",
+                    $"VIP Bronze weekly: {p.Options.VipBronzeWeeklyPrice} | Gold weekly: {p.Options.VipGoldWeeklyPrice}",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Hệ số giá CashShop: {p.Options.CashShopPriceMultiplier:0.00}x | Giảm giá chung: {p.Options.GlobalDiscountPercent}%",
+                    $"VIP Đồng tuần: {p.Options.VipBronzeWeeklyPrice} | Vàng tuần: {p.Options.VipGoldWeeklyPrice}",
+                ],
+                SearchTags: ["cashshop", "cash shop", "vip", "webshop", "wcoin", "price", "discount", "giảm giá", "xu"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in GuildPartySocialPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-08:guild-party:{p.Id}",
+                TicketId: "UX-RAW-08",
+                SectionNumber: 10,
+                SectionAnchor: "#section-10",
+                CategoryId: "guild-party",
+                CategoryNameEn: "Guild, Alliance, Party-EXP & Social",
+                CategoryNameVi: "Bang hội, Liên minh, Party-EXP & Xã hội",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Max guild size: {p.Options.GuildMaximumMembers} | Min create level: {p.Options.GuildMinimumCreateLevel}",
+                    $"Party 5 EXP: {p.Options.Party5ExpPercent}% | Diff-class 5: {p.Options.Party5DiffClassExpPercent}%",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Sĩ số bang tối đa: {p.Options.GuildMaximumMembers} | Cấp lập bang: {p.Options.GuildMinimumCreateLevel}",
+                    $"EXP Tổ đội 5: {p.Options.Party5ExpPercent}% | Khác tộc 5: {p.Options.Party5DiffClassExpPercent}%",
+                ],
+                SearchTags: ["guild", "alliance", "party", "exp", "social", "post", "bang hội", "liên minh", "tổ đội"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in SecurityGuardPresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-09:security:{p.Id}",
+                TicketId: "UX-RAW-09",
+                SectionNumber: 11,
+                SectionAnchor: "#section-11",
+                CategoryId: "security",
+                CategoryNameEn: "Anti-Flood, Login-Rate & IP-Cap Guard",
+                CategoryNameVi: "Chống Flood, Tốc độ Đăng nhập & Giới hạn IP",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Max connections/IP: {p.Options.AntiCheatMaxConnectionsPerIp} | Max wrong tries: {p.Options.AccountSafetyMaxWrongTries}",
+                    $"Lockout: {p.Options.AccountSafetyLockoutMinutes}m | Flood window: {p.Options.PacketFloodMaxPacketsPerWindow} pkts/{p.Options.PacketFloodWindowSeconds}s",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Kết nối tối đa/IP: {p.Options.AntiCheatMaxConnectionsPerIp} | Sai mật khẩu tối đa: {p.Options.AccountSafetyMaxWrongTries}",
+                    $"Khóa tạm: {p.Options.AccountSafetyLockoutMinutes} phút | Chống flood: {p.Options.PacketFloodMaxPacketsPerWindow} gói/{p.Options.PacketFloodWindowSeconds}s",
+                ],
+                SearchTags: ["security", "anti-flood", "antiflood", "flood", "login", "ip", "lockout", "spam", "bảo vệ", "chống flood", "đăng nhập"],
+                IsSeasonNineOnly: false,
+                IsGensOnly: false));
+        }
+
+        foreach (var p in SeasonNinePresets)
+        {
+            entries.Add(new PresetCatalogEntry(
+                EntryId: $"ux-raw-10:season-nine:{p.Id}",
+                TicketId: "UX-RAW-10",
+                SectionNumber: 12,
+                SectionAnchor: "#section-12",
+                CategoryId: "season-nine",
+                CategoryNameEn: "Season 9 Master Skill, Muun & Pentagram",
+                CategoryNameVi: "Master Skill, Muun & Pentagram Season 9",
+                PresetId: p.Id,
+                PresetNameEn: p.NameEn,
+                PresetNameVi: p.NameVi,
+                SummaryEn: p.DescriptionEn,
+                SummaryVi: p.DescriptionVi,
+                AffectedSettingsEn:
+                [
+                    $"Master level cap: {p.Options.MasterLevelMaxCap} | Muun evo multiplier: {p.Options.MuunEvoPointMultiplier:0.0}x",
+                    $"Pentagram materials: {(p.Options.PentagramMaterialsEnabled ? "On" : "Off")} | Crit bonus: +{p.Options.PentagramCriticalBonusPct}%",
+                ],
+                AffectedSettingsVi:
+                [
+                    $"Trần cấp Master: {p.Options.MasterLevelMaxCap} | Hệ số tiến hóa Muun: {p.Options.MuunEvoPointMultiplier:0.0}x",
+                    $"Nguyên liệu Pentagram: {(p.Options.PentagramMaterialsEnabled ? "Bật" : "Tắt")} | Chí mạng ngũ hành: +{p.Options.PentagramCriticalBonusPct}%",
+                ],
+                SearchTags: ["s9", "season 9", "master", "master skill", "muun", "pentagram", "elemental", "ngũ hành"],
+                IsSeasonNineOnly: true,
+                IsGensOnly: false));
+        }
+
+        return entries;
+    }
+
+    /// <summary>Metadata for each of the 12 sections on <c>/config-helper</c>.</summary>
+    public sealed record CatalogSectionInfo(
+        int SectionNumber,
+        string SectionAnchor,
+        string TicketId,
+        string TitleEn,
+        string TitleVi,
+        bool IsSeasonNineOnly,
+        bool IsGensOnly)
+    {
+        /// <summary>Gets the localized section title.</summary>
+        public string LocalizedTitle(bool vi) => vi ? this.TitleVi : this.TitleEn;
+    }
+
+    /// <summary>Unified catalog entry for a preset in the <c>/config-helper</c> Master Hub.</summary>
+    public sealed record PresetCatalogEntry(
+        string EntryId,
+        string TicketId,
+        int SectionNumber,
+        string SectionAnchor,
+        string CategoryId,
+        string CategoryNameEn,
+        string CategoryNameVi,
+        string PresetId,
+        string PresetNameEn,
+        string PresetNameVi,
+        string SummaryEn,
+        string SummaryVi,
+        IReadOnlyList<string> AffectedSettingsEn,
+        IReadOnlyList<string> AffectedSettingsVi,
+        IReadOnlyList<string> SearchTags,
+        bool IsSeasonNineOnly,
+        bool IsGensOnly)
+    {
+        /// <summary>Gets the localized category name.</summary>
+        public string LocalizedCategoryName(bool vi) => vi ? this.CategoryNameVi : this.CategoryNameEn;
+
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedPresetName(bool vi) => vi ? this.PresetNameVi : this.PresetNameEn;
+
+        /// <summary>Gets the localized preset summary.</summary>
+        public string LocalizedSummary(bool vi) => vi ? this.SummaryVi : this.SummaryEn;
+
+        /// <summary>Gets the localized affected settings list.</summary>
+        public IReadOnlyList<string> LocalizedAffectedSettings(bool vi) => vi ? this.AffectedSettingsVi : this.AffectedSettingsEn;
+    }
+
+    /// <summary>Non-mutating Quick Preset Preview shown inside the Master Hub.</summary>
+    public sealed record CatalogPresetPreview(
+        string EntryId,
+        string TicketId,
+        int SectionNumber,
+        string SectionAnchor,
+        string CategoryNameEn,
+        string CategoryNameVi,
+        string PresetNameEn,
+        string PresetNameVi,
+        string SummaryEn,
+        string SummaryVi,
+        IReadOnlyList<string> AffectedSettingsEn,
+        IReadOnlyList<string> AffectedSettingsVi,
+        bool IsSeasonNineOnly,
+        bool IsGensOnly)
+    {
+        /// <summary>Gets the localized category name.</summary>
+        public string LocalizedCategoryName(bool vi) => vi ? this.CategoryNameVi : this.CategoryNameEn;
+
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedPresetName(bool vi) => vi ? this.PresetNameVi : this.PresetNameEn;
+
+        /// <summary>Gets the localized summary.</summary>
+        public string LocalizedSummary(bool vi) => vi ? this.SummaryVi : this.SummaryEn;
+
+        /// <summary>Gets the localized affected settings list.</summary>
+        public IReadOnlyList<string> LocalizedAffectedSettings(bool vi) => vi ? this.AffectedSettingsVi : this.AffectedSettingsEn;
+    }
 }
