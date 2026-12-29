@@ -58,16 +58,10 @@ public class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         bool ok;
         string error;
         long claimedZen = 0;
+        MarketPlugIn.PendingCoinBalance? claimedCoins = null;
         switch (request.Action)
         {
             case HnmoMarketCommand.HnmoMarketActionType.List:
-                if (sender.Inventory?.GetItem(request.Slot) is not { Definition: { } def } item)
-                {
-                    ok = false;
-                    error = "itemNotFound";
-                    break;
-                }
-
                 var currency = request.Currency switch
                 {
                     0 => "Zen",
@@ -83,7 +77,7 @@ public class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                     break;
                 }
 
-                ok = plugIn.TryCreateListing(sender, def.Group, def.Number, item.Level, currency, request.Price, out error);
+                ok = plugIn.TryCreateListingAtSlot(sender, request.Slot, currency, request.Price, out error);
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.Buy:
                 ok = plugIn.TryBuyListing(sender, request.ListingId.Trim(), out error);
@@ -92,12 +86,14 @@ public class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                 ok = plugIn.TryCancelListing(sender, request.ListingId.Trim(), out error);
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.Claim:
-                ok = plugIn.TryClaimPending(sender, out claimedZen, out error);
+                ok = plugIn.TryClaimPending(sender, out claimedZen, out var coins, out error);
+                claimedCoins = coins;
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.PayAccess:
+                ok = plugIn.TryPayAccess(sender, isBuyer: false, out error);
+                break;
             case HnmoMarketCommand.HnmoMarketActionType.PayBuyerAccess:
-                ok = false;
-                error = "unsupportedAction";
+                ok = plugIn.TryPayAccess(sender, isBuyer: true, out error);
                 break;
             default:
                 ok = false;
@@ -112,6 +108,7 @@ public class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                 ok,
                 error,
                 claimedZen,
+                claimedCoins,
                 textEn = ok ? "Market action completed." : $"Market refused: {error}.",
                 textVi = ok ? "Đã hoàn tất thao tác Chợ." : $"Từ chối thao tác Chợ: {error}.",
             }).ConfigureAwait(false);

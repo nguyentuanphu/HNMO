@@ -15,6 +15,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 
 /// <summary>Player-to-player Item Market with fee rules, expiry, and pending deliveries.</summary>
@@ -42,12 +43,37 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     /// <inheritdoc />
     public object CreateDefaultConfig() => new MarketConfiguration();
 
+    /// <summary>Lists the exact item located at <paramref name="slot"/> in <paramref name="player"/>'s inventory (rejecting worn slots &lt; 12).</summary>
+    public bool TryCreateListingAtSlot(Player player, byte slot, string currency, long price, out string error)
+    {
+        error = string.Empty;
+        if (slot < StorageLayout.Inventory.SingleSlotCount)
+        {
+            error = "equipmentSlot";
+            return false;
+        }
+
+        if (player.Inventory is not Storage inventory)
+        {
+            error = "noInventory";
+            return false;
+        }
+
+        if (inventory.GetItem(slot) is not { Definition: { } def } item)
+        {
+            error = "itemNotFound";
+            return false;
+        }
+
+        return this.TryCreateListingForItem(player, inventory, item, def.Group, def.Number, item.Level, currency, price, out error);
+    }
+
     /// <summary>Lists an item summary in the market after enforcing safe-zone, banned-item, and listing caps.</summary>
     public bool TryCreateListing(Player player, byte group, short number, byte level, string currency, long price, out string error)
     {
         error = string.Empty;
         var cfg = this.Configuration ?? new MarketConfiguration();
-        if (player.Account is not { } account || player.SelectedCharacter is not { } character || price <= 0)
+        if (player.Account is null || player.SelectedCharacter is null || price <= 0)
         {
             error = "invalid";
             return false;
@@ -65,6 +91,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
+        if (player.SavesDisabled)
+        {
+            error = "savesDisabled";
+            return false;
+        }
+
         var itemCode = $"{group}:{number}";
         if (cfg.BannedItems.Contains(itemCode, StringComparer.OrdinalIgnoreCase))
         {
@@ -79,7 +111,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
 
         var matching = inventory.Items
-            .Where(i => i.Definition?.Group == group && i.Definition?.Number == number && i.Level == level)
+            .Where(i => i.ItemSlot >= StorageLayout.Inventory.SingleSlotCount && i.Definition?.Group == group && i.Definition?.Number == number && i.Level == level)
             .OrderBy(i => i.ItemSlot)
             .ToList();
         if (matching.Count == 0)
@@ -101,106 +133,82 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
-        var currentState = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
-        if (currentState is not null
-            && currentState.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase)) >= Math.Max(1, cfg.MaxListingsPerAccount))
+        return this.TryCreateListingForItem(player, inventory, item, group, number, level, currency, price, out error);
+    }
+
+    /// <summary>Pays the one-time seller or buyer market access fee atomically.</summary>
+    public bool TryPayAccess(Player player, bool isBuyer, out string error)
+    {
+        error = string.Empty;
+        var cfg = this.Configuration ?? new MarketConfiguration();
+        if (player.Account is not { } account)
         {
-            error = "listingCapReached";
+            error = "invalid";
             return false;
         }
 
-        if (cfg.ListingZenFee > 0 && !player.TryRemoveMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee)))
+        if (player.SavesDisabled)
         {
-            error = "notEnoughZen";
+            error = "savesDisabled";
             return false;
         }
 
-        var originalSlot = item.ItemSlot;
-        if (!inventory.TryRemoveItem(item))
+        if (player.HasOfferedItems)
         {
-            if (cfg.ListingZenFee > 0)
-            {
-                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
-            }
-
-            error = "itemNotFound";
+            error = "tradeOrChaosOpen";
             return false;
         }
 
-        // Persist player state BEFORE writing the market file so a mid-crash cannot duplicate the item.
+        var fee = Math.Max(0, isBuyer ? cfg.BuyerAccessFee : cfg.AccessFee);
+        var current = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+        if (current is not null && (isBuyer ? current.BuyerAccessPaid.Contains(account.LoginName) : current.SellerAccessPaid.Contains(account.LoginName)))
+        {
+            return true;
+        }
+
+        if (fee > 0 && !account.TryPay(cfg.AccessFeeCoinType, fee))
+        {
+            error = "notEnoughCoins";
+            return false;
+        }
+
         try
         {
-            if (!this.SavePlayerBeforeStateWrite(player))
+            if (fee > 0 && !this.SavePlayerBeforeStateWrite(player))
             {
-                RollbackPlayer();
+                account.TryChangeCoins(cfg.AccessFeeCoinType, fee, out _);
                 error = "saveFailed";
                 return false;
             }
         }
         catch
         {
-            RollbackPlayer();
-            throw;
-        }
-
-        var now = player.GameContext.Clock.UtcNow;
-        var added = false;
-        try
-        {
-            this.StateStore.Update<MarketState>(
-                cfg.FileName,
-                SectionKey,
-                existing =>
-                {
-                    var state = existing ?? new MarketState();
-                    var mine = state.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase));
-                    if (mine >= Math.Max(1, cfg.MaxListingsPerAccount))
-                    {
-                        return state;
-                    }
-
-                    state.Listings.Add(new MarketListing
-                    {
-                        SellerLogin = account.LoginName,
-                        SellerName = character.Name,
-                        Currency = currency,
-                        Price = price,
-                        ListedAtUtc = now,
-                        ExpiresAtUtc = now.AddHours(Math.Max(1, cfg.ExpiryHours)),
-                        Group = group,
-                        Number = number,
-                        Level = level,
-                        ItemId = item.GetId(),
-                        Serial = item.Serial,
-                    });
-                    added = true;
-                    return state;
-                });
-        }
-        catch
-        {
-            RollbackPlayer();
-            this.TrySaveBestEffort(player);
-            throw;
-        }
-
-        if (!added)
-        {
-            RollbackPlayer();
-            this.TrySaveBestEffort(player);
-            error = "listingCapReached";
-        }
-
-        return added;
-
-        void RollbackPlayer()
-        {
-            inventory.TryAddItem(originalSlot, item);
-            if (cfg.ListingZenFee > 0)
+            if (fee > 0)
             {
-                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
+                account.TryChangeCoins(cfg.AccessFeeCoinType, fee, out _);
             }
+
+            throw;
         }
+
+        this.StateStore.Update<MarketState>(
+            cfg.FileName,
+            SectionKey,
+            existing =>
+            {
+                var state = existing ?? new MarketState();
+                if (isBuyer)
+                {
+                    state.BuyerAccessPaid.Add(account.LoginName);
+                }
+                else
+                {
+                    state.SellerAccessPaid.Add(account.LoginName);
+                }
+
+                return state;
+            });
+        return true;
     }
 
     /// <summary>Purchases an active market listing for <paramref name="buyer"/>.</summary>
@@ -223,6 +231,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         if (buyer.HasOfferedItems)
         {
             error = "tradeOrChaosOpen";
+            return false;
+        }
+
+        if (buyer.SavesDisabled)
+        {
+            error = "savesDisabled";
             return false;
         }
 
@@ -253,7 +267,14 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
-        var itemDef = buyer.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == target.Group && i.Number == target.Number);
+        if (!IsCurrencyAllowed(cfg, target.Currency, out _))
+        {
+            error = "currencyDisabled";
+            return false;
+        }
+
+        var itemDef = target.ItemSnapshot?.FindDefinition(buyer.GameContext)
+            ?? buyer.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == target.Group && i.Number == target.Number);
         if (itemDef is null)
         {
             error = "itemNotFound";
@@ -268,13 +289,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
 
         var isZen = string.Equals(target.Currency, "Zen", StringComparison.OrdinalIgnoreCase);
-        CashShopCoinType? coinType = target.Currency switch
-        {
-            var c when string.Equals(c, nameof(CashShopCoinType.WCoinC), StringComparison.OrdinalIgnoreCase) => CashShopCoinType.WCoinC,
-            var c when string.Equals(c, nameof(CashShopCoinType.WCoinP), StringComparison.OrdinalIgnoreCase) => CashShopCoinType.WCoinP,
-            var c when string.Equals(c, nameof(CashShopCoinType.GoblinPoints), StringComparison.OrdinalIgnoreCase) => CashShopCoinType.GoblinPoints,
-            _ => null,
-        };
+        CashShopCoinType? coinType = TryParseCoinType(target.Currency);
         if (!isZen && coinType is null)
         {
             error = "unsupportedCurrency";
@@ -314,6 +329,10 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 {
                     state.PendingZenByAccount[match.SellerLogin] = state.PendingZenByAccount.GetValueOrDefault(match.SellerLogin) + netPayout;
                 }
+                else
+                {
+                    AddPendingCoin(state, match.SellerLogin, coinType!.Value, netPayout);
+                }
 
                 return state;
             });
@@ -333,9 +352,17 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
 
         var item = buyer.PersistenceContext.CreateNew<Item>();
-        item.Definition = itemDef;
-        item.Level = removed.Level;
-        item.Durability = item.IsStackable() ? 1 : itemDef.Durability;
+        if (removed.ItemSnapshot is { } itemSnap)
+        {
+            itemSnap.Restore(item, itemDef, buyer.PersistenceContext);
+        }
+        else
+        {
+            item.Definition = itemDef;
+            item.Level = removed.Level;
+            item.Durability = item.IsStackable() ? 1 : itemDef.Durability;
+        }
+
         item.ItemSlot = freeSlot;
         if (!inventory.TryAddItem(freeSlot, item))
         {
@@ -365,6 +392,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             RefundBuyer();
             RestoreListing();
             throw;
+        }
+
+        buyer.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+        if (isZen)
+        {
+            buyer.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
         }
 
         return true;
@@ -406,6 +439,10 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                             state.PendingZenByAccount[removed.SellerLogin] = remaining;
                         }
                     }
+                    else
+                    {
+                        SubtractPendingCoin(state, removed.SellerLogin, coinType!.Value, netPayout);
+                    }
 
                     return state;
                 });
@@ -435,6 +472,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
+        if (seller.SavesDisabled)
+        {
+            error = "savesDisabled";
+            return false;
+        }
+
         if (seller.Inventory is not Storage inventory)
         {
             error = "noInventory";
@@ -455,7 +498,8 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
-        var itemDef = seller.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == target.Group && i.Number == target.Number);
+        var itemDef = target.ItemSnapshot?.FindDefinition(seller.GameContext)
+            ?? seller.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == target.Group && i.Number == target.Number);
         if (itemDef is null)
         {
             error = "itemNotFound";
@@ -493,9 +537,17 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
 
         var item = seller.PersistenceContext.CreateNew<Item>();
-        item.Definition = itemDef;
-        item.Level = removed.Level;
-        item.Durability = item.IsStackable() ? 1 : itemDef.Durability;
+        if (removed.ItemSnapshot is { } itemSnap)
+        {
+            itemSnap.Restore(item, itemDef, seller.PersistenceContext);
+        }
+        else
+        {
+            item.Definition = itemDef;
+            item.Level = removed.Level;
+            item.Durability = item.IsStackable() ? 1 : itemDef.Durability;
+        }
+
         item.ItemSlot = freeSlot;
         if (!inventory.TryAddItem(freeSlot, item))
         {
@@ -524,6 +576,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             throw;
         }
 
+        seller.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
         return true;
 
         void RestoreListing()
@@ -544,10 +597,15 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
     }
 
-    /// <summary>Claims pending Zen proceeds into <paramref name="player"/>'s inventory money.</summary>
+    /// <summary>Claims pending Zen and coin proceeds into <paramref name="player"/>'s balances.</summary>
     public bool TryClaimPending(Player player, out long claimedZen, out string error)
+        => this.TryClaimPending(player, out claimedZen, out _, out error);
+
+    /// <summary>Claims pending Zen and coin proceeds into <paramref name="player"/>'s balances.</summary>
+    public bool TryClaimPending(Player player, out long claimedZen, out PendingCoinBalance claimedCoins, out string error)
     {
         claimedZen = 0;
+        claimedCoins = new PendingCoinBalance();
         error = string.Empty;
         var cfg = this.Configuration ?? new MarketConfiguration();
         if (player.Account is not { } account)
@@ -562,73 +620,150 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
-        long taken = 0;
+        if (player.SavesDisabled)
+        {
+            error = "savesDisabled";
+            return false;
+        }
+
+        long takenZen = 0;
+        var takenCoins = new PendingCoinBalance();
         this.StateStore.Update<MarketState>(
             cfg.FileName,
             SectionKey,
             existing =>
             {
                 var state = existing ?? new MarketState();
-                var pending = state.PendingZenByAccount.GetValueOrDefault(account.LoginName);
-                if (pending <= 0)
+                var pendingZen = state.PendingZenByAccount.GetValueOrDefault(account.LoginName);
+                if (pendingZen > 0)
                 {
-                    return state;
+                    var zenHeadroom = Math.Max(0L, (long)int.MaxValue - player.Money);
+                    takenZen = Math.Min(pendingZen, zenHeadroom);
+                    if (takenZen > 0)
+                    {
+                        var remainingZen = pendingZen - takenZen;
+                        if (remainingZen == 0)
+                        {
+                            state.PendingZenByAccount.Remove(account.LoginName);
+                        }
+                        else
+                        {
+                            state.PendingZenByAccount[account.LoginName] = remainingZen;
+                        }
+                    }
                 }
 
-                var headroom = Math.Max(0L, (long)int.MaxValue - player.Money);
-                taken = Math.Min(pending, headroom);
-                if (taken <= 0)
+                if (state.PendingCoinsByAccount.TryGetValue(account.LoginName, out var coins))
                 {
-                    return state;
-                }
-
-                var remaining = pending - taken;
-                if (remaining == 0)
-                {
-                    state.PendingZenByAccount.Remove(account.LoginName);
-                }
-                else
-                {
-                    state.PendingZenByAccount[account.LoginName] = remaining;
+                    takenCoins = new PendingCoinBalance
+                    {
+                        WCoinC = TakeCoin(coins.WCoinC, account.WCoinC, v => coins.WCoinC = v),
+                        WCoinP = TakeCoin(coins.WCoinP, account.WCoinP, v => coins.WCoinP = v),
+                        GoblinPoints = TakeCoin(coins.GoblinPoints, account.GoblinPoints, v => coins.GoblinPoints = v),
+                    };
+                    if (coins.WCoinC == 0 && coins.WCoinP == 0 && coins.GoblinPoints == 0)
+                    {
+                        state.PendingCoinsByAccount.Remove(account.LoginName);
+                    }
                 }
 
                 return state;
             });
 
-        if (taken <= 0)
+        if (takenZen <= 0 && takenCoins.WCoinC <= 0 && takenCoins.WCoinP <= 0 && takenCoins.GoblinPoints <= 0)
         {
             error = "nothingToClaim";
             return false;
         }
 
-        if (!player.TryAddMoney((int)taken))
+        if (takenZen > 0 && !player.TryAddMoney((int)takenZen))
         {
-            RefundPending(taken);
+            RefundPending(takenZen, takenCoins);
             error = "zenCapReached";
             return false;
+        }
+
+        var addedWc = 0;
+        var addedWp = 0;
+        var addedGp = 0;
+        if (takenCoins.WCoinC > 0)
+        {
+            account.TryChangeCoins(CashShopCoinType.WCoinC, (int)takenCoins.WCoinC, out addedWc);
+        }
+
+        if (takenCoins.WCoinP > 0)
+        {
+            account.TryChangeCoins(CashShopCoinType.WCoinP, (int)takenCoins.WCoinP, out addedWp);
+        }
+
+        if (takenCoins.GoblinPoints > 0)
+        {
+            account.TryChangeCoins(CashShopCoinType.GoblinPoints, (int)takenCoins.GoblinPoints, out addedGp);
         }
 
         try
         {
             if (!this.SavePlayerBeforeStateWrite(player))
             {
-                player.TryRemoveMoney((int)taken);
-                RefundPending(taken);
+                RollbackBalances();
+                RefundPending(takenZen, takenCoins);
                 error = "saveFailed";
                 return false;
             }
         }
         catch
         {
-            player.TryRemoveMoney((int)taken);
-            RefundPending(taken);
+            RollbackBalances();
+            RefundPending(takenZen, takenCoins);
             throw;
         }
 
-        claimedZen = taken;
+        claimedZen = takenZen;
+        claimedCoins = new PendingCoinBalance { WCoinC = addedWc, WCoinP = addedWp, GoblinPoints = addedGp };
+        if (takenZen > 0)
+        {
+            player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
+        }
+
         return true;
 
-        void RefundPending(long amount)
+        static long TakeCoin(long pending, int current, Action<long> setRemaining)
+        {
+            if (pending <= 0)
+            {
+                return 0;
+            }
+
+            var headroom = Math.Max(0L, (long)int.MaxValue - current);
+            var take = Math.Min(pending, headroom);
+            setRemaining(pending - take);
+            return take;
+        }
+
+        void RollbackBalances()
+        {
+            if (takenZen > 0)
+            {
+                player.TryRemoveMoney((int)takenZen);
+            }
+
+            if (addedWc > 0)
+            {
+                account.TryChangeCoins(CashShopCoinType.WCoinC, -addedWc, out _);
+            }
+
+            if (addedWp > 0)
+            {
+                account.TryChangeCoins(CashShopCoinType.WCoinP, -addedWp, out _);
+            }
+
+            if (addedGp > 0)
+            {
+                account.TryChangeCoins(CashShopCoinType.GoblinPoints, -addedGp, out _);
+            }
+        }
+
+        void RefundPending(long zenAmount, PendingCoinBalance coinAmounts)
         {
             this.StateStore.Update<MarketState>(
                 cfg.FileName,
@@ -636,7 +771,26 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 existing =>
                 {
                     var state = existing ?? new MarketState();
-                    state.PendingZenByAccount[account.LoginName] = state.PendingZenByAccount.GetValueOrDefault(account.LoginName) + amount;
+                    if (zenAmount > 0)
+                    {
+                        state.PendingZenByAccount[account.LoginName] = state.PendingZenByAccount.GetValueOrDefault(account.LoginName) + zenAmount;
+                    }
+
+                    if (coinAmounts.WCoinC > 0)
+                    {
+                        AddPendingCoin(state, account.LoginName, CashShopCoinType.WCoinC, coinAmounts.WCoinC);
+                    }
+
+                    if (coinAmounts.WCoinP > 0)
+                    {
+                        AddPendingCoin(state, account.LoginName, CashShopCoinType.WCoinP, coinAmounts.WCoinP);
+                    }
+
+                    if (coinAmounts.GoblinPoints > 0)
+                    {
+                        AddPendingCoin(state, account.LoginName, CashShopCoinType.GoblinPoints, coinAmounts.GoblinPoints);
+                    }
+
                     return state;
                 });
         }
@@ -685,6 +839,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             }),
             deliveries = Array.Empty<object>(),
             pendingZen = state.PendingZenByAccount.GetValueOrDefault(login),
+            pendingCoins = state.PendingCoinsByAccount.GetValueOrDefault(login),
             history = state.History.Take(50),
             bagItems = Array.Empty<object>(),
             @event = eventNotice,
@@ -694,21 +849,276 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         await player.ShowAsync<IHnmoMarketViewPlugIn>(v => v.ShowMarketAsync(json, true)).ConfigureAwait(false);
     }
 
+    private static bool IsCurrencyAllowed(MarketConfiguration cfg, string? currency, out string canonical)
+    {
+        canonical = string.Empty;
+        if (string.Equals(currency, "Zen", StringComparison.OrdinalIgnoreCase))
+        {
+            canonical = "Zen";
+            return cfg.AllowZen;
+        }
+
+        if (TryParseCoinType(currency) is { } coinType)
+        {
+            canonical = coinType.ToString();
+            return coinType switch
+            {
+                CashShopCoinType.WCoinC => cfg.AllowWCoinC,
+                CashShopCoinType.WCoinP => cfg.AllowWCoinP,
+                CashShopCoinType.GoblinPoints => cfg.AllowGoblinPoints,
+                _ => false,
+            };
+        }
+
+        return false;
+    }
+
+    private static CashShopCoinType? TryParseCoinType(string? currency) => currency switch
+    {
+        var c when string.Equals(c, nameof(CashShopCoinType.WCoinC), StringComparison.OrdinalIgnoreCase) => CashShopCoinType.WCoinC,
+        var c when string.Equals(c, nameof(CashShopCoinType.WCoinP), StringComparison.OrdinalIgnoreCase) => CashShopCoinType.WCoinP,
+        var c when string.Equals(c, nameof(CashShopCoinType.GoblinPoints), StringComparison.OrdinalIgnoreCase) => CashShopCoinType.GoblinPoints,
+        _ => null,
+    };
+
+    private static void AddPendingCoin(MarketState state, string login, CashShopCoinType coinType, long amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        if (!state.PendingCoinsByAccount.TryGetValue(login, out var balance))
+        {
+            balance = new PendingCoinBalance();
+            state.PendingCoinsByAccount[login] = balance;
+        }
+
+        switch (coinType)
+        {
+            case CashShopCoinType.WCoinC:
+                balance.WCoinC += amount;
+                break;
+            case CashShopCoinType.WCoinP:
+                balance.WCoinP += amount;
+                break;
+            case CashShopCoinType.GoblinPoints:
+                balance.GoblinPoints += amount;
+                break;
+        }
+    }
+
+    private static void SubtractPendingCoin(MarketState state, string login, CashShopCoinType coinType, long amount)
+    {
+        if (amount <= 0 || !state.PendingCoinsByAccount.TryGetValue(login, out var balance))
+        {
+            return;
+        }
+
+        switch (coinType)
+        {
+            case CashShopCoinType.WCoinC:
+                balance.WCoinC = Math.Max(0, balance.WCoinC - amount);
+                break;
+            case CashShopCoinType.WCoinP:
+                balance.WCoinP = Math.Max(0, balance.WCoinP - amount);
+                break;
+            case CashShopCoinType.GoblinPoints:
+                balance.GoblinPoints = Math.Max(0, balance.GoblinPoints - amount);
+                break;
+        }
+
+        if (balance.WCoinC == 0 && balance.WCoinP == 0 && balance.GoblinPoints == 0)
+        {
+            state.PendingCoinsByAccount.Remove(login);
+        }
+    }
+
+    private bool TryCreateListingForItem(Player player, Storage inventory, Item item, byte group, short number, byte level, string currency, long price, out string error)
+    {
+        error = string.Empty;
+        var cfg = this.Configuration ?? new MarketConfiguration();
+        if (player.Account is not { } account || player.SelectedCharacter is not { } character || price <= 0)
+        {
+            error = "invalid";
+            return false;
+        }
+
+        if (!IsCurrencyAllowed(cfg, currency, out var canonicalCurrency))
+        {
+            error = "currencyDisabled";
+            return false;
+        }
+
+        if (cfg.SafeZoneOnly && !player.IsInSafezone)
+        {
+            error = "safeZoneOnly";
+            return false;
+        }
+
+        if (player.HasOfferedItems)
+        {
+            error = "tradeOrChaosOpen";
+            return false;
+        }
+
+        if (player.SavesDisabled)
+        {
+            error = "savesDisabled";
+            return false;
+        }
+
+        var itemCode = $"{group}:{number}";
+        if (cfg.BannedItems.Contains(itemCode, StringComparer.OrdinalIgnoreCase))
+        {
+            error = "bannedItem";
+            return false;
+        }
+
+        if (item.ExpiresAtUtc is not null)
+        {
+            error = "timedItem";
+            return false;
+        }
+
+        if (player.GameContext.Restrictions.IsBound(item))
+        {
+            error = "boundItem";
+            return false;
+        }
+
+        var safety = AccountSafetyPlugIn.Find(player.GameContext);
+        if (safety is not null && safety.IsItemLocked(player, item))
+        {
+            error = "itemLocked";
+            return false;
+        }
+
+        var currentState = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+        if (currentState is not null
+            && currentState.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase)) >= Math.Max(1, cfg.MaxListingsPerAccount))
+        {
+            error = "listingCapReached";
+            return false;
+        }
+
+        if (cfg.ListingZenFee > 0 && !player.TryRemoveMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee)))
+        {
+            error = "notEnoughZen";
+            return false;
+        }
+
+        var snapshot = MarketItemSnapshot.Capture(item);
+        var originalSlot = item.ItemSlot;
+        if (!inventory.TryRemoveItem(item))
+        {
+            if (cfg.ListingZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
+            }
+
+            error = "itemNotFound";
+            return false;
+        }
+
+        // Persist player state BEFORE writing the market file so a mid-crash cannot duplicate the item.
+        try
+        {
+            if (!this.SavePlayerBeforeStateWrite(player))
+            {
+                RollbackPlayer();
+                error = "saveFailed";
+                return false;
+            }
+        }
+        catch
+        {
+            RollbackPlayer();
+            throw;
+        }
+
+        var now = player.GameContext.Clock.UtcNow;
+        var added = false;
+        try
+        {
+            this.StateStore.Update<MarketState>(
+                cfg.FileName,
+                SectionKey,
+                existing =>
+                {
+                    var state = existing ?? new MarketState();
+                    var mine = state.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase));
+                    if (mine >= Math.Max(1, cfg.MaxListingsPerAccount))
+                    {
+                        return state;
+                    }
+
+                    state.Listings.Add(new MarketListing
+                    {
+                        SellerLogin = account.LoginName,
+                        SellerName = character.Name,
+                        Currency = canonicalCurrency,
+                        Price = price,
+                        ListedAtUtc = now,
+                        ExpiresAtUtc = now.AddHours(Math.Max(1, cfg.ExpiryHours)),
+                        Group = group,
+                        Number = number,
+                        Level = level,
+                        ItemId = item.GetId(),
+                        Serial = item.Serial,
+                        ItemSnapshot = snapshot,
+                    });
+                    added = true;
+                    return state;
+                });
+        }
+        catch
+        {
+            RollbackPlayer();
+            this.TrySaveBestEffort(player);
+            throw;
+        }
+
+        if (!added)
+        {
+            RollbackPlayer();
+            this.TrySaveBestEffort(player);
+            error = "listingCapReached";
+            return false;
+        }
+
+        player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(originalSlot));
+        if (cfg.ListingZenFee > 0)
+        {
+            player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
+        }
+
+        return true;
+
+        void RollbackPlayer()
+        {
+            inventory.TryAddItem(originalSlot, item);
+            if (cfg.ListingZenFee > 0)
+            {
+                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
+            }
+        }
+    }
+
     private bool SavePlayerBeforeStateWrite(Player player)
     {
+        if (player.SavesDisabled)
+        {
+            return false;
+        }
+
         if (this.SavePlayer is { } customSave)
         {
             return customSave(player);
         }
 
-        var context = player.PersistenceContext;
-        if (context is null)
-        {
-            return true;
-        }
-
-        var saveTask = context.SaveChangesAsync();
-#pragma warning disable VSTHRD002 // Synchronous TryCreateListing must persist player before writing state store; incomplete tasks execute off the sync context.
+        var saveTask = player.SaveProgressAsync();
+#pragma warning disable VSTHRD002 // Synchronous Market operations must persist player (including SharedCoins/2PC) before writing state store.
         if (saveTask.IsCompletedSuccessfully)
         {
             return saveTask.Result;
@@ -760,7 +1170,18 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
         public Dictionary<string, long> PendingZenByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+        public Dictionary<string, PendingCoinBalance> PendingCoinsByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
         public List<string> History { get; set; } = [];
+    }
+
+    public sealed class PendingCoinBalance
+    {
+        public long WCoinC { get; set; }
+
+        public long WCoinP { get; set; }
+
+        public long GoblinPoints { get; set; }
     }
 
     public sealed class MarketListing
@@ -777,5 +1198,6 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         public byte Level { get; set; }
         public Guid? ItemId { get; set; }
         public Guid? Serial { get; set; }
+        public MarketItemSnapshot? ItemSnapshot { get; set; }
     }
 }
