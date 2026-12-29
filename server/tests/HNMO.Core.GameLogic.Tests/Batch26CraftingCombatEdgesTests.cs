@@ -161,7 +161,7 @@ internal sealed class Batch26CraftingCombatEdgesTests
     {
         var world = new PlayerWorld();
         var luckyDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 8, Number = 67, Name = "Lucky Armor", Width = 2, Height = 3, Durability = 255, IsActive = true };
-        var settings = new Model.SimpleCraftingSettings { Id = Guid.NewGuid(), SuccessPercent = 75 };
+        var settings = new Model.SimpleCraftingSettings { Id = Guid.NewGuid(), SuccessPercent = 30, MaximumSuccessPercent = 75 };
         settings.RequiredItems.Add(new Model.ItemCraftingRequiredItem
         {
             Id = Guid.NewGuid(),
@@ -285,8 +285,8 @@ internal sealed class Batch26CraftingCombatEdgesTests
         try
         {
             player.Attributes!.AddElement(new SimpleElement(0.5f, AggregateType.AddRaw), Stats.SummonedMonsterHealthIncrease);
-            player.Attributes.AddElement(new SimpleElement(25f, AggregateType.AddRaw), Stats.SummonedMonsterDefenseIncrease);
-            player.Attributes.AddElement(new SimpleElement(40f, AggregateType.AddRaw), Stats.SummonedMonsterAttackIncrease);
+            player.Attributes.AddElement(new SimpleElement(0.25f, AggregateType.AddRaw), Stats.SummonedMonsterDefenseIncrease);
+            player.Attributes.AddElement(new SimpleElement(0.40f, AggregateType.AddRaw), Stats.SummonedMonsterAttackIncrease);
 
             var definition = MonsterAttributeTests.CreateDefinition(
                 (Stats.MaximumHealth, 100),
@@ -300,9 +300,9 @@ internal sealed class Batch26CraftingCombatEdgesTests
             {
                 Assert.That(summon.Attributes[Stats.MaximumHealth], Is.EqualTo(150f).Within(1e-4));
                 Assert.That(summon.CurrentHealth, Is.EqualTo(150));
-                Assert.That(summon.Attributes[Stats.DefenseBase], Is.EqualTo(75f).Within(1e-4));
-                Assert.That(summon.Attributes[Stats.MinimumPhysBaseDmg], Is.EqualTo(50f).Within(1e-4));
-                Assert.That(summon.Attributes[Stats.MaximumPhysBaseDmg], Is.EqualTo(60f).Within(1e-4));
+                Assert.That(summon.Attributes[Stats.DefenseBase], Is.EqualTo(62.5f).Within(1e-4));
+                Assert.That(summon.Attributes[Stats.MinimumPhysBaseDmg], Is.EqualTo(14f).Within(1e-4));
+                Assert.That(summon.Attributes[Stats.MaximumPhysBaseDmg], Is.EqualTo(28f).Within(1e-4));
             });
         }
         finally
