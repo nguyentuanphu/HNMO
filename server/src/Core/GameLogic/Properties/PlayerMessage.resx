@@ -88,9 +88,16 @@
   <data name="CantResetWithOpenedWindows" xml:space="preserve">
     <value>Close all windows before you reset.</value>
   </data>
+  <data name="CashShopBoostStarted" xml:space="preserve">
+    <value>Your boost is now active: {0}.</value>
+    <comment>{0} = name of the started boost effect</comment>
+  </data>
   <data name="CashShopCharacterClassUnlocked" xml:space="preserve">
     <value>You can now create a character of the class {0}.</value>
     <comment>{0} = name of the character class</comment>
+  </data>
+  <data name="CashShopGiftBlockedAfterTestSpeedUp" xml:space="preserve">
+    <value>Gifting is disabled for accounts that used the test speed-up.</value>
   </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
     <value>Your inventory has been extended. Select your character again to use the new space.</value>

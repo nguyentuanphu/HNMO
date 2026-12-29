@@ -67,6 +67,7 @@ internal class CashShopDeliveryTests : CashShopTestBase
         Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
 
         // A new purchase at quantity 64 fits and succeeds.
+        this.World.Clock.Advance(1000);
         this.Package(2, Product(11, this.Thing(number: 2), quantity: 64));
         await this.Actions.BuyAsync(this.Player, 2, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
         this.Views.TakeLog();

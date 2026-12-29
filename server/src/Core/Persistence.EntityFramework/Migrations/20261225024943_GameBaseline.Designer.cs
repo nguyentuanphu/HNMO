@@ -678,6 +678,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<DateTime>("AddedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<TimeSpan?>("Duration")
+                        .HasColumnType("interval");
+
                     b.Property<string>("GiftMessage")
                         .HasColumnType("text");
 
@@ -687,10 +690,22 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<bool>("IsGift")
                         .HasColumnType("boolean");
 
+                    b.Property<byte?>("ItemGroup")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte?>("ItemLevel")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("ItemNumber")
+                        .HasColumnType("smallint");
+
                     b.Property<int>("PriceSequence")
                         .HasColumnType("integer");
 
                     b.Property<int>("ProductSequence")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Quantity")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");

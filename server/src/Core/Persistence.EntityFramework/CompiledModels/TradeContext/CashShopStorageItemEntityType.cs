@@ -22,7 +22,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.TradeContextFiles
                 "HNMO.Persistence.EntityFramework.Model.CashShopStorageItem",
                 typeof(HNMO.Persistence.EntityFramework.Model.CashShopStorageItem),
                 baseEntityType,
-                propertyCount: 8,
+                propertyCount: 13,
                 foreignKeyCount: 1,
                 unnamedIndexCount: 1,
                 keyCount: 1);
@@ -54,6 +54,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.TradeContextFiles
                 sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
             addedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
+            var duration = runtimeEntityType.AddProperty(
+                "Duration",
+                typeof(TimeSpan?),
+                propertyInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetProperty("Duration", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetField("<Duration>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            duration.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
             var giftMessage = runtimeEntityType.AddProperty(
                 "GiftMessage",
                 typeof(string),
@@ -78,6 +86,30 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.TradeContextFiles
                 sentinel: false);
             isGift.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
+            var itemGroup = runtimeEntityType.AddProperty(
+                "ItemGroup",
+                typeof(byte?),
+                propertyInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetProperty("ItemGroup", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetField("<ItemGroup>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            itemGroup.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var itemLevel = runtimeEntityType.AddProperty(
+                "ItemLevel",
+                typeof(byte?),
+                propertyInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetProperty("ItemLevel", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetField("<ItemLevel>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            itemLevel.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var itemNumber = runtimeEntityType.AddProperty(
+                "ItemNumber",
+                typeof(short?),
+                propertyInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetProperty("ItemNumber", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetField("<ItemNumber>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            itemNumber.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
             var priceSequence = runtimeEntityType.AddProperty(
                 "PriceSequence",
                 typeof(int),
@@ -93,6 +125,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.TradeContextFiles
                 fieldInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetField("<ProductSequence>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 sentinel: 0);
             productSequence.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var quantity = runtimeEntityType.AddProperty(
+                "Quantity",
+                typeof(int?),
+                propertyInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetProperty("Quantity", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.CashShopStorageItem).GetField("<Quantity>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            quantity.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var key = runtimeEntityType.AddKey(
                 new[] { id });
