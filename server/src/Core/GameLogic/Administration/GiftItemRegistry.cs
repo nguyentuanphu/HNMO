@@ -5,23 +5,54 @@
 namespace HNMO.GameLogic.Administration;
 
 using System.Collections.Concurrent;
+using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns;
 
-/// <summary>Tracks item serials bound to their receiving account by delegated GM creation or bound grants.</summary>
+/// <summary>Tracks item serials bound to their receiving account by delegated GM creation or bound grants, optionally backed by <see cref="IHnmoStateStore"/>.</summary>
 public sealed class GiftItemRegistry
 {
+    /// <summary>Default section key inside <see cref="IHnmoStateStore"/>.</summary>
+    public const string SectionKey = "giftBoundItems";
+
     private readonly ConcurrentDictionary<Guid, byte> _boundSerials = new();
+    private readonly IHnmoStateStore? _stateStore;
+    private readonly string? _fileName;
+    private readonly Lock _persistGate = new();
+
+    /// <summary>Initializes a new in-memory <see cref="GiftItemRegistry"/> instance.</summary>
+    public GiftItemRegistry()
+        : this(null, null)
+    {
+    }
+
+    /// <summary>Initializes a new <see cref="GiftItemRegistry"/> instance optionally persisted via <paramref name="stateStore"/>.</summary>
+    /// <param name="stateStore">Optional backing state store; when <c>null</c> or <paramref name="fileName"/> is blank, operates in memory only.</param>
+    /// <param name="fileName">Optional state file name or rooted path.</param>
+    public GiftItemRegistry(IHnmoStateStore? stateStore, string? fileName)
+    {
+        this._stateStore = stateStore;
+        this._fileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
+        this.LoadFromStore();
+    }
 
     /// <summary>Gets the shared process-wide registry instance.</summary>
     public static GiftItemRegistry Instance { get; } = new();
+
+    /// <summary>Creates a persistent <see cref="GiftItemRegistry"/> backed by <see cref="HnmoStateStore"/>.</summary>
+    /// <param name="fileName">The state file name or path.</param>
+    /// <param name="stateStore">Optional custom state store; defaults to <see cref="HnmoStateStore.Shared"/>.</param>
+    /// <returns>The hydrated persistent registry.</returns>
+    public static GiftItemRegistry CreatePersistent(string fileName = HnmoSaveFolder.DefaultStateFileName, IHnmoStateStore? stateStore = null)
+        => new(stateStore ?? HnmoStateStore.Shared, fileName);
 
     /// <summary>Marks <paramref name="serial"/> as bound when non-empty.</summary>
     /// <param name="serial">The item serial.</param>
     public void MarkBound(Guid serial)
     {
-        if (serial != Guid.Empty)
+        if (serial != Guid.Empty && this._boundSerials.TryAdd(serial, 1))
         {
-            this._boundSerials[serial] = 1;
+            this.PersistToStore();
         }
     }
 
@@ -30,7 +61,10 @@ public sealed class GiftItemRegistry
     public void Bind(Item item)
     {
         var serial = item.EnsureSerial();
-        this._boundSerials[serial] = 1;
+        if (this._boundSerials.TryAdd(serial, 1))
+        {
+            this.PersistToStore();
+        }
     }
 
     /// <summary>Returns whether <paramref name="serial"/> is registered as bound.</summary>
@@ -56,9 +90,63 @@ public sealed class GiftItemRegistry
             return false;
         }
 
-        return this._boundSerials.TryRemove(serial, out _);
+        if (this._boundSerials.TryRemove(serial, out _))
+        {
+            this.PersistToStore();
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Clears all entries (for isolated unit tests).</summary>
-    internal void Clear() => this._boundSerials.Clear();
+    internal void Clear()
+    {
+        this._boundSerials.Clear();
+        this.PersistToStore();
+    }
+
+    private void LoadFromStore()
+    {
+        if (this._stateStore is null || this._fileName is null)
+        {
+            return;
+        }
+
+        var snapshot = this._stateStore.Read<PersistedState>(this._fileName, SectionKey);
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        foreach (var serial in snapshot.BoundSerials)
+        {
+            if (serial != Guid.Empty)
+            {
+                this._boundSerials[serial] = 1;
+            }
+        }
+    }
+
+    private void PersistToStore()
+    {
+        if (this._stateStore is null || this._fileName is null)
+        {
+            return;
+        }
+
+        lock (this._persistGate)
+        {
+            var serials = this._boundSerials.Keys.OrderBy(x => x).ToList();
+            this._stateStore.Update<PersistedState>(
+                this._fileName,
+                SectionKey,
+                _ => new PersistedState { BoundSerials = serials });
+        }
+    }
+
+    private sealed class PersistedState
+    {
+        public List<Guid> BoundSerials { get; set; } = [];
+    }
 }

@@ -8,10 +8,26 @@ using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
 
-/// <summary>In-memory <see cref="AdminUser"/> store for Admin Panel authentication and setup checks (§2.6).</summary>
+/// <summary><see cref="AdminUser"/> store for Admin Panel authentication and setup checks (§2.6), optionally backed by an atomic JSON file.</summary>
 public sealed class AdminUserStore : IAdminUserStore
 {
     private readonly ConcurrentDictionary<Guid, AdminUser> _users = new();
+    private readonly string? _filePath;
+    private readonly Lock _persistGate = new();
+
+    /// <summary>Initializes a new in-memory <see cref="AdminUserStore"/> instance.</summary>
+    public AdminUserStore()
+        : this(null)
+    {
+    }
+
+    /// <summary>Initializes a new <see cref="AdminUserStore"/> instance optionally backed by <paramref name="filePath"/>.</summary>
+    /// <param name="filePath">Optional full path to the atomic JSON backing file; when <c>null</c> or blank, operates in memory only.</param>
+    public AdminUserStore(string? filePath)
+    {
+        this._filePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
+        this.LoadFromFile();
+    }
 
     /// <summary>Returns whether any admin user exists.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -56,6 +72,7 @@ public sealed class AdminUserStore : IAdminUserStore
 
         user.NormalizedLoginName = user.LoginName.Trim().ToUpperInvariant();
         this._users[user.Id] = user;
+        this.PersistToFile();
         return Task.CompletedTask;
     }
 
@@ -64,5 +81,49 @@ public sealed class AdminUserStore : IAdminUserStore
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c> if deleted.</returns>
     public Task<bool> DeleteAsync(Guid userId, CancellationToken cancellationToken = default)
-        => Task.FromResult(this._users.TryRemove(userId, out _));
+    {
+        var removed = this._users.TryRemove(userId, out _);
+        if (removed)
+        {
+            this.PersistToFile();
+        }
+
+        return Task.FromResult(removed);
+    }
+
+    private void LoadFromFile()
+    {
+        if (this._filePath is null)
+        {
+            return;
+        }
+
+        var loaded = AtomicJsonFileHelper.Load<List<AdminUser>>(this._filePath);
+        if (loaded is null)
+        {
+            return;
+        }
+
+        foreach (var user in loaded)
+        {
+            if (user is not null && user.Id != Guid.Empty)
+            {
+                user.NormalizedLoginName = user.LoginName.Trim().ToUpperInvariant();
+                this._users[user.Id] = user;
+            }
+        }
+    }
+
+    private void PersistToFile()
+    {
+        if (this._filePath is null)
+        {
+            return;
+        }
+
+        lock (this._persistGate)
+        {
+            AtomicJsonFileHelper.Save(this._filePath, this._users.Values.OrderBy(u => u.Id).ToList());
+        }
+    }
 }

@@ -46,7 +46,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<SignInTicketService>();
         services.TryAddSingleton<AdminLoginFailureTracker>();
         services.TryAddSingleton<AdminUserSecretProtector>();
-        services.TryAddSingleton<AdminUserStore>();
+        services.TryAddSingleton(_ => new AdminUserStore(configuration["AdminPanel:AdminUsersPath"]));
         services.TryAddSingleton<IAdminUserStore>(sp => sp.GetRequiredService<AdminUserStore>());
         services.TryAddSingleton(sp =>
         {
@@ -57,7 +57,7 @@ public static class WebApplicationExtensions
                     ? Task.FromResult<AdminUser?>(boot)
                     : users.FindByIdAsync(id, ct));
         });
-        services.TryAddSingleton<ApiKeyRegistry>();
+        services.TryAddSingleton(_ => new ApiKeyRegistry(configuration["AdminPanel:ApiKeysPath"]));
         services.TryAddSingleton<IApiKeyRegistry>(sp => sp.GetRequiredService<ApiKeyRegistry>());
         services.TryAddSingleton<OnlinePlayerHistory>();
         services.TryAddSingleton<ConfigurationSearchIndexCache>();
