@@ -9,10 +9,13 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.WorldBosses;
 
 /// <summary>
 /// Pure preset catalog, bounds validation, preview, and safe apply helpers for
-/// Skill Mana/AG/Buff Duration, Drop-Rate, Chaos Mix, and Per-Map Monster Tuning presets (<c>UX-RAW-01</c>, <c>UX-RAW-02</c>).
+/// Skill Mana/AG/Buff Duration, Drop-Rate, Chaos Mix, Per-Map Monster Tuning, and Event/Boss Schedule presets
+/// (<c>UX-RAW-01</c>, <c>UX-RAW-02</c>, <c>UX-RAW-03</c>).
 /// </summary>
 public static class ConfigHelperPresetService
 {
@@ -78,6 +81,35 @@ public static class ConfigHelperPresetService
 
     /// <summary>Maximum allowed monster base defense.</summary>
     public const float MaxMonsterDefense = 500_000f;
+
+    /// <summary>Monster number for Dark Elf (Trainee Soldier) in Balgass Refuge (<c>18.2</c>).</summary>
+    public const short DarkElfMonsterNumber = 412;
+
+    /// <summary>Season 9 default respawn interval in minutes for Dark Elf 412 (3 hours = 180 minutes = 10,800 seconds).</summary>
+    public const int DarkElfS9DefaultRespawnMinutes = 180;
+
+    /// <summary>Season 9 default respawn delay for Dark Elf 412 (3 hours).</summary>
+    public static readonly TimeSpan DarkElfS9DefaultRespawnDelay = TimeSpan.FromHours(3);
+
+    /// <summary>Minimum allowed schedule / respawn interval in minutes (30m).</summary>
+    public const int MinScheduleIntervalMinutes = 30;
+
+    /// <summary>Maximum allowed schedule / respawn interval in minutes (12h).</summary>
+    public const int MaxScheduleIntervalMinutes = 720;
+
+    /// <summary>
+    /// Built-in human-readable interval presets (<c>30m / 1h / 2h / 3h / 6h / 12h</c>) for Event Schedules,
+    /// World Bosses, and Dark Elf 412 respawn timers.
+    /// </summary>
+    public static IReadOnlyList<ScheduleIntervalPresetDefinition> ScheduleIntervalPresets { get; } =
+    [
+        new("30m", 30, "Every 30m", "Mỗi 30 phút", "High-frequency 30-minute cycle (48x/day).", "Chu kỳ nhanh 30 phút (48 lần/ngày)."),
+        new("1h", 60, "Every 1h", "Mỗi 1 giờ", "Hourly schedule (24x/day).", "Mỗi 1 giờ một lần (24 lần/ngày)."),
+        new("2h", 120, "Every 2h", "Mỗi 2 giờ", "2-hour cycle (12x/day, Illusion Temple default).", "Chu kỳ 2 giờ (12 lần/ngày, mặc định Đền Ảo Ảnh)."),
+        new("3h", 180, "Every 3h (S9 Dark Elf)", "Mỗi 3 giờ (Mặc định Dark Elf S9)", "3-hour cycle (8x/day, Season 9 Dark Elf 412 default).", "Chu kỳ 3 giờ (8 lần/ngày, mặc định Dark Elf 412 Season 9)."),
+        new("6h", 360, "Every 6h", "Mỗi 6 giờ", "6-hour cycle (4x/day) for major bosses & events.", "Chu kỳ 6 giờ (4 lần/ngày) cho boss lớn & sự kiện."),
+        new("12h", 720, "Every 12h", "Mỗi 12 giờ", "12-hour cycle (2x/day) for endgame world bosses.", "Chu kỳ 12 giờ (2 lần/ngày) cho boss thế giới cuối game."),
+    ];
 
     /// <summary>
     /// Built-in presets for Skill Mana, Ability (AG), and Buff/Cooldown Duration tuning.
@@ -1238,4 +1270,610 @@ public static class ConfigHelperPresetService
         string? ErrorMessage,
         int UpdatedMapsCount,
         int UpdatedMonstersCount);
+
+    /// <summary>Validates event schedule / boss respawn tuning options against safe bounds.</summary>
+    /// <param name="options">The schedule tuning options.</param>
+    /// <param name="vi">Whether to format error messages in Vietnamese.</param>
+    /// <returns>Validation result.</returns>
+    public static PresetValidationResult ValidateScheduleTuning(ScheduleTuningOptions options, bool vi = false)
+    {
+        if (options.IntervalMinutes < MinScheduleIntervalMinutes || options.IntervalMinutes > MaxScheduleIntervalMinutes)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Chu kỳ lịch sự kiện / hồi sinh boss phải từ {MinScheduleIntervalMinutes} đến {MaxScheduleIntervalMinutes} phút (30m – 12h)."
+                : $"Schedule / respawn interval must be between {MinScheduleIntervalMinutes} and {MaxScheduleIntervalMinutes} minutes (30m – 12h).");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>
+    /// Computes the next <paramref name="count"/> trigger times deterministically from <paramref name="now"/>.
+    /// </summary>
+    /// <param name="target">The target event or boss kind.</param>
+    /// <param name="intervalMinutes">The interval in minutes.</param>
+    /// <param name="startTime">The daily anchor time for scheduled events and world bosses.</param>
+    /// <param name="now">The deterministic reference clock.</param>
+    /// <param name="timeZone">Optional schedule time zone (defaults to UTC).</param>
+    /// <param name="count">Number of upcoming trigger times to return (default 3).</param>
+    /// <returns>The next trigger times in chronological order.</returns>
+    public static IReadOnlyList<DateTimeOffset> ComputeNextTriggerTimes(
+        ScheduleTargetKind target,
+        int intervalMinutes,
+        TimeOnly startTime,
+        DateTimeOffset now,
+        TimeZoneInfo? timeZone = null,
+        int count = 3)
+    {
+        if (intervalMinutes < MinScheduleIntervalMinutes || intervalMinutes > MaxScheduleIntervalMinutes || count <= 0)
+        {
+            return [];
+        }
+
+        var zone = timeZone ?? TimeZoneInfo.Utc;
+        if (target == ScheduleTargetKind.DarkElf412)
+        {
+            var respawns = new List<DateTimeOffset>(count);
+            for (var i = 1; i <= count; i++)
+            {
+                var nextUtc = now.AddMinutes(intervalMinutes * i);
+                respawns.Add(TimeZoneInfo.ConvertTime(nextUtc, zone));
+            }
+
+            return respawns;
+        }
+
+        var dailyTimes = GenerateScheduleTimes(intervalMinutes, startTime);
+        if (dailyTimes.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<DateTimeOffset>(count);
+        var nowInZone = TimeZoneInfo.ConvertTime(now, zone);
+        var startDay = DateOnly.FromDateTime(nowInZone.DateTime);
+
+        for (var dayOffset = 0; dayOffset <= 7 && results.Count < count; dayOffset++)
+        {
+            var day = startDay.AddDays(dayOffset);
+            foreach (var time in dailyTimes)
+            {
+                var utc = WorldBossSchedule.ToUtc(day, time, zone);
+                var dto = new DateTimeOffset(utc, TimeSpan.Zero);
+                if (dto > now)
+                {
+                    results.Add(TimeZoneInfo.ConvertTime(dto, zone));
+                    if (results.Count >= count)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>Computes a non-mutating preview of applying <paramref name="options"/> to events, world bosses, and Dark Elf 412.</summary>
+    /// <param name="state">The current event/boss schedule state.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="now">Deterministic clock for computing next 3 trigger times.</param>
+    /// <param name="timeZone">Optional time zone (defaults to UTC).</param>
+    /// <param name="vi">Whether to localize labels in Vietnamese.</param>
+    /// <returns>The non-mutating preview.</returns>
+    public static SchedulePresetPreview PreviewScheduleTuning(
+        EventBossScheduleState state,
+        ScheduleTuningOptions options,
+        DateTimeOffset now,
+        TimeZoneInfo? timeZone = null,
+        bool vi = false)
+    {
+        var rows = new List<SchedulePreviewRow>();
+        var valid = ValidateScheduleTuning(options, vi).IsValid;
+
+        void AddMiniGame(ScheduleTargetKind kind, string nameEn, string nameVi, PeriodicTaskConfiguration? cfg)
+        {
+            if (cfg is null || !MatchesScheduleTarget(options.Target, kind))
+            {
+                return;
+            }
+
+            var currentLabel = DescribeTimetable(cfg.Timetable, vi);
+            var nextLabel = valid ? FormatIntervalLabel(options.IntervalMinutes, vi) : currentLabel;
+            var triggers = valid
+                ? ComputeNextTriggerTimes(kind, options.IntervalMinutes, options.StartTime, now, timeZone)
+                : ComputeNextTriggerTimesFromTimetable(cfg.Timetable, now, timeZone);
+            rows.Add(new SchedulePreviewRow(kind.ToString(), vi ? nameVi : nameEn, currentLabel, nextLabel, triggers));
+        }
+
+        AddMiniGame(ScheduleTargetKind.BloodCastle, "Blood Castle", "Huyết Lâu (Blood Castle)", state.BloodCastle);
+        AddMiniGame(ScheduleTargetKind.DevilSquare, "Devil Square", "Quảng Trường Quỷ (Devil Square)", state.DevilSquare);
+        AddMiniGame(ScheduleTargetKind.ChaosCastle, "Chaos Castle", "Hỗn Nguyên Lâu (Chaos Castle)", state.ChaosCastle);
+        AddMiniGame(ScheduleTargetKind.IllusionTemple, "Illusion Temple", "Đền Ảo Ảnh (Illusion Temple)", state.IllusionTemple);
+
+        if (state.WorldBosses is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.WorldBosses))
+        {
+            foreach (var boss in state.WorldBosses.Bosses.OrderBy(b => b.Id, StringComparer.Ordinal))
+            {
+                var currentLabel = DescribeWorldBossSchedule(boss, vi);
+                var nextLabel = valid ? FormatIntervalLabel(options.IntervalMinutes, vi) : currentLabel;
+                var triggers = valid
+                    ? ComputeNextTriggerTimes(ScheduleTargetKind.WorldBosses, options.IntervalMinutes, options.StartTime, now, timeZone)
+                    : ComputeNextWorldBossTriggerTimes(boss, now, timeZone);
+                var bossName = vi && !string.IsNullOrWhiteSpace(boss.NameVi) ? boss.NameVi : boss.NameEn;
+                rows.Add(new SchedulePreviewRow($"world-boss:{boss.Id}", bossName, currentLabel, nextLabel, triggers));
+            }
+        }
+
+        if (state.DarkElf412 is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.DarkElf412))
+        {
+            var currentMinutes = Math.Max(0, (int)Math.Round(state.DarkElf412.RespawnDelay.TotalMinutes));
+            var currentLabel = FormatMinutesLabel(currentMinutes, state.DarkElf412.RespawnDelay, vi);
+            var nextLabel = valid ? FormatIntervalLabel(options.IntervalMinutes, vi) : currentLabel;
+            var effectiveMinutes = valid ? options.IntervalMinutes : Math.Clamp(currentMinutes, MinScheduleIntervalMinutes, MaxScheduleIntervalMinutes);
+            var triggers = ComputeNextTriggerTimes(ScheduleTargetKind.DarkElf412, effectiveMinutes, options.StartTime, now, timeZone);
+            rows.Add(new SchedulePreviewRow(
+                "dark-elf-412",
+                vi ? "Dark Elf 412 (Mặc định S9 3h)" : "Dark Elf 412 (S9 3h Default)",
+                currentLabel,
+                nextLabel,
+                triggers));
+        }
+
+        return new SchedulePresetPreview(rows.Count, rows);
+    }
+
+    /// <summary>Captures a rollback snapshot of all current event schedules, world boss schedules, and Dark Elf 412 respawn delay.</summary>
+    /// <param name="state">The current schedule state.</param>
+    /// <returns>The snapshot.</returns>
+    public static ScheduleRollbackSnapshot CaptureScheduleSnapshot(EventBossScheduleState state)
+    {
+        var bosses = state.WorldBosses?.Bosses
+            .Select(b => new WorldBossScheduleSnapshot(b.Id, b.ScheduleKind, b.EveryHours, b.StartTime, b.FixedTimes))
+            .ToList() ?? [];
+
+        return new ScheduleRollbackSnapshot(
+            state.BloodCastle?.Timetable.ToList(),
+            state.DevilSquare?.Timetable.ToList(),
+            state.ChaosCastle?.Timetable.ToList(),
+            state.IllusionTemple?.Timetable.ToList(),
+            bosses,
+            state.DarkElf412?.RespawnDelay);
+    }
+
+    /// <summary>Restores a previously captured <see cref="ScheduleRollbackSnapshot"/>.</summary>
+    /// <param name="state">The schedule state to restore.</param>
+    /// <param name="snapshot">The snapshot to restore.</param>
+    /// <returns>The number of entries restored.</returns>
+    public static int RollbackScheduleSnapshot(EventBossScheduleState state, ScheduleRollbackSnapshot snapshot)
+    {
+        var restored = 0;
+        if (state.BloodCastle is not null && snapshot.BloodCastleTimetable is not null)
+        {
+            ReplaceTimetable(state.BloodCastle, snapshot.BloodCastleTimetable);
+            restored++;
+        }
+
+        if (state.DevilSquare is not null && snapshot.DevilSquareTimetable is not null)
+        {
+            ReplaceTimetable(state.DevilSquare, snapshot.DevilSquareTimetable);
+            restored++;
+        }
+
+        if (state.ChaosCastle is not null && snapshot.ChaosCastleTimetable is not null)
+        {
+            ReplaceTimetable(state.ChaosCastle, snapshot.ChaosCastleTimetable);
+            restored++;
+        }
+
+        if (state.IllusionTemple is not null && snapshot.IllusionTempleTimetable is not null)
+        {
+            ReplaceTimetable(state.IllusionTemple, snapshot.IllusionTempleTimetable);
+            restored++;
+        }
+
+        if (state.WorldBosses is not null)
+        {
+            var byId = snapshot.WorldBosses.ToDictionary(b => b.Id, StringComparer.Ordinal);
+            foreach (var boss in state.WorldBosses.Bosses)
+            {
+                if (byId.TryGetValue(boss.Id, out var prev))
+                {
+                    boss.ScheduleKind = prev.ScheduleKind;
+                    boss.EveryHours = prev.EveryHours;
+                    boss.StartTime = prev.StartTime;
+                    boss.FixedTimes = prev.FixedTimes;
+                    restored++;
+                }
+            }
+        }
+
+        if (state.DarkElf412 is not null && snapshot.DarkElfRespawnDelay.HasValue)
+        {
+            state.DarkElf412.RespawnDelay = snapshot.DarkElfRespawnDelay.Value;
+            restored++;
+        }
+
+        return restored;
+    }
+
+    /// <summary>Applies <paramref name="options"/> safely to matching event schedules, world bosses, and/or Dark Elf 412.</summary>
+    /// <param name="state">The schedule state to mutate.</param>
+    /// <param name="options">The tuning options.</param>
+    /// <param name="vi">Whether to localize validation errors in Vietnamese.</param>
+    /// <returns>The apply result.</returns>
+    public static SchedulePresetApplyResult ApplyScheduleTuning(
+        EventBossScheduleState state,
+        ScheduleTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateScheduleTuning(options, vi);
+        if (!validation.IsValid)
+        {
+            return new SchedulePresetApplyResult(false, validation.ErrorMessage, 0, null);
+        }
+
+        var snapshot = CaptureScheduleSnapshot(state);
+        var updated = 0;
+        var times = GenerateScheduleTimes(options.IntervalMinutes, options.StartTime);
+
+        if (state.BloodCastle is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.BloodCastle))
+        {
+            ReplaceTimetable(state.BloodCastle, times);
+            updated++;
+        }
+
+        if (state.DevilSquare is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.DevilSquare))
+        {
+            ReplaceTimetable(state.DevilSquare, times);
+            updated++;
+        }
+
+        if (state.ChaosCastle is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.ChaosCastle))
+        {
+            ReplaceTimetable(state.ChaosCastle, times);
+            updated++;
+        }
+
+        if (state.IllusionTemple is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.IllusionTemple))
+        {
+            ReplaceTimetable(state.IllusionTemple, times);
+            updated++;
+        }
+
+        if (state.WorldBosses is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.WorldBosses))
+        {
+            var startText = options.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            foreach (var boss in state.WorldBosses.Bosses)
+            {
+                if (options.IntervalMinutes % 60 == 0)
+                {
+                    boss.ScheduleKind = WorldBossScheduleKind.EveryHours;
+                    boss.EveryHours = Math.Clamp(options.IntervalMinutes / 60, 1, 24);
+                    boss.StartTime = startText;
+                }
+                else
+                {
+                    boss.ScheduleKind = WorldBossScheduleKind.FixedTimes;
+                    boss.FixedTimes = WorldBossSchedule.FormatTimes(times);
+                }
+
+                updated++;
+            }
+        }
+
+        if (state.DarkElf412 is not null && MatchesScheduleTarget(options.Target, ScheduleTargetKind.DarkElf412))
+        {
+            state.DarkElf412.RespawnDelay = TimeSpan.FromMinutes(options.IntervalMinutes);
+            updated++;
+        }
+
+        return new SchedulePresetApplyResult(true, null, updated, snapshot);
+    }
+
+    /// <summary>
+    /// Resets event schedules, world boss schedules, and Dark Elf 412 (<c>3h</c> S9 default) back to Season 9 defaults.
+    /// </summary>
+    /// <param name="state">The schedule state to reset.</param>
+    /// <param name="target">Target scope to reset (defaults to all).</param>
+    /// <returns>The apply result containing a rollback snapshot.</returns>
+    public static SchedulePresetApplyResult ResetScheduleToDefaults(
+        EventBossScheduleState state,
+        ScheduleTargetKind target = ScheduleTargetKind.AllEventsAndBosses)
+    {
+        var snapshot = CaptureScheduleSnapshot(state);
+        var updated = 0;
+
+        if (state.BloodCastle is not null && MatchesScheduleTarget(target, ScheduleTargetKind.BloodCastle))
+        {
+            ReplaceTimetable(state.BloodCastle, BloodCastleStartConfiguration.Default.Timetable);
+            updated++;
+        }
+
+        if (state.DevilSquare is not null && MatchesScheduleTarget(target, ScheduleTargetKind.DevilSquare))
+        {
+            ReplaceTimetable(state.DevilSquare, DevilSquareStartConfiguration.Default.Timetable);
+            updated++;
+        }
+
+        if (state.ChaosCastle is not null && MatchesScheduleTarget(target, ScheduleTargetKind.ChaosCastle))
+        {
+            ReplaceTimetable(state.ChaosCastle, ChaosCastleStartConfiguration.Default.Timetable);
+            updated++;
+        }
+
+        if (state.IllusionTemple is not null && MatchesScheduleTarget(target, ScheduleTargetKind.IllusionTemple))
+        {
+            ReplaceTimetable(state.IllusionTemple, IllusionTempleStartConfiguration.Default.Timetable);
+            updated++;
+        }
+
+        if (state.WorldBosses is not null && MatchesScheduleTarget(target, ScheduleTargetKind.WorldBosses))
+        {
+            var defaultBosses = WorldBossesConfiguration.CreateDefaultBosses().ToDictionary(b => b.Id, StringComparer.Ordinal);
+            foreach (var boss in state.WorldBosses.Bosses)
+            {
+                if (defaultBosses.TryGetValue(boss.Id, out var def))
+                {
+                    boss.ScheduleKind = def.ScheduleKind;
+                    boss.EveryHours = def.EveryHours;
+                    boss.StartTime = def.StartTime;
+                    boss.FixedTimes = def.FixedTimes;
+                }
+                else
+                {
+                    boss.ScheduleKind = WorldBossScheduleKind.EveryHours;
+                    boss.EveryHours = 4;
+                    boss.StartTime = "00:00";
+                }
+
+                updated++;
+            }
+        }
+
+        if (state.DarkElf412 is not null && MatchesScheduleTarget(target, ScheduleTargetKind.DarkElf412))
+        {
+            state.DarkElf412.RespawnDelay = DarkElfS9DefaultRespawnDelay;
+            updated++;
+        }
+
+        return new SchedulePresetApplyResult(true, null, updated, snapshot);
+    }
+
+    private static bool MatchesScheduleTarget(ScheduleTargetKind selected, ScheduleTargetKind entry)
+        => selected == ScheduleTargetKind.AllEventsAndBosses || selected == entry;
+
+    private static List<TimeOnly> GenerateScheduleTimes(int intervalMinutes, TimeOnly startTime)
+    {
+        var anchorMinutes = (startTime.Hour * 60) + startTime.Minute;
+        var offsetMinutes = anchorMinutes % intervalMinutes;
+        var times = new List<TimeOnly>();
+        for (var minute = offsetMinutes; minute < 24 * 60; minute += intervalMinutes)
+        {
+            times.Add(new TimeOnly(minute / 60, minute % 60));
+        }
+
+        return times;
+    }
+
+    private static void ReplaceTimetable(PeriodicTaskConfiguration cfg, IEnumerable<TimeOnly> times)
+    {
+        cfg.Timetable.Clear();
+        foreach (var time in times)
+        {
+            cfg.Timetable.Add(time);
+        }
+    }
+
+    private static IReadOnlyList<DateTimeOffset> ComputeNextTriggerTimesFromTimetable(
+        IList<TimeOnly> timetable,
+        DateTimeOffset now,
+        TimeZoneInfo? timeZone,
+        int count = 3)
+    {
+        if (timetable.Count == 0)
+        {
+            return [];
+        }
+
+        var zone = timeZone ?? TimeZoneInfo.Utc;
+        var nowInZone = TimeZoneInfo.ConvertTime(now, zone);
+        var startDay = DateOnly.FromDateTime(nowInZone.DateTime);
+        var ordered = timetable.Distinct().OrderBy(t => t).ToList();
+        var results = new List<DateTimeOffset>(count);
+
+        for (var dayOffset = 0; dayOffset <= 7 && results.Count < count; dayOffset++)
+        {
+            var day = startDay.AddDays(dayOffset);
+            foreach (var time in ordered)
+            {
+                var utc = WorldBossSchedule.ToUtc(day, time, zone);
+                var dto = new DateTimeOffset(utc, TimeSpan.Zero);
+                if (dto > now)
+                {
+                    results.Add(TimeZoneInfo.ConvertTime(dto, zone));
+                    if (results.Count >= count)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return results;
+    }
+
+    private static IReadOnlyList<DateTimeOffset> ComputeNextWorldBossTriggerTimes(
+        WorldBossDefinition boss,
+        DateTimeOffset now,
+        TimeZoneInfo? timeZone,
+        int count = 3)
+    {
+        var zone = timeZone ?? TimeZoneInfo.Utc;
+        var results = new List<DateTimeOffset>(count);
+        var cursorUtc = now.UtcDateTime;
+        for (var i = 0; i < count; i++)
+        {
+            var nextUtc = WorldBossSchedule.Next(boss, zone, cursorUtc);
+            if (!nextUtc.HasValue)
+            {
+                break;
+            }
+
+            var dto = new DateTimeOffset(DateTime.SpecifyKind(nextUtc.Value, DateTimeKind.Utc), TimeSpan.Zero);
+            results.Add(TimeZoneInfo.ConvertTime(dto, zone));
+            cursorUtc = nextUtc.Value;
+        }
+
+        return results;
+    }
+
+    private static string DescribeTimetable(IList<TimeOnly> timetable, bool vi)
+    {
+        if (timetable.Count == 0)
+        {
+            return vi ? "Chưa đặt lịch" : "Unscheduled";
+        }
+
+        return vi ? $"{timetable.Count} lần/ngày" : $"{timetable.Count}x/day";
+    }
+
+    private static string DescribeWorldBossSchedule(WorldBossDefinition boss, bool vi)
+    {
+        if (boss.ScheduleKind == WorldBossScheduleKind.EveryHours)
+        {
+            return vi ? $"Mỗi {boss.EveryHours}h (từ {boss.StartTime})" : $"Every {boss.EveryHours}h (from {boss.StartTime})";
+        }
+
+        var count = WorldBossSchedule.TryParseTimes(boss.FixedTimes, out var times) ? times.Count : 0;
+        return vi ? $"{count} mốc cố định/ngày" : $"{count} fixed times/day";
+    }
+
+    private static string FormatIntervalLabel(int intervalMinutes, bool vi)
+    {
+        if (intervalMinutes % 60 == 0)
+        {
+            var hours = intervalMinutes / 60;
+            return vi ? $"Mỗi {hours} giờ" : $"Every {hours}h";
+        }
+
+        return vi ? $"Mỗi {intervalMinutes} phút" : $"Every {intervalMinutes}m";
+    }
+
+    private static string FormatMinutesLabel(int minutes, TimeSpan raw, bool vi)
+    {
+        if (raw.TotalSeconds < 60)
+        {
+            var sec = (int)Math.Round(raw.TotalSeconds);
+            return vi ? $"{sec} giây" : $"{sec}s";
+        }
+
+        return FormatIntervalLabel(minutes, vi);
+    }
+
+    /// <summary>Target selector for Event Schedule, World Boss, and Dark Elf 412 tuning.</summary>
+    public enum ScheduleTargetKind
+    {
+        /// <summary>All events, world bosses, and Dark Elf 412.</summary>
+        AllEventsAndBosses = 0,
+
+        /// <summary>Blood Castle schedule.</summary>
+        BloodCastle = 1,
+
+        /// <summary>Devil Square schedule.</summary>
+        DevilSquare = 2,
+
+        /// <summary>Chaos Castle schedule.</summary>
+        ChaosCastle = 3,
+
+        /// <summary>Illusion Temple schedule.</summary>
+        IllusionTemple = 4,
+
+        /// <summary>World Bosses spawn schedules.</summary>
+        WorldBosses = 5,
+
+        /// <summary>Dark Elf 412 respawn timer (Season 9 3h default).</summary>
+        DarkElf412 = 6,
+    }
+
+    /// <summary>Named human-readable interval preset (<c>30m / 1h / 2h / 3h / 6h / 12h</c>).</summary>
+    public sealed record ScheduleIntervalPresetDefinition(
+        string Id,
+        int IntervalMinutes,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Schedule / boss respawn tuning options.</summary>
+    public sealed record ScheduleTuningOptions(
+        ScheduleTargetKind Target,
+        int IntervalMinutes,
+        TimeOnly StartTime);
+
+    /// <summary>Mutable container of event, world boss, and Dark Elf 412 configurations.</summary>
+    public sealed class EventBossScheduleState
+    {
+        /// <summary>Gets or sets the Blood Castle configuration.</summary>
+        public BloodCastleStartConfiguration? BloodCastle { get; set; }
+
+        /// <summary>Gets or sets the Devil Square configuration.</summary>
+        public DevilSquareStartConfiguration? DevilSquare { get; set; }
+
+        /// <summary>Gets or sets the Chaos Castle configuration.</summary>
+        public ChaosCastleStartConfiguration? ChaosCastle { get; set; }
+
+        /// <summary>Gets or sets the Illusion Temple configuration.</summary>
+        public IllusionTempleStartConfiguration? IllusionTemple { get; set; }
+
+        /// <summary>Gets or sets the World Bosses configuration.</summary>
+        public WorldBossesConfiguration? WorldBosses { get; set; }
+
+        /// <summary>Gets or sets the Dark Elf 412 monster definition.</summary>
+        public MonsterDefinition? DarkElf412 { get; set; }
+    }
+
+    /// <summary>Captured schedule snapshot for a single world boss.</summary>
+    public sealed record WorldBossScheduleSnapshot(
+        string Id,
+        WorldBossScheduleKind ScheduleKind,
+        int EveryHours,
+        string StartTime,
+        string FixedTimes);
+
+    /// <summary>Rollback snapshot captured before applying a schedule or reset change.</summary>
+    public sealed record ScheduleRollbackSnapshot(
+        List<TimeOnly>? BloodCastleTimetable,
+        List<TimeOnly>? DevilSquareTimetable,
+        List<TimeOnly>? ChaosCastleTimetable,
+        List<TimeOnly>? IllusionTempleTimetable,
+        IReadOnlyList<WorldBossScheduleSnapshot> WorldBosses,
+        TimeSpan? DarkElfRespawnDelay);
+
+    /// <summary>Preview row for an event, world boss, or Dark Elf 412.</summary>
+    public sealed record SchedulePreviewRow(
+        string Id,
+        string Name,
+        string CurrentSchedule,
+        string NextSchedule,
+        IReadOnlyList<DateTimeOffset> NextThreeTriggers);
+
+    /// <summary>Non-mutating schedule preset preview.</summary>
+    public sealed record SchedulePresetPreview(
+        int MatchingEntriesCount,
+        IReadOnlyList<SchedulePreviewRow> Rows);
+
+    /// <summary>Result of applying or resetting schedule tuning.</summary>
+    public sealed record SchedulePresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedEntriesCount,
+        ScheduleRollbackSnapshot? RollbackSnapshot);
 }

@@ -7,8 +7,12 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
@@ -16,7 +20,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Friendly AdminPanel Config Helper for Skill Mana/AG/Buff Duration and Drop-Rate presets (<c>UX-RAW-01</c>).
+/// Friendly AdminPanel Config Helper for Skill Mana/AG/Buff Duration, Drop-Rate, Chaos Mix,
+/// Per-Map Monster Tuning, and Event/Boss Schedule presets (<c>UX-RAW-01</c>, <c>UX-RAW-02</c>, <c>UX-RAW-03</c>).
 /// </summary>
 public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 {
@@ -58,6 +63,31 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private double _monsterDamageMultiplier = 1.00;
     private double _monsterDefenseMultiplier = 1.00;
     private List<GameMapDefinition> _maps = [];
+
+    private ConfigHelperPresetService.ScheduleTargetKind _scheduleTarget = ConfigHelperPresetService.ScheduleTargetKind.AllEventsAndBosses;
+    private string _selectedSchedulePresetId = "3h";
+    private int _scheduleIntervalMinutes = ConfigHelperPresetService.DarkElfS9DefaultRespawnMinutes;
+    private string _scheduleStartTimeText = "00:00";
+    private ConfigHelperPresetService.EventBossScheduleState _scheduleState = new();
+    private ConfigHelperPresetService.ScheduleRollbackSnapshot? _scheduleRollbackSnapshot;
+    private PlugInSettingsEdit? _bloodCastleEdit;
+    private bool _bloodCastleActive = true;
+    private PlugInSettingsEdit? _devilSquareEdit;
+    private bool _devilSquareActive = true;
+    private PlugInSettingsEdit? _chaosCastleEdit;
+    private bool _chaosCastleActive = true;
+    private PlugInSettingsEdit? _illusionTempleEdit;
+    private bool _illusionTempleActive = true;
+    private PlugInSettingsEdit? _worldBossesEdit;
+    private bool _worldBossesActive = true;
+    private bool _scheduleDirty;
+
+    /// <summary>Gets or sets the optional clock override used for deterministic trigger previews in tests.</summary>
+    internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.UtcNow;
+
+    /// <summary>Gets or sets the service provider for optional AdminPanel services.</summary>
+    [Inject]
+    public IServiceProvider? Services { get; set; }
 
     /// <summary>Gets or sets the policy guard.</summary>
     [Inject]
@@ -136,6 +166,8 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 ConfigHelperPresetService.MinMaxItemOptionLevel,
                 ConfigHelperPresetService.MaxMaxItemOptionLevel);
             this._excellentDropLevelDelta = config.ExcellentItemDropLevelDelta;
+
+            await this.LoadScheduleStateAsync(config, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -189,6 +221,62 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._monsterDefenseMultiplier = preset.DefenseMultiplier;
     }
 
+    private void SelectSchedulePreset(ConfigHelperPresetService.ScheduleIntervalPresetDefinition preset)
+    {
+        this._selectedSchedulePresetId = preset.Id;
+        this._scheduleIntervalMinutes = preset.IntervalMinutes;
+    }
+
+    private async Task LoadScheduleStateAsync(GameConfiguration config, CancellationToken cancellationToken)
+    {
+        var darkElf = config.Monsters.FirstOrDefault(m => m.Number == ConfigHelperPresetService.DarkElfMonsterNumber);
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, bcActive, bcSaved) = await PlugInSettings.ReadStoredAsync<BloodCastleStartConfiguration>(persistence, typeof(BloodCastleStartPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, dsActive, dsSaved) = await PlugInSettings.ReadStoredAsync<DevilSquareStartConfiguration>(persistence, typeof(DevilSquareStartPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, ccActive, ccSaved) = await PlugInSettings.ReadStoredAsync<ChaosCastleStartConfiguration>(persistence, typeof(ChaosCastleStartPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, itActive, itSaved) = await PlugInSettings.ReadStoredAsync<IllusionTempleStartConfiguration>(persistence, typeof(IllusionTempleStartPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, wbActive, wbSaved) = await PlugInSettings.ReadStoredAsync<WorldBossesConfiguration>(persistence, typeof(WorldBossesPlugIn), cancellationToken).ConfigureAwait(true);
+
+            this._bloodCastleActive = bcActive;
+            this._devilSquareActive = dsActive;
+            this._chaosCastleActive = ccActive;
+            this._illusionTempleActive = itActive;
+            this._worldBossesActive = wbActive;
+
+            this._bloodCastleEdit = PlugInSettingsEdit.Of(typeof(BloodCastleStartPlugIn), bcSaved, bcActive);
+            this._devilSquareEdit = PlugInSettingsEdit.Of(typeof(DevilSquareStartPlugIn), dsSaved, dsActive);
+            this._chaosCastleEdit = PlugInSettingsEdit.Of(typeof(ChaosCastleStartPlugIn), ccSaved, ccActive);
+            this._illusionTempleEdit = PlugInSettingsEdit.Of(typeof(IllusionTempleStartPlugIn), itSaved, itActive);
+            this._worldBossesEdit = PlugInSettingsEdit.Of(typeof(WorldBossesPlugIn), wbSaved, wbActive);
+
+            this._scheduleState = new ConfigHelperPresetService.EventBossScheduleState
+            {
+                BloodCastle = bcSaved ?? BloodCastleStartConfiguration.Default,
+                DevilSquare = dsSaved ?? DevilSquareStartConfiguration.Default,
+                ChaosCastle = ccSaved ?? ChaosCastleStartConfiguration.Default,
+                IllusionTemple = itSaved ?? IllusionTempleStartConfiguration.Default,
+                WorldBosses = wbSaved ?? new WorldBossesConfiguration(),
+                DarkElf412 = darkElf,
+            };
+        }
+        else
+        {
+            this._scheduleState = new ConfigHelperPresetService.EventBossScheduleState
+            {
+                BloodCastle = BloodCastleStartConfiguration.Default,
+                DevilSquare = DevilSquareStartConfiguration.Default,
+                ChaosCastle = ChaosCastleStartConfiguration.Default,
+                IllusionTemple = IllusionTempleStartConfiguration.Default,
+                WorldBosses = new WorldBossesConfiguration(),
+                DarkElf412 = darkElf,
+            };
+        }
+
+        this._scheduleRollbackSnapshot = null;
+        this._scheduleDirty = false;
+    }
+
     private ConfigHelperPresetService.SkillTuningOptions CurrentSkillOptions() =>
         new(this._manaMultiplier, this._abilityMultiplier, this._buffDurationMultiplier);
 
@@ -230,6 +318,25 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._gameConfiguration is null
             ? new ConfigHelperPresetService.MonsterPresetPreview(0, 0, [])
             : ConfigHelperPresetService.PreviewMonsterTuning(this._gameConfiguration, this.CurrentMonsterOptions());
+
+    private ConfigHelperPresetService.ScheduleTuningOptions CurrentScheduleOptions()
+    {
+        var startTime = TimeOnly.TryParseExact(this._scheduleStartTimeText, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            ? parsed
+            : new TimeOnly(0, 0);
+        return new ConfigHelperPresetService.ScheduleTuningOptions(
+            this._scheduleTarget,
+            this._scheduleIntervalMinutes,
+            startTime);
+    }
+
+    private ConfigHelperPresetService.SchedulePresetPreview BuildSchedulePreview() =>
+        ConfigHelperPresetService.PreviewScheduleTuning(
+            this._scheduleState,
+            this.CurrentScheduleOptions(),
+            this.Clock(),
+            TimeZoneInfo.Utc,
+            IsVi);
 
     private void ApplySkillPreset()
     {
@@ -306,6 +413,58 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             isError: false);
     }
 
+    private void ApplySchedulePreset()
+    {
+        if (!TimeOnly.TryParseExact(this._scheduleStartTimeText, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        {
+            this.SetStatus(
+                L("Start time must be in HH:mm format (00:00 – 23:59).", "Giờ bắt đầu phải theo định dạng HH:mm (00:00 – 23:59)."),
+                isError: true);
+            return;
+        }
+
+        var result = ConfigHelperPresetService.ApplyScheduleTuning(this._scheduleState, this.CurrentScheduleOptions(), IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(result.ErrorMessage ?? L("Invalid schedule interval.", "Chu kỳ lịch không hợp lệ."), isError: true);
+            return;
+        }
+
+        this._scheduleRollbackSnapshot = result.RollbackSnapshot;
+        this._scheduleDirty = true;
+        this.SetStatus(
+            L($"Applied schedule / respawn preset ({result.UpdatedEntriesCount} entries updated). Click Save Changes to persist.",
+              $"Đã áp dụng lịch sự kiện / hồi sinh boss ({result.UpdatedEntriesCount} mục được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetScheduleDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetScheduleToDefaults(this._scheduleState, this._scheduleTarget);
+        this._scheduleRollbackSnapshot = result.RollbackSnapshot;
+        this._scheduleDirty = true;
+        this.SetStatus(
+            L($"Reset {result.UpdatedEntriesCount} entries to Season 9 defaults (Dark Elf 412 = 3h). Click Save Changes to persist.",
+              $"Đã khôi phục {result.UpdatedEntriesCount} mục về mặc định Season 9 (Dark Elf 412 = 3h). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackSchedulePreset()
+    {
+        if (this._scheduleRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackScheduleSnapshot(this._scheduleState, this._scheduleRollbackSnapshot);
+        this._scheduleRollbackSnapshot = null;
+        this._scheduleDirty = true;
+        this.SetStatus(
+            L($"Rolled back {restored} schedule / boss entries to the previous snapshot.",
+              $"Đã hoàn tác {restored} mục lịch sự kiện / boss về trạng thái trước đó."),
+            isError: false);
+    }
+
     private void UpdateSingleSkillMana(Skill skill, string? raw)
     {
         if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
@@ -356,6 +515,39 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         try
         {
             await this._persistenceContext.SaveChangesAsync().ConfigureAwait(true);
+
+            if (this._scheduleDirty
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations pluginOps)
+            {
+                if (this._bloodCastleEdit is not null && this._scheduleState.BloodCastle is not null)
+                {
+                    await this._bloodCastleEdit.SaveAsync(persistence, pluginOps, this._scheduleState.BloodCastle, this._bloodCastleActive).ConfigureAwait(true);
+                }
+
+                if (this._devilSquareEdit is not null && this._scheduleState.DevilSquare is not null)
+                {
+                    await this._devilSquareEdit.SaveAsync(persistence, pluginOps, this._scheduleState.DevilSquare, this._devilSquareActive).ConfigureAwait(true);
+                }
+
+                if (this._chaosCastleEdit is not null && this._scheduleState.ChaosCastle is not null)
+                {
+                    await this._chaosCastleEdit.SaveAsync(persistence, pluginOps, this._scheduleState.ChaosCastle, this._chaosCastleActive).ConfigureAwait(true);
+                }
+
+                if (this._illusionTempleEdit is not null && this._scheduleState.IllusionTemple is not null)
+                {
+                    await this._illusionTempleEdit.SaveAsync(persistence, pluginOps, this._scheduleState.IllusionTemple, this._illusionTempleActive).ConfigureAwait(true);
+                }
+
+                if (this._worldBossesEdit is not null && this._scheduleState.WorldBosses is not null)
+                {
+                    await this._worldBossesEdit.SaveAsync(persistence, pluginOps, this._scheduleState.WorldBosses, this._worldBossesActive).ConfigureAwait(true);
+                }
+
+                this._scheduleDirty = false;
+            }
+
             var msg = L("Configuration changes saved.", "Đã lưu thay đổi cấu hình.");
             this.SetStatus(msg, isError: false);
             this.ToastService.ShowSuccess(msg);

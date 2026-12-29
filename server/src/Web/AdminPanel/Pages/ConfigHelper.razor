@@ -43,6 +43,7 @@
     <a class="btn btn-outline-secondary" href="rate-tuning">@L("Open Rate Tuning", "Mở Cân chỉnh tỉ lệ")</a>
     <a class="btn btn-outline-secondary" href="vault-chaos-rewards">@L("Open Chaos Machine", "Mở Máy Chaos")</a>
     <a class="btn btn-outline-secondary" href="monster-strength">@L("Open Monster Strength", "Mở Sức mạnh quái")</a>
+    <a class="btn btn-outline-secondary" href="timetable">@L("Open Timetable", "Mở Lịch sự kiện")</a>
 </div>
 
 <CollapsibleSection Title="@L("1. Skill Mana / AG & Buff Duration Presets", "1. Gói cấu hình Mana / Nội lực (AG) & Thời gian buff kỹ năng")" StorageKey="ch-skill-presets" InitiallyExpanded="true">
@@ -518,6 +519,110 @@
                             <td>@(row.BeforeHealth.HasValue ? $"{row.BeforeHealth:N0} → {row.AfterHealth:N0}" : "—")</td>
                             <td>@(row.BeforeMinDamage.HasValue || row.BeforeMaxDamage.HasValue ? $"{row.BeforeMinDamage:N0}-{row.BeforeMaxDamage:N0} → {row.AfterMinDamage:N0}-{row.AfterMaxDamage:N0}" : "—")</td>
                             <td>@(row.BeforeDefense.HasValue ? $"{row.BeforeDefense:N0} → {row.AfterDefense:N0}" : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</CollapsibleSection>
+
+<CollapsibleSection Title="@L("5. Event Schedules, World Boss Respawn & Dark Elf 412 (S9 3h Default)", "5. Lịch Sự Kiện, Hồi Sinh Boss Thế Giới & Dark Elf 412 (Mặc định S9 3h)")" StorageKey="ch-schedule-presets" InitiallyExpanded="true">
+    <p class="text-muted mb-3">
+        @L("Configure Blood Castle, Devil Square, Chaos Castle, Illusion Temple, World Bosses, and Dark Elf 412 (Season 9 3h default) using human-readable presets (30m – 12h), next-3 trigger previews, and safe rollback.", "Cấu hình Huyết Lâu, Quảng Trường Quỷ, Hỗn Nguyên Lâu, Đền Ảo Ảnh, Boss Thế Giới và Dark Elf 412 (mặc định Season 9: 3 giờ) bằng gói chu kỳ dễ hiểu (30m – 12h), xem trước 3 lần kích hoạt tiếp theo và hoàn tác an toàn.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-schedule-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.ScheduleIntervalPresets)
+        {
+            var isSelected = string.Equals(this._selectedSchedulePresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-4 col-xl-2" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column p-2">
+                        <h3 class="h6 card-title mb-1">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1 mb-2">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-schedule-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectSchedulePreset(preset)">
+                            @L("Select", "Chọn")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="row g-3 align-items-end mb-3">
+        <div class="col-md-4">
+            <label for="ch-schedule-target" class="form-label">@L("Event / Boss Target", "Mục tiêu Sự kiện / Boss")</label>
+            <select id="ch-schedule-target" class="form-select form-select-sm" @bind="this._scheduleTarget">
+                <option value="@ConfigHelperPresetService.ScheduleTargetKind.AllEventsAndBosses">@L("All Events, World Bosses & Dark Elf 412", "Tất cả Sự kiện, Boss Thế Giới & Dark Elf 412")</option>
+                <option value="@ConfigHelperPresetService.ScheduleTargetKind.BloodCastle">@L("Blood Castle", "Huyết Lâu (Blood Castle)")</option>
+                <option value="@ConfigHelperPresetService.ScheduleTargetKind.DevilSquare">@L("Devil Square", "Quảng Trường Quỷ (Devil Square)")</option>
+                <option value="@ConfigHelperPresetService.ScheduleTargetKind.ChaosCastle">@L("Chaos Castle", "Hỗn Nguyên Lâu (Chaos Castle)")</option>
+                <option value="@ConfigHelperPresetService.ScheduleTargetKind.IllusionTemple">@L("Illusion Temple", "Đền Ảo Ảnh (Illusion Temple)")</option>
+                <option value="@ConfigHelperPresetService.ScheduleTargetKind.WorldBosses">@L("World Bosses", "Boss Thế Giới (World Bosses)")</option>
+                <option value="@ConfigHelperPresetService.ScheduleTargetKind.DarkElf412">@L("Dark Elf 412 (S9 3h Default)", "Dark Elf 412 (Mặc định S9 3h)")</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="ch-schedule-interval-min" class="form-label">@L("Interval (30–720 min)", "Chu kỳ (30–720 phút)")</label>
+            <input id="ch-schedule-interval-min" type="number" min="30" max="720" step="30" class="form-control form-control-sm"
+                   @bind="this._scheduleIntervalMinutes" />
+        </div>
+        <div class="col-md-2">
+            <label for="ch-schedule-start-time" class="form-label">@L("Daily Anchor (HH:mm)", "Giờ mốc (HH:mm)")</label>
+            <input id="ch-schedule-start-time" type="text" class="form-control form-control-sm" placeholder="00:00"
+                   @bind="this._scheduleStartTimeText" />
+        </div>
+        <div class="col-md-4 d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-primary" id="ch-apply-schedule-preset" @onclick="this.ApplySchedulePreset">
+                @L("Apply Schedule", "Áp dụng Lịch")
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-schedule-defaults" @onclick="this.ResetScheduleDefaults">
+                @L("Reset S9 Defaults (Dark Elf 3h)", "Mặc định S9 (Dark Elf 3h)")
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-schedule"
+                    disabled="@(this._scheduleRollbackSnapshot is null)"
+                    @onclick="this.RollbackSchedulePreset">
+                @L("Rollback", "Hoàn tác")
+            </button>
+        </div>
+    </div>
+
+    @{
+        var schedulePreview = this.BuildSchedulePreview();
+    }
+    <div class="small text-muted mb-2" id="ch-schedule-preview-summary">
+        @L($"Showing {schedulePreview.MatchingEntriesCount} matching event/boss entries with next 3 trigger times (UTC).",
+           $"Hiển thị {schedulePreview.MatchingEntriesCount} mục sự kiện/boss khớp cùng 3 lần kích hoạt tiếp theo (UTC).")
+    </div>
+
+    @if (schedulePreview.Rows.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0" id="ch-schedule-preview-table">
+                <thead>
+                    <tr>
+                        <th>@L("Event / Boss", "Sự kiện / Boss")</th>
+                        <th>@L("Current", "Hiện tại")</th>
+                        <th>@L("After Apply", "Sau khi áp dụng")</th>
+                        <th>@L("Next 3 Trigger Times (UTC)", "3 lần kích hoạt tiếp theo (UTC)")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in schedulePreview.Rows)
+                    {
+                        <tr @key="row.Id">
+                            <td>@row.Name</td>
+                            <td>@row.CurrentSchedule</td>
+                            <td>@row.NextSchedule</td>
+                            <td>
+                                @(row.NextThreeTriggers.Count > 0
+                                    ? string.Join(", ", row.NextThreeTriggers.Select(t => t.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)))
+                                    : "—")
+                            </td>
                         </tr>
                     }
                 </tbody>

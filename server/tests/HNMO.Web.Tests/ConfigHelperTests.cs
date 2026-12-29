@@ -15,6 +15,8 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -386,6 +388,19 @@ public sealed class ConfigHelperTests
                 page.Find("#ch-apply-monster-preset").Click();
                 Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied monster preset"));
 
+                Assert.That(page.Find("#ch-schedule-preset-list").TextContent, Does.Contain("Every 30m"));
+                Assert.That(page.Find("#ch-schedule-preset-list").TextContent, Does.Contain("Every 12h"));
+                Assert.That(page.Find("#ch-schedule-preview-table").TextContent, Does.Contain("Dark Elf 412"));
+                page.Find("#ch-schedule-preset-1h").Click();
+                page.Find("#ch-apply-schedule-preset").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied schedule / respawn preset"));
+
+                page.Find("#ch-rollback-schedule").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Rolled back"));
+
+                page.Find("#ch-reset-schedule-defaults").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Dark Elf 412 = 3h"));
+
                 page.Find("#ch-save-all").Click();
                 toastMock.Verify(t => t.ShowSuccess(It.IsAny<string>(), null), Times.Once);
             }
@@ -394,8 +409,121 @@ public sealed class ConfigHelperTests
                 Assert.That(page.Find("h1").TextContent, Is.EqualTo("Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi"));
                 Assert.That(page.Find("#ch-chaos-preset-list").TextContent, Does.Contain("Thân Thiện"));
                 Assert.That(page.Find("#ch-monster-preset-list").TextContent, Does.Contain("Thử Thách Tổ Đội"));
+                Assert.That(page.Find("#ch-schedule-preset-list").TextContent, Does.Contain("Mỗi 30 phút"));
+                Assert.That(page.Find("#ch-schedule-preset-list").TextContent, Does.Contain("Mặc định Dark Elf S9"));
             }
         }
+    }
+
+    /// <summary>Interval presets (30m/1h/2h/3h/6h/12h), Dark Elf 412 S9 3h default, and strict range validation work in EN/VI.</summary>
+    [Test]
+    public void SchedulePresetsAndValidationCoverAllIntervalsAndBounds()
+    {
+        Assert.That(
+            ConfigHelperPresetService.ScheduleIntervalPresets.Select(p => p.IntervalMinutes).ToArray(),
+            Is.EqualTo(new[] { 30, 60, 120, 180, 360, 720 }));
+        Assert.That(ConfigHelperPresetService.DarkElfMonsterNumber, Is.EqualTo((short)412));
+        Assert.That(ConfigHelperPresetService.DarkElfS9DefaultRespawnDelay, Is.EqualTo(TimeSpan.FromHours(3)));
+
+        foreach (var preset in ConfigHelperPresetService.ScheduleIntervalPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+        }
+
+        var tooLowEn = ConfigHelperPresetService.ValidateScheduleTuning(
+            new(ConfigHelperPresetService.ScheduleTargetKind.AllEventsAndBosses, 29, new TimeOnly(0, 0)),
+            vi: false);
+        Assert.That(tooLowEn.IsValid, Is.False);
+        Assert.That(tooLowEn.ErrorMessage, Does.Contain("30").And.Contain("720"));
+
+        var tooHighVi = ConfigHelperPresetService.ValidateScheduleTuning(
+            new(ConfigHelperPresetService.ScheduleTargetKind.DarkElf412, 721, new TimeOnly(0, 0)),
+            vi: true);
+        Assert.That(tooHighVi.IsValid, Is.False);
+        Assert.That(tooHighVi.ErrorMessage, Does.Contain("30").And.Contain("720"));
+    }
+
+    /// <summary>Next 3 trigger times preview is deterministic from a provided clock and does not mutate underlying data.</summary>
+    [Test]
+    public void SchedulePreviewComputesDeterministicNextThreeTriggersWithoutMutation()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleScheduleState(config);
+        var now = new DateTimeOffset(2026, 12, 29, 10, 15, 0, TimeSpan.Zero);
+
+        var preview = ConfigHelperPresetService.PreviewScheduleTuning(
+            state,
+            new(ConfigHelperPresetService.ScheduleTargetKind.AllEventsAndBosses, 180, new TimeOnly(0, 0)),
+            now);
+
+        Assert.That(preview.MatchingEntriesCount, Is.EqualTo(5 + state.WorldBosses!.Bosses.Count));
+        var bcRow = preview.Rows.Single(r => r.Id == nameof(ConfigHelperPresetService.ScheduleTargetKind.BloodCastle));
+        Assert.That(
+            bcRow.NextThreeTriggers,
+            Is.EqualTo(new[]
+            {
+                new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 29, 15, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 29, 18, 0, 0, TimeSpan.Zero),
+            }));
+
+        var darkElfRow = preview.Rows.Single(r => r.Id == "dark-elf-412");
+        Assert.That(
+            darkElfRow.NextThreeTriggers,
+            Is.EqualTo(new[]
+            {
+                new DateTimeOffset(2026, 12, 29, 13, 15, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 29, 16, 15, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 29, 19, 15, 0, TimeSpan.Zero),
+            }));
+
+        // Preview must not mutate BloodCastle or DarkElf412
+        Assert.That(state.BloodCastle!.Timetable, Is.EqualTo(BloodCastleStartConfiguration.Default.Timetable));
+        Assert.That(state.DarkElf412!.RespawnDelay, Is.EqualTo(TimeSpan.FromHours(3)));
+    }
+
+    /// <summary>Applying 30m..12h schedules, rolling back to snapshot, and resetting Dark Elf 412 S9 to 3h default work safely.</summary>
+    [Test]
+    public void ScheduleApplyRollbackAndResetToS9DefaultsWorkSafely()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleScheduleState(config);
+        var originalBcCount = state.BloodCastle!.Timetable.Count;
+
+        // Apply 30m across all events, world bosses, and Dark Elf 412
+        var apply30m = ConfigHelperPresetService.ApplyScheduleTuning(
+            state,
+            new(ConfigHelperPresetService.ScheduleTargetKind.AllEventsAndBosses, 30, new TimeOnly(0, 0)));
+        Assert.That(apply30m.Success, Is.True);
+        Assert.That(apply30m.RollbackSnapshot, Is.Not.Null);
+        Assert.That(state.BloodCastle.Timetable, Has.Count.EqualTo(48));
+        Assert.That(state.WorldBosses!.Bosses.First().ScheduleKind, Is.EqualTo(WorldBossScheduleKind.FixedTimes));
+        Assert.That(state.DarkElf412!.RespawnDelay, Is.EqualTo(TimeSpan.FromMinutes(30)));
+
+        // Rollback restores original values
+        var restored = ConfigHelperPresetService.RollbackScheduleSnapshot(state, apply30m.RollbackSnapshot!);
+        Assert.That(restored, Is.GreaterThanOrEqualTo(5));
+        Assert.That(state.BloodCastle.Timetable, Has.Count.EqualTo(originalBcCount));
+        Assert.That(state.DarkElf412.RespawnDelay, Is.EqualTo(TimeSpan.FromHours(3)));
+
+        // Mutate Dark Elf 412 to 6h, then reset to S9 defaults (3h)
+        var apply6h = ConfigHelperPresetService.ApplyScheduleTuning(
+            state,
+            new(ConfigHelperPresetService.ScheduleTargetKind.DarkElf412, 360, new TimeOnly(0, 0)));
+        Assert.That(apply6h.Success, Is.True);
+        Assert.That(state.DarkElf412.RespawnDelay, Is.EqualTo(TimeSpan.FromHours(6)));
+
+        var reset = ConfigHelperPresetService.ResetScheduleToDefaults(state);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(state.DarkElf412.RespawnDelay, Is.EqualTo(TimeSpan.FromHours(3)));
+        Assert.That(state.BloodCastle.Timetable, Is.EqualTo(BloodCastleStartConfiguration.Default.Timetable));
     }
 
     private static BunitContext CreateBunitContext(
@@ -513,6 +641,10 @@ public sealed class ConfigHelperTests
         var phantomKnight = CreateSampleMonster(context, 72, "Phantom Knight", level: 96, hp: 10000f, minDmg: 300f, maxDmg: 400f, def: 250f);
         config.Monsters.Add(phantomKnight);
 
+        var darkElf = CreateSampleMonster(context, 412, "Dark Elf (Trainee Soldier)", level: 128, hp: 1500000f, minDmg: 800f, maxDmg: 900f, def: 900f);
+        darkElf.RespawnDelay = TimeSpan.FromHours(3);
+        config.Monsters.Add(darkElf);
+
         var lorencia = context.CreateNew<GameMapDefinition>();
         lorencia.Number = 0;
         lorencia.Name = "Lorencia";
@@ -540,6 +672,17 @@ public sealed class ConfigHelperTests
 
         return config;
     }
+
+    private static ConfigHelperPresetService.EventBossScheduleState CreateSampleScheduleState(GameConfiguration config) =>
+        new()
+        {
+            BloodCastle = BloodCastleStartConfiguration.Default,
+            DevilSquare = DevilSquareStartConfiguration.Default,
+            ChaosCastle = ChaosCastleStartConfiguration.Default,
+            IllusionTemple = IllusionTempleStartConfiguration.Default,
+            WorldBosses = new WorldBossesConfiguration(),
+            DarkElf412 = config.Monsters.Single(m => m.Number == ConfigHelperPresetService.DarkElfMonsterNumber),
+        };
 
     private static MonsterDefinition CreateSampleMonster(
         IContext context,
