@@ -351,7 +351,15 @@ internal class QuestTests : ActionTestBase
             await this.StartAsync(0, 1).ConfigureAwait(false);
             this.World.Class.NextGenerationClass.IsActive = isActive;
             this.World.Realm = realm;
-            Assert.That((await this.CompleteAsync(0, 1).ConfigureAwait(false)).LastOrDefault(), Is.EqualTo(expected ? "completed 0/1" : null));
+            var log = await this.CompleteAsync(0, 1).ConfigureAwait(false);
+            if (expected && type == QuestRewardType.CharacterEvolutionSecondToThird)
+            {
+                Assert.That(log.TakeLast(2), Is.EqualTo(new[] { "completed 0/1", "logout BackToCharacterSelection" }));
+            }
+            else
+            {
+                Assert.That(log.LastOrDefault(), Is.EqualTo(expected ? "completed 0/1" : null));
+            }
         }
     }
 

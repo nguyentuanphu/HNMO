@@ -3682,4 +3682,10 @@
   <data name="VipPlugIn_Name" xml:space="preserve">
     <value>VIP Memberships</value>
   </data>
+  <data name="WerewolfQuarrelNpcPlugIn_Description" xml:space="preserve">
+    <value>Warps eligible 3rd-class quest players and nearby party members into the Barracks of Balgass.</value>
+  </data>
+  <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
+    <value>Werewolf Quarrel</value>
+  </data>
 </root>

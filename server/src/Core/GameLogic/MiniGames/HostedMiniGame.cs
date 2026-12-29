@@ -8,10 +8,12 @@ using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.MiniGames;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
@@ -31,6 +33,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     private readonly TaskCompletionSource _isOver = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _changeLock = new();
     private readonly List<MiniGameTerrainChange> _shownChanges = [];
+    private readonly Dictionary<Player, (TemporaryItem Ticket, bool IsBound)> _entryTickets = [];
     private TaskCompletionSource? _skip;
     private MiniGameProgress? _progress;
     private DateTime _startedAt;
@@ -91,8 +94,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     protected virtual TimeSpan PreparationDuration => TimeSpan.Zero;
 
     /// <summary>Gets the lowest number of players with which the game begins.</summary>
-    /// <remarks>Unconfirmed: a higher stored number counts, too.</remarks>
-    protected virtual int MinimumPlayerCount => Math.Max(this.Definition.Type is MiniGameType.ChaosCastle or MiniGameType.IllusionTemple ? 2 : 1, this.Definition.MinimumPlayerCount);
+    protected virtual int MinimumPlayerCount => this.Definition.MinimumPlayerCount > 0
+        ? this.Definition.MinimumPlayerCount
+        : (this.Definition.Type is MiniGameType.ChaosCastle or MiniGameType.IllusionTemple ? 2 : 1);
 
     /// <summary>Gets a value indicating whether the game ends when nobody is there at the beginning.</summary>
     protected virtual bool NeedsPlayersAtStart => true;
@@ -150,7 +154,27 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     }
 
     /// <inheritdoc />
-    internal override ValueTask OnLeftAsync(Player player, Point position) => this.TakeQuestItemsAsync(player, position);
+    internal override ValueTask OnLeftAsync(Player player, Point position)
+    {
+        lock (this._entryTickets)
+        {
+            this._entryTickets.Remove(player);
+        }
+
+        return this.TakeQuestItemsAsync(player, position);
+    }
+
+    /// <summary>Records the entry ticket consumed for <paramref name="player"/> so it can be refunded if the game gives up.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="ticketCopy">A single-piece copy of the consumed ticket.</param>
+    /// <param name="isBound">Whether the consumed ticket was bound.</param>
+    internal void RecordEntryTicket(Player player, TemporaryItem ticketCopy, bool isBound)
+    {
+        lock (this._entryTickets)
+        {
+            this._entryTickets[player] = (ticketCopy, isBound);
+        }
+    }
 
     /// <summary>Begins. The game doesn't belong to what its first player is just doing.</summary>
     internal void Start() => _ = BackgroundWork.StartAsync(this.RunAsync);
@@ -461,7 +485,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
         if (this.PlayerCount < this.MinimumPlayerCount)
         {
-            this.GiveUp();
+            await this.GiveUpAsync().ConfigureAwait(false);
             return;
         }
 
@@ -511,26 +535,54 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
     }
 
-    /// <summary>There are too few players. They get the fee back, but not the ticket.</summary>
-    private void GiveUp()
+    /// <summary>There are too few players. They get their Zen fee and entry ticket (preserving binding) back.</summary>
+    private async ValueTask GiveUpAsync()
     {
         this.ShowGoldenMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameCantStartWithLessThanPlayers, this.MinimumPlayerCount));
-        if (this.Definition.EntranceFee <= 0)
+        Dictionary<Player, (TemporaryItem Ticket, bool IsBound)> tickets;
+        lock (this._entryTickets)
         {
-            return;
+            tickets = new Dictionary<Player, (TemporaryItem Ticket, bool IsBound)>(this._entryTickets);
+            this._entryTickets.Clear();
         }
 
         foreach (var player in this.Players)
         {
-            if (!player.TryAddMoney(this.Definition.EntranceFee))
+            if (this.Definition.EntranceFee > 0 && !player.TryAddMoney(this.Definition.EntranceFee))
             {
                 this._logger.LogWarning("The player {Player} can't get the fee of the mini game back.", player);
+            }
+
+            if (tickets.TryGetValue(player, out var entry) && player.Inventory is { } inventory)
+            {
+                var refunded = player.PersistenceContext.CreateNew<Item>();
+                refunded.AssignValues(entry.Ticket);
+                refunded.Durability = 1;
+                if (entry.IsBound)
+                {
+                    GiftItemRegistry.Instance.Bind(refunded);
+                }
+
+                if (await inventory.AddItemAsync(refunded).ConfigureAwait(false))
+                {
+                    player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(refunded));
+                }
+                else
+                {
+                    await player.PersistenceContext.DeleteAsync(refunded).ConfigureAwait(false);
+                    this._logger.LogWarning("The player {Player} can't get the ticket of the mini game back (inventory full).", player);
+                }
             }
         }
     }
 
     private async ValueTask<Task> BeginAsync()
     {
+        lock (this._entryTickets)
+        {
+            this._entryTickets.Clear();
+        }
+
         var players = this.Players;
         this.StartPlayerCount = players.Count;
         this._progress = new(this.Definition.ChangeEvents, players.Count);

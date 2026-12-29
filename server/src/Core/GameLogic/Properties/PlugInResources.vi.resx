@@ -3681,4 +3681,10 @@
   <data name="VipPlugIn_Name" xml:space="preserve">
     <value>Thành viên VIP</value>
   </data>
+  <data name="WerewolfQuarrelNpcPlugIn_Description" xml:space="preserve">
+    <value>Dịch chuyển người chơi đủ điều kiện nhiệm vụ cấp 3 và tổ đội ở gần vào Doanh trại Balgass.</value>
+  </data>
+  <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
+    <value>Người sói Quarrel</value>
+  </data>
 </root>

@@ -185,9 +185,23 @@ public class EnterMiniGameAction
         var (isThere, isShown) = (false, false);
         var slot = ticket?.ItemSlot ?? 0;
         int? amount = ticket?.Durability > 1 ? 1 : null;
+        TemporaryItem? ticketCopy = null;
+        var ticketBound = false;
+        if (ticket is not null)
+        {
+            ticketCopy = new TemporaryItem();
+            ticketCopy.AssignValues(ticket);
+            ticketCopy.Durability = 1;
+            ticketBound = player.GameContext.Restrictions.IsBound(ticket);
+        }
+
         try
         {
             isThere = ticket is null ? await GoAsync().ConfigureAwait(false) : await player.TryGiveAwayAsync(ticket, amount, GoAsync).ConfigureAwait(false);
+            if (isThere && ticketCopy is not null && game is HostedMiniGame hosted)
+            {
+                hosted.RecordEntryTicket(player, ticketCopy, ticketBound);
+            }
         }
         finally
         {
