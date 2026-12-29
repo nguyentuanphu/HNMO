@@ -1,8 +1,13 @@
 @page "/setup"
 @attribute [Authorize]
+@using System.Text.Json
+@using System.Threading
+@using HNMO.Persistence
 @using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Operations
 @using Microsoft.AspNetCore.Components.Forms
 @inject IAdminUserStore UserStore
+@inject IAdminAuditRepository AuditRepository
 
 <PageTitle>Setup - HNMO AdminPanel</PageTitle>
 
@@ -17,17 +22,24 @@
 <div class="card mb-3">
     <div class="card-body">
         <h5 class="card-title">Create First Administrator</h5>
-        <div class="row g-2">
-            <div class="col-md-4">
-                <input class="form-control" placeholder="Administrator Login" @bind="_loginName" />
+        @if (_adminAlreadyExists)
+        {
+            <div class="alert alert-warning mb-0">An administrator already exists. Use <code>/admin-users</code> to manage accounts.</div>
+        }
+        else
+        {
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <input class="form-control" placeholder="Administrator Login" @bind="_loginName" />
+                </div>
+                <div class="col-md-4">
+                    <input type="password" class="form-control" placeholder="Password" @bind="_password" />
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary w-100" @onclick="CreateAdminAsync">Create</button>
+                </div>
             </div>
-            <div class="col-md-4">
-                <input type="password" class="form-control" placeholder="Password" @bind="_password" />
-            </div>
-            <div class="col-md-2">
-                <button class="btn btn-primary w-100" @onclick="CreateAdminAsync">Create</button>
-            </div>
-        </div>
+        }
     </div>
 </div>
 
@@ -44,25 +56,63 @@
 
     private string _loginName = string.Empty;
     private string _password = string.Empty;
+    private bool _adminAlreadyExists;
     private string? _status;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _adminAlreadyExists = await UserStore.AnyExistsAsync().ConfigureAwait(false);
+    }
 
     private async Task CreateAdminAsync()
     {
-        if (string.IsNullOrWhiteSpace(_loginName) || string.IsNullOrWhiteSpace(_password))
+        if (await UserStore.AnyExistsAsync().ConfigureAwait(false))
+        {
+            _adminAlreadyExists = true;
+            _status = "An administrator already exists. Use /admin-users to manage accounts.";
+            return;
+        }
+
+        var login = _loginName.Trim();
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(_password))
         {
             _status = "Login name and password are required.";
+            return;
+        }
+
+        if (!AccountPasswordRules.IsValid(_password))
+        {
+            _status = AccountPasswordRules.ValidationErrorMessage;
             return;
         }
 
         var user = new AdminUser
         {
             Id = Guid.NewGuid(),
-            LoginName = _loginName.Trim(),
-            NormalizedLoginName = _loginName.Trim().ToUpperInvariant(),
+            LoginName = login,
+            NormalizedLoginName = login.ToUpperInvariant(),
             PasswordHash = BCryptPasswordHasher.HashPassword(_password),
             Role = nameof(AdminRole.Administrator),
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            CreatedAtUtc = DateTime.UtcNow,
         };
         await UserStore.SaveAsync(user).ConfigureAwait(false);
+
+        var entry = new AdminAuditEntry
+        {
+            CreatedAt = DateTimeOffset.UtcNow,
+            ActorId = user.Id.ToString(),
+            ActorName = user.LoginName,
+            Frontend = "AdminPanel",
+            Operation = "setup.create-admin",
+            ArgumentsJson = JsonSerializer.Serialize(new { loginName = user.LoginName, role = user.Role }),
+            Status = "Succeeded",
+        };
+        await AuditRepository.AddAsync(entry, CancellationToken.None).ConfigureAwait(false);
+        await AuditRepository.CompleteAsync(entry.Id, "Succeeded", JsonSerializer.Serialize(new { userId = user.Id }), null, CancellationToken.None).ConfigureAwait(false);
+
+        _adminAlreadyExists = true;
         _status = $"Administrator '{user.LoginName}' created.";
         _loginName = string.Empty;
         _password = string.Empty;

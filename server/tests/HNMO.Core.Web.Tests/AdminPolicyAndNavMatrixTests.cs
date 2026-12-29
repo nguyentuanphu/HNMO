@@ -5,13 +5,17 @@
 namespace HNMO.Web.Tests;
 
 using System.Globalization;
+using System.Reflection;
 using System.Security.Claims;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Mcp;
+using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -108,6 +112,61 @@ internal sealed class AdminPolicyAndNavMatrixTests
                     Assert.That(AdminNavAccess.CanAccess("/cash-shop-catalog", principal, hasPacketCaptureService: true), Is.EqualTo(canSeeCashShop), $"{role} /cash-shop-catalog in {realm}");
                 });
             }
+        }
+    }
+
+    /// <summary>Verifies <see cref="WebsitePrefixMiddleware"/> leaves <c>/mcp</c> paths untouched even when a trusted prefix header is present.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WebsitePrefixMiddlewarePreservesMcpPathEvenWithPrefixHeaderAsync()
+    {
+        string? observedPath = null;
+        string? observedPathBase = null;
+        var middleware = new WebsitePrefixMiddleware(
+            ctx =>
+            {
+                observedPath = ctx.Request.Path.Value;
+                observedPathBase = ctx.Request.PathBase.Value;
+                return Task.CompletedTask;
+            },
+            anyAdminUserExists: () => Task.FromResult(false));
+
+        foreach (var header in new[] { "/myadmin", "/mcp" })
+        {
+            var http = new DefaultHttpContext();
+            http.Request.Path = "/mcp/messages";
+            http.Request.Headers[WebsitePrefixMiddleware.TrustedPrefixHeaderName] = header;
+
+            await middleware.InvokeAsync(http).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(observedPath, Is.EqualTo("/mcp/messages"), $"prefix={header}");
+                Assert.That(observedPathBase, Is.Empty, $"prefix={header}");
+                Assert.That(http.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK), $"prefix={header}");
+            });
+        }
+    }
+
+    /// <summary>Verifies sensitive Admin Panel pages and the network-archive download endpoint require <see cref="AdminPolicies.Administrator"/>.</summary>
+    [Test]
+    public void SensitiveAdminPagesAndArchiveRequireAdministratorPolicy()
+    {
+        Type[] adminOnlyTypes =
+        [
+            typeof(Arena),
+            typeof(S9Events),
+            typeof(S9Systems),
+            typeof(NetworkAnalyzer),
+            typeof(ServerControl),
+            typeof(CashShopCatalog),
+            typeof(NetworkArchiveController),
+        ];
+
+        foreach (var type in adminOnlyTypes)
+        {
+            var authorize = type.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+            Assert.That(authorize?.Policy, Is.EqualTo(AdminPolicies.Administrator), $"Expected Administrator policy on {type.Name}.");
         }
     }
 }
