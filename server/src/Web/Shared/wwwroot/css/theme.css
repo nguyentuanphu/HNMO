@@ -506,6 +506,11 @@ mark, .mark {
   box-shadow: var(--hn-focus-ring);
 }
 
+.form-select {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .form-control::placeholder {
   color: var(--hn-text-faint);
 }

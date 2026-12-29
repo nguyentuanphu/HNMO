@@ -209,7 +209,6 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                 </div>
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.SeasonNineButtonHint</p>
-                    <p class="small text-muted mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 100, settings.AdminPort + 1)</p>
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9ErrLive) && !string.IsNullOrWhiteSpace(s9ErrLive.LastError))
                     {
