@@ -3685,6 +3685,18 @@
   <data name="WerewolfQuarrelNpcPlugIn_Description" xml:space="preserve">
     <value>Warps eligible 3rd-class quest players and nearby party members into the Barracks of Balgass.</value>
   </data>
+  <data name="ExtraEventPrizesPlugIn_Description" xml:space="preserve">
+    <value>Awards optional extra prizes for Blood Castle, Devil Square, Chaos Castle, Kanturu, Crywolf, invasions, and Castle Siege.</value>
+  </data>
+  <data name="ExtraEventPrizesPlugIn_Name" xml:space="preserve">
+    <value>Extra Event Prizes</value>
+  </data>
+  <data name="SeasonNineEventsPlugIn_Description" xml:space="preserve">
+    <value>Coordinates Season 9 events: Acheron Guardian, Arca Battle, Chaos Castle Survival, and Tormented Square.</value>
+  </data>
+  <data name="SeasonNineEventsPlugIn_Name" xml:space="preserve">
+    <value>Season 9 Events</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Werewolf Quarrel</value>
   </data>

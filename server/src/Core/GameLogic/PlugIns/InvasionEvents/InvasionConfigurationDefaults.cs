@@ -24,6 +24,9 @@ public static class InvasionConfigurationDefaults
     private const ushort Elbeland = 51;
     private const ushort SwampOfCalmness = 56;
     private const ushort Raklion = 57;
+    private const ushort Acheron = 91;
+    private const ushort Debenter = 95;
+    private const ushort UrukMountain = 100;
 
     /// <summary>Gets the invasion of the golden monsters (including Season 6+ golden monsters 493..502).</summary>
     public static PeriodicInvasionConfiguration Golden => Create(
@@ -101,8 +104,38 @@ public static class InvasionConfigurationDefaults
         }
     }
 
+    /// <summary>Gets the Season 9 invasion monster groups (Acheron / Debenter / Uruk Mountain).</summary>
+    public static IReadOnlyList<InvasionSpawnConfiguration> SeasonNineInvasions { get; } =
+    [
+        Mob(586, 5, Acheron),
+        Mob(587, 5, Acheron),
+        Mob(608, 5, Debenter),
+        Mob(609, 5, Debenter),
+        Mob(669, 3, UrukMountain),
+        Mob(670, 3, UrukMountain),
+    ];
+
+    /// <summary>Gets the default Uruk Mountain guard spawns (Season 9 map 100).</summary>
+    public static IReadOnlyList<InvasionSpawnConfiguration> UrukGuards { get; } =
+    [
+        Mob(657, 4, UrukMountain),
+        Mob(658, 4, UrukMountain),
+    ];
+
     /// <summary>Gets the maps which can show that dragons fly over them.</summary>
     internal static IReadOnlyList<ushort> DragonMapIds { get; } = [Lorencia, Noria, Devias];
+
+    /// <summary>Returns Uruk guard spawn defaults only on Season 9 realms.</summary>
+    /// <param name="realm">The realm kind.</param>
+    /// <returns>Guard spawn configurations for Season 9; empty otherwise.</returns>
+    public static IReadOnlyList<InvasionSpawnConfiguration> GetUrukGuards(RealmKind realm)
+        => realm == RealmKind.SeasonNine ? UrukGuards : [];
+
+    /// <summary>Returns Season 9 invasion spawn defaults only on Season 9 realms.</summary>
+    /// <param name="realm">The realm kind.</param>
+    /// <returns>Invasion spawn configurations for Season 9; empty otherwise.</returns>
+    public static IReadOnlyList<InvasionSpawnConfiguration> GetSeasonNineInvasions(RealmKind realm)
+        => realm == RealmKind.SeasonNine ? SeasonNineInvasions : [];
 
     private static PeriodicInvasionConfiguration Create(TimeOnly first, params InvasionSpawnConfiguration[] mobs) => new()
     {
