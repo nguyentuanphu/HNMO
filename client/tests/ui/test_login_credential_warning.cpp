@@ -418,15 +418,8 @@ TEST_CASE("CLoginWin shows, updates locale, preserves typed text, clears on back
                     CHECK_FALSE(BoxesOverlap(warnBox, panelRect));
                     CHECK_FALSE(BoxesOverlap(warnBox, trustRect));
                     CHECK(warnBox.top >= trustRect.bottom - 0.5f);
-                    if (theme != "s9")
-                    {
-                        CHECK(creditBox.top >= warnBox.bottom - 0.5f);
-                        CHECK(creditBox.bottom <= static_cast<float>(viewport.y) + 1.f);
-                    }
-                    else
-                    {
-                        CHECK(creditBox.bottom <= panelRect.top + 0.5f);
-                    }
+                    CHECK(creditBox.top >= warnBox.bottom - 0.5f);
+                    CHECK(creditBox.bottom <= static_cast<float>(viewport.y) + 1.f);
                 }
             }
         }

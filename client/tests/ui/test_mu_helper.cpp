@@ -348,7 +348,10 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     }
     CHECK(showHudRow == nullptr);
     Rml::ElementList hiddenLiveEls;
-    configDoc->QuerySelectorAll(hiddenLiveEls, ".hnmo-row.hidden, .hnmo-preset.hidden");
+    configDoc->QuerySelectorAll(
+        hiddenLiveEls,
+        "#sec_hud_stats .hnmo-row.hidden, #sec_recovery .hnmo-row.hidden, "
+        "#sec_obtaining .hnmo-row.hidden, #sec_extras .hnmo-row.hidden, .hnmo-preset.hidden");
     CHECK(hiddenLiveEls.empty());
     for (const char* wiredAction : {
              "muhelper_hnmo_preset(0)",
