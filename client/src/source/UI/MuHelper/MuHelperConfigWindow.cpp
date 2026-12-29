@@ -236,14 +236,72 @@ void CMuHelperConfigWindow::OnSectionToggle(const Rml::String& key)
 
 void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
 {
-    auto& s = MUHelper::HnmoState().Settings();
-    (void)key;
+    auto& state = MUHelper::HnmoState();
+    const auto& pol = state.Policy();
+    auto& s = state.Settings();
     s.showUltimateHud = false;
+
+    if (key == "return_bag_full")
+    {
+        if (pol.enabled && pol.extrasTown.allowed) s.returnWhenBagFull = !s.returnWhenBagFull;
+    }
+    else if (key == "return_out_potions")
+    {
+        if (pol.enabled && pol.extrasTown.allowed) s.returnWhenOutOfPotions = !s.returnWhenOutOfPotions;
+    }
+    else if (key == "sell_junk")
+    {
+        if (pol.enabled && pol.extrasTown.allowed) s.sellJunk = !s.sellJunk;
+    }
+    else if (key == "alert_death")
+    {
+        s.alertOnDeath = !s.alertOnDeath;
+    }
+    else if (key == "alert_bag_full")
+    {
+        s.alertOnBagFull = !s.alertOnBagFull;
+    }
+    else if (key == "use_mana")
+    {
+        if (pol.enabled && pol.manaSdPotions.allowed) s.useManaPotion = !s.useManaPotion;
+    }
+    else if (key == "use_sd")
+    {
+        if (pol.enabled && pol.manaSdPotions.allowed) s.useSdPotion = !s.useSdPotion;
+    }
+    else if (key == "auto_deposit_jewels")
+    {
+        if (pol.enabled && pol.jewelDeposit.allowed) s.autoDepositJewels = !s.autoDepositJewels;
+    }
+    else if (key == "prioritize_rare")
+    {
+        if (pol.enabled && pol.targetPriority.allowed) s.prioritizeRareDrops = !s.prioritizeRareDrops;
+    }
+    else if (key == "patrol_enabled")
+    {
+        if (pol.enabled && pol.patrol.allowed) s.patrolEnabled = !s.patrolEnabled;
+    }
+    else if (key == "auto_return_death")
+    {
+        if (pol.enabled && pol.survival.allowed) s.autoReturnAfterDeath = !s.autoReturnAfterDeath;
+    }
+    else if (key == "sparkle_guide")
+    {
+        if (pol.enabled && pol.sparkleGuide.allowed) s.sparkleGuide = !s.sparkleGuide;
+    }
+    else if (key == "boss_focus")
+    {
+        if (pol.enabled && pol.bossFocus.allowed) s.bossFocus = !s.bossFocus;
+    }
+
     s.preset = MUHelper::UltimatePreset::Custom;
 }
 
 void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
 {
+    auto& state = MUHelper::HnmoState();
+    const auto& pol = state.Policy();
+
     if (key == "autopick_skills")
     {
         for (int i = 0; i < MAX_SKILLS; ++i)
@@ -259,6 +317,30 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
     else if (key == "reset_all_off")
     {
         ResetConfig(true);
+    }
+    else if (key == "cycle_target_priority")
+    {
+        if (pol.enabled && pol.targetPriority.allowed)
+            state.CycleTargetPriority();
+    }
+    else if (key == "add_spot")
+    {
+        if (pol.enabled && pol.patrol.allowed && Hero != nullptr)
+            state.AddPatrolSpot(gMapManager.WorldActive, Hero->PositionX, Hero->PositionY);
+    }
+    else if (key == "clear_spots")
+    {
+        if (pol.enabled && pol.patrol.allowed)
+            state.ClearPatrolSpots();
+    }
+    else if (key == "reset_stats")
+    {
+        state.ResetStats();
+    }
+    else if (key == "go_town")
+    {
+        if (pol.enabled && pol.extrasTown.allowed)
+            state.SetOnTrip(true, Tx("Going to town...", "Đang về thành..."));
     }
 }
 
@@ -874,9 +956,18 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
                 OnHnmoToggle(args[0].Get<Rml::String>());
         });
     c.BindEventCallback("muhelper_hnmo_preset",
-        [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
         {
-            // Ultimate Auto Play presets are unimplemented on the desktop client and hidden in RML.
+            if (args.size() != 1)
+                return;
+            const auto& pol = MUHelper::HnmoState().Policy();
+            if (!pol.enabled || !pol.presetsStats.allowed)
+                return;
+            const int idx = args[0].Get<int>(-1);
+            if (idx < 0 || idx > 2)
+                return;
+            MUHelper::HnmoState().ApplyPreset(static_cast<MUHelper::UltimatePreset>(idx));
+            m_bHnmoInputsDirty = true;
         });
     c.BindEventCallback("muhelper_hnmo_action",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -939,10 +1030,10 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.title = Narrow(I18N::Game::OfficialMUHelper);
     l.secCombat = Tx("1. Combat & Skills", "1. Chiến đấu & Kỹ năng");
     l.secBuffs = Tx("2. Buffs & Party", "2. Hỗ trợ & Nhóm");
-    l.secRecovery = Tx("3. Recovery", "3. Hồi phục");
-    l.secLoot = Tx("4. Loot & Repair", "4. Nhặt đồ & Sửa");
-    l.secPatrol = Tx("5. Social", "5. Xã hội");
-    l.secHud = Tx("6. Floating HUD", "6. Thanh nổi");
+    l.secRecovery = Tx("3. Recovery & Survival", "3. Hồi phục & Sinh tồn");
+    l.secLoot = Tx("4. Loot & Town", "4. Nhặt đồ & Thành");
+    l.secPatrol = Tx("5. Patrol & Social", "5. Tuần tra & Xã hội");
+    l.secHud = Tx("6. Session Stats", "6. Thống kê");
     l.presetBalanced = Tx("Balanced", "Cân bằng");
     l.presetAfk = Tx("AFK Farm", "Cày AFK");
     l.presetBoss = Tx("Boss Hunt", "Săn Boss");
@@ -1084,6 +1175,95 @@ void CMuHelperConfigWindow::SyncRmlModel()
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
 
     MuHelperConfigRmlModel& model = m_RmlView.GetModel();
+    {
+        MuHelperConfigLabels& l = model.labels;
+        const std::string expectedTitle = Narrow(I18N::Game::OfficialMUHelper);
+        const std::string expectedCombat = Tx("1. Combat & Skills", "1. Chiến đấu & Kỹ năng");
+        if (l.title != expectedTitle || l.secCombat != expectedCombat)
+        {
+            l.title = expectedTitle;
+            l.secCombat = expectedCombat;
+            l.secBuffs = Tx("2. Buffs & Party", "2. Hỗ trợ & Nhóm");
+            l.secRecovery = Tx("3. Recovery & Survival", "3. Hồi phục & Sinh tồn");
+            l.secLoot = Tx("4. Loot & Town", "4. Nhặt đồ & Thành");
+            l.secPatrol = Tx("5. Patrol & Social", "5. Tuần tra & Xã hội");
+            l.secHud = Tx("6. Session Stats", "6. Thống kê");
+            l.presetBalanced = Tx("Balanced", "Cân bằng");
+            l.presetAfk = Tx("AFK Farm", "Cày AFK");
+            l.presetBoss = Tx("Boss Hunt", "Săn Boss");
+            l.presetResetOff = Tx("Reset All OFF", "Tắt hết");
+            l.range = Narrow(I18N::Game::Range);
+            l.distance = Narrow(I18N::Game::Distance);
+            l.basicSkill = Narrow(I18N::Game::BasicSkill);
+            l.activationSkill1 = Narrow(I18N::Game::ActivationSkill1);
+            l.activationSkill2 = Narrow(I18N::Game::ActivationSkill2);
+            l.potion = Narrow(I18N::Game::Potion);
+            l.longDistance = Narrow(I18N::Game::LongDistanceAttack);
+            l.origPosition = Narrow(I18N::Game::OriginalPosition);
+            l.delay = Narrow(I18N::Game::Delay);
+            l.condition = Narrow(I18N::Game::SettingCondition);
+            l.combo = Narrow(I18N::Game::ComboAttack);
+            l.fallback = Tx("Basic attack fallback", "Đánh thường dự phòng");
+            l.buffDuration = Narrow(I18N::Game::BuffDuration);
+            l.usePet = Tx("Use Pet", "Dùng Pet");
+            l.party = Narrow(I18N::Game::Party);
+            l.autoHeal = Narrow(I18N::Game::AutoHeal);
+            l.drainLife = Narrow(I18N::Game::DrainLife);
+            l.ravenCease = Tx("Cease Attack", "Ngừng đánh");
+            l.ravenAuto = Tx("Auto Attack", "Tự đánh");
+            l.ravenTogether = Tx("Attack with Master", "Đánh cùng chủ");
+            l.repair = Narrow(I18N::Game::RepairItem);
+            l.pickAll = Narrow(I18N::Game::PickAllNearItems);
+            l.pickSelected = Narrow(I18N::Game::PickSelectedItems);
+            l.pickJewel = Narrow(I18N::Game::Jewel);
+            l.pickAncient = Narrow(I18N::Game::SetItem);
+            l.pickZen = Narrow(I18N::Game::Zen);
+            l.pickExcellent = Narrow(I18N::Game::ExcellentItem);
+            l.pickExtra = Narrow(I18N::Game::AddExtraItem);
+            l.autoFriend = Narrow(I18N::Game::AutoAcceptFriend);
+            l.autoGuild = Narrow(I18N::Game::AutoAcceptGuild);
+            l.autoDefend = Tx("Auto-defend when attacked", "Tự phản công khi bị đánh");
+            l.add = Narrow(I18N::Game::Add);
+            l.remove = Narrow(I18N::Game::Delete);
+            l.save = Narrow(I18N::Game::SaveSetting);
+            l.init = Narrow(I18N::Game::Initialization);
+            l.closeTip = Narrow(I18N::Game::Close388);
+            l.extrasBagFull = Tx("Back to town when bag is full", "Về thành khi túi đồ đầy");
+            l.extrasOutPotions = Tx("Back to town when out of potions", "Về thành khi hết Bình Máu");
+            l.extrasPotionsBuy = Tx("Healing potions to buy", "Số Bình Máu cần mua");
+            l.extrasSellJunk = Tx("Sell junk in town", "Bán đồ rác ở thành");
+            l.tripToTown = Tx("Trip to Town Now", "Về thành ngay");
+            l.extrasStopMinutes = Tx("Stop after (min, 0 = never)", "Tự dừng sau (phút, 0 = tắt)");
+            l.extrasAlertDeath = Tx("Alert when character dies", "Báo khi nhân vật chết");
+            l.extrasAlertBagFull = Tx("Alert when bag is full", "Báo khi túi đồ đầy");
+            l.extrasHint = Tx("Trips go to Lorencia potion seller and return.", "Về chỗ bán Bình Máu ở Lorencia rồi quay lại.");
+            l.uapUseMana = Tx("Auto-drink Mana Potion", "Tự uống Bình Mana");
+            l.uapManaPct = Tx("Mana threshold MP <= (%)", "Uống Mana khi MP <= (%)");
+            l.uapManaBuy = Tx("Mana Potions to buy", "Số Bình Mana cần mua");
+            l.uapUseSd = Tx("Auto-drink SD Potion", "Tự uống Bình SD");
+            l.uapSdPct = Tx("SD threshold SD <= (%)", "Uống SD khi SD <= (%)");
+            l.uapRetreatHp = Tx("Emergency retreat HP <= %", "Chạy về thành HP <= %");
+            l.uapAutoReturn = Tx("Auto-return after death", "Tự quay lại sau khi chết");
+            l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hiện thanh Ultimate nổi");
+            l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vệt sáng 3D & Vòng phạm vi");
+            l.uapBossFocus = Tx("World Boss Sparkle Guide", "Dẫn đường Boss thế giới");
+            l.uapTargetPriority = Tx("Target priority", "Ưu tiên mục tiêu");
+            l.uapRareDrops = Tx("Prioritize Rare Drops", "Ưu tiên nhặt đồ hiếm");
+            l.uapDepositJewels = Tx("Auto-deposit Jewels (Shift+B)", "Tự gửi Ngọc (Shift+B)");
+            l.uapPatrol = Tx("Multi-spot patrol", "Tuần tra nhiều điểm");
+            l.uapPatrolIdle = Tx("Switch spot idle (s)", "Đổi điểm sau (giây)");
+            l.uapAddSpot = Tx("+ Add Current Spot", "+ Lưu vị trí hiện tại");
+            l.uapClearSpots = Tx("Clear Spots", "Xóa điểm");
+            l.statTime = Tx("Session time", "Thời gian chạy");
+            l.statKills = Tx("Kills", "Quái hạ");
+            l.statExp = Tx("EXP gained", "EXP nhận được");
+            l.statZen = Tx("Zen gained", "Zen nhận được");
+            l.statTrips = Tx("Town trips", "Số lần về thành");
+            l.uapResetStats = Tx("Reset Stats", "Đặt lại thống kê");
+            l.uapAutopick = Tx("Auto-Pick Best Skills", "Tự chọn kỹ năng tốt nhất");
+            m_RmlView.MarkDirty("labels");
+        }
+    }
     const ConfigData& c = UI::MuHelper::StagedConfig();
 
     const bool running = g_MuHelper.IsActive();

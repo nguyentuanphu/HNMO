@@ -121,6 +121,9 @@
 	color: token(text-primary);
 	decorator: ninepatch(option-tab-active, option-tab-active-inner);
 }
+.option-tab-btn.hidden {
+	display: none;
+}
 
 /* The settings of the active tab, below the tab row. It scrolls with the chat log's scrollbar
    (base.rcss's .scroll-pane) when its rows don't fit; the tabs and the close cross stay where they
@@ -280,8 +283,8 @@
 	max-height: 90dp;
 	overflow-y: auto;
 	padding: 4dp 5dp;
-	z-index: 1;
-	background-color: transparent;
+	z-index: 20;
+	background-color: rgb(16, 19, 24);
 	border-width: 0;
 	pointer-events: auto;
 	decorator: tiled-box(opt-dd-tl, opt-dd-t, opt-dd-tr, opt-dd-l, option-back, opt-dd-r, opt-dd-bl, opt-dd-b, opt-dd-br);

@@ -65,8 +65,9 @@
 
 .level-text {
 	position: absolute;
-	left: 140px;
+	right: 16px;
 	top: 45px;
+	text-align: right;
 	font-weight: bold;
 	font-size: 1em;
 	white-space: nowrap;

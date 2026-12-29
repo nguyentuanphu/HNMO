@@ -215,6 +215,25 @@ void CPartyInfoWindow::SyncRmlModel()
 
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
 
+    const Rml::String expectedTitle = StringUtils::WideToNarrow(I18N::Game::Party);
+    if (model.windowTitle != expectedTitle)
+    {
+        model.windowTitle = expectedTitle;
+        model.exitTooltip = StringUtils::WideToNarrow(I18N::Game::ClosePartyWindowP);
+        model.emptyStateLines = {
+            { StringUtils::WideToNarrow(I18N::Game::TypePartyWithTheMouseCursorOn) },
+            { StringUtils::WideToNarrow(I18N::Game::ThePlayerYouWouldLike) },
+            { StringUtils::WideToNarrow(I18N::Game::ToCreateAPartyWith) },
+            { StringUtils::WideToNarrow(I18N::Game::AndYouCanCreate) },
+            { StringUtils::WideToNarrow(I18N::Game::APartyWithThem) },
+            { StringUtils::WideToNarrow(I18N::Game::YouCanShareMoreExpWith) },
+            { StringUtils::WideToNarrow(I18N::Game::YourPartyMembersBasedOnLevel) },
+        };
+        m_RmlView.MarkDirty("window_title");
+        m_RmlView.MarkDirty("exit_tooltip");
+        m_RmlView.MarkDirty("empty_state_lines");
+    }
+
     if (model.hasParty != m_bParty)
     {
         model.hasParty = m_bParty;

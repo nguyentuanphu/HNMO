@@ -31,6 +31,7 @@
 #include "Scenes/MainScene.h"
 #include "App/Platform/Windows/Winmain.h"
 #include "UI/Core/SceneUICoordinator.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Windows/RememberPasswordPrompt.h"
 #include "Network/Server/WSclient.h"
 #include <algorithm>
@@ -376,6 +377,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     c.Bind("has_title", &model.hasTitle);
     c.Bind("title", &model.title);
     c.Bind("close_label", &model.closeLabel);
+    c.Bind("can_report_bug", &model.canReportBug);
+    c.Bind("report_bug_label", &model.reportBugLabel);
 
     c.Bind("active_tab", &model.activeTab);
     c.Bind("tab_gameplay_label", &model.tabGameplayLabel);
@@ -528,6 +531,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
 
     c.BindEventCallback("option_click_close",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlClickClose(); });
+    c.BindEventCallback("option_click_report_bug",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlClickReportBug(); });
 
     c.BindEventCallback("option_select_tab",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
@@ -1444,6 +1449,12 @@ void mu::ui::window::COptionWindow::RmlClickClose()
     PlayBuffer(SOUND_CLICK01);
 }
 
+void mu::ui::window::COptionWindow::RmlClickReportBug()
+{
+    RmlClickClose();
+    CHnmoBugReportWindow::Instance().Open();
+}
+
 void mu::ui::window::COptionWindow::OnSoundVolumeChanged()
 {
     m_SoundOnOff = (m_iVolumeLevel > 0) ? 1 : 0;
@@ -1749,6 +1760,18 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
     };
     SyncLabel(model.title, "title", I18N::Game::Option385);
     SyncLabel(model.closeLabel, "close_label", I18N::Game::Close);
+    const bool canReport = (SceneFlag == MAIN_SCENE);
+    if (model.canReportBug != canReport)
+    {
+        model.canReportBug = canReport;
+        m_RmlView.MarkDirty("can_report_bug");
+    }
+    const Rml::String bugLabel = GameConfig::GetInstance().IsVietnamese() ? "Báo lỗi" : "Report a bug";
+    if (model.reportBugLabel != bugLabel)
+    {
+        model.reportBugLabel = bugLabel;
+        m_RmlView.MarkDirty("report_bug_label");
+    }
     SyncLabel(model.tabGameplayLabel, "tab_gameplay_label", I18N::Game::Gameplay);
     SyncLabel(model.tabAudioLabel, "tab_audio_label", I18N::Game::Audio);
     SyncLabel(model.tabDisplayLabel, "tab_display_label", I18N::Game::Display);

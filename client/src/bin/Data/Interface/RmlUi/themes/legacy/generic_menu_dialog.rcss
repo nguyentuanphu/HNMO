@@ -144,7 +144,8 @@
 	margin: 0 0 6dp 0; /* native NPC menus step their buttons 35 apart */
 }
 #panel.system-menu .gmd-button-cell { margin-bottom: 1dp; } /* CSystemMenuMsgBox: 30 apart */
-#panel.system-menu .gmd-btn { width: 108dp; } /* CSystemMenuMsgBox: MSGBOX_BTN_EMPTY_WIDTH */
+#panel.system-menu .gmd-btn { width: 136dp; }
+#panel.system-menu .gmd-btn-label { font-size: 0.92em; padding: 0 4dp; box-sizing: border-box; overflow: hidden; }
 .gmd-button-cell.compact { width: 100%; }
 /* A button with its own description lines needs a bit more breathing room below it than a plain
    one, so it doesn't read as crowded against whatever's next in the stack. */
