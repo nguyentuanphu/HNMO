@@ -41,6 +41,41 @@ public class BackupService(IPersistenceContextProvider contextProvider, IAdminUs
         Create<BasicModel.CrywolfData>(),
     ];
 
+    /// <summary>Determines whether the archive contains player account entries (<c>Account_</c>).</summary>
+    /// <param name="inputStream">The seekable archive stream. Its position is restored on return.</param>
+    /// <returns><c>true</c> if at least one <c>Account_</c> entry is present; otherwise <c>false</c>.</returns>
+    public static bool ContainsPlayerData(Stream inputStream)
+        => ClassifyBackup(inputStream) == BackupContentKind.PlayerData;
+
+    /// <summary>Classifies a backup archive as empty, config-only, or containing player data.</summary>
+    /// <param name="inputStream">The seekable archive stream. Its position is restored on return.</param>
+    /// <returns>The <see cref="BackupContentKind"/> classification.</returns>
+    public static BackupContentKind ClassifyBackup(Stream inputStream)
+    {
+        ArgumentNullException.ThrowIfNull(inputStream);
+        var position = inputStream.Position;
+        try
+        {
+            using var archive = new ZipArchive(inputStream, ZipArchiveMode.Read, true);
+            if (FindEntries(archive, "Account_").Any())
+            {
+                return BackupContentKind.PlayerData;
+            }
+
+            return StoredTypes.Select(x => x.Prefix).Prepend(AdminUserPrefix).Any(x => FindEntries(archive, x).Any())
+                ? BackupContentKind.ConfigOnly
+                : BackupContentKind.Empty;
+        }
+        catch (InvalidDataException)
+        {
+            return BackupContentKind.Empty;
+        }
+        finally
+        {
+            inputStream.Position = position;
+        }
+    }
+
     /// <inheritdoc />
     /// <remarks>Unconfirmed: that one context for everything is enough. After an error, the stream has an archive with a part of the data.</remarks>
     public async Task CreateBackupAsync(Stream outputStream, BackupOptions options, CancellationToken cancellationToken = default)
@@ -92,22 +127,7 @@ public class BackupService(IPersistenceContextProvider contextProvider, IAdminUs
 
     /// <inheritdoc />
     public bool ContainsRestorableData(Stream inputStream)
-    {
-        var position = inputStream.Position;
-        try
-        {
-            using var archive = new ZipArchive(inputStream, ZipArchiveMode.Read, true);
-            return StoredTypes.Select(x => x.Prefix).Prepend(AdminUserPrefix).Any(x => FindEntries(archive, x).Any());
-        }
-        catch (InvalidDataException)
-        {
-            return false;
-        }
-        finally
-        {
-            inputStream.Position = position;
-        }
-    }
+        => ClassifyBackup(inputStream) != BackupContentKind.Empty;
 
     private static StoredType Create<T>(bool isOfAccounts = false)
         where T : class
