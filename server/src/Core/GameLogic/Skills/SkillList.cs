@@ -127,6 +127,7 @@ public sealed class SkillList : ISkillList, IDisposable
             Effect = result.Effect ?? known.Select(x => x.Skill!.MagicEffectDef).FirstOrDefault(x => x is not null),
             MasterValues = [.. known.Where(x => x.Skill!.MasterDefinition is { TargetAttribute: null }).Select(x => x.CalculateValue())],
             MasterEffectValue = this._attributes[Stats.MasterSkillEffectValue],
+            ReplacedSkillChain = [.. known.Select(x => x.Skill!.Number)],
             Attributes = skillAttributes,
         };
     }

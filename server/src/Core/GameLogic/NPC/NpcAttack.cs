@@ -83,6 +83,9 @@ internal static class NpcAttack
         => new(realm, attacker, target, skill)
         {
             MapNumber = attacker.CurrentMap.Definition.Number,
+            Pentagrams = attacker is AttackableNpcBase npc && target is Player player
+                ? Pentagram.PentagramService.BuildMonsterClash(npc, player)
+                : null,
             Adjustments = PlugIns.CombatDamageLimitsPlugIn.GetAdjustments(attacker.CurrentMap.GameContext, attacker),
         };
 

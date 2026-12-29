@@ -112,6 +112,26 @@ public sealed class LateDamage
         }
     }
 
+    /// <summary>Heals a target once per second for <paramref name="duration"/> (used by Drain Life HoT).</summary>
+    /// <param name="target">The healed target.</param>
+    /// <param name="healPerTick">Health restored each second.</param>
+    /// <param name="duration">Total HoT duration.</param>
+    /// <param name="cancellationToken">Cancels the HoT early.</param>
+    /// <returns>A task completing when the HoT ends.</returns>
+    internal Task HealOverTimeAsync(ICombatTarget target, uint healPerTick, TimeSpan duration, CancellationToken cancellationToken = default)
+        => healPerTick > 0
+            ? this.RepeatAsync(
+                BleedingInterval,
+                duration,
+                target,
+                () =>
+                {
+                    target.Heal(healPerTick);
+                    return default;
+                },
+                cancellationToken)
+            : Task.CompletedTask;
+
     private static bool CanHurt(ICombatTarget target, ICombatant attacker)
     {
         return target.Kind != CombatantKind.Player || !target.IsInSafezone || ReferenceEquals(target, attacker);

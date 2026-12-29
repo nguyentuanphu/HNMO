@@ -127,13 +127,12 @@ internal sealed class Batch7MasterSkillsTests : ActionTestBase
         Assert.That(target.HasEffect(MasterSkillProcs.SlowEffectNumber), Is.True);
 
         // Drain (462)
-        var hpBefore = this.Player.Attributes[Stats.CurrentHealth];
-        var drainResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Wizardry, 10) { SkillNumber = 462, MasterValues = [25f] }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
+        var drainResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Wizardry, 10) { SkillNumber = 462, MasterValues = [0.25f] }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
         Assert.That(drainResult, Is.EqualTo(MasterSkillProcKind.Drain));
-        Assert.That(this.Player.Attributes[Stats.CurrentHealth], Is.GreaterThan(hpBefore));
+        Assert.That(this.Player.HasEffect(MasterSkillProcs.DrainLifeEffectNumber), Is.True);
 
         // Blood Howling bleed via attacker stats
-        this.Player.Attributes.AddElement(new SimpleElement(100, AggregateType.AddRaw), Stats.BloodHowlingChance);
+        this.Player.Attributes.AddElement(new SimpleElement(1.0f, AggregateType.AddRaw), Stats.BloodHowlingChance);
         this.Player.Attributes.AddElement(new SimpleElement(50, AggregateType.AddRaw), Stats.BloodHowlingBonus);
         var bleedResult = await MasterSkillProcs.TryApplyAsync(new AttackSkill(DamageType.Physical, 10) { SkillNumber = 1 }, this.Player, target, hit, lateDamage, rng).ConfigureAwait(false);
         Assert.That(bleedResult, Is.EqualTo(MasterSkillProcKind.Bleed));

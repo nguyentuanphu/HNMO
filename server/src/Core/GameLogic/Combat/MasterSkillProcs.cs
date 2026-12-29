@@ -28,6 +28,9 @@ public static class MasterSkillProcs
     /// <summary>Effect number used for slow/ice procs when no stored definition is supplied.</summary>
     public const short SlowEffectNumber = 56;
 
+    /// <summary>Effect number used for Drain Life (462) heal-over-time.</summary>
+    public const short DrainLifeEffectNumber = 220;
+
     /// <summary>The default duration of Blood Howling bleeding.</summary>
     public static readonly TimeSpan BloodHowlingDuration = TimeSpan.FromSeconds(5);
 
@@ -41,7 +44,7 @@ public static class MasterSkillProcs
         [393] = new(393, MasterSkillProcKind.Hold, TimeSpan.FromSeconds(3), 10f),
         [394] = new(394, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
         [431] = new(431, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
-        [462] = new(462, MasterSkillProcKind.Drain, TimeSpan.FromSeconds(5), 100f),
+        [462] = new(462, MasterSkillProcKind.Drain, TimeSpan.FromSeconds(5), 30f),
         [463] = new(463, MasterSkillProcKind.Stun, TimeSpan.FromSeconds(2), 10f),
         [491] = new(491, MasterSkillProcKind.Hold, TimeSpan.FromSeconds(3), 10f),
         [494] = new(494, MasterSkillProcKind.Pushback, TimeSpan.Zero, 15f),
@@ -72,16 +75,24 @@ public static class MasterSkillProcs
         }
 
         var applied = MasterSkillProcKind.None;
-        if (Definitions.TryGetValue(skill.SkillNumber, out var proc))
+        IEnumerable<short> chain = skill.ReplacedSkillChain.Count > 0 ? skill.ReplacedSkillChain : [skill.SkillNumber];
+        foreach (var candidateNumber in chain)
         {
-            var chance = skill.MasterEffectValue > 0
-                ? skill.MasterEffectValue
-                : skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
-                    ? skill.MasterValues[0]
-                    : proc.DefaultChancePercent;
-            if (chance > 0 && random.NextRandomBool(Math.Clamp(chance, 0f, 100f) / 100.0))
+            if (!Definitions.TryGetValue(candidateNumber, out var proc))
             {
-                if (await ApplyProcAsync(proc, skill, attacker, target, hit, lateDamage, random).ConfigureAwait(false))
+                continue;
+            }
+
+            // Learned Master Skill values are already fractions (0..1); only fallback defaults are percentages.
+            var chanceFraction = skill.MasterEffectValue > 0
+                ? Math.Clamp(skill.MasterEffectValue, 0f, 1f)
+                : skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
+                    ? Math.Clamp(skill.MasterValues[0], 0f, 1f)
+                    : Math.Clamp(proc.DefaultChancePercent / 100.0, 0.0, 1.0);
+            if (chanceFraction > 0 && random.NextRandomBool(chanceFraction))
+            {
+                if (await ApplyProcAsync(proc, skill, attacker, target, hit, lateDamage, random).ConfigureAwait(false)
+                    && applied == MasterSkillProcKind.None)
                 {
                     applied = proc.Kind;
                 }
@@ -92,7 +103,7 @@ public static class MasterSkillProcs
         if (bloodHowlingChance > 0
             && target is not CastleSiege.CastleSiegeStructure
             && !target.HasEffect(EffectRules.StrongBleeding)
-            && random.NextRandomBool(Math.Clamp(bloodHowlingChance, 0f, 100f) / 100.0))
+            && random.NextRandomBool(Math.Clamp(bloodHowlingChance, 0f, 1f)))
         {
             var bonus = GetRawStat(attacker, Stats.BloodHowlingBonus);
             var tickDamage = Bleeding.GetMasterDamage(hit, target, attacker.Attributes, bonus, 0f);
@@ -224,14 +235,18 @@ public static class MasterSkillProcs
                 return true;
 
             case MasterSkillProcKind.Drain:
-                var share = skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
-                    ? Math.Clamp(skill.MasterValues[0] / 100f, 0.01f, 1f)
-                    : 0.30f;
-                var heal = Math.Max(1, (int)Math.Round(hit.TotalDamage * share));
-                if (attacker is Player player && player.Attributes is { } attrs)
+                if (attacker is IAttackable recipient
+                    && attacker is ICombatTarget combatRecipient
+                    && recipient.IsAlive
+                    && !recipient.HasEffect(DrainLifeEffectNumber))
                 {
-                    var maxHp = attrs[Stats.MaximumHealth];
-                    attrs[Stats.CurrentHealth] = Math.Min(maxHp, attrs[Stats.CurrentHealth] + heal);
+                    var share = skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
+                        ? Math.Clamp(skill.MasterValues[0], 0.01f, 1f)
+                        : 0.30f;
+                    var healPerTick = (uint)Math.Max(1, Math.Round(hit.TotalDamage * share));
+                    var drainDef = new MagicEffectDefinition { Number = DrainLifeEffectNumber, Name = "Drain Life" };
+                    await recipient.MagicEffectList.AddEffectAsync(
+                        new DrainLifeMagicEffect(drainDef, proc.Duration, lateDamage, combatRecipient, healPerTick)).ConfigureAwait(false);
                     return true;
                 }
 

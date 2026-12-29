@@ -52,10 +52,16 @@ public sealed class DefaultDropGenerator
     public DropResult GenerateItemDrops(MonsterKill kill)
     {
         var groups = CollectGroups(kill);
-        var guaranteed = new List<DropGroupRule>();
+        var guaranteed = new List<DropGroupRule>(GetGuaranteedOwnGroups(kill.Monster));
+        var guaranteedOwnSet = new HashSet<DropGroupRule>(guaranteed);
         var byChance = new List<DropGroupRule>(groups.Count);
         foreach (var group in groups)
         {
+            if (guaranteedOwnSet.Contains(group))
+            {
+                continue;
+            }
+
             if (group.Chance >= 1.0)
             {
                 guaranteed.Add(group);
@@ -242,9 +248,14 @@ public sealed class DefaultDropGenerator
 
     private GeneratedItem? GenerateItem(DropMonster monster, DropGroupRule group)
     {
-        var ownItems = monster.DropItemGroups.Contains(group)
+        var ownAncient = GetOwnAncientGroups(monster);
+        var isOwnGroup = monster.DropItemGroups.Contains(group) || ownAncient.Contains(group);
+        var ownItems = isOwnGroup
             ? group.PossibleItems
-            : group.PossibleItems.Where(item => item.CanDropAtMonsterLevel(monster.Level)).ToList();
+            : group.PossibleItems.Where(item =>
+                group.MinimumMonsterLevel is { } gMin
+                    ? item.CanDropFromGroup(gMin, group.MaximumMonsterLevel)
+                    : item.CanDropAtMonsterLevel(monster.Level)).ToList();
         return group.PossibleItems.Count > 0 && ownItems.Count == 0
             ? null
             : this.CreateItem(group, ownItems, monster.Level);
