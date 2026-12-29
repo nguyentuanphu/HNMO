@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Guild;
 
 using HNMO.GameLogic.GuildWar;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.Interfaces;
 
@@ -25,6 +26,15 @@ public class GuildWarRequestAction
 
     private static async ValueTask RequestAsync(Player player, string targetGuildName, GuildWarType warType)
     {
+        if (!HostFeatureSwitches.IsEnabled(player.GameContext, s => warType == GuildWarType.Soccer ? s.GuildSoccer : s.GuildWar))
+        {
+            player.ShowMessage(() => warType == GuildWarType.Soccer
+                ? player.GetText("Battle Soccer is disabled by the server plan.", "Bóng đá Guild đang tắt theo gói máy chủ.")
+                : player.GetText("Guild War is disabled by the server plan.", "Chiến tranh Guild đang tắt theo gói máy chủ."));
+            player.Show<IShowShowGuildWarRequestResultPlugIn>(x => x.ShowResultAsync(GuildWarRequestResult.Failed));
+            return;
+        }
+
         if (player.GameContext is IGameServerContext { GuildServer: { } guilds } server)
         {
             if (await TryRequestAsync(player, server, guilds, targetGuildName, warType).ConfigureAwait(false) is { } failure)

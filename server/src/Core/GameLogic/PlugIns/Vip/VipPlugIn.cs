@@ -194,7 +194,7 @@ public class VipPlugIn : IFeaturePlugIn, IExperienceCalculationPlugIn, ISupportC
         await player.ShowAsync<IHnmoVipViewPlugIn>(v => v.ShowVipAsync(requestId, json)).ConfigureAwait(false);
     }
 
-    private VipLevelDefinition? GetActiveLevel(string login, DateTime nowUtc)
+    internal VipLevelDefinition? GetActiveLevel(string login, DateTime nowUtc)
     {
         var cfg = this.Configuration ?? new VipConfiguration();
         var state = this.StateStore.Read<VipState>(cfg.FileName, SectionKey);

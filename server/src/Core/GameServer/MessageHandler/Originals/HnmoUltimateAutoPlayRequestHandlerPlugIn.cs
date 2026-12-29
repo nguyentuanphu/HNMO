@@ -53,7 +53,8 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var attributes = sender.Attributes;
-        var isVip = attributes is not null && attributes[Stats.IsVip] > 0;
+        var vipTier = AutoPlayFeatureModes.GetVipTier(sender);
+        var isVip = vipTier >= 1;
         var level = attributes is not null ? (int)attributes[Stats.Level] : 0;
         var masterLevel = attributes is not null ? (int)attributes[Stats.MasterLevel] : 0;
         var active = attributes is not null && attributes[Stats.IsMuHelperActive] > 0;
@@ -80,6 +81,9 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var allowed = reason.Length == 0;
         var zenCost = cfg.Enabled ? Math.Max(0, MuHelperZenCostCalculator.Calculate(sender, cfg, sender.GameContext.Clock.UtcNow)) : 0;
+        var modes = cfg.FeatureModes ?? new AutoPlayFeatureModes();
+        var featureModes = modes.ToDictionary().ToDictionary(kv => kv.Key, kv => kv.Value.ToString(), StringComparer.Ordinal);
+        var featureAccess = modes.GetEffectiveAccess(vipTier, cfg.HigherVipMinLevel);
 
         var json = JsonSerializer.Serialize(
             new
@@ -89,6 +93,8 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
                 active,
                 reason,
                 isVip,
+                vipTier,
+                higherVipMinLevel = cfg.HigherVipMinLevel,
                 level,
                 masterLevel,
                 minLevel,
@@ -97,6 +103,9 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
                 payIntervalSeconds = (int)Math.Max(0, cfg.PayInterval.TotalSeconds),
                 stageIntervalSeconds = (int)Math.Max(0, cfg.StageInterval.TotalSeconds),
                 costPerStage = cfg.CostPerStage,
+                featureModes,
+                featureAccess,
+                defaultCharacterSettings = cfg.DefaultCharacterSettings,
             },
             JsonOptions);
 
