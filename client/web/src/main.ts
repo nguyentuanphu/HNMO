@@ -5157,6 +5157,13 @@ if (hudTools && hudToolsToggle) {
     e.stopPropagation();
     setToolsExpanded(!hudTools.classList.contains('expanded'));
   });
+  const updateToolsToggleLabel = () => {
+    const label = currentLanguage() === 'vi' ? 'Cài đặt & công cụ' : 'Settings & tools';
+    hudToolsToggle.title = label;
+    hudToolsToggle.setAttribute('aria-label', label);
+  };
+  updateToolsToggleLabel();
+  onLanguageChange(updateToolsToggleLabel);
   document.getElementById('guideButton')?.addEventListener('click', () => setToolsExpanded(false));
   const switchCharacterButton = document.getElementById('switchCharacterButton');
   if (switchCharacterButton) {

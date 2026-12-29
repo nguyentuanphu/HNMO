@@ -159,6 +159,9 @@ const EXTRA_CSS = `
 #panel { pointer-events: auto; }
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
 .option-dropdown-value { display: flex; align-items: center; line-height: 1.25; min-height: 20px; padding-top: 2px; padding-bottom: 2px; overflow: visible; }
+.option-tab-panel { padding-bottom: 32px; scrollbar-width: thin; scrollbar-color: rgba(201, 162, 74, 0.45) transparent; }
+.option-tab-panel::-webkit-scrollbar { width: 6px; height: 6px; }
+.option-tab-panel::-webkit-scrollbar-thumb { background: rgba(201, 162, 74, 0.45); border-radius: 3px; }
 .level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
 /* The UI size list (8 sizes) opens upward: it stays below the tabs and scrolls. */
