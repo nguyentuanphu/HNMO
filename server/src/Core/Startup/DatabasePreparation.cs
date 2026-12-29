@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="updates">Installs updates of the data.</param>
 /// <param name="logger">The logger.</param>
 /// <param name="timeProvider">The clock; by default the one of the system.</param>
+/// <param name="sharedRealmSchema">Optional initializer ensuring runtime raw-SQL tables after schema creation/update.</param>
 public sealed class DatabasePreparation(
     IMigratableDatabaseContextProvider contextProvider,
     RealmProfile realm,
@@ -26,7 +27,8 @@ public sealed class DatabasePreparation(
     IReadOnlyCollection<IDataInitializationPlugIn> initializations,
     DataUpdateService updates,
     ILogger<DatabasePreparation> logger,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    ISharedRealmSchemaInitializer? sharedRealmSchema = null)
 {
     /// <summary>The number of game servers in a new database.</summary>
     /// <remarks>Unconfirmed.</remarks>
@@ -71,11 +73,20 @@ public sealed class DatabasePreparation(
             }
 
             await this.InitializeAsync(decision.RecreateSchema, realm.PortOffset + offset).ConfigureAwait(false);
+            if (sharedRealmSchema is not null)
+            {
+                await sharedRealmSchema.EnsureSchemaAsync(realm.Season, cancellationToken).ConfigureAwait(false);
+            }
+
             return;
         }
 
         await this.InstallDataUpdatesAsync().ConfigureAwait(false);
         await this.MovePortsAsync(realm.PortOffset).ConfigureAwait(false);
+        if (sharedRealmSchema is not null)
+        {
+            await sharedRealmSchema.EnsureSchemaAsync(realm.Season, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static async Task RecoverAsync(IInterruptedRestoreRecovery recovery, CancellationToken cancellationToken)

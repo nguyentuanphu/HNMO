@@ -6,6 +6,7 @@ namespace HNMO.Persistence.Initialization.Tables;
 
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.Persistence.Initialization.RealmData;
 
 /// <summary>Takes the content of the game from tables.</summary>
 /// <param name="read">Reads a file of the version by its name; <c>null</c> if there is none.</param>
@@ -29,6 +30,19 @@ public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> g
     /// <inheritdoc />
     /// <remarks>Classic has a few monsters whose version isn't known, but which are there.</remarks>
     public bool IsFinished => true;
+
+    /// <summary>Creates a <see cref="TableGameContent"/> backed by an <see cref="IRealmDataSource"/> with terrain loading wired.</summary>
+    /// <param name="source">The realm data source providing tables and terrain assets.</param>
+    /// <param name="getClientSerial">Gets the client serial bytes by SHA-256 hex hash.</param>
+    /// <param name="terrainPrefix">Optional prefix prepended to terrain file names (for example <c>"terrains/"</c>).</param>
+    /// <returns>A configured <see cref="TableGameContent"/> instance.</returns>
+    public static TableGameContent FromRealmDataSource(IRealmDataSource source, Func<string, byte[]> getClientSerial, string terrainPrefix = "")
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(getClientSerial);
+        var terrains = new TerrainFiles(name => source.ReadAsset(string.IsNullOrEmpty(terrainPrefix) ? name : $"{terrainPrefix}{name}"));
+        return new TableGameContent(source.ReadAsset, getClientSerial, terrains);
+    }
 
     /// <inheritdoc />
     public byte[] GetClientSerial(string hash) => getClientSerial(hash);
