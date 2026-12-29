@@ -26,7 +26,7 @@ const MOVE_FIX_CSS = `
 #panel:not(.s9-frame) #head .col-map { left: 37% !important; --fit-w: 44px; }
 #panel:not(.s9-frame) #head .col-level { left: 61% !important; --fit-w: 46px; }
 #panel:not(.s9-frame) #head .col-zen { left: 85% !important; --fit-w: 40px; }
-#panel.s9-frame #head .col-strife { --fit-w: 68px; }
+#panel.s9-frame #head .col-strife { --fit-w: 44px; }
 #panel.s9-frame #head .col-map { --fit-w: 58px; }
 #panel.s9-frame #head .col-level { --fit-w: 54px; }
 #panel.s9-frame #head .col-zen { --fit-w: 46px; }

@@ -90,8 +90,8 @@
 .attr-label-ene, .attr-value-ene { top: 301px; }
 .attr-label-cmd, .attr-value-cmd { top: 356px; }
 
-.attr-lines { position: absolute; left: 12px; right: 10px; pointer-events: none; }
-.attr-lines span { display: block; line-height: 13px; font-size: 9.5px; font-family: "token(font-body)"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.attr-lines { position: absolute; left: 16px; right: 12px; pointer-events: none; }
+.attr-lines span { display: block; line-height: 13px; font-size: 11px; font-family: "token(font-body)"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .attr-lines-str { top: 145px; }
 .attr-lines-agi { top: 212px; }
 .attr-lines-vit { top: 277px; }
