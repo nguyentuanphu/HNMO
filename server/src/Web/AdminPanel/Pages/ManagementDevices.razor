@@ -1,6 +1,7 @@
 @page "/management-devices"
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.Dashboard
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 <AdminPageTitle>@L("Management devices", "Thiết bị quản lý")</AdminPageTitle>
@@ -14,6 +15,7 @@
              RequiresRestart="false" />
 </div>
 <PageHelp Text='@L("Pair remote management devices over your private network with scoped roles, review active sessions, revoke access at any time, and save the recovery key needed to open encrypted backups kept on paired devices.", "Ghép nối thiết bị quản lý từ xa qua mạng riêng với quyền hạn rõ ràng, xem các phiên đang hoạt động, thu hồi quyền bất cứ lúc nào và lưu khóa khôi phục để mở các bản sao lưu mã hóa giữ trên thiết bị đã ghép nối.")' />
+<RemoteAdminSafetyCard />
 
 @if (this._accessDenied)
 {
