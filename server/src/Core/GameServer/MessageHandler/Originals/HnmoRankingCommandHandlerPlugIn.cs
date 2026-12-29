@@ -31,6 +31,8 @@ public class HnmoRankingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
     private const string UnavailableJson = "{\"enabled\":false,\"rows\":[]}";
 
+    private static readonly string[] StatKeys = ["str", "agi", "vit", "ene", "cmd"];
+
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
     /// <inheritdoc />
@@ -81,10 +83,9 @@ public class HnmoRankingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         }
     }
 
-    private static bool TryParseBulkAdd(string payload, out string stat, out int amount)
+    private static bool TryParseBulkAdd(string payload, out Dictionary<string, int> allocations)
     {
-        stat = string.Empty;
-        amount = 0;
+        allocations = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(payload))
         {
             return false;
@@ -100,30 +101,52 @@ public class HnmoRankingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                     return false;
                 }
 
+                string? singleStat = null;
+                int? singleAmount = null;
+                var hasStatMap = false;
+
                 foreach (var prop in doc.RootElement.EnumerateObject())
                 {
                     if ((string.Equals(prop.Name, "stat", StringComparison.OrdinalIgnoreCase)
                             || string.Equals(prop.Name, "code", StringComparison.OrdinalIgnoreCase))
                         && prop.Value.ValueKind == JsonValueKind.String)
                     {
-                        stat = prop.Value.GetString()?.Trim().ToLowerInvariant() ?? string.Empty;
+                        singleStat = prop.Value.GetString()?.Trim().ToLowerInvariant();
                     }
                     else if (string.Equals(prop.Name, "amount", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(prop.Name, "points", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetInt32(out var n))
+                        if (!TryReadInt(prop.Value, out var parsedSingle))
                         {
-                            amount = n;
+                            return false;
                         }
-                        else if (prop.Value.ValueKind == JsonValueKind.String
-                            && int.TryParse(prop.Value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s))
+
+                        singleAmount = parsedSingle;
+                    }
+                    else if (StatKeys.Contains(prop.Name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        if (!TryReadInt(prop.Value, out var val) || val < 0 || val > ushort.MaxValue)
                         {
-                            amount = s;
+                            return false;
                         }
+
+                        hasStatMap = true;
+                        allocations[prop.Name.ToLowerInvariant()] = val;
                     }
                 }
 
-                return !string.IsNullOrEmpty(stat) && amount > 0 && amount <= ushort.MaxValue;
+                if (hasStatMap)
+                {
+                    return allocations.Values.Any(v => v > 0);
+                }
+
+                if (!string.IsNullOrEmpty(singleStat) && singleAmount is > 0 and <= ushort.MaxValue)
+                {
+                    allocations[singleStat] = singleAmount.Value;
+                    return true;
+                }
+
+                return false;
             }
             catch (JsonException)
             {
@@ -132,15 +155,33 @@ public class HnmoRankingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var parts = payload.Split([' ', '\t', ':'], 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length != 2)
+        if (parts.Length != 2
+            || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var amount)
+            || amount <= 0
+            || amount > ushort.MaxValue)
         {
             return false;
         }
 
-        stat = parts[0].ToLowerInvariant();
-        return int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out amount)
-            && amount > 0
-            && amount <= ushort.MaxValue;
+        allocations[parts[0].ToLowerInvariant()] = amount;
+        return true;
+
+        static bool TryReadInt(JsonElement element, out int result)
+        {
+            if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out result))
+            {
+                return true;
+            }
+
+            if (element.ValueKind == JsonValueKind.String
+                && int.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
+            {
+                return true;
+            }
+
+            result = 0;
+            return false;
+        }
     }
 
     private async ValueTask HandleBulkAddStatsAsync(Player sender, PlayerRankingPlugIn plugIn, string payload)
@@ -153,7 +194,7 @@ public class HnmoRankingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (!TryParseBulkAdd(payload, out var stat, out var amount))
+        if (!TryParseBulkAdd(payload, out var allocations))
         {
             var invalid = sender.GetText("Invalid stat allocation request.", "Yêu cầu cộng điểm không hợp lệ.");
             await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(invalid, MessageType.BlueNormal)).ConfigureAwait(false);
@@ -161,7 +202,9 @@ public class HnmoRankingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        var (_, msg) = await plugIn.HandleBulkAddStatsAsync(sender, stat, amount).ConfigureAwait(false);
+        var (_, msg) = allocations.Count == 1
+            ? await plugIn.HandleBulkAddStatsAsync(sender, allocations.First().Key, allocations.First().Value).ConfigureAwait(false)
+            : await plugIn.HandleBulkAddStatsAsync(sender, allocations).ConfigureAwait(false);
         await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
     }
 }

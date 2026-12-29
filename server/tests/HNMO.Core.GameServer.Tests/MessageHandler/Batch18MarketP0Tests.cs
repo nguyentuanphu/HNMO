@@ -62,7 +62,7 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
     {
         var market = new MarketPlugIn
         {
-            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 10, FeePercent = 10, AllowWCoinC = true, AllowWCoinP = false },
+            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 10, FeePercent = 10, BuyerAccessFee = 0, AllowWCoinC = true, AllowWCoinP = false },
             StateStore = this._store,
             SavePlayer = _ => true,
         };

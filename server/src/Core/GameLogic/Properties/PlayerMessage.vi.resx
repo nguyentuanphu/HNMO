@@ -873,6 +873,9 @@
   <data name="PlayerIsAlreadyInParty" xml:space="preserve">
     <value>{0} đã ở trong tổ đội.</value>
   </data>
+  <data name="PlayerNotAcceptingRequestsFormat" xml:space="preserve">
+    <value>{0} hiện đang tắt nhận lời mời.</value>
+  </data>
   <data name="PlayerKillCountMustBePositive" xml:space="preserve">
     <value>Số lần giết người phải lớn hơn 0.</value>
   </data>

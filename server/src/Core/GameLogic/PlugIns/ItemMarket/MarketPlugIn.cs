@@ -10,6 +10,7 @@ using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.AccountSafety;
@@ -264,6 +265,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         if (string.Equals(target.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
         {
             error = "ownListing";
+            return false;
+        }
+
+        if (cfg.BuyerAccessFee > 0 && (snapshot is null || !snapshot.BuyerAccessPaid.Contains(account.LoginName)))
+        {
+            error = "buyerAccessRequired";
             return false;
         }
 
@@ -803,6 +810,20 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         var now = player.GameContext.Clock.UtcNow;
         var login = player.Account?.LoginName ?? string.Empty;
         var state = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey) ?? new MarketState();
+        var safety = AccountSafetyPlugIn.Find(player.GameContext);
+        var bagItems = player.Inventory is { } inv
+            ? inv.Items
+                .Where(i =>
+                    i.ItemSlot >= StorageLayout.Inventory.SingleSlotCount
+                    && i.Definition is { } def
+                    && i.ExpiresAtUtc is null
+                    && !player.GameContext.Restrictions.IsBound(i)
+                    && (safety is null || !safety.IsItemLocked(player, i))
+                    && !cfg.BannedItems.Contains($"{def.Group}:{def.Number}", StringComparer.OrdinalIgnoreCase))
+                .OrderBy(i => i.ItemSlot)
+                .Select(BuildBagItemDto)
+                .ToList()
+            : [];
 
         var payload = new
         {
@@ -835,18 +856,91 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 price = l.Price,
                 listedAt = new DateTimeOffset(l.ListedAtUtc, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 expiresAt = new DateTimeOffset(l.ExpiresAtUtc, TimeSpan.Zero).ToUnixTimeMilliseconds(),
-                item = new { group = l.Group, number = l.Number, level = l.Level },
+                item = BuildListingItemDto(player.GameContext, l),
             }),
             deliveries = Array.Empty<object>(),
             pendingZen = state.PendingZenByAccount.GetValueOrDefault(login),
             pendingCoins = state.PendingCoinsByAccount.GetValueOrDefault(login),
             history = state.History.Take(50),
-            bagItems = Array.Empty<object>(),
+            bagItems,
             @event = eventNotice,
         };
 
         var json = JsonSerializer.Serialize(payload, JsonOptions);
         await player.ShowAsync<IHnmoMarketViewPlugIn>(v => v.ShowMarketAsync(json, true)).ConfigureAwait(false);
+    }
+
+    private static object BuildBagItemDto(Item item)
+    {
+        var def = item.Definition!;
+        var options = item.ItemOptions
+            .Select(l => new
+            {
+                optionTypeId = l.ItemOption?.OptionType?.Id,
+                number = l.ItemOption?.Number ?? 0,
+                level = l.Level,
+                index = l.Index,
+            })
+            .ToList();
+        var typeIds = item.ItemOptions.Select(l => l.ItemOption?.OptionType?.Id).Where(id => id is not null).ToHashSet();
+        var hasAncient = typeIds.Contains(ItemOptionTypes.AncientOption.Id)
+            || typeIds.Contains(ItemOptionTypes.AncientBonus.Id)
+            || item.ItemSetGroups.Any(s => s.AncientSetDiscriminator != 0);
+
+        return new
+        {
+            slot = item.ItemSlot,
+            group = def.Group,
+            number = def.Number,
+            name = def.Name.ToString(),
+            level = item.Level,
+            durability = item.Durability,
+            hasSkill = item.HasSkill,
+            hasLuck = typeIds.Contains(ItemOptionTypes.Luck.Id),
+            excellent = typeIds.Contains(ItemOptionTypes.Excellent.Id),
+            harmony = typeIds.Contains(ItemOptionTypes.HarmonyOption.Id),
+            guardian = typeIds.Contains(ItemOptionTypes.GuardianOption.Id),
+            ancient = hasAncient,
+            socketCount = item.SocketCount,
+            options,
+        };
+    }
+
+    private static object BuildListingItemDto(IGameContext context, MarketListing listing)
+    {
+        var snap = listing.ItemSnapshot;
+        var def = snap?.FindDefinition(context)
+            ?? context.Configuration.Items.FirstOrDefault(i => i.Group == listing.Group && i.Number == listing.Number);
+        var options = snap?.Options
+            .Select(o => new
+            {
+                optionTypeId = o.OptionTypeId,
+                number = o.Number,
+                level = o.Level,
+                index = o.Index,
+            })
+            .ToList() ?? [];
+        var typeIds = snap?.Options.Select(o => o.OptionTypeId).Where(id => id is not null).ToHashSet() ?? [];
+        var hasAncient = typeIds.Contains(ItemOptionTypes.AncientOption.Id)
+            || typeIds.Contains(ItemOptionTypes.AncientBonus.Id)
+            || (snap?.ItemSets.Any(s => s.AncientSetDiscriminator != 0) ?? false);
+
+        return new
+        {
+            group = listing.Group,
+            number = listing.Number,
+            name = def?.Name.ToString() ?? string.Empty,
+            level = listing.Level,
+            durability = snap?.Durability ?? (def?.Durability ?? 0),
+            hasSkill = snap?.HasSkill ?? false,
+            hasLuck = typeIds.Contains(ItemOptionTypes.Luck.Id),
+            excellent = typeIds.Contains(ItemOptionTypes.Excellent.Id),
+            harmony = typeIds.Contains(ItemOptionTypes.HarmonyOption.Id),
+            guardian = typeIds.Contains(ItemOptionTypes.GuardianOption.Id),
+            ancient = hasAncient,
+            socketCount = snap?.SocketCount ?? 0,
+            options,
+        };
     }
 
     private static bool IsCurrencyAllowed(MarketConfiguration cfg, string? currency, out string canonical)

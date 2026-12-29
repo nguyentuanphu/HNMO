@@ -101,7 +101,7 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
 
         var market = new MarketPlugIn
         {
-            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 0 },
+            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 0, BuyerAccessFee = 0 },
             StateStore = this._store,
             SavePlayer = _ => true,
         };
@@ -162,7 +162,7 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
         Assert.That(this.Player.Money, Is.EqualTo(700));
     }
 
-    /// <summary>Escrow handler transitions contracts for participants and refuses non-participants.</summary>
+    /// <summary>Escrow handler fails closed across all mutating actions until real asset transfer is wired.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task EscrowActionsEnforceParticipationAndTransitionAsync()
@@ -187,39 +187,26 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
                 CreatedUtc = this.World.Clock.UtcNow,
                 DeadlineUtc = this.World.Clock.UtcNow.AddHours(1),
             });
-            next.OpenContracts.Add(new EscrowContractsPlugIn.EscrowContract
-            {
-                Id = "c2",
-                SellerLogin = "stranger1",
-                BuyerLogin = "stranger2",
-                Price = 100,
-                CreatedUtc = this.World.Clock.UtcNow,
-                DeadlineUtc = this.World.Clock.UtcNow.AddHours(1),
-            });
             return next;
         });
 
         var handler = new HnmoEscrowCommandHandlerPlugIn();
 
-        // Seller cannot buy own contract; buyer pays c1 (action 2), then claim/release (action 4).
+        // Action 0 returns safe disabled read response with empty lists.
         _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(2, "c1")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"isError\":true"));
+        await handler.HandlePacketAsync(this.Player, BuildEscrow(0, string.Empty)).ConfigureAwait(false);
+        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"ok\":true").And.Contain("\"enabled\":false").And.Contain("\"contracts\":[]"));
 
-        // Unpaid contract cannot be released (action 4).
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(4, "c1")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"isError\":true"));
+        // Every mutating action fails closed without altering persisted state.
+        foreach (var action in new byte[] { 1, 2, 3, 4, 5, 12 })
+        {
+            _ = this.Connection.TakePackets();
+            await handler.HandlePacketAsync(this.Player, BuildEscrow(action, "c1")).ConfigureAwait(false);
+            Assert.That(this.DecodeJson(0x4D), Does.Contain("\"ok\":false").And.Contain("\"enabled\":false").And.Contain("\"error\":\"unavailable\""));
+        }
 
-        // Mark c1 Paid directly to verify release transition succeeds once paid.
-        escrow.MarkPaid("c1", this.World.Clock.UtcNow);
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(4, "c1")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("released"));
-
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(4, "c2")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"isError\":true"));
+        var state = this._store.Read<EscrowContractsPlugIn.EscrowState>(escrow.Configuration.FileName, EscrowContractsPlugIn.SectionKey)!;
+        Assert.That(state.OpenContracts.Single().Status, Is.EqualTo(EscrowContractsPlugIn.EscrowContractStatus.Pending));
     }
 
     /// <summary>Gift code action, extended redeem, lucky number, item stacks, missions, guilds, marriage, custom ranks, and account safety execute cleanly.</summary>

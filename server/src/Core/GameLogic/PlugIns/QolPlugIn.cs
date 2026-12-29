@@ -59,9 +59,7 @@ public class QolPlugIn :
         if (this.IsBlockingRequests(args.Receiver))
         {
             args.Cancel = true;
-            args.Requester.ShowMessage(() => args.Requester.GetText(
-                $"{args.Receiver.Name} is not accepting requests right now.",
-                $"{args.Receiver.Name} hiện đang tắt nhận lời mời."));
+            args.Requester.ShowMessage(() => string.Format(System.Globalization.CultureInfo.InvariantCulture, PlayerMessage.PlayerNotAcceptingRequestsFormat, args.Receiver.Name));
         }
 
         return default;

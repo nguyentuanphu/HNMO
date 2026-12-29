@@ -883,6 +883,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>PlayerIsAlreadyInParty</c>.</summary>
     public static string PlayerIsAlreadyInParty => GetText(nameof(PlayerIsAlreadyInParty));
 
+    /// <summary>Gets the text <c>PlayerNotAcceptingRequestsFormat</c>.</summary>
+    public static string PlayerNotAcceptingRequestsFormat => GetText(nameof(PlayerNotAcceptingRequestsFormat));
+
     /// <summary>Gets the text <c>PlayerKillCountMustBePositive</c>.</summary>
     public static string PlayerKillCountMustBePositive => GetText(nameof(PlayerKillCountMustBePositive));
 

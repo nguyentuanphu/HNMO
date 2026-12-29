@@ -96,7 +96,7 @@ internal sealed class Batch18F5CodesAndVaultTests : ViewTestBase
         Assert.That(this.DecodeJson(0x3B), Is.Not.Empty);
     }
 
-    /// <summary>Escrow enforces 0=state, 1=create, 2=buy (buyer only), 3=cancel (pending only), 4=claim (never unpaid!), and rejects unknown actions.</summary>
+    /// <summary>Escrow fails closed on all mutating actions (1..15) and returns safe disabled state on action 0.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task EscrowActionCodesAndUnpaidReleaseGuardAsync()
@@ -105,57 +105,23 @@ internal sealed class Batch18F5CodesAndVaultTests : ViewTestBase
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(escrow);
         await this.EnterAsync(Extended).ConfigureAwait(false);
         this.Player.Account!.LoginName = "seller1";
-        var login = this.Player.Account.LoginName;
         var handler = new HnmoEscrowCommandHandlerPlugIn();
 
-        // 1 = create contract as seller.
         _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(1, "{\"buyerLogin\":\"otherbuyer\",\"currency\":\"Zen\",\"price\":500}")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"isError\":false"));
-        var created = this._store.Read<EscrowContractsPlugIn.EscrowState>(escrow.Configuration.FileName, EscrowContractsPlugIn.SectionKey)!.OpenContracts.Single();
+        await handler.HandlePacketAsync(this.Player, BuildEscrow(0, string.Empty)).ConfigureAwait(false);
+        Assert.That(this.DecodeJson(0x4D), Does.Contain("\"ok\":true").And.Contain("\"enabled\":false").And.Contain("\"contracts\":[]"));
 
-        // 4 = claim on unpaid Pending contract must be REFUSED.
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(4, created.Id)).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("Unpaid contracts cannot be released"));
-
-        // 3 = cancel pending contract succeeds.
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(3, created.Id)).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("Contract cancelled"));
-
-        // Seed contract where Player is buyer -> 4=claim unpaid STILL refused; 2=buy succeeds; 4=claim after Paid succeeds.
-        this._store.Update<EscrowContractsPlugIn.EscrowState>(escrow.Configuration.FileName, EscrowContractsPlugIn.SectionKey, cur =>
+        for (byte action = 1; action <= 15; action++)
         {
-            var next = cur ?? new EscrowContractsPlugIn.EscrowState();
-            next.OpenContracts.Add(new EscrowContractsPlugIn.EscrowContract
-            {
-                Id = "buyme",
-                SellerLogin = "seller99",
-                BuyerLogin = login,
-                Price = 200,
-                CreatedUtc = this.World.Clock.UtcNow,
-                DeadlineUtc = this.World.Clock.UtcNow.AddHours(1),
-            });
-            return next;
-        });
+            _ = this.Connection.TakePackets();
+            await handler.HandlePacketAsync(this.Player, BuildEscrow(action, "{\"buyerLogin\":\"otherbuyer\",\"currency\":\"Zen\",\"price\":500}")).ConfigureAwait(false);
+            Assert.That(
+                this.DecodeJson(0x4D),
+                Does.Contain("\"ok\":false").And.Contain("\"enabled\":false").And.Contain("\"error\":\"unavailable\""),
+                $"Escrow action {action} must fail closed.");
+        }
 
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(4, "buyme")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("Unpaid contracts cannot be released"));
-
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(2, "buyme")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("marked as paid"));
-
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(4, "buyme")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("released"));
-
-        // Unknown action code 12 returns clean error.
-        _ = this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildEscrow(12, "buyme")).ConfigureAwait(false);
-        Assert.That(this.DecodeJson(0x4D), Does.Contain("Unsupported escrow action"));
+        Assert.That(this._store.Read<EscrowContractsPlugIn.EscrowState>(escrow.Configuration.FileName, EscrowContractsPlugIn.SectionKey), Is.Null);
     }
 
     /// <summary>Item Stacks uses 0=state, 1=split, 2=unlock (rejects 3); Custom Ranks uses 0=state, 1=select (rejects 2).</summary>

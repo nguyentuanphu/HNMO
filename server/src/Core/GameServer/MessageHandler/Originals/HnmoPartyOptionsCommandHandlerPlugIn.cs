@@ -78,7 +78,7 @@ public class HnmoPartyOptionsCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
             case ActionAdvertise:
             {
-                var spot = ExtractSpotName(payload);
+                var (spot, minLevel, maxLevel) = ExtractAdvertiseArguments(payload);
                 if (string.IsNullOrWhiteSpace(spot))
                 {
                     var invalid = sender.GetText("Please enter a hunting spot name.", "Vui lòng nhập tên bãi luyện.");
@@ -87,7 +87,7 @@ public class HnmoPartyOptionsCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                     return;
                 }
 
-                var (_, msg) = await plugIn.SetSpotListingAsync(sender, spot).ConfigureAwait(false);
+                var (_, msg) = await plugIn.SetSpotListingAsync(sender, spot, minLevel, maxLevel).ConfigureAwait(false);
                 await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
                 break;
             }
@@ -132,24 +132,54 @@ public class HnmoPartyOptionsCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         }
     }
 
-    private static string ExtractSpotName(string payload)
+    private static (string Spot, int? MinLevel, int? MaxLevel) ExtractAdvertiseArguments(string payload)
     {
         if (payload.StartsWith('{'))
         {
             try
             {
                 using var doc = JsonDocument.Parse(payload);
-                return TryGetString(doc.RootElement, "spot")
+                var spot = TryGetString(doc.RootElement, "spot")
                     ?? TryGetString(doc.RootElement, "spotName")
                     ?? string.Empty;
+                var minLevel = TryGetInt(doc.RootElement, "minLevel");
+                var maxLevel = TryGetInt(doc.RootElement, "maxLevel");
+                return (spot, minLevel, maxLevel);
             }
             catch (JsonException)
             {
-                return string.Empty;
+                return (string.Empty, null, null);
             }
         }
 
-        return payload;
+        return (payload, null, null);
+    }
+
+    private static int? TryGetInt(JsonElement root, string name)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetInt32(out var val))
+                {
+                    return val;
+                }
+
+                if (prop.Value.ValueKind == JsonValueKind.String
+                    && int.TryParse(prop.Value.GetString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                {
+                    return parsed;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static string ExtractPassword(string payload)

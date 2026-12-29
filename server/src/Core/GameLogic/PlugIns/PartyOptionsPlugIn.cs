@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 
@@ -134,7 +135,7 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
 
         var leaderKey = leaderName?.Trim() ?? string.Empty;
         var pin = password?.Trim() ?? string.Empty;
-        if (string.IsNullOrEmpty(leaderKey) || string.IsNullOrEmpty(pin))
+        if (string.IsNullOrEmpty(leaderKey))
         {
             var usage = player.GetText("Usage: /partypass join <leader> <pin>", "Cách dùng: /partypass join <tên chủ pt> <mật khẩu>");
             await this.SendStateAsync(player, requested: true, success: false, usage).ConfigureAwait(false);
@@ -165,13 +166,40 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
         }
 
         var state = this.StateStore.Read<PartyOptionsState>(settings.FileName, SectionKey);
-        if (state is null
-            || !state.PasswordsByLeader.TryGetValue(leaderChar.Name, out var expectedPin)
-            || !string.Equals(expectedPin, pin, StringComparison.Ordinal))
+        var hasPassword = state is not null && state.PasswordsByLeader.TryGetValue(leaderChar.Name, out _);
+        SpotListing? spot = null;
+        var hasSpot = state is not null && state.SpotsByLeader.TryGetValue(leaderChar.Name, out spot);
+        if (hasPassword)
+        {
+            var expectedPin = state!.PasswordsByLeader[leaderChar.Name];
+            if (string.IsNullOrEmpty(pin) || !string.Equals(expectedPin, pin, StringComparison.Ordinal))
+            {
+                var badPin = player.GetText("Incorrect party password or no password set.", "Sai mật khẩu hoặc tổ đội chưa đặt mật khẩu.");
+                await this.SendStateAsync(player, requested: true, success: false, badPin).ConfigureAwait(false);
+                return (false, badPin);
+            }
+        }
+        else if (!hasSpot)
         {
             var badPin = player.GetText("Incorrect party password or no password set.", "Sai mật khẩu hoặc tổ đội chưa đặt mật khẩu.");
             await this.SendStateAsync(player, requested: true, success: false, badPin).ConfigureAwait(false);
             return (false, badPin);
+        }
+
+        if (spot is not null)
+        {
+            var serverMaxLevel = player.GameContext.Leveling.Rules.MaximumLevel;
+            var minLevel = Math.Max(1, spot.MinLevel);
+            var maxLevel = spot.MaxLevel > 0 ? Math.Min(spot.MaxLevel, serverMaxLevel) : serverMaxLevel;
+            var playerLevel = (int)(player.Attributes?[Stats.Level] ?? 1);
+            if (playerLevel < minLevel || playerLevel > maxLevel)
+            {
+                var rangeMsg = player.GetText(
+                    $"Level {playerLevel} is outside this party's range ({minLevel}-{maxLevel}).",
+                    $"Cấp độ {playerLevel} nằm ngoài giới hạn tổ đội ({minLevel}-{maxLevel}).");
+                await this.SendStateAsync(player, requested: true, success: false, rangeMsg).ConfigureAwait(false);
+                return (false, rangeMsg);
+            }
         }
 
         var joined = leader.Party is { } targetParty
@@ -193,8 +221,10 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
     /// <summary>Registers or clears an auto-spot party listing for <paramref name="player"/>.</summary>
     /// <param name="player">The leader player.</param>
     /// <param name="spotName">Hunting spot label, or empty to clear.</param>
+    /// <param name="minLevel">Optional minimum character level.</param>
+    /// <param name="maxLevel">Optional maximum character level.</param>
     /// <returns>Outcome flag and localized message.</returns>
-    public async ValueTask<(bool Success, string Message)> SetSpotListingAsync(Player player, string? spotName)
+    public async ValueTask<(bool Success, string Message)> SetSpotListingAsync(Player player, string? spotName, int? minLevel = null, int? maxLevel = null)
     {
         var settings = this.Configuration ??= new();
         if (!settings.AllowAutoSpotParty)
@@ -231,6 +261,18 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
             return (true, cleared);
         }
 
+        var serverMaxLevel = player.GameContext.Leveling.Rules.MaximumLevel;
+        var resolvedMin = minLevel ?? 1;
+        var resolvedMax = maxLevel ?? serverMaxLevel;
+        if (resolvedMin < 1 || resolvedMax < resolvedMin || resolvedMax > serverMaxLevel)
+        {
+            var badRange = player.GetText(
+                $"Level range must be between 1 and {serverMaxLevel} with min <= max.",
+                $"Giới hạn cấp phải từ 1 đến {serverMaxLevel} và cấp thấp <= cấp cao.");
+            await this.SendStateAsync(player, requested: true, success: false, badRange).ConfigureAwait(false);
+            return (false, badRange);
+        }
+
         this.StateStore.Update<PartyOptionsState>(settings.FileName, SectionKey, current =>
         {
             var next = current ?? new();
@@ -238,6 +280,8 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
             {
                 LeaderName = character.Name,
                 SpotName = normalizedSpot,
+                MinLevel = resolvedMin,
+                MaxLevel = resolvedMax,
                 HasPassword = next.PasswordsByLeader.ContainsKey(character.Name),
                 UpdatedUtc = player.GameContext.Clock.UtcNow,
             };
@@ -293,8 +337,8 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
                     leaderName = s.LeaderName,
                     mapName = leader.CurrentMap?.Definition.Name.ToString() ?? string.Empty,
                     spotName = s.SpotName,
-                    minLevel = 1,
-                    maxLevel = player.GameContext.Leveling.Rules.MaximumLevel,
+                    minLevel = Math.Max(1, s.MinLevel),
+                    maxLevel = s.MaxLevel > 0 ? Math.Min(s.MaxLevel, player.GameContext.Leveling.Rules.MaximumLevel) : player.GameContext.Leveling.Rules.MaximumLevel,
                     hasPassword = s.HasPassword || (state is not null && state.PasswordsByLeader.ContainsKey(s.LeaderName)),
                     memberCount = count,
                     maxSize,
@@ -315,8 +359,8 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
             {
                 spotName = mySpot.SpotName,
                 hasPassword = hasOwnPassword,
-                minLevel = 1,
-                maxLevel = player.GameContext.Leveling.Rules.MaximumLevel,
+                minLevel = Math.Max(1, mySpot.MinLevel),
+                maxLevel = mySpot.MaxLevel > 0 ? Math.Min(mySpot.MaxLevel, player.GameContext.Leveling.Rules.MaximumLevel) : player.GameContext.Leveling.Rules.MaximumLevel,
             },
             notice = string.IsNullOrEmpty(message) ? null : new
             {
@@ -345,6 +389,10 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
         public string LeaderName { get; set; } = string.Empty;
 
         public string SpotName { get; set; } = string.Empty;
+
+        public int MinLevel { get; set; } = 1;
+
+        public int MaxLevel { get; set; }
 
         public bool HasPassword { get; set; }
 

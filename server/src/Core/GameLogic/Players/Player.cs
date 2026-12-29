@@ -175,6 +175,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets or sets who has asked last whether the player joins a party, until there is an answer.</summary>
     public Player? LastPartyRequester { get; set; }
 
+    /// <summary>Gets or sets the UTC timestamp when <see cref="LastPartyRequester"/> sent the pending party request.</summary>
+    public DateTime? LastPartyRequestUtc { get; set; }
+
     /// <summary>Gets or sets a value indicating whether friends see that the player is in the game.</summary>
     public bool OnlineAsFriend { get; set; } = true;
 
@@ -1059,6 +1062,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             if (await this.PlayerState.TryAdvanceFromAsync([GameLogic.PlayerState.PartyRequest, GameLogic.PlayerState.GuildRequest], GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
             {
                 this.LastPartyRequester = null;
+                this.LastPartyRequestUtc = null;
                 this.LastGuildRequester = null;
             }
 
@@ -1398,6 +1402,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             if (IsDead())
             {
                 this.LastPartyRequester = null;
+                this.LastPartyRequestUtc = null;
                 this.LastGuildRequester = null;
                 this.Vault = null;
                 this.OpenedNpc = null;
@@ -1669,6 +1674,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this.OpenedNpc = null;
             this.BackupInventory = null;
             this.LastPartyRequester = null;
+            this.LastPartyRequestUtc = null;
             this.LastGuildRequester = null;
             this._guildRelationshipQuestion = null;
             this._guildStatus = null;

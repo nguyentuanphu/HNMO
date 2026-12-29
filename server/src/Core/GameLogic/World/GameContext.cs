@@ -880,7 +880,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         {
             if (context.FeaturePlugIns.GetPlugIn<PlugIns.QolPlugIn>() is { } qol && qol.IsBlockingRequests(target))
             {
-                return target.Name + " is not accepting requests right now.";
+                return string.Format(System.Globalization.CultureInfo.InvariantCulture, Properties.PlayerMessage.PlayerNotAcceptingRequestsFormat, target.Name);
             }
 
             return GameLogic.DuelRules.Instance.GetRequestRefusal(player, target);
