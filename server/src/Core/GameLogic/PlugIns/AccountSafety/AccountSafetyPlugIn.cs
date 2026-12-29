@@ -834,7 +834,7 @@ public class AccountSafetyPlugIn :
             }
 
             var changed = false;
-            foreach (var arrayName in new[] { "LockedItems", "Locks" })
+            foreach (var arrayName in new[] { "LockedItems", "Locks", "AccountLocks" })
             {
                 var arrayPair = accountObj.FirstOrDefault(kv => kv.Key.Equals(arrayName, StringComparison.OrdinalIgnoreCase));
                 if (arrayPair.Value is not JsonArray arr)
@@ -969,6 +969,7 @@ public class AccountSafetyPlugIn :
                             {
                                 WrongTries = legacyRec.WrongTries,
                                 LockedOutUntilUtc = legacyRec.LockedOutUntilUtc,
+                                ClearedLegacyLocks = [.. legacyRec.ClearedLegacyLocks],
                                 ExtensionData = legacyRec.ExtensionData,
                             };
                             merged.Accounts[login] = target;

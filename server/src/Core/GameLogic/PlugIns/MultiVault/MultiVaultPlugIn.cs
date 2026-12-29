@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.MultiVault;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Administration;
@@ -311,6 +312,10 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
     public sealed class MultiVaultState
     {
         public Dictionary<string, AccountVaultMeta> Accounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Gets or sets unknown or future top-level fields preserved across JSON round-trips.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class AccountVaultMeta
@@ -320,6 +325,10 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         public int PurchasedExtraVaults { get; set; }
 
         public Dictionary<int, List<StoredVaultItem>> Pages { get; set; } = [];
+
+        /// <summary>Gets or sets unknown or future account-level fields preserved across JSON round-trips.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class StoredVaultItem
@@ -345,6 +354,10 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         public bool IsBound { get; set; }
 
         public List<StoredVaultOption> Options { get; set; } = [];
+
+        /// <summary>Gets or sets unknown or future item-level fields preserved across JSON round-trips.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class StoredVaultOption
@@ -356,5 +369,9 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         public int Level { get; set; }
 
         public int Index { get; set; }
+
+        /// <summary>Gets or sets unknown or future option-level fields preserved across JSON round-trips.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 }
