@@ -5,6 +5,7 @@
 namespace HNMO.Web.Tests;
 
 using System.Globalization;
+using System.IO;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -2845,6 +2846,277 @@ public sealed class ConfigHelperTests
         {
             CultureInfo.CurrentUICulture = originalCulture;
         }
+    }
+
+    /// <summary>UX-RAW-15: Rollback journal captures atomic snapshots with UTC timestamp + EN/VI summary and restores exact pre-apply values.</summary>
+    [Test]
+    public void RollbackJournalCapturesAtomicSnapshotAndRestoresExactParity()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-ux-raw-15-" + Guid.NewGuid().ToString("N")[..8]);
+        var journalPath = Path.Combine(tempDir, "rollback-journal.json");
+        try
+        {
+            var fixedNow = new DateTimeOffset(2026, 12, 29, 19, 30, 0, TimeSpan.Zero);
+            var journal = new ConfigHelperRollbackJournal(journalPath, () => fixedNow);
+            Assert.That(journal.CanRestore, Is.False);
+            Assert.That(journal.Count, Is.EqualTo(0));
+
+            var baseline = CreateSamplePresetDocument(manaMultiplier: 1.00, dropMultiplier: 1.00, expRate: 1.0f);
+            var entry = journal.RecordApply(
+                baseline,
+                "Skill Mana / AG & Buffs",
+                "Mana / AG & Buff Kỹ năng",
+                "Applied skill preset (0.50x Mana).",
+                "Đã áp dụng gói kỹ năng (0.50x Mana).",
+                changedFieldCount: 3);
+
+            Assert.That(journal.CanRestore, Is.True);
+            Assert.That(journal.Count, Is.EqualTo(1));
+            Assert.That(entry.TimestampUtc, Is.EqualTo(fixedNow));
+            Assert.That(entry.ChangedFieldCount, Is.EqualTo(3));
+            Assert.That(entry.LocalizedPresetLabel(false), Is.EqualTo("Skill Mana / AG & Buffs"));
+            Assert.That(entry.LocalizedPresetLabel(true), Is.EqualTo("Mana / AG & Buff Kỹ năng"));
+            Assert.That(entry.LocalizedSummary(false), Does.Contain("0.50x Mana"));
+            Assert.That(entry.LocalizedSummary(true), Does.Contain("0.50x Mana"));
+            Assert.That(File.Exists(journalPath), Is.True);
+            Assert.That(Directory.GetFiles(tempDir, "*.tmp"), Is.Empty);
+
+            // Reload from disk into a fresh journal instance and verify exact parity.
+            var reloaded = new ConfigHelperRollbackJournal(journalPath);
+            Assert.That(reloaded.LastLoadWasCorrupt, Is.False);
+            Assert.That(reloaded.Count, Is.EqualTo(1));
+            var popped = reloaded.RestoreLatest();
+            Assert.That(popped, Is.Not.Null);
+            Assert.That(popped!.Id, Is.EqualTo(entry.Id));
+            Assert.That(ConfigHelperPresetService.ExportPresetJson(popped.PreviousDocument), Is.EqualTo(ConfigHelperPresetService.ExportPresetJson(baseline)));
+            Assert.That(reloaded.Count, Is.EqualTo(0));
+            Assert.That(reloaded.CanRestore, Is.False);
+
+            // RestoreEntry by ID also works when multiple entries exist.
+            var doc2 = CreateSamplePresetDocument(manaMultiplier: 0.75, dropMultiplier: 1.50, expRate: 2.0f);
+            var e1 = reloaded.RecordApply(baseline, "Step 1", "Bước 1", "S1", "B1", 1);
+            var e2 = reloaded.RecordApply(doc2, "Step 2", "Bước 2", "S2", "B2", 2);
+            Assert.That(reloaded.Count, Is.EqualTo(2));
+            var restoredE1 = reloaded.RestoreEntry(e1.Id);
+            Assert.That(restoredE1, Is.Not.Null);
+            Assert.That(ConfigHelperPresetService.ExportPresetJson(restoredE1!.PreviousDocument), Is.EqualTo(ConfigHelperPresetService.ExportPresetJson(baseline)));
+            Assert.That(reloaded.Count, Is.EqualTo(1));
+            Assert.That(reloaded.Latest?.Id, Is.EqualTo(e2.Id));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>UX-RAW-15: Rollback journal enforces strict max 20 history cap, evicting oldest entries.</summary>
+    [Test]
+    public void RollbackJournalEnforcesMax20HistoryCapEvictingOldest()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-ux-raw-15-cap-" + Guid.NewGuid().ToString("N")[..8]);
+        var journalPath = Path.Combine(tempDir, "journal.json");
+        try
+        {
+            var tick = 0;
+            var baseTime = new DateTimeOffset(2026, 12, 29, 10, 0, 0, TimeSpan.Zero);
+            var journal = new ConfigHelperRollbackJournal(journalPath, () => baseTime.AddMinutes(tick++));
+
+            for (var i = 1; i <= 25; i++)
+            {
+                var doc = CreateSamplePresetDocument(manaMultiplier: 1.00 + (i * 0.01), dropMultiplier: 1.00, expRate: i);
+                journal.RecordApply(doc, $"Preset #{i}", $"Gói #{i}", $"Summary #{i}", $"Tóm tắt #{i}", i);
+            }
+
+            Assert.That(journal.Count, Is.EqualTo(ConfigHelperRollbackJournal.DefaultMaxEntries));
+            Assert.That(journal.Entries[0].PresetLabelEn, Is.EqualTo("Preset #25"));
+            Assert.That(journal.Entries[^1].PresetLabelEn, Is.EqualTo("Preset #6"));
+            Assert.That(journal.Entries.Any(e => e.PresetLabelEn == "Preset #5"), Is.False);
+
+            var reloaded = new ConfigHelperRollbackJournal(journalPath);
+            Assert.That(reloaded.Count, Is.EqualTo(20));
+            Assert.That(reloaded.Entries[0].PresetLabelEn, Is.EqualTo("Preset #25"));
+            Assert.That(reloaded.Entries[^1].PresetLabelEn, Is.EqualTo("Preset #6"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>UX-RAW-15: Corrupt, truncated, or partially invalid journal JSON recovers gracefully without crashing.</summary>
+    [Test]
+    public void RollbackJournalRecoversGracefullyFromCorruptAndTruncatedJson()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-ux-raw-15-corrupt-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // 1. Truncated / malformed JSON
+            var truncatedPath = Path.Combine(tempDir, "truncated.json");
+            File.WriteAllText(truncatedPath, "{ \"schemaVersion\": 1, \"entries\": [ { \"id\": \"abc\", ");
+            var j1 = new ConfigHelperRollbackJournal(truncatedPath);
+            Assert.That(j1.LastLoadWasCorrupt, Is.True);
+            Assert.That(j1.Count, Is.EqualTo(0));
+            Assert.That(j1.CanRestore, Is.False);
+
+            // 2. Wrong root JSON type
+            var wrongRootPath = Path.Combine(tempDir, "wrong-root.json");
+            File.WriteAllText(wrongRootPath, "\"not-an-object\"");
+            var j2 = new ConfigHelperRollbackJournal(wrongRootPath);
+            Assert.That(j2.LastLoadWasCorrupt, Is.True);
+            Assert.That(j2.Count, Is.EqualTo(0));
+
+            // 3. Partially corrupt array (1 valid entry + 1 invalid/null-document entry)
+            var validPath = Path.Combine(tempDir, "valid-seed.json");
+            var seedJournal = new ConfigHelperRollbackJournal(validPath);
+            var baseline = CreateSamplePresetDocument(manaMultiplier: 1.25, dropMultiplier: 1.50, expRate: 3.0f);
+            seedJournal.RecordApply(baseline, "Valid Entry", "Mục Hợp Lệ", "Valid summary", "Tóm tắt hợp lệ", 2);
+            var validJson = File.ReadAllText(validPath);
+            var partialPath = Path.Combine(tempDir, "partial.json");
+            var node = JsonNode.Parse(validJson)!.AsObject();
+            node["entries"]!.AsArray().Add(JsonNode.Parse("{\"id\":\"bad\",\"previousDocument\":null}"));
+            File.WriteAllText(partialPath, node.ToJsonString());
+
+            var j3 = new ConfigHelperRollbackJournal(partialPath);
+            Assert.That(j3.LastLoadWasCorrupt, Is.True);
+            Assert.That(j3.Count, Is.EqualTo(1));
+            Assert.That(j3.Latest?.PresetLabelEn, Is.EqualTo("Valid Entry"));
+            Assert.That(ConfigHelperPresetService.ExportPresetJson(j3.Latest!.PreviousDocument), Is.EqualTo(ConfigHelperPresetService.ExportPresetJson(baseline)));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>UX-RAW-15: bUnit test verifying 'Restore Previous Helper Apply' on /config-helper restores pre-apply values and updates EN/VI UI.</summary>
+    [Test]
+    public async Task ConfigHelperRollbackJournalRestoresPreviousHelperApplyInEnAndViAsync()
+    {
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = CreateSampleConfiguration(setup);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var initialMana = ConfigHelperPresetService.FindConsumeRequirement(config.Skills.First(), Stats.CurrentMana)!.MinimumValue;
+            var initialDropChance = config.DropItemGroups.First().Chance;
+
+            using var ctx = CreateBunitContext(provider, config, out _);
+            var journal = new ConfigHelperRollbackJournal(clock: () => new DateTimeOffset(2026, 12, 29, 19, 45, 0, TimeSpan.Zero));
+            ctx.Services.AddSingleton(journal);
+
+            var page = ctx.Render<ConfigHelper>();
+            page.WaitForElement("#ch-rollback-journal", TimeSpan.FromSeconds(5));
+            Assert.That(page.Find("#ch-rollback-count").TextContent.Trim(), Is.EqualTo("0 / 20"));
+            Assert.That(page.Find("#ch-rollback-latest").HasAttribute("disabled"), Is.True);
+            Assert.That(page.FindAll("#ch-rollback-empty"), Has.Count.EqualTo(1));
+
+            // Step 1: Select and apply Fast-Paced skill preset (0.50x Mana).
+            page.Find("#ch-skill-preset-fast-paced").Click();
+            page.Find("#ch-apply-skill-preset").Click();
+
+            var manaAfterSkillApply = ConfigHelperPresetService.FindConsumeRequirement(config.Skills.First(), Stats.CurrentMana)!.MinimumValue;
+            Assert.That(manaAfterSkillApply, Is.LessThan(initialMana));
+            Assert.That(page.Find("#ch-rollback-count").TextContent.Trim(), Is.EqualTo("1 / 20"));
+            Assert.That(page.Find("#ch-rollback-latest").HasAttribute("disabled"), Is.False);
+            Assert.That(page.Find("#ch-rollback-latest-time").TextContent, Does.Contain("2026-12-29 19:45:00 UTC"));
+            Assert.That(page.Find("#ch-rollback-latest-summary").TextContent, Does.Contain("Applied skill preset"));
+
+            // Step 2: Select and apply Drop preset (classic-low: 0.75x).
+            page.Find("#ch-drop-preset-classic-low").Click();
+            page.Find("#ch-apply-drop-preset").Click();
+
+            Assert.That(config.DropItemGroups.First().Chance, Is.LessThan(initialDropChance));
+            Assert.That(page.Find("#ch-rollback-count").TextContent.Trim(), Is.EqualTo("2 / 20"));
+
+            // Toggle history list and verify 2 rows.
+            page.Find("#ch-rollback-history-toggle").Click();
+            Assert.That(page.FindAll("#ch-rollback-history tbody tr"), Has.Count.EqualTo(2));
+
+            // 1-click undo #1: Restores Drop values back to pre-Drop state.
+            page.Find("#ch-rollback-latest").Click();
+            Assert.That(config.DropItemGroups.First().Chance, Is.EqualTo(initialDropChance).Within(0.0001));
+            Assert.That(page.Find("#ch-rollback-count").TextContent.Trim(), Is.EqualTo("1 / 20"));
+            Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Restored previous helper apply"));
+
+            // 1-click undo #2: Restores Skill values back to exact initial Mana.
+            page.Find("#ch-rollback-latest").Click();
+            var restoredMana = ConfigHelperPresetService.FindConsumeRequirement(config.Skills.First(), Stats.CurrentMana)!.MinimumValue;
+            Assert.That(restoredMana, Is.EqualTo(initialMana));
+            Assert.That(page.Find("#ch-rollback-count").TextContent.Trim(), Is.EqualTo("0 / 20"));
+            Assert.That(page.Find("#ch-rollback-latest").HasAttribute("disabled"), Is.True);
+
+            // Vietnamese localization verification.
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var pageVi = ctx.Render<ConfigHelper>();
+            pageVi.WaitForElement("#ch-rollback-journal", TimeSpan.FromSeconds(5));
+            Assert.That(pageVi.Find("#ch-rollback-latest").TextContent, Does.Contain("Khôi phục Lần Áp dụng Trước"));
+
+            pageVi.Find("#ch-skill-preset-fast-paced").Click();
+            pageVi.Find("#ch-apply-skill-preset").Click();
+            Assert.That(pageVi.Find("#ch-rollback-latest-summary").TextContent, Does.Contain("Đã áp dụng gói kỹ năng"));
+
+            pageVi.Find("#ch-rollback-latest").Click();
+            Assert.That(pageVi.Find("#ch-status-banner").TextContent, Does.Contain("Đã khôi phục trạng thái trước khi áp dụng"));
+            Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
+    private static ConfigHelperPresetService.ConfigHelperPresetDocument CreateSamplePresetDocument(
+        double manaMultiplier,
+        double dropMultiplier,
+        float expRate)
+    {
+        return new ConfigHelperPresetService.ConfigHelperPresetDocument(
+            SchemaVersion: ConfigHelperPresetService.PresetJsonSchemaVersion,
+            Season: HnmoSeasonInstance.SeasonSix,
+            Skill: new ConfigHelperPresetService.SkillTuningOptions(manaMultiplier, 1.00, 1.00),
+            Drop: new ConfigHelperPresetService.DropTuningOptions(
+                dropMultiplier,
+                ConfigHelperPresetService.DropPresetScope.All,
+                true,
+                60,
+                45,
+                4,
+                25),
+            ChaosMix: ConfigHelperPresetService.ChaosMixPresets[1].Options,
+            Monster: new ConfigHelperPresetService.MonsterTuningOptions(
+                ConfigHelperPresetService.MonsterMapScope.StarterMaps,
+                null,
+                1.00,
+                1.00,
+                1.00),
+            Schedule: new ConfigHelperPresetService.ScheduleTuningOptions(
+                ConfigHelperPresetService.ScheduleTargetKind.AllEventsAndBosses,
+                180,
+                new TimeOnly(0, 0)),
+            PvpSiege: ConfigHelperPresetService.PvpSiegePresets[0].Options,
+            Economy: ConfigHelperPresetService.EconomyPresets[0].Options,
+            Progression: ConfigHelperPresetService.ProgressionPresets[0].Options with { ExperienceRate = expRate },
+            ShopVip: ConfigHelperPresetService.ShopVipPresets[0].Options,
+            GuildPartySocial: ConfigHelperPresetService.GuildPartySocialPresets[0].Options,
+            SecurityGuard: ConfigHelperPresetService.SecurityGuardPresets[1].Options,
+            SeasonNine: null);
     }
 
     private sealed class TestAuthStateProvider : AuthenticationStateProvider

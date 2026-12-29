@@ -46,6 +46,100 @@
     <a class="btn btn-outline-secondary" href="timetable">@L("Open Timetable", "Mở Lịch sự kiện")</a>
 </div>
 
+<div class="card mb-4 border-primary" id="ch-rollback-journal" role="region" aria-label="@L("Pre-Save Atomic Snapshot & 1-Click Rollback Journal", "Nhật ký Sao lưu Trước khi Lưu & Hoàn tác 1-Click")">
+    <div class="card-header bg-primary bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h6 mb-0">
+                @L("Pre-Save Snapshot & 1-Click Rollback Journal", "Sao lưu Trước khi Lưu & Hoàn tác 1-Click")
+            </h2>
+            <small class="text-muted">
+                @L("Every helper preset or JSON import atomically captures the previous state (up to 20 steps) so you can revert in 1 click before saving.",
+                   "Mỗi lần áp dụng gói cấu hình hoặc nhập JSON đều tự động lưu trạng thái trước đó (tối đa 20 bước) để hoàn tác 1-click trước khi lưu.")
+            </small>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary" id="ch-rollback-count">
+                @this.Journal.Count / @ConfigHelperRollbackJournal.DefaultMaxEntries
+            </span>
+            <button type="button"
+                    class="btn btn-sm btn-warning"
+                    id="ch-rollback-latest"
+                    disabled="@(!this.Journal.CanRestore || this._isSaving)"
+                    @onclick="this.RestorePreviousHelperApply">
+                @L("Restore Previous Helper Apply", "Khôi phục Lần Áp dụng Trước")
+            </button>
+            @if (this.Journal.Count > 0)
+            {
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="ch-rollback-history-toggle"
+                        @onclick="this.ToggleRollbackHistory">
+                    @(this._showRollbackHistory
+                        ? L("Hide History", "Ẩn Lịch sử")
+                        : L($"History ({this.Journal.Count})", $"Lịch sử ({this.Journal.Count})"))
+                </button>
+            }
+        </div>
+    </div>
+    @if (this.Journal.Latest is { } latestRollback)
+    {
+        <div class="card-body py-2" id="ch-rollback-latest-info">
+            <div class="d-flex flex-wrap align-items-center gap-2 small">
+                <span class="badge bg-secondary" id="ch-rollback-latest-preset">@latestRollback.LocalizedPresetLabel(IsVi)</span>
+                <span class="text-muted" id="ch-rollback-latest-time">@latestRollback.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</span>
+                <span class="badge bg-info text-dark" id="ch-rollback-latest-fields">
+                    @L($"{latestRollback.ChangedFieldCount} changed fields", $"{latestRollback.ChangedFieldCount} thông số thay đổi")
+                </span>
+                <span class="text-body" id="ch-rollback-latest-summary">@latestRollback.LocalizedSummary(IsVi)</span>
+            </div>
+
+            @if (this._showRollbackHistory)
+            {
+                <div class="table-responsive mt-2 border-top pt-2" style="max-height: 220px; overflow-y: auto;" id="ch-rollback-history">
+                    <table class="table table-sm table-striped align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>@L("Timestamp (UTC)", "Thời gian (UTC)")</th>
+                                <th>@L("Action", "Thao tác")</th>
+                                <th>@L("Summary", "Tóm tắt")</th>
+                                <th>@L("Changes", "Thay đổi")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in this.Journal.Entries)
+                            {
+                                <tr @key="entry.Id">
+                                    <td class="small text-muted">@entry.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                    <td class="small fw-semibold">@entry.LocalizedPresetLabel(IsVi)</td>
+                                    <td class="small">@entry.LocalizedSummary(IsVi)</td>
+                                    <td class="small"><span class="badge bg-info text-dark">@entry.ChangedFieldCount</span></td>
+                                    <td class="text-end">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-warning"
+                                                id="ch-rollback-entry-@entry.Id"
+                                                disabled="@this._isSaving"
+                                                @onclick="() => this.RestoreJournalEntry(entry.Id)">
+                                            @L("Restore", "Khôi phục")
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="card-body py-2 small text-muted" id="ch-rollback-empty">
+            @L("No helper presets applied in this session yet. Apply any preset or JSON import to record an atomic rollback snapshot.",
+               "Chưa có gói cấu hình nào được áp dụng trong phiên này. Hãy áp dụng một gói hoặc nhập JSON để tự động tạo bản sao lưu hoàn tác.")
+        </div>
+    }
+</div>
+
 @{
     var conflictReport = this.CurrentConflictReport;
 }

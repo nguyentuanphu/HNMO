@@ -308,6 +308,9 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private bool _confirmOverwriteManualOverrides;
     private ConfigHelperPresetService.ConfigHelperPresetDocument? _liveManualBaseline;
     private readonly HashSet<string> _sectionsWithLiveManualOverrides = new(StringComparer.OrdinalIgnoreCase);
+    private ConfigHelperRollbackJournal? _fallbackRollbackJournal;
+    private readonly Dictionary<string, RollbackEntityPayload> _rollbackEntityPayloads = new(StringComparer.Ordinal);
+    private bool _showRollbackHistory;
     private int _secLoginLimitsMaxWindowsPerIp = 3;
     private bool _secExemptLoopback = true;
     private int _secAccountSafetyMaxWrongTries = 5;
@@ -396,6 +399,10 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     /// <summary>Gets or sets the optional JS runtime for clipboard copy.</summary>
     [Inject]
     public IJSRuntime? JsRuntime { get; set; }
+
+    private ConfigHelperRollbackJournal Journal =>
+        (this.Services?.GetService(typeof(ConfigHelperRollbackJournal)) as ConfigHelperRollbackJournal)
+        ?? (this._fallbackRollbackJournal ??= new ConfigHelperRollbackJournal(clock: this.Clock));
 
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -807,6 +814,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyPvpSiegeTuning(this._pvpSiegeState, opts, this.IsClassicSeason, IsVi);
         if (!result.Success)
         {
@@ -817,6 +825,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._pvpSiegeRollbackSnapshot = result.RollbackSnapshot;
         this._pvpSiegeDirty = true;
         this.MarkSectionSyncedAfterApply("pvpSiege");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "PvP & Castle Siege",
+            "PvP & Công thành",
+            $"Applied PvP / Duel / Siege tuning ({result.UpdatedSectionsCount} sections updated).",
+            $"Đã áp dụng cấu hình PvP / Thách đấu / Công thành ({result.UpdatedSectionsCount} mục được cập nhật).");
         this.SetStatus(
             L($"Applied PvP / Duel / Siege tuning ({result.UpdatedSectionsCount} sections updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình PvP / Thách đấu / Công thành ({result.UpdatedSectionsCount} mục được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1048,6 +1062,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyEconomyTuning(this._economyState, this.CurrentEconomyOptions(), IsVi);
         if (!result.Success)
         {
@@ -1058,6 +1073,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._economyRollbackSnapshot = result.RollbackSnapshot;
         this._economyDirty = true;
         this.MarkSectionSyncedAfterApply("economy");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Economy & Trade",
+            "Kinh tế & Giao dịch",
+            $"Applied economy tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedJewelGroupsCount} jewel drop groups updated).",
+            $"Đã áp dụng cấu hình kinh tế ({result.UpdatedSectionsCount} mục, {result.UpdatedJewelGroupsCount} nhóm rơi Ngọc).");
         this.SetStatus(
             L($"Applied economy tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedJewelGroupsCount} jewel drop groups updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình kinh tế ({result.UpdatedSectionsCount} mục, {result.UpdatedJewelGroupsCount} nhóm rơi Ngọc). Nhấn Lưu thay đổi để ghi lại."),
@@ -1311,6 +1332,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyProgressionTuning(
             this._progressionState,
             this.CurrentProgressionOptions(),
@@ -1325,6 +1347,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._progressionRollbackSnapshot = result.RollbackSnapshot;
         this._progressionDirty = true;
         this.MarkSectionSyncedAfterApply("progression");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "EXP, Reset & Relife",
+            "EXP, Reset & Relife",
+            $"Applied progression tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedClassesCount} classes updated).",
+            $"Đã áp dụng cấu hình tiến trình ({result.UpdatedSectionsCount} mục, {result.UpdatedClassesCount} lớp nhân vật).");
         this.SetStatus(
             L($"Applied progression tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedClassesCount} classes updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình tiến trình ({result.UpdatedSectionsCount} mục, {result.UpdatedClassesCount} lớp nhân vật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1454,6 +1482,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyShopVipTuning(this._shopVipState, this.CurrentShopVipOptions(), IsVi);
         if (!result.Success)
         {
@@ -1467,6 +1496,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._shopVipDirty = true;
         this.SyncShopVipFieldsFromState();
         this.MarkSectionSyncedAfterApply("shopVip");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Cash Shop & VIP",
+            "Cash Shop & VIP",
+            $"Applied Cash Shop, VIP & WebShop pricing safety rules ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} VIP tiers, {result.UpdatedWebShopCount} WebShop items).",
+            $"Đã áp dụng quy tắc an toàn giá Cash Shop, VIP & WebShop ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} bậc VIP, {result.UpdatedWebShopCount} mục WebShop).");
         this.SetStatus(
             L($"Applied Cash Shop, VIP & WebShop pricing safety rules ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} VIP tiers, {result.UpdatedWebShopCount} WebShop items). Click Save Changes to persist.",
               $"Đã áp dụng quy tắc an toàn giá Cash Shop, VIP & WebShop ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} bậc VIP, {result.UpdatedWebShopCount} mục WebShop). Nhấn Lưu thay đổi để ghi lại."),
@@ -1573,6 +1608,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplySkillTuning(this._skills, this.CurrentSkillOptions(), IsVi);
         if (!result.Success)
         {
@@ -1581,6 +1617,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         }
 
         this.MarkSectionSyncedAfterApply("skill");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Skill Mana / AG & Buffs",
+            "Mana / AG & Buff Kỹ năng",
+            $"Applied skill preset ({result.UpdatedManaCount} Mana, {result.UpdatedAbilityCount} AG, {result.UpdatedDurationCount} Buff durations updated).",
+            $"Đã áp dụng gói kỹ năng ({result.UpdatedManaCount} Mana, {result.UpdatedAbilityCount} AG, {result.UpdatedDurationCount} thời gian buff).");
 
         this.SetStatus(
             L($"Applied skill preset ({result.UpdatedManaCount} Mana, {result.UpdatedAbilityCount} AG, {result.UpdatedDurationCount} Buff durations updated). Click Save Changes to persist.",
@@ -1595,6 +1637,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyDropTuning(this._gameConfiguration, this.CurrentDropOptions(), IsVi);
         if (!result.Success)
         {
@@ -1607,6 +1650,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._rawMaxItemOptionLevel = this._maxItemOptionLevel;
         this._rawExcellentDropLevelDelta = this._excellentDropLevelDelta;
         this.MarkSectionSyncedAfterApply("drop");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Item Drop Rates",
+            "Tỉ lệ rơi vật phẩm",
+            $"Applied drop preset ({result.UpdatedGroupsCount} drop groups updated).",
+            $"Đã áp dụng gói tỉ lệ rơi ({result.UpdatedGroupsCount} nhóm rơi được cập nhật).");
 
         this.SetStatus(
             L($"Applied drop preset ({result.UpdatedGroupsCount} drop groups updated). Click Save Changes to persist.",
@@ -1621,6 +1670,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyChaosMixTuning(this._gameConfiguration, this.CurrentChaosOptions(), IsVi);
         if (!result.Success)
         {
@@ -1629,6 +1679,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         }
 
         this.MarkSectionSyncedAfterApply("chaosMix");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Chaos Mix Rates",
+            "Tỉ lệ Máy Chaos",
+            $"Applied Chaos Mix preset ({result.UpdatedCraftingsCount} recipes updated).",
+            $"Đã áp dụng gói Chaos Mix ({result.UpdatedCraftingsCount} công thức được cập nhật).");
 
         this.SetStatus(
             L($"Applied Chaos Mix preset ({result.UpdatedCraftingsCount} recipes updated). Click Save Changes to persist.",
@@ -1643,6 +1699,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyMonsterTuning(this._gameConfiguration, this.CurrentMonsterOptions(), IsVi);
         if (!result.Success)
         {
@@ -1651,6 +1708,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         }
 
         this.MarkSectionSyncedAfterApply("monster");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Monster Strength",
+            "Sức mạnh Quái vật",
+            $"Applied monster preset ({result.UpdatedMonstersCount} monsters across {result.UpdatedMapsCount} maps updated).",
+            $"Đã áp dụng gói quái vật ({result.UpdatedMonstersCount} quái trên {result.UpdatedMapsCount} bản đồ được cập nhật).");
 
         this.SetStatus(
             L($"Applied monster preset ({result.UpdatedMonstersCount} monsters across {result.UpdatedMapsCount} maps updated). Click Save Changes to persist.",
@@ -1673,6 +1736,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyScheduleTuning(this._scheduleState, this.CurrentScheduleOptions(), IsVi);
         if (!result.Success)
         {
@@ -1683,6 +1747,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._scheduleRollbackSnapshot = result.RollbackSnapshot;
         this._scheduleDirty = true;
         this.MarkSectionSyncedAfterApply("schedule");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Event & Boss Schedule",
+            "Lịch Sự kiện & Boss",
+            $"Applied schedule / respawn preset ({result.UpdatedEntriesCount} entries updated).",
+            $"Đã áp dụng lịch sự kiện / hồi sinh boss ({result.UpdatedEntriesCount} mục được cập nhật).");
         this.SetStatus(
             L($"Applied schedule / respawn preset ({result.UpdatedEntriesCount} entries updated). Click Save Changes to persist.",
               $"Đã áp dụng lịch sự kiện / hồi sinh boss ({result.UpdatedEntriesCount} mục được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
@@ -2144,6 +2214,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplyGuildPartySocialTuning(
             this._guildPartySocialState,
             this.CurrentGuildPartySocialOptions(),
@@ -2160,6 +2231,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._guildPartySocialRollbackSnapshot = result.RollbackSnapshot;
         this._guildPartySocialDirty = true;
         this.MarkSectionSyncedAfterApply("guildPartySocial");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Guild, Party-EXP & Social",
+            "Bang hội, EXP Tổ đội & Giao tiếp",
+            $"Applied Guild, Alliance, Party-EXP & Social limits ({result.UpdatedCount} settings updated).",
+            $"Đã áp dụng cấu hình Bang hội, Liên minh, EXP Tổ đội & Giao tiếp ({result.UpdatedCount} mục).");
         this.SetStatus(
             L($"Applied Guild, Alliance, Party-EXP & Social limits ({result.UpdatedCount} settings updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình Bang hội, Liên minh, EXP Tổ đội & Giao tiếp ({result.UpdatedCount} mục). Nhấn Lưu thay đổi để ghi lại."),
@@ -2357,6 +2434,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplySecurityGuardTuning(
             this._securityGuardState,
             this.CurrentSecurityGuardOptions(),
@@ -2372,6 +2450,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._securityGuardRollbackSnapshot = result.RollbackSnapshot;
         this._securityGuardDirty = true;
         this.MarkSectionSyncedAfterApply("securityGuard");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Security Guard",
+            "Bảo vệ Bảo mật",
+            $"Applied Security Guard settings ({result.UpdatedCount} settings updated; loopback 127.0.0.1 remains exempt).",
+            $"Đã áp dụng cấu hình Bảo vệ Bảo mật ({result.UpdatedCount} mục; luôn miễn trừ loopback 127.0.0.1).");
         this.SetStatus(
             L($"Applied Security Guard settings ({result.UpdatedCount} settings updated; loopback 127.0.0.1 remains exempt). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình Bảo vệ Bảo mật ({result.UpdatedCount} mục; luôn miễn trừ loopback 127.0.0.1). Nhấn Lưu thay đổi để ghi lại."),
@@ -2492,6 +2576,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var result = ConfigHelperPresetService.ApplySeasonNineTuning(
             this._seasonNineState,
             this.CurrentSeasonNineOptions(),
@@ -2508,6 +2593,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._seasonNineRollbackSnapshot = result.RollbackSnapshot;
         this._seasonNineDirty = true;
         this.MarkSectionSyncedAfterApply("seasonNine");
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Season 9 Systems",
+            "Hệ thống Season 9",
+            $"Applied Season 9 Master Skill, Muun & Pentagram tuning ({result.UpdatedCount} settings updated).",
+            $"Đã áp dụng cấu hình Master Skill, Muun & Pentagram Season 9 ({result.UpdatedCount} mục).");
         this.SetStatus(
             L($"Applied Season 9 Master Skill, Muun & Pentagram tuning ({result.UpdatedCount} settings updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình Master Skill, Muun & Pentagram Season 9 ({result.UpdatedCount} mục). Nhấn Lưu thay đổi để ghi lại."),
@@ -2763,11 +2854,42 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
+        this.ApplyDocumentSections(doc, applyRelativeEntityTuning: true);
+
+        var appliedCount = this._pendingImportDiffRows.Count;
+        this._pendingImportDocument = null;
+        this._pendingImportDiffRows = [];
+        this._hasPreviewedImport = false;
+        this._presetIoError = null;
+        this._presetIoSuccess = L(
+            $"Applied imported JSON preset ({appliedCount} changed settings). Click Save Changes to persist.",
+            $"Đã áp dụng gói JSON đã nhập ({appliedCount} thông số thay đổi). Nhấn Lưu thay đổi để ghi lại.");
+        this._sectionsWithLiveManualOverrides.Clear();
+        this._confirmOverwriteManualOverrides = false;
+        this._rawItemDropDurationSeconds = this._itemDropDurationSeconds;
+        this._rawMoneyDropDurationSeconds = this._moneyDropDurationSeconds;
+        this._rawMaxItemOptionLevel = this._maxItemOptionLevel;
+        this._rawExcellentDropLevelDelta = this._excellentDropLevelDelta;
+        this._liveManualBaseline = this.BuildCurrentPresetDocument();
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Imported JSON Preset",
+            "Gói JSON Đã Nhập",
+            $"Applied imported JSON preset ({appliedCount} changed settings).",
+            $"Đã áp dụng gói JSON đã nhập ({appliedCount} thông số thay đổi).");
+        this.SetStatus(this._presetIoSuccess, isError: false);
+    }
+
+    private void ApplyDocumentSections(
+        ConfigHelperPresetService.ConfigHelperPresetDocument doc,
+        bool applyRelativeEntityTuning)
+    {
         // 1. Skill
         this._manaMultiplier = doc.Skill.ManaMultiplier;
         this._abilityMultiplier = doc.Skill.AbilityMultiplier;
         this._buffDurationMultiplier = doc.Skill.BuffDurationMultiplier;
-        if (this._skills.Count > 0)
+        if (applyRelativeEntityTuning && this._skills.Count > 0)
         {
             ConfigHelperPresetService.ApplySkillTuning(this._skills, doc.Skill, IsVi);
         }
@@ -2780,7 +2902,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._moneyDropDurationSeconds = doc.Drop.MoneyDropDurationSeconds;
         this._maxItemOptionLevel = doc.Drop.MaxItemOptionLevel;
         this._excellentDropLevelDelta = doc.Drop.ExcellentDropLevelDelta;
-        if (this._gameConfiguration is not null)
+        if (applyRelativeEntityTuning && this._gameConfiguration is not null)
         {
             ConfigHelperPresetService.ApplyDropTuning(this._gameConfiguration, doc.Drop, IsVi);
         }
@@ -2790,7 +2912,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._chaosZenMultiplier = doc.ChaosMix.ZenCostMultiplier;
         this._chaosMaxSuccessCap = doc.ChaosMix.MaxSuccessPercentCap;
         this._chaosScope = doc.ChaosMix.Scope;
-        if (this._gameConfiguration is not null)
+        if (applyRelativeEntityTuning && this._gameConfiguration is not null)
         {
             ConfigHelperPresetService.ApplyChaosMixTuning(this._gameConfiguration, doc.ChaosMix, IsVi);
         }
@@ -2801,7 +2923,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._monsterHealthMultiplier = doc.Monster.HealthMultiplier;
         this._monsterDamageMultiplier = doc.Monster.DamageMultiplier;
         this._monsterDefenseMultiplier = doc.Monster.DefenseMultiplier;
-        if (this._gameConfiguration is not null)
+        if (applyRelativeEntityTuning && this._gameConfiguration is not null)
         {
             ConfigHelperPresetService.ApplyMonsterTuning(this._gameConfiguration, doc.Monster, IsVi);
         }
@@ -3019,23 +3141,6 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._seasonNineDirty = true;
             }
         }
-
-        var appliedCount = this._pendingImportDiffRows.Count;
-        this._pendingImportDocument = null;
-        this._pendingImportDiffRows = [];
-        this._hasPreviewedImport = false;
-        this._presetIoError = null;
-        this._presetIoSuccess = L(
-            $"Applied imported JSON preset ({appliedCount} changed settings). Click Save Changes to persist.",
-            $"Đã áp dụng gói JSON đã nhập ({appliedCount} thông số thay đổi). Nhấn Lưu thay đổi để ghi lại.");
-        this._sectionsWithLiveManualOverrides.Clear();
-        this._confirmOverwriteManualOverrides = false;
-        this._rawItemDropDurationSeconds = this._itemDropDurationSeconds;
-        this._rawMoneyDropDurationSeconds = this._moneyDropDurationSeconds;
-        this._rawMaxItemOptionLevel = this._maxItemOptionLevel;
-        this._rawExcellentDropLevelDelta = this._excellentDropLevelDelta;
-        this._liveManualBaseline = this.BuildCurrentPresetDocument();
-        this.SetStatus(this._presetIoSuccess, isError: false);
     }
 
     private ConfigHelperConflictEvaluator.ConflictReport CurrentConflictReport
@@ -3138,6 +3243,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        var before = this.CaptureRollbackSnapshotBeforeApply();
         var selected = this.BuildSelectedPresetDocument();
         var conflictSections = this.CurrentConflictReport.Conflicts
             .Select(c => c.SectionKey)
@@ -3275,6 +3381,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._sectionsWithLiveManualOverrides.Clear();
         this._confirmOverwriteManualOverrides = false;
         this._liveManualBaseline = this.BuildLiveManualDocumentCore();
+        this.CommitRollbackSnapshotAfterApply(
+            before,
+            "Overwrite & Apply Selected Presets",
+            "Ghi đè & Áp dụng Gói đã chọn",
+            $"Confirmed overwrite and applied selected presets across {conflictSections.Count} section(s).",
+            $"Đã xác nhận ghi đè và áp dụng gói đã chọn cho {conflictSections.Count} mục.");
         this.SetStatus(
             L($"Confirmed overwrite and applied selected presets across {conflictSections.Count} section(s). Click Save Changes to persist.",
               $"Đã xác nhận ghi đè và áp dụng gói đã chọn cho {conflictSections.Count} mục. Nhấn Lưu thay đổi để ghi lại."),
@@ -3369,4 +3481,227 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             SecurityGuard: sec,
             SeasonNine: this.IsSeasonNine ? s9 : null);
     }
+
+    private void ToggleRollbackHistory()
+    {
+        this._showRollbackHistory = !this._showRollbackHistory;
+    }
+
+    private void RestorePreviousHelperApply()
+    {
+        var entry = this.Journal.RestoreLatest();
+        if (entry is null)
+        {
+            this.SetStatus(
+                L("No previous helper apply snapshot is available to restore.",
+                  "Chưa có bản sao lưu trước khi áp dụng nào để khôi phục."),
+                isError: true);
+            return;
+        }
+
+        this.RestoreJournalEntryCore(entry);
+    }
+
+    private void RestoreJournalEntry(string entryId)
+    {
+        var entry = this.Journal.RestoreEntry(entryId);
+        if (entry is null)
+        {
+            this.SetStatus(
+                L("Selected rollback snapshot was not found.",
+                  "Không tìm thấy bản sao lưu đã chọn."),
+                isError: true);
+            return;
+        }
+
+        this.RestoreJournalEntryCore(entry);
+    }
+
+    private void RestoreJournalEntryCore(ConfigHelperRollbackJournal.JournalEntry entry)
+    {
+        var hasPayload = this._rollbackEntityPayloads.Remove(entry.Id, out var payload);
+        this.ApplyDocumentSections(entry.PreviousDocument, applyRelativeEntityTuning: !hasPayload);
+        if (hasPayload && payload is not null)
+        {
+            this.RestoreEntityPayload(payload);
+        }
+
+        this._sectionsWithLiveManualOverrides.Clear();
+        this._confirmOverwriteManualOverrides = false;
+        this._rawItemDropDurationSeconds = entry.PreviousDocument.Drop.ItemDropDurationSeconds;
+        this._rawMoneyDropDurationSeconds = entry.PreviousDocument.Drop.MoneyDropDurationSeconds;
+        this._rawMaxItemOptionLevel = entry.PreviousDocument.Drop.MaxItemOptionLevel;
+        this._rawExcellentDropLevelDelta = entry.PreviousDocument.Drop.ExcellentDropLevelDelta;
+        this._liveManualBaseline = this.BuildLiveManualDocumentCore();
+
+        this.SetStatus(
+            L($"Restored previous helper apply ({entry.PresetLabelEn}, {entry.ChangedFieldCount} changed fields). Click Save Changes to persist.",
+              $"Đã khôi phục trạng thái trước khi áp dụng ({entry.PresetLabelVi}, {entry.ChangedFieldCount} thông số). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private RollbackSnapshotBefore CaptureRollbackSnapshotBeforeApply()
+    {
+        var doc = this._liveManualBaseline ?? this.BuildLiveManualDocumentCore();
+        var skills = this._skills
+            .Select(s => new SkillEntitySnapshot(
+                s,
+                ConfigHelperPresetService.FindConsumeRequirement(s, HNMO.GameLogic.Attributes.Stats.CurrentMana)?.MinimumValue,
+                ConfigHelperPresetService.FindConsumeRequirement(s, HNMO.GameLogic.Attributes.Stats.CurrentAbility)?.MinimumValue,
+                s.MagicEffectDef?.Duration?.ConstantValue?.Value))
+            .ToList();
+
+        var dropGroups = this._gameConfiguration?.DropItemGroups
+            .Select(g => new DropGroupSnapshot(g, g.Chance))
+            .ToList() ?? [];
+
+        var chaosCraftings = new List<ChaosCraftingSnapshot>();
+        if (this._gameConfiguration is not null)
+        {
+            foreach (var monster in this._gameConfiguration.Monsters)
+            {
+                foreach (var crafting in monster.ItemCraftings)
+                {
+                    if (crafting.SimpleCraftingSettings is { } settings)
+                    {
+                        chaosCraftings.Add(new ChaosCraftingSnapshot(settings, settings.SuccessPercent, settings.MaximumSuccessPercent, settings.Money));
+                    }
+                }
+            }
+        }
+
+        var monsterStats = new List<MonsterStatSnapshot>();
+        if (this._gameConfiguration is not null)
+        {
+            foreach (var monster in this._gameConfiguration.Monsters)
+            {
+                foreach (var attr in monster.Attributes)
+                {
+                    if (attr.AttributeDefinition is { } def &&
+                        (def.Id == HNMO.GameLogic.Attributes.Stats.MaximumHealth.Id ||
+                         def.Id == HNMO.GameLogic.Attributes.Stats.MinimumPhysBaseDmg.Id ||
+                         def.Id == HNMO.GameLogic.Attributes.Stats.MaximumPhysBaseDmg.Id ||
+                         def.Id == HNMO.GameLogic.Attributes.Stats.DefenseBase.Id))
+                    {
+                        monsterStats.Add(new MonsterStatSnapshot(attr, attr.Value));
+                    }
+                }
+            }
+        }
+
+        var payload = new RollbackEntityPayload(
+            skills,
+            dropGroups,
+            this._gameConfiguration?.ItemDropDuration ?? TimeSpan.FromSeconds(this._itemDropDurationSeconds),
+            this._gameConfiguration?.MoneyDropDuration ?? TimeSpan.FromSeconds(this._moneyDropDurationSeconds),
+            this._gameConfiguration?.MaximumItemOptionLevelDrop ?? this._maxItemOptionLevel,
+            this._gameConfiguration?.ExcellentItemDropLevelDelta ?? this._excellentDropLevelDelta,
+            chaosCraftings,
+            monsterStats);
+
+        return new RollbackSnapshotBefore(doc, payload);
+    }
+
+    private void CommitRollbackSnapshotAfterApply(
+        RollbackSnapshotBefore before,
+        string presetLabelEn,
+        string presetLabelVi,
+        string summaryEn,
+        string summaryVi)
+    {
+        var after = this.BuildLiveManualDocumentCore();
+        var changedCount = ConfigHelperPresetService.ComputePresetDiff(before.Document, after).Count;
+        var entry = this.Journal.RecordApply(
+            before.Document,
+            presetLabelEn,
+            presetLabelVi,
+            summaryEn,
+            summaryVi,
+            changedCount);
+
+        this._rollbackEntityPayloads[entry.Id] = before.Payload;
+        if (this._rollbackEntityPayloads.Count > ConfigHelperRollbackJournal.DefaultMaxEntries)
+        {
+            var activeIds = this.Journal.Entries.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var staleId in this._rollbackEntityPayloads.Keys.Where(k => !activeIds.Contains(k)).ToList())
+            {
+                this._rollbackEntityPayloads.Remove(staleId);
+            }
+        }
+    }
+
+    private void RestoreEntityPayload(RollbackEntityPayload payload)
+    {
+        foreach (var sk in payload.Skills)
+        {
+            if (sk.ManaCost.HasValue &&
+                ConfigHelperPresetService.FindConsumeRequirement(sk.Skill, HNMO.GameLogic.Attributes.Stats.CurrentMana) is { } manaReq)
+            {
+                manaReq.MinimumValue = sk.ManaCost.Value;
+            }
+
+            if (sk.AbilityCost.HasValue &&
+                ConfigHelperPresetService.FindConsumeRequirement(sk.Skill, HNMO.GameLogic.Attributes.Stats.CurrentAbility) is { } agReq)
+            {
+                agReq.MinimumValue = sk.AbilityCost.Value;
+            }
+
+            if (sk.BuffDurationSeconds.HasValue &&
+                sk.Skill.MagicEffectDef?.Duration?.ConstantValue is { } durVal)
+            {
+                durVal.Value = sk.BuffDurationSeconds.Value;
+            }
+        }
+
+        foreach (var dg in payload.DropGroups)
+        {
+            dg.Group.Chance = dg.Chance;
+        }
+
+        if (this._gameConfiguration is not null)
+        {
+            this._gameConfiguration.ItemDropDuration = payload.ItemDropDuration;
+            this._gameConfiguration.MoneyDropDuration = payload.MoneyDropDuration;
+            this._gameConfiguration.MaximumItemOptionLevelDrop = payload.MaxItemOptionLevelDrop;
+            this._gameConfiguration.ExcellentItemDropLevelDelta = payload.ExcellentDropLevelDelta;
+        }
+
+        foreach (var cc in payload.ChaosCraftings)
+        {
+            cc.Settings.SuccessPercent = cc.SuccessPercent;
+            cc.Settings.MaximumSuccessPercent = cc.MaximumSuccessPercent;
+            cc.Settings.Money = cc.Money;
+        }
+
+        foreach (var ms in payload.MonsterStats)
+        {
+            ms.Attribute.Value = ms.Value;
+        }
+    }
+
+    private sealed record RollbackSnapshotBefore(
+        ConfigHelperPresetService.ConfigHelperPresetDocument Document,
+        RollbackEntityPayload Payload);
+
+    private sealed record RollbackEntityPayload(
+        IReadOnlyList<SkillEntitySnapshot> Skills,
+        IReadOnlyList<DropGroupSnapshot> DropGroups,
+        TimeSpan ItemDropDuration,
+        TimeSpan MoneyDropDuration,
+        byte MaxItemOptionLevelDrop,
+        byte ExcellentDropLevelDelta,
+        IReadOnlyList<ChaosCraftingSnapshot> ChaosCraftings,
+        IReadOnlyList<MonsterStatSnapshot> MonsterStats);
+
+    private sealed record SkillEntitySnapshot(Skill Skill, int? ManaCost, int? AbilityCost, float? BuffDurationSeconds);
+
+    private sealed record DropGroupSnapshot(DropItemGroup Group, double Chance);
+
+    private sealed record ChaosCraftingSnapshot(
+        HNMO.DataModel.Configuration.ItemCrafting.SimpleCraftingSettings Settings,
+        byte SuccessPercent,
+        byte MaximumSuccessPercent,
+        int Money);
+
+    private sealed record MonsterStatSnapshot(MonsterAttribute Attribute, float Value);
 }
