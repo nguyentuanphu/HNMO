@@ -13,7 +13,14 @@
 {
     <AdminPageTitle>@Title</AdminPageTitle>
     <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-    <h1>@Title</h1>
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <h1 class="mb-0">@Title</h1>
+        <InfoTip WhatItChangesEn="Configures Stripe test-mode card payment keys, webhook secret, and coin package checkout."
+                 WhatItChangesVi="Cấu hình khóa thanh toán thẻ Stripe (chế độ thử nghiệm), webhook secret và gói nạp coin."
+                 ImpactEn="Enables or disables Stripe test checkout on the website immediately on Save."
+                 ImpactVi="Bật hoặc tắt cổng thanh toán thử nghiệm Stripe trên website ngay sau khi Lưu."
+                 RequiresRestart="false" />
+    </div>
     <PaymentsBetaNotice />
     <PageHelp Text="@HelpText" />
 
