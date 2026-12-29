@@ -39,6 +39,9 @@ public partial class DropItemGroup
     /// <summary>Gets or sets the maximum number of excellent options per item, if there is one.</summary>
     public int? ExcellentOptionsMaximumOptionsPerItem { get; set; }
 
+    /// <summary>Gets or sets the weighted table for the socket count of dropped items.</summary>
+    public virtual WeightedValueTable? SocketCountTable { get; set; }
+
     /// <summary>Gets the possible items.</summary>
     public virtual ICollection<ItemDefinition> PossibleItems { get; protected set; } = null!;
 

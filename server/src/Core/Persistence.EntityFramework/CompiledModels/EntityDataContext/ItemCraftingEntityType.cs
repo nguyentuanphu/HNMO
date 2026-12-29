@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework.Model;
@@ -24,7 +25,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 "HNMO.Persistence.EntityFramework.Model.ItemCrafting",
                 typeof(HNMO.Persistence.EntityFramework.Model.ItemCrafting),
                 baseEntityType,
-                propertyCount: 6,
+                propertyCount: 7,
                 navigationCount: 1,
                 foreignKeyCount: 2,
                 unnamedIndexCount: 2,
@@ -40,6 +41,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 valueGeneratorFactory: new GuidV7ValueGeneratorFactory().Create,
                 sentinel: new Guid("00000000-0000-0000-0000-000000000000"));
             id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var introducedIn = runtimeEntityType.AddProperty(
+                "IntroducedIn",
+                typeof(GameVersion),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCrafting).GetProperty("IntroducedIn", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCrafting).GetField("<IntroducedIn>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+            introducedIn.SetSentinelFromProviderValue(0);
+            introducedIn.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var itemCraftingHandlerClassName = runtimeEntityType.AddProperty(
                 "ItemCraftingHandlerClassName",

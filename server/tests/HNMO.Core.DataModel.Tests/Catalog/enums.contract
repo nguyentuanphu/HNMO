@@ -42,7 +42,7 @@ Configuration.Items.ItemPriceQuantityScaling : int
 Configuration.Items.ItemPriceRounding : int
     Default=0 Tens=1
 Configuration.ItemCrafting.MixResult : int
-    Disappear=0 StaysAsIs=1 ChaosWeaponAndFirstWingsDowngradedRandom=2 ThirdWingsDowngradedRandom=3 DisappearAndProtectReferencedItems=4
+    Disappear=0 StaysAsIs=1 ChaosWeaponAndFirstWingsDowngradedRandom=2 ThirdWingsDowngradedRandom=3 DisappearAndProtectReferencedItems=4 LevelLowered=5
 Configuration.ItemCrafting.ResultItemSelection : int
     Any=0 All=1
 Configuration.DamageType : int

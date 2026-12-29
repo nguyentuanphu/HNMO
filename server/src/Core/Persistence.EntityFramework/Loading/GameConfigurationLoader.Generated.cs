@@ -30,8 +30,9 @@ public sealed partial class GameConfigurationLoader
         "SELECT \"Id\", \"GameConfigurationId\", \"Name\" FROM config.\"MasterSkillRoot\"",
         "SELECT \"Id\", \"Aggregation\", \"DisplayValueFormula\", \"ExtendsDuration\", \"MaximumLevel\", \"MinimumLevel\", \"Rank\", \"ReplacedSkillId\", \"RootId\", \"TargetAttributeId\", \"ValueFormula\" FROM config.\"MasterSkillDefinition\"",
         "SELECT \"Id\", \"AreaSkillSettingsId\", \"AttackDamage\", \"DamageType\", \"ElementalModifierTargetId\", \"GameConfigurationId\", \"ImplicitTargetRange\", \"MagicEffectDefId\", \"MasterDefinitionId\", \"MovesTarget\", \"MovesToTarget\", \"Name\", \"Number\", \"NumberOfHitsPerAttack\", \"Range\", \"SkillType\", \"SkipElementalModifier\", \"Target\", \"TargetRestriction\" FROM config.\"Skill\"",
-        "SELECT \"Id\", \"ConsumeEffectId\", \"DropLevel\", \"DropsFromMonsters\", \"Durability\", \"ExcellentBonus\", \"ExcellentRaisesLevel\", \"GameConfigurationId\", \"Group\", \"Height\", \"IntroducedIn\", \"IsActive\", \"IsAmmunition\", \"IsBoundToCharacter\", \"IsDroppable\", \"IsPersonalStoreSellable\", \"IsQuestItem\", \"IsRepairable\", \"IsSellableToNpc\", \"IsStorable\", \"IsTradable\", \"ItemSlotId\", \"MaximumDropLevel\", \"MaximumItemLevel\", \"MaximumSockets\", \"Name\", \"Number\", \"PetExperienceFormula\", \"PriceDefinitionId\", \"SkillId\", \"StatProfileId\", \"StorageLimitPerCharacter\", \"Value\", \"Width\" FROM config.\"ItemDefinition\"",
-        "SELECT \"Id\", \"AttackRespawnAreaId\", \"CastleSiegeMapDefinitionId\", \"CrownHoldTimeSeconds\", \"DefenseRespawnAreaId\", \"Enabled\", \"GateBuyPrice\", \"GateRepairCostPerHealthPoint\", \"GuildScoreCastleSiege\", \"GuildScoreCastleSiegeMembers\", \"LandOfTrialsMapDefinitionId\", \"MaxAttackingGuilds\", \"ParticipantRewardMinSeconds\", \"RegisterMinLevel\", \"RegisterMinMembers\", \"RepairCostPerUpgradeLevel\", \"RewardItemDefinitionId\", \"SignOfLordItemDefinitionId\", \"SignOfLordItemLevel\", \"StatueBuyPrice\", \"StatueRepairCostPerHealthPoint\" FROM config.\"CastleSiegeConfiguration\"",
+        "SELECT \"Id\", \"GameConfigurationId\", \"Name\" FROM config.\"WeightedValueTable\"",
+        "SELECT \"Id\", \"ConsumeEffectId\", \"DropLevel\", \"DropsFromMonsters\", \"Durability\", \"ExcellentBonus\", \"ExcellentRaisesLevel\", \"GameConfigurationId\", \"Group\", \"Height\", \"IntroducedIn\", \"IsActive\", \"IsAmmunition\", \"IsBoundToCharacter\", \"IsDroppable\", \"IsPersonalStoreSellable\", \"IsQuestItem\", \"IsRepairable\", \"IsSellableToNpc\", \"IsStorable\", \"IsTradable\", \"ItemSlotId\", \"MaximumDropLevel\", \"MaximumItemLevel\", \"MaximumSockets\", \"Name\", \"Number\", \"PetExperienceFormula\", \"PriceDefinitionId\", \"SkillId\", \"SocketCountTableId\", \"StatProfileId\", \"StorageLimitPerCharacter\", \"Value\", \"Width\" FROM config.\"ItemDefinition\"",
+        "SELECT \"Id\", \"AttackRespawnAreaId\", \"CastleSiegeMapDefinitionId\", \"CrownHoldTimeSeconds\", \"DefenseRespawnAreaId\", \"Enabled\", \"GateBuyPrice\", \"GateRepairCostPerHealthPoint\", \"GuildScoreCastleSiege\", \"GuildScoreCastleSiegeMembers\", \"LandOfTrialsMapDefinitionId\", \"LordsMixEnabled\", \"LordsMixLimit\", \"LordsMixLimitPeriod\", \"MaxAttackingGuilds\", \"ParticipantRewardMinSeconds\", \"RegisterMinLevel\", \"RegisterMinMembers\", \"RepairCostPerUpgradeLevel\", \"RewardItemDefinitionId\", \"SignOfLordItemDefinitionId\", \"SignOfLordItemLevel\", \"StatueBuyPrice\", \"StatueRepairCostPerHealthPoint\" FROM config.\"CastleSiegeConfiguration\"",
         "SELECT \"Id\", \"Direction\", \"IsSpawnGate\", \"MapId\", \"X1\", \"X2\", \"Y1\", \"Y2\" FROM config.\"ExitGate\"",
         "SELECT \"Id\", \"EntranceFee\", \"ExitId\", \"MaximumScore\", \"MaximumSpectatorsPerDuelRoom\", \"MinimumCharacterLevel\" FROM config.\"DuelConfiguration\"",
         "SELECT \"Id\", \"AncientDropLevelBonus\", \"AreaSkillHitsPlayer\", \"CashShopConfigurationId\", \"CastleSiegeConfigurationId\", \"CharacterNameRegex\", \"ClampMoneyOnPickup\", \"DamagePerOneItemDurability\", \"DamagePerOnePetDurability\", \"DuelConfigurationId\", \"ExcellentDropLevelBonus\", \"ExcellentItemDropLevelDelta\", \"ExperienceFormula\", \"ExperienceRate\", \"HitsPerOneItemDurability\", \"InfoRange\", \"ItemDropDuration\", \"LetterSendPrice\", \"MasterExperienceFormula\", \"MasterExperienceRate\", \"MaximumCharactersPerAccount\", \"MaximumInventoryMoney\", \"MaximumItemOptionLevelDrop\", \"MaximumLetters\", \"MaximumLevel\", \"MaximumMasterLevel\", \"MaximumPartySize\", \"MaximumPasswordLength\", \"MaximumVaultMoney\", \"MinimumMonsterLevelForMasterExperience\", \"MoneyDropDuration\", \"PreventExperienceOverflow\", \"RecoveryInterval\", \"ShouldDropMoney\" FROM config.\"GameConfiguration\"",
@@ -53,7 +54,7 @@ public sealed partial class GameConfigurationLoader
         "SELECT \"Id\", \"Description\", \"GameConfigurationId\", \"IsVisible\", \"Name\" FROM config.\"ItemOptionType\"",
         "SELECT \"Id\", \"ItemOptionCombinationBonusId\", \"MinimumCount\", \"OptionTypeId\", \"SubOptionType\" FROM config.\"CombinationBonusRequirement\"",
         "SELECT \"Id\", \"AggregateType\", \"CharacterClassId\", \"DefinitionId\", \"GameConfigurationId\", \"Value\" FROM config.\"ConstValueAttribute\"",
-        "SELECT \"Id\", \"Chance\", \"Description\", \"ExcellentOptionsAddChance\", \"ExcellentOptionsMaximumOptionsPerItem\", \"GameConfigurationId\", \"ItemLevel\", \"ItemType\", \"MaximumMonsterLevel\", \"MinimumMonsterLevel\", \"MonsterId\" FROM config.\"DropItemGroup\"",
+        "SELECT \"Id\", \"Chance\", \"Description\", \"ExcellentOptionsAddChance\", \"ExcellentOptionsMaximumOptionsPerItem\", \"GameConfigurationId\", \"ItemLevel\", \"ItemType\", \"MaximumMonsterLevel\", \"MinimumMonsterLevel\", \"MonsterId\", \"SocketCountTableId\" FROM config.\"DropItemGroup\"",
         "SELECT \"DropItemGroupId\", \"ItemDefinitionId\" FROM config.\"DropItemGroupItemDefinition\"",
         "SELECT \"Id\", \"DuelConfigurationId\", \"FirstPlayerGateId\", \"Index\", \"SecondPlayerGateId\", \"SpectatorsGateId\" FROM config.\"DuelArea\"",
         "SELECT \"Id\", \"GameMapDefinitionId\", \"LevelRequirement\", \"Number\", \"TargetGateId\", \"X1\", \"X2\", \"Y1\", \"Y2\" FROM config.\"EnterGate\"",
@@ -64,17 +65,17 @@ public sealed partial class GameConfigurationLoader
         "SELECT \"Id\", \"DefinitionId\", \"Durability\", \"ExpiresAtUtc\", \"HasSkill\", \"ItemSlot\", \"ItemStorageId\", \"Level\", \"PentagramElement\", \"PentagramErrtels\", \"PetExperience\", \"Serial\", \"SocketCount\", \"StorePrice\", \"StorePriceCoinType\", \"StorePriceItemDefinitionId\" FROM data.\"Item\" WHERE \"Id\" IN (SELECT \"ItemRewardId\" FROM config.\"QuestReward\") OR \"ItemStorageId\" IN (SELECT \"Id\" FROM data.\"ItemStorage\" WHERE \"Id\" IN (SELECT \"MerchantStoreId\" FROM config.\"MonsterDefinition\"))",
         "SELECT \"Id\", \"Description\", \"GameConfigurationId\", \"Name\" FROM config.\"ItemLevelBonusTable\"",
         "SELECT \"Id\", \"AggregateType\", \"BaseValue\", \"BonusPerLevelTableId\", \"ItemDefinitionId\", \"TargetAttributeId\" FROM config.\"ItemBasePowerUpDefinition\"",
-        "SELECT \"Id\", \"MaximumSuccessPercent\", \"Money\", \"MoneyPerFinalSuccessPercentage\", \"MultipleAllowed\", \"NpcPriceDivisor\", \"ResultItemExcellentOptionChance\", \"ResultItemLuckOptionChance\", \"ResultItemMaxExcOptionCount\", \"ResultItemSelect\", \"ResultItemSkillChance\", \"SuccessPercent\", \"SuccessPercentageAdditionForAncientItem\", \"SuccessPercentageAdditionForExcellentItem\", \"SuccessPercentageAdditionForGuardianItem\", \"SuccessPercentageAdditionForLuck\", \"SuccessPercentageAdditionForSocketItem\" FROM config.\"SimpleCraftingSettings\"",
-        "SELECT \"Id\", \"ItemCraftingHandlerClassName\", \"MonsterDefinitionId\", \"Name\", \"Number\", \"SimpleCraftingSettingsId\" FROM config.\"ItemCrafting\"",
-        "SELECT \"Id\", \"AddPercentage\", \"FailResult\", \"MaximumAmount\", \"MaximumItemLevel\", \"MinimumAmount\", \"MinimumItemLevel\", \"NpcPriceDivisor\", \"Reference\", \"SimpleCraftingSettingsId\", \"SuccessResult\" FROM config.\"ItemCraftingRequiredItem\"",
+        "SELECT \"Id\", \"MaximumSuccessPercent\", \"Money\", \"MoneyPerFinalSuccessPercentage\", \"MultipleAllowed\", \"NpcPriceDivisor\", \"ResultItemExcellentOptionChance\", \"ResultItemExcellentOptionCountTableId\", \"ResultItemLevelTableId\", \"ResultItemLuckOptionChance\", \"ResultItemMaxExcOptionCount\", \"ResultItemSelect\", \"ResultItemSkillChance\", \"ResultItemSocketCountTableId\", \"SuccessPercent\", \"SuccessPercentageAdditionForAncientItem\", \"SuccessPercentageAdditionForExcellentItem\", \"SuccessPercentageAdditionForGuardianItem\", \"SuccessPercentageAdditionForLuck\", \"SuccessPercentageAdditionForSocketItem\" FROM config.\"SimpleCraftingSettings\"",
+        "SELECT \"Id\", \"IntroducedIn\", \"ItemCraftingHandlerClassName\", \"MonsterDefinitionId\", \"Name\", \"Number\", \"SimpleCraftingSettingsId\" FROM config.\"ItemCrafting\"",
+        "SELECT \"Id\", \"AddPercentage\", \"FailResult\", \"LevelAfterFail\", \"MaximumAmount\", \"MaximumItemLevel\", \"MinimumAmount\", \"MinimumItemLevel\", \"NpcPriceDivisor\", \"Reference\", \"SimpleCraftingSettingsId\", \"SuccessResult\" FROM config.\"ItemCraftingRequiredItem\"",
         "SELECT \"ItemCraftingRequiredItemId\", \"ItemDefinitionId\" FROM config.\"ItemCraftingRequiredItemItemDefinition\"",
         "SELECT \"ItemCraftingRequiredItemId\", \"ItemOptionTypeId\" FROM config.\"ItemCraftingRequiredItemItemOptionType\"",
-        "SELECT \"Id\", \"AddLevel\", \"Durability\", \"ItemDefinitionId\", \"RandomMaximumLevel\", \"RandomMinimumLevel\", \"Reference\", \"SimpleCraftingSettingsId\" FROM config.\"ItemCraftingResultItem\"",
+        "SELECT \"Id\", \"AddLevel\", \"Durability\", \"ExcellentOptionChance\", \"ItemDefinitionId\", \"RandomMaximumLevel\", \"RandomMinimumLevel\", \"Reference\", \"SimpleCraftingSettingsId\" FROM config.\"ItemCraftingResultItem\"",
         "SELECT \"CharacterClassId\", \"ItemDefinitionId\" FROM config.\"ItemDefinitionCharacterClass\"",
         "SELECT \"ItemDefinitionId\", \"ItemOptionDefinitionId\" FROM config.\"ItemDefinitionItemOptionDefinition\"",
         "SELECT \"Id\", \"AlwaysApplies\", \"CountDistinct\", \"GameConfigurationId\", \"MinimumItemCount\", \"Name\", \"OptionsId\", \"SetLevel\" FROM config.\"ItemSetGroup\"",
         "SELECT \"ItemDefinitionId\", \"ItemSetGroupId\" FROM config.\"ItemDefinitionItemSetGroup\"",
-        "SELECT \"Id\", \"Chance\", \"Description\", \"DropEffect\", \"ExcellentOptionsAddChance\", \"ExcellentOptionsMaximumOptionsPerItem\", \"ItemDefinitionId\", \"ItemLevel\", \"ItemType\", \"MaximumLevel\", \"MaximumMonsterLevel\", \"MinimumLevel\", \"MinimumMonsterLevel\", \"MoneyAmount\", \"MonsterId\", \"RequiredCharacterLevel\", \"SourceItemLevel\" FROM config.\"ItemDropItemGroup\"",
+        "SELECT \"Id\", \"Chance\", \"Description\", \"DropEffect\", \"ExcellentOptionsAddChance\", \"ExcellentOptionsMaximumOptionsPerItem\", \"ItemDefinitionId\", \"ItemLevel\", \"ItemType\", \"MaximumLevel\", \"MaximumMonsterLevel\", \"MinimumLevel\", \"MinimumMonsterLevel\", \"MoneyAmount\", \"MonsterId\", \"RequiredCharacterLevel\", \"SocketCountTableId\", \"SourceItemLevel\" FROM config.\"ItemDropItemGroup\"",
         "SELECT \"ItemDefinitionId\", \"ItemDropItemGroupId\" FROM config.\"ItemDropItemGroupItemDefinition\"",
         "SELECT \"Id\", \"AncientSetDiscriminator\", \"BonusOptionId\", \"ItemDefinitionId\", \"ItemSetGroupId\" FROM config.\"ItemOfItemSet\"",
         "SELECT \"ItemId\", \"ItemOfItemSetId\" FROM data.\"ItemItemOfItemSet\" WHERE \"ItemId\" IN (SELECT \"Id\" FROM data.\"Item\" WHERE \"Id\" IN (SELECT \"ItemRewardId\" FROM config.\"QuestReward\") OR \"ItemStorageId\" IN (SELECT \"Id\" FROM data.\"ItemStorage\" WHERE \"Id\" IN (SELECT \"MerchantStoreId\" FROM config.\"MonsterDefinition\")))",
@@ -103,6 +104,7 @@ public sealed partial class GameConfigurationLoader
         "SELECT \"Id\", \"IsFinalStep\", \"Order\", \"SkillComboDefinitionId\", \"SkillId\" FROM config.\"SkillComboStep\"",
         "SELECT \"Id\", \"AttributeId\", \"BaseValue\", \"CharacterClassId\", \"IncreasableByPlayer\" FROM config.\"StatAttributeDefinition\"",
         "SELECT \"Id\", \"Costs\", \"GameConfigurationId\", \"GateId\", \"Index\", \"LevelRequirement\", \"Name\" FROM config.\"WarpInfo\"",
+        "SELECT \"Id\", \"Value\", \"Weight\", \"WeightedValueTableId\" FROM config.\"WeightedValue\"",
     ];
 
     private readonly Objects<AreaSkillSettings> _ofAreaSkillSettings = new();
@@ -119,6 +121,7 @@ public sealed partial class GameConfigurationLoader
     private readonly Objects<MasterSkillRoot> _ofMasterSkillRoot = new();
     private readonly Objects<MasterSkillDefinition> _ofMasterSkillDefinition = new();
     private readonly Objects<Skill> _ofSkill = new();
+    private readonly Objects<WeightedValueTable> _ofWeightedValueTable = new();
     private readonly Objects<ItemDefinition> _ofItemDefinition = new();
     private readonly Objects<CastleSiegeConfiguration> _ofCastleSiegeConfiguration = new();
     private readonly Objects<ExitGate> _ofExitGate = new();
@@ -180,6 +183,7 @@ public sealed partial class GameConfigurationLoader
     private readonly Objects<SkillComboStep> _ofSkillComboStep = new();
     private readonly Objects<StatAttributeDefinition> _ofStatAttributeDefinition = new();
     private readonly Objects<WarpInfo> _ofWarpInfo = new();
+    private readonly Objects<WeightedValue> _ofWeightedValue = new();
 
     private void ReadRow(int query, DbDataReader reader)
     {
@@ -199,79 +203,81 @@ public sealed partial class GameConfigurationLoader
             case 11: this.ReadMasterSkillRoot(reader); break;
             case 12: this.ReadMasterSkillDefinition(reader); break;
             case 13: this.ReadSkill(reader); break;
-            case 14: this.ReadItemDefinition(reader); break;
-            case 15: this.ReadCastleSiegeConfiguration(reader); break;
-            case 16: this.ReadExitGate(reader); break;
-            case 17: this.ReadDuelConfiguration(reader); break;
-            case 18: this.ReadGameConfiguration(reader); break;
-            case 19: this.ReadAttributeDefinition(reader); break;
-            case 20: this.ReadSkillComboDefinition(reader); break;
-            case 21: this.ReadCharacterClass(reader); break;
-            case 22: this.ReadAttributeRelationship(reader); break;
-            case 23: this.ReadAttributeRequirement(reader); break;
-            case 24: this.ReadItemStorage(reader); break;
-            case 25: this.ReadMonsterDefinition(reader); break;
-            case 26: this.ReadBuff(reader); break;
-            case 27: this.ReadCashShopPackage(reader); break;
-            case 28: this.ReadCashShopProduct(reader); break;
-            case 29: this.ReadCastleSiegeNpcDefinition(reader); break;
-            case 30: this.ReadCastleSiegeStateScheduleEntry(reader); break;
-            case 31: this.ReadCastleSiegeUpgradeDefinition(reader); break;
-            case 32: this.ReadPowerUpDefinition(reader); break;
-            case 33: this.ReadItemOptionCombinationBonus(reader); break;
-            case 34: this.ReadItemOptionType(reader); break;
-            case 35: this.ReadCombinationBonusRequirement(reader); break;
-            case 36: this.ReadConstValueAttribute(reader); break;
-            case 37: this.ReadDropItemGroup(reader); break;
-            case 38: this.ReadDropItemGroupItemDefinition(reader); break;
-            case 39: this.ReadDuelArea(reader); break;
-            case 40: this.ReadEnterGate(reader); break;
-            case 41: this.ReadGameMapDefinitionDropItemGroup(reader); break;
-            case 42: this.ReadGameMapTerrainVariant(reader); break;
-            case 43: this.ReadItemOptionDefinition(reader); break;
-            case 44: this.ReadIncreasableItemOption(reader); break;
-            case 45: this.ReadItem(reader); break;
-            case 46: this.ReadItemLevelBonusTable(reader); break;
-            case 47: this.ReadItemBasePowerUpDefinition(reader); break;
-            case 48: this.ReadSimpleCraftingSettings(reader); break;
-            case 49: this.ReadItemCrafting(reader); break;
-            case 50: this.ReadItemCraftingRequiredItem(reader); break;
-            case 51: this.ReadItemCraftingRequiredItemItemDefinition(reader); break;
-            case 52: this.ReadItemCraftingRequiredItemItemOptionType(reader); break;
-            case 53: this.ReadItemCraftingResultItem(reader); break;
-            case 54: this.ReadItemDefinitionCharacterClass(reader); break;
-            case 55: this.ReadItemDefinitionItemOptionDefinition(reader); break;
-            case 56: this.ReadItemSetGroup(reader); break;
-            case 57: this.ReadItemDefinitionItemSetGroup(reader); break;
-            case 58: this.ReadItemDropItemGroup(reader); break;
-            case 59: this.ReadItemDropItemGroupItemDefinition(reader); break;
-            case 60: this.ReadItemOfItemSet(reader); break;
-            case 61: this.ReadItemItemOfItemSet(reader); break;
-            case 62: this.ReadItemLevelPrice(reader); break;
-            case 63: this.ReadItemOptionLink(reader); break;
-            case 64: this.ReadItemOptionOfLevel(reader); break;
-            case 65: this.ReadItemRequirementFormula(reader); break;
-            case 66: this.ReadItemStatTerms(reader); break;
-            case 67: this.ReadJewelMix(reader); break;
-            case 68: this.ReadLevelBonus(reader); break;
-            case 69: this.ReadMasterSkillDefinitionSkill(reader); break;
-            case 70: this.ReadMiniGameDefinition(reader); break;
-            case 71: this.ReadMonsterSpawnArea(reader); break;
-            case 72: this.ReadMiniGameChangeEvent(reader); break;
-            case 73: this.ReadMiniGameReward(reader); break;
-            case 74: this.ReadMiniGameSpawnWave(reader); break;
-            case 75: this.ReadMiniGameTerrainChange(reader); break;
-            case 76: this.ReadMonsterAttribute(reader); break;
-            case 77: this.ReadMonsterDefinitionDropItemGroup(reader); break;
-            case 78: this.ReadPlugInConfiguration(reader); break;
-            case 79: this.ReadQuestDefinition(reader); break;
-            case 80: this.ReadQuestItemRequirement(reader); break;
-            case 81: this.ReadQuestMonsterKillRequirement(reader); break;
-            case 82: this.ReadQuestReward(reader); break;
-            case 83: this.ReadSkillCharacterClass(reader); break;
-            case 84: this.ReadSkillComboStep(reader); break;
-            case 85: this.ReadStatAttributeDefinition(reader); break;
-            case 86: this.ReadWarpInfo(reader); break;
+            case 14: this.ReadWeightedValueTable(reader); break;
+            case 15: this.ReadItemDefinition(reader); break;
+            case 16: this.ReadCastleSiegeConfiguration(reader); break;
+            case 17: this.ReadExitGate(reader); break;
+            case 18: this.ReadDuelConfiguration(reader); break;
+            case 19: this.ReadGameConfiguration(reader); break;
+            case 20: this.ReadAttributeDefinition(reader); break;
+            case 21: this.ReadSkillComboDefinition(reader); break;
+            case 22: this.ReadCharacterClass(reader); break;
+            case 23: this.ReadAttributeRelationship(reader); break;
+            case 24: this.ReadAttributeRequirement(reader); break;
+            case 25: this.ReadItemStorage(reader); break;
+            case 26: this.ReadMonsterDefinition(reader); break;
+            case 27: this.ReadBuff(reader); break;
+            case 28: this.ReadCashShopPackage(reader); break;
+            case 29: this.ReadCashShopProduct(reader); break;
+            case 30: this.ReadCastleSiegeNpcDefinition(reader); break;
+            case 31: this.ReadCastleSiegeStateScheduleEntry(reader); break;
+            case 32: this.ReadCastleSiegeUpgradeDefinition(reader); break;
+            case 33: this.ReadPowerUpDefinition(reader); break;
+            case 34: this.ReadItemOptionCombinationBonus(reader); break;
+            case 35: this.ReadItemOptionType(reader); break;
+            case 36: this.ReadCombinationBonusRequirement(reader); break;
+            case 37: this.ReadConstValueAttribute(reader); break;
+            case 38: this.ReadDropItemGroup(reader); break;
+            case 39: this.ReadDropItemGroupItemDefinition(reader); break;
+            case 40: this.ReadDuelArea(reader); break;
+            case 41: this.ReadEnterGate(reader); break;
+            case 42: this.ReadGameMapDefinitionDropItemGroup(reader); break;
+            case 43: this.ReadGameMapTerrainVariant(reader); break;
+            case 44: this.ReadItemOptionDefinition(reader); break;
+            case 45: this.ReadIncreasableItemOption(reader); break;
+            case 46: this.ReadItem(reader); break;
+            case 47: this.ReadItemLevelBonusTable(reader); break;
+            case 48: this.ReadItemBasePowerUpDefinition(reader); break;
+            case 49: this.ReadSimpleCraftingSettings(reader); break;
+            case 50: this.ReadItemCrafting(reader); break;
+            case 51: this.ReadItemCraftingRequiredItem(reader); break;
+            case 52: this.ReadItemCraftingRequiredItemItemDefinition(reader); break;
+            case 53: this.ReadItemCraftingRequiredItemItemOptionType(reader); break;
+            case 54: this.ReadItemCraftingResultItem(reader); break;
+            case 55: this.ReadItemDefinitionCharacterClass(reader); break;
+            case 56: this.ReadItemDefinitionItemOptionDefinition(reader); break;
+            case 57: this.ReadItemSetGroup(reader); break;
+            case 58: this.ReadItemDefinitionItemSetGroup(reader); break;
+            case 59: this.ReadItemDropItemGroup(reader); break;
+            case 60: this.ReadItemDropItemGroupItemDefinition(reader); break;
+            case 61: this.ReadItemOfItemSet(reader); break;
+            case 62: this.ReadItemItemOfItemSet(reader); break;
+            case 63: this.ReadItemLevelPrice(reader); break;
+            case 64: this.ReadItemOptionLink(reader); break;
+            case 65: this.ReadItemOptionOfLevel(reader); break;
+            case 66: this.ReadItemRequirementFormula(reader); break;
+            case 67: this.ReadItemStatTerms(reader); break;
+            case 68: this.ReadJewelMix(reader); break;
+            case 69: this.ReadLevelBonus(reader); break;
+            case 70: this.ReadMasterSkillDefinitionSkill(reader); break;
+            case 71: this.ReadMiniGameDefinition(reader); break;
+            case 72: this.ReadMonsterSpawnArea(reader); break;
+            case 73: this.ReadMiniGameChangeEvent(reader); break;
+            case 74: this.ReadMiniGameReward(reader); break;
+            case 75: this.ReadMiniGameSpawnWave(reader); break;
+            case 76: this.ReadMiniGameTerrainChange(reader); break;
+            case 77: this.ReadMonsterAttribute(reader); break;
+            case 78: this.ReadMonsterDefinitionDropItemGroup(reader); break;
+            case 79: this.ReadPlugInConfiguration(reader); break;
+            case 80: this.ReadQuestDefinition(reader); break;
+            case 81: this.ReadQuestItemRequirement(reader); break;
+            case 82: this.ReadQuestMonsterKillRequirement(reader); break;
+            case 83: this.ReadQuestReward(reader); break;
+            case 84: this.ReadSkillCharacterClass(reader); break;
+            case 85: this.ReadSkillComboStep(reader); break;
+            case 86: this.ReadStatAttributeDefinition(reader); break;
+            case 87: this.ReadWarpInfo(reader); break;
+            case 88: this.ReadWeightedValue(reader); break;
         }
     }
 
@@ -573,6 +579,17 @@ public sealed partial class GameConfigurationLoader
         }
     }
 
+    private void ReadWeightedValueTable(DbDataReader reader)
+    {
+        var item = this._ofWeightedValueTable.Get(reader.GetGuid(0));
+        item.Name = new global::HNMO.Interfaces.LocalizedString(reader.GetString(2));
+        if (!reader.IsDBNull(1))
+        {
+            var target1 = this._ofGameConfiguration.Get(reader.GetGuid(1));
+            target1.RawWeightedValueTables.Add(item);
+        }
+    }
+
     private void ReadItemDefinition(DbDataReader reader)
     {
         var item = this._ofItemDefinition.Get(reader.GetGuid(0));
@@ -604,10 +621,11 @@ public sealed partial class GameConfigurationLoader
         item.PetExperienceFormula = reader.IsDBNull(27) ? default(global::System.String) : reader.GetString(27);
         item.PriceDefinitionId = reader.IsDBNull(28) ? default(global::System.Guid?) : reader.GetGuid(28);
         item.SkillId = reader.IsDBNull(29) ? default(global::System.Guid?) : reader.GetGuid(29);
-        item.StatProfileId = reader.IsDBNull(30) ? default(global::System.Guid?) : reader.GetGuid(30);
-        item.StorageLimitPerCharacter = reader.GetInt32(31);
-        item.Value = reader.GetInt32(32);
-        item.Width = reader.GetByte(33);
+        item.SocketCountTableId = reader.IsDBNull(30) ? default(global::System.Guid?) : reader.GetGuid(30);
+        item.StatProfileId = reader.IsDBNull(31) ? default(global::System.Guid?) : reader.GetGuid(31);
+        item.StorageLimitPerCharacter = reader.GetInt32(32);
+        item.Value = reader.GetInt32(33);
+        item.Width = reader.GetByte(34);
         if (!reader.IsDBNull(1))
         {
             var target1 = this._ofMagicEffectDefinition.Get(reader.GetGuid(1));
@@ -635,8 +653,13 @@ public sealed partial class GameConfigurationLoader
         }
         if (!reader.IsDBNull(30))
         {
-            var target30 = this._ofItemStatProfile.Get(reader.GetGuid(30));
-            item.RawStatProfile = target30;
+            var target30 = this._ofWeightedValueTable.Get(reader.GetGuid(30));
+            item.RawSocketCountTable = target30;
+        }
+        if (!reader.IsDBNull(31))
+        {
+            var target31 = this._ofItemStatProfile.Get(reader.GetGuid(31));
+            item.RawStatProfile = target31;
         }
     }
 
@@ -653,16 +676,19 @@ public sealed partial class GameConfigurationLoader
         item.GuildScoreCastleSiege = reader.GetInt32(8);
         item.GuildScoreCastleSiegeMembers = reader.GetInt32(9);
         item.LandOfTrialsMapDefinitionId = reader.IsDBNull(10) ? default(global::System.Guid?) : reader.GetGuid(10);
-        item.MaxAttackingGuilds = reader.GetInt32(11);
-        item.ParticipantRewardMinSeconds = reader.GetInt32(12);
-        item.RegisterMinLevel = reader.GetInt32(13);
-        item.RegisterMinMembers = reader.GetInt32(14);
-        item.RepairCostPerUpgradeLevel = reader.GetInt32(15);
-        item.RewardItemDefinitionId = reader.IsDBNull(16) ? default(global::System.Guid?) : reader.GetGuid(16);
-        item.SignOfLordItemDefinitionId = reader.IsDBNull(17) ? default(global::System.Guid?) : reader.GetGuid(17);
-        item.SignOfLordItemLevel = reader.GetByte(18);
-        item.StatueBuyPrice = reader.GetInt32(19);
-        item.StatueRepairCostPerHealthPoint = reader.GetInt32(20);
+        item.LordsMixEnabled = reader.GetBoolean(11);
+        item.LordsMixLimit = reader.GetInt32(12);
+        item.LordsMixLimitPeriod = reader.GetFieldValue<global::System.TimeSpan>(13);
+        item.MaxAttackingGuilds = reader.GetInt32(14);
+        item.ParticipantRewardMinSeconds = reader.GetInt32(15);
+        item.RegisterMinLevel = reader.GetInt32(16);
+        item.RegisterMinMembers = reader.GetInt32(17);
+        item.RepairCostPerUpgradeLevel = reader.GetInt32(18);
+        item.RewardItemDefinitionId = reader.IsDBNull(19) ? default(global::System.Guid?) : reader.GetGuid(19);
+        item.SignOfLordItemDefinitionId = reader.IsDBNull(20) ? default(global::System.Guid?) : reader.GetGuid(20);
+        item.SignOfLordItemLevel = reader.GetByte(21);
+        item.StatueBuyPrice = reader.GetInt32(22);
+        item.StatueRepairCostPerHealthPoint = reader.GetInt32(23);
         if (!reader.IsDBNull(1))
         {
             var target1 = this._ofCastleSiegeZoneDefinition.Get(reader.GetGuid(1));
@@ -683,15 +709,15 @@ public sealed partial class GameConfigurationLoader
             var target10 = this._ofGameMapDefinition.Get(reader.GetGuid(10));
             item.RawLandOfTrialsMapDefinition = target10;
         }
-        if (!reader.IsDBNull(16))
+        if (!reader.IsDBNull(19))
         {
-            var target16 = this._ofItemDefinition.Get(reader.GetGuid(16));
-            item.RawRewardItemDefinition = target16;
+            var target19 = this._ofItemDefinition.Get(reader.GetGuid(19));
+            item.RawRewardItemDefinition = target19;
         }
-        if (!reader.IsDBNull(17))
+        if (!reader.IsDBNull(20))
         {
-            var target17 = this._ofItemDefinition.Get(reader.GetGuid(17));
-            item.RawSignOfLordItemDefinition = target17;
+            var target20 = this._ofItemDefinition.Get(reader.GetGuid(20));
+            item.RawSignOfLordItemDefinition = target20;
         }
     }
 
@@ -1210,6 +1236,7 @@ public sealed partial class GameConfigurationLoader
         item.MaximumMonsterLevel = reader.IsDBNull(8) ? default(global::System.Byte?) : reader.GetByte(8);
         item.MinimumMonsterLevel = reader.IsDBNull(9) ? default(global::System.Byte?) : reader.GetByte(9);
         item.MonsterId = reader.IsDBNull(10) ? default(global::System.Guid?) : reader.GetGuid(10);
+        item.SocketCountTableId = reader.IsDBNull(11) ? default(global::System.Guid?) : reader.GetGuid(11);
         if (!reader.IsDBNull(5))
         {
             var target5 = this._ofGameConfiguration.Get(reader.GetGuid(5));
@@ -1219,6 +1246,11 @@ public sealed partial class GameConfigurationLoader
         {
             var target10 = this._ofMonsterDefinition.Get(reader.GetGuid(10));
             item.RawMonster = target10;
+        }
+        if (!reader.IsDBNull(11))
+        {
+            var target11 = this._ofWeightedValueTable.Get(reader.GetGuid(11));
+            item.RawSocketCountTable = target11;
         }
     }
 
@@ -1443,34 +1475,53 @@ public sealed partial class GameConfigurationLoader
         item.MultipleAllowed = reader.GetBoolean(4);
         item.NpcPriceDivisor = reader.GetInt32(5);
         item.ResultItemExcellentOptionChance = reader.GetByte(6);
-        item.ResultItemLuckOptionChance = reader.GetByte(7);
-        item.ResultItemMaxExcOptionCount = reader.GetByte(8);
-        item.ResultItemSelect = (global::HNMO.DataModel.Configuration.ItemCrafting.ResultItemSelection)reader.GetInt32(9);
-        item.ResultItemSkillChance = reader.GetByte(10);
-        item.SuccessPercent = reader.GetByte(11);
-        item.SuccessPercentageAdditionForAncientItem = reader.GetInt32(12);
-        item.SuccessPercentageAdditionForExcellentItem = reader.GetInt32(13);
-        item.SuccessPercentageAdditionForGuardianItem = reader.GetInt32(14);
-        item.SuccessPercentageAdditionForLuck = reader.GetInt32(15);
-        item.SuccessPercentageAdditionForSocketItem = reader.GetInt32(16);
+        item.ResultItemExcellentOptionCountTableId = reader.IsDBNull(7) ? default(global::System.Guid?) : reader.GetGuid(7);
+        item.ResultItemLevelTableId = reader.IsDBNull(8) ? default(global::System.Guid?) : reader.GetGuid(8);
+        item.ResultItemLuckOptionChance = reader.GetByte(9);
+        item.ResultItemMaxExcOptionCount = reader.GetByte(10);
+        item.ResultItemSelect = (global::HNMO.DataModel.Configuration.ItemCrafting.ResultItemSelection)reader.GetInt32(11);
+        item.ResultItemSkillChance = reader.GetByte(12);
+        item.ResultItemSocketCountTableId = reader.IsDBNull(13) ? default(global::System.Guid?) : reader.GetGuid(13);
+        item.SuccessPercent = reader.GetByte(14);
+        item.SuccessPercentageAdditionForAncientItem = reader.GetInt32(15);
+        item.SuccessPercentageAdditionForExcellentItem = reader.GetInt32(16);
+        item.SuccessPercentageAdditionForGuardianItem = reader.GetInt32(17);
+        item.SuccessPercentageAdditionForLuck = reader.GetInt32(18);
+        item.SuccessPercentageAdditionForSocketItem = reader.GetInt32(19);
+        if (!reader.IsDBNull(7))
+        {
+            var target7 = this._ofWeightedValueTable.Get(reader.GetGuid(7));
+            item.RawResultItemExcellentOptionCountTable = target7;
+        }
+        if (!reader.IsDBNull(8))
+        {
+            var target8 = this._ofWeightedValueTable.Get(reader.GetGuid(8));
+            item.RawResultItemLevelTable = target8;
+        }
+        if (!reader.IsDBNull(13))
+        {
+            var target13 = this._ofWeightedValueTable.Get(reader.GetGuid(13));
+            item.RawResultItemSocketCountTable = target13;
+        }
     }
 
     private void ReadItemCrafting(DbDataReader reader)
     {
         var item = this._ofItemCrafting.Get(reader.GetGuid(0));
-        item.ItemCraftingHandlerClassName = reader.GetString(1);
-        item.Name = new global::HNMO.Interfaces.LocalizedString(reader.GetString(3));
-        item.Number = reader.GetByte(4);
-        item.SimpleCraftingSettingsId = reader.IsDBNull(5) ? default(global::System.Guid?) : reader.GetGuid(5);
-        if (!reader.IsDBNull(2))
+        item.IntroducedIn = (global::HNMO.DataModel.Configuration.GameVersion)reader.GetInt32(1);
+        item.ItemCraftingHandlerClassName = reader.GetString(2);
+        item.Name = new global::HNMO.Interfaces.LocalizedString(reader.GetString(4));
+        item.Number = reader.GetByte(5);
+        item.SimpleCraftingSettingsId = reader.IsDBNull(6) ? default(global::System.Guid?) : reader.GetGuid(6);
+        if (!reader.IsDBNull(3))
         {
-            var target2 = this._ofMonsterDefinition.Get(reader.GetGuid(2));
-            target2.RawItemCraftings.Add(item);
+            var target3 = this._ofMonsterDefinition.Get(reader.GetGuid(3));
+            target3.RawItemCraftings.Add(item);
         }
-        if (!reader.IsDBNull(5))
+        if (!reader.IsDBNull(6))
         {
-            var target5 = this._ofSimpleCraftingSettings.Get(reader.GetGuid(5));
-            item.RawSimpleCraftingSettings = target5;
+            var target6 = this._ofSimpleCraftingSettings.Get(reader.GetGuid(6));
+            item.RawSimpleCraftingSettings = target6;
         }
     }
 
@@ -1479,17 +1530,18 @@ public sealed partial class GameConfigurationLoader
         var item = this._ofItemCraftingRequiredItem.Get(reader.GetGuid(0));
         item.AddPercentage = reader.GetByte(1);
         item.FailResult = (global::HNMO.DataModel.Configuration.ItemCrafting.MixResult)reader.GetInt32(2);
-        item.MaximumAmount = reader.GetByte(3);
-        item.MaximumItemLevel = reader.GetByte(4);
-        item.MinimumAmount = reader.GetByte(5);
-        item.MinimumItemLevel = reader.GetByte(6);
-        item.NpcPriceDivisor = reader.GetInt32(7);
-        item.Reference = reader.GetByte(8);
-        item.SuccessResult = (global::HNMO.DataModel.Configuration.ItemCrafting.MixResult)reader.GetInt32(10);
-        if (!reader.IsDBNull(9))
+        item.LevelAfterFail = reader.IsDBNull(3) ? default(global::System.Byte?) : reader.GetByte(3);
+        item.MaximumAmount = reader.GetByte(4);
+        item.MaximumItemLevel = reader.GetByte(5);
+        item.MinimumAmount = reader.GetByte(6);
+        item.MinimumItemLevel = reader.GetByte(7);
+        item.NpcPriceDivisor = reader.GetInt32(8);
+        item.Reference = reader.GetByte(9);
+        item.SuccessResult = (global::HNMO.DataModel.Configuration.ItemCrafting.MixResult)reader.GetInt32(11);
+        if (!reader.IsDBNull(10))
         {
-            var target9 = this._ofSimpleCraftingSettings.Get(reader.GetGuid(9));
-            target9.RawRequiredItems.Add(item);
+            var target10 = this._ofSimpleCraftingSettings.Get(reader.GetGuid(10));
+            target10.RawRequiredItems.Add(item);
         }
     }
 
@@ -1534,19 +1586,20 @@ public sealed partial class GameConfigurationLoader
         var item = this._ofItemCraftingResultItem.Get(reader.GetGuid(0));
         item.AddLevel = reader.GetByte(1);
         item.Durability = reader.IsDBNull(2) ? default(global::System.Byte?) : reader.GetByte(2);
-        item.ItemDefinitionId = reader.IsDBNull(3) ? default(global::System.Guid?) : reader.GetGuid(3);
-        item.RandomMaximumLevel = reader.GetByte(4);
-        item.RandomMinimumLevel = reader.GetByte(5);
-        item.Reference = reader.GetByte(6);
-        if (!reader.IsDBNull(3))
+        item.ExcellentOptionChance = reader.GetFloat(3);
+        item.ItemDefinitionId = reader.IsDBNull(4) ? default(global::System.Guid?) : reader.GetGuid(4);
+        item.RandomMaximumLevel = reader.GetByte(5);
+        item.RandomMinimumLevel = reader.GetByte(6);
+        item.Reference = reader.GetByte(7);
+        if (!reader.IsDBNull(4))
         {
-            var target3 = this._ofItemDefinition.Get(reader.GetGuid(3));
-            item.RawItemDefinition = target3;
+            var target4 = this._ofItemDefinition.Get(reader.GetGuid(4));
+            item.RawItemDefinition = target4;
         }
-        if (!reader.IsDBNull(7))
+        if (!reader.IsDBNull(8))
         {
-            var target7 = this._ofSimpleCraftingSettings.Get(reader.GetGuid(7));
-            target7.RawResultItems.Add(item);
+            var target8 = this._ofSimpleCraftingSettings.Get(reader.GetGuid(8));
+            target8.RawResultItems.Add(item);
         }
     }
 
@@ -1642,7 +1695,8 @@ public sealed partial class GameConfigurationLoader
         item.MoneyAmount = reader.GetInt32(13);
         item.MonsterId = reader.IsDBNull(14) ? default(global::System.Guid?) : reader.GetGuid(14);
         item.RequiredCharacterLevel = reader.GetInt16(15);
-        item.SourceItemLevel = reader.GetByte(16);
+        item.SocketCountTableId = reader.IsDBNull(16) ? default(global::System.Guid?) : reader.GetGuid(16);
+        item.SourceItemLevel = reader.GetByte(17);
         if (!reader.IsDBNull(6))
         {
             var target6 = this._ofItemDefinition.Get(reader.GetGuid(6));
@@ -1652,6 +1706,11 @@ public sealed partial class GameConfigurationLoader
         {
             var target14 = this._ofMonsterDefinition.Get(reader.GetGuid(14));
             item.RawMonster = target14;
+        }
+        if (!reader.IsDBNull(16))
+        {
+            var target16 = this._ofWeightedValueTable.Get(reader.GetGuid(16));
+            item.RawSocketCountTable = target16;
         }
     }
 
@@ -2258,6 +2317,18 @@ public sealed partial class GameConfigurationLoader
         {
             var target3 = this._ofExitGate.Get(reader.GetGuid(3));
             item.RawGate = target3;
+        }
+    }
+
+    private void ReadWeightedValue(DbDataReader reader)
+    {
+        var item = this._ofWeightedValue.Get(reader.GetGuid(0));
+        item.Value = reader.GetInt32(1);
+        item.Weight = reader.GetDouble(2);
+        if (!reader.IsDBNull(3))
+        {
+            var target3 = this._ofWeightedValueTable.Get(reader.GetGuid(3));
+            target3.RawValues.Add(item);
         }
     }
 

@@ -124,6 +124,7 @@ internal class TestConfiguration : GameConfiguration
         this.PlugInConfigurations = [];
         this.Skills = [];
         this.WarpList = [];
+        this.WeightedValueTables = [];
     }
 }
 

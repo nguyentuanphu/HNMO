@@ -65,4 +65,13 @@ public partial class SimpleCraftingSettings
 
     /// <summary>Gets or sets the maximum number of excellent options of the result item.</summary>
     public byte ResultItemMaxExcOptionCount { get; set; }
+
+    /// <summary>Gets or sets the weighted table for the result item level.</summary>
+    public virtual WeightedValueTable? ResultItemLevelTable { get; set; }
+
+    /// <summary>Gets or sets the weighted table for the result item excellent option count.</summary>
+    public virtual WeightedValueTable? ResultItemExcellentOptionCountTable { get; set; }
+
+    /// <summary>Gets or sets the weighted table for the result item socket count.</summary>
+    public virtual WeightedValueTable? ResultItemSocketCountTable { get; set; }
 }

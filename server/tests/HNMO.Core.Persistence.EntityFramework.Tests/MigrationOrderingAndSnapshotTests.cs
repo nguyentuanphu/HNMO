@@ -73,7 +73,7 @@ internal sealed class MigrationOrderingAndSnapshotTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(gameTables, Has.Count.EqualTo(132));
+            Assert.That(gameTables, Has.Count.EqualTo(134));
             Assert.That(adminTables, Has.Count.EqualTo(8));
             Assert.That(gameTables.Intersect(adminTables, StringComparer.Ordinal), Is.Empty);
             Assert.That(adminTables.All(t => t.StartsWith("admin.", StringComparison.Ordinal)), Is.True);

@@ -17,6 +17,9 @@ public class CharacterQuestState
     /// <summary>Gets or sets a value indicating whether the action of the client was performed.</summary>
     public bool ClientActionPerformed { get; set; }
 
+    /// <summary>Gets or sets the serialized list of finished quest numbers in this group.</summary>
+    public string? FinishedQuestNumbers { get; set; }
+
     /// <summary>Gets or sets the last finished quest.</summary>
     public virtual QuestDefinition? LastFinishedQuest { get; set; }
 

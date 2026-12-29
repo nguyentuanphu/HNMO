@@ -49,6 +49,63 @@ public partial class SimpleCraftingSettings : global::HNMO.DataModel.Configurati
         }
     }
 
+    public Guid? ResultItemLevelTableId { get; set; }
+
+    public WeightedValueTable RawResultItemLevelTable
+    {
+        get => base.ResultItemLevelTable as WeightedValueTable;
+        set => base.ResultItemLevelTable = value;
+    }
+
+    [NotMapped]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable ResultItemLevelTable
+    {
+        get => base.ResultItemLevelTable;
+        set
+        {
+            base.ResultItemLevelTable = value;
+            this.ResultItemLevelTableId = value.GetStoredId();
+        }
+    }
+
+    public Guid? ResultItemExcellentOptionCountTableId { get; set; }
+
+    public WeightedValueTable RawResultItemExcellentOptionCountTable
+    {
+        get => base.ResultItemExcellentOptionCountTable as WeightedValueTable;
+        set => base.ResultItemExcellentOptionCountTable = value;
+    }
+
+    [NotMapped]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable ResultItemExcellentOptionCountTable
+    {
+        get => base.ResultItemExcellentOptionCountTable;
+        set
+        {
+            base.ResultItemExcellentOptionCountTable = value;
+            this.ResultItemExcellentOptionCountTableId = value.GetStoredId();
+        }
+    }
+
+    public Guid? ResultItemSocketCountTableId { get; set; }
+
+    public WeightedValueTable RawResultItemSocketCountTable
+    {
+        get => base.ResultItemSocketCountTable as WeightedValueTable;
+        set => base.ResultItemSocketCountTable = value;
+    }
+
+    [NotMapped]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable ResultItemSocketCountTable
+    {
+        get => base.ResultItemSocketCountTable;
+        set
+        {
+            base.ResultItemSocketCountTable = value;
+            this.ResultItemSocketCountTableId = value.GetStoredId();
+        }
+    }
+
     public override global::HNMO.DataModel.Configuration.ItemCrafting.SimpleCraftingSettings Clone(global::HNMO.DataModel.Configuration.GameConfiguration gameConfiguration)
     {
         var clone = new SimpleCraftingSettings();

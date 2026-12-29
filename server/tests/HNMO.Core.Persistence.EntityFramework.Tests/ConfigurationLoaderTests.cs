@@ -43,9 +43,9 @@ public class ConfigurationLoaderTests
         var folder = Path.GetFullPath(Path.Combine(TestFolder(), "..", "..", "src", "Core", "Persistence.EntityFramework"));
         var project = File.ReadAllText(Path.Combine(folder, "Loading", GameConfigurationLoaderGenerator.FileName)).Replace("\r\n", "\n", StringComparison.Ordinal);
         Assert.That(GameConfigurationLoaderGenerator.Generate(EntityDataContext.CompleteModel).Replace("\r\n", "\n", StringComparison.Ordinal), Is.EqualTo(project));
-        Assert.That(GameConfigurationLoader.QueryCount, Is.EqualTo(87));
+        Assert.That(GameConfigurationLoader.QueryCount, Is.EqualTo(89));
         var queries = project.Split('\n').Where(x => x.TrimStart().StartsWith("\"SELECT", StringComparison.Ordinal)).ToList();
-        Assert.That(queries, Has.Count.EqualTo(87));
+        Assert.That(queries, Has.Count.EqualTo(89));
         Assert.That(queries.Where(x => x.Contains(" FROM data.", StringComparison.Ordinal) != x.Contains(" WHERE ", StringComparison.Ordinal)), Is.Empty);
         Assert.That(queries.Count(x => x.Contains(" WHERE ", StringComparison.Ordinal)), Is.EqualTo(4));
 

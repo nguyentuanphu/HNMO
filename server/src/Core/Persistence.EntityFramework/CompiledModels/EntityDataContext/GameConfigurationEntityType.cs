@@ -23,7 +23,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 typeof(HNMO.Persistence.EntityFramework.Model.GameConfiguration),
                 baseEntityType,
                 propertyCount: 34,
-                navigationCount: 26,
+                navigationCount: 27,
                 foreignKeyCount: 3,
                 unnamedIndexCount: 3,
                 keyCount: 1);

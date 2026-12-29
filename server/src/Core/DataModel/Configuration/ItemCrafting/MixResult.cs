@@ -23,4 +23,7 @@ public enum MixResult
 
     /// <summary>The item disappears and protects the referenced items.</summary>
     DisappearAndProtectReferencedItems = 4,
+
+    /// <summary>The item stays and its level is lowered to the configured post-failure level.</summary>
+    LevelLowered = 5,
 }

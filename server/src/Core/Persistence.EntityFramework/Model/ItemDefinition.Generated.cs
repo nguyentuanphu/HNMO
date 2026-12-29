@@ -91,6 +91,25 @@ public partial class ItemDefinition : global::HNMO.DataModel.Configuration.Items
         }
     }
 
+    public Guid? SocketCountTableId { get; set; }
+
+    public WeightedValueTable RawSocketCountTable
+    {
+        get => base.SocketCountTable as WeightedValueTable;
+        set => base.SocketCountTable = value;
+    }
+
+    [NotMapped]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable SocketCountTable
+    {
+        get => base.SocketCountTable;
+        set
+        {
+            base.SocketCountTable = value;
+            this.SocketCountTableId = value.GetStoredId();
+        }
+    }
+
     public Guid? SkillId { get; set; }
 
     public Skill RawSkill

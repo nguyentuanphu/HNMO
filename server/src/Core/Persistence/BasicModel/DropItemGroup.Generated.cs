@@ -29,6 +29,20 @@ public partial class DropItemGroup : global::HNMO.DataModel.Configuration.DropIt
         set => base.Monster = value;
     }
 
+    [JsonPropertyName("socketCountTable")]
+    public WeightedValueTable RawSocketCountTable
+    {
+        get => base.SocketCountTable as WeightedValueTable;
+        set => base.SocketCountTable = value;
+    }
+
+    [JsonIgnore]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable SocketCountTable
+    {
+        get => base.SocketCountTable;
+        set => base.SocketCountTable = value;
+    }
+
     [JsonPropertyName("possibleItems")]
     public ICollection<ItemDefinition> RawPossibleItems { get; } = new List<ItemDefinition>();
 

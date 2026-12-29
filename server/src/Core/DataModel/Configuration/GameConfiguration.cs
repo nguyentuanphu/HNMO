@@ -137,6 +137,10 @@ public partial class GameConfiguration
     [MemberOfAggregate]
     public virtual ICollection<ItemLevelBonusTable> ItemLevelBonusTables { get; protected set; } = null!;
 
+    /// <summary>Gets the tables of weighted values.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<WeightedValueTable> WeightedValueTables { get; protected set; } = null!;
+
     /// <summary>Gets the stat profiles of items.</summary>
     [MemberOfAggregate]
     public virtual ICollection<ItemStatProfile> ItemStatProfiles { get; protected set; } = null!;

@@ -30,7 +30,7 @@ public class ModelTests
     [Test]
     public void TablesAreComplete()
     {
-        Assert.That(ExpectedTables, Has.Count.EqualTo(132));
+        Assert.That(ExpectedTables, Has.Count.EqualTo(134));
         Assert.That(Describe(CompleteModel.Value).Select(x => x[0]), Is.EquivalentTo(ExpectedTables.Keys));
     }
 

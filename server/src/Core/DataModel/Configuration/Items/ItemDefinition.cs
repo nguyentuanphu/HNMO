@@ -105,6 +105,9 @@ public partial class ItemDefinition
     /// <summary>Gets or sets the maximum number of sockets.</summary>
     public int MaximumSockets { get; set; }
 
+    /// <summary>Gets or sets the weighted table for the socket count of this item.</summary>
+    public virtual WeightedValueTable? SocketCountTable { get; set; }
+
     /// <summary>Gets or sets the skill of the item.</summary>
     public virtual Skill? Skill { get; set; }
 

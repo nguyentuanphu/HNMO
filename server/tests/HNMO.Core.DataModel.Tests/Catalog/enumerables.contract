@@ -17,6 +17,10 @@ ItemLevelBonusTable
     ItemLevelBonusTables
 LevelBonus
     ItemLevelBonusTables.BonusPerLevel
+WeightedValueTable
+    WeightedValueTables
+WeightedValue
+    WeightedValueTables.Values
 ItemStatProfile
     ItemStatProfiles
 ItemStatTerms

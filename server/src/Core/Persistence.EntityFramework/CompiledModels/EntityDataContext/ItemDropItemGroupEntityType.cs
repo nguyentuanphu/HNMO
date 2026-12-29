@@ -24,10 +24,10 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 "HNMO.Persistence.EntityFramework.Model.ItemDropItemGroup",
                 typeof(HNMO.Persistence.EntityFramework.Model.ItemDropItemGroup),
                 baseEntityType,
-                propertyCount: 17,
-                navigationCount: 2,
-                foreignKeyCount: 2,
-                unnamedIndexCount: 2,
+                propertyCount: 18,
+                navigationCount: 3,
+                foreignKeyCount: 3,
+                unnamedIndexCount: 3,
                 keyCount: 1);
 
             var id = runtimeEntityType.AddProperty(
@@ -160,6 +160,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 sentinel: (short)0);
             requiredCharacterLevel.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
+            var socketCountTableId = runtimeEntityType.AddProperty(
+                "SocketCountTableId",
+                typeof(Guid?),
+                propertyInfo: typeof(HNMO.Persistence.EntityFramework.Model.ItemDropItemGroup).GetProperty("SocketCountTableId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.Persistence.EntityFramework.Model.ItemDropItemGroup).GetField("<SocketCountTableId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            socketCountTableId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
             var sourceItemLevel = runtimeEntityType.AddProperty(
                 "SourceItemLevel",
                 typeof(byte),
@@ -177,6 +185,9 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
 
             var index0 = runtimeEntityType.AddIndex(
                 new[] { monsterId });
+
+            var index1 = runtimeEntityType.AddIndex(
+                new[] { socketCountTableId });
 
             return runtimeEntityType;
         }
@@ -209,6 +220,21 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 onDependent: true,
                 typeof(HNMO.Persistence.EntityFramework.Model.MonsterDefinition),
                 propertyInfo: typeof(HNMO.Persistence.EntityFramework.Model.ItemDropItemGroup).GetProperty("RawMonster", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+
+            return runtimeForeignKey;
+        }
+
+        public static RuntimeForeignKey CreateForeignKey3(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
+        {
+            var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("SocketCountTableId") },
+                principalEntityType.FindKey(new[] { principalEntityType.FindProperty("Id") }),
+                principalEntityType);
+
+            var rawSocketCountTable = declaringEntityType.AddNavigation("RawSocketCountTable",
+                runtimeForeignKey,
+                onDependent: true,
+                typeof(HNMO.Persistence.EntityFramework.Model.WeightedValueTable),
+                propertyInfo: typeof(HNMO.Persistence.EntityFramework.Model.ItemDropItemGroup).GetProperty("RawSocketCountTable", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
 
             return runtimeForeignKey;
         }

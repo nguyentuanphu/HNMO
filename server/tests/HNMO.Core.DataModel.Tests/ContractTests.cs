@@ -116,7 +116,7 @@ internal class ContractTests
     {
         var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed) && !ContractText.IsRecord(x) && x != typeof(ServerEndpoint) && x != typeof(Resources)).ToList();
 
-        Assert.That(types, Has.Count.EqualTo(111));
+        Assert.That(types, Has.Count.EqualTo(113));
         Assert.That(types.Where(x => x.IsSealed || x.IsAbstract || x.GetConstructor(Type.EmptyTypes) is null), Is.Empty);
     }
 

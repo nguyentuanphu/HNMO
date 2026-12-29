@@ -71,6 +71,20 @@ public partial class ItemDefinition : global::HNMO.DataModel.Configuration.Items
         set => base.ConsumeEffect = value;
     }
 
+    [JsonPropertyName("socketCountTable")]
+    public WeightedValueTable RawSocketCountTable
+    {
+        get => base.SocketCountTable as WeightedValueTable;
+        set => base.SocketCountTable = value;
+    }
+
+    [JsonIgnore]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable SocketCountTable
+    {
+        get => base.SocketCountTable;
+        set => base.SocketCountTable = value;
+    }
+
     [JsonPropertyName("skill")]
     public Skill RawSkill
     {
