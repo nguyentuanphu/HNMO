@@ -237,4 +237,9 @@ endif()
     SOURCES
         test_utf8_buffer_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8BufferGuard.cpp
+
+    NAME asset_loader_guard_tests
+    SOURCES
+        test_asset_loader_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/AssetLoaderGuard.cpp
 )
