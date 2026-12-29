@@ -25,6 +25,9 @@ public sealed class AccountSafetyState
 
         public List<LockedItemEntry> LockedItems { get; set; } = [];
 
+        /// <summary>Gets or sets canonical keys of legacy or feature-state locks explicitly unlocked so they are not re-imported on reload.</summary>
+        public List<string> ClearedLegacyLocks { get; set; } = [];
+
         /// <summary>Gets or sets preserved unknown account-record JSON fields.</summary>
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? ExtensionData { get; set; }

@@ -101,4 +101,13 @@ public sealed class BackupItemStorage
             this._places[index] = this._places[index] with { Durability = item.Durability };
         }
     }
+
+    /// <summary>Removes an item that was permanently consumed so a later restore cannot bring it back.</summary>
+    /// <param name="item">The consumed item.</param>
+    internal void Remove(Item item)
+    {
+        this._places.RemoveAll(x => x.Item == item);
+        this._offeredItems.Remove(item);
+        this._putAside.RemoveAll(x => x.Item == item);
+    }
 }

@@ -159,7 +159,11 @@ public class LoginAction
         {
             player.PlayerDisconnected += _ =>
             {
-                ReleaseLicense();
+                if (!player.IsHandingOffToOffline)
+                {
+                    ReleaseLicense();
+                }
+
                 return LogOffAsync();
             };
             if (isOutdated || hasWaited)
@@ -177,27 +181,27 @@ public class LoginAction
             player.Account = account;
             if (!places.TryAcquire(player, maxLicensedPlaces: null))
             {
-                player.Account = null;
                 ReleaseLicense();
+                player.Account = null;
                 await LogOffAsync().ConfigureAwait(false);
                 return LoginResult.ServerIsFull;
             }
 
-            if (await CompleteAsync(player, account).ConfigureAwait(false))
+            if (await CompleteAsync(player, account, clearAccountOnFailure: false).ConfigureAwait(false))
             {
                 return LoginResult.Ok;
             }
         }
         catch
         {
-            player.Account = null;
             ReleaseLicense();
+            player.Account = null;
             await LogOffAsync().ConfigureAwait(false);
             throw;
         }
 
-        player.Account = null;
         ReleaseLicense();
+        player.Account = null;
         await LogOffAsync().ConfigureAwait(false);
         return LoginResult.ConnectionError;
     }
@@ -270,7 +274,7 @@ public class LoginAction
         return result;
     }
 
-    private static async ValueTask<bool> CompleteAsync(Player player, Account account)
+    private static async ValueTask<bool> CompleteAsync(Player player, Account account, bool clearAccountOnFailure = true)
     {
         player.Account = account;
         if (await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false))
@@ -278,7 +282,11 @@ public class LoginAction
             return true;
         }
 
-        player.Account = null;
+        if (clearAccountOnFailure)
+        {
+            player.Account = null;
+        }
+
         return false;
     }
 }

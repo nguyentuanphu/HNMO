@@ -9,6 +9,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Properties;
@@ -30,6 +31,13 @@ public class AccountSafetyPlugIn :
 {
     public const string SectionKey = "accountSafety";
 
+    /// <summary>The feature key used by 1.0.9 in <c>hnmo.player_feature_state</c> for per-account item locks.</summary>
+    public const string FeatureStateAccountKey = "accountSafety.account";
+
+    /// <summary>Parameterized SQL query loading a 1.0.9 account safety payload from <c>hnmo.player_feature_state</c>.</summary>
+    public const string SelectAccountLocksSql =
+        "SELECT scope_id, payload_json::text FROM hnmo.player_feature_state WHERE feature = @feature AND LOWER(scope_id) = LOWER(@scopeId)";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -48,9 +56,38 @@ public class AccountSafetyPlugIn :
     /// <summary>Gets or sets the backing state store.</summary>
     public IHnmoStateStore StateStore { get; set; } = HnmoStateStore.Shared;
 
+    /// <summary>Gets or sets an optional loader returning the raw JSON payload for <see cref="FeatureStateAccountKey"/> for a given login name.</summary>
+    public Func<string, string?>? FeatureStatePayloadLoader { get; set; }
+
     /// <summary>Finds the active <see cref="AccountSafetyPlugIn"/> on <paramref name="context"/>.</summary>
     public static AccountSafetyPlugIn? Find(IGameContext context)
         => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<AccountSafetyPlugIn>();
+
+    /// <summary>Parses locked-item entries from a 1.0.9 <c>accountSafety.account</c> feature-state payload or legacy account record JSON (accepting both <c>Locks</c> and <c>LockedItems</c>).</summary>
+    /// <param name="payloadJson">The raw JSON object text.</param>
+    /// <returns>The parsed lock entries.</returns>
+    public static IReadOnlyList<AccountSafetyState.LockedItemEntry> ParseFeatureStateLocks(string payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return [];
+            }
+
+            return ParseLocksFromRecordElement(doc.RootElement);
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new AccountSafetyConfiguration();
@@ -319,6 +356,13 @@ public class AccountSafetyPlugIn :
             ? player.Inventory?.GetItem(slot)
             : null;
         var found = false;
+        AccountSafetyState.LockedItemEntry? removedEntry = null;
+        var mergedSnapshot = this.ReadStateWithLegacyFallback(cfg, account.LoginName);
+        AccountSafetyState.LockedItemEntry? mergedCandidate = null;
+        if (mergedSnapshot is not null && mergedSnapshot.Accounts.TryGetValue(account.LoginName, out var mergedRec))
+        {
+            mergedCandidate = FindMatchingEntry(mergedRec.LockedItems, storage, slot, item);
+        }
 
         this.StateStore.Update<AccountSafetyState>(
             cfg.FileName,
@@ -328,10 +372,22 @@ public class AccountSafetyPlugIn :
                 var state = existing ?? new AccountSafetyState();
                 if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
                 {
-                    return state;
+                    if (mergedCandidate is null)
+                    {
+                        return state;
+                    }
+
+                    rec = new AccountSafetyState.AccountRecord();
+                    state.Accounts[account.LoginName] = rec;
                 }
 
                 var entry = FindMatchingEntry(rec.LockedItems, storage, slot, item);
+                if (entry is null && mergedCandidate is not null)
+                {
+                    entry = CloneEntry(mergedCandidate);
+                    rec.LockedItems.Add(entry);
+                }
+
                 if (entry is null)
                 {
                     return state;
@@ -341,6 +397,8 @@ public class AccountSafetyPlugIn :
                 if (cfg.UnlockWaitHours <= 0)
                 {
                     rec.LockedItems.Remove(entry);
+                    RecordClearedKeys(rec, entry);
+                    removedEntry = entry;
                 }
                 else
                 {
@@ -349,6 +407,11 @@ public class AccountSafetyPlugIn :
 
                 return state;
             });
+
+        if (found && cfg.UnlockWaitHours <= 0 && removedEntry is not null)
+        {
+            TryRemoveFromLegacyFile(cfg, account.LoginName, removedEntry, item);
+        }
 
         message = found
             ? (cfg.UnlockWaitHours <= 0 ? "Item unlocked." : $"Item scheduled to unlock in {cfg.UnlockWaitHours}h.")
@@ -365,7 +428,7 @@ public class AccountSafetyPlugIn :
             return false;
         }
 
-        var state = this.ReadStateWithLegacyFallback(cfg);
+        var state = this.ReadStateWithLegacyFallback(cfg, account.LoginName);
         if (state is null || !state.Accounts.TryGetValue(account.LoginName, out var rec))
         {
             return false;
@@ -384,7 +447,7 @@ public class AccountSafetyPlugIn :
             return false;
         }
 
-        var state = this.ReadStateWithLegacyFallback(cfg);
+        var state = this.ReadStateWithLegacyFallback(cfg, account.LoginName);
         if (state is null || !state.Accounts.TryGetValue(account.LoginName, out var rec))
         {
             return false;
@@ -402,7 +465,7 @@ public class AccountSafetyPlugIn :
     {
         var cfg = this.Configuration ?? new AccountSafetyConfiguration();
         var login = player.Account?.LoginName ?? string.Empty;
-        var state = this.ReadStateWithLegacyFallback(cfg);
+        var state = this.ReadStateWithLegacyFallback(cfg, login);
         AccountSafetyState.AccountRecord? rec = null;
         if (state is not null && !string.IsNullOrEmpty(login))
         {
@@ -493,6 +556,295 @@ public class AccountSafetyPlugIn :
             && e.Slot == slot);
     }
 
+    private static string ResolveLegacyPath(AccountSafetyConfiguration cfg)
+        => string.Equals(Path.GetFileName(cfg.FileName), "account-safety.json", StringComparison.OrdinalIgnoreCase)
+            ? cfg.FileName
+            : Path.Combine(Path.GetDirectoryName(cfg.FileName) ?? string.Empty, "account-safety.json");
+
+    private static AccountSafetyState.LockedItemEntry CloneEntry(AccountSafetyState.LockedItemEntry source)
+        => new()
+        {
+            Storage = source.Storage,
+            Slot = source.Slot,
+            ItemId = source.ItemId,
+            Serial = source.Serial,
+            Name = source.Name,
+            UnlockAtUtc = source.UnlockAtUtc,
+            ExtensionData = source.ExtensionData is null ? null : new Dictionary<string, JsonElement>(source.ExtensionData, StringComparer.Ordinal),
+        };
+
+    private static IEnumerable<string> GetCanonicalKeys(AccountSafetyState.LockedItemEntry entry)
+    {
+        if (entry.ItemId is { } id && id != Guid.Empty)
+        {
+            yield return $"id:{id:N}";
+        }
+
+        if (entry.Serial is { } serial && serial != Guid.Empty)
+        {
+            yield return $"serial:{serial:N}";
+        }
+
+        if (!HasIdentity(entry))
+        {
+            yield return $"slot:{entry.Storage.ToUpperInvariant()}:{entry.Slot}";
+        }
+    }
+
+    private static void RecordClearedKeys(AccountSafetyState.AccountRecord rec, AccountSafetyState.LockedItemEntry entry)
+    {
+        foreach (var key in GetCanonicalKeys(entry))
+        {
+            if (!rec.ClearedLegacyLocks.Contains(key, StringComparer.OrdinalIgnoreCase))
+            {
+                rec.ClearedLegacyLocks.Add(key);
+            }
+        }
+    }
+
+    private static void RemoveClearedKeys(AccountSafetyState.AccountRecord rec, AccountSafetyState.LockedItemEntry entry)
+    {
+        if (rec.ClearedLegacyLocks.Count == 0)
+        {
+            return;
+        }
+
+        var keys = GetCanonicalKeys(entry).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        rec.ClearedLegacyLocks.RemoveAll(k => keys.Contains(k));
+    }
+
+    private static bool IsClearedLegacyLock(AccountSafetyState.AccountRecord rec, AccountSafetyState.LockedItemEntry entry)
+        => rec.ClearedLegacyLocks.Count > 0
+            && GetCanonicalKeys(entry).Any(k => rec.ClearedLegacyLocks.Contains(k, StringComparer.OrdinalIgnoreCase));
+
+    private static bool EntriesMatch(AccountSafetyState.LockedItemEntry a, AccountSafetyState.LockedItemEntry b)
+        => (a.ItemId is { } id && id != Guid.Empty && b.ItemId == id)
+            || (a.Serial is { } serial && serial != Guid.Empty && b.Serial == serial)
+            || (!HasIdentity(a) && !HasIdentity(b)
+                && string.Equals(a.Storage, b.Storage, StringComparison.OrdinalIgnoreCase)
+                && a.Slot == b.Slot);
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static Guid? TryReadGuid(JsonElement obj, string name)
+        => TryGetPropertyIgnoreCase(obj, name, out var prop)
+            && prop.ValueKind == JsonValueKind.String
+            && Guid.TryParse(prop.GetString(), out var guid)
+            && guid != Guid.Empty
+            ? guid
+            : null;
+
+    private static DateTime? TryReadDateTime(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (TryGetPropertyIgnoreCase(obj, name, out var prop)
+                && prop.ValueKind == JsonValueKind.String
+                && DateTime.TryParse(prop.GetString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var dt))
+            {
+                return dt;
+            }
+        }
+
+        return null;
+    }
+
+    private static List<AccountSafetyState.LockedItemEntry> ParseLocksFromRecordElement(JsonElement recordElement)
+    {
+        var entries = new List<AccountSafetyState.LockedItemEntry>();
+        foreach (var arrayName in new[] { "LockedItems", "Locks" })
+        {
+            if (!TryGetPropertyIgnoreCase(recordElement, arrayName, out var arr) || arr.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var elem in arr.EnumerateArray())
+            {
+                if (elem.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var entry = new AccountSafetyState.LockedItemEntry
+                {
+                    ItemId = TryReadGuid(elem, "ItemId"),
+                    Serial = TryReadGuid(elem, "Serial"),
+                    Storage = TryGetPropertyIgnoreCase(elem, "Storage", out var st) && st.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(st.GetString())
+                        ? st.GetString()!
+                        : "inventory",
+                    Slot = TryGetPropertyIgnoreCase(elem, "Slot", out var sl) && sl.ValueKind == JsonValueKind.Number && sl.TryGetByte(out var b)
+                        ? b
+                        : (byte)0,
+                    Name = TryGetPropertyIgnoreCase(elem, "Description", out var desc) && desc.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(desc.GetString())
+                        ? desc.GetString()!
+                        : TryGetPropertyIgnoreCase(elem, "Name", out var nm) && nm.ValueKind == JsonValueKind.String
+                            ? nm.GetString() ?? string.Empty
+                            : string.Empty,
+                    UnlockAtUtc = TryReadDateTime(elem, "UnlockAtUtc", "UnlockAt"),
+                };
+
+                Dictionary<string, JsonElement>? extra = null;
+                foreach (var prop in elem.EnumerateObject())
+                {
+                    if (prop.Name.Equals("ItemId", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("Serial", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("Storage", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("Slot", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("Description", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("Name", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("UnlockAtUtc", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("UnlockAt", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    extra ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                    extra[prop.Name] = prop.Value.Clone();
+                }
+
+                entry.ExtensionData = extra;
+                if (!entries.Any(e => EntriesMatch(e, entry)))
+                {
+                    entries.Add(entry);
+                }
+            }
+        }
+
+        return entries;
+    }
+
+    private static void MergeRecordLocks(AccountSafetyState.AccountRecord target, IReadOnlyList<AccountSafetyState.LockedItemEntry> incoming)
+    {
+        foreach (var entry in incoming)
+        {
+            if (IsClearedLegacyLock(target, entry))
+            {
+                continue;
+            }
+
+            if (!target.LockedItems.Any(e => EntriesMatch(e, entry)))
+            {
+                target.LockedItems.Add(entry);
+            }
+        }
+    }
+
+    private static AccountSafetyState? ParseLegacyAccountSafetyJson(string raw)
+    {
+        using var doc = JsonDocument.Parse(raw);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var result = new AccountSafetyState();
+        var accountsRoot = TryGetPropertyIgnoreCase(doc.RootElement, "Accounts", out var nested) && nested.ValueKind == JsonValueKind.Object
+            ? nested
+            : doc.RootElement;
+
+        foreach (var prop in accountsRoot.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var rec = JsonSerializer.Deserialize<AccountSafetyState.AccountRecord>(prop.Value.GetRawText(), LegacyJsonOptions)
+                ?? new AccountSafetyState.AccountRecord();
+            var parsedLocks = ParseLocksFromRecordElement(prop.Value);
+            MergeRecordLocks(rec, parsedLocks);
+            result.Accounts[prop.Name] = rec;
+        }
+
+        return result;
+    }
+
+    private static void TryRemoveFromLegacyFile(
+        AccountSafetyConfiguration cfg,
+        string loginName,
+        AccountSafetyState.LockedItemEntry removedEntry,
+        Item? item)
+    {
+        var legacyPath = ResolveLegacyPath(cfg);
+        if (!File.Exists(legacyPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var raw = File.ReadAllText(legacyPath);
+            if (JsonNode.Parse(raw) is not JsonObject root)
+            {
+                return;
+            }
+
+            var accountsNode = root.FirstOrDefault(kv => kv.Key.Equals("Accounts", StringComparison.OrdinalIgnoreCase)).Value as JsonObject
+                ?? root;
+            var accountPair = accountsNode.FirstOrDefault(kv => kv.Key.Equals(loginName, StringComparison.OrdinalIgnoreCase));
+            if (accountPair.Value is not JsonObject accountObj)
+            {
+                return;
+            }
+
+            var changed = false;
+            foreach (var arrayName in new[] { "LockedItems", "Locks" })
+            {
+                var arrayPair = accountObj.FirstOrDefault(kv => kv.Key.Equals(arrayName, StringComparison.OrdinalIgnoreCase));
+                if (arrayPair.Value is not JsonArray arr)
+                {
+                    continue;
+                }
+
+                for (var i = arr.Count - 1; i >= 0; i--)
+                {
+                    if (arr[i] is not JsonObject elemObj)
+                    {
+                        continue;
+                    }
+
+                    using var wrappedDoc = JsonDocument.Parse($"{{\"Locks\":[{elemObj.ToJsonString()}]}}");
+                    var parsed = ParseLocksFromRecordElement(wrappedDoc.RootElement).FirstOrDefault();
+                    if (parsed is not null
+                        && (EntriesMatch(parsed, removedEntry) || (item is not null && MatchesItemIdentity(parsed, item))))
+                    {
+                        arr.RemoveAt(i);
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                HnmoStateStore.WriteObjectAtomic(legacyPath, root);
+            }
+        }
+        catch (IOException)
+        {
+            // ClearedLegacyLocks tombstone in the primary StateStore already prevents resurrection.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+        catch (JsonException)
+        {
+        }
+    }
+
     private bool TryLockItemCore(
         Player player,
         string storage,
@@ -534,6 +886,7 @@ public class AccountSafetyPlugIn :
                     existingEntry.ItemId ??= itemId;
                     existingEntry.Serial ??= serial;
                     existingEntry.UnlockAtUtc = null;
+                    RemoveClearedKeys(rec, existingEntry);
                     added = true;
                     return state;
                 }
@@ -544,14 +897,16 @@ public class AccountSafetyPlugIn :
                     return state;
                 }
 
-                rec.LockedItems.Add(new AccountSafetyState.LockedItemEntry
+                var newEntry = new AccountSafetyState.LockedItemEntry
                 {
                     Storage = storage,
                     Slot = slot,
                     ItemId = itemId is { } validId && validId != Guid.Empty ? validId : null,
                     Serial = serial is { } validSerial && validSerial != Guid.Empty ? validSerial : null,
                     Name = itemName,
-                });
+                };
+                RemoveClearedKeys(rec, newEntry);
+                rec.LockedItems.Add(newEntry);
                 added = true;
                 return state;
             });
@@ -560,79 +915,66 @@ public class AccountSafetyPlugIn :
         return added;
     }
 
-    private AccountSafetyState? ReadStateWithLegacyFallback(AccountSafetyConfiguration cfg)
+    private AccountSafetyState? ReadStateWithLegacyFallback(AccountSafetyConfiguration cfg, string? loginName = null)
     {
         var state = this.StateStore.Read<AccountSafetyState>(cfg.FileName, SectionKey);
-        var legacyPath = string.Equals(Path.GetFileName(cfg.FileName), "account-safety.json", StringComparison.OrdinalIgnoreCase)
-            ? cfg.FileName
-            : Path.Combine(Path.GetDirectoryName(cfg.FileName) ?? string.Empty, "account-safety.json");
-        if (!File.Exists(legacyPath))
+        AccountSafetyState? merged = state;
+
+        var legacyPath = ResolveLegacyPath(cfg);
+        if (File.Exists(legacyPath))
         {
-            return state;
-        }
-
-        try
-        {
-            var raw = File.ReadAllText(legacyPath);
-            using var doc = JsonDocument.Parse(raw);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            try
             {
-                return state;
-            }
-
-            var merged = state ?? new AccountSafetyState();
-            AccountSafetyState? legacy = null;
-            if (doc.RootElement.TryGetProperty("accounts", out _) || doc.RootElement.TryGetProperty("Accounts", out _))
-            {
-                legacy = JsonSerializer.Deserialize<AccountSafetyState>(raw, LegacyJsonOptions);
-            }
-            else
-            {
-                var flat = JsonSerializer.Deserialize<Dictionary<string, AccountSafetyState.AccountRecord>>(raw, LegacyJsonOptions);
-                if (flat is not null)
+                var raw = File.ReadAllText(legacyPath);
+                if (ParseLegacyAccountSafetyJson(raw) is { } legacy)
                 {
-                    legacy = new AccountSafetyState { Accounts = new(flat, StringComparer.OrdinalIgnoreCase) };
-                }
-            }
-
-            if (legacy is null)
-            {
-                return merged;
-            }
-
-            foreach (var (login, legacyRec) in legacy.Accounts)
-            {
-                if (!merged.Accounts.TryGetValue(login, out var target))
-                {
-                    merged.Accounts[login] = legacyRec;
-                    continue;
-                }
-
-                foreach (var entry in legacyRec.LockedItems)
-                {
-                    var exists = target.LockedItems.Any(e =>
-                        (entry.ItemId is { } id && id != Guid.Empty && e.ItemId == id)
-                        || (entry.Serial is { } serial && serial != Guid.Empty && e.Serial == serial)
-                        || (!HasIdentity(e) && !HasIdentity(entry)
-                            && string.Equals(e.Storage, entry.Storage, StringComparison.OrdinalIgnoreCase)
-                            && e.Slot == entry.Slot));
-                    if (!exists)
+                    merged ??= new AccountSafetyState();
+                    foreach (var (login, legacyRec) in legacy.Accounts)
                     {
-                        target.LockedItems.Add(entry);
+                        if (!merged.Accounts.TryGetValue(login, out var target))
+                        {
+                            target = new AccountSafetyState.AccountRecord
+                            {
+                                WrongTries = legacyRec.WrongTries,
+                                LockedOutUntilUtc = legacyRec.LockedOutUntilUtc,
+                                ExtensionData = legacyRec.ExtensionData,
+                            };
+                            merged.Accounts[login] = target;
+                        }
+
+                        MergeRecordLocks(target, legacyRec.LockedItems);
                     }
                 }
             }
+            catch (IOException)
+            {
+            }
+            catch (JsonException)
+            {
+            }
+        }
 
-            return merged;
-        }
-        catch (IOException)
+        if (this.FeatureStatePayloadLoader is { } loader && !string.IsNullOrWhiteSpace(loginName))
         {
-            return state;
+            var payloadJson = loader(loginName);
+            if (!string.IsNullOrWhiteSpace(payloadJson))
+            {
+                var featureLocks = ParseFeatureStateLocks(payloadJson);
+                if (featureLocks.Count > 0)
+                {
+                    merged ??= new AccountSafetyState();
+                    if (!merged.Accounts.TryGetValue(loginName, out var target))
+                    {
+                        target = new AccountSafetyState.AccountRecord();
+                        merged.Accounts[loginName] = target;
+                    }
+
+                    MergeRecordLocks(target, featureLocks);
+                }
+            }
         }
-        catch (JsonException)
-        {
-            return state;
-        }
+
+        return merged;
     }
 
     private void UpdateLockedItemLocation(Player player, Item item)
