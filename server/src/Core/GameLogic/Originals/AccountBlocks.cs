@@ -7,19 +7,50 @@ namespace HNMO.GameLogic;
 using System.Collections.Concurrent;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlugIns;
 
-/// <summary>Stands in for the ban list of the moderation.</summary>
-/// <remarks>Missing: the blocks are only known until this process ends, and only in it.</remarks>
+/// <summary>Tracks account, character, mute, address, and device blocks plus deleted-account marks, optionally backed by <see cref="IHnmoStateStore"/>.</summary>
 public sealed class AccountBlocks : IAccountBlocks
 {
+    /// <summary>Default section key inside <see cref="IHnmoStateStore"/>.</summary>
+    public const string SectionKey = "accountBlocks";
+
     private static readonly JsonSerializerOptions JsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     private readonly ConcurrentDictionary<(BlockKind Kind, string Name), List<AccountBlock>> _blocks = new();
     private readonly ConcurrentDictionary<string, byte> _deletedNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IHnmoStateStore? _stateStore;
+    private readonly string? _fileName;
+    private readonly Lock _persistGate = new();
 
-    /// <summary>Gets the list which all servers of this process use.</summary>
+    /// <summary>Initializes a new in-memory <see cref="AccountBlocks"/> instance.</summary>
+    public AccountBlocks()
+        : this(null, null)
+    {
+    }
+
+    /// <summary>Initializes a new <see cref="AccountBlocks"/> instance optionally persisted via <paramref name="stateStore"/>.</summary>
+    /// <param name="stateStore">Optional backing state store; when <c>null</c> or <paramref name="fileName"/> is blank, operates in memory only.</param>
+    /// <param name="fileName">Optional state file name or rooted path.</param>
+    public AccountBlocks(IHnmoStateStore? stateStore, string? fileName)
+    {
+        this._stateStore = stateStore;
+        this._fileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
+        this.LoadFromStore();
+    }
+
+    /// <summary>Gets the shared process-wide block list.</summary>
     public static AccountBlocks Instance { get; } = new();
+
+    /// <summary>Creates a persistent <see cref="AccountBlocks"/> backed by <see cref="HnmoStateStore"/>.</summary>
+    /// <param name="fileName">The state file name or path.</param>
+    /// <param name="stateStore">Optional custom state store; defaults to <see cref="HnmoStateStore.Shared"/>.</param>
+    /// <returns>The hydrated persistent block list.</returns>
+    public static AccountBlocks CreatePersistent(string fileName = HnmoSaveFolder.DefaultStateFileName, IHnmoStateStore? stateStore = null)
+        => new(stateStore ?? HnmoStateStore.Shared, fileName);
 
     /// <summary>Recalculates the account state implied by the longest remaining active account block.</summary>
     /// <param name="longestActiveBlock">The longest remaining active block, or <c>null</c> if none remain.</param>
@@ -72,7 +103,10 @@ public sealed class AccountBlocks : IAccountBlocks
     public void MarkDeleted(string loginName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(loginName);
-        this._deletedNames.TryAdd(loginName, 0);
+        if (this._deletedNames.TryAdd(loginName.ToUpperInvariant(), 0))
+        {
+            this.PersistToStore();
+        }
     }
 
     /// <inheritdoc />
@@ -89,13 +123,20 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <inheritdoc />
     public ValueTask AddAsync(string name, AccountBlock block, DateTime now)
     {
+        var added = false;
         var list = this._blocks.GetOrAdd(GetKey(block.Kind, name), _ => []);
         lock (list)
         {
             if (!list.Any(b => IsActive(b, now)))
             {
                 list.Add(block);
+                added = true;
             }
+        }
+
+        if (added)
+        {
+            this.PersistToStore();
         }
 
         return default;
@@ -104,13 +145,20 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <inheritdoc />
     public ValueTask AddRecordAsync(string name, AccountBlock block, DateTime now)
     {
+        var added = false;
         var list = this._blocks.GetOrAdd(GetKey(block.Kind, name), _ => []);
         lock (list)
         {
             if (!list.Contains(block))
             {
                 list.Add(block);
+                added = true;
             }
+        }
+
+        if (added)
+        {
+            this.PersistToStore();
         }
 
         return default;
@@ -119,12 +167,18 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <inheritdoc />
     public ValueTask RemoveAsync(BlockKind kind, string name, AccountBlock block)
     {
+        var removed = false;
         if (this._blocks.TryGetValue(GetKey(kind, name), out var list))
         {
             lock (list)
             {
-                list.Remove(block);
+                removed = list.Remove(block);
             }
+        }
+
+        if (removed)
+        {
+            this.PersistToStore();
         }
 
         return default;
@@ -194,5 +248,107 @@ public sealed class AccountBlocks : IAccountBlocks
         {
             return PickLongestActive(list, now);
         }
+    }
+
+    private void LoadFromStore()
+    {
+        if (this._stateStore is null || this._fileName is null)
+        {
+            return;
+        }
+
+        var snapshot = this._stateStore.Read<PersistedState>(this._fileName, SectionKey);
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        foreach (var entry in snapshot.Blocks)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Name))
+            {
+                continue;
+            }
+
+            var block = new AccountBlock(entry.Reason, entry.VietnameseReason, entry.Issuer, entry.EndUtc)
+            {
+                Kind = entry.Kind,
+            };
+            var list = this._blocks.GetOrAdd(GetKey(entry.Kind, entry.Name), _ => []);
+            lock (list)
+            {
+                if (!list.Contains(block))
+                {
+                    list.Add(block);
+                }
+            }
+        }
+
+        foreach (var deleted in snapshot.DeletedNames)
+        {
+            if (!string.IsNullOrWhiteSpace(deleted))
+            {
+                this._deletedNames.TryAdd(deleted.ToUpperInvariant(), 0);
+            }
+        }
+    }
+
+    private void PersistToStore()
+    {
+        if (this._stateStore is null || this._fileName is null)
+        {
+            return;
+        }
+
+        lock (this._persistGate)
+        {
+            var records = new List<PersistedBlock>();
+            foreach (var ((kind, name), list) in this._blocks)
+            {
+                lock (list)
+                {
+                    foreach (var block in list)
+                    {
+                        records.Add(new PersistedBlock
+                        {
+                            Kind = kind,
+                            Name = name,
+                            Reason = block.Reason,
+                            VietnameseReason = block.VietnameseReason,
+                            Issuer = block.Issuer,
+                            EndUtc = block.End,
+                        });
+                    }
+                }
+            }
+
+            var deleted = this._deletedNames.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+            this._stateStore.Update<PersistedState>(
+                this._fileName,
+                SectionKey,
+                _ => new PersistedState { Blocks = records, DeletedNames = deleted });
+        }
+    }
+
+    private sealed class PersistedState
+    {
+        public List<PersistedBlock> Blocks { get; set; } = [];
+
+        public List<string> DeletedNames { get; set; } = [];
+    }
+
+    private sealed class PersistedBlock
+    {
+        public BlockKind Kind { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public string Reason { get; set; } = string.Empty;
+
+        public string VietnameseReason { get; set; } = string.Empty;
+
+        public string Issuer { get; set; } = string.Empty;
+
+        public DateTime? EndUtc { get; set; }
     }
 }

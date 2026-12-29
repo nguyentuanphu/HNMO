@@ -7,9 +7,10 @@ namespace HNMO.Web.AdminPanel.Auth;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using HNMO.Web.AdminPanel.Operations;
 
-/// <summary>Generates, hashes, and resolves Admin Panel API keys (§2.4, §2.6).</summary>
+/// <summary>Generates, hashes, and resolves Admin Panel API keys (§2.4, §2.6), optionally backed by an atomic JSON file.</summary>
 public sealed class ApiKeyRegistry : IApiKeyRegistry
 {
     /// <summary>Prefix for newly generated API keys.</summary>
@@ -19,6 +20,22 @@ public sealed class ApiKeyRegistry : IApiKeyRegistry
     public const int VisiblePrefixLength = 12;
 
     private readonly ConcurrentDictionary<string, StoredKey> _keysByHash = new(StringComparer.Ordinal);
+    private readonly string? _filePath;
+    private readonly Lock _persistGate = new();
+
+    /// <summary>Initializes a new in-memory <see cref="ApiKeyRegistry"/> instance.</summary>
+    public ApiKeyRegistry()
+        : this(null)
+    {
+    }
+
+    /// <summary>Initializes a new <see cref="ApiKeyRegistry"/> instance optionally backed by <paramref name="filePath"/>.</summary>
+    /// <param name="filePath">Optional full path to the atomic JSON backing file; when <c>null</c> or blank, operates in memory only.</param>
+    public ApiKeyRegistry(string? filePath)
+    {
+        this._filePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
+        this.LoadFromFile();
+    }
 
     /// <summary>Generates a new API key, its un-salted SHA-256 base64 hash, and its visible prefix.</summary>
     /// <returns>The generated key tuple.</returns>
@@ -38,7 +55,7 @@ public sealed class ApiKeyRegistry : IApiKeyRegistry
     public static string HashKey(string plaintextKey)
         => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(plaintextKey)));
 
-    /// <summary>Registers an API key hash in memory.</summary>
+    /// <summary>Registers an API key hash.</summary>
     /// <param name="id">The client ID.</param>
     /// <param name="name">The client name.</param>
     /// <param name="keyHashBase64">The SHA-256 base64 hash.</param>
@@ -58,6 +75,7 @@ public sealed class ApiKeyRegistry : IApiKeyRegistry
         this._keysByHash[keyHashBase64] = new StoredKey(
             new ApiKeyClient(id, name, roles, allowedToolGroups, permissions),
             isDisabled);
+        this.PersistToFile();
     }
 
     /// <summary>Resolves an active <see cref="ApiKeyClient"/> from <paramref name="presentedKey"/>.</summary>
@@ -85,5 +103,73 @@ public sealed class ApiKeyRegistry : IApiKeyRegistry
         return Task.FromResult<ApiKeyClient?>(null);
     }
 
+    private void LoadFromFile()
+    {
+        if (this._filePath is null)
+        {
+            return;
+        }
+
+        var loaded = AtomicJsonFileHelper.Load<List<PersistedKeyEntry>>(this._filePath);
+        if (loaded is null)
+        {
+            return;
+        }
+
+        foreach (var entry in loaded)
+        {
+            if (entry is null || string.IsNullOrWhiteSpace(entry.KeyHashBase64))
+            {
+                continue;
+            }
+
+            var client = new ApiKeyClient(entry.Id, entry.Name, entry.Roles, entry.AllowedToolGroups, entry.Permissions);
+            this._keysByHash[entry.KeyHashBase64] = new StoredKey(client, entry.IsDisabled);
+        }
+    }
+
+    private void PersistToFile()
+    {
+        if (this._filePath is null)
+        {
+            return;
+        }
+
+        lock (this._persistGate)
+        {
+            var entries = this._keysByHash
+                .OrderBy(kvp => kvp.Key, StringComparer.Ordinal)
+                .Select(kvp => new PersistedKeyEntry
+                {
+                    KeyHashBase64 = kvp.Key,
+                    Id = kvp.Value.Client.Id,
+                    Name = kvp.Value.Client.Name,
+                    Roles = kvp.Value.Client.Roles.ToList(),
+                    AllowedToolGroups = kvp.Value.Client.AllowedToolGroups,
+                    Permissions = kvp.Value.Client.Permissions?.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase),
+                    IsDisabled = kvp.Value.IsDisabled,
+                })
+                .ToList();
+            AtomicJsonFileHelper.Save(this._filePath, entries);
+        }
+    }
+
     private sealed record StoredKey(ApiKeyClient Client, bool IsDisabled);
+
+    private sealed class PersistedKeyEntry
+    {
+        public string KeyHashBase64 { get; set; } = string.Empty;
+
+        public Guid Id { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public List<string> Roles { get; set; } = [];
+
+        public string AllowedToolGroups { get; set; } = string.Empty;
+
+        public Dictionary<string, AdminPermissionLevel>? Permissions { get; set; }
+
+        public bool IsDisabled { get; set; }
+    }
 }
