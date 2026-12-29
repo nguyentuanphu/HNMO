@@ -252,7 +252,7 @@
 	overflow-y: auto;
 	z-index: 20;
 	padding: 4dp 5dp;
-	background-color: rgb(16, 19, 24);
+	background-color: transparent;
 	border-width: 0;
 	decorator: ninepatch(classic-opt-stone, classic-opt-stone-inner);
 	pointer-events: auto;
