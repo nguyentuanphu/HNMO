@@ -73,12 +73,17 @@ internal static class AggregateParts
             return;
         }
 
-        foreach (var navigation in entry.Metadata.GetNavigations().Where(x => IsPart(x) && !SharedConfigurationTypes.Contains(x.TargetEntityType.ClrType)))
+        foreach (var navigation in entry.Metadata.GetNavigations().Where(x => IsPart(x) && !x.TargetEntityType.IsOwned() && !SharedConfigurationTypes.Contains(x.TargetEntityType.ClrType)))
         {
             var value = navigation.PropertyInfo?.GetValue(entry.Entity);
             var parts = navigation.IsCollection ? ((IEnumerable?)value)?.Cast<object>().ToList() : value is null ? null : [value];
             foreach (var part in parts ?? [])
             {
+                if (entry.Context.Model.FindEntityType(part.GetType()) is not { } partType || partType.IsOwned())
+                {
+                    continue;
+                }
+
                 links.Add((entry.Entity, navigation, part));
                 Add(entry.Context.Entry(part), result, links, known);
             }

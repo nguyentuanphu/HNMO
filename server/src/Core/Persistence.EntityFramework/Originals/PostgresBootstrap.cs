@@ -179,23 +179,71 @@ public static class PostgresBootstrap
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Determines whether <paramref name="exception"/> is a transient PostgreSQL <c>XX000</c> or catalog-race error eligible for retry.</summary>
+    /// <param name="exception">The exception to inspect.</param>
+    /// <returns><c>true</c> if retryable; otherwise <c>false</c>.</returns>
+    public static bool IsTransientCatalogRace(Exception exception)
+        => exception is PostgresException pg
+           && (pg.SqlState is PostgresErrorCodes.InternalError
+               or PostgresErrorCodes.SerializationFailure
+               or PostgresErrorCodes.DeadlockDetected
+               || pg.MessageText.Contains("tuple concurrently updated", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Executes a PostgreSQL operation with bounded exponential backoff on transient <c>XX000</c> / catalog-race errors.</summary>
+    /// <param name="operation">The operation to execute.</param>
+    /// <param name="maxAttempts">Maximum number of attempts (must be at least 1).</param>
+    /// <param name="initialDelay">Initial delay between retries (doubled after each attempt). Defaults to 100 ms.</param>
+    /// <param name="delay">Optional delay callback for deterministic testing.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public static async Task ExecuteWithTransientRetryAsync(
+        Func<CancellationToken, Task> operation,
+        int maxAttempts = 4,
+        TimeSpan? initialDelay = null,
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxAttempts, 1);
+
+        var currentDelay = initialDelay ?? TimeSpan.FromMilliseconds(100);
+        var waitAsync = delay ?? ((span, ct) => Task.Delay(span, ct));
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await operation(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && IsTransientCatalogRace(ex))
+            {
+                await waitAsync(currentDelay, cancellationToken).ConfigureAwait(false);
+                currentDelay += currentDelay;
+            }
+        }
+    }
+
     /// <summary>Creates the tables which are missing, all or none.</summary>
     /// <param name="connectionString">The connection to the database, with the login of its owner.</param>
     /// <param name="accountRole">The login which reads and writes the accounts.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
-    public static async Task EnsureBootstrappedAsync(string connectionString, string? accountRole, CancellationToken cancellationToken)
-    {
-        await using var connection = await OpenAsync(connectionString, null, cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var grants = string.IsNullOrEmpty(accountRole) ? string.Empty
-            : $"GRANT USAGE ON SCHEMA hnmo TO {Quote(accountRole)}; GRANT SELECT, INSERT, UPDATE, DELETE ON hnmo.player_feature_state TO {Quote(accountRole)};";
+    public static Task EnsureBootstrappedAsync(string connectionString, string? accountRole, CancellationToken cancellationToken)
+        => ExecuteWithTransientRetryAsync(
+            async ct =>
+            {
+                await using var connection = await OpenAsync(connectionString, null, ct).ConfigureAwait(false);
+                await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+                var grants = string.IsNullOrEmpty(accountRole) ? string.Empty
+                    : $"GRANT USAGE ON SCHEMA hnmo TO {Quote(accountRole)}; GRANT SELECT, INSERT, UPDATE, DELETE ON hnmo.player_feature_state TO {Quote(accountRole)};";
 #pragma warning disable CA2100 // Only the name of the login comes from outside, and it's quoted.
-        await using var command = new NpgsqlCommand(Tables + grants, connection, transaction);
+                await using var command = new NpgsqlCommand(Tables + grants, connection, transaction);
 #pragma warning restore CA2100
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    }
+                await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+            },
+            cancellationToken: cancellationToken);
 
     private static async Task ExecuteAtServerAsync(string connectionString, string format, CancellationToken cancellationToken)
     {
