@@ -1526,3 +1526,172 @@
         </div>
     }
 </CollapsibleSection>
+
+<CollapsibleSection Title="@L("10. Guild, Alliance, Party-EXP & Social Limits", "10. Bang hội, Liên minh, EXP Tổ đội & Giới hạn Giao tiếp")" StorageKey="ch-guild-party-social" InitiallyExpanded="false">
+    <p class="text-muted mb-3">
+        @L("Configure Guild creation level, member cap, alliance cap, Party EXP scaling (2–5 members & different-class bonus), and /post or Whisper limits safely.",
+           "Cân chỉnh cấp lập bang, giới hạn thành viên, số liên minh, hệ số EXP tổ đội (2–5 người & đủ phái) và giới hạn /post, thì thầm an toàn.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-gps-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.GuildPartySocialPresets)
+        {
+            var isSelected = string.Equals(this._selectedGuildPartySocialPresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-4" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-gps-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectGuildPartySocialPreset(preset)">
+                            @L("Load Preset", "Nạp gói này")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">@L("Guild & Alliance Limits", "Giới hạn Bang hội & Liên minh")</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="ch-gps-guild-min-level" class="form-label">@L("Guild Create Min-Level (0–400)", "Cấp lập bang tối thiểu (0–400)")</label>
+                    <input id="ch-gps-guild-min-level" type="number" min="0" max="400" class="form-control form-control-sm" @bind="this._gpsGuildMinCreateLevel" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-guild-max-members" class="form-label">@L("Guild Max Members (0–200)", "Thành viên bang tối đa (0–200)")</label>
+                    <input id="ch-gps-guild-max-members" type="number" min="0" max="200" class="form-control form-control-sm" @bind="this._gpsGuildMaxMembers" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-max-alliances" class="form-label">@L("Max Alliances (0–10)", "Số bang liên minh tối đa (0–10)")</label>
+                    <input id="ch-gps-max-alliances" type="number" min="0" max="10" class="form-control form-control-sm" @bind="this._gpsMaxAlliances" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-alliance-min-members" class="form-label">@L("Alliance Min Guild Members (0–80)", "Thành viên tối thiểu vào liên minh (0–80)")</label>
+                    <input id="ch-gps-alliance-min-members" type="number" min="0" max="80" class="form-control form-control-sm" @bind="this._gpsAllianceMinGuildMembers" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3" id="ch-gps-party-section">
+        <div class="card-header fw-semibold">@L("Party EXP Bonus Scaling (2–5 Members)", "Hệ số EXP Tổ đội (2–5 Thành viên)")</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="ch-gps-p2-same" class="form-label">@L("2 Members EXP % (50–1000)", "2 người EXP % (50–1000)")</label>
+                    <input id="ch-gps-p2-same" type="number" min="50" max="1000" class="form-control form-control-sm" @bind="this._gpsParty2ExpPercent" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-p2-diff" class="form-label">@L("2 Members Diff-Class % (0=same)", "2 người Khác phái % (0=chung)")</label>
+                    <input id="ch-gps-p2-diff" type="number" min="0" max="1000" class="form-control form-control-sm" @bind="this._gpsParty2DiffClassExpPercent" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-p3-same" class="form-label">@L("3 Members EXP % (50–1000)", "3 người EXP % (50–1000)")</label>
+                    <input id="ch-gps-p3-same" type="number" min="50" max="1000" class="form-control form-control-sm" @bind="this._gpsParty3ExpPercent" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-p3-diff" class="form-label">@L("3 Members Diff-Class % (0=same)", "3 người Khác phái % (0=chung)")</label>
+                    <input id="ch-gps-p3-diff" type="number" min="0" max="1000" class="form-control form-control-sm" @bind="this._gpsParty3DiffClassExpPercent" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-p4-same" class="form-label">@L("4 Members EXP % (50–1000)", "4 người EXP % (50–1000)")</label>
+                    <input id="ch-gps-p4-same" type="number" min="50" max="1000" class="form-control form-control-sm" @bind="this._gpsParty4ExpPercent" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-p4-diff" class="form-label">@L("4 Members Diff-Class % (0=same)", "4 người Khác phái % (0=chung)")</label>
+                    <input id="ch-gps-p4-diff" type="number" min="0" max="1000" class="form-control form-control-sm" @bind="this._gpsParty4DiffClassExpPercent" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-p5-same" class="form-label">@L("5 Members EXP % (50–1000)", "5 người EXP % (50–1000)")</label>
+                    <input id="ch-gps-p5-same" type="number" min="50" max="1000" class="form-control form-control-sm" @bind="this._gpsParty5ExpPercent" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-p5-diff" class="form-label">@L("5 Members Diff-Class % (0=same)", "5 người Khác phái % (0=chung)")</label>
+                    <input id="ch-gps-p5-diff" type="number" min="0" max="1000" class="form-control form-control-sm" @bind="this._gpsParty5DiffClassExpPercent" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">@L("Whisper & /post Social Limits", "Giới hạn Thì thầm (Whisper) & /post")</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="ch-gps-post-min-level" class="form-label">@L("/post Min Level (0–400)", "Cấp tối thiểu /post (0–400)")</label>
+                    <input id="ch-gps-post-min-level" type="number" min="0" max="400" class="form-control form-control-sm" @bind="this._gpsPostMinLevel" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-post-zen" class="form-label">@L("/post Zen Cost (0–100M)", "Phí Zen /post (0–100M)")</label>
+                    <input id="ch-gps-post-zen" type="number" min="0" max="100000000" class="form-control form-control-sm" @bind="this._gpsPostZenCost" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-post-cooldown" class="form-label">@L("/post Cooldown Seconds (0–300)", "Thời gian chờ /post (0–300s)")</label>
+                    <input id="ch-gps-post-cooldown" type="number" min="0" max="300" class="form-control form-control-sm" @bind="this._gpsPostCooldownSeconds" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-gps-whisper-min-level" class="form-label">@L("Whisper Min Level (0–400)", "Cấp tối thiểu Whisper (0–400)")</label>
+                    <input id="ch-gps-whisper-min-level" type="number" min="0" max="400" class="form-control form-control-sm" @bind="this._gpsWhisperMinLevel" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-gps-preset" @onclick="this.ApplyGuildPartySocialPreset">
+            @L("Apply Guild, Party & Social Limits", "Áp dụng cấu hình Bang, Tổ đội & Giao tiếp")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-gps-defaults" @onclick="this.ResetGuildPartySocialDefaults">
+            @L("Reset Guild & Social Defaults", "Khôi phục mặc định Bang & Giao tiếp")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-gps"
+                disabled="@(this._guildPartySocialRollbackSnapshot is null)"
+                @onclick="this.RollbackGuildPartySocialPreset">
+            @L("Rollback", "Hoàn tác")
+        </button>
+    </div>
+
+    @{
+        var gpsPreview = this.BuildGuildPartySocialPreview();
+    }
+    @if (!string.IsNullOrWhiteSpace(gpsPreview.ValidationError))
+    {
+        <div class="alert alert-warning py-2 mb-2" role="alert" id="ch-gps-preview-warning">
+            @gpsPreview.ValidationError
+        </div>
+    }
+    <div class="small text-muted mb-2" id="ch-gps-preview-summary">
+        @L($"Previewing {gpsPreview.RowCount} Guild, Alliance, Party-EXP & Social limit rules.",
+           $"Xem trước {gpsPreview.RowCount} quy tắc Bang hội, Liên minh, EXP Tổ đội & Giao tiếp.")
+    </div>
+
+    @if (gpsPreview.Rows.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0" id="ch-gps-preview-table">
+                <thead>
+                    <tr>
+                        <th>@L("Rule", "Quy tắc")</th>
+                        <th>@L("Current", "Hiện tại")</th>
+                        <th>@L("After Apply", "Sau khi áp dụng")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in gpsPreview.Rows)
+                    {
+                        <tr @key="row.Id">
+                            <td>@row.Label</td>
+                            <td>@row.CurrentValue</td>
+                            <td>@row.NextValue</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</CollapsibleSection>

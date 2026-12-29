@@ -11,6 +11,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GameplayRules;
@@ -246,6 +247,34 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private double _shopCashShopMultiplier = 1.00;
     private List<ConfigHelperPresetService.ShopPricingItemRow> _shopVipItemRows = ConfigHelperPresetService.CreateDefaultShopPricingRows();
 
+    private string _selectedGuildPartySocialPresetId = "classic-retail";
+    private ConfigHelperPresetService.GuildPartySocialState _guildPartySocialState = new();
+    private ConfigHelperPresetService.GuildPartySocialRollbackSnapshot? _guildPartySocialRollbackSnapshot;
+    private PlugInSettingsEdit? _guildLimitsEdit;
+    private bool _guildLimitsActive = true;
+    private PlugInSettingsEdit? _postCommandEdit;
+    private bool _postCommandActive = true;
+    private PlugInSettingsEdit? _chatSpamGuardEdit;
+    private bool _chatSpamGuardActive = true;
+    private bool _guildPartySocialDirty;
+
+    private int _gpsGuildMinCreateLevel = 150;
+    private int _gpsGuildMaxMembers = 80;
+    private int _gpsMaxAlliances = 5;
+    private int _gpsAllianceMinGuildMembers = 10;
+    private int _gpsParty2ExpPercent = 160;
+    private int _gpsParty2DiffClassExpPercent;
+    private int _gpsParty3ExpPercent = 180;
+    private int _gpsParty3DiffClassExpPercent = 230;
+    private int _gpsParty4ExpPercent = 200;
+    private int _gpsParty4DiffClassExpPercent = 270;
+    private int _gpsParty5ExpPercent = 220;
+    private int _gpsParty5DiffClassExpPercent = 300;
+    private int _gpsPostMinLevel;
+    private int _gpsPostZenCost = 1_000;
+    private int _gpsPostCooldownSeconds = 5;
+    private int _gpsWhisperMinLevel;
+
     /// <summary>Gets or sets the optional clock override used for deterministic trigger previews in tests.</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.UtcNow;
 
@@ -346,6 +375,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             await this.LoadEconomyStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadProgressionStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadShopVipStateAsync(config, cancellationToken).ConfigureAwait(true);
+            await this.LoadGuildPartySocialStateAsync(config, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -1628,7 +1658,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._scheduleDirty = false;
             }
 
-            if ((this._pvpSiegeDirty || this._economyDirty || this._progressionDirty)
+            if ((this._pvpSiegeDirty || this._economyDirty || this._progressionDirty || this._guildPartySocialDirty)
                 && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider rtPersistence
                 && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations rtPluginOps
                 && this._rateTuningEdit is not null
@@ -1730,6 +1760,28 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._shopVipDirty = false;
             }
 
+            if (this._guildPartySocialDirty
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider gpsPersistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations gpsPluginOps)
+            {
+                if (this._guildLimitsEdit is not null && this._guildPartySocialState.GuildLimits is not null)
+                {
+                    await this._guildLimitsEdit.SaveAsync(gpsPersistence, gpsPluginOps, this._guildPartySocialState.GuildLimits, this._guildLimitsActive).ConfigureAwait(true);
+                }
+
+                if (this._postCommandEdit is not null && this._guildPartySocialState.PostCommand is not null)
+                {
+                    await this._postCommandEdit.SaveAsync(gpsPersistence, gpsPluginOps, this._guildPartySocialState.PostCommand, this._postCommandActive).ConfigureAwait(true);
+                }
+
+                if (this._chatSpamGuardEdit is not null && this._guildPartySocialState.ChatSpamGuard is not null)
+                {
+                    await this._chatSpamGuardEdit.SaveAsync(gpsPersistence, gpsPluginOps, this._guildPartySocialState.ChatSpamGuard, this._chatSpamGuardActive).ConfigureAwait(true);
+                }
+
+                this._guildPartySocialDirty = false;
+            }
+
             var msg = L("Configuration changes saved.", "Đã lưu thay đổi cấu hình.");
             this.SetStatus(msg, isError: false);
             this.ToastService.ShowSuccess(msg);
@@ -1758,5 +1810,190 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     {
         this._statusMessage = message;
         this._statusIsError = isError;
+    }
+
+    private async Task LoadGuildPartySocialStateAsync(GameConfiguration config, CancellationToken cancellationToken)
+    {
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, glActive, glSaved) = await PlugInSettings.ReadStoredAsync<GuildLimitsConfiguration>(persistence, typeof(GuildLimitsPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, postActive, postSaved) = await PlugInSettings.ReadStoredAsync<PostChatCommandConfiguration>(persistence, typeof(PostChatCommandPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, spamActive, spamSaved) = await PlugInSettings.ReadStoredAsync<ChatSpamGuardConfiguration>(persistence, typeof(ChatSpamGuardPlugIn), cancellationToken).ConfigureAwait(true);
+
+            this._guildLimitsActive = glActive;
+            this._postCommandActive = postActive;
+            this._chatSpamGuardActive = spamActive;
+
+            this._guildLimitsEdit = PlugInSettingsEdit.Of(typeof(GuildLimitsPlugIn), glSaved, glActive);
+            this._postCommandEdit = PlugInSettingsEdit.Of(typeof(PostChatCommandPlugIn), postSaved, postActive);
+            this._chatSpamGuardEdit = PlugInSettingsEdit.Of(typeof(ChatSpamGuardPlugIn), spamSaved, spamActive);
+
+            this._guildPartySocialState = new ConfigHelperPresetService.GuildPartySocialState
+            {
+                GameConfiguration = config,
+                GuildLimits = glSaved ?? new GuildLimitsConfiguration(),
+                RateTuning = this._pvpSiegeState.RateTuning,
+                PostCommand = postSaved ?? new PostChatCommandConfiguration(),
+                ChatSpamGuard = spamSaved ?? new ChatSpamGuardConfiguration(),
+            };
+        }
+        else
+        {
+            this._guildPartySocialState = new ConfigHelperPresetService.GuildPartySocialState
+            {
+                GameConfiguration = config,
+                GuildLimits = new GuildLimitsConfiguration(),
+                RateTuning = this._pvpSiegeState.RateTuning,
+                PostCommand = new PostChatCommandConfiguration(),
+                ChatSpamGuard = new ChatSpamGuardConfiguration(),
+            };
+        }
+
+        this.SyncGuildPartySocialFieldsFromState();
+        this._guildPartySocialRollbackSnapshot = null;
+        this._guildPartySocialDirty = false;
+    }
+
+    private void SyncGuildPartySocialFieldsFromState()
+    {
+        if (this._guildPartySocialState.GuildLimits is { } guild)
+        {
+            this._gpsGuildMinCreateLevel = guild.MinimumCreateLevel;
+            this._gpsGuildMaxMembers = guild.MaximumMembers;
+            this._gpsAllianceMinGuildMembers = guild.MinimumAllianceGuildMembers;
+        }
+
+        this._gpsMaxAlliances = ConfigHelperPresetService.ReadMaxAlliances(this._guildPartySocialState.GameConfiguration);
+
+        var bonuses = this._guildPartySocialState.RateTuning?.PartyExpBonuses is { Count: > 0 } configured
+            ? configured
+            : RateTuningPlugIn.DefaultPartyExpBonuses;
+        var p2 = bonuses.FirstOrDefault(e => e.PartySize == 2) ?? RateTuningPlugIn.DefaultPartyExpBonuses[0];
+        var p3 = bonuses.FirstOrDefault(e => e.PartySize == 3) ?? RateTuningPlugIn.DefaultPartyExpBonuses[1];
+        var p4 = bonuses.FirstOrDefault(e => e.PartySize == 4) ?? RateTuningPlugIn.DefaultPartyExpBonuses[2];
+        var p5 = bonuses.FirstOrDefault(e => e.PartySize == 5) ?? RateTuningPlugIn.DefaultPartyExpBonuses[3];
+
+        this._gpsParty2ExpPercent = p2.ExpPercent;
+        this._gpsParty2DiffClassExpPercent = p2.DifferentClassesExpPercent;
+        this._gpsParty3ExpPercent = p3.ExpPercent;
+        this._gpsParty3DiffClassExpPercent = p3.DifferentClassesExpPercent;
+        this._gpsParty4ExpPercent = p4.ExpPercent;
+        this._gpsParty4DiffClassExpPercent = p4.DifferentClassesExpPercent;
+        this._gpsParty5ExpPercent = p5.ExpPercent;
+        this._gpsParty5DiffClassExpPercent = p5.DifferentClassesExpPercent;
+
+        if (this._guildPartySocialState.PostCommand is { } post)
+        {
+            this._gpsPostMinLevel = post.MinimumLevel;
+            this._gpsPostZenCost = post.ZenCost;
+            this._gpsPostCooldownSeconds = post.CooldownSeconds;
+        }
+
+        if (this._guildPartySocialState.ChatSpamGuard is { } spam)
+        {
+            this._gpsWhisperMinLevel = spam.WhisperMinimumLevel;
+        }
+    }
+
+    private void SelectGuildPartySocialPreset(ConfigHelperPresetService.GuildPartySocialPresetDefinition preset)
+    {
+        this._selectedGuildPartySocialPresetId = preset.Id;
+        var o = preset.Options;
+        this._gpsGuildMinCreateLevel = o.GuildMinimumCreateLevel;
+        this._gpsGuildMaxMembers = o.GuildMaximumMembers;
+        this._gpsMaxAlliances = o.MaxAlliances;
+        this._gpsAllianceMinGuildMembers = o.MinimumAllianceGuildMembers;
+        this._gpsParty2ExpPercent = o.Party2ExpPercent;
+        this._gpsParty2DiffClassExpPercent = o.Party2DiffClassExpPercent;
+        this._gpsParty3ExpPercent = o.Party3ExpPercent;
+        this._gpsParty3DiffClassExpPercent = o.Party3DiffClassExpPercent;
+        this._gpsParty4ExpPercent = o.Party4ExpPercent;
+        this._gpsParty4DiffClassExpPercent = o.Party4DiffClassExpPercent;
+        this._gpsParty5ExpPercent = o.Party5ExpPercent;
+        this._gpsParty5DiffClassExpPercent = o.Party5DiffClassExpPercent;
+        this._gpsPostMinLevel = o.PostMinimumLevel;
+        this._gpsPostZenCost = o.PostZenCost;
+        this._gpsPostCooldownSeconds = o.PostCooldownSeconds;
+        this._gpsWhisperMinLevel = o.WhisperMinimumLevel;
+    }
+
+    private ConfigHelperPresetService.GuildPartySocialTuningOptions CurrentGuildPartySocialOptions() =>
+        new(
+            this._gpsGuildMinCreateLevel,
+            this._gpsGuildMaxMembers,
+            this._gpsMaxAlliances,
+            this._gpsAllianceMinGuildMembers,
+            this._gpsParty2ExpPercent,
+            this._gpsParty2DiffClassExpPercent,
+            this._gpsParty3ExpPercent,
+            this._gpsParty3DiffClassExpPercent,
+            this._gpsParty4ExpPercent,
+            this._gpsParty4DiffClassExpPercent,
+            this._gpsParty5ExpPercent,
+            this._gpsParty5DiffClassExpPercent,
+            this._gpsPostMinLevel,
+            this._gpsPostZenCost,
+            this._gpsPostCooldownSeconds,
+            this._gpsWhisperMinLevel);
+
+    private ConfigHelperPresetService.GuildPartySocialPresetPreview BuildGuildPartySocialPreview() =>
+        ConfigHelperPresetService.PreviewGuildPartySocialTuning(
+            this._guildPartySocialState,
+            this.CurrentGuildPartySocialOptions(),
+            IsVi);
+
+    private void ApplyGuildPartySocialPreset()
+    {
+        var result = ConfigHelperPresetService.ApplyGuildPartySocialTuning(
+            this._guildPartySocialState,
+            this.CurrentGuildPartySocialOptions(),
+            this._persistenceContext,
+            IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(
+                result.ErrorMessage ?? L("Invalid Guild, Party-EXP, or Social limits.", "Thông số Bang hội, Tổ đội hoặc Giao tiếp không hợp lệ."),
+                isError: true);
+            return;
+        }
+
+        this._guildPartySocialRollbackSnapshot = result.RollbackSnapshot;
+        this._guildPartySocialDirty = true;
+        this.SetStatus(
+            L($"Applied Guild, Alliance, Party-EXP & Social limits ({result.UpdatedCount} settings updated). Click Save Changes to persist.",
+              $"Đã áp dụng cấu hình Bang hội, Liên minh, EXP Tổ đội & Giao tiếp ({result.UpdatedCount} mục). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetGuildPartySocialDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetGuildPartySocialToDefaults(this._guildPartySocialState, this._persistenceContext);
+        this._guildPartySocialRollbackSnapshot = result.RollbackSnapshot;
+        this._guildPartySocialDirty = true;
+        this.SelectGuildPartySocialPreset(ConfigHelperPresetService.GuildPartySocialPresets[0]);
+        this.SetStatus(
+            L("Reset Guild, Alliance, Party-EXP & Social limits to Classic Retail defaults. Click Save Changes to persist.",
+              "Đã khôi phục Bang hội, Liên minh, EXP Tổ đội & Giao tiếp về mặc định Classic Retail. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackGuildPartySocialPreset()
+    {
+        if (this._guildPartySocialRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackGuildPartySocialSnapshot(
+            this._guildPartySocialState,
+            this._guildPartySocialRollbackSnapshot,
+            this._persistenceContext);
+        this._guildPartySocialRollbackSnapshot = null;
+        this._guildPartySocialDirty = true;
+        this.SyncGuildPartySocialFieldsFromState();
+        this.SetStatus(
+            L($"Rolled back {restored} Guild, Alliance, Party-EXP & Social settings.",
+              $"Đã hoàn tác {restored} mục cấu hình Bang hội, Liên minh, EXP Tổ đội & Giao tiếp."),
+            isError: false);
     }
 }

@@ -13,6 +13,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GameplayRules;
@@ -23,6 +24,7 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.Persistence;
 
 /// <summary>
 /// Pure preset catalog, bounds validation, preview, and safe apply helpers for
@@ -5601,4 +5603,554 @@ public static class ConfigHelperPresetService
         int UpdatedVipCount,
         int UpdatedWebShopCount,
         ShopVipRollbackSnapshot? RollbackSnapshot);
+
+    /// <summary>Minimum allowed guild creation level (0 = any level).</summary>
+    public const int MinGuildCreateLevel = 0;
+
+    /// <summary>Maximum allowed guild creation level.</summary>
+    public const int MaxGuildCreateLevel = 400;
+
+    /// <summary>Minimum allowed guild member cap (0 = unlimited).</summary>
+    public const int MinGuildMembersCap = 0;
+
+    /// <summary>Maximum allowed guild member cap.</summary>
+    public const int MaxGuildMembersCap = 200;
+
+    /// <summary>Minimum allowed alliance size cap (0 = unlimited).</summary>
+    public const int MinMaxAlliances = 0;
+
+    /// <summary>Maximum allowed alliance size cap.</summary>
+    public const int MaxMaxAlliances = 10;
+
+    /// <summary>Minimum allowed guild members required to join an alliance (0 = any).</summary>
+    public const int MinAllianceGuildMembers = 0;
+
+    /// <summary>Maximum allowed guild members required to join an alliance.</summary>
+    public const int MaxAllianceGuildMembers = 80;
+
+    /// <summary>Minimum allowed Party EXP percentage.</summary>
+    public const int MinPartyExpPercent = 50;
+
+    /// <summary>Maximum allowed Party EXP percentage.</summary>
+    public const int MaxPartyExpPercent = 1000;
+
+    /// <summary>Minimum allowed /post or whisper character level (0 = any level).</summary>
+    public const int MinSocialChatLevel = 0;
+
+    /// <summary>Maximum allowed /post or whisper character level.</summary>
+    public const int MaxSocialChatLevel = 400;
+
+    /// <summary>Maximum allowed /post Zen cost.</summary>
+    public const int MaxPostZenCost = 100_000_000;
+
+    /// <summary>Maximum allowed /post cooldown in seconds.</summary>
+    public const int MaxPostCooldownSeconds = 300;
+
+    /// <summary>Canonical default maximum alliance size in Season 6/9.</summary>
+    public const int DefaultMaxAlliances = 5;
+
+    /// <summary>
+    /// Built-in presets for Guild, Alliance, Party-EXP &amp; Social Limits (<c>UX-RAW-08</c>).
+    /// </summary>
+    public static IReadOnlyList<GuildPartySocialPresetDefinition> GuildPartySocialPresets { get; } =
+    [
+        new(
+            Id: "classic-retail",
+            NameEn: "Classic Retail",
+            NameVi: "Chuẩn Retail Cổ Điển",
+            DescriptionEn: "Guild Lv150 / 80 members / 5 alliances (10+ members each), S6/S9 party EXP (160–220% / 230–300% set), /post 1,000 Zen (5s), free whisper.",
+            DescriptionVi: "Bang Lv150 / 80 thành viên / 5 liên minh (tối thiểu 10 người), EXP tổ đội S6/S9 (160–220% / 230–300% đủ phái), /post 1.000 Zen (5s), thì thầm tự do.",
+            Options: new GuildPartySocialTuningOptions(
+                GuildMinimumCreateLevel: 150,
+                GuildMaximumMembers: 80,
+                MaxAlliances: 5,
+                MinimumAllianceGuildMembers: 10,
+                Party2ExpPercent: 160,
+                Party2DiffClassExpPercent: 0,
+                Party3ExpPercent: 180,
+                Party3DiffClassExpPercent: 230,
+                Party4ExpPercent: 200,
+                Party4DiffClassExpPercent: 270,
+                Party5ExpPercent: 220,
+                Party5DiffClassExpPercent: 300,
+                PostMinimumLevel: 0,
+                PostZenCost: 1_000,
+                PostCooldownSeconds: 5,
+                WhisperMinimumLevel: 0)),
+        new(
+            Id: "guild-friendly",
+            NameEn: "Guild-Friendly",
+            NameVi: "Thân Thiện Bang Hội",
+            DescriptionEn: "Guild Lv50 / 100 members / 5 alliances (5+ members each), boosted party EXP (180–270% / 200–360% set), /post Lv20 (500 Zen, 3s), whisper Lv1.",
+            DescriptionVi: "Bang Lv50 / 100 thành viên / 5 liên minh (tối thiểu 5 người), EXP tổ đội cao (180–270% / 200–360% đủ phái), /post Lv20 (500 Zen, 3s), thì thầm Lv1.",
+            Options: new GuildPartySocialTuningOptions(
+                GuildMinimumCreateLevel: 50,
+                GuildMaximumMembers: 100,
+                MaxAlliances: 5,
+                MinimumAllianceGuildMembers: 5,
+                Party2ExpPercent: 180,
+                Party2DiffClassExpPercent: 200,
+                Party3ExpPercent: 210,
+                Party3DiffClassExpPercent: 260,
+                Party4ExpPercent: 240,
+                Party4DiffClassExpPercent: 310,
+                Party5ExpPercent: 270,
+                Party5DiffClassExpPercent: 360,
+                PostMinimumLevel: 20,
+                PostZenCost: 500,
+                PostCooldownSeconds: 3,
+                WhisperMinimumLevel: 1)),
+        new(
+            Id: "solo-friendly",
+            NameEn: "Solo-Friendly",
+            NameVi: "Thân Thiện Solo",
+            DescriptionEn: "Guild Lv100 / 50 members / 3 alliances (5+ members each), gentle party EXP (150–195% / 160–250% set), free /post (Lv10, 5s), free whisper.",
+            DescriptionVi: "Bang Lv100 / 50 thành viên / 3 liên minh (tối thiểu 5 người), EXP tổ đội nhẹ nhàng (150–195% / 160–250% đủ phái), /post miễn phí (Lv10, 5s), thì thầm tự do.",
+            Options: new GuildPartySocialTuningOptions(
+                GuildMinimumCreateLevel: 100,
+                GuildMaximumMembers: 50,
+                MaxAlliances: 3,
+                MinimumAllianceGuildMembers: 5,
+                Party2ExpPercent: 150,
+                Party2DiffClassExpPercent: 160,
+                Party3ExpPercent: 165,
+                Party3DiffClassExpPercent: 190,
+                Party4ExpPercent: 180,
+                Party4DiffClassExpPercent: 220,
+                Party5ExpPercent: 195,
+                Party5DiffClassExpPercent: 250,
+                PostMinimumLevel: 10,
+                PostZenCost: 0,
+                PostCooldownSeconds: 5,
+                WhisperMinimumLevel: 0)),
+    ];
+
+    /// <summary>Reads the configured maximum alliance size from <see cref="GameConfiguration"/>.</summary>
+    public static int ReadMaxAlliances(GameConfiguration? config)
+    {
+        var attr = config?.GlobalBaseAttributeValues.FirstOrDefault(
+            a => a.Definition == Stats.MaximumAllianceSize || a.Definition?.Id == Stats.MaximumAllianceSize.Id);
+        return attr is not null
+            ? Math.Clamp((int)Math.Round(attr.Value, MidpointRounding.AwayFromZero), MinMaxAlliances, MaxMaxAlliances)
+            : DefaultMaxAlliances;
+    }
+
+    private static void SetMaxAlliances(GameConfiguration config, int maxAlliances, IContext? persistenceContext)
+    {
+        if (persistenceContext is null)
+        {
+            return;
+        }
+
+        var existingAttr = config.GlobalBaseAttributeValues.FirstOrDefault(
+            a => a.Definition == Stats.MaximumAllianceSize || a.Definition?.Id == Stats.MaximumAllianceSize.Id);
+        var def = existingAttr?.Definition
+            ?? config.Attributes.FirstOrDefault(a => a.Id == Stats.MaximumAllianceSize.Id)
+            ?? Stats.MaximumAllianceSize;
+        if (existingAttr is not null)
+        {
+            config.GlobalBaseAttributeValues.Remove(existingAttr);
+        }
+
+        var nextAttr = persistenceContext.CreateNew<ConstValueAttribute>((float)maxAlliances, def, AggregateType.AddRaw);
+        config.GlobalBaseAttributeValues.Add(nextAttr);
+    }
+
+    /// <summary>Clamps all Guild, Alliance, Party-EXP &amp; Social options into safe bounds.</summary>
+    public static GuildPartySocialTuningOptions ClampGuildPartySocialOptions(GuildPartySocialTuningOptions options) =>
+        new(
+            GuildMinimumCreateLevel: Math.Clamp(options.GuildMinimumCreateLevel, MinGuildCreateLevel, MaxGuildCreateLevel),
+            GuildMaximumMembers: Math.Clamp(options.GuildMaximumMembers, MinGuildMembersCap, MaxGuildMembersCap),
+            MaxAlliances: Math.Clamp(options.MaxAlliances, MinMaxAlliances, MaxMaxAlliances),
+            MinimumAllianceGuildMembers: Math.Clamp(options.MinimumAllianceGuildMembers, MinAllianceGuildMembers, MaxAllianceGuildMembers),
+            Party2ExpPercent: Math.Clamp(options.Party2ExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            Party2DiffClassExpPercent: options.Party2DiffClassExpPercent == 0 ? 0 : Math.Clamp(options.Party2DiffClassExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            Party3ExpPercent: Math.Clamp(options.Party3ExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            Party3DiffClassExpPercent: options.Party3DiffClassExpPercent == 0 ? 0 : Math.Clamp(options.Party3DiffClassExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            Party4ExpPercent: Math.Clamp(options.Party4ExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            Party4DiffClassExpPercent: options.Party4DiffClassExpPercent == 0 ? 0 : Math.Clamp(options.Party4DiffClassExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            Party5ExpPercent: Math.Clamp(options.Party5ExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            Party5DiffClassExpPercent: options.Party5DiffClassExpPercent == 0 ? 0 : Math.Clamp(options.Party5DiffClassExpPercent, MinPartyExpPercent, MaxPartyExpPercent),
+            PostMinimumLevel: Math.Clamp(options.PostMinimumLevel, MinSocialChatLevel, MaxSocialChatLevel),
+            PostZenCost: Math.Clamp(options.PostZenCost, 0, MaxPostZenCost),
+            PostCooldownSeconds: Math.Clamp(options.PostCooldownSeconds, 0, MaxPostCooldownSeconds),
+            WhisperMinimumLevel: Math.Clamp(options.WhisperMinimumLevel, MinSocialChatLevel, MaxSocialChatLevel));
+
+    /// <summary>Validates Guild, Alliance, Party-EXP &amp; Social options against strict bounds.</summary>
+    public static PresetValidationResult ValidateGuildPartySocialTuning(GuildPartySocialTuningOptions options, bool vi = false)
+    {
+        if (options.GuildMinimumCreateLevel is < MinGuildCreateLevel or > MaxGuildCreateLevel)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Cấp tối thiểu lập bang phải từ {MinGuildCreateLevel} đến {MaxGuildCreateLevel}."
+                : $"Guild creation min-level must be between {MinGuildCreateLevel} and {MaxGuildCreateLevel}.");
+        }
+
+        if (options.GuildMaximumMembers is < MinGuildMembersCap or > MaxGuildMembersCap)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số thành viên tối đa của bang phải từ {MinGuildMembersCap} đến {MaxGuildMembersCap} (0 = không giới hạn)."
+                : $"Guild max members must be between {MinGuildMembersCap} and {MaxGuildMembersCap} (0 = unlimited).");
+        }
+
+        if (options.MaxAlliances is < MinMaxAlliances or > MaxMaxAlliances)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số bang tối đa trong liên minh phải từ {MinMaxAlliances} đến {MaxMaxAlliances} (0 = không giới hạn)."
+                : $"Max alliances must be between {MinMaxAlliances} and {MaxMaxAlliances} (0 = unlimited).");
+        }
+
+        if (options.MinimumAllianceGuildMembers is < MinAllianceGuildMembers or > MaxAllianceGuildMembers)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số thành viên tối thiểu để lập liên minh phải từ {MinAllianceGuildMembers} đến {MaxAllianceGuildMembers}."
+                : $"Minimum members per guild for alliance must be between {MinAllianceGuildMembers} and {MaxAllianceGuildMembers}.");
+        }
+
+        var partyRows = new (int Size, int Same, int Diff)[]
+        {
+            (2, options.Party2ExpPercent, options.Party2DiffClassExpPercent),
+            (3, options.Party3ExpPercent, options.Party3DiffClassExpPercent),
+            (4, options.Party4ExpPercent, options.Party4DiffClassExpPercent),
+            (5, options.Party5ExpPercent, options.Party5DiffClassExpPercent),
+        };
+
+        foreach (var (size, same, diff) in partyRows)
+        {
+            if (same is < MinPartyExpPercent or > MaxPartyExpPercent)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"EXP tổ đội {size} người phải từ {MinPartyExpPercent}% đến {MaxPartyExpPercent}%."
+                    : $"Party {size}-member EXP % must be between {MinPartyExpPercent}% and {MaxPartyExpPercent}%.");
+            }
+
+            if (diff != 0 && diff is < MinPartyExpPercent or > MaxPartyExpPercent)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"EXP tổ đội {size} người khác phái phải bằng 0 (theo chung) hoặc từ {MinPartyExpPercent}% đến {MaxPartyExpPercent}%."
+                    : $"Party {size}-member different-class EXP % must be 0 (same as base) or between {MinPartyExpPercent}% and {MaxPartyExpPercent}%.");
+            }
+        }
+
+        if (options.PostMinimumLevel is < MinSocialChatLevel or > MaxSocialChatLevel)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Cấp tối thiểu /post phải từ {MinSocialChatLevel} đến {MaxSocialChatLevel}."
+                : $"/post minimum level must be between {MinSocialChatLevel} and {MaxSocialChatLevel}.");
+        }
+
+        if (options.PostZenCost < 0 || options.PostZenCost > MaxPostZenCost)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Phí Zen /post phải từ 0 đến {MaxPostZenCost:N0}."
+                : $"/post Zen cost must be between 0 and {MaxPostZenCost:N0}.");
+        }
+
+        if (options.PostCooldownSeconds is < 0 or > MaxPostCooldownSeconds)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thời gian chờ /post phải từ 0 đến {MaxPostCooldownSeconds} giây."
+                : $"/post cooldown must be between 0 and {MaxPostCooldownSeconds} seconds.");
+        }
+
+        if (options.WhisperMinimumLevel is < MinSocialChatLevel or > MaxSocialChatLevel)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Cấp tối thiểu thì thầm (Whisper) phải từ {MinSocialChatLevel} đến {MaxSocialChatLevel}."
+                : $"Whisper minimum level must be between {MinSocialChatLevel} and {MaxSocialChatLevel}.");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Builds a non-mutating preview of Guild, Alliance, Party-EXP &amp; Social Limit changes.</summary>
+    public static GuildPartySocialPresetPreview PreviewGuildPartySocialTuning(
+        GuildPartySocialState state,
+        GuildPartySocialTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateGuildPartySocialTuning(options, vi);
+        var clamped = ClampGuildPartySocialOptions(options);
+        var rows = new List<GuildPartySocialPreviewRow>();
+
+        var guild = state.GuildLimits ?? new GuildLimitsConfiguration();
+        var currentMaxAlliances = ReadMaxAlliances(state.GameConfiguration);
+        var post = state.PostCommand ?? new PostChatCommandConfiguration();
+        var spam = state.ChatSpamGuard ?? new ChatSpamGuardConfiguration();
+
+        rows.Add(new("guild-min-level", vi ? "Cấp lập bang" : "Guild Create Min-Level", guild.MinimumCreateLevel.ToString(CultureInfo.InvariantCulture), clamped.GuildMinimumCreateLevel.ToString(CultureInfo.InvariantCulture)));
+        rows.Add(new("guild-max-members", vi ? "Thành viên bang tối đa" : "Guild Max Members", guild.MaximumMembers.ToString(CultureInfo.InvariantCulture), clamped.GuildMaximumMembers.ToString(CultureInfo.InvariantCulture)));
+        rows.Add(new("guild-max-alliances", vi ? "Liên minh tối đa" : "Max Alliances", currentMaxAlliances.ToString(CultureInfo.InvariantCulture), clamped.MaxAlliances.ToString(CultureInfo.InvariantCulture)));
+        rows.Add(new("guild-alliance-min-members", vi ? "Thành viên tối thiểu vào liên minh" : "Alliance Min Guild Members", guild.MinimumAllianceGuildMembers.ToString(CultureInfo.InvariantCulture), clamped.MinimumAllianceGuildMembers.ToString(CultureInfo.InvariantCulture)));
+
+        var currentBonuses = state.RateTuning?.PartyExpBonuses is { Count: > 0 } configured
+            ? configured
+            : RateTuningPlugIn.DefaultPartyExpBonuses;
+
+        void AddPartyRow(int size, int nextSame, int nextDiff)
+        {
+            var cur = currentBonuses.FirstOrDefault(e => e.PartySize == size)
+                      ?? RateTuningPlugIn.DefaultPartyExpBonuses.First(e => e.PartySize == size);
+            var curDiffText = cur.DifferentClassesExpPercent > 0 ? $"{cur.DifferentClassesExpPercent}%" : $"{cur.ExpPercent}%";
+            var nextDiffText = nextDiff > 0 ? $"{nextDiff}%" : $"{nextSame}%";
+            rows.Add(new(
+                $"party-exp-{size}",
+                vi ? $"EXP Tổ đội {size} người (Thường / Đủ phái)" : $"Party {size} EXP (Same / Diff Class)",
+                $"{cur.ExpPercent}% / {curDiffText}",
+                $"{nextSame}% / {nextDiffText}"));
+        }
+
+        AddPartyRow(2, clamped.Party2ExpPercent, clamped.Party2DiffClassExpPercent);
+        AddPartyRow(3, clamped.Party3ExpPercent, clamped.Party3DiffClassExpPercent);
+        AddPartyRow(4, clamped.Party4ExpPercent, clamped.Party4DiffClassExpPercent);
+        AddPartyRow(5, clamped.Party5ExpPercent, clamped.Party5DiffClassExpPercent);
+
+        rows.Add(new("post-min-level", vi ? "Cấp tối thiểu /post" : "/post Min Level", post.MinimumLevel.ToString(CultureInfo.InvariantCulture), clamped.PostMinimumLevel.ToString(CultureInfo.InvariantCulture)));
+        rows.Add(new("post-zen-cost", vi ? "Phí Zen /post" : "/post Zen Cost", $"{post.ZenCost:N0} Zen", $"{clamped.PostZenCost:N0} Zen"));
+        rows.Add(new("post-cooldown", vi ? "Chờ /post (giây)" : "/post Cooldown", $"{post.CooldownSeconds}s", $"{clamped.PostCooldownSeconds}s"));
+        rows.Add(new("whisper-min-level", vi ? "Cấp tối thiểu Whisper" : "Whisper Min Level", spam.WhisperMinimumLevel.ToString(CultureInfo.InvariantCulture), clamped.WhisperMinimumLevel.ToString(CultureInfo.InvariantCulture)));
+
+        return new GuildPartySocialPresetPreview(
+            RowCount: rows.Count,
+            ValidationError: validation.IsValid ? null : validation.ErrorMessage,
+            Rows: rows);
+    }
+
+    /// <summary>Captures a rollback snapshot of Guild, Alliance, Party-EXP &amp; Social state.</summary>
+    public static GuildPartySocialRollbackSnapshot CaptureGuildPartySocialSnapshot(GuildPartySocialState state)
+    {
+        var guild = state.GuildLimits;
+        var post = state.PostCommand;
+        var spam = state.ChatSpamGuard;
+        var rt = state.RateTuning;
+        var bonuses = rt?.PartyExpBonuses
+            .Select(e => new PartyExpBonusEntry
+            {
+                PartySize = e.PartySize,
+                ExpPercent = e.ExpPercent,
+                DifferentClassesExpPercent = e.DifferentClassesExpPercent,
+            })
+            .ToList() ?? [];
+
+        return new GuildPartySocialRollbackSnapshot(
+            GuildMinimumCreateLevel: guild?.MinimumCreateLevel ?? 150,
+            GuildMaximumMembers: guild?.MaximumMembers ?? 80,
+            MinimumAllianceGuildMembers: guild?.MinimumAllianceGuildMembers ?? 10,
+            MaxAlliances: ReadMaxAlliances(state.GameConfiguration),
+            RateTuningEnabled: rt?.Enabled ?? false,
+            PartyExpBonuses: bonuses,
+            PostMinimumLevel: post?.MinimumLevel ?? 0,
+            PostZenCost: post?.ZenCost ?? 1_000,
+            PostCooldownSeconds: post?.CooldownSeconds ?? 5,
+            WhisperMinimumLevel: spam?.WhisperMinimumLevel ?? 0);
+    }
+
+    /// <summary>Validates and applies Guild, Alliance, Party-EXP &amp; Social settings, returning a rollback snapshot.</summary>
+    public static GuildPartySocialPresetApplyResult ApplyGuildPartySocialTuning(
+        GuildPartySocialState state,
+        GuildPartySocialTuningOptions options,
+        IContext? persistenceContext = null,
+        bool vi = false)
+    {
+        var validation = ValidateGuildPartySocialTuning(options, vi);
+        if (!validation.IsValid)
+        {
+            return new GuildPartySocialPresetApplyResult(false, validation.ErrorMessage, 0, null);
+        }
+
+        var snapshot = CaptureGuildPartySocialSnapshot(state);
+        var clamped = ClampGuildPartySocialOptions(options);
+        var updated = 0;
+
+        if (state.GuildLimits is { } guild)
+        {
+            guild.MinimumCreateLevel = clamped.GuildMinimumCreateLevel;
+            guild.MaximumMembers = clamped.GuildMaximumMembers;
+            guild.MinimumAllianceGuildMembers = clamped.MinimumAllianceGuildMembers;
+            updated += 3;
+        }
+
+        if (state.GameConfiguration is { } config)
+        {
+            SetMaxAlliances(config, clamped.MaxAlliances, persistenceContext);
+            updated++;
+        }
+
+        if (state.RateTuning is { } rt)
+        {
+            rt.Enabled = true;
+            rt.PartyExpBonuses =
+            [
+                new() { PartySize = 2, ExpPercent = clamped.Party2ExpPercent, DifferentClassesExpPercent = clamped.Party2DiffClassExpPercent },
+                new() { PartySize = 3, ExpPercent = clamped.Party3ExpPercent, DifferentClassesExpPercent = clamped.Party3DiffClassExpPercent },
+                new() { PartySize = 4, ExpPercent = clamped.Party4ExpPercent, DifferentClassesExpPercent = clamped.Party4DiffClassExpPercent },
+                new() { PartySize = 5, ExpPercent = clamped.Party5ExpPercent, DifferentClassesExpPercent = clamped.Party5DiffClassExpPercent },
+            ];
+            updated += 4;
+        }
+
+        if (state.PostCommand is { } post)
+        {
+            post.MinimumLevel = clamped.PostMinimumLevel;
+            post.ZenCost = clamped.PostZenCost;
+            post.CooldownSeconds = clamped.PostCooldownSeconds;
+            updated += 3;
+        }
+
+        if (state.ChatSpamGuard is { } spam)
+        {
+            spam.WhisperMinimumLevel = clamped.WhisperMinimumLevel;
+            updated++;
+        }
+
+        return new GuildPartySocialPresetApplyResult(true, null, updated, snapshot);
+    }
+
+    /// <summary>Safely resets Guild, Alliance, Party-EXP &amp; Social settings to <c>Classic Retail</c> defaults.</summary>
+    public static GuildPartySocialPresetApplyResult ResetGuildPartySocialToDefaults(
+        GuildPartySocialState state,
+        IContext? persistenceContext = null)
+    {
+        var classic = GuildPartySocialPresets[0].Options;
+        return ApplyGuildPartySocialTuning(state, classic, persistenceContext, vi: false);
+    }
+
+    /// <summary>Restores a previously captured <see cref="GuildPartySocialRollbackSnapshot"/>.</summary>
+    public static int RollbackGuildPartySocialSnapshot(
+        GuildPartySocialState state,
+        GuildPartySocialRollbackSnapshot snapshot,
+        IContext? persistenceContext = null)
+    {
+        var restored = 0;
+        if (state.GuildLimits is { } guild)
+        {
+            guild.MinimumCreateLevel = snapshot.GuildMinimumCreateLevel;
+            guild.MaximumMembers = snapshot.GuildMaximumMembers;
+            guild.MinimumAllianceGuildMembers = snapshot.MinimumAllianceGuildMembers;
+            restored += 3;
+        }
+
+        if (state.GameConfiguration is { } config)
+        {
+            SetMaxAlliances(config, snapshot.MaxAlliances, persistenceContext);
+            restored++;
+        }
+
+        if (state.RateTuning is { } rt)
+        {
+            rt.Enabled = snapshot.RateTuningEnabled;
+            rt.PartyExpBonuses = snapshot.PartyExpBonuses
+                .Select(e => new PartyExpBonusEntry
+                {
+                    PartySize = e.PartySize,
+                    ExpPercent = e.ExpPercent,
+                    DifferentClassesExpPercent = e.DifferentClassesExpPercent,
+                })
+                .ToList();
+            restored++;
+        }
+
+        if (state.PostCommand is { } post)
+        {
+            post.MinimumLevel = snapshot.PostMinimumLevel;
+            post.ZenCost = snapshot.PostZenCost;
+            post.CooldownSeconds = snapshot.PostCooldownSeconds;
+            restored += 3;
+        }
+
+        if (state.ChatSpamGuard is { } spam)
+        {
+            spam.WhisperMinimumLevel = snapshot.WhisperMinimumLevel;
+            restored++;
+        }
+
+        return restored;
+    }
+
+    /// <summary>State container for Guild, Alliance, Party-EXP &amp; Social Limits.</summary>
+    public sealed class GuildPartySocialState
+    {
+        /// <summary>Gets or sets the game configuration (holds <see cref="Stats.MaximumAllianceSize"/>).</summary>
+        public GameConfiguration? GameConfiguration { get; set; }
+
+        /// <summary>Gets or sets the guild limits configuration.</summary>
+        public GuildLimitsConfiguration? GuildLimits { get; set; }
+
+        /// <summary>Gets or sets the rate tuning configuration (holds <see cref="RateTuningConfiguration.PartyExpBonuses"/>).</summary>
+        public RateTuningConfiguration? RateTuning { get; set; }
+
+        /// <summary>Gets or sets the /post command configuration.</summary>
+        public PostChatCommandConfiguration? PostCommand { get; set; }
+
+        /// <summary>Gets or sets the chat spam guard configuration (holds <see cref="ChatSpamGuardConfiguration.WhisperMinimumLevel"/>).</summary>
+        public ChatSpamGuardConfiguration? ChatSpamGuard { get; set; }
+    }
+
+    /// <summary>Tuning options for Guild, Alliance, Party-EXP &amp; Social Limits.</summary>
+    public sealed record GuildPartySocialTuningOptions(
+        int GuildMinimumCreateLevel,
+        int GuildMaximumMembers,
+        int MaxAlliances,
+        int MinimumAllianceGuildMembers,
+        int Party2ExpPercent,
+        int Party2DiffClassExpPercent,
+        int Party3ExpPercent,
+        int Party3DiffClassExpPercent,
+        int Party4ExpPercent,
+        int Party4DiffClassExpPercent,
+        int Party5ExpPercent,
+        int Party5DiffClassExpPercent,
+        int PostMinimumLevel,
+        int PostZenCost,
+        int PostCooldownSeconds,
+        int WhisperMinimumLevel);
+
+    /// <summary>Named preset definition for Guild, Alliance, Party-EXP &amp; Social Limits.</summary>
+    public sealed record GuildPartySocialPresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        GuildPartySocialTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Preview row for Guild, Alliance, Party-EXP &amp; Social Limits.</summary>
+    public sealed record GuildPartySocialPreviewRow(
+        string Id,
+        string Label,
+        string CurrentValue,
+        string NextValue);
+
+    /// <summary>Non-mutating preview for Guild, Alliance, Party-EXP &amp; Social Limits.</summary>
+    public sealed record GuildPartySocialPresetPreview(
+        int RowCount,
+        string? ValidationError,
+        IReadOnlyList<GuildPartySocialPreviewRow> Rows);
+
+    /// <summary>Rollback snapshot for Guild, Alliance, Party-EXP &amp; Social Limits.</summary>
+    public sealed record GuildPartySocialRollbackSnapshot(
+        int GuildMinimumCreateLevel,
+        int GuildMaximumMembers,
+        int MinimumAllianceGuildMembers,
+        int MaxAlliances,
+        bool RateTuningEnabled,
+        IReadOnlyList<PartyExpBonusEntry> PartyExpBonuses,
+        int PostMinimumLevel,
+        int PostZenCost,
+        int PostCooldownSeconds,
+        int WhisperMinimumLevel);
+
+    /// <summary>Result of applying or resetting Guild, Alliance, Party-EXP &amp; Social Limits.</summary>
+    public sealed record GuildPartySocialPresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedCount,
+        GuildPartySocialRollbackSnapshot? RollbackSnapshot);
 }

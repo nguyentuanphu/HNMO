@@ -17,6 +17,18 @@ public class ChatMessageWhisperProcessor : BannableChatMessageBaseProcessor
     /// <inheritdoc />
     public override async ValueTask SubclassProcessMessageAsync(Player sender, (string Message, string PlayerName) content)
     {
+        var whisperMinLevel = sender.GameContext.FeaturePlugIns.GetPlugIn<ChatSpamGuardPlugIn>()?.Configuration?.WhisperMinimumLevel ?? 0;
+        if (whisperMinLevel > 0
+            && sender.SelectedCharacter?.CharacterStatus != CharacterStatus.GameMaster
+            && (int)(sender.Attributes?[Attributes.Stats.Level] ?? 0) < whisperMinLevel)
+        {
+            var isVi = string.Equals(sender.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await sender.ShowBlueMessageAsync(isVi
+                ? $"Cần tối thiểu cấp {whisperMinLevel} để nhắn tin riêng."
+                : $"Whispering requires level {whisperMinLevel}.").ConfigureAwait(false);
+            return;
+        }
+
         // The receiver may be on another game server of this process.
         var whisperReceiver = sender.GameContext.GetPlayerByCharacterName(content.PlayerName)
                               ?? OnlineCharacters.Get(content.PlayerName);

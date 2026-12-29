@@ -19,6 +19,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GameplayRules;
@@ -1449,6 +1450,194 @@ public sealed class ConfigHelperTests
         Assert.That(pageVi.Markup, Does.Contain("9. An toàn giá Cash Shop, VIP &amp; WebShop"));
         Assert.That(pageVi.Find("label[for='ch-shopvip-discount']").TextContent, Does.Contain("Giảm giá chung %"));
         Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
+    /// <summary>UX-RAW-08 presets (Classic Retail, Guild-Friendly, Solo-Friendly) have EN/VI labels and non-mutating previews.</summary>
+    [Test]
+    public void GuildPartySocialPresetsHaveEnViLabelsAndNonMutatingPreview()
+    {
+        Assert.That(
+            ConfigHelperPresetService.GuildPartySocialPresets.Select(p => p.Id).ToArray(),
+            Is.EqualTo(new[] { "classic-retail", "guild-friendly", "solo-friendly" }));
+
+        foreach (var preset in ConfigHelperPresetService.GuildPartySocialPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+        }
+
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleGuildPartySocialState(setup, config);
+
+        var guildFriendly = ConfigHelperPresetService.GuildPartySocialPresets.Single(p => p.Id == "guild-friendly");
+        var preview = ConfigHelperPresetService.PreviewGuildPartySocialTuning(state, guildFriendly.Options, vi: false);
+
+        Assert.That(preview.ValidationError, Is.Null);
+        Assert.That(preview.RowCount, Is.EqualTo(12));
+        Assert.That(preview.Rows.Any(r => r.Id == "guild-min-level" && r.CurrentValue == "150" && r.NextValue == "50"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "guild-max-members" && r.CurrentValue == "80" && r.NextValue == "100"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "party-exp-5" && r.NextValue == "270% / 360%"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "post-zen-cost" && r.NextValue == "500 Zen"), Is.True);
+
+        // Non-mutating check
+        Assert.That(state.GuildLimits!.MinimumCreateLevel, Is.EqualTo(150));
+        Assert.That(state.GuildLimits.MaximumMembers, Is.EqualTo(80));
+        Assert.That(state.PostCommand!.ZenCost, Is.EqualTo(1_000));
+        Assert.That(state.RateTuning!.PartyExpBonuses, Is.Empty);
+    }
+
+    /// <summary>UX-RAW-08 strict range validation rejects out-of-bounds Guild, Party-EXP, and Social values in EN and VI.</summary>
+    [Test]
+    public void GuildPartySocialValidationRejectsOutOfBoundsInputsInEnAndVi()
+    {
+        var baseOpts = ConfigHelperPresetService.GuildPartySocialPresets[0].Options;
+
+        var badGuildLvlEn = ConfigHelperPresetService.ValidateGuildPartySocialTuning(baseOpts with { GuildMinimumCreateLevel = 401 }, vi: false);
+        Assert.That(badGuildLvlEn.IsValid, Is.False);
+        Assert.That(badGuildLvlEn.ErrorMessage, Does.Contain("Guild creation min-level"));
+
+        var badGuildCapVi = ConfigHelperPresetService.ValidateGuildPartySocialTuning(baseOpts with { GuildMaximumMembers = 250 }, vi: true);
+        Assert.That(badGuildCapVi.IsValid, Is.False);
+        Assert.That(badGuildCapVi.ErrorMessage, Does.Contain("thành viên tối đa"));
+
+        var badAllianceEn = ConfigHelperPresetService.ValidateGuildPartySocialTuning(baseOpts with { MaxAlliances = 15 }, vi: false);
+        Assert.That(badAllianceEn.IsValid, Is.False);
+        Assert.That(badAllianceEn.ErrorMessage, Does.Contain("Max alliances"));
+
+        var badPartyExpEn = ConfigHelperPresetService.ValidateGuildPartySocialTuning(baseOpts with { Party3ExpPercent = 40 }, vi: false);
+        Assert.That(badPartyExpEn.IsValid, Is.False);
+        Assert.That(badPartyExpEn.ErrorMessage, Does.Contain("Party 3-member EXP"));
+
+        var badPartyDiffVi = ConfigHelperPresetService.ValidateGuildPartySocialTuning(baseOpts with { Party5DiffClassExpPercent = 1200 }, vi: true);
+        Assert.That(badPartyDiffVi.IsValid, Is.False);
+        Assert.That(badPartyDiffVi.ErrorMessage, Does.Contain("5 người khác phái"));
+
+        var badPostZenEn = ConfigHelperPresetService.ValidateGuildPartySocialTuning(baseOpts with { PostZenCost = -1 }, vi: false);
+        Assert.That(badPostZenEn.IsValid, Is.False);
+        Assert.That(badPostZenEn.ErrorMessage, Does.Contain("/post Zen cost"));
+
+        var badWhisperVi = ConfigHelperPresetService.ValidateGuildPartySocialTuning(baseOpts with { WhisperMinimumLevel = 500 }, vi: true);
+        Assert.That(badWhisperVi.IsValid, Is.False);
+        Assert.That(badWhisperVi.ErrorMessage, Does.Contain("Whisper"));
+    }
+
+    /// <summary>UX-RAW-08 applies presets, rolls back cleanly, and resets to Classic Retail defaults.</summary>
+    [Test]
+    public void GuildPartySocialApplyRollbackAndResetWorkSafely()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleGuildPartySocialState(setup, config);
+
+        var soloFriendly = ConfigHelperPresetService.GuildPartySocialPresets.Single(p => p.Id == "solo-friendly");
+        var apply = ConfigHelperPresetService.ApplyGuildPartySocialTuning(state, soloFriendly.Options, setup, vi: false);
+        Assert.That(apply.Success, Is.True);
+        Assert.That(apply.RollbackSnapshot, Is.Not.Null);
+        Assert.That(state.GuildLimits!.MinimumCreateLevel, Is.EqualTo(100));
+        Assert.That(state.GuildLimits.MaximumMembers, Is.EqualTo(50));
+        Assert.That(ConfigHelperPresetService.ReadMaxAlliances(config), Is.EqualTo(3));
+        Assert.That(state.RateTuning!.Enabled, Is.True);
+        Assert.That(state.RateTuning.PartyExpBonuses.Single(e => e.PartySize == 5).ExpPercent, Is.EqualTo(195));
+        Assert.That(state.PostCommand!.MinimumLevel, Is.EqualTo(10));
+        Assert.That(state.PostCommand.ZenCost, Is.EqualTo(0));
+        Assert.That(state.ChatSpamGuard!.WhisperMinimumLevel, Is.EqualTo(0));
+
+        // Rollback restores original values
+        var restored = ConfigHelperPresetService.RollbackGuildPartySocialSnapshot(state, apply.RollbackSnapshot!, setup);
+        Assert.That(restored, Is.GreaterThan(0));
+        Assert.That(state.GuildLimits.MinimumCreateLevel, Is.EqualTo(150));
+        Assert.That(state.GuildLimits.MaximumMembers, Is.EqualTo(80));
+        Assert.That(ConfigHelperPresetService.ReadMaxAlliances(config), Is.EqualTo(5));
+        Assert.That(state.RateTuning.Enabled, Is.False);
+        Assert.That(state.PostCommand.MinimumLevel, Is.EqualTo(0));
+        Assert.That(state.PostCommand.ZenCost, Is.EqualTo(1_000));
+
+        // Apply Guild-Friendly then Reset to Classic Retail defaults
+        var guildFriendly = ConfigHelperPresetService.GuildPartySocialPresets.Single(p => p.Id == "guild-friendly");
+        Assert.That(ConfigHelperPresetService.ApplyGuildPartySocialTuning(state, guildFriendly.Options, setup).Success, Is.True);
+        Assert.That(state.GuildLimits.MinimumCreateLevel, Is.EqualTo(50));
+        Assert.That(state.ChatSpamGuard.WhisperMinimumLevel, Is.EqualTo(1));
+
+        var reset = ConfigHelperPresetService.ResetGuildPartySocialToDefaults(state, setup);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(state.GuildLimits.MinimumCreateLevel, Is.EqualTo(150));
+        Assert.That(state.GuildLimits.MaximumMembers, Is.EqualTo(80));
+        Assert.That(ConfigHelperPresetService.ReadMaxAlliances(config), Is.EqualTo(5));
+        Assert.That(state.RateTuning.PartyExpBonuses.Single(e => e.PartySize == 5).DifferentClassesExpPercent, Is.EqualTo(300));
+        Assert.That(state.PostCommand.ZenCost, Is.EqualTo(1_000));
+        Assert.That(state.ChatSpamGuard.WhisperMinimumLevel, Is.EqualTo(0));
+    }
+
+    /// <summary>bUnit test verifying UX-RAW-08 renders EN/VI labels, presets, strict validation, reset-to-default, and 0 GitHub links.</summary>
+    [Test]
+    public async Task ConfigHelperGuildPartySocialSectionRendersEnViWithoutGithubLinksAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = CreateSampleConfiguration(setup);
+            CreateSampleGuildPartySocialState(setup, config);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var ctx = CreateBunitContext(provider, config, out _);
+        var page = ctx.Render<ConfigHelper>();
+
+        page.WaitForElement("#ch-gps-preview-table", TimeSpan.FromSeconds(5));
+        Assert.That(page.Markup, Does.Contain("10. Guild, Alliance, Party-EXP &amp; Social Limits"));
+        Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+        // Accessible <label for=...> checks
+        Assert.That(page.Find("label[for='ch-gps-guild-min-level']").TextContent, Does.Contain("Guild Create Min-Level"));
+        Assert.That(page.Find("label[for='ch-gps-p5-diff']").TextContent, Does.Contain("5 Members Diff-Class %"));
+        Assert.That(page.Find("label[for='ch-gps-post-zen']").TextContent, Does.Contain("/post Zen Cost"));
+        Assert.That(page.Find("label[for='ch-gps-whisper-min-level']").TextContent, Does.Contain("Whisper Min Level"));
+
+        // Load Guild-Friendly preset and verify preview
+        page.Find("#ch-gps-preset-guild-friendly").Click();
+        var previewText = page.Find("#ch-gps-preview-table").TextContent;
+        Assert.That(previewText, Does.Contain("270% / 360%"));
+        Assert.That(previewText, Does.Contain("500 Zen"));
+
+        // Reject out-of-bounds value
+        page.Find("#ch-gps-max-alliances").Change("25");
+        page.Find("#ch-apply-gps-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Max alliances"));
+
+        // Reset to Classic Retail defaults
+        page.Find("#ch-reset-gps-defaults").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Classic Retail defaults"));
+
+        // Vietnamese localization check
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var pageVi = ctx.Render<ConfigHelper>();
+        pageVi.WaitForElement("#ch-gps-preview-table", TimeSpan.FromSeconds(5));
+        Assert.That(pageVi.Markup, Does.Contain("10. Bang hội, Liên minh, EXP Tổ đội &amp; Giới hạn Giao tiếp"));
+        Assert.That(pageVi.Find("label[for='ch-gps-guild-min-level']").TextContent, Does.Contain("Cấp lập bang tối thiểu"));
+        Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
+    private static ConfigHelperPresetService.GuildPartySocialState CreateSampleGuildPartySocialState(IContext context, GameConfiguration config)
+    {
+        var maxAllianceDef = config.Attributes.FirstOrDefault(a => a.Id == Stats.MaximumAllianceSize.Id)
+                             ?? Stats.MaximumAllianceSize;
+        var maxAllianceAttr = context.CreateNew<ConstValueAttribute>(5f, maxAllianceDef, AggregateType.AddRaw);
+        config.GlobalBaseAttributeValues.Add(maxAllianceAttr);
+
+        return new ConfigHelperPresetService.GuildPartySocialState
+        {
+            GameConfiguration = config,
+            GuildLimits = new GuildLimitsConfiguration(),
+            RateTuning = new RateTuningConfiguration(),
+            PostCommand = new PostChatCommandConfiguration(),
+            ChatSpamGuard = new ChatSpamGuardConfiguration(),
+        };
     }
 
     private static ConfigHelperPresetService.ShopVipState CreateSampleShopVipState(IContext context, GameConfiguration config)
