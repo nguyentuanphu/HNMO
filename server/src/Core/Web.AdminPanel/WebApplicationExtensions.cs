@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel;
 
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Security.Claims;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.API;
@@ -121,7 +122,17 @@ public static class WebApplicationExtensions
         app.UseAuthorization();
         app.UseAntiforgery();
 
-        app.MapStaticAssets();
+        var entryAssemblyName = Assembly.GetEntryAssembly()?.GetName().Name ?? app.Environment.ApplicationName;
+        var staticAssetsManifest = Path.Combine(AppContext.BaseDirectory, $"{entryAssemblyName}.staticwebassets.endpoints.json");
+        if (File.Exists(staticAssetsManifest))
+        {
+            app.MapStaticAssets();
+        }
+        else
+        {
+            app.UseStaticFiles();
+        }
+
         app.MapAdminAuthEndpoints();
         app.MapItemIconEndpoints();
         app.MapAdminPanelMcp();

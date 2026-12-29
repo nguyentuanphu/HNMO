@@ -1,0 +1,111 @@
+// <copyright file="AdminPanelHostExtensions.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup;
+
+using System.Net;
+using HNMO.Web.AdminPanel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+/// <summary>
+/// Opt-in <see cref="HostExtensions"/> implementation that embeds <c>HNMO.Core.Web.AdminPanel</c>
+/// in the same <see cref="WebApplication"/> host as the realm servers.
+/// </summary>
+public class AdminPanelHostExtensions : HostExtensions
+{
+    /// <summary>The anonymous health probe endpoint mapped alongside the Admin Panel.</summary>
+    public const string HealthEndpointPath = "/healthz";
+
+    /// <summary>The command-line flag that opts <see cref="Program.Main"/> into the embedded Admin Panel.</summary>
+    public const string CommandLineFlag = "--with-admin-panel";
+
+    private readonly string? _listenUrl;
+    private readonly int? _basePort;
+    private readonly Action<IServiceCollection>? _configureOverrides;
+
+    /// <summary>Initializes a new instance of the <see cref="AdminPanelHostExtensions"/> class.</summary>
+    /// <param name="listenUrl">Optional explicit Kestrel URL (for example, <c>http://127.0.0.1:0</c> for an ephemeral port).</param>
+    /// <param name="basePort">Optional base port; when <paramref name="listenUrl"/> is unset and this is positive, binds <c>basePort + realm.AdminPortOffset</c> on loopback.</param>
+    /// <param name="configureOverrides">Optional callback invoked before <c>AddAdminPanel</c> so callers can override services such as <c>IAdminAuditRepository</c> or <c>ILoggedInAccountService</c>.</param>
+    public AdminPanelHostExtensions(
+        string? listenUrl = null,
+        int? basePort = null,
+        Action<IServiceCollection>? configureOverrides = null)
+    {
+        this._listenUrl = listenUrl;
+        this._basePort = basePort;
+        this._configureOverrides = configureOverrides;
+    }
+
+    /// <summary>Resolves the loopback bind port for a realm when an explicit base port is configured.</summary>
+    /// <param name="basePort">The configured base port.</param>
+    /// <param name="realm">The realm profile supplying <see cref="RealmProfile.AdminPortOffset"/>.</param>
+    /// <returns>The resolved port number, or <c>null</c> if <paramref name="basePort"/> is not positive.</returns>
+    public static int? ResolveAdminPort(int basePort, RealmProfile realm)
+    {
+        ArgumentNullException.ThrowIfNull(realm);
+        return basePort > 0 ? basePort + realm.AdminPortOffset : null;
+    }
+
+    /// <inheritdoc />
+    public override IHostApplicationBuilder? CreateBuilder(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(args);
+        if (!string.IsNullOrWhiteSpace(this._listenUrl))
+        {
+            builder.WebHost.UseUrls(this._listenUrl);
+        }
+
+        return builder;
+    }
+
+    /// <inheritdoc />
+    public override IHost BuildHost(IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder is WebApplicationBuilder webBuilder ? webBuilder.Build() : base.BuildHost(builder);
+    }
+
+    /// <inheritdoc />
+    public override void AddServicesAfterContainers(
+        IServiceCollection services,
+        IConfiguration configuration,
+        RealmProfile realm,
+        StartupOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(realm);
+
+        // Overrides run before AddAdminPanel because AddAdminPanel registers defaults with TryAddSingleton.
+        this._configureOverrides?.Invoke(services);
+        services.AddAdminPanel(configuration);
+
+        if (string.IsNullOrWhiteSpace(this._listenUrl) && string.IsNullOrWhiteSpace(configuration["ASPNETCORE_URLS"]))
+        {
+            var configuredBasePort = this._basePort ?? configuration.GetValue<int>("AdminPanel:BasePort");
+            if (ResolveAdminPort(configuredBasePort, realm) is { } port)
+            {
+                services.Configure<KestrelServerOptions>(kestrel => kestrel.Listen(IPAddress.Loopback, port));
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public override void ConfigureHost(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        if (host is WebApplication app)
+        {
+            app.MapAdminPanel();
+            app.MapGet(HealthEndpointPath, () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+        }
+    }
+}
