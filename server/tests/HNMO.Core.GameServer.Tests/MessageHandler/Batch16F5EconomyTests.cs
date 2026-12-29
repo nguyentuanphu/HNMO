@@ -101,7 +101,7 @@ internal sealed class Batch16F5EconomyTests : ViewTestBase
 
         var market = new MarketPlugIn
         {
-            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 0, BuyerAccessFee = 0 },
+            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 0, AccessFee = 0, BuyerAccessFee = 0 },
             StateStore = this._store,
             SavePlayer = _ => true,
         };

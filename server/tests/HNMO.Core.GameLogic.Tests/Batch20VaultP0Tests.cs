@@ -73,14 +73,19 @@ internal sealed class Batch20VaultP0Tests
             await plugIn.HandleCommandAsync(player, "1").ConfigureAwait(false);
 
             var meta = store.Read<MultiVaultPlugIn.MultiVaultState>(cfg.FileName, MultiVaultPlugIn.SectionKey)!.Accounts["vaultp0"];
+            var page1Storage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(meta.StorageIds[0]).ConfigureAwait(false);
+            var page2Storage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(meta.StorageIds[1]).ConfigureAwait(false);
+            var page3Storage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(meta.StorageIds[2]).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
                 Assert.That(meta.ActivePage, Is.EqualTo(0));
+                Assert.That(meta.Pages, Is.Empty, "No item data should ever be written to sidecar Pages.");
+                Assert.That(meta.UnconfirmedPages, Is.Empty, "UnconfirmedPages must be cleared after DB commit.");
+                Assert.That(meta.StorageIds.Values.Distinct().Count(), Is.EqualTo(3), "Each page must have its own distinct DB ItemStorage row.");
+                Assert.That(player.Account.Vault, Is.SameAs(page1Storage));
                 Assert.That(player.Account.Vault.Items.Select(i => i.Level), Is.EqualTo(new byte[] { 1 }), "Page 1 must restore Item A.");
-                Assert.That(meta.Pages.ContainsKey(1), Is.True, "Page 2 must remain stored.");
-                Assert.That(meta.Pages[1].Select(i => i.Level), Is.EqualTo(new byte[] { 2 }), "Page 2 must still contain Item B.");
-                Assert.That(meta.Pages.ContainsKey(2), Is.True, "Page 3 must remain stored.");
-                Assert.That(meta.Pages[2].Select(i => i.Level), Is.EqualTo(new byte[] { 3 }), "Page 3 must still contain Item C.");
+                Assert.That(page2Storage!.Items.Select(i => i.Level), Is.EqualTo(new byte[] { 2 }), "Page 2 must still contain Item B.");
+                Assert.That(page3Storage!.Items.Select(i => i.Level), Is.EqualTo(new byte[] { 3 }), "Page 3 must still contain Item C.");
             });
 
             // Re-enabling VIP and returning to page 3 restores Item C cleanly with zero loss.
@@ -274,8 +279,8 @@ internal sealed class Batch20VaultP0Tests
             var activeItem = player.Account.Vault.Items.Single();
             Assert.Multiple(() =>
             {
-                Assert.That(store.UpdateCount, Is.EqualTo(0), "Page store must not be updated when DB save fails.");
                 Assert.That(meta.ActivePage, Is.EqualTo(0), "Stored ActivePage must stay at 0.");
+                Assert.That(meta.UnconfirmedPages, Is.Empty, "UnconfirmedPages must be cleared after rollback.");
                 Assert.That(meta.Pages.ContainsKey(0), Is.False, "Failed outgoing item must not be duplicated into page 0 file.");
                 Assert.That(meta.Pages[1].Single().Level, Is.EqualTo((byte)9), "Target page 2 must remain intact.");
                 Assert.That(activeItem.Level, Is.EqualTo((byte)4), "Active vault must roll back to original item.");

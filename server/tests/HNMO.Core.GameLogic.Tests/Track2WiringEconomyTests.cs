@@ -138,7 +138,7 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
 
         var mk = new MarketPlugIn
         {
-            Configuration = new() { FileName = "mk.json", SafeZoneOnly = false, ListingZenFee = 25 },
+            Configuration = new() { FileName = "mk.json", SafeZoneOnly = false, ListingZenFee = 25, AccessFee = 0 },
             StateStore = store,
         };
         this.Player.Account!.LoginName = "mkuser";
