@@ -1363,6 +1363,15 @@
   <data name="OfflineTradeStarted" xml:space="preserve">
     <value>Offline trade started. Your personal store will stay open after disconnecting.</value>
   </data>
+  <data name="PersonalStoreHarmonyNotAllowed" xml:space="preserve">
+    <value>Items with a Jewel of Harmony option cannot be sold in a personal store.</value>
+  </data>
+  <data name="PersonalStoreItemNotPriced" xml:space="preserve">
+    <value>Set a price for every item before opening your store.</value>
+  </data>
+  <data name="PersonalStoreMinimumLevel" xml:space="preserve">
+    <value>You need at least level 6 to open a personal store.</value>
+  </data>
   <data name="PurchasedBoostIsActive" xml:space="preserve">
     <value>Your purchased boost is active.</value>
   </data>

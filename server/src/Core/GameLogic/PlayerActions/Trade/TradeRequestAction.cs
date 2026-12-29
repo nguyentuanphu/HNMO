@@ -70,7 +70,7 @@ public class TradeRequestAction : BaseTradeAction
         }
 
         // Whoever leaves changes the state first and looks for a trade afterwards. So one of both sees the other.
-        var session = new TradeSession(requester, receiver);
+        var session = new TradeSession(requester, receiver, requester.GameContext.Clock);
         requester.TradeSession = session;
         receiver.TradeSession = session;
         if (requester.PlayerState.CurrentState != PlayerState.TradeRequested || receiver.PlayerState.CurrentState != PlayerState.TradeRequested)

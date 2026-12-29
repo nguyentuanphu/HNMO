@@ -304,6 +304,65 @@ public class Storage : IStorage
         return errors.Count == 0 ? homeless.Count == 0 : throw new AggregateException(errors);
     }
 
+    /// <summary>Restores only offered or touched items from <paramref name="places"/>, preserving non-offered items acquired or modified mid-trade.</summary>
+    /// <param name="places">The original item snapshot before the trade.</param>
+    /// <param name="offeredOrTouched">Items that were moved into or stacked with the trade offer.</param>
+    /// <param name="offer">The offered Zen added back to current money.</param>
+    /// <returns><c>true</c> if every restored item returned to its original slot.</returns>
+    internal bool RestoreOfferedOnly(IReadOnlyList<StoredPlace> places, IReadOnlySet<Item> offeredOrTouched, int offer)
+    {
+        var homeless = new List<StoredPlace>();
+        var restored = new List<StoredPlace>();
+        lock (this.ItemStorage)
+        {
+            this.ItemStorage.Money = new TradeOffer(this.ItemStorage.Money, offer).TakeBack().Money;
+            var currentItems = this.Parts.SelectMany(part => part._grid.FindItems(_ => true).Select(x => (Part: part, x.Item))).ToList();
+            var toRestore = places.Where(place => offeredOrTouched.Contains(place.Item) || !currentItems.Exists(c => c.Item == place.Item)).ToList();
+
+            foreach (var place in toRestore)
+            {
+                foreach (var (part, item) in currentItems.Where(c => c.Item == place.Item))
+                {
+                    part.TryRemove(item);
+                }
+
+                this.ItemStorage.Items.Remove(place.Item);
+                this.ItemStorage.Items.Add(place.Item);
+                place.Item.Durability = place.Durability;
+                place.Item.ItemSlot = place.Slot;
+                if (place.Part.TryPlace(place.Slot, place.Item))
+                {
+                    restored.Add(place);
+                }
+                else
+                {
+                    homeless.Add(place);
+                }
+            }
+
+            foreach (var place in homeless)
+            {
+                if (place.Part.CheckInvSpace(place.Item) is { } slot && place.Part.TryPlace(slot, place.Item))
+                {
+                    place.Item.ItemSlot = slot;
+                    restored.Add(place with { Slot = slot });
+                }
+                else
+                {
+                    place.Item.ItemSlot = StorageLayout.NoSlot;
+                }
+            }
+        }
+
+        var errors = new List<Exception>();
+        foreach (var place in restored)
+        {
+            place.Part.TellOfRestore(place.Item, place.Slot, true, errors);
+        }
+
+        return errors.Count == 0 ? homeless.Count == 0 : throw new AggregateException(errors);
+    }
+
     /// <summary>Moves an item to a place, as one step for everybody who looks at the storages.</summary>
     /// <param name="item">The item.</param>
     /// <param name="target">Where it goes. It can be this storage.</param>

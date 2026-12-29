@@ -9,17 +9,36 @@ using System.Threading;
 /// <summary>One trade of two players, from the question to the end. It never begins again.</summary>
 public sealed class TradeSession
 {
+    /// <summary>Cooldown during which trade confirmations are refused after confirmations are withdrawn.</summary>
+    public static readonly TimeSpan ConfirmationCooldown = TimeSpan.FromSeconds(2);
+
     private readonly Lock _lock = new();
+    private readonly Func<DateTimeOffset> _utcNow;
     private Phase _phase = Phase.Pending;
     private bool _isCloseWanted;
+    private DateTimeOffset? _confirmBlockedUntilUtc;
 
     /// <summary>Initializes a new instance of the <see cref="TradeSession"/> class.</summary>
     /// <param name="requester">The one who asks.</param>
     /// <param name="invitedTarget">The one who is asked.</param>
-    public TradeSession(ITrader requester, ITrader invitedTarget)
+    /// <param name="timeProvider">Optional clock used for confirmation cooldowns.</param>
+    public TradeSession(ITrader requester, ITrader invitedTarget, TimeProvider? timeProvider = null)
     {
         this.Requester = requester;
         this.InvitedTarget = invitedTarget;
+        var provider = timeProvider ?? TimeProvider.System;
+        this._utcNow = provider.GetUtcNow;
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="TradeSession"/> class using a game <see cref="IClock"/>.</summary>
+    /// <param name="requester">The one who asks.</param>
+    /// <param name="invitedTarget">The one who is asked.</param>
+    /// <param name="clock">The game clock used for confirmation cooldowns.</param>
+    internal TradeSession(ITrader requester, ITrader invitedTarget, IClock clock)
+    {
+        this.Requester = requester;
+        this.InvitedTarget = invitedTarget;
+        this._utcNow = () => new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc), TimeSpan.Zero);
     }
 
     private enum Phase
@@ -83,6 +102,25 @@ public sealed class TradeSession
     /// <summary>Begins to exchange the offers. Nobody else can end the trade until <see cref="EndFinish"/>.</summary>
     /// <returns><c>false</c> if somebody else does it, or if the trade isn't open.</returns>
     internal bool TryBeginFinish() => this.TryMove(Phase.Accepted, Phase.Finishing);
+
+    /// <summary>Starts the 2-second confirmation cooldown after confirmations are withdrawn.</summary>
+    internal void StartConfirmationCooldown()
+    {
+        lock (this._lock)
+        {
+            this._confirmBlockedUntilUtc = this._utcNow() + ConfirmationCooldown;
+        }
+    }
+
+    /// <summary>Returns whether confirmations are currently blocked by the withdrawal cooldown.</summary>
+    /// <returns><c>true</c> when confirmations must be refused.</returns>
+    internal bool IsConfirmationBlocked()
+    {
+        lock (this._lock)
+        {
+            return this._confirmBlockedUntilUtc is { } until && this._utcNow() < until;
+        }
+    }
 
     /// <summary>Ends what <see cref="TryBeginFinish"/> began.</summary>
     /// <param name="closes">Whether the trade ends. Otherwise it goes on, unless somebody wanted to end it meanwhile.</param>

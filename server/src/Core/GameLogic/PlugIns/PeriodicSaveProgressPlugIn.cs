@@ -24,10 +24,18 @@ public class PeriodicSaveProgressPlugIn : PlayerTaskPlugInBase, ISupportCustomCo
     /// <inheritdoc />
     public object CreateDefaultConfig() => new PeriodicSaveProgressPlugInConfiguration();
 
+    /// <summary>Runs the periodic save check for a single <paramref name="player"/>.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    public ValueTask UpdatePlayerAsync(Player player) => this.UpdateAsync(player);
+
     /// <inheritdoc />
     protected override async ValueTask UpdateAsync(Player player)
     {
-        if (player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        var isEligible = player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            || (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened
+                && (player.Vault is not null || player.ShopStorage is { StoreOpen: true }));
+        if (!isEligible)
         {
             return;
         }

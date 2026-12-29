@@ -21,6 +21,21 @@ public class BaseTradeAction
     private static readonly Counter<int> FinishedTrades = Meter.CreateCounter<int>("FinishedTradesCount");
     private static readonly Counter<int> CancelledTrades = Meter.CreateCounter<int>("CancelledTradesCount");
 
+    /// <summary>Withdraws confirmations for both traders (for example after a dropped confirm packet), sends red state to both, and blocks new confirmations for 2 seconds.</summary>
+    /// <param name="player">The one player.</param>
+    /// <param name="partner">The other one.</param>
+    /// <param name="session">The active trade session.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask WithdrawConfirmationsAsync(Player player, Player partner, TradeSession session)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(partner);
+        ArgumentNullException.ThrowIfNull(session);
+
+        session.StartConfirmationCooldown();
+        await ResetAgreementAsync(player, partner).ConfigureAwait(false);
+    }
+
     /// <summary>Cancels a trade, unless somebody else has ended it or is just finishing it.</summary>
     /// <param name="player">The one who cancels.</param>
     /// <param name="session">The trade. If the player has another one meanwhile, that one goes on.</param>

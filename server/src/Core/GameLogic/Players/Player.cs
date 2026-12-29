@@ -835,7 +835,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         await this.PutBackItemsAsync(loaded).ConfigureAwait(false);
         await this.SaveProgressAsync().ConfigureAwait(false);
         this.TradingMoney = 0;
-        this.BackupInventory = new(loaded.Inventory, loaded.Temporary);
+        this.BackupInventory = new(loaded.Inventory, loaded.Temporary) { IsTradeBackup = true };
         return true;
     });
 
@@ -1528,7 +1528,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             var offer = this.TradingMoney;
             this.BackupInventory = null;
             this.TradingMoney = 0;
-            await this.RunLoggedAsync(async () => await backup.RestoreAsync(offer).ConfigureAwait(false)).ConfigureAwait(false);
+            await this.RunLoggedAsync(async () => await (backup.IsTradeBackup
+                ? backup.RestoreOfferedOnlyAsync(items, offer)
+                : backup.RestoreAsync(offer)).ConfigureAwait(false)).ConfigureAwait(false);
             items.AddRange(backup.PutAsideBefore);
         }
 
