@@ -38,11 +38,13 @@ internal static class RawEditorRecommendations
         // Items
         [typeof(ItemDefinition)] = new("item-definitions", "Item Definitions", "Định nghĩa vật phẩm"),
         [typeof(ItemCrafting)] = new("vault-chaos-rewards", "Chaos Machine & Rewards", "Máy Chaos & Thưởng sự kiện"),
+        [typeof(SimpleCraftingSettings)] = new("config-helper", "Skill, Drop, Chaos & Monster Helper", "Trợ lý Kỹ năng, Rơi đồ, Chaos & Quái"),
         [typeof(DropItemGroup)] = new("edit-item-drops", "Item Drops", "Tỉ lệ rớt vật phẩm"),
 
         // World
         [typeof(GameMapDefinition)] = new("map-editor", "Map Spawn Editor", "Chỉnh sửa quái bản đồ"),
         [typeof(MonsterDefinition)] = new("monster-strength", "Monster Strength", "Sức mạnh quái vật"),
+        [typeof(MonsterAttribute)] = new("config-helper", "Skill, Drop, Chaos & Monster Helper", "Trợ lý Kỹ năng, Rơi đồ, Chaos & Quái"),
 
         // System
         [typeof(SystemConfiguration)] = new("host-settings", "Host & Server Settings", "Cài đặt Host & Server"),

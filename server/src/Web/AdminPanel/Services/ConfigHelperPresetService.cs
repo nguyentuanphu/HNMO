@@ -7,18 +7,19 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Globalization;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.GameLogic.Attributes;
 
 /// <summary>
 /// Pure preset catalog, bounds validation, preview, and safe apply helpers for
-/// Skill Mana/AG/Buff Duration and Drop-Rate presets (<c>UX-RAW-01</c>).
+/// Skill Mana/AG/Buff Duration, Drop-Rate, Chaos Mix, and Per-Map Monster Tuning presets (<c>UX-RAW-01</c>, <c>UX-RAW-02</c>).
 /// </summary>
 public static class ConfigHelperPresetService
 {
-    /// <summary>Minimum allowed multiplier for skill resource/duration and drop-rate presets.</summary>
+    /// <summary>Minimum allowed multiplier for skill resource/duration, drop-rate, chaos mix, and monster stat presets.</summary>
     public const double MinMultiplier = 0.10;
 
-    /// <summary>Maximum allowed multiplier for skill resource/duration and drop-rate presets.</summary>
+    /// <summary>Maximum allowed multiplier for skill resource/duration, drop-rate, chaos mix, and monster stat presets.</summary>
     public const double MaxMultiplier = 5.00;
 
     /// <summary>Minimum allowed per-skill Mana or Ability (AG) cost.</summary>
@@ -57,6 +58,27 @@ public static class ConfigHelperPresetService
     /// <summary>Maximum excellent item drop level delta.</summary>
     public const byte MaxExcellentDropLevelDelta = 255;
 
+    /// <summary>Minimum allowed Chaos Mix success percentage for non-zero recipes.</summary>
+    public const byte MinChaosSuccessPercent = 1;
+
+    /// <summary>Maximum allowed Chaos Mix success percentage.</summary>
+    public const byte MaxChaosSuccessPercent = 100;
+
+    /// <summary>Maximum allowed Chaos Mix Zen cost.</summary>
+    public const int MaxChaosZenCost = 2_000_000_000;
+
+    /// <summary>Minimum allowed monster combat stat value.</summary>
+    public const float MinMonsterStatValue = 1f;
+
+    /// <summary>Maximum allowed monster HP.</summary>
+    public const float MaxMonsterHealth = 50_000_000f;
+
+    /// <summary>Maximum allowed monster physical/wizardry base damage.</summary>
+    public const float MaxMonsterDamage = 500_000f;
+
+    /// <summary>Maximum allowed monster base defense.</summary>
+    public const float MaxMonsterDefense = 500_000f;
+
     /// <summary>
     /// Built-in presets for Skill Mana, Ability (AG), and Buff/Cooldown Duration tuning.
     /// </summary>
@@ -90,6 +112,84 @@ public static class ConfigHelperPresetService
             DescriptionEn: "1.25x Mana & AG cost, 0.85x Buff Duration for tactical resource play.",
             DescriptionVi: "1.25x tiêu hao Mana & AG, 0.85x thời gian buff đòi hỏi quản lý tài nguyên chặt.",
             Options: new SkillTuningOptions(1.25, 1.25, 0.85)),
+    ];
+
+    /// <summary>
+    /// Built-in presets for Chaos Mix success rates and Zen costs.
+    /// </summary>
+    public static IReadOnlyList<ChaosMixPresetDefinition> ChaosMixPresets { get; } =
+    [
+        new(
+            Id: "classic-hard",
+            NameEn: "Classic / Hard Mix",
+            NameVi: "Cổ Điển / Khó Ép",
+            DescriptionEn: "0.85x mix chance (cap 75%), 1.25x Zen cost for Chaos Machine.",
+            DescriptionVi: "0.85x tỉ lệ ép (trần 75%), 1.25x phí Zen tại Máy Chaos.",
+            Options: new ChaosMixTuningOptions(0.85, 1.25, 75, ChaosMixPresetScope.ChaosMachineOnly)),
+        new(
+            Id: "balanced-standard",
+            NameEn: "Balanced Standard",
+            NameVi: "Cân Bằng Chuẩn",
+            DescriptionEn: "1.00x mix chance (cap 85%), 1.00x Zen cost for Chaos Machine.",
+            DescriptionVi: "1.00x tỉ lệ ép (trần 85%), 1.00x phí Zen tại Máy Chaos.",
+            Options: new ChaosMixTuningOptions(1.00, 1.00, 85, ChaosMixPresetScope.ChaosMachineOnly)),
+        new(
+            Id: "friendly-boost",
+            NameEn: "Friendly Boost",
+            NameVi: "Thân Thiện (Tăng Tỉ Lệ)",
+            DescriptionEn: "1.35x mix chance (cap 95%), 0.75x Zen cost for smoother +10..+15 & wings.",
+            DescriptionVi: "1.35x tỉ lệ ép (trần 95%), 0.75x phí Zen giúp ép +10..+15 & cánh dễ hơn.",
+            Options: new ChaosMixTuningOptions(1.35, 0.75, 95, ChaosMixPresetScope.ChaosMachineOnly)),
+        new(
+            Id: "high-rate-easy",
+            NameEn: "High-Rate Easy Mix",
+            NameVi: "High-Rate Dễ Ép",
+            DescriptionEn: "2.00x mix chance (cap 100%), 0.50x Zen cost across all crafting NPCs.",
+            DescriptionVi: "2.00x tỉ lệ ép (trần 100%), 0.50x phí Zen cho mọi NPC chế tạo.",
+            Options: new ChaosMixTuningOptions(2.00, 0.50, 100, ChaosMixPresetScope.All)),
+    ];
+
+    /// <summary>
+    /// Built-in presets for per-map or map-tier Monster HP, DMG, and DEF tuning.
+    /// </summary>
+    public static IReadOnlyList<MonsterPresetDefinition> MonsterPresets { get; } =
+    [
+        new(
+            Id: "solo-friendly",
+            NameEn: "Solo / Casual Friendly",
+            NameVi: "Thân Thiện Solo / Tân Thủ",
+            DescriptionEn: "0.75x HP, 0.80x DMG, 0.85x DEF for comfortable solo leveling.",
+            DescriptionVi: "0.75x Máu (HP), 0.80x Sát thương, 0.85x Phòng thủ giúp train solo nhẹ nhàng.",
+            HealthMultiplier: 0.75,
+            DamageMultiplier: 0.80,
+            DefenseMultiplier: 0.85),
+        new(
+            Id: "balanced-vanilla",
+            NameEn: "Balanced Vanilla",
+            NameVi: "Cân Bằng Chuẩn",
+            DescriptionEn: "1.00x HP, 1.00x DMG, 1.00x DEF (keeps current monster balance).",
+            DescriptionVi: "1.00x Máu (HP), 1.00x Sát thương, 1.00x Phòng thủ (giữ nguyên cân bằng).",
+            HealthMultiplier: 1.00,
+            DamageMultiplier: 1.00,
+            DefenseMultiplier: 1.00),
+        new(
+            Id: "party-challenge",
+            NameEn: "Party Challenge",
+            NameVi: "Thử Thách Tổ Đội",
+            DescriptionEn: "1.35x HP, 1.20x DMG, 1.15x DEF to encourage party play.",
+            DescriptionVi: "1.35x Máu (HP), 1.20x Sát thương, 1.15x Phòng thủ khuyến khích đi party.",
+            HealthMultiplier: 1.35,
+            DamageMultiplier: 1.20,
+            DefenseMultiplier: 1.15),
+        new(
+            Id: "hardcore-high-reset",
+            NameEn: "Hardcore / High-Reset",
+            NameVi: "Khắc Nghiệt / High-Reset",
+            DescriptionEn: "2.00x HP, 1.50x DMG, 1.30x DEF for high-stat endgame servers.",
+            DescriptionVi: "2.00x Máu (HP), 1.50x Sát thương, 1.30x Phòng thủ cho server chỉ số cao.",
+            HealthMultiplier: 2.00,
+            DamageMultiplier: 1.50,
+            DefenseMultiplier: 1.30),
     ];
 
     /// <summary>
@@ -492,6 +592,400 @@ public static class ConfigHelperPresetService
         _ => false,
     };
 
+    /// <summary>Validates Chaos Mix tuning options against safe bounds.</summary>
+    /// <param name="options">The Chaos Mix tuning options.</param>
+    /// <param name="vi">Whether to format error messages in Vietnamese.</param>
+    /// <returns>Validation result.</returns>
+    public static PresetValidationResult ValidateChaosMixTuning(ChaosMixTuningOptions options, bool vi = false)
+    {
+        if (!IsValidMultiplier(options.SuccessRateMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số tỉ lệ Chaos Mix phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Chaos Mix success multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (!IsValidMultiplier(options.ZenCostMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số phí Zen Chaos Mix phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Chaos Mix Zen cost multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (options.MaxSuccessPercentCap < MinChaosSuccessPercent || options.MaxSuccessPercentCap > MaxChaosSuccessPercent)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Trần tỉ lệ thành công Chaos Mix phải từ {MinChaosSuccessPercent}% đến {MaxChaosSuccessPercent}%."
+                : $"Chaos Mix max success cap must be between {MinChaosSuccessPercent}% and {MaxChaosSuccessPercent}%.");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Computes a non-mutating preview of applying <paramref name="options"/> to Chaos Mixes in <paramref name="config"/>.</summary>
+    /// <param name="config">The game configuration.</param>
+    /// <param name="options">The Chaos Mix tuning options.</param>
+    /// <param name="maxSamples">Maximum sample rows to include.</param>
+    /// <returns>The preview summary.</returns>
+    public static ChaosMixPresetPreview PreviewChaosMixTuning(
+        GameConfiguration config,
+        ChaosMixTuningOptions options,
+        int maxSamples = 6)
+    {
+        var allCraftings = EnumerateCraftings(config, ChaosMixPresetScope.All).ToList();
+        var matching = EnumerateCraftings(config, options.Scope).ToList();
+        var clampedCount = 0;
+        var samples = new List<ChaosMixSampleRow>();
+
+        foreach (var (_, crafting, settings) in matching)
+        {
+            var rawNext = settings.SuccessPercent * options.SuccessRateMultiplier;
+            var nextSuccess = ScaleChaosSuccessPercent(settings.SuccessPercent, options.SuccessRateMultiplier, options.MaxSuccessPercentCap);
+            var nextMax = settings.MaximumSuccessPercent > 0 ? options.MaxSuccessPercentCap : settings.MaximumSuccessPercent;
+            var nextMoney = ScaleChaosZen(settings.Money, options.ZenCostMultiplier);
+
+            if (settings.SuccessPercent > 0 && rawNext >= options.MaxSuccessPercentCap)
+            {
+                clampedCount++;
+            }
+
+            if (samples.Count < maxSamples)
+            {
+                var name = crafting.Name.ToString();
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    name = $"Mix #{crafting.Number}";
+                }
+
+                samples.Add(new ChaosMixSampleRow(
+                    crafting.Number,
+                    name,
+                    settings.SuccessPercent,
+                    nextSuccess,
+                    settings.MaximumSuccessPercent,
+                    nextMax,
+                    settings.Money,
+                    nextMoney));
+            }
+        }
+
+        return new ChaosMixPresetPreview(allCraftings.Count, matching.Count, clampedCount, samples);
+    }
+
+    /// <summary>Applies <paramref name="options"/> safely to Chaos Mixes in <paramref name="config"/>.</summary>
+    /// <param name="config">The game configuration.</param>
+    /// <param name="options">The Chaos Mix tuning options.</param>
+    /// <param name="vi">Whether to format validation errors in Vietnamese.</param>
+    /// <returns>The apply result.</returns>
+    public static ChaosMixPresetApplyResult ApplyChaosMixTuning(
+        GameConfiguration config,
+        ChaosMixTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateChaosMixTuning(options, vi);
+        if (!validation.IsValid)
+        {
+            return new ChaosMixPresetApplyResult(false, validation.ErrorMessage, 0);
+        }
+
+        var updated = 0;
+        foreach (var (_, _, settings) in EnumerateCraftings(config, options.Scope))
+        {
+            if (settings.SuccessPercent > 0)
+            {
+                settings.SuccessPercent = ScaleChaosSuccessPercent(
+                    settings.SuccessPercent,
+                    options.SuccessRateMultiplier,
+                    options.MaxSuccessPercentCap);
+            }
+
+            if (settings.MaximumSuccessPercent > 0)
+            {
+                settings.MaximumSuccessPercent = options.MaxSuccessPercentCap;
+            }
+
+            if (settings.Money > 0)
+            {
+                settings.Money = ScaleChaosZen(settings.Money, options.ZenCostMultiplier);
+            }
+
+            updated++;
+        }
+
+        return new ChaosMixPresetApplyResult(true, null, updated);
+    }
+
+    /// <summary>Validates per-map monster tuning options against safe bounds.</summary>
+    /// <param name="config">The game configuration (used to verify <see cref="MonsterTuningOptions.TargetMapNumber"/> when single-map scope is selected).</param>
+    /// <param name="options">The monster tuning options.</param>
+    /// <param name="vi">Whether to format error messages in Vietnamese.</param>
+    /// <returns>Validation result.</returns>
+    public static PresetValidationResult ValidateMonsterTuning(
+        GameConfiguration config,
+        MonsterTuningOptions options,
+        bool vi = false)
+    {
+        if (!IsValidMultiplier(options.HealthMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số Máu (HP) quái phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Monster HP multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (!IsValidMultiplier(options.DamageMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số Sát thương (DMG) quái phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Monster DMG multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (!IsValidMultiplier(options.DefenseMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số Phòng thủ (DEF) quái phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Monster DEF multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (options.Scope == MonsterMapScope.SingleMap)
+        {
+            var hasMap = options.TargetMapNumber.HasValue
+                && config.Maps.Any(m => m.Number == options.TargetMapNumber.Value);
+            if (!hasMap)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? "Vui lòng chọn một bản đồ hợp lệ."
+                    : "Please select a valid target map.");
+            }
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Computes a non-mutating preview of applying <paramref name="options"/> to monsters on matching maps.</summary>
+    /// <param name="config">The game configuration.</param>
+    /// <param name="options">The monster tuning options.</param>
+    /// <param name="maxSamples">Maximum sample rows to include.</param>
+    /// <returns>The preview summary.</returns>
+    public static MonsterPresetPreview PreviewMonsterTuning(
+        GameConfiguration config,
+        MonsterTuningOptions options,
+        int maxSamples = 6)
+    {
+        var maps = FindMatchingMaps(config, options);
+        var monsters = CollectDistinctMonsters(maps);
+        var samples = new List<MonsterSampleRow>();
+
+        foreach (var monster in monsters)
+        {
+            if (samples.Count >= maxSamples)
+            {
+                break;
+            }
+
+            var hp = FindMonsterAttribute(monster, Stats.MaximumHealth)?.Value;
+            var minDmg = FindMonsterAttribute(monster, Stats.MinimumPhysBaseDmg)?.Value;
+            var maxDmg = FindMonsterAttribute(monster, Stats.MaximumPhysBaseDmg)?.Value;
+            var def = FindMonsterAttribute(monster, Stats.DefenseBase)?.Value;
+
+            if (hp is null && minDmg is null && maxDmg is null && def is null)
+            {
+                continue;
+            }
+
+            samples.Add(new MonsterSampleRow(
+                monster.Number,
+                monster.Designation.ToString() ?? $"Monster #{monster.Number}",
+                hp,
+                hp is > 0f ? ScaleMonsterStat(hp.Value, options.HealthMultiplier, MaxMonsterHealth) : hp,
+                minDmg,
+                minDmg is > 0f ? ScaleMonsterStat(minDmg.Value, options.DamageMultiplier, MaxMonsterDamage) : minDmg,
+                maxDmg,
+                maxDmg is > 0f ? ScaleMonsterStat(maxDmg.Value, options.DamageMultiplier, MaxMonsterDamage) : maxDmg,
+                def,
+                def is > 0f ? ScaleMonsterStat(def.Value, options.DefenseMultiplier, MaxMonsterDefense) : def));
+        }
+
+        return new MonsterPresetPreview(maps.Count, monsters.Count, samples);
+    }
+
+    /// <summary>Applies <paramref name="options"/> safely to distinct monsters on matching maps.</summary>
+    /// <param name="config">The game configuration.</param>
+    /// <param name="options">The monster tuning options.</param>
+    /// <param name="vi">Whether to format validation errors in Vietnamese.</param>
+    /// <returns>The apply result.</returns>
+    public static MonsterPresetApplyResult ApplyMonsterTuning(
+        GameConfiguration config,
+        MonsterTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateMonsterTuning(config, options, vi);
+        if (!validation.IsValid)
+        {
+            return new MonsterPresetApplyResult(false, validation.ErrorMessage, 0, 0);
+        }
+
+        var maps = FindMatchingMaps(config, options);
+        var monsters = CollectDistinctMonsters(maps);
+        var updatedMonsters = 0;
+
+        foreach (var monster in monsters)
+        {
+            var touched = false;
+            if (FindMonsterAttribute(monster, Stats.MaximumHealth) is { Value: > 0f } hpAttr)
+            {
+                hpAttr.Value = ScaleMonsterStat(hpAttr.Value, options.HealthMultiplier, MaxMonsterHealth);
+                touched = true;
+            }
+
+            if (FindMonsterAttribute(monster, Stats.MinimumPhysBaseDmg) is { Value: > 0f } minDmgAttr)
+            {
+                minDmgAttr.Value = ScaleMonsterStat(minDmgAttr.Value, options.DamageMultiplier, MaxMonsterDamage);
+                touched = true;
+            }
+
+            if (FindMonsterAttribute(monster, Stats.MaximumPhysBaseDmg) is { Value: > 0f } maxDmgAttr)
+            {
+                maxDmgAttr.Value = ScaleMonsterStat(maxDmgAttr.Value, options.DamageMultiplier, MaxMonsterDamage);
+                touched = true;
+            }
+
+            if (FindMonsterAttribute(monster, Stats.DefenseBase) is { Value: > 0f } defAttr)
+            {
+                defAttr.Value = ScaleMonsterStat(defAttr.Value, options.DefenseMultiplier, MaxMonsterDefense);
+                touched = true;
+            }
+
+            if (touched)
+            {
+                updatedMonsters++;
+            }
+        }
+
+        return new MonsterPresetApplyResult(true, null, maps.Count, updatedMonsters);
+    }
+
+    /// <summary>Classifies a map into a tier based on average spawned monster level or map number.</summary>
+    /// <param name="map">The game map definition.</param>
+    /// <returns>The classified tier.</returns>
+    public static MonsterMapScope ClassifyMapTier(GameMapDefinition map)
+    {
+        var levels = map.MonsterSpawns
+            .Select(s => s.MonsterDefinition)
+            .Where(m => m is { ObjectKind: NpcObjectKind.Monster })
+            .Distinct()
+            .Select(m => FindMonsterAttribute(m!, Stats.Level)?.Value)
+            .Where(v => v.HasValue && v.Value > 0)
+            .Select(v => v!.Value)
+            .ToList();
+
+        if (levels.Count > 0)
+        {
+            var avg = levels.Average();
+            if (avg <= 35f)
+            {
+                return MonsterMapScope.StarterMaps;
+            }
+
+            return avg <= 80f ? MonsterMapScope.MidTierMaps : MonsterMapScope.EndgameMaps;
+        }
+
+        return map.Number switch
+        {
+            0 or 2 or 3 or 51 or 79 => MonsterMapScope.StarterMaps,
+            1 or 4 or 7 or 8 => MonsterMapScope.MidTierMaps,
+            _ => MonsterMapScope.EndgameMaps,
+        };
+    }
+
+    private static IEnumerable<(MonsterDefinition Npc, ItemCrafting Crafting, SimpleCraftingSettings Settings)> EnumerateCraftings(
+        GameConfiguration config,
+        ChaosMixPresetScope scope)
+    {
+        foreach (var npc in config.Monsters.OrderBy(m => m.Number))
+        {
+            if (scope == ChaosMixPresetScope.ChaosMachineOnly && npc.NpcWindow != NpcWindow.ChaosMachine)
+            {
+                continue;
+            }
+
+            if (npc.ItemCraftings is null)
+            {
+                continue;
+            }
+
+            foreach (var crafting in npc.ItemCraftings.OrderBy(c => c.Number))
+            {
+                if (crafting.SimpleCraftingSettings is { } settings)
+                {
+                    yield return (npc, crafting, settings);
+                }
+            }
+        }
+    }
+
+    private static byte ScaleChaosSuccessPercent(byte current, double multiplier, byte cap)
+    {
+        if (current == 0)
+        {
+            return 0;
+        }
+
+        var scaled = (int)Math.Round(current * multiplier, MidpointRounding.AwayFromZero);
+        return (byte)Math.Clamp(scaled, MinChaosSuccessPercent, cap);
+    }
+
+    private static int ScaleChaosZen(int current, double multiplier)
+    {
+        if (current <= 0)
+        {
+            return 0;
+        }
+
+        var scaled = (long)Math.Round(current * multiplier, MidpointRounding.AwayFromZero);
+        return (int)Math.Clamp(scaled, 0L, MaxChaosZenCost);
+    }
+
+    private static List<GameMapDefinition> FindMatchingMaps(GameConfiguration config, MonsterTuningOptions options)
+    {
+        return config.Maps
+            .Where(m => options.Scope switch
+            {
+                MonsterMapScope.AllMaps => true,
+                MonsterMapScope.SingleMap => options.TargetMapNumber.HasValue && m.Number == options.TargetMapNumber.Value,
+                MonsterMapScope.StarterMaps => ClassifyMapTier(m) == MonsterMapScope.StarterMaps,
+                MonsterMapScope.MidTierMaps => ClassifyMapTier(m) == MonsterMapScope.MidTierMaps,
+                MonsterMapScope.EndgameMaps => ClassifyMapTier(m) == MonsterMapScope.EndgameMaps,
+                _ => false,
+            })
+            .OrderBy(m => m.Number)
+            .ToList();
+    }
+
+    private static List<MonsterDefinition> CollectDistinctMonsters(IEnumerable<GameMapDefinition> maps)
+    {
+        return maps
+            .SelectMany(m => m.MonsterSpawns ?? [])
+            .Select(s => s.MonsterDefinition)
+            .Where(m => m is { ObjectKind: NpcObjectKind.Monster })
+            .Cast<MonsterDefinition>()
+            .Distinct()
+            .OrderBy(m => m.Number)
+            .ToList();
+    }
+
+    private static MonsterAttribute? FindMonsterAttribute(MonsterDefinition monster, AttributeDefinition targetAttribute)
+    {
+        return monster.Attributes?.FirstOrDefault(a =>
+            a.AttributeDefinition is { } def
+            && (def.Id == targetAttribute.Id || string.Equals(def.Designation, targetAttribute.Designation, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static float ScaleMonsterStat(float currentValue, double multiplier, float maxCap)
+    {
+        var scaled = (float)Math.Round(currentValue * multiplier, MidpointRounding.AwayFromZero);
+        return Math.Clamp(scaled, MinMonsterStatValue, maxCap);
+    }
+
     /// <summary>Skill tuning multipliers.</summary>
     public sealed record SkillTuningOptions(
         double ManaMultiplier,
@@ -616,4 +1110,132 @@ public static class ConfigHelperPresetService
         string? ErrorMessage,
         int UpdatedGroupsCount,
         bool UpdatedGeneralSettings);
+
+    /// <summary>Chaos Mix preset scope filter.</summary>
+    public enum ChaosMixPresetScope
+    {
+        /// <summary>All crafting NPCs.</summary>
+        All = 0,
+
+        /// <summary>Chaos Machine NPC recipes only.</summary>
+        ChaosMachineOnly = 1,
+    }
+
+    /// <summary>Chaos Mix tuning options.</summary>
+    public sealed record ChaosMixTuningOptions(
+        double SuccessRateMultiplier,
+        double ZenCostMultiplier,
+        byte MaxSuccessPercentCap,
+        ChaosMixPresetScope Scope);
+
+    /// <summary>Named Chaos Mix tuning preset.</summary>
+    public sealed record ChaosMixPresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        ChaosMixTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Sample Chaos Mix row in a non-mutating preview.</summary>
+    public sealed record ChaosMixSampleRow(
+        short Number,
+        string Name,
+        byte BeforeSuccessPercent,
+        byte AfterSuccessPercent,
+        byte BeforeMaxPercent,
+        byte AfterMaxPercent,
+        int BeforeMoney,
+        int AfterMoney);
+
+    /// <summary>Non-mutating Chaos Mix preset preview.</summary>
+    public sealed record ChaosMixPresetPreview(
+        int TotalCraftings,
+        int MatchingCraftings,
+        int ClampedAtCapCount,
+        IReadOnlyList<ChaosMixSampleRow> Samples);
+
+    /// <summary>Result of applying a Chaos Mix preset.</summary>
+    public sealed record ChaosMixPresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedCraftingsCount);
+
+    /// <summary>Map selection scope for monster stat tuning.</summary>
+    public enum MonsterMapScope
+    {
+        /// <summary>Single selected map.</summary>
+        SingleMap = 0,
+
+        /// <summary>Starter maps (avg monster level &lt;= 35).</summary>
+        StarterMaps = 1,
+
+        /// <summary>Mid-tier maps (avg monster level 36-80).</summary>
+        MidTierMaps = 2,
+
+        /// <summary>Endgame and event maps (avg monster level &gt; 80).</summary>
+        EndgameMaps = 3,
+
+        /// <summary>All maps.</summary>
+        AllMaps = 4,
+    }
+
+    /// <summary>Per-map monster stat tuning options.</summary>
+    public sealed record MonsterTuningOptions(
+        MonsterMapScope Scope,
+        short? TargetMapNumber,
+        double HealthMultiplier,
+        double DamageMultiplier,
+        double DefenseMultiplier);
+
+    /// <summary>Named monster stat tuning preset.</summary>
+    public sealed record MonsterPresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        double HealthMultiplier,
+        double DamageMultiplier,
+        double DefenseMultiplier)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Sample monster row in a non-mutating preview.</summary>
+    public sealed record MonsterSampleRow(
+        short Number,
+        string Name,
+        float? BeforeHealth,
+        float? AfterHealth,
+        float? BeforeMinDamage,
+        float? AfterMinDamage,
+        float? BeforeMaxDamage,
+        float? AfterMaxDamage,
+        float? BeforeDefense,
+        float? AfterDefense);
+
+    /// <summary>Non-mutating monster preset preview.</summary>
+    public sealed record MonsterPresetPreview(
+        int MatchingMapsCount,
+        int DistinctMonstersCount,
+        IReadOnlyList<MonsterSampleRow> Samples);
+
+    /// <summary>Result of applying a monster preset.</summary>
+    public sealed record MonsterPresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedMapsCount,
+        int UpdatedMonstersCount);
 }

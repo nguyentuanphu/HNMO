@@ -45,6 +45,20 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private byte _maxItemOptionLevel = 4;
     private byte _excellentDropLevelDelta = 25;
 
+    private string _selectedChaosPresetId = "balanced-standard";
+    private double _chaosSuccessMultiplier = 1.00;
+    private double _chaosZenMultiplier = 1.00;
+    private byte _chaosMaxSuccessCap = 85;
+    private ConfigHelperPresetService.ChaosMixPresetScope _chaosScope = ConfigHelperPresetService.ChaosMixPresetScope.ChaosMachineOnly;
+
+    private string _selectedMonsterPresetId = "balanced-vanilla";
+    private ConfigHelperPresetService.MonsterMapScope _monsterMapScope = ConfigHelperPresetService.MonsterMapScope.StarterMaps;
+    private short? _selectedMonsterMapNumber;
+    private double _monsterHealthMultiplier = 1.00;
+    private double _monsterDamageMultiplier = 1.00;
+    private double _monsterDefenseMultiplier = 1.00;
+    private List<GameMapDefinition> _maps = [];
+
     /// <summary>Gets or sets the policy guard.</summary>
     [Inject]
     public AdminPolicyGuard PolicyGuard { get; set; } = null!;
@@ -103,6 +117,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             var config = await this.DataSource.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(true);
             this._gameConfiguration = config;
             this._skills = config.Skills.OrderBy(s => s.Number).ToList();
+            this._maps = config.Maps.OrderBy(m => m.Number).ToList();
+            if (!this._selectedMonsterMapNumber.HasValue && this._maps.Count > 0)
+            {
+                this._selectedMonsterMapNumber = this._maps[0].Number;
+            }
 
             this._itemDropDurationSeconds = Math.Clamp(
                 (int)Math.Round(config.ItemDropDuration.TotalSeconds),
@@ -153,6 +172,23 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._excellentDropLevelDelta = preset.Options.ExcellentDropLevelDelta;
     }
 
+    private void SelectChaosPreset(ConfigHelperPresetService.ChaosMixPresetDefinition preset)
+    {
+        this._selectedChaosPresetId = preset.Id;
+        this._chaosSuccessMultiplier = preset.Options.SuccessRateMultiplier;
+        this._chaosZenMultiplier = preset.Options.ZenCostMultiplier;
+        this._chaosMaxSuccessCap = preset.Options.MaxSuccessPercentCap;
+        this._chaosScope = preset.Options.Scope;
+    }
+
+    private void SelectMonsterPreset(ConfigHelperPresetService.MonsterPresetDefinition preset)
+    {
+        this._selectedMonsterPresetId = preset.Id;
+        this._monsterHealthMultiplier = preset.HealthMultiplier;
+        this._monsterDamageMultiplier = preset.DamageMultiplier;
+        this._monsterDefenseMultiplier = preset.DefenseMultiplier;
+    }
+
     private ConfigHelperPresetService.SkillTuningOptions CurrentSkillOptions() =>
         new(this._manaMultiplier, this._abilityMultiplier, this._buffDurationMultiplier);
 
@@ -173,6 +209,27 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._gameConfiguration is null
             ? new ConfigHelperPresetService.DropPresetPreview(0, 0, 0, [])
             : ConfigHelperPresetService.PreviewDropTuning(this._gameConfiguration, this.CurrentDropOptions());
+
+    private ConfigHelperPresetService.ChaosMixTuningOptions CurrentChaosOptions() =>
+        new(this._chaosSuccessMultiplier, this._chaosZenMultiplier, this._chaosMaxSuccessCap, this._chaosScope);
+
+    private ConfigHelperPresetService.MonsterTuningOptions CurrentMonsterOptions() =>
+        new(
+            this._monsterMapScope,
+            this._selectedMonsterMapNumber,
+            this._monsterHealthMultiplier,
+            this._monsterDamageMultiplier,
+            this._monsterDefenseMultiplier);
+
+    private ConfigHelperPresetService.ChaosMixPresetPreview BuildChaosPreview() =>
+        this._gameConfiguration is null
+            ? new ConfigHelperPresetService.ChaosMixPresetPreview(0, 0, 0, [])
+            : ConfigHelperPresetService.PreviewChaosMixTuning(this._gameConfiguration, this.CurrentChaosOptions());
+
+    private ConfigHelperPresetService.MonsterPresetPreview BuildMonsterPreview() =>
+        this._gameConfiguration is null
+            ? new ConfigHelperPresetService.MonsterPresetPreview(0, 0, [])
+            : ConfigHelperPresetService.PreviewMonsterTuning(this._gameConfiguration, this.CurrentMonsterOptions());
 
     private void ApplySkillPreset()
     {
@@ -206,6 +263,46 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this.SetStatus(
             L($"Applied drop preset ({result.UpdatedGroupsCount} drop groups updated). Click Save Changes to persist.",
               $"Đã áp dụng gói tỉ lệ rơi ({result.UpdatedGroupsCount} nhóm rơi được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ApplyChaosPreset()
+    {
+        if (this._gameConfiguration is null)
+        {
+            return;
+        }
+
+        var result = ConfigHelperPresetService.ApplyChaosMixTuning(this._gameConfiguration, this.CurrentChaosOptions(), IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(result.ErrorMessage ?? L("Invalid Chaos Mix preset values.", "Thông số gói Chaos Mix không hợp lệ."), isError: true);
+            return;
+        }
+
+        this.SetStatus(
+            L($"Applied Chaos Mix preset ({result.UpdatedCraftingsCount} recipes updated). Click Save Changes to persist.",
+              $"Đã áp dụng gói Chaos Mix ({result.UpdatedCraftingsCount} công thức được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ApplyMonsterPreset()
+    {
+        if (this._gameConfiguration is null)
+        {
+            return;
+        }
+
+        var result = ConfigHelperPresetService.ApplyMonsterTuning(this._gameConfiguration, this.CurrentMonsterOptions(), IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(result.ErrorMessage ?? L("Invalid monster preset values.", "Thông số gói quái vật không hợp lệ."), isError: true);
+            return;
+        }
+
+        this.SetStatus(
+            L($"Applied monster preset ({result.UpdatedMonstersCount} monsters across {result.UpdatedMapsCount} maps updated). Click Save Changes to persist.",
+              $"Đã áp dụng gói quái vật ({result.UpdatedMonstersCount} quái trên {result.UpdatedMapsCount} bản đồ được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
             isError: false);
     }
 

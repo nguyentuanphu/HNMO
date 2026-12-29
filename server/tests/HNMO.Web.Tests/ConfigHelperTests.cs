@@ -12,6 +12,7 @@ using Bunit;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
@@ -80,6 +81,11 @@ public sealed class ConfigHelperTests
         var recVi = RawEditorRecommendations.ForType(typeof(Skill), HnmoSeasonInstance.SeasonSix);
         Assert.That(recVi?.Href, Is.EqualTo("config-helper"));
         Assert.That(recVi?.LocalizedTitle, Is.EqualTo("Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi"));
+
+        var craftingSettingsRec = RawEditorRecommendations.ForType(typeof(SimpleCraftingSettings), HnmoSeasonInstance.SeasonSix);
+        Assert.That(craftingSettingsRec?.Href, Is.EqualTo("config-helper"));
+        var monsterAttrRec = RawEditorRecommendations.ForType(typeof(MonsterAttribute), HnmoSeasonInstance.SeasonSix);
+        Assert.That(monsterAttrRec?.Href, Is.EqualTo("config-helper"));
     }
 
     /// <summary>Skill presets provide EN/VI labels, non-mutating previews, and safe clamped application.</summary>
@@ -204,6 +210,121 @@ public sealed class ConfigHelperTests
 
         Assert.That(ConfigHelperPresetService.TryUpdateSingleSkill(skill, null, null, 0f, out var errDur, vi: false), Is.False);
         Assert.That(errDur, Does.Contain("Buff duration"));
+
+        var badChaosMult = ConfigHelperPresetService.ValidateChaosMixTuning(new(0.01, 1.0, 85, ConfigHelperPresetService.ChaosMixPresetScope.All), vi: false);
+        Assert.That(badChaosMult.IsValid, Is.False);
+        Assert.That(badChaosMult.ErrorMessage, Does.Contain("Chaos Mix success"));
+
+        var badChaosCap = ConfigHelperPresetService.ValidateChaosMixTuning(new(1.0, 1.0, 101, ConfigHelperPresetService.ChaosMixPresetScope.All), vi: true);
+        Assert.That(badChaosCap.IsValid, Is.False);
+        Assert.That(badChaosCap.ErrorMessage, Does.Contain("Trần tỉ lệ"));
+
+        var emptyConfig = setup.CreateNew<GameConfiguration>();
+        var badMonsterHp = ConfigHelperPresetService.ValidateMonsterTuning(emptyConfig, new(ConfigHelperPresetService.MonsterMapScope.AllMaps, null, 9.0, 1.0, 1.0), vi: false);
+        Assert.That(badMonsterHp.IsValid, Is.False);
+        Assert.That(badMonsterHp.ErrorMessage, Does.Contain("Monster HP"));
+
+        var badMonsterMap = ConfigHelperPresetService.ValidateMonsterTuning(emptyConfig, new(ConfigHelperPresetService.MonsterMapScope.SingleMap, 999, 1.0, 1.0, 1.0), vi: true);
+        Assert.That(badMonsterMap.IsValid, Is.False);
+        Assert.That(badMonsterMap.ErrorMessage, Does.Contain("bản đồ"));
+    }
+
+    /// <summary>Chaos Mix presets provide EN/VI labels, non-mutating previews, scope filtering, and safe clamped application.</summary>
+    [Test]
+    public void ChaosMixPresetsPreviewAndApplySafely()
+    {
+        Assert.That(ConfigHelperPresetService.ChaosMixPresets, Has.Count.EqualTo(4));
+        foreach (var preset in ConfigHelperPresetService.ChaosMixPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+        }
+
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+
+        var friendly = ConfigHelperPresetService.ChaosMixPresets.Single(p => p.Id == "friendly-boost");
+        var preview = ConfigHelperPresetService.PreviewChaosMixTuning(config, friendly.Options);
+
+        Assert.That(preview.TotalCraftings, Is.EqualTo(2));
+        Assert.That(preview.MatchingCraftings, Is.EqualTo(1));
+        Assert.That(preview.Samples[0].BeforeSuccessPercent, Is.EqualTo(50));
+        Assert.That(preview.Samples[0].AfterSuccessPercent, Is.EqualTo(68));
+        Assert.That(preview.Samples[0].BeforeMaxPercent, Is.EqualTo(75));
+        Assert.That(preview.Samples[0].AfterMaxPercent, Is.EqualTo(95));
+        Assert.That(preview.Samples[0].BeforeMoney, Is.EqualTo(2_000_000));
+        Assert.That(preview.Samples[0].AfterMoney, Is.EqualTo(1_500_000));
+
+        // Preview must not mutate underlying settings
+        var goblin = config.Monsters.Single(m => m.NpcWindow == NpcWindow.ChaosMachine);
+        var goblinMix = goblin.ItemCraftings.Single().SimpleCraftingSettings!;
+        Assert.That(goblinMix.SuccessPercent, Is.EqualTo(50));
+
+        var applyResult = ConfigHelperPresetService.ApplyChaosMixTuning(config, friendly.Options);
+        Assert.That(applyResult.Success, Is.True);
+        Assert.That(applyResult.UpdatedCraftingsCount, Is.EqualTo(1));
+        Assert.That(goblinMix.SuccessPercent, Is.EqualTo(68));
+        Assert.That(goblinMix.MaximumSuccessPercent, Is.EqualTo(95));
+        Assert.That(goblinMix.Money, Is.EqualTo(1_500_000));
+
+        // Pet trainer mix should remain untouched because scope was ChaosMachineOnly
+        var trainer = config.Monsters.Single(m => m.NpcWindow == NpcWindow.PetTrainer);
+        Assert.That(trainer.ItemCraftings.Single().SimpleCraftingSettings!.SuccessPercent, Is.EqualTo(60));
+    }
+
+    /// <summary>Per-map monster presets classify tiers, deduplicate spawn areas, preview without mutating, and clamp safely.</summary>
+    [Test]
+    public void MonsterPresetsPreviewAndApplyPerMapSafely()
+    {
+        Assert.That(ConfigHelperPresetService.MonsterPresets, Has.Count.EqualTo(4));
+        foreach (var preset in ConfigHelperPresetService.MonsterPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+        }
+
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+
+        var starterOpts = new ConfigHelperPresetService.MonsterTuningOptions(
+            ConfigHelperPresetService.MonsterMapScope.StarterMaps,
+            null,
+            HealthMultiplier: 2.00,
+            DamageMultiplier: 1.50,
+            DefenseMultiplier: 0.50);
+
+        var preview = ConfigHelperPresetService.PreviewMonsterTuning(config, starterOpts);
+        Assert.That(preview.MatchingMapsCount, Is.EqualTo(1));
+        Assert.That(preview.DistinctMonstersCount, Is.EqualTo(1));
+        Assert.That(preview.Samples[0].BeforeHealth, Is.EqualTo(100f));
+        Assert.That(preview.Samples[0].AfterHealth, Is.EqualTo(200f));
+        Assert.That(preview.Samples[0].BeforeMinDamage, Is.EqualTo(10f));
+        Assert.That(preview.Samples[0].AfterMinDamage, Is.EqualTo(15f));
+        Assert.That(preview.Samples[0].BeforeDefense, Is.EqualTo(10f));
+        Assert.That(preview.Samples[0].AfterDefense, Is.EqualTo(5f));
+
+        // Preview must not mutate monster attributes
+        var bullFighter = config.Monsters.Single(m => m.Number == 1);
+        Assert.That(bullFighter.Attributes.Single(a => a.AttributeDefinition == Stats.MaximumHealth).Value, Is.EqualTo(100f));
+
+        var applyResult = ConfigHelperPresetService.ApplyMonsterTuning(config, starterOpts);
+        Assert.That(applyResult.Success, Is.True);
+        Assert.That(applyResult.UpdatedMapsCount, Is.EqualTo(1));
+        Assert.That(applyResult.UpdatedMonstersCount, Is.EqualTo(1));
+
+        // Scaled once even though Lorencia has 2 spawn areas for Bull Fighter
+        Assert.That(bullFighter.Attributes.Single(a => a.AttributeDefinition == Stats.MaximumHealth).Value, Is.EqualTo(200f));
+        Assert.That(bullFighter.Attributes.Single(a => a.AttributeDefinition == Stats.MinimumPhysBaseDmg).Value, Is.EqualTo(15f));
+        Assert.That(bullFighter.Attributes.Single(a => a.AttributeDefinition == Stats.MaximumPhysBaseDmg).Value, Is.EqualTo(30f));
+        Assert.That(bullFighter.Attributes.Single(a => a.AttributeDefinition == Stats.DefenseBase).Value, Is.EqualTo(5f));
+
+        // Endgame monster on Icarus should remain untouched
+        var phantomKnight = config.Monsters.Single(m => m.Number == 72);
+        Assert.That(phantomKnight.Attributes.Single(a => a.AttributeDefinition == Stats.MaximumHealth).Value, Is.EqualTo(10000f));
     }
 
     /// <summary>Bunit rendering in EN and VI applies presets, saves via persistence context, has accessible names, and emits 0 GitHub links.</summary>
@@ -257,12 +378,22 @@ public sealed class ConfigHelperTests
                 page.Find("#ch-apply-drop-preset").Click();
                 Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied drop preset"));
 
+                page.Find("#ch-chaos-preset-friendly-boost").Click();
+                page.Find("#ch-apply-chaos-preset").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied Chaos Mix preset"));
+
+                page.Find("#ch-monster-preset-party-challenge").Click();
+                page.Find("#ch-apply-monster-preset").Click();
+                Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Applied monster preset"));
+
                 page.Find("#ch-save-all").Click();
                 toastMock.Verify(t => t.ShowSuccess(It.IsAny<string>(), null), Times.Once);
             }
             else
             {
                 Assert.That(page.Find("h1").TextContent, Is.EqualTo("Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi"));
+                Assert.That(page.Find("#ch-chaos-preset-list").TextContent, Does.Contain("Thân Thiện"));
+                Assert.That(page.Find("#ch-monster-preset-list").TextContent, Does.Contain("Thử Thách Tổ Đội"));
             }
         }
     }
@@ -344,7 +475,101 @@ public sealed class ConfigHelperTests
         regularGroup.Chance = 0.20;
         config.DropItemGroups.Add(regularGroup);
 
+        var chaosGoblin = context.CreateNew<MonsterDefinition>();
+        chaosGoblin.Number = 238;
+        chaosGoblin.Designation = "Chaos Goblin";
+        chaosGoblin.ObjectKind = NpcObjectKind.PassiveNpc;
+        chaosGoblin.NpcWindow = NpcWindow.ChaosMachine;
+        var plus10Mix = context.CreateNew<ItemCrafting>();
+        plus10Mix.Number = 3;
+        plus10Mix.Name = "+10 Item Combination";
+        var plus10Settings = context.CreateNew<SimpleCraftingSettings>();
+        plus10Settings.SuccessPercent = 50;
+        plus10Settings.MaximumSuccessPercent = 75;
+        plus10Settings.Money = 2_000_000;
+        plus10Mix.SimpleCraftingSettings = plus10Settings;
+        chaosGoblin.ItemCraftings.Add(plus10Mix);
+        config.Monsters.Add(chaosGoblin);
+
+        var petTrainer = context.CreateNew<MonsterDefinition>();
+        petTrainer.Number = 256;
+        petTrainer.Designation = "Trainer";
+        petTrainer.ObjectKind = NpcObjectKind.PassiveNpc;
+        petTrainer.NpcWindow = NpcWindow.PetTrainer;
+        var darkHorseMix = context.CreateNew<ItemCrafting>();
+        darkHorseMix.Number = 1;
+        darkHorseMix.Name = "Dark Horse";
+        var darkHorseSettings = context.CreateNew<SimpleCraftingSettings>();
+        darkHorseSettings.SuccessPercent = 60;
+        darkHorseSettings.MaximumSuccessPercent = 60;
+        darkHorseSettings.Money = 5_000_000;
+        darkHorseMix.SimpleCraftingSettings = darkHorseSettings;
+        petTrainer.ItemCraftings.Add(darkHorseMix);
+        config.Monsters.Add(petTrainer);
+
+        var bullFighter = CreateSampleMonster(context, 1, "Bull Fighter", level: 6, hp: 100f, minDmg: 10f, maxDmg: 20f, def: 10f);
+        config.Monsters.Add(bullFighter);
+
+        var phantomKnight = CreateSampleMonster(context, 72, "Phantom Knight", level: 96, hp: 10000f, minDmg: 300f, maxDmg: 400f, def: 250f);
+        config.Monsters.Add(phantomKnight);
+
+        var lorencia = context.CreateNew<GameMapDefinition>();
+        lorencia.Number = 0;
+        lorencia.Name = "Lorencia";
+        var spawn1 = context.CreateNew<MonsterSpawnArea>();
+        spawn1.GameMap = lorencia;
+        spawn1.MonsterDefinition = bullFighter;
+        spawn1.Quantity = 5;
+        lorencia.MonsterSpawns.Add(spawn1);
+        var spawn2 = context.CreateNew<MonsterSpawnArea>();
+        spawn2.GameMap = lorencia;
+        spawn2.MonsterDefinition = bullFighter;
+        spawn2.Quantity = 3;
+        lorencia.MonsterSpawns.Add(spawn2);
+        config.Maps.Add(lorencia);
+
+        var icarus = context.CreateNew<GameMapDefinition>();
+        icarus.Number = 10;
+        icarus.Name = "Icarus";
+        var spawn3 = context.CreateNew<MonsterSpawnArea>();
+        spawn3.GameMap = icarus;
+        spawn3.MonsterDefinition = phantomKnight;
+        spawn3.Quantity = 4;
+        icarus.MonsterSpawns.Add(spawn3);
+        config.Maps.Add(icarus);
+
         return config;
+    }
+
+    private static MonsterDefinition CreateSampleMonster(
+        IContext context,
+        short number,
+        string name,
+        float level,
+        float hp,
+        float minDmg,
+        float maxDmg,
+        float def)
+    {
+        var monster = context.CreateNew<MonsterDefinition>();
+        monster.Number = number;
+        monster.Designation = name;
+        monster.ObjectKind = NpcObjectKind.Monster;
+
+        AddMonsterAttr(context, monster, Stats.Level, level);
+        AddMonsterAttr(context, monster, Stats.MaximumHealth, hp);
+        AddMonsterAttr(context, monster, Stats.MinimumPhysBaseDmg, minDmg);
+        AddMonsterAttr(context, monster, Stats.MaximumPhysBaseDmg, maxDmg);
+        AddMonsterAttr(context, monster, Stats.DefenseBase, def);
+        return monster;
+    }
+
+    private static void AddMonsterAttr(IContext context, MonsterDefinition monster, AttributeDefinition def, float value)
+    {
+        var attr = context.CreateNew<MonsterAttribute>();
+        attr.AttributeDefinition = def;
+        attr.Value = value;
+        monster.Attributes.Add(attr);
     }
 
     private sealed class TestAuthStateProvider : AuthenticationStateProvider
