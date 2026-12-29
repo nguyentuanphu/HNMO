@@ -76,8 +76,9 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         this.Position = position;
         this.CurrentMap = map;
         this._dropper = dropper;
-        this._owners = owners;
-        this._namedOwners = owners?.ToList();
+        var ownerSnapshot = owners?.ToArray();
+        this._owners = ownerSnapshot;
+        this._namedOwners = ownerSnapshot;
         this._wasItemPersisted = wasItemPersisted;
         this.IsFromTestSpeedUp = dropper is null
             ? TestModeGameSpeed.IsEarnedAtSpeed(this._namedOwners, map)

@@ -437,7 +437,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                     await player.RemoveOutlawPointsAsync(OutlawPoints.GetMonsterKillPoints((int)this.Attributes[Stats.Level])).ConfigureAwait(false);
                 }
 
-                _ = this.DropItemDelayedAsync(dropOwner, experienceShares); // don't wait for completion.
+                _ = this.DropItemDelayedAsync(dropOwner, experienceShares, this.CurrentMap); // don't wait for completion.
             }
         }
     }
@@ -500,7 +500,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     internal static bool GivesMoneyForKills(DataModel.Configuration.MiniGameType? miniGameType)
         => miniGameType is not (DataModel.Configuration.MiniGameType.DevilSquare or DataModel.Configuration.MiniGameType.ChaosCastle);
 
-    private async ValueTask HandleMoneyDropAsync(uint amount, Player killer, IReadOnlyList<ExperienceShare> experienceShares)
+    private async ValueTask HandleMoneyDropAsync(uint amount, Player killer, IReadOnlyList<ExperienceShare> experienceShares, GameMap map)
     {
         if (!GivesMoneyForKills(killer.CurrentMiniGame?.Definition.Type))
         {
@@ -527,14 +527,14 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             return;
         }
 
-        var droppedMoney = new DroppedMoney(amount, this.Position, this.CurrentMap, shares);
-        await this.CurrentMap.AddAsync(droppedMoney).ConfigureAwait(false);
+        var droppedMoney = new DroppedMoney(amount, this.Position, map, shares);
+        await map.AddAsync(droppedMoney).ConfigureAwait(false);
         await killer.GameContext.PlugInManager.NotifyPlugInsAsync<IMonsterMoneyDroppedPlugIn>(
             p => p.MonsterMoneyDroppedAsync(this, killer, droppedMoney),
             killer.Logger).ConfigureAwait(false);
     }
 
-    private async ValueTask DropItemAsync(IReadOnlyList<ExperienceShare> experienceShares, Player killer)
+    private async ValueTask DropItemAsync(IReadOnlyList<ExperienceShare> experienceShares, Player killer, GameMap map)
     {
         var exp = 0;
         foreach (var share in experienceShares)
@@ -545,10 +545,12 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         // The zen of a kill follows the experience of the kill, but not the server's experience rate: with a rate of
         // 1000 every kill dropped 1000 times the zen. The zen multipliers (rate tuning, map rules) scale the zen.
         var moneyExperience = KillMoney.ExperienceForMoney(exp, killer.GameContext.ExperienceRate);
-        var (generatedItems, droppedMoney) = await this._dropGenerator.GenerateItemDropsAsync(this.Definition, moneyExperience, killer).ConfigureAwait(false);
+        var (generatedItems, droppedMoney) = this._dropGenerator is DefaultDropGenerator defaultDropGenerator
+            ? await defaultDropGenerator.GenerateItemDropsAsync(this.Definition, moneyExperience, killer, map.Definition).ConfigureAwait(false)
+            : await this._dropGenerator.GenerateItemDropsAsync(this.Definition, moneyExperience, killer).ConfigureAwait(false);
         if (droppedMoney > 0)
         {
-            await this.HandleMoneyDropAsync(droppedMoney.Value, killer, experienceShares).ConfigureAwait(false);
+            await this.HandleMoneyDropAsync(droppedMoney.Value, killer, experienceShares, map).ConfigureAwait(false);
         }
 
         var firstItem = !droppedMoney.HasValue;
@@ -574,10 +576,10 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             }
             else
             {
-                dropCoordinates = this.CurrentMap.Terrain.GetRandomCoordinate(this.Position, MaximumDropDistance);
+                dropCoordinates = map.Terrain.GetRandomCoordinate(this.Position, MaximumDropDistance);
             }
 
-            var owners = killer.Party?.PartyList.AsEnumerable() ?? killer.GetAsEnumerable();
+            IEnumerable<object> owners = killer.Party?.PartyList.ToArray() ?? [killer];
             if (activity?.ShouldRecordFloorItem(item) == true)
             {
                 item.EnsureSerial();
@@ -586,10 +588,10 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             ItemTraceHelper.RecordMonsterDrop(
                 item,
                 this.Definition.Designation.ValueInNeutralLanguage ?? string.Empty,
-                this.CurrentMap.Definition?.Name.ValueInNeutralLanguage);
+                map.Definition?.Name.ValueInNeutralLanguage);
 
-            var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners) { IsMonsterDrop = true };
-            await this.CurrentMap.AddAsync(droppedItem).ConfigureAwait(false);
+            var droppedItem = new DroppedItem(item, dropCoordinates, map, null, owners) { IsMonsterDrop = true };
+            await map.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(killer, item, $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");
             await killer.GameContext.PlugInManager.NotifyPlugInsAsync<IMonsterItemDroppedPlugIn>(
                 p => p.MonsterItemDroppedAsync(this, killer, droppedItem),
@@ -597,12 +599,12 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         }
     }
 
-    private async ValueTask DropItemDelayedAsync(Player player, IReadOnlyList<ExperienceShare> experienceShares)
+    private async ValueTask DropItemDelayedAsync(Player player, IReadOnlyList<ExperienceShare> experienceShares, GameMap map)
     {
         try
         {
             await Task.Delay(1000).ConfigureAwait(false);
-            await this.DropItemAsync(experienceShares, player).ConfigureAwait(false);
+            await this.DropItemAsync(experienceShares, player, map).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
