@@ -36,10 +36,12 @@
 	position: absolute;
 	left: 0;
 	top: 12px;
-	width: 190px;
+	width: calc(184px * var(--root-scale));
+	margin-left: calc(95px - 92px * var(--root-scale));
 	text-align: center;
 	transform-origin: center top;
 	font-weight: bold;
+	white-space: nowrap;
 	pointer-events: none;
 }
 #classname, #servername { top: 27px; color: token(text-primary); }
@@ -152,10 +154,10 @@
    own RenderText() call sites. */
 .attr-lines { position: absolute; transform-origin: left top; pointer-events: none; }
 .attr-lines span { display: block; white-space: nowrap; }
-.attr-lines-str { left: 20px; top: calc(145px + var(--points-room)); }
-.attr-lines-agi { left: 20px; top: calc(212px + var(--points-room)); }
-.attr-lines-vit { left: 20px; top: calc(277px + var(--points-room)); }
-.attr-lines-ene { left: 18px; top: calc(319px + var(--points-room)); }
+.attr-lines-str { left: 14px; top: calc(145px + var(--points-room)); }
+.attr-lines-agi { left: 14px; top: calc(212px + var(--points-room)); }
+.attr-lines-vit { left: 14px; top: calc(277px + var(--points-room)); }
+.attr-lines-ene { left: 14px; top: calc(319px + var(--points-room)); }
 
 .stat-btn {
 	position: absolute;

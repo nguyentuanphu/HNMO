@@ -63,8 +63,8 @@
 
 .btn {
 	position: absolute;
-	left: 52dp;
-	width: 108dp;
+	left: 42dp;
+	width: 128dp;
 	height: 30dp;
 	line-height: 30dp;
 	text-align: center;
@@ -72,7 +72,9 @@
 	font-size: 1em;
 	letter-spacing: 0;
 	color: white;
-	padding: 0;
+	padding: 0 4dp;
+	box-sizing: border-box;
+	overflow: hidden;
 	border-width: 0;
 	border-radius: 0;
 	background-color: transparent;

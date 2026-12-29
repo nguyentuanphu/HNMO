@@ -89,7 +89,7 @@
 .mhc-skill-row > * + * { margin-left: 5px; }
 .mhc-slot-col { flex: 0 1 auto; min-width: 44px; display: flex; flex-direction: column; align-items: flex-start; }
 #mhc_body .mh-slot { position: relative; left: auto; top: auto; flex: 0 0 auto; margin-top: 2px; }
-.mhc-opts { flex: 1 1 60px; display: flex; flex-direction: column; min-width: 0; }
+.mhc-opts { flex: 1 1 80px; display: flex; flex-direction: column; min-width: 0; }
 .mhc-cond-bar { display: flex; flex-direction: row; flex-wrap: wrap; padding-left: 4px; }
 .mhc-mini-chip { padding: 2px 5px; margin: 1px; border-width: 0; background-color: transparent; cursor: pointer; pointer-events: auto; decorator: ninepatch(mhc-btn-idle, mhc-btn-idle-inner); }
 .mhc-mini-chip:hover { decorator: ninepatch(mhc-btn-hover, mhc-btn-hover-inner); }
@@ -134,8 +134,8 @@
 .mhc-btn-row > .hnmo-btn { flex: 1 1 0; min-width: 0; }
 .mhc-btn-row > .hnmo-btn + .hnmo-btn { margin-left: 3px; }
 
-#btn_save_label, #btn_init_label { --fit-w: 46px; }
+#btn_save_label, #btn_init_label { --fit-w: 50px; white-space: nowrap; font-size: 0.88em; }
 #btn_save, #btn_save_label { left: 120px; top: 388px; }
 #btn_init, #btn_init_label { left: 65px; top: 388px; }
-#btn_save_label { width: calc(52px * var(--root-scale)); height: calc(26px * var(--root-scale)); line-height: calc(26px * var(--root-scale)); }
-#btn_init_label { width: calc(52px * var(--root-scale)); height: calc(26px * var(--root-scale)); line-height: calc(26px * var(--root-scale)); }
+#btn_save_label { width: calc(54px * var(--root-scale)); height: calc(26px * var(--root-scale)); line-height: calc(26px * var(--root-scale)); }
+#btn_init_label { width: calc(54px * var(--root-scale)); height: calc(26px * var(--root-scale)); line-height: calc(26px * var(--root-scale)); }

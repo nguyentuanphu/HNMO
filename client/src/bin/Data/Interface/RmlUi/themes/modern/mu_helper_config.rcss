@@ -75,9 +75,9 @@
 	left: auto; top: auto; width: auto; height: auto;
 	margin-top: -1px;
 	padding: 0 3px;
+	font-size: 9px;
 	line-height: 1.1;
-	white-space: normal;
-	word-break: break-word;
+	white-space: nowrap;
 }
 
 .mhc-wrap { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; }
