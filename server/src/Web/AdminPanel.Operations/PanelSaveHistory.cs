@@ -5,6 +5,8 @@
 namespace HNMO.Web.AdminPanel.Operations;
 
 using System.Collections.Concurrent;
+using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -18,6 +20,9 @@ public sealed class PanelSaveHistory
 {
     /// <summary>Maximum number of snapshots retained per AdminPanel page to prevent unbounded growth.</summary>
     public const int MaxSnapshotsPerPage = 10;
+
+    /// <summary>Default maximum total byte size of persisted audit snapshot files in a directory (1 MiB).</summary>
+    public const long DefaultMaxDirectoryBytes = 1_048_576;
 
     private static readonly string[] SecretFieldMarkers =
     [
@@ -236,11 +241,196 @@ public sealed class PanelSaveHistory
         this.Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Atomically persists a page's secret-stripped audit summary to disk using a temp file and
+    /// <see cref="File.Move(string, string, bool)"/>, enforcing <paramref name="maxDirectoryBytes"/>
+    /// and failing cleanly on read-only or full-disk errors without corrupting existing snapshots.
+    /// </summary>
+    /// <param name="directoryPath">Directory where audit snapshot files are stored.</param>
+    /// <param name="page">The AdminPanel page route.</param>
+    /// <param name="result">Outcome metadata including bytes written, pruned files, or EN/VI error details.</param>
+    /// <param name="maxDirectoryBytes">Maximum allowed total bytes across <c>*.audit.json</c> files in <paramref name="directoryPath"/>.</param>
+    /// <returns><c>true</c> if persisted atomically; otherwise <c>false</c>.</returns>
+    public bool TryPersistAuditSummary(
+        string directoryPath,
+        string page,
+        out PersistAuditResult result,
+        long maxDirectoryBytes = DefaultMaxDirectoryBytes)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath) || string.IsNullOrWhiteSpace(page))
+        {
+            result = new PersistAuditResult(
+                Succeeded: false,
+                TargetPath: null,
+                BytesWritten: 0,
+                PrunedFilesCount: 0,
+                ErrorEn: "Snapshot directory and page route are required.",
+                ErrorVi: "Cần có thư mục lưu ảnh chụp và đường dẫn trang.");
+            return false;
+        }
+
+        var json = this.ExportAuditSummaryJson(page);
+        var payloadBytes = Encoding.UTF8.GetBytes(json);
+
+        if (maxDirectoryBytes <= 0 || payloadBytes.LongLength > maxDirectoryBytes)
+        {
+            result = new PersistAuditResult(
+                Succeeded: false,
+                TargetPath: null,
+                BytesWritten: 0,
+                PrunedFilesCount: 0,
+                ErrorEn: $"Snapshot size ({payloadBytes.LongLength} bytes) exceeds storage quota ({maxDirectoryBytes} bytes); existing snapshots were kept.",
+                ErrorVi: $"Dung lượng ảnh chụp ({payloadBytes.LongLength} byte) vượt quá giới hạn ({maxDirectoryBytes} byte); các ảnh chụp cũ vẫn được giữ nguyên.");
+            return false;
+        }
+
+        var fileName = SanitizePageFileName(page) + ".audit.json";
+        var targetPath = Path.Combine(directoryPath, fileName);
+        var tempPath = Path.Combine(directoryPath, $".{fileName}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            Directory.CreateDirectory(directoryPath);
+            CleanupStaleTempFiles(directoryPath);
+
+            if (File.Exists(targetPath) && (File.GetAttributes(targetPath) & FileAttributes.ReadOnly) != 0)
+            {
+                result = new PersistAuditResult(
+                    Succeeded: false,
+                    TargetPath: targetPath,
+                    BytesWritten: 0,
+                    PrunedFilesCount: 0,
+                    ErrorEn: "Snapshot target file is read-only; existing snapshot was left unchanged.",
+                    ErrorVi: "Tệp ảnh chụp đích đang ở chế độ chỉ đọc; ảnh chụp hiện tại vẫn giữ nguyên.");
+                return false;
+            }
+
+            var prunedCount = EnforceDirectoryByteQuota(directoryPath, targetPath, payloadBytes.LongLength, maxDirectoryBytes);
+
+            using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(payloadBytes, 0, payloadBytes.Length);
+                fs.Flush(flushToDisk: true);
+            }
+
+            File.Move(tempPath, targetPath, overwrite: true);
+
+            result = new PersistAuditResult(
+                Succeeded: true,
+                TargetPath: targetPath,
+                BytesWritten: payloadBytes.LongLength,
+                PrunedFilesCount: prunedCount,
+                ErrorEn: null,
+                ErrorVi: null);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            TryDeleteFile(tempPath);
+            result = new PersistAuditResult(
+                Succeeded: false,
+                TargetPath: targetPath,
+                BytesWritten: 0,
+                PrunedFilesCount: 0,
+                ErrorEn: $"Could not write snapshot safely ({ex.GetType().Name}); existing snapshots were left unchanged.",
+                ErrorVi: $"Không thể ghi ảnh chụp an toàn ({ex.GetType().Name}); các ảnh chụp hiện tại vẫn giữ nguyên.");
+            return false;
+        }
+    }
+
+    private static string SanitizePageFileName(string page)
+    {
+        var trimmed = page.Trim().Trim('/');
+        if (trimmed.Length == 0)
+        {
+            return "root";
+        }
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(trimmed.Length);
+        foreach (var ch in trimmed)
+        {
+            sb.Append(ch == '/' || ch == '\\' || Array.IndexOf(invalid, ch) >= 0 ? '_' : ch);
+        }
+
+        return sb.ToString();
+    }
+
+    private static int EnforceDirectoryByteQuota(
+        string directoryPath,
+        string targetPath,
+        long incomingBytes,
+        long maxDirectoryBytes)
+    {
+        var existingFiles = new DirectoryInfo(directoryPath)
+            .GetFiles("*.audit.json", SearchOption.TopDirectoryOnly)
+            .Where(f => !string.Equals(f.FullName, Path.GetFullPath(targetPath), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => f.LastWriteTimeUtc)
+            .ThenBy(f => f.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var totalOtherBytes = existingFiles.Sum(f => f.Length);
+        var pruned = 0;
+
+        foreach (var file in existingFiles)
+        {
+            if (totalOtherBytes + incomingBytes <= maxDirectoryBytes)
+            {
+                break;
+            }
+
+            var length = file.Length;
+            file.Delete();
+            totalOtherBytes -= length;
+            pruned++;
+        }
+
+        return pruned;
+    }
+
+    private static void CleanupStaleTempFiles(string directoryPath)
+    {
+        foreach (var tmp in Directory.GetFiles(directoryPath, ".*.tmp", SearchOption.TopDirectoryOnly))
+        {
+            TryDeleteFile(tmp);
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            // Best-effort cleanup of abandoned temp files.
+        }
+    }
+
     /// <summary>Sanitized audit summary for a single page save.</summary>
     /// <param name="Page">The page route.</param>
     /// <param name="AtUtc">Timestamp of the save.</param>
     /// <param name="Changes">Sanitized plug-in changes.</param>
     public sealed record SnapshotAuditEntry(string Page, DateTime AtUtc, IReadOnlyList<SnapshotPluginAuditEntry> Changes);
+
+    /// <summary>Result of an atomic audit-snapshot persistence attempt.</summary>
+    /// <param name="Succeeded">Whether the atomic write succeeded.</param>
+    /// <param name="TargetPath">The target snapshot file path.</param>
+    /// <param name="BytesWritten">Number of bytes written on success.</param>
+    /// <param name="PrunedFilesCount">Number of older snapshot files pruned to respect the directory byte cap.</param>
+    /// <param name="ErrorEn">English error message on failure.</param>
+    /// <param name="ErrorVi">Vietnamese error message on failure.</param>
+    public sealed record PersistAuditResult(
+        bool Succeeded,
+        string? TargetPath,
+        long BytesWritten,
+        int PrunedFilesCount,
+        string? ErrorEn,
+        string? ErrorVi);
 
     /// <summary>Sanitized plug-in change metadata without raw secrets.</summary>
     /// <param name="PluginId">The plug-in ID.</param>
