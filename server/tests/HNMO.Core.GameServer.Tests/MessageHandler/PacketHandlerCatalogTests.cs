@@ -262,6 +262,11 @@ internal class PacketHandlerCatalogTests
         HnmoGremoryCaseClaimHandlerPlugIn F5B00002-0000-4000-8000-000000000018 F5:63 - - C1
         HnmoMatchingCommandHandlerPlugIn F5B00002-0000-4000-8000-000000000019 F5:67 - - C1
         HnmoStoreSearchRequestHandlerPlugIn F5B00002-0000-4000-8000-00000000001A F5:6A - - C1
+        CashShopPricesShownHandlerPlugIn F5B00003-0000-4000-8000-000000000001 D2:0E - - C1
+        HnmoAccountLanguageHandlerPlugIn F5B00003-0000-4000-8000-000000000002 F5:6E - - C1
+        HnmoCharacterValuesRequestHandlerPlugIn F5B00003-0000-4000-8000-000000000003 F5:6F - - C1
+        HnmoClientDeviceHandlerPlugIn F5B00003-0000-4000-8000-000000000004 F5:70 - - C1
+        ResetCharacterPointHandlerPlugIn 9F3A7B12-4C81-4E5D-9A20-6B1D8C4E5F02 F2 - - C1
         HnmoMuRummyCommandHandlerPlugIn F5B00002-0000-4000-8000-00000000001B F5:6C - - C1
         """;
 

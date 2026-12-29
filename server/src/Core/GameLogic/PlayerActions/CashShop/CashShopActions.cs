@@ -48,6 +48,36 @@ public class CashShopActions
     /// <param name="player">The player.</param>
     public void Close(Player player) => Leave(player);
 
+    /// <summary>Confirms client-reported displayed prices strictly against the live server catalog without ever accepting client-lowered prices.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="reportedPrices">Client-reported (packageSequence, priceSequence, price) tuples.</param>
+    /// <returns>The number of reported entries that matched the server catalog and were recorded in the active visit.</returns>
+    public int ConfirmShownPrices(Player player, IReadOnlyList<(int PackageSequence, int PriceSequence, int Price)> reportedPrices)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(reportedPrices);
+        if (!Visits.TryGetValue(player, out var visit) || !visit.IsOpen || player.GameContext.Configuration.CashShopConfiguration is null || reportedPrices.Count == 0)
+        {
+            return 0;
+        }
+
+        var serverPrices = new Dictionary<(int PackageSequence, int PriceSequence), int>();
+        CaptureShownPrices(player, serverPrices);
+        var matched = 0;
+        foreach (var (pkgSeq, priceSeq, clientPrice) in reportedPrices)
+        {
+            if (clientPrice >= 0
+                && serverPrices.TryGetValue((pkgSeq, priceSeq), out var serverPrice)
+                && serverPrice == clientPrice)
+            {
+                visit.ShownPrices[(pkgSeq, priceSeq)] = serverPrice;
+                matched++;
+            }
+        }
+
+        return matched;
+    }
+
     /// <summary>Shows the coins.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
