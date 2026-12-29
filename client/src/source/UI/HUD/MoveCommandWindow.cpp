@@ -18,6 +18,7 @@
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
+#include "UI/RmlBridge/RmlSyncField.h"
 #include "UI/RmlBridge/RmlPointer.h"
 #include "Core/Utilities/StringUtils.h"
 #include <RmlUi/Core/Element.h>
