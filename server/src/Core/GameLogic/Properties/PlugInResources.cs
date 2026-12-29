@@ -3466,6 +3466,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>EscrowConfiguration_Enabled_Name</c>.</summary>
     public static string EscrowConfiguration_Enabled_Name => GetText(nameof(EscrowConfiguration_Enabled_Name));
 
+    /// <summary>Gets the text <c>BugReportsPlugIn_Description</c>.</summary>
+    public static string BugReportsPlugIn_Description => GetText(nameof(BugReportsPlugIn_Description));
+
+    /// <summary>Gets the text <c>BugReportsPlugIn_Name</c>.</summary>
+    public static string BugReportsPlugIn_Name => GetText(nameof(BugReportsPlugIn_Name));
+
     /// <summary>Gets the text <c>EscrowConfiguration_FileName_Description</c>.</summary>
     public static string EscrowConfiguration_FileName_Description => GetText(nameof(EscrowConfiguration_FileName_Description));
 

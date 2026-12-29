@@ -40,6 +40,9 @@ public class HnmoGremoryCaseRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         GremoryCaseSessionPlugIn.MarkLoaded(sender);
-        await sender.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowGremoryCaseListAsync(EmptyListJson)).ConfigureAwait(false);
+        var json = HnmoF5HandlerGuards.GetStateListener<GremoryCaseSessionPlugIn>(sender) is { } plugIn
+            ? plugIn.BuildListJson(sender, sender.GameContext.Clock.UtcNow)
+            : EmptyListJson;
+        await sender.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowGremoryCaseListAsync(json)).ConfigureAwait(false);
     }
 }

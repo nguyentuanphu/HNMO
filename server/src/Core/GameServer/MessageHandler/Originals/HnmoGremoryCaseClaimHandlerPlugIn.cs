@@ -6,11 +6,13 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:63 Gremory Case claim requests.</summary>
 [PlugIn]
@@ -21,6 +23,11 @@ public class HnmoGremoryCaseClaimHandlerPlugIn : ISubPacketHandlerPlugIn
 {
     private const string NotLoadedJson = "{\"ok\":false,\"error\":\"not_loaded\"}";
     private const string UnavailableJson = "{\"ok\":false,\"error\":\"unavailable\"}";
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
@@ -40,7 +47,22 @@ public class HnmoGremoryCaseClaimHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        var json = GremoryCaseSessionPlugIn.IsLoaded(sender) ? UnavailableJson : NotLoadedJson;
+        if (!GremoryCaseSessionPlugIn.IsLoaded(sender))
+        {
+            await sender.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowGremoryCaseClaimResultAsync(NotLoadedJson)).ConfigureAwait(false);
+            return;
+        }
+
+        if (HnmoF5HandlerGuards.GetStateListener<GremoryCaseSessionPlugIn>(sender) is not { } plugIn)
+        {
+            await sender.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowGremoryCaseClaimResultAsync(UnavailableJson)).ConfigureAwait(false);
+            return;
+        }
+
+        var request = (HnmoGremoryCaseClaimRef)packet.Span;
+        var rewardId = new Guid(request.RewardId);
+        var (ok, error) = await plugIn.TryClaimAsync(sender, rewardId, request.AuthCode).ConfigureAwait(false);
+        var json = JsonSerializer.Serialize(new { ok, error, rewardId }, JsonOptions);
         await sender.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowGremoryCaseClaimResultAsync(json)).ConfigureAwait(false);
     }
 }

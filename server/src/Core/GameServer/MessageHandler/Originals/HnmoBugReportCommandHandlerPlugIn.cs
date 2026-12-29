@@ -6,12 +6,16 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.BugReports;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Handles bug report commands (F5:54) from the client.</summary>
 [PlugIn]
@@ -21,6 +25,12 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoBugReportCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    /// <summary>Action code to query recent reports for the player.</summary>
+    public const byte ActionList = 0;
+
+    /// <summary>Action code to submit a new bug report.</summary>
+    public const byte ActionSubmit = 1;
+
     private const string UnavailableJson = "{\"enabled\":false,\"ok\":false,\"reports\":[]}";
 
     /// <inheritdoc />
@@ -41,11 +51,73 @@ public class HnmoBugReportCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var request = (HnmoBugReportCommandRef)packet.Span;
-        if (!HnmoF5HandlerGuards.IsSafeText(request.Json, HnmoF5HandlerGuards.MaxC2JsonLength))
+        var payload = packet.Length >= 7 ? request.Json : string.Empty;
+        if (!HnmoF5HandlerGuards.IsSafeText(payload, HnmoF5HandlerGuards.MaxC2JsonLength))
         {
             return;
         }
 
-        await sender.InvokeViewPlugInAsync<IHnmoBugReportViewPlugIn>(v => v.ShowBugReportsAsync(UnavailableJson)).ConfigureAwait(false);
+        if (BugReportsPlugIn.Find(sender.GameContext) is not { } plugIn)
+        {
+            await sender.InvokeViewPlugInAsync<IHnmoBugReportViewPlugIn>(v => v.ShowBugReportsAsync(UnavailableJson)).ConfigureAwait(false);
+            return;
+        }
+
+        string responseJson;
+        if (request.Action == ActionList)
+        {
+            responseJson = plugIn.BuildStateJson(sender, true);
+        }
+        else if (request.Action == ActionSubmit)
+        {
+            var (kind, summary, detail) = ParsePayload(payload);
+            var (ok, error, entry) = plugIn.Submit(sender, kind, summary, detail, sender.GameContext.Clock.UtcNow);
+            if (ok && entry is not null)
+            {
+                sender.Logger.LogInformation("Stored player bug report {ReportId} ({Kind}, {Length} chars).", entry.Id, entry.Kind, detail.Length);
+            }
+
+            responseJson = plugIn.BuildStateJson(sender, ok, error, entry?.Id);
+        }
+        else
+        {
+            responseJson = plugIn.BuildStateJson(sender, false, "unknown_action");
+        }
+
+        await sender.InvokeViewPlugInAsync<IHnmoBugReportViewPlugIn>(v => v.ShowBugReportsAsync(responseJson)).ConfigureAwait(false);
     }
+
+    private static (string Kind, string Summary, string Detail) ParsePayload(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return ("bug", string.Empty, string.Empty);
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith('{'))
+        {
+            try
+            {
+                if (JsonNode.Parse(trimmed) is JsonObject obj)
+                {
+                    var kind = ReadString(obj, "kind") ?? "bug";
+                    var summary = ReadString(obj, "summary") ?? ReadString(obj, "title") ?? string.Empty;
+                    var detail = ReadString(obj, "detail") ?? ReadString(obj, "message") ?? ReadString(obj, "description") ?? string.Empty;
+                    return (kind, summary, detail);
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall back to treating raw text as the report body.
+            }
+        }
+
+        return ("bug", string.Empty, trimmed);
+    }
+
+    private static string? ReadString(JsonObject obj, string key)
+        => obj.TryGetPropertyValue(key, out var node) && node is JsonValue value && value.TryGetValue<string>(out var text)
+            ? text
+            : null;
 }
