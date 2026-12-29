@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using PersistenceIdentifiable = HNMO.Persistence.IIdentifiable;
 
@@ -63,7 +64,8 @@ public static class HeldItems
     }
 
     /// <summary>
-    /// Puts an item moved by <see cref="HoldAsync"/> back where it was, when its change couldn't be saved.
+    /// Puts an item moved by <see cref="HoldAsync"/> back where it was, when its change couldn't be saved. When the slot was
+    /// filled meanwhile, it takes another free one; without one it is saved with the inventory and placed at a next login.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="held">What <see cref="HoldAsync"/> returned.</param>
@@ -79,9 +81,18 @@ public static class HeldItems
 
         held.Storage.Items.Remove(held.Item);
         await player.PersistenceContext.DeleteAsync(held.Storage).ConfigureAwait(false);
-        if (await inventory.AddItemAsync(held.Slot, held.Item).ConfigureAwait(false))
+        if (await BackupItemStorage.GiveBackAsync(inventory, held.Item, held.Slot, player.Logger, player.Name).ConfigureAwait(false))
         {
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(held.Item)).ConfigureAwait(false);
+        }
+        else
+        {
+            var vi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(
+                vi
+                    ? "Túi đồ đã đầy nên chưa trả đồ vào túi được. Đồ vẫn được giữ cho bạn: hãy dọn chỗ rồi đăng nhập lại."
+                    : "Your bag is full, so the item couldn't go back into it. It's kept for you: free some space and log in again.",
+                HNMO.Interfaces.MessageType.BlueNormal)).ConfigureAwait(false);
         }
     }
 

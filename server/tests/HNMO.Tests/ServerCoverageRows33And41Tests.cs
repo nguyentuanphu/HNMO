@@ -10,13 +10,11 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.GremoryCase;
-using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
-/// Unit tests covering edge cases and rollback paths for <see cref="GremoryCaseStore.StageCharacterRewardInContext"/>
-/// and <see cref="ItemAuctionPlugIn"/>'s Gremory Case fallback delivery.
+/// Unit tests covering edge cases of <see cref="GremoryCaseStore.StageCharacterRewardInContext"/>.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -129,82 +127,6 @@ internal sealed class ServerCoverageRows33And41Tests
         Assert.That(reward.GrantedBy, Is.EqualTo("gm_host"));
         Assert.That(reward.Reason, Is.EqualTo("Bound item"));
     }
-
-    [Test]
-    public async Task TryDeliverToGremoryCaseInTxAsync_HandlesEmptyMissingAndRefusedRollbackAsync()
-    {
-        var gameContext = GameContextTestHelper.CreateGameContext();
-        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
-        var accountId = Guid.NewGuid();
-        player.Account = new HNMO.Persistence.BasicModel.Account { Id = accountId, LoginName = "auc_buyer" };
-        var store = new InMemoryAuctionStore();
-        var plugIn = new ItemAuctionPlugIn
-        {
-            StoreOverride = store,
-            CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused),
-        };
-
-        var method = typeof(ItemAuctionPlugIn).GetMethod("TryDeliverToGremoryCaseInTxAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Task<bool> InvokeAsync(AuctionDeliveryRecord rec) =>
-            ((ValueTask<bool>)method.Invoke(plugIn, [player, store, rec, "auc_buyer", accountId, 7])!).AsTask();
-
-        // Empty StorageId
-        Assert.That(await InvokeAsync(MakeDelivery(Guid.Empty)).ConfigureAwait(false), Is.False);
-
-        // Missing held storage
-        Assert.That(await InvokeAsync(MakeDelivery(Guid.NewGuid())).ConfigureAwait(false), Is.False);
-
-        // Empty held storage (no items)
-        var emptyStorage = player.PersistenceContext.CreateNew<ItemStorage>();
-        await player.SaveProgressAsync().ConfigureAwait(false);
-        Assert.That(await InvokeAsync(MakeDelivery(emptyStorage.GetId())).ConfigureAwait(false), Is.False);
-
-        // Valid held storage + refused commit -> rolls back staged AssetOperation
-        var heldStorage = player.PersistenceContext.CreateNew<ItemStorage>();
-        heldStorage.Items.Add(CreateJewel(player));
-        await player.SaveProgressAsync().ConfigureAwait(false);
-
-        var opsBefore = (await player.PersistenceContext.GetAsync<AssetOperation>().ConfigureAwait(false)).Count();
-        Assert.That(await InvokeAsync(MakeDelivery(heldStorage.GetId())).ConfigureAwait(false), Is.False);
-        var opsAfter = (await player.PersistenceContext.GetAsync<AssetOperation>().ConfigureAwait(false)).Count();
-        Assert.That(opsAfter, Is.EqualTo(opsBefore), "refused commit must delete staged AssetOperation");
-        Assert.That(await player.PersistenceContext.GetByIdAsync<ItemStorage>(heldStorage.GetId()).ConfigureAwait(false), Is.Not.Null);
-    }
-
-    [Test]
-    public async Task TryDeliverToGremoryCaseInTxAsync_CommitsAndRemovesHeldStorageAsync()
-    {
-        var gameContext = GameContextTestHelper.CreateGameContext();
-        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
-        var accountId = Guid.NewGuid();
-        player.Account = new HNMO.Persistence.BasicModel.Account { Id = accountId, LoginName = "auc_winner" };
-        var store = new InMemoryAuctionStore();
-        var plugIn = new ItemAuctionPlugIn
-        {
-            StoreOverride = store,
-            CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Committed),
-        };
-
-        var heldStorage = player.PersistenceContext.CreateNew<ItemStorage>();
-        heldStorage.Items.Add(CreateJewel(player));
-        await player.SaveProgressAsync().ConfigureAwait(false);
-
-        var method = typeof(ItemAuctionPlugIn).GetMethod("TryDeliverToGremoryCaseInTxAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var delivery = MakeDelivery(heldStorage.GetId());
-        var ok = await ((ValueTask<bool>)method.Invoke(plugIn, [player, store, delivery, "auc_winner", accountId, 5])!).ConfigureAwait(false);
-
-        Assert.That(ok, Is.True);
-        var remaining = await player.PersistenceContext.GetByIdAsync<ItemStorage>(heldStorage.GetId()).ConfigureAwait(false);
-        Assert.That(remaining, Is.Null, "held storage must be removed after commit");
-    }
-
-    private static AuctionDeliveryRecord MakeDelivery(Guid storageId) => new()
-    {
-        Id = Guid.NewGuid().ToString("N"),
-        AuctionId = "auc-1",
-        RecipientLogin = "auc_buyer",
-        Item = new AuctionItemDto { StorageId = storageId },
-    };
 
     private static Item CreateJewel(Player player)
     {

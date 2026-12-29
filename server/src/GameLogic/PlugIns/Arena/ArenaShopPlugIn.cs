@@ -57,7 +57,10 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         return new
         {
             points,
-            items = items.Select((item, index) => new { index, item.Category, item.NameEn, item.NameVi, item.Price, item.Group, item.Number, item.Level }).ToList(),
+            items = items
+                .Select((item, index) => new { index, item.Category, item.NameEn, item.NameVi, item.Price, item.Group, item.Number, item.Level })
+                .Where(item => FindItem(player, item.Group, item.Number) is not null)
+                .ToList(),
         };
     }
 
@@ -79,7 +82,7 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         }
 
         var entry = items[index];
-        if (player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number) is not { } definition)
+        if (FindItem(player, entry.Group, entry.Number) is not { } definition)
         {
             return ("That item isn't in this server's game data.", "Server không có món này.");
         }
@@ -116,4 +119,8 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         player.Logger.LogInformation("Arena shop: {Name} bought {Item} for {Price} arena points.", player.Name, entry.NameEn, entry.Price);
         return ($"Bought {entry.NameEn} for {entry.Price} arena points.", $"Đã mua {entry.NameVi} với {entry.Price} điểm Đấu trường.");
     }
+
+    /// <summary>Finds the item of an entry, if this realm has it: an item which is switched off isn't sold.</summary>
+    private static HNMO.DataModel.Configuration.Items.ItemDefinition? FindItem(Player player, int group, int number) =>
+        player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == group && d.Number == number && d.IsActive);
 }

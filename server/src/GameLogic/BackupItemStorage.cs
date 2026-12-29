@@ -69,33 +69,60 @@ public class BackupItemStorage
         // The biggest ones first, because the small ones would take their place.
         foreach (var item in withoutPlace.OrderByDescending(i => (i.Definition?.Width ?? 1) * (i.Definition?.Height ?? 1)))
         {
-            if (await TryAddAsync(item, null).ConfigureAwait(false))
-            {
-                continue;
-            }
-
-            // No place any more, e.g. because of a reward. It stays the player's item and is saved with the
-            // inventory; it gets a place at the next login when there is one.
-            item.ItemSlot = backup is not null && backup._slots.TryGetValue(item, out var bagSlot) && bagSlot >= InventoryConstants.EquippableSlotsCount
-                ? bagSlot
-                : (byte)InventoryConstants.EquippableSlotsCount;
-            inventory.ItemStorage.Items.Add(item);
-            logger.LogError("No free place for the offered item {Item} of {Owner}; it's kept and placed at a next login.", item, owner);
+            await PlaceOrKeepAsync(
+                inventory,
+                item,
+                backup is not null && backup._slots.TryGetValue(item, out var bagSlot) ? bagSlot : null,
+                logger,
+                owner).ConfigureAwait(false);
         }
 
-        async ValueTask<bool> TryAddAsync(Item item, byte? slot)
+        ValueTask<bool> TryAddAsync(Item item, byte? slot) => BackupItemStorage.TryAddAsync(inventory, item, slot, logger, owner);
+    }
+
+    /// <summary>
+    /// Gives an item back to the bag it was taken from: into its former slot, else into any free one. Without a free slot
+    /// it stays the player's item and is saved with the inventory; it gets a place at a next login.
+    /// </summary>
+    /// <param name="inventory">The inventory.</param>
+    /// <param name="item">The item, which is in no storage at this moment.</param>
+    /// <param name="formerSlot">The slot it was taken from.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="owner">The name of the owner, for the log.</param>
+    /// <returns><c>true</c>, if the item has a place in the bag.</returns>
+    internal static async ValueTask<bool> GiveBackAsync(IInventoryStorage inventory, Item item, byte formerSlot, ILogger logger, string owner) =>
+        await TryAddAsync(inventory, item, formerSlot, logger, owner).ConfigureAwait(false)
+        || await PlaceOrKeepAsync(inventory, item, formerSlot, logger, owner).ConfigureAwait(false);
+
+    private static async ValueTask<bool> PlaceOrKeepAsync(IInventoryStorage inventory, Item item, byte? formerSlot, ILogger logger, string owner)
+    {
+        if (await TryAddAsync(inventory, item, null, logger, owner).ConfigureAwait(false))
         {
-            try
-            {
-                return slot is { } wanted
-                    ? await inventory.AddItemAsync(wanted, item).ConfigureAwait(false)
-                    : await inventory.AddItemAsync(item).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Error when giving the offered item {Item} back to {Owner}.", item, owner);
-                return inventory.ItemStorage.Items.Contains(item);
-            }
+            return true;
+        }
+
+        // No place any more, e.g. because of a reward. It stays the player's item and is saved with the
+        // inventory; it gets a place at the next login when there is one.
+        item.ItemSlot = formerSlot is { } bagSlot && bagSlot >= InventoryConstants.EquippableSlotsCount
+            ? bagSlot
+            : (byte)InventoryConstants.EquippableSlotsCount;
+        inventory.ItemStorage.Items.Add(item);
+        logger.LogError("No free place for the returned item {Item} of {Owner}; it's kept and placed at a next login.", item, owner);
+        return false;
+    }
+
+    private static async ValueTask<bool> TryAddAsync(IInventoryStorage inventory, Item item, byte? slot, ILogger logger, string owner)
+    {
+        try
+        {
+            return slot is { } wanted
+                ? await inventory.AddItemAsync(wanted, item).ConfigureAwait(false)
+                : await inventory.AddItemAsync(item).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error when giving the item {Item} back to {Owner}.", item, owner);
+            return inventory.ItemStorage.Items.Contains(item);
         }
     }
 

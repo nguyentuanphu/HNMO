@@ -68,6 +68,49 @@ public sealed class HeldItemsTest
         Assert.That(held!.Storage.Items, Is.Empty);
     }
 
+    /// <summary>When the former slot was filled meanwhile, the item goes into another free one.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AReleasedItemTakesAnotherSlotWhenItsOwnIsFilledAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var seller = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var item = NewItem();
+        await seller.Inventory!.AddItemAsync(25, item).ConfigureAwait(false);
+
+        var held = await HeldItems.HoldAsync(seller, item).ConfigureAwait(false);
+        var other = NewItem();
+        Assert.That(await seller.Inventory.AddItemAsync(25, other).ConfigureAwait(false), Is.True);
+        await HeldItems.ReleaseAsync(seller, held!).ConfigureAwait(false);
+
+        Assert.That(seller.Inventory.Items, Is.EquivalentTo(new[] { item, other }));
+        Assert.That(seller.Inventory.GetItem(25), Is.SameAs(other));
+        Assert.That(seller.Inventory.GetItem(item.ItemSlot), Is.SameAs(item));
+    }
+
+    /// <summary>With a full bag the item stays the player's own: it's saved with the inventory for a next login.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AReleasedItemIsKeptWhenTheBagIsFullAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var seller = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var item = NewItem();
+        await seller.Inventory!.AddItemAsync(25, item).ConfigureAwait(false);
+
+        var held = await HeldItems.HoldAsync(seller, item).ConfigureAwait(false);
+        while (await seller.Inventory.AddItemAsync(NewItem()).ConfigureAwait(false))
+        {
+            // Fill the bag.
+        }
+
+        await HeldItems.ReleaseAsync(seller, held!).ConfigureAwait(false);
+
+        Assert.That(seller.Inventory.ItemStorage.Items, Does.Contain(item));
+        Assert.That(item.ItemSlot, Is.EqualTo(25));
+        Assert.That(held!.Storage.Items, Is.Empty);
+    }
+
     /// <summary>
     /// K3: an item bound while it was held (the account editor can bind existing items) isn't given to a player of
     /// another account; it stays held. It still goes back to the account which put it in. A free item goes to anyone.

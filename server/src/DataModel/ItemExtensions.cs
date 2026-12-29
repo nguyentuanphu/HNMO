@@ -145,7 +145,18 @@ public static class ItemExtensions
             return 1;
         }
 
-        return Math.Clamp(StackLimit?.Invoke(item) ?? definition.Durability, 1, byte.MaxValue);
+        if (StackLimit?.Invoke(item) is { } limit)
+        {
+            return Math.Clamp(limit, 1, byte.MaxValue);
+        }
+
+        if (definition.Durability <= 1 && item.Durability > 1 && !item.IsWearable())
+        {
+            // A stack from the time when the stack rules covered this item: it keeps its pieces and takes no more.
+            return (int)Math.Min(item.Durability, byte.MaxValue);
+        }
+
+        return Math.Clamp(definition.Durability, (byte)1, byte.MaxValue);
     }
 
     /// <summary>

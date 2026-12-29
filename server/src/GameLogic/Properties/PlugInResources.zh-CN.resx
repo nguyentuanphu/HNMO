@@ -2325,7 +2325,7 @@
     <value>HNMO 物品拍卖</value>
   </data>
   <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
-    <value>按赛季进行的物品拍卖，支持托管、最后时刻延时与格雷莫里箱发放（默认关闭）。</value>
+    <value>按赛季进行的物品拍卖，支持托管、最后时刻延时，背包已满时物品会继续保留（默认关闭）。</value>
   </data>
   <data name="MarketPlugIn_Name" xml:space="preserve">
     <value>HNMO 物品市场</value>

@@ -2531,7 +2531,7 @@
     <value>HNMO-Gegenstandsauktion</value>
   </data>
   <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
-    <value>Saisonale Auktionen mit Treuhand, Last-Minute-Verlängerung und Gremory-Case-Zustellung (standardmäßig AUS).</value>
+    <value>Saisonale Auktionen mit Treuhand, Last-Minute-Verlängerung und Gegenständen, die auf Platz im Inventar warten (standardmäßig AUS).</value>
   </data>
   <data name="MarketPlugIn_Name" xml:space="preserve">
     <value>HNMO-Gegenstandsmarkt</value>

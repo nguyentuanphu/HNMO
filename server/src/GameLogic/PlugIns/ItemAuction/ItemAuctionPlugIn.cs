@@ -14,7 +14,6 @@ using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GiftCodes;
-using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
@@ -552,7 +551,7 @@ public sealed class ItemAuctionPlugIn :
         return true;
     }
 
-    /// <summary>Claims pending item deliveries (to bag, or Gremory Case if bag is full) and currency payouts.</summary>
+    /// <summary>Claims pending item deliveries (to the bag; without room they keep waiting) and currency payouts.</summary>
     /// <param name="player">The player.</param>
     /// <param name="notifyIfEmpty">Whether to notify when nothing is pending.</param>
     /// <returns>A task.</returns>
@@ -569,7 +568,7 @@ public sealed class ItemAuctionPlugIn :
 
         var nothingPending = false;
         var itemsClaimed = 0;
-        var gremoryClaimed = 0;
+        var itemsWaiting = 0;
         var zenClaimed = 0L;
         var wCoinCClaimed = 0L;
         var wCoinPClaimed = 0L;
@@ -623,14 +622,8 @@ public sealed class ItemAuctionPlugIn :
                 }
                 else if (giveResult == HeldItems.GiveResult.NoRoom)
                 {
-                    if (await this.TryDeliverToGremoryCaseInTxAsync(player, store, d, login, accountId, cfg.GremoryExpiryDays).ConfigureAwait(false))
-                    {
-                        gremoryClaimed++;
-                    }
-                    else
-                    {
-                        break;
-                    }
+                    // It stays in the auction's own list without an end; a smaller one may still fit.
+                    itemsWaiting++;
                 }
                 else if (giveResult == HeldItems.GiveResult.Failed)
                 {
@@ -749,12 +742,11 @@ public sealed class ItemAuctionPlugIn :
             return;
         }
 
-        if (itemsClaimed > 0 || gremoryClaimed > 0 || zenClaimed > 0 || wCoinCClaimed > 0 || wCoinPClaimed > 0 || goblinClaimed > 0)
+        if (itemsClaimed > 0 || zenClaimed > 0 || wCoinCClaimed > 0 || wCoinPClaimed > 0 || goblinClaimed > 0)
         {
             var enParts = new List<string>();
             var viParts = new List<string>();
             if (itemsClaimed > 0) { enParts.Add($"{itemsClaimed} bag item(s)"); viParts.Add($"{itemsClaimed} vật phẩm vào túi"); }
-            if (gremoryClaimed > 0) { enParts.Add($"{gremoryClaimed} Gremory Case item(s)"); viParts.Add($"{gremoryClaimed} vào Gremory Case"); }
             if (zenClaimed > 0) { enParts.Add($"{zenClaimed:N0} Zen"); viParts.Add($"{zenClaimed:N0} Zen"); }
             if (wCoinCClaimed > 0) { enParts.Add($"{wCoinCClaimed:N0} WCoinC"); viParts.Add($"{wCoinCClaimed:N0} WCoinC"); }
             if (wCoinPClaimed > 0) { enParts.Add($"{wCoinPClaimed:N0} WCoinP"); viParts.Add($"{wCoinPClaimed:N0} WCoinP"); }
@@ -763,6 +755,14 @@ public sealed class ItemAuctionPlugIn :
                 player,
                 $"Claimed {string.Join(", ", enParts)}.",
                 $"Đã nhận {string.Join(", ", viParts)}.").ConfigureAwait(false);
+        }
+
+        if (itemsWaiting > 0)
+        {
+            await NotifyPlayerAsync(
+                player,
+                $"No room in your bag for {itemsWaiting} auction item(s). They are kept for you: free some space, then claim again.",
+                $"Túi đồ không đủ chỗ cho {itemsWaiting} vật phẩm đấu giá. Đồ vẫn được giữ cho bạn: hãy dọn chỗ rồi nhận lại.").ConfigureAwait(false);
         }
     }
 
@@ -837,78 +837,6 @@ public sealed class ItemAuctionPlugIn :
         }
 
         return HeldItems.GiveResult.Failed;
-    }
-
-    private async ValueTask<bool> TryDeliverToGremoryCaseInTxAsync(
-        Player player,
-        IAuctionStore store,
-        AuctionDeliveryRecord delivery,
-        string login,
-        Guid accountId,
-        int expiryDays)
-    {
-        try
-        {
-            if (delivery.Item.StorageId == Guid.Empty)
-            {
-                return false;
-            }
-
-            var heldStorage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(delivery.Item.StorageId).ConfigureAwait(false);
-            var itemToStore = heldStorage?.Items.FirstOrDefault();
-            if (heldStorage is null || itemToStore?.Definition is null)
-            {
-                return false;
-            }
-
-            var staged = GremoryCaseStore.StageCharacterRewardInContext(player, itemToStore, GremoryCaseSource.Other, expiryDays, out var boundTag);
-            if (staged is not { } s)
-            {
-                return false;
-            }
-
-            var request = new AssetOperationRequest(
-                Guid.NewGuid(),
-                accountId,
-                "auction-claim-gremory",
-                AssetOperationCommitter.PayloadHash($"auction-claim-gremory|{delivery.Id}|{s.Id:N}|{login}"),
-                "game",
-                delivery.Id,
-                [],
-                TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompleteDeliveryInTxAsync(conn, tx, delivery.Id, login, ct)));
-            var status = await this.CommitOperationAsync(player, request).ConfigureAwait(false);
-            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
-            {
-                try
-                {
-                    await player.PersistenceContext.DeleteAsync(heldStorage).ConfigureAwait(false);
-                    await player.SaveProgressAsync().ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    player.Logger.LogWarning(ex, "ItemAuction: could not remove held storage {StorageId} after Gremory Case move.", delivery.Item.StorageId);
-                }
-
-                if (boundTag is not null)
-                {
-                    HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(GremoryCaseService.BoundOriginKey(s.Id), boundTag, "GremoryCase");
-                }
-
-                return true;
-            }
-
-            if (status is not null)
-            {
-                await player.PersistenceContext.DeleteAsync(s.Operation).ConfigureAwait(false);
-            }
-
-            return false;
-        }
-        catch (Exception ex)
-        {
-            player.Logger.LogWarning(ex, "ItemAuction: Gremory Case fallback failed for delivery {DeliveryId}.", delivery.Id);
-            return false;
-        }
     }
 
     private ValueTask<AssetCommitStatus?> CommitOperationAsync(Player player, AssetOperationRequest request) =>

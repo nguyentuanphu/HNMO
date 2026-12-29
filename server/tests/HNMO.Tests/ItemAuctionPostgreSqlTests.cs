@@ -257,7 +257,6 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
                 SafeZoneOnly = false,
                 ListingZenFee = 500,
                 FeePercent = 10,
-                GremoryExpiryDays = 7,
             },
             CommitForTests = (_, _) => ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Refused),
         };
@@ -297,7 +296,7 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         await buyerReloaded.SetSelectedCharacterAsync(buyerReloaded.Account!.Characters.First(c => c.Name == buyer.SelectedCharacter!.Name)).ConfigureAwait(false);
         Assert.That(buyerReloaded.Money, Is.EqualTo(buyerStartMoney));
 
-        // Allow bid and settle offline, then test refused Zen claim, bag claim, and Gremory Case claim.
+        // Allow bid and settle offline, then test refused Zen claim and bag claim.
         plugIn.CommitForTests = null;
         Assert.That(await plugIn.PlaceBidAsync(buyer, active.Id, 1000).ConfigureAwait(false), Is.True);
         await store.SettleDueAuctionsAsync(DateTime.UtcNow.AddDays(10), 10).ConfigureAwait(false);
@@ -372,7 +371,7 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         var plugIn = new ItemAuctionPlugIn
         {
             StoreOverride = store,
-            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10, GremoryExpiryDays = 7 },
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10 },
         };
 
         var seller = await this.LoadAsync("test1").ConfigureAwait(false);
@@ -433,7 +432,6 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
                 SafeZoneOnly = false,
                 ListingZenFee = 500,
                 FeePercent = 10,
-                GremoryExpiryDays = 7,
             },
         };
 
@@ -465,7 +463,7 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         var plugInAfterBidRestart = new ItemAuctionPlugIn
         {
             StoreOverride = storeAfterBidRestart,
-            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10, GremoryExpiryDays = 7 },
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10 },
         };
 
         var bidder1Reloaded = await this.LoadAgainAsync("test1").ConfigureAwait(false);
@@ -484,7 +482,7 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         var plugInAfterSettleRestart = new ItemAuctionPlugIn
         {
             StoreOverride = storeAfterSettleRestart,
-            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10, GremoryExpiryDays = 7 },
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10 },
         };
 
         var sellerReloaded = await this.LoadAgainAsync("test0").ConfigureAwait(false);
