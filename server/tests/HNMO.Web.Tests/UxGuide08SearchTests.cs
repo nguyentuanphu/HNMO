@@ -29,7 +29,7 @@ public sealed class UxGuide08SearchTests
             ("mở online", "online-3way-guide", "online-guide"),
             ("google expired", "google-clock-skew", "login"),
             ("clock skew", "google-clock-skew", "login"),
-            ("season A B", "brand-rename", "brand"),
+            ("rename season A", "brand-rename", "brand"),
             ("server name", "brand-rename", "brand"),
             ("khóa camera", "camera-lock-reset", "gameplay-rules"),
             ("lock camera", "camera-lock-reset", "gameplay-rules"),
