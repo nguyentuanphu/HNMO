@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Components.Dashboard
 @inject IJSRuntime JsRuntime
 
 <AdminPageTitle>@L("Go Online Guide (LAN / Cloudflare Tunnel / VPS)", "Hướng dẫn mở Online (LAN / Cloudflare Tunnel / VPS)")</AdminPageTitle>
@@ -133,6 +134,8 @@
         </div>
     </div>
 </section>
+
+<TroubleshootingWizard />
 
 @code {
     private const string TailscaleCommand = "tailscale up --accept-dns=false";
