@@ -135,20 +135,7 @@ public class Storage : IStorage
 
     /// <inheritdoc />
     public ValueTask<bool> RemoveItemAsync(Item item)
-    {
-        byte slot;
-        lock (this.ItemStorage)
-        {
-            slot = item.ItemSlot;
-            if (!this.TryRemove(item))
-            {
-                return new(false);
-            }
-        }
-
-        this.OnChanged(slot, item, false);
-        return new(true);
-    }
+        => new(this.TryRemoveItem(item));
 
     /// <inheritdoc />
     public ValueTask<bool> TryTakeAllAsync(IStorage anotherStorage)
@@ -245,6 +232,43 @@ public class Storage : IStorage
                 }
             }
         }
+    }
+
+    /// <summary>Synchronously adds <paramref name="item"/> at <paramref name="slot"/> and notifies listeners.</summary>
+    /// <param name="slot">The destination slot.</param>
+    /// <param name="item">The item to add.</param>
+    /// <returns><c>true</c> if added.</returns>
+    internal bool TryAddItem(byte slot, Item item)
+    {
+        lock (this.ItemStorage)
+        {
+            if (!this.TryAdd(slot, item))
+            {
+                return false;
+            }
+        }
+
+        this.OnChanged(slot, item, true);
+        return true;
+    }
+
+    /// <summary>Synchronously removes <paramref name="item"/> and notifies listeners.</summary>
+    /// <param name="item">The item to remove.</param>
+    /// <returns><c>true</c> if removed.</returns>
+    internal bool TryRemoveItem(Item item)
+    {
+        byte slot;
+        lock (this.ItemStorage)
+        {
+            slot = item.ItemSlot;
+            if (!this.TryRemove(item))
+            {
+                return false;
+            }
+        }
+
+        this.OnChanged(slot, item, false);
+        return true;
     }
 
     /// <summary>Gets all items with their places, also those of the other part. The caller holds the lock.</summary>

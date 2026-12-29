@@ -64,13 +64,26 @@ internal sealed class Group5bPlugInsTests : GameContextTestBase
         Assert.That(mv.GetUnlockedCount(player), Is.EqualTo(2));
         await mv.HandleCommandAsync(player, "2").ConfigureAwait(false);
 
-        // JewelBank
+        // JewelBank: deposit requires and consumes real inventory jewels (unbound and bound separated).
+        var blessDef = new HNMO.Persistence.BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Width = 1, Height = 1, Durability = 10 };
+        var marketDef = new HNMO.Persistence.BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        var unboundJewel = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        unboundJewel.Definition = blessDef;
+        unboundJewel.Durability = 5;
+        await player.Inventory!.AddItemAsync(12, unboundJewel).ConfigureAwait(false);
+        var boundJewel = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        boundJewel.Definition = blessDef;
+        boundJewel.Durability = 3;
+        player.GameContext.Restrictions.Bind(boundJewel);
+        await player.Inventory.AddItemAsync(13, boundJewel).ConfigureAwait(false);
+
         var jb = new JewelBankPlugIn { Configuration = new JewelBankConfiguration { FileName = "mem", SafeZoneOnly = false }, StateStore = store };
         Assert.That(typeof(JewelBankPlugIn).GUID, Is.EqualTo(Guid.Parse("B918E2F4-40A9-4D17-9F1C-8A0E5B4C2391")));
         Assert.That(jb.TryDeposit(player, "bless", 5, bound: false, out _), Is.True);
         Assert.That(jb.TryDeposit(player, "bless", 3, bound: true, out _), Is.True);
         Assert.That(jb.GetBalance("g5b", "bless"), Is.EqualTo(5));
         Assert.That(jb.GetBalance("g5b", "bound:bless"), Is.EqualTo(3));
+        Assert.That(player.Inventory.Items, Is.Empty);
 
         // GremoryCaseSession
         var gc = new GremoryCaseSessionPlugIn();
@@ -80,10 +93,16 @@ internal sealed class Group5bPlugInsTests : GameContextTestBase
         await gc.PlayerStateChangedAsync(player, PlayerState.EnteredWorld, PlayerState.Disconnected).ConfigureAwait(false);
         Assert.That(GremoryCaseSessionPlugIn.IsLoaded(player), Is.False);
 
-        // Market
+        // Market: listing requires and removes the real item from inventory.
+        var marketItem = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        marketItem.Definition = marketDef;
+        marketItem.Durability = 1;
+        await player.Inventory.AddItemAsync(14, marketItem).ConfigureAwait(false);
+
         var mk = new MarketPlugIn { Configuration = new MarketConfiguration { FileName = "mem", SafeZoneOnly = false }, StateStore = store };
         Assert.That(typeof(MarketPlugIn).GUID, Is.EqualTo(Guid.Parse("A41D9B83-27F6-409C-B1E4-5C83D2F6E790")));
         Assert.That(mk.TryCreateListing(player, 14, 13, 0, "WCoinC", 50, out _), Is.True);
+        Assert.That(player.Inventory.GetItem(14), Is.Null);
 
         // Escrow
         var esc = new EscrowContractsPlugIn { Configuration = new EscrowConfiguration { Enabled = true, FileName = "mem" }, StateStore = store };
