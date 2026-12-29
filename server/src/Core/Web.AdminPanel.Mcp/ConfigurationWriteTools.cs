@@ -28,7 +28,14 @@ public sealed class ConfigurationWriteTools(
     [ExposesOperation(typeof(ConfigurationWriteOperations), nameof(ConfigurationWriteOperations.SetRatesAsync))]
     [McpServerTool(Name = "rates_set")]
     public Task<CallToolResult> RatesSetAsync(float experienceRate, float masterExperienceRate, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => configOps.SetRatesAsync(experienceRate, masterExperienceRate, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireFiniteNonNegative(experienceRate, nameof(experienceRate));
+                AdminToolValidation.RequireFiniteNonNegative(masterExperienceRate, nameof(masterExperienceRate));
+                return configOps.SetRatesAsync(experienceRate, masterExperienceRate, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Activates or deactivates content definitions by identifier (<c>Administrator</c>).</summary>
     /// <param name="activateIds">Identifiers to activate.</param>
@@ -45,7 +52,15 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => contentOps.SetActiveAsync(activateIds, deactivateIds, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.OptionalGuidList(activateIds, nameof(activateIds));
+                AdminToolValidation.OptionalGuidList(deactivateIds, nameof(deactivateIds));
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return contentOps.SetActiveAsync(activateIds, deactivateIds, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Restricts content definitions to a target <c>GameVersion</c> (<c>Administrator</c>).</summary>
     /// <param name="target">Target game version name.</param>
@@ -60,7 +75,14 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => contentOps.RestrictToGameVersionAsync(target, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(target, nameof(target));
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return contentOps.RestrictToGameVersionAsync(target, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Updates a monster spawn definition with validation and audit logging (<c>Administrator</c>).</summary>
     /// <param name="spawnId">Spawn identifier from <c>spawns_list</c>.</param>
@@ -77,7 +99,15 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => taskOps.SpawnsUpdateAsync(spawnId, patch, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireGuid(spawnId, nameof(spawnId));
+                AdminToolValidation.RequireText(patch, nameof(patch), AdminToolValidation.MaxJsonLength);
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return taskOps.SpawnsUpdateAsync(spawnId, patch, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Updates a drop item group's chance and optionally appends an item (<c>Administrator</c>).</summary>
     /// <param name="groupId">Drop group identifier.</param>
@@ -96,7 +126,20 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => taskOps.DropsUpdateAsync(groupId, chance, addItemId, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireGuid(groupId, nameof(groupId));
+                AdminToolValidation.RequireProbability(chance, nameof(chance));
+                if (addItemId is { } itemId)
+                {
+                    AdminToolValidation.RequireGuid(itemId, nameof(addItemId));
+                }
+
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return taskOps.DropsUpdateAsync(groupId, chance, addItemId, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Creates a configuration entity in a parent collection (<c>Administrator</c>).</summary>
     /// <param name="parentType">Parent type name.</param>
@@ -117,7 +160,17 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => configOps.CreateAsync(parentType, parentId, collection, values, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(parentType, nameof(parentType));
+                AdminToolValidation.RequireGuid(parentId, nameof(parentId));
+                AdminToolValidation.RequireText(collection, nameof(collection));
+                AdminToolValidation.RequireText(values, nameof(values), AdminToolValidation.MaxJsonLength);
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return configOps.CreateAsync(parentType, parentId, collection, values, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Updates a configuration entity (<c>Administrator</c>).</summary>
     /// <param name="type">Entity type name.</param>
@@ -136,7 +189,16 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => configOps.UpdateAsync(type, id, patch, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(type, nameof(type));
+                AdminToolValidation.RequireGuid(id, nameof(id));
+                AdminToolValidation.RequireText(patch, nameof(patch), AdminToolValidation.MaxJsonLength);
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return configOps.UpdateAsync(type, id, patch, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Deletes a configuration entity from a parent collection (<c>Administrator</c>).</summary>
     /// <param name="parentType">Parent type name.</param>
@@ -157,7 +219,17 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => configOps.DeleteAsync(parentType, parentId, collection, id, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(parentType, nameof(parentType));
+                AdminToolValidation.RequireGuid(parentId, nameof(parentId));
+                AdminToolValidation.RequireText(collection, nameof(collection));
+                AdminToolValidation.RequireGuid(id, nameof(id));
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return configOps.DeleteAsync(parentType, parentId, collection, id, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Adds an item to a character's inventory (<c>Operator</c>).</summary>
     /// <param name="characterName">The character name.</param>
@@ -174,7 +246,14 @@ public sealed class ConfigurationWriteTools(
         short number,
         byte level = 0,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => characterOps.AddItemAsync(characterName, group, number, level, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(characterName, nameof(characterName));
+                AdminToolValidation.RequireNonNegative(number, nameof(number));
+                return characterOps.AddItemAsync(characterName, group, number, level, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Updates character fields using a JSON merge patch (<c>Operator</c>).</summary>
     /// <param name="characterName">The character name.</param>
@@ -193,7 +272,16 @@ public sealed class ConfigurationWriteTools(
         string? confirmationToken = null,
         string? reason = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => characterOps.UpdateAsync(characterName, patch, apply, confirmationToken, reason, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(characterName, nameof(characterName));
+                AdminToolValidation.RequireText(patch, nameof(patch), AdminToolValidation.MaxJsonLength);
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                AdminToolValidation.OptionalText(reason, nameof(reason));
+                return characterOps.UpdateAsync(characterName, patch, apply, confirmationToken, reason, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Activates or deactivates a plug-in (<c>Administrator</c>).</summary>
     /// <param name="pluginId">The plug-in identifier.</param>
@@ -210,7 +298,14 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => pluginOps.SetActiveConfirmedAsync(pluginId, active, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireGuid(pluginId, nameof(pluginId));
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return pluginOps.SetActiveConfirmedAsync(pluginId, active, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Updates a plug-in's custom configuration (<c>Administrator</c>).</summary>
     /// <param name="pluginId">The plug-in identifier.</param>
@@ -227,5 +322,13 @@ public sealed class ConfigurationWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => pluginOps.UpdateConfigurationAsync(pluginId, patch, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireGuid(pluginId, nameof(pluginId));
+                AdminToolValidation.RequireText(patch, nameof(patch), AdminToolValidation.MaxJsonLength);
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return pluginOps.UpdateConfigurationAsync(pluginId, patch, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 }

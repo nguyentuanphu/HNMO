@@ -45,6 +45,18 @@ internal static class AdminToolExecution
         {
             return ErrorResult("validation", ex.Message);
         }
+        catch (FormatException ex)
+        {
+            return ErrorResult("validation", ex.Message);
+        }
+        catch (JsonException ex)
+        {
+            return ErrorResult("validation", $"Invalid JSON input: {ex.Message}");
+        }
+        catch (OverflowException)
+        {
+            return ErrorResult("validation", "Numeric value is out of range.");
+        }
         catch (AdminOperationException ex)
         {
             var kind = ex.Kind switch

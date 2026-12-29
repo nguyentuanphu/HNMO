@@ -23,5 +23,11 @@ public sealed class AuditWriteTools(
     [ExposesOperation(typeof(AuditRevertOperations), nameof(AuditRevertOperations.RevertAsync))]
     [McpServerTool(Name = "audit_revert")]
     public Task<CallToolResult> AuditRevertAsync(Guid auditEntryId, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => revertOps.RevertAsync(auditEntryId, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireGuid(auditEntryId, nameof(auditEntryId));
+                return revertOps.RevertAsync(auditEntryId, cancellationToken).AsTask();
+            },
+            logger);
 }
