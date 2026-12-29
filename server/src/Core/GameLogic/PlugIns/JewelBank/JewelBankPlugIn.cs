@@ -33,6 +33,9 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
     /// <summary>Gets or sets the backing state store.</summary>
     public IHnmoStateStore StateStore { get; set; } = HnmoStateStore.Shared;
 
+    /// <summary>Gets or sets an optional hook used to persist player state before writing the bank file.</summary>
+    public Func<Player, bool>? SavePlayer { get; set; }
+
     /// <summary>Finds the active <see cref="JewelBankPlugIn"/> on <paramref name="context"/>.</summary>
     public static JewelBankPlugIn? Find(IGameContext context)
         => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<JewelBankPlugIn>();
@@ -54,6 +57,12 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         if (cfg.SafeZoneOnly && !player.IsInSafezone)
         {
             error = "safeZoneOnly";
+            return false;
+        }
+
+        if (player.BackupInventory is not null)
+        {
+            error = "tradeOrChaosOpen";
             return false;
         }
 
@@ -142,6 +151,22 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             return false;
         }
 
+        // Persist player state BEFORE writing the bank file so a mid-crash cannot duplicate jewels.
+        try
+        {
+            if (!this.SavePlayerBeforeStateWrite(player))
+            {
+                RollbackPlayer();
+                error = "saveFailed";
+                return false;
+            }
+        }
+        catch
+        {
+            RollbackPlayer();
+            throw;
+        }
+
         var ok = false;
         try
         {
@@ -170,27 +195,28 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         }
         catch
         {
-            RestoreInventory();
-            if (cfg.DepositZenFee > 0)
-            {
-                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.DepositZenFee));
-            }
-
+            RollbackPlayer();
+            this.TrySaveBestEffort(player);
             throw;
         }
 
         if (!ok)
+        {
+            RollbackPlayer();
+            this.TrySaveBestEffort(player);
+            error = "capacityExceeded";
+        }
+
+        return ok;
+
+        void RollbackPlayer()
         {
             RestoreInventory();
             if (cfg.DepositZenFee > 0)
             {
                 player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.DepositZenFee));
             }
-
-            error = "capacityExceeded";
         }
-
-        return ok;
 
         void RestoreInventory()
         {
@@ -267,6 +293,43 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
         var json = JsonSerializer.Serialize(payload, JsonOptions);
         await player.ShowAsync<IHnmoJewelBankViewPlugIn>(v => v.ShowJewelBankAsync(json, true)).ConfigureAwait(false);
+    }
+
+    private bool SavePlayerBeforeStateWrite(Player player)
+    {
+        if (this.SavePlayer is { } customSave)
+        {
+            return customSave(player);
+        }
+
+        var context = player.PersistenceContext;
+        if (context is null)
+        {
+            return true;
+        }
+
+        var saveTask = context.SaveChangesAsync();
+#pragma warning disable VSTHRD002 // Synchronous TryDeposit must persist player before writing state store; incomplete tasks execute off the sync context.
+        if (saveTask.IsCompletedSuccessfully)
+        {
+            return saveTask.Result;
+        }
+
+        return Task.Run(async () => await saveTask.ConfigureAwait(false)).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+    }
+
+    private void TrySaveBestEffort(Player player)
+    {
+        try
+        {
+            _ = this.SavePlayerBeforeStateWrite(player);
+        }
+#pragma warning disable CA1031 // Original state store failure or refusal takes precedence.
+        catch
+#pragma warning restore CA1031
+        {
+        }
     }
 
     public sealed class JewelBankState

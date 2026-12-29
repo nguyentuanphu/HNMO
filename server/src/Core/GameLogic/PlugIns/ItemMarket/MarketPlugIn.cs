@@ -33,6 +33,9 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     /// <summary>Gets or sets the backing state store.</summary>
     public IHnmoStateStore StateStore { get; set; } = HnmoStateStore.Shared;
 
+    /// <summary>Gets or sets an optional hook used to persist player state before writing the market file.</summary>
+    public Func<Player, bool>? SavePlayer { get; set; }
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new MarketConfiguration();
 
@@ -50,6 +53,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         if (cfg.SafeZoneOnly && !player.IsInSafezone)
         {
             error = "safeZoneOnly";
+            return false;
+        }
+
+        if (player.BackupInventory is not null)
+        {
+            error = "tradeOrChaosOpen";
             return false;
         }
 
@@ -115,6 +124,22 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
+        // Persist player state BEFORE writing the market file so a mid-crash cannot duplicate the item.
+        try
+        {
+            if (!this.SavePlayerBeforeStateWrite(player))
+            {
+                RollbackPlayer();
+                error = "saveFailed";
+                return false;
+            }
+        }
+        catch
+        {
+            RollbackPlayer();
+            throw;
+        }
+
         var now = player.GameContext.Clock.UtcNow;
         var added = false;
         try
@@ -151,27 +176,28 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
         catch
         {
-            inventory.TryAddItem(originalSlot, item);
-            if (cfg.ListingZenFee > 0)
-            {
-                player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
-            }
-
+            RollbackPlayer();
+            this.TrySaveBestEffort(player);
             throw;
         }
 
         if (!added)
+        {
+            RollbackPlayer();
+            this.TrySaveBestEffort(player);
+            error = "listingCapReached";
+        }
+
+        return added;
+
+        void RollbackPlayer()
         {
             inventory.TryAddItem(originalSlot, item);
             if (cfg.ListingZenFee > 0)
             {
                 player.TryAddMoney((int)Math.Min(int.MaxValue, cfg.ListingZenFee));
             }
-
-            error = "listingCapReached";
         }
-
-        return added;
     }
 
     /// <summary>Sends <c>HnmoMarketState</c> camelCase JSON via <see cref="IHnmoMarketViewPlugIn"/>.</summary>
@@ -224,6 +250,43 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
         var json = JsonSerializer.Serialize(payload, JsonOptions);
         await player.ShowAsync<IHnmoMarketViewPlugIn>(v => v.ShowMarketAsync(json, true)).ConfigureAwait(false);
+    }
+
+    private bool SavePlayerBeforeStateWrite(Player player)
+    {
+        if (this.SavePlayer is { } customSave)
+        {
+            return customSave(player);
+        }
+
+        var context = player.PersistenceContext;
+        if (context is null)
+        {
+            return true;
+        }
+
+        var saveTask = context.SaveChangesAsync();
+#pragma warning disable VSTHRD002 // Synchronous TryCreateListing must persist player before writing state store; incomplete tasks execute off the sync context.
+        if (saveTask.IsCompletedSuccessfully)
+        {
+            return saveTask.Result;
+        }
+
+        return Task.Run(async () => await saveTask.ConfigureAwait(false)).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+    }
+
+    private void TrySaveBestEffort(Player player)
+    {
+        try
+        {
+            _ = this.SavePlayerBeforeStateWrite(player);
+        }
+#pragma warning disable CA1031 // Original state store failure or refusal takes precedence.
+        catch
+#pragma warning restore CA1031
+        {
+        }
     }
 
     public sealed class MarketState

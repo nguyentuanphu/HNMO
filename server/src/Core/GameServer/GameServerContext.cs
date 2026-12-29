@@ -12,6 +12,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Limits;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,8 @@ public class GameServerContext : GameContext, IGameServerContext
     /// <param name="realm">The realm, whose rules can differ.</param>
     /// <param name="clock">The clock; by default the one of the system.</param>
     /// <param name="restrictions">What players may not do; <c>null</c> for the usual rules, without any test accounts.</param>
+    /// <param name="loginRules">The login lockout rules; <c>null</c> for the default instance.</param>
+    /// <param name="accountBlocks">The account/character/address/device block list; <c>null</c> for the default instance.</param>
     public GameServerContext(
         GameServerDefinition definition,
         IGuildServer guildServer,
@@ -56,7 +59,9 @@ public class GameServerContext : GameContext, IGameServerContext
         IMapHostLocator? mapHostLocator = null,
         RealmKind realm = RealmKind.SeasonSix,
         IClock? clock = null,
-        IPlayerRestrictions? restrictions = null)
+        IPlayerRestrictions? restrictions = null,
+        ILoginRules? loginRules = null,
+        IAccountBlocks? accountBlocks = null)
         : base(
             definition.GameConfiguration ?? throw new InvalidOperationException("The server has no game configuration."),
             persistenceContextProvider,
@@ -67,6 +72,16 @@ public class GameServerContext : GameContext, IGameServerContext
     {
         this._definition = definition;
         this.Restrictions = restrictions ?? PlayerRestrictions.Instance;
+        if (loginRules is not null)
+        {
+            this.LoginRules = loginRules;
+        }
+
+        if (accountBlocks is not null)
+        {
+            this.AccountBlocks = accountBlocks;
+        }
+
         this.ServerConfiguration = definition.ServerConfiguration ?? throw new InvalidOperationException("The server has no server configuration.");
         this.GuildServer = guildServer;
         this.EventPublisher = eventPublisher;

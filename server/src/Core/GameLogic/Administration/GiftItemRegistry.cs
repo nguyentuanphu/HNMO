@@ -15,6 +15,8 @@ public sealed class GiftItemRegistry
     /// <summary>Default section key inside <see cref="IHnmoStateStore"/>.</summary>
     public const string SectionKey = "giftBoundItems";
 
+    private static GiftItemRegistry _instance = new();
+
     private readonly ConcurrentDictionary<Guid, byte> _boundSerials = new();
     private readonly IHnmoStateStore? _stateStore;
     private readonly string? _fileName;
@@ -37,7 +39,15 @@ public sealed class GiftItemRegistry
     }
 
     /// <summary>Gets the shared process-wide registry instance.</summary>
-    public static GiftItemRegistry Instance { get; } = new();
+    public static GiftItemRegistry Instance => Volatile.Read(ref _instance);
+
+    /// <summary>Installs the default process-wide registry instance during host startup.</summary>
+    /// <param name="registry">The registry instance to use as default.</param>
+    public static void ConfigureDefault(GiftItemRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        Volatile.Write(ref _instance, registry);
+    }
 
     /// <summary>Creates a persistent <see cref="GiftItemRegistry"/> backed by <see cref="HnmoStateStore"/>.</summary>
     /// <param name="fileName">The state file name or path.</param>

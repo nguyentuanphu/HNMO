@@ -143,11 +143,25 @@ public class LoginAction
         // The account is free again after the last save. The player can also have gone before it was logged in.
         // It's told only once, because the account can belong to the next player by then.
         var isLoggedOff = 0;
+        var isLicenseReleased = 0;
         var loginName = account.LoginName;
+        var places = player.GameContext.LicensedPlaces;
         ValueTask LogOffAsync() => Interlocked.Exchange(ref isLoggedOff, 1) == 0 ? logins.LogOffAsync(loginName, server.Id) : default;
+        void ReleaseLicense()
+        {
+            if (Interlocked.Exchange(ref isLicenseReleased, 1) == 0)
+            {
+                places.Release(player);
+            }
+        }
+
         try
         {
-            player.PlayerDisconnected += _ => LogOffAsync();
+            player.PlayerDisconnected += _ =>
+            {
+                ReleaseLicense();
+                return LogOffAsync();
+            };
             if (isOutdated || hasWaited)
             {
                 account = await ReloadAsync(player, account).ConfigureAwait(false);
@@ -155,8 +169,18 @@ public class LoginAction
 
             if (JoinRequirementCheck.Refuse(player, account) is { } reason)
             {
+                ReleaseLicense();
                 await LogOffAsync().ConfigureAwait(false);
                 return reason;
+            }
+
+            player.Account = account;
+            if (!places.TryAcquire(player, maxLicensedPlaces: null))
+            {
+                player.Account = null;
+                ReleaseLicense();
+                await LogOffAsync().ConfigureAwait(false);
+                return LoginResult.ServerIsFull;
             }
 
             if (await CompleteAsync(player, account).ConfigureAwait(false))
@@ -166,10 +190,14 @@ public class LoginAction
         }
         catch
         {
+            player.Account = null;
+            ReleaseLicense();
             await LogOffAsync().ConfigureAwait(false);
             throw;
         }
 
+        player.Account = null;
+        ReleaseLicense();
         await LogOffAsync().ConfigureAwait(false);
         return LoginResult.ConnectionError;
     }

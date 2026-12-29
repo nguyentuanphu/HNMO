@@ -14,6 +14,9 @@ using HNMO.DataModel.Configuration;
 using HNMO.Discord;
 using HNMO.FriendServer;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.GuildServer;
 using HNMO.Interfaces;
@@ -49,7 +52,7 @@ public static class RealmServices
         services.AddNetworkObservation(configuration);
         AddPersistence(services, realm, args, options, configuration, extensions);
         AddSmallServers(services);
-        AddGameServers(services, realm, configuration);
+        AddGameServers(services, realm, options, configuration);
         services.AddDiscordIntegration(configuration, realm.Season);
         extensions.AddServicesBeforeContainers(services, configuration, realm, options);
 
@@ -145,7 +148,7 @@ public static class RealmServices
         });
     }
 
-    private static void AddGameServers(IServiceCollection services, RealmProfile realm, IConfiguration configuration)
+    private static void AddGameServers(IServiceCollection services, RealmProfile realm, StartupOptions options, IConfiguration configuration)
     {
         services.AddSingleton<ServerList>();
         services.AddSingleton<IServerProvider>(x => x.GetRequiredService<ServerList>());
@@ -157,6 +160,25 @@ public static class RealmServices
 
         // The save folder is beside the one of the program, and all realms share it.
         services.AddSingleton<IPlayerRestrictions>(_ => new PlayerRestrictions(new TestAccountList(Path.Combine(AppContext.BaseDirectory, configuration["SaveFolder"] ?? Path.Combine("..", "save"), TestAccountList.FileName))));
+        services.TryAddSingleton<IHnmoStateStore>(_ => new HnmoStateStore(realm.Season));
+        services.TryAddSingleton<ILoginRules>(x => options.IsDemo
+            ? new LoginRules()
+            : LoginRules.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>()));
+        services.TryAddSingleton<IAccountBlocks>(x => options.IsDemo
+            ? new AccountBlocks()
+            : AccountBlocks.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>()));
+        services.TryAddSingleton<GiftItemRegistry>(x =>
+        {
+            var registry = options.IsDemo
+                ? new GiftItemRegistry()
+                : GiftItemRegistry.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>());
+            if (!options.IsDemo)
+            {
+                GiftItemRegistry.ConfigureDefault(registry);
+            }
+
+            return registry;
+        });
 
         // The configuration belongs to the servers, which need this object themselves. So it's only looked up when something changes.
         services.AddSingleton(x => new ConfigurationChangeMediator(() => x.GetRequiredService<GameServerContainer>().GameConfiguration, x.GetRequiredService<ILogger<ConfigurationChangeMediator>>()));

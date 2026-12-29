@@ -240,33 +240,60 @@ public class GuildServer : IGuildServer
     /// <inheritdoc />
     public async ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
     {
-        if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
+        var added = false;
+        await this._coordinationGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            this._logger.LogWarning("Cannot add member to unknown runtime guild {GuildId}.", guildId);
-            return;
-        }
+            if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
+            {
+                this._logger.LogWarning("Cannot add member to unknown runtime guild {GuildId}.", guildId);
+                return;
+            }
 
-        if (record.Roster.ContainsKey(characterId))
-        {
-            this._logger.LogWarning("Character {CharacterId} is already registered in guild {GuildId}.", characterId, guildId);
-            return;
-        }
+            if (record.Roster.ContainsKey(characterId))
+            {
+                this._logger.LogWarning("Character {CharacterId} is already registered in guild {GuildId}.", characterId, guildId);
+                return;
+            }
 
-        var createdMember = record.Context.CreateNew<DataModel.Entities.GuildMember>(characterId);
-        createdMember.Id = characterId;
-        createdMember.GuildId = record.PersistentId;
-        createdMember.Status = role;
-        record.Entity.Members?.Add(createdMember);
+            var createdMember = record.Context.CreateNew<DataModel.Entities.GuildMember>(characterId);
+            createdMember.Id = characterId;
+            createdMember.GuildId = record.PersistentId;
+            createdMember.Status = role;
+            record.Entity.Members?.Add(createdMember);
 
-        if (await record.Context.SaveChangesAsync().ConfigureAwait(false))
-        {
+            try
+            {
+                if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    record.Entity.Members?.Remove(createdMember);
+                    await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Failed to save new member {CharacterId} in guild {GuildId}.", characterId, guildId);
+                record.Entity.Members?.Remove(createdMember);
+                await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                return;
+            }
+
             record.Roster[characterId] = new GuildListEntry
             {
                 PlayerName = characterName,
                 PlayerPosition = role,
                 ServerId = serverId,
             };
+            added = true;
+        }
+        finally
+        {
+            this._coordinationGate.Release();
+        }
 
+        if (added)
+        {
             await this._publisher.AssignGuildToPlayerAsync(
                 serverId,
                 characterName,
@@ -424,34 +451,36 @@ public class GuildServer : IGuildServer
     /// <inheritdoc />
     public async ValueTask KickMemberAsync(uint guildId, string playerName)
     {
-        if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
+        var deletedGuild = false;
+        var kickedMember = false;
+        await this._coordinationGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            this._logger.LogWarning("Cannot kick {PlayerName}: guild {GuildId} not loaded.", playerName, guildId);
-            return;
-        }
-
-        Guid? targetCharacterId = null;
-        GuildListEntry? targetEntry = null;
-        foreach (var pair in record.Roster)
-        {
-            if (pair.Value.PlayerName == playerName)
+            if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
             {
-                targetCharacterId = pair.Key;
-                targetEntry = pair.Value;
-                break;
+                this._logger.LogWarning("Cannot kick {PlayerName}: guild {GuildId} not loaded.", playerName, guildId);
+                return;
             }
-        }
 
-        if (!targetCharacterId.HasValue || targetEntry is null)
-        {
-            this._logger.LogWarning("Member {PlayerName} not found in guild {GuildId}.", playerName, guildId);
-            return;
-        }
+            Guid? targetCharacterId = null;
+            GuildListEntry? targetEntry = null;
+            foreach (var pair in record.Roster)
+            {
+                if (pair.Value.PlayerName == playerName)
+                {
+                    targetCharacterId = pair.Key;
+                    targetEntry = pair.Value;
+                    break;
+                }
+            }
 
-        if (targetEntry.PlayerPosition == GuildPosition.GuildMaster)
-        {
-            await this._coordinationGate.WaitAsync().ConfigureAwait(false);
-            try
+            if (!targetCharacterId.HasValue || targetEntry is null)
+            {
+                this._logger.LogWarning("Member {PlayerName} not found in guild {GuildId}.", playerName, guildId);
+                return;
+            }
+
+            if (targetEntry.PlayerPosition == GuildPosition.GuildMaster)
             {
                 if (record.AllianceMasterGuid is { } masterGuid)
                 {
@@ -466,34 +495,72 @@ public class GuildServer : IGuildServer
                 }
 
                 var priorRivalries = AllianceRivalryEvaluator.CaptureCanonicalRivalPairs(this._guildsByRuntimeId.Values.ToArray());
-                await record.Context.DeleteAsync(record.Entity).ConfigureAwait(false);
-                await record.Context.SaveChangesAsync().ConfigureAwait(false);
+                try
+                {
+                    await record.Context.DeleteAsync(record.Entity).ConfigureAwait(false);
+                    if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
+                    {
+                        await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    this._logger.LogError(ex, "Failed to delete guild {GuildId} while kicking master {PlayerName}.", guildId, playerName);
+                    await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                    return;
+                }
+
                 this.DetachAndDisposeRecordUnlocked(record);
 
                 await AllianceRivalryEvaluator.ReconcileAndPublishAsync(
                     priorRivalries,
                     this._guildsByRuntimeId.Values.ToArray(),
                     this._publisher).ConfigureAwait(false);
+                deletedGuild = true;
             }
-            finally
+            else
             {
-                this._coordinationGate.Release();
+                var persistentMember = record.FindPersistentMember(targetCharacterId.Value);
+                if (persistentMember is not null)
+                {
+                    record.Entity.Members?.Remove(persistentMember);
+                    try
+                    {
+                        await record.Context.DeleteAsync(persistentMember).ConfigureAwait(false);
+                        if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
+                        {
+                            record.Entity.Members?.Add(persistentMember);
+                            await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                            return;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        this._logger.LogError(ex, "Failed to save removal of member {PlayerName} from guild {GuildId}.", playerName, guildId);
+                        record.Entity.Members?.Add(persistentMember);
+                        await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                        return;
+                    }
+                }
+
+                record.Roster.TryRemove(targetCharacterId.Value, out _);
+                kickedMember = true;
             }
-
-            await this._publisher.GuildDeletedAsync(guildId).ConfigureAwait(false);
-            return;
         }
-
-        record.Roster.TryRemove(targetCharacterId.Value, out _);
-        var persistentMember = record.FindPersistentMember(targetCharacterId.Value);
-        if (persistentMember is not null)
+        finally
         {
-            record.Entity.Members?.Remove(persistentMember);
-            await record.Context.DeleteAsync(persistentMember).ConfigureAwait(false);
-            await record.Context.SaveChangesAsync().ConfigureAwait(false);
+            this._coordinationGate.Release();
         }
 
-        await this._publisher.GuildPlayerKickedAsync(playerName).ConfigureAwait(false);
+        if (deletedGuild)
+        {
+            await this._publisher.GuildDeletedAsync(guildId).ConfigureAwait(false);
+        }
+        else if (kickedMember)
+        {
+            await this._publisher.GuildPlayerKickedAsync(playerName).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc />
@@ -515,13 +582,40 @@ public class GuildServer : IGuildServer
     /// <inheritdoc />
     public async ValueTask IncreaseGuildScoreAsync(uint guildId, int amount)
     {
-        if (amount <= 0 || !this._guildsByRuntimeId.TryGetValue(guildId, out var record))
+        if (amount <= 0)
         {
             return;
         }
 
-        record.Entity.Score += amount;
-        await record.Context.SaveChangesAsync().ConfigureAwait(false);
+        await this._coordinationGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
+            {
+                return;
+            }
+
+            var priorScore = record.Entity.Score;
+            record.Entity.Score += amount;
+            try
+            {
+                if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    record.Entity.Score = priorScore;
+                    await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Failed to save score change for guild {GuildId}.", guildId);
+                record.Entity.Score = priorScore;
+                await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            this._coordinationGate.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -561,6 +655,7 @@ public class GuildServer : IGuildServer
                     if (!await masterRecord.Context.SaveChangesAsync().ConfigureAwait(false))
                     {
                         masterRecord.Entity.AllianceGuild = null;
+                        await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
                         return AllianceCreationResult.Error;
                     }
                 }
@@ -569,6 +664,7 @@ public class GuildServer : IGuildServer
                 if (!await targetRecord.Context.SaveChangesAsync().ConfigureAwait(false))
                 {
                     targetRecord.Entity.AllianceGuild = null;
+                    await this.ReloadGuildRecordUnlockedAsync(targetRecord).ConfigureAwait(false);
                     return AllianceCreationResult.Error;
                 }
 
@@ -577,6 +673,8 @@ public class GuildServer : IGuildServer
             catch (Exception ex)
             {
                 this._logger.LogError(ex, "Failed to create alliance between {MasterId} and {TargetId}.", masterGuildId, targetGuildId);
+                await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
+                await this.ReloadGuildRecordUnlockedAsync(targetRecord).ConfigureAwait(false);
                 return AllianceCreationResult.Error;
             }
 
@@ -779,69 +877,88 @@ public class GuildServer : IGuildServer
         GuildPosition targetRole,
         int? maxBattleMasters)
     {
-        if (!IsAssignablePosition(targetRole)
-            || !this._guildsByRuntimeId.TryGetValue(guildId, out var record)
-            || !record.Roster.TryGetValue(characterId, out var rosterEntry))
+        if (!IsAssignablePosition(targetRole))
         {
             return false;
         }
 
-        var dbMember = record.FindPersistentMember(characterId);
-        if (dbMember is null || dbMember.Status == GuildPosition.GuildMaster || rosterEntry.PlayerPosition == GuildPosition.GuildMaster)
+        byte notifyServerId = OfflineServerId;
+        string? notifyPlayerName = null;
+        await this._coordinationGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            return false;
-        }
-
-        if (targetRole == GuildPosition.AssistantMaster)
-        {
-            foreach (var pair in record.Roster)
+            if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record)
+                || !record.Roster.TryGetValue(characterId, out var rosterEntry))
             {
-                if (pair.Key != characterId && pair.Value.PlayerPosition == GuildPosition.AssistantMaster)
+                return false;
+            }
+
+            var dbMember = record.FindPersistentMember(characterId);
+            if (dbMember is null || dbMember.Status == GuildPosition.GuildMaster || rosterEntry.PlayerPosition == GuildPosition.GuildMaster)
+            {
+                return false;
+            }
+
+            if (targetRole == GuildPosition.AssistantMaster)
+            {
+                foreach (var pair in record.Roster)
+                {
+                    if (pair.Key != characterId && pair.Value.PlayerPosition == GuildPosition.AssistantMaster)
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (targetRole == GuildPosition.BattleMaster && maxBattleMasters.HasValue)
+            {
+                var otherBattleMasters = 0;
+                foreach (var pair in record.Roster)
+                {
+                    if (pair.Key != characterId && pair.Value.PlayerPosition == GuildPosition.BattleMaster)
+                    {
+                        otherBattleMasters++;
+                    }
+                }
+
+                if (otherBattleMasters >= maxBattleMasters.Value)
                 {
                     return false;
                 }
             }
-        }
-        else if (targetRole == GuildPosition.BattleMaster && maxBattleMasters.HasValue)
-        {
-            var otherBattleMasters = 0;
-            foreach (var pair in record.Roster)
+
+            var priorStatus = dbMember.Status;
+            dbMember.Status = targetRole;
+            try
             {
-                if (pair.Key != characterId && pair.Value.PlayerPosition == GuildPosition.BattleMaster)
+                if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
                 {
-                    otherBattleMasters++;
+                    dbMember.Status = priorStatus;
+                    await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
+                    return false;
                 }
             }
-
-            if (otherBattleMasters >= maxBattleMasters.Value)
-            {
-                return false;
-            }
-        }
-
-        var priorStatus = dbMember.Status;
-        dbMember.Status = targetRole;
-        try
-        {
-            if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
+            catch (Exception ex)
             {
                 dbMember.Status = priorStatus;
+                this._logger.LogError(ex, "Failed to save role change for character {CharacterId} in guild {GuildId}.", characterId, guildId);
+                await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
                 return false;
             }
+
+            rosterEntry.PlayerPosition = targetRole;
+            notifyServerId = rosterEntry.ServerId;
+            notifyPlayerName = rosterEntry.PlayerName;
         }
-        catch (Exception ex)
+        finally
         {
-            dbMember.Status = priorStatus;
-            this._logger.LogError(ex, "Failed to save role change for character {CharacterId} in guild {GuildId}.", characterId, guildId);
-            return false;
+            this._coordinationGate.Release();
         }
 
-        rosterEntry.PlayerPosition = targetRole;
-        if (rosterEntry.ServerId != OfflineServerId && rosterEntry.PlayerName is not null)
+        if (notifyServerId != OfflineServerId && notifyPlayerName is not null)
         {
             await this._publisher.AssignGuildToPlayerAsync(
-                rosterEntry.ServerId,
-                rosterEntry.PlayerName,
+                notifyServerId,
+                notifyPlayerName,
                 new GuildMemberStatus(guildId, targetRole)).ConfigureAwait(false);
         }
 
@@ -1014,6 +1131,41 @@ public class GuildServer : IGuildServer
             this._guildsByRuntimeId.Values.ToArray(),
             this._publisher).ConfigureAwait(false);
         return true;
+    }
+
+    private async ValueTask ReloadGuildRecordUnlockedAsync(ResidentGuildRecord record)
+    {
+        IGuildServerContext? freshStore = null;
+        try
+        {
+            freshStore = this._persistenceProvider.CreateNewGuildContext();
+            var freshEntity = await freshStore.GetByIdAsync<DataModel.Entities.Guild>(record.PersistentId).ConfigureAwait(false);
+            if (freshEntity is null)
+            {
+                freshStore.Dispose();
+                return;
+            }
+
+            var reloaded = new ResidentGuildRecord(record.RuntimeId, freshEntity, freshStore);
+            freshStore = null;
+            await reloaded.LoadMemberNamesAsync().ConfigureAwait(false);
+            foreach (var (memberId, existingEntry) in record.Roster)
+            {
+                if (reloaded.Roster.TryGetValue(memberId, out var reloadedEntry) && existingEntry.ServerId != OfflineServerId)
+                {
+                    reloadedEntry.ServerId = existingEntry.ServerId;
+                }
+            }
+
+            this._guildsByRuntimeId[record.RuntimeId] = reloaded;
+            this._guildsByPersistentId[record.PersistentId] = reloaded;
+            record.Dispose();
+        }
+        catch (Exception ex)
+        {
+            freshStore?.Dispose();
+            this._logger.LogWarning(ex, "Failed to reload guild {GuildId} after a save failure.", record.RuntimeId);
+        }
     }
 
     private void DetachAndDisposeRecordUnlocked(ResidentGuildRecord record)
