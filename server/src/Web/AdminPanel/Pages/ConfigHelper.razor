@@ -1695,3 +1695,194 @@
         </div>
     }
 </CollapsibleSection>
+
+<CollapsibleSection Title="@L("11. Anti-Flood, Login-Rate & IP-Cap Security Guard", "11. Bảo vệ Chống Flood, Giới hạn Đăng nhập & Giới hạn IP")" StorageKey="ch-security-guard" InitiallyExpanded="false">
+    <p class="text-muted mb-3">
+        @L("Tune per-IP connection caps, login brute-force lockout windows (>= 1 min/sec), packet-flood thresholds, and trade/chat anti-spam limits. Loopback (127.0.0.1 / ::1) is always exempt and lockout can never be 0.",
+           "Cân chỉnh giới hạn kết nối mỗi IP, thời gian khóa brute-force (>= 1 phút/giây), ngưỡng packet-flood và chống spam giao dịch/chat. Địa chỉ loopback (127.0.0.1 / ::1) luôn được miễn trừ và thời gian khóa không bao giờ bằng 0.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-sec-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.SecurityGuardPresets)
+        {
+            var isSelected = string.Equals(this._selectedSecurityPresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-4" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-sec-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectSecurityGuardPreset(preset)">
+                            @L("Load Preset", "Nạp gói này")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">@L("Max Connections Per IP & Loopback Safety", "Giới hạn Kết nối mỗi IP & An toàn Loopback")</div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label for="ch-sec-preauth-max-ip" class="form-label">@L("Pre-Auth Max Concurrent / IP (1–500)", "Pre-Auth Tối đa / IP (1–500)")</label>
+                    <input id="ch-sec-preauth-max-ip" type="number" min="1" max="500" class="form-control form-control-sm" @bind="this._secPreAuthMaxConcurrentPerIp" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-anticheat-max-ip" class="form-label">@L("AntiCheat Max / IP (0=unlimited, 0–100)", "AntiCheat Tối đa / IP (0=không giới hạn)")</label>
+                    <input id="ch-sec-anticheat-max-ip" type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._secAntiCheatMaxConnectionsPerIp" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-login-windows-ip" class="form-label">@L("Game Windows / IP (0=unlimited, 0–500)", "Cửa sổ Game / IP (0=không giới hạn)")</label>
+                    <input id="ch-sec-login-windows-ip" type="number" min="0" max="500" class="form-control form-control-sm" @bind="this._secLoginLimitsMaxWindowsPerIp" />
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check">
+                        <input id="ch-sec-exempt-loopback" class="form-check-input" type="checkbox" @bind="this._secExemptLoopback" />
+                        <label for="ch-sec-exempt-loopback" class="form-check-label">@L("Always Exempt 127.0.0.1 / Loopback", "Luôn miễn trừ 127.0.0.1 / Loopback")</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">@L("Login Brute-Force Lockout Window", "Cửa sổ Khóa Brute-Force Đăng nhập")</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="ch-sec-max-wrong-tries" class="form-label">@L("Max Wrong Tries (1–100)", "Số lần sai tối đa (1–100)")</label>
+                    <input id="ch-sec-max-wrong-tries" type="number" min="1" max="100" class="form-control form-control-sm" @bind="this._secAccountSafetyMaxWrongTries" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-lockout-minutes" class="form-label">@L("Lockout Minutes (>= 1, 1–10080)", "Thời gian khóa (phút >= 1)")</label>
+                    <input id="ch-sec-lockout-minutes" type="number" min="1" max="10080" class="form-control form-control-sm" @bind="this._secAccountSafetyLockoutMinutes" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-strike-threshold" class="form-label">@L("Malformed IP Strike Limit (1–200)", "Ngưỡng gói lỗi mỗi IP (1–200)")</label>
+                    <input id="ch-sec-strike-threshold" type="number" min="1" max="200" class="form-control form-control-sm" @bind="this._secPreAuthMalformedIpStrikeThreshold" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-ban-seconds" class="form-label">@L("Pre-Auth IP Ban Seconds (>= 1, 1–3600)", "Tạm cấm IP Pre-Auth (giây >= 1)")</label>
+                    <input id="ch-sec-ban-seconds" type="number" min="1" max="3600" class="form-control form-control-sm" @bind="this._secPreAuthBanSeconds" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">@L("Packet-Flood Threshold", "Ngưỡng Packet-Flood")</div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <div class="form-check">
+                        <input id="ch-sec-detect-flood" class="form-check-input" type="checkbox" @bind="this._secDetectPacketFlood" />
+                        <label for="ch-sec-detect-flood" class="form-check-label">@L("Detect Packet Flood", "Phát hiện Packet Flood")</label>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-flood-window-sec" class="form-label">@L("Flood Window Seconds (1–60)", "Cửa sổ đo Flood (1–60 giây)")</label>
+                    <input id="ch-sec-flood-window-sec" type="number" min="1" max="60" class="form-control form-control-sm" @bind="this._secPacketFloodWindowSeconds" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-flood-max-packets" class="form-label">@L("Max Packets / Window (10–2000)", "Gói tối đa / Cửa sổ (10–2000)")</label>
+                    <input id="ch-sec-flood-max-packets" type="number" min="10" max="2000" class="form-control form-control-sm" @bind="this._secPacketFloodMaxPacketsPerWindow" />
+                </div>
+                <div class="col-md-3">
+                    <label for="ch-sec-flood-sustained" class="form-label">@L("Sustained Windows (1–20)", "Số cửa sổ liên tiếp (1–20)")</label>
+                    <input id="ch-sec-flood-sustained" type="number" min="1" max="20" class="form-control form-control-sm" @bind="this._secPacketFloodSustainedWindows" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">@L("Trade & Chat Anti-Spam Limits", "Giới hạn Chống Spam Giao dịch & Chat")</div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label for="ch-sec-chat-max-repeats" class="form-label">@L("Chat Max Repeats (0–100)", "Lặp Chat tối đa (0–100)")</label>
+                    <input id="ch-sec-chat-max-repeats" type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._secChatMaximumRepeats" />
+                </div>
+                <div class="col-md-2">
+                    <label for="ch-sec-chat-repeat-sec" class="form-label">@L("Repeat Window (1–3600s)", "Cửa sổ lặp (1–3600s)")</label>
+                    <input id="ch-sec-chat-repeat-sec" type="number" min="1" max="3600" class="form-control form-control-sm" @bind="this._secChatRepeatSeconds" />
+                </div>
+                <div class="col-md-2">
+                    <label for="ch-sec-chat-max-lines" class="form-label">@L("Chat Max Lines (0–100)", "Dòng Chat tối đa (0–100)")</label>
+                    <input id="ch-sec-chat-max-lines" type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._secChatMaximumLines" />
+                </div>
+                <div class="col-md-2">
+                    <label for="ch-sec-chat-line-sec" class="form-label">@L("Line Window (1–3600s)", "Cửa sổ dòng (1–3600s)")</label>
+                    <input id="ch-sec-chat-line-sec" type="number" min="1" max="3600" class="form-control form-control-sm" @bind="this._secChatLineSeconds" />
+                </div>
+                <div class="col-md-2">
+                    <label for="ch-sec-trade-cooldown-hours" class="form-label">@L("Trade Cooldown Hours (0–168)", "Chờ giao dịch (0–168h)")</label>
+                    <input id="ch-sec-trade-cooldown-hours" type="number" min="0" max="168" class="form-control form-control-sm" @bind="this._secPostEscrowTradeCooldownHours" />
+                </div>
+                <div class="col-md-2">
+                    <div class="form-check">
+                        <input id="ch-sec-trade-require-pin" class="form-check-input" type="checkbox" @bind="this._secRequirePinForTrade" />
+                        <label for="ch-sec-trade-require-pin" class="form-check-label">@L("Require PIN for Trade", "Yêu cầu PIN khi Giao dịch")</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-sec-preset" @onclick="this.ApplySecurityGuardPreset">
+            @L("Apply Security Guard Settings", "Áp dụng Bảo vệ Bảo mật")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-sec-defaults" @onclick="this.ResetSecurityGuardDefaults">
+            @L("Reset Security Defaults", "Khôi phục mặc định Bảo mật")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-sec"
+                disabled="@(this._securityGuardRollbackSnapshot is null)"
+                @onclick="this.RollbackSecurityGuardPreset">
+            @L("Rollback", "Hoàn tác")
+        </button>
+    </div>
+
+    @{
+        var secPreview = this.BuildSecurityGuardPreview();
+    }
+    @if (!string.IsNullOrWhiteSpace(secPreview.ValidationError))
+    {
+        <div class="alert alert-warning py-2 mb-2" role="alert" id="ch-sec-preview-warning">
+            @secPreview.ValidationError
+        </div>
+    }
+    <div class="small text-muted mb-2" id="ch-sec-preview-summary">
+        @L($"Previewing {secPreview.RowCount} Anti-Flood, Login-Rate & IP-Cap Security Guard rules.",
+           $"Xem trước {secPreview.RowCount} quy tắc Chống Flood, Giới hạn Đăng nhập & Giới hạn IP.")
+    </div>
+
+    @if (secPreview.Rows.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0" id="ch-sec-preview-table">
+                <thead>
+                    <tr>
+                        <th>@L("Rule", "Quy tắc")</th>
+                        <th>@L("Current", "Hiện tại")</th>
+                        <th>@L("After Apply", "Sau khi áp dụng")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in secPreview.Rows)
+                    {
+                        <tr @key="row.Id">
+                            <td>@row.Label</td>
+                            <td>@row.CurrentValue</td>
+                            <td>@row.NextValue</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</CollapsibleSection>

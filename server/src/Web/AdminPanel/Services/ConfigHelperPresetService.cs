@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Globalization;
+using System.Net;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
@@ -13,6 +14,8 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -24,6 +27,7 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
@@ -6153,4 +6157,641 @@ public static class ConfigHelperPresetService
         string? ErrorMessage,
         int UpdatedCount,
         GuildPartySocialRollbackSnapshot? RollbackSnapshot);
+
+    /// <summary>Minimum allowed pre-auth concurrent connections per IP.</summary>
+    public const int MinPreAuthMaxConcurrentPerIp = 1;
+
+    /// <summary>Maximum allowed pre-auth concurrent connections per IP.</summary>
+    public const int MaxPreAuthMaxConcurrentPerIp = 500;
+
+    /// <summary>Minimum allowed AntiCheat connections per IP (0 = unlimited).</summary>
+    public const int MinAntiCheatMaxConnectionsPerIp = 0;
+
+    /// <summary>Maximum allowed AntiCheat connections per IP.</summary>
+    public const int MaxAntiCheatMaxConnectionsPerIp = 100;
+
+    /// <summary>Minimum allowed login windows per IP (0 = unlimited).</summary>
+    public const int MinLoginLimitsMaxWindowsPerIp = 0;
+
+    /// <summary>Maximum allowed login windows per IP.</summary>
+    public const int MaxLoginLimitsMaxWindowsPerIp = 500;
+
+    /// <summary>Minimum allowed wrong-password attempts before lockout.</summary>
+    public const int MinSecurityWrongTries = 1;
+
+    /// <summary>Maximum allowed wrong-password attempts before lockout.</summary>
+    public const int MaxSecurityWrongTries = 100;
+
+    /// <summary>Minimum allowed account-safety lockout window in minutes (0 is never allowed).</summary>
+    public const int MinSecurityLockoutMinutes = 1;
+
+    /// <summary>Maximum allowed account-safety lockout window in minutes.</summary>
+    public const int MaxSecurityLockoutMinutes = 10_080;
+
+    /// <summary>Minimum allowed pre-auth malformed-packet IP strike threshold.</summary>
+    public const int MinPreAuthMalformedIpStrikeThreshold = 1;
+
+    /// <summary>Maximum allowed pre-auth malformed-packet IP strike threshold.</summary>
+    public const int MaxPreAuthMalformedIpStrikeThreshold = 200;
+
+    /// <summary>Minimum allowed pre-auth IP temporary ban duration in seconds (0 is never allowed).</summary>
+    public const int MinPreAuthBanSeconds = 1;
+
+    /// <summary>Maximum allowed pre-auth IP temporary ban duration in seconds.</summary>
+    public const int MaxPreAuthBanSeconds = 3600;
+
+    /// <summary>Minimum allowed packet-flood measurement window in seconds.</summary>
+    public const int MinPacketFloodWindowSeconds = 1;
+
+    /// <summary>Maximum allowed packet-flood measurement window in seconds.</summary>
+    public const int MaxPacketFloodWindowSeconds = 60;
+
+    /// <summary>Minimum allowed packet-flood max packets per window.</summary>
+    public const int MinPacketFloodMaxPackets = 10;
+
+    /// <summary>Maximum allowed packet-flood max packets per window.</summary>
+    public const int MaxPacketFloodMaxPackets = 2000;
+
+    /// <summary>Minimum allowed consecutive over-limit windows before flagging packet flood.</summary>
+    public const int MinPacketFloodSustainedWindows = 1;
+
+    /// <summary>Maximum allowed consecutive over-limit windows before flagging packet flood.</summary>
+    public const int MaxPacketFloodSustainedWindows = 20;
+
+    /// <summary>Minimum allowed chat spam count (0 = disabled).</summary>
+    public const int MinChatSpamCount = 0;
+
+    /// <summary>Maximum allowed chat spam count.</summary>
+    public const int MaxChatSpamCount = 100;
+
+    /// <summary>Minimum allowed chat spam window in seconds.</summary>
+    public const int MinChatSpamWindowSeconds = 1;
+
+    /// <summary>Maximum allowed chat spam window in seconds.</summary>
+    public const int MaxChatSpamWindowSeconds = 3600;
+
+    /// <summary>Minimum allowed post-escrow trade cooldown in hours (0 = no cooldown).</summary>
+    public const int MinPostEscrowTradeCooldownHours = 0;
+
+    /// <summary>Maximum allowed post-escrow trade cooldown in hours.</summary>
+    public const int MaxPostEscrowTradeCooldownHours = 168;
+
+    /// <summary>
+    /// Built-in presets for Anti-Flood, Login-Rate &amp; IP-Cap Security Guard (<c>UX-RAW-09</c>).
+    /// </summary>
+    public static IReadOnlyList<SecurityGuardPresetDefinition> SecurityGuardPresets { get; } =
+    [
+        new(
+            Id: "home-lan-friendly",
+            NameEn: "Home/LAN Friendly",
+            NameVi: "Thân Thiện Nhà / Quán Net (LAN)",
+            DescriptionEn: "Generous IP caps (128 pre-auth / 16 game windows), 10 wrong tries (5m lockout), 30s pre-auth ban, 600 pkt/5s flood cap, relaxed chat & 1h trade cooldown; loopback always exempt.",
+            DescriptionVi: "Giới hạn IP thoáng (128 kết nối chờ / 16 cửa sổ), 10 lần sai (khóa 5 phút), cấm IP 30s, ngưỡng flood 600 gói/5s, chat thoáng & chờ giao dịch 1h; luôn miễn trừ loopback.",
+            Options: new SecurityGuardTuningOptions(
+                PreAuthMaxConcurrentPerIp: 128,
+                AntiCheatMaxConnectionsPerIp: 16,
+                LoginLimitsMaxWindowsPerIp: 16,
+                ExemptLoopback: true,
+                AccountSafetyMaxWrongTries: 10,
+                AccountSafetyLockoutMinutes: 5,
+                PreAuthMalformedIpStrikeThreshold: 50,
+                PreAuthBanSeconds: 30,
+                DetectPacketFlood: true,
+                PacketFloodWindowSeconds: 5,
+                PacketFloodMaxPacketsPerWindow: 600,
+                PacketFloodSustainedWindows: 5,
+                ChatMaximumRepeats: 5,
+                ChatRepeatSeconds: 10,
+                ChatMaximumLines: 15,
+                ChatLineSeconds: 5,
+                PostEscrowTradeCooldownHours: 1,
+                RequirePinForTrade: false)),
+        new(
+            Id: "public-balanced",
+            NameEn: "Public Balanced",
+            NameVi: "Công Khai Cân Bằng",
+            DescriptionEn: "Recommended public defaults: 64 pre-auth / 3 game windows per IP, 5 wrong tries (30m lockout), 120s pre-auth ban, 300 pkt/5s flood cap, 3 repeats/8 lines chat & 24h trade cooldown.",
+            DescriptionVi: "Mặc định khuyến nghị cho server công khai: 64 kết nối chờ / 3 cửa sổ mỗi IP, 5 lần sai (khóa 30 phút), cấm IP 120s, ngưỡng flood 300 gói/5s, chat 3 lặp/8 dòng & chờ giao dịch 24h.",
+            Options: new SecurityGuardTuningOptions(
+                PreAuthMaxConcurrentPerIp: 64,
+                AntiCheatMaxConnectionsPerIp: 3,
+                LoginLimitsMaxWindowsPerIp: 3,
+                ExemptLoopback: true,
+                AccountSafetyMaxWrongTries: 5,
+                AccountSafetyLockoutMinutes: 30,
+                PreAuthMalformedIpStrikeThreshold: 25,
+                PreAuthBanSeconds: 120,
+                DetectPacketFlood: true,
+                PacketFloodWindowSeconds: 5,
+                PacketFloodMaxPacketsPerWindow: 300,
+                PacketFloodSustainedWindows: 3,
+                ChatMaximumRepeats: 3,
+                ChatRepeatSeconds: 10,
+                ChatMaximumLines: 8,
+                ChatLineSeconds: 5,
+                PostEscrowTradeCooldownHours: 24,
+                RequirePinForTrade: true)),
+        new(
+            Id: "strict-anti-flood",
+            NameEn: "Strict Anti-Flood",
+            NameVi: "Chống Flood Nghiêm Ngặt",
+            DescriptionEn: "Hardened public defense: 24 pre-auth / 2 game windows per IP, 3 wrong tries (60m lockout), 300s pre-auth ban, 180 pkt/3s flood cap, tight chat & 48h trade cooldown; loopback exempt.",
+            DescriptionVi: "Phòng thủ chặt: 24 kết nối chờ / 2 cửa sổ mỗi IP, 3 lần sai (khóa 60 phút), cấm IP 300s, ngưỡng flood 180 gói/3s, chat chặt & chờ giao dịch 48h; luôn miễn trừ loopback.",
+            Options: new SecurityGuardTuningOptions(
+                PreAuthMaxConcurrentPerIp: 24,
+                AntiCheatMaxConnectionsPerIp: 2,
+                LoginLimitsMaxWindowsPerIp: 2,
+                ExemptLoopback: true,
+                AccountSafetyMaxWrongTries: 3,
+                AccountSafetyLockoutMinutes: 60,
+                PreAuthMalformedIpStrikeThreshold: 10,
+                PreAuthBanSeconds: 300,
+                DetectPacketFlood: true,
+                PacketFloodWindowSeconds: 3,
+                PacketFloodMaxPacketsPerWindow: 180,
+                PacketFloodSustainedWindows: 2,
+                ChatMaximumRepeats: 2,
+                ChatRepeatSeconds: 15,
+                ChatMaximumLines: 5,
+                ChatLineSeconds: 5,
+                PostEscrowTradeCooldownHours: 48,
+                RequirePinForTrade: true)),
+    ];
+
+    /// <summary>Returns <see langword="true"/> if <paramref name="address"/> is a loopback address (<c>127.0.0.1</c>, <c>::1</c>, <c>localhost</c>, or <c>127.x.x.x</c>).</summary>
+    public static bool IsLoopbackAddress(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return false;
+        }
+
+        var trimmed = address.Trim();
+        if (string.Equals(trimmed, "localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var host = trimmed;
+        if (trimmed.StartsWith('[') && trimmed.Contains(']'))
+        {
+            host = trimmed[1..trimmed.IndexOf(']')];
+        }
+        else if (!IPAddress.TryParse(trimmed, out _) && trimmed.Contains(':'))
+        {
+            host = trimmed.Split(':')[0];
+        }
+
+        return IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip);
+    }
+
+    /// <summary>Clamps Security Guard options into safe bounds (never allows 0 lockout and always keeps loopback exempt).</summary>
+    public static SecurityGuardTuningOptions ClampSecurityGuardOptions(SecurityGuardTuningOptions options) =>
+        new(
+            PreAuthMaxConcurrentPerIp: Math.Clamp(options.PreAuthMaxConcurrentPerIp, MinPreAuthMaxConcurrentPerIp, MaxPreAuthMaxConcurrentPerIp),
+            AntiCheatMaxConnectionsPerIp: Math.Clamp(options.AntiCheatMaxConnectionsPerIp, MinAntiCheatMaxConnectionsPerIp, MaxAntiCheatMaxConnectionsPerIp),
+            LoginLimitsMaxWindowsPerIp: Math.Clamp(options.LoginLimitsMaxWindowsPerIp, MinLoginLimitsMaxWindowsPerIp, MaxLoginLimitsMaxWindowsPerIp),
+            ExemptLoopback: true,
+            AccountSafetyMaxWrongTries: Math.Clamp(options.AccountSafetyMaxWrongTries, MinSecurityWrongTries, MaxSecurityWrongTries),
+            AccountSafetyLockoutMinutes: Math.Clamp(options.AccountSafetyLockoutMinutes, MinSecurityLockoutMinutes, MaxSecurityLockoutMinutes),
+            PreAuthMalformedIpStrikeThreshold: Math.Clamp(options.PreAuthMalformedIpStrikeThreshold, MinPreAuthMalformedIpStrikeThreshold, MaxPreAuthMalformedIpStrikeThreshold),
+            PreAuthBanSeconds: Math.Clamp(options.PreAuthBanSeconds, MinPreAuthBanSeconds, MaxPreAuthBanSeconds),
+            DetectPacketFlood: options.DetectPacketFlood,
+            PacketFloodWindowSeconds: Math.Clamp(options.PacketFloodWindowSeconds, MinPacketFloodWindowSeconds, MaxPacketFloodWindowSeconds),
+            PacketFloodMaxPacketsPerWindow: Math.Clamp(options.PacketFloodMaxPacketsPerWindow, MinPacketFloodMaxPackets, MaxPacketFloodMaxPackets),
+            PacketFloodSustainedWindows: Math.Clamp(options.PacketFloodSustainedWindows, MinPacketFloodSustainedWindows, MaxPacketFloodSustainedWindows),
+            ChatMaximumRepeats: Math.Clamp(options.ChatMaximumRepeats, MinChatSpamCount, MaxChatSpamCount),
+            ChatRepeatSeconds: Math.Clamp(options.ChatRepeatSeconds, MinChatSpamWindowSeconds, MaxChatSpamWindowSeconds),
+            ChatMaximumLines: Math.Clamp(options.ChatMaximumLines, MinChatSpamCount, MaxChatSpamCount),
+            ChatLineSeconds: Math.Clamp(options.ChatLineSeconds, MinChatSpamWindowSeconds, MaxChatSpamWindowSeconds),
+            PostEscrowTradeCooldownHours: Math.Clamp(options.PostEscrowTradeCooldownHours, MinPostEscrowTradeCooldownHours, MaxPostEscrowTradeCooldownHours),
+            RequirePinForTrade: options.RequirePinForTrade);
+
+    /// <summary>Validates Security Guard options against strict bounds, refusing 0 lockout and loopback bans.</summary>
+    public static PresetValidationResult ValidateSecurityGuardTuning(
+        SecurityGuardTuningOptions options,
+        bool vi = false,
+        string? targetLockoutIp = null)
+    {
+        if (!options.ExemptLoopback || IsLoopbackAddress(targetLockoutIp))
+        {
+            return PresetValidationResult.Fail(vi
+                ? "Không thể khóa hoặc tắt miễn trừ cho địa chỉ loopback (127.0.0.1 / ::1)."
+                : "Loopback addresses (127.0.0.1 / ::1) cannot be locked out; loopback exemption must remain enabled.");
+        }
+
+        if (options.PreAuthMaxConcurrentPerIp is < MinPreAuthMaxConcurrentPerIp or > MaxPreAuthMaxConcurrentPerIp)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giới hạn kết nối pre-auth mỗi IP phải từ {MinPreAuthMaxConcurrentPerIp} đến {MaxPreAuthMaxConcurrentPerIp}."
+                : $"Pre-auth max connections per IP must be between {MinPreAuthMaxConcurrentPerIp} and {MaxPreAuthMaxConcurrentPerIp}.");
+        }
+
+        if (options.AntiCheatMaxConnectionsPerIp is < MinAntiCheatMaxConnectionsPerIp or > MaxAntiCheatMaxConnectionsPerIp)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giới hạn AntiCheat mỗi IP phải từ {MinAntiCheatMaxConnectionsPerIp} đến {MaxAntiCheatMaxConnectionsPerIp} (0 = không giới hạn)."
+                : $"AntiCheat max connections per IP must be between {MinAntiCheatMaxConnectionsPerIp} and {MaxAntiCheatMaxConnectionsPerIp} (0 = unlimited).");
+        }
+
+        if (options.LoginLimitsMaxWindowsPerIp is < MinLoginLimitsMaxWindowsPerIp or > MaxLoginLimitsMaxWindowsPerIp)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giới hạn cửa sổ đăng nhập mỗi IP phải từ {MinLoginLimitsMaxWindowsPerIp} đến {MaxLoginLimitsMaxWindowsPerIp} (0 = không giới hạn)."
+                : $"Login windows per IP must be between {MinLoginLimitsMaxWindowsPerIp} and {MaxLoginLimitsMaxWindowsPerIp} (0 = unlimited).");
+        }
+
+        if (options.AccountSafetyMaxWrongTries is < MinSecurityWrongTries or > MaxSecurityWrongTries)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số lần nhập sai trước khi khóa phải từ {MinSecurityWrongTries} đến {MaxSecurityWrongTries}."
+                : $"Max wrong attempts before lockout must be between {MinSecurityWrongTries} and {MaxSecurityWrongTries}.");
+        }
+
+        if (options.AccountSafetyLockoutMinutes is < MinSecurityLockoutMinutes or > MaxSecurityLockoutMinutes)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thời gian khóa đăng nhập / PIN không được bằng 0 (phải từ {MinSecurityLockoutMinutes} đến {MaxSecurityLockoutMinutes} phút)."
+                : $"Login / PIN lockout duration cannot be 0 (must be between {MinSecurityLockoutMinutes} and {MaxSecurityLockoutMinutes} minutes).");
+        }
+
+        if (options.PreAuthMalformedIpStrikeThreshold is < MinPreAuthMalformedIpStrikeThreshold or > MaxPreAuthMalformedIpStrikeThreshold)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Ngưỡng gói lỗi mỗi IP phải từ {MinPreAuthMalformedIpStrikeThreshold} đến {MaxPreAuthMalformedIpStrikeThreshold}."
+                : $"Pre-auth malformed-packet IP strike threshold must be between {MinPreAuthMalformedIpStrikeThreshold} and {MaxPreAuthMalformedIpStrikeThreshold}.");
+        }
+
+        if (options.PreAuthBanSeconds is < MinPreAuthBanSeconds or > MaxPreAuthBanSeconds)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thời gian tạm cấm IP pre-auth không được bằng 0 (phải từ {MinPreAuthBanSeconds} đến {MaxPreAuthBanSeconds} giây)."
+                : $"Pre-auth IP ban duration cannot be 0 (must be between {MinPreAuthBanSeconds} and {MaxPreAuthBanSeconds} seconds).");
+        }
+
+        if (options.PacketFloodWindowSeconds is < MinPacketFloodWindowSeconds or > MaxPacketFloodWindowSeconds)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Cửa sổ đo packet-flood phải từ {MinPacketFloodWindowSeconds} đến {MaxPacketFloodWindowSeconds} giây."
+                : $"Packet-flood window must be between {MinPacketFloodWindowSeconds} and {MaxPacketFloodWindowSeconds} seconds.");
+        }
+
+        if (options.PacketFloodMaxPacketsPerWindow is < MinPacketFloodMaxPackets or > MaxPacketFloodMaxPackets)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số gói tin tối đa mỗi cửa sổ phải từ {MinPacketFloodMaxPackets} đến {MaxPacketFloodMaxPackets}."
+                : $"Packet-flood max packets per window must be between {MinPacketFloodMaxPackets} and {MaxPacketFloodMaxPackets}.");
+        }
+
+        if (options.PacketFloodSustainedWindows is < MinPacketFloodSustainedWindows or > MaxPacketFloodSustainedWindows)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số cửa sổ liên tiếp vượt ngưỡng phải từ {MinPacketFloodSustainedWindows} đến {MaxPacketFloodSustainedWindows}."
+                : $"Packet-flood sustained windows must be between {MinPacketFloodSustainedWindows} and {MaxPacketFloodSustainedWindows}.");
+        }
+
+        if (options.ChatMaximumRepeats is < MinChatSpamCount or > MaxChatSpamCount)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số lần lặp tin nhắn tối đa phải từ {MinChatSpamCount} đến {MaxChatSpamCount}."
+                : $"Chat max repeats must be between {MinChatSpamCount} and {MaxChatSpamCount}.");
+        }
+
+        if (options.ChatRepeatSeconds is < MinChatSpamWindowSeconds or > MaxChatSpamWindowSeconds)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thời gian đếm lặp chat phải từ {MinChatSpamWindowSeconds} đến {MaxChatSpamWindowSeconds} giây."
+                : $"Chat repeat window must be between {MinChatSpamWindowSeconds} and {MaxChatSpamWindowSeconds} seconds.");
+        }
+
+        if (options.ChatMaximumLines is < MinChatSpamCount or > MaxChatSpamCount)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Số dòng chat tối đa mỗi cửa sổ phải từ {MinChatSpamCount} đến {MaxChatSpamCount}."
+                : $"Chat max lines must be between {MinChatSpamCount} and {MaxChatSpamCount}.");
+        }
+
+        if (options.ChatLineSeconds is < MinChatSpamWindowSeconds or > MaxChatSpamWindowSeconds)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thời gian đếm dòng chat phải từ {MinChatSpamWindowSeconds} đến {MaxChatSpamWindowSeconds} giây."
+                : $"Chat line window must be between {MinChatSpamWindowSeconds} and {MaxChatSpamWindowSeconds} seconds.");
+        }
+
+        if (options.PostEscrowTradeCooldownHours is < MinPostEscrowTradeCooldownHours or > MaxPostEscrowTradeCooldownHours)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Thời gian chờ giao dịch sau Escrow phải từ {MinPostEscrowTradeCooldownHours} đến {MaxPostEscrowTradeCooldownHours} giờ."
+                : $"Post-escrow trade cooldown must be between {MinPostEscrowTradeCooldownHours} and {MaxPostEscrowTradeCooldownHours} hours.");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>Builds a non-mutating preview of Anti-Flood, Login-Rate &amp; IP-Cap Security Guard changes.</summary>
+    public static SecurityGuardPresetPreview PreviewSecurityGuardTuning(
+        SecurityGuardState state,
+        SecurityGuardTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateSecurityGuardTuning(options, vi);
+        var clamped = ClampSecurityGuardOptions(options);
+        var host = state.HostSettings ?? new HostSettings();
+        var ac = state.AntiCheat ?? new AntiCheatConfiguration();
+        var limits = state.LoginLimits ?? new LoginLimitsSettings();
+        var safety = state.AccountSafety ?? new AccountSafetyConfiguration();
+        var spam = state.ChatSpamGuard ?? new ChatSpamGuardConfiguration();
+        var escrow = state.Escrow ?? new EscrowConfiguration();
+
+        var yes = vi ? "Bật" : "On";
+        var no = vi ? "Tắt" : "Off";
+
+        var rows = new List<SecurityGuardPreviewRow>
+        {
+            new("sec-preauth-ip", vi ? "Pre-Auth tối đa / IP" : "Pre-Auth Max / IP", host.PreAuthMaxConcurrentPerIp.ToString(CultureInfo.InvariantCulture), clamped.PreAuthMaxConcurrentPerIp.ToString(CultureInfo.InvariantCulture)),
+            new("sec-ac-ip", vi ? "AntiCheat tối đa / IP" : "AntiCheat Max / IP", ac.MaxConnectionsPerIp.ToString(CultureInfo.InvariantCulture), clamped.AntiCheatMaxConnectionsPerIp.ToString(CultureInfo.InvariantCulture)),
+            new("sec-login-ip", vi ? "Cửa sổ game tối đa / IP" : "Login Windows / IP", limits.MaxWindowsPerIp.ToString(CultureInfo.InvariantCulture), clamped.LoginLimitsMaxWindowsPerIp.ToString(CultureInfo.InvariantCulture)),
+            new("sec-loopback", vi ? "Miễn trừ 127.0.0.1 (Loopback)" : "Loopback (127.0.0.1) Exempt", host.PreAuthExemptLoopback ? yes : no, yes),
+            new("sec-wrong-tries", vi ? "Số lần sai trước khi khóa" : "Max Wrong Tries", safety.MaxWrongTries.ToString(CultureInfo.InvariantCulture), clamped.AccountSafetyMaxWrongTries.ToString(CultureInfo.InvariantCulture)),
+            new("sec-lockout-min", vi ? "Thời gian khóa (phút)" : "Lockout Window (min)", $"{safety.LockoutMinutes}m", $"{clamped.AccountSafetyLockoutMinutes}m"),
+            new("sec-ban-sec", vi ? "Tạm cấm IP Pre-Auth (giây)" : "Pre-Auth IP Ban (sec)", $"{host.PreAuthBanSeconds:0}s", $"{clamped.PreAuthBanSeconds}s"),
+            new("sec-flood", vi ? "Ngưỡng Packet-Flood" : "Packet-Flood Threshold", ac.DetectPacketFlood ? $"{ac.PacketFloodMaxPacketsPerWindow} / {ac.PacketFloodWindowSeconds}s (x{ac.PacketFloodSustainedWindows})" : no, clamped.DetectPacketFlood ? $"{clamped.PacketFloodMaxPacketsPerWindow} / {clamped.PacketFloodWindowSeconds}s (x{clamped.PacketFloodSustainedWindows})" : no),
+            new("sec-chat-spam", vi ? "Chống spam chat (Lặp / Dòng)" : "Chat Anti-Spam (Repeats / Lines)", $"{spam.MaximumRepeats}/{spam.RepeatSeconds}s | {spam.MaximumLines}/{spam.LineSeconds}s", $"{clamped.ChatMaximumRepeats}/{clamped.ChatRepeatSeconds}s | {clamped.ChatMaximumLines}/{clamped.ChatLineSeconds}s"),
+            new("sec-trade-guard", vi ? "Giao dịch (Chờ Escrow / PIN)" : "Trade Guard (Cooldown / PIN)", $"{escrow.PostEscrowTradeCooldownHours}h / {(safety.RequireForTrade ? yes : no)}", $"{clamped.PostEscrowTradeCooldownHours}h / {(clamped.RequirePinForTrade ? yes : no)}"),
+        };
+
+        return new SecurityGuardPresetPreview(
+            RowCount: rows.Count,
+            ValidationError: validation.IsValid ? null : validation.ErrorMessage,
+            Rows: rows);
+    }
+
+    /// <summary>Captures a rollback snapshot of Security Guard state.</summary>
+    public static SecurityGuardRollbackSnapshot CaptureSecurityGuardSnapshot(SecurityGuardState state)
+    {
+        var host = state.HostSettings ?? new HostSettings();
+        var ac = state.AntiCheat ?? new AntiCheatConfiguration();
+        var limits = state.LoginLimits ?? new LoginLimitsSettings();
+        var safety = state.AccountSafety ?? new AccountSafetyConfiguration();
+        var spam = state.ChatSpamGuard ?? new ChatSpamGuardConfiguration();
+        var escrow = state.Escrow ?? new EscrowConfiguration();
+
+        return new SecurityGuardRollbackSnapshot(
+            PreAuthMaxConcurrentPerIp: host.PreAuthMaxConcurrentPerIp,
+            PreAuthExemptLoopback: host.PreAuthExemptLoopback,
+            PreAuthMalformedIpStrikeThreshold: host.PreAuthMalformedIpStrikeThreshold,
+            PreAuthBanSeconds: host.PreAuthBanSeconds,
+            AntiCheatMaxConnectionsPerIp: ac.MaxConnectionsPerIp,
+            AntiCheatExemptLoopback: ac.ExemptLoopbackFromIpLimit,
+            DetectPacketFlood: ac.DetectPacketFlood,
+            PacketFloodWindowSeconds: ac.PacketFloodWindowSeconds,
+            PacketFloodMaxPacketsPerWindow: ac.PacketFloodMaxPacketsPerWindow,
+            PacketFloodSustainedWindows: ac.PacketFloodSustainedWindows,
+            LoginLimitsMaxWindowsPerIp: limits.MaxWindowsPerIp,
+            LoginLimitsExemptHostPc: limits.ExemptHostPc,
+            AccountSafetyMaxWrongTries: safety.MaxWrongTries,
+            AccountSafetyLockoutMinutes: safety.LockoutMinutes,
+            RequirePinForTrade: safety.RequireForTrade,
+            ChatMaximumRepeats: spam.MaximumRepeats,
+            ChatRepeatSeconds: spam.RepeatSeconds,
+            ChatMaximumLines: spam.MaximumLines,
+            ChatLineSeconds: spam.LineSeconds,
+            PostEscrowTradeCooldownHours: escrow.PostEscrowTradeCooldownHours);
+    }
+
+    /// <summary>Validates and applies Security Guard settings, returning a rollback snapshot.</summary>
+    public static SecurityGuardPresetApplyResult ApplySecurityGuardTuning(
+        SecurityGuardState state,
+        SecurityGuardTuningOptions options,
+        bool vi = false,
+        string? targetLockoutIp = null)
+    {
+        var validation = ValidateSecurityGuardTuning(options, vi, targetLockoutIp);
+        if (!validation.IsValid)
+        {
+            return new SecurityGuardPresetApplyResult(false, validation.ErrorMessage, 0, null);
+        }
+
+        var snapshot = CaptureSecurityGuardSnapshot(state);
+        var clamped = ClampSecurityGuardOptions(options);
+        var updated = 0;
+
+        if (state.HostSettings is { } host)
+        {
+            host.PreAuthMaxConcurrentPerIp = clamped.PreAuthMaxConcurrentPerIp;
+            host.PreAuthExemptLoopback = true;
+            host.PreAuthMalformedIpStrikeThreshold = clamped.PreAuthMalformedIpStrikeThreshold;
+            host.PreAuthBanSeconds = clamped.PreAuthBanSeconds;
+            updated += 4;
+        }
+
+        if (state.AntiCheat is { } ac)
+        {
+            ac.MaxConnectionsPerIp = clamped.AntiCheatMaxConnectionsPerIp;
+            ac.ExemptLoopbackFromIpLimit = true;
+            ac.DetectPacketFlood = clamped.DetectPacketFlood;
+            ac.PacketFloodWindowSeconds = clamped.PacketFloodWindowSeconds;
+            ac.PacketFloodMaxPacketsPerWindow = clamped.PacketFloodMaxPacketsPerWindow;
+            ac.PacketFloodSustainedWindows = clamped.PacketFloodSustainedWindows;
+            updated += 6;
+        }
+
+        if (state.LoginLimits is { } limits)
+        {
+            limits.MaxWindowsPerIp = clamped.LoginLimitsMaxWindowsPerIp;
+            limits.ExemptHostPc = true;
+            updated += 2;
+        }
+
+        if (state.AccountSafety is { } safety)
+        {
+            safety.MaxWrongTries = clamped.AccountSafetyMaxWrongTries;
+            safety.LockoutMinutes = clamped.AccountSafetyLockoutMinutes;
+            safety.RequireForTrade = clamped.RequirePinForTrade;
+            updated += 3;
+        }
+
+        if (state.ChatSpamGuard is { } spam)
+        {
+            spam.MaximumRepeats = clamped.ChatMaximumRepeats;
+            spam.RepeatSeconds = clamped.ChatRepeatSeconds;
+            spam.MaximumLines = clamped.ChatMaximumLines;
+            spam.LineSeconds = clamped.ChatLineSeconds;
+            updated += 4;
+        }
+
+        if (state.Escrow is { } escrow)
+        {
+            escrow.PostEscrowTradeCooldownHours = clamped.PostEscrowTradeCooldownHours;
+            updated++;
+        }
+
+        return new SecurityGuardPresetApplyResult(true, null, updated, snapshot);
+    }
+
+    /// <summary>Safely resets Security Guard settings to <c>Public Balanced</c> defaults.</summary>
+    public static SecurityGuardPresetApplyResult ResetSecurityGuardToDefaults(SecurityGuardState state) =>
+        ApplySecurityGuardTuning(state, SecurityGuardPresets[1].Options, vi: false);
+
+    /// <summary>Restores a previously captured <see cref="SecurityGuardRollbackSnapshot"/>.</summary>
+    public static int RollbackSecurityGuardSnapshot(
+        SecurityGuardState state,
+        SecurityGuardRollbackSnapshot snapshot)
+    {
+        var restored = 0;
+
+        if (state.HostSettings is { } host)
+        {
+            host.PreAuthMaxConcurrentPerIp = snapshot.PreAuthMaxConcurrentPerIp;
+            host.PreAuthExemptLoopback = snapshot.PreAuthExemptLoopback;
+            host.PreAuthMalformedIpStrikeThreshold = snapshot.PreAuthMalformedIpStrikeThreshold;
+            host.PreAuthBanSeconds = snapshot.PreAuthBanSeconds;
+            restored += 4;
+        }
+
+        if (state.AntiCheat is { } ac)
+        {
+            ac.MaxConnectionsPerIp = snapshot.AntiCheatMaxConnectionsPerIp;
+            ac.ExemptLoopbackFromIpLimit = snapshot.AntiCheatExemptLoopback;
+            ac.DetectPacketFlood = snapshot.DetectPacketFlood;
+            ac.PacketFloodWindowSeconds = snapshot.PacketFloodWindowSeconds;
+            ac.PacketFloodMaxPacketsPerWindow = snapshot.PacketFloodMaxPacketsPerWindow;
+            ac.PacketFloodSustainedWindows = snapshot.PacketFloodSustainedWindows;
+            restored += 6;
+        }
+
+        if (state.LoginLimits is { } limits)
+        {
+            limits.MaxWindowsPerIp = snapshot.LoginLimitsMaxWindowsPerIp;
+            limits.ExemptHostPc = snapshot.LoginLimitsExemptHostPc;
+            restored += 2;
+        }
+
+        if (state.AccountSafety is { } safety)
+        {
+            safety.MaxWrongTries = snapshot.AccountSafetyMaxWrongTries;
+            safety.LockoutMinutes = snapshot.AccountSafetyLockoutMinutes;
+            safety.RequireForTrade = snapshot.RequirePinForTrade;
+            restored += 3;
+        }
+
+        if (state.ChatSpamGuard is { } spam)
+        {
+            spam.MaximumRepeats = snapshot.ChatMaximumRepeats;
+            spam.RepeatSeconds = snapshot.ChatRepeatSeconds;
+            spam.MaximumLines = snapshot.ChatMaximumLines;
+            spam.LineSeconds = snapshot.ChatLineSeconds;
+            restored += 4;
+        }
+
+        if (state.Escrow is { } escrow)
+        {
+            escrow.PostEscrowTradeCooldownHours = snapshot.PostEscrowTradeCooldownHours;
+            restored++;
+        }
+
+        return restored;
+    }
+
+    /// <summary>State container for Anti-Flood, Login-Rate &amp; IP-Cap Security Guard.</summary>
+    public sealed class SecurityGuardState
+    {
+        /// <summary>Gets or sets the host settings (pre-auth IP cap, loopback exemption, strike threshold, ban seconds).</summary>
+        public HostSettings? HostSettings { get; set; }
+
+        /// <summary>Gets or sets the anti-cheat configuration (per-IP cap &amp; packet-flood threshold).</summary>
+        public AntiCheatConfiguration? AntiCheat { get; set; }
+
+        /// <summary>Gets or sets the unified login limits settings (per-IP game window cap &amp; host PC exemption).</summary>
+        public LoginLimitsSettings? LoginLimits { get; set; }
+
+        /// <summary>Gets or sets the account safety configuration (wrong-try lockout window &amp; trade PIN guard).</summary>
+        public AccountSafetyConfiguration? AccountSafety { get; set; }
+
+        /// <summary>Gets or sets the chat spam guard configuration.</summary>
+        public ChatSpamGuardConfiguration? ChatSpamGuard { get; set; }
+
+        /// <summary>Gets or sets the escrow configuration (post-escrow trade cooldown hours).</summary>
+        public EscrowConfiguration? Escrow { get; set; }
+    }
+
+    /// <summary>Tuning options for Anti-Flood, Login-Rate &amp; IP-Cap Security Guard.</summary>
+    public sealed record SecurityGuardTuningOptions(
+        int PreAuthMaxConcurrentPerIp,
+        int AntiCheatMaxConnectionsPerIp,
+        int LoginLimitsMaxWindowsPerIp,
+        bool ExemptLoopback,
+        int AccountSafetyMaxWrongTries,
+        int AccountSafetyLockoutMinutes,
+        int PreAuthMalformedIpStrikeThreshold,
+        int PreAuthBanSeconds,
+        bool DetectPacketFlood,
+        int PacketFloodWindowSeconds,
+        int PacketFloodMaxPacketsPerWindow,
+        int PacketFloodSustainedWindows,
+        int ChatMaximumRepeats,
+        int ChatRepeatSeconds,
+        int ChatMaximumLines,
+        int ChatLineSeconds,
+        int PostEscrowTradeCooldownHours,
+        bool RequirePinForTrade);
+
+    /// <summary>Named preset definition for Anti-Flood, Login-Rate &amp; IP-Cap Security Guard.</summary>
+    public sealed record SecurityGuardPresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        SecurityGuardTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Preview row for Anti-Flood, Login-Rate &amp; IP-Cap Security Guard.</summary>
+    public sealed record SecurityGuardPreviewRow(
+        string Id,
+        string Label,
+        string CurrentValue,
+        string NextValue);
+
+    /// <summary>Non-mutating preview for Anti-Flood, Login-Rate &amp; IP-Cap Security Guard.</summary>
+    public sealed record SecurityGuardPresetPreview(
+        int RowCount,
+        string? ValidationError,
+        IReadOnlyList<SecurityGuardPreviewRow> Rows);
+
+    /// <summary>Rollback snapshot for Anti-Flood, Login-Rate &amp; IP-Cap Security Guard.</summary>
+    public sealed record SecurityGuardRollbackSnapshot(
+        int PreAuthMaxConcurrentPerIp,
+        bool PreAuthExemptLoopback,
+        int PreAuthMalformedIpStrikeThreshold,
+        double PreAuthBanSeconds,
+        int AntiCheatMaxConnectionsPerIp,
+        bool AntiCheatExemptLoopback,
+        bool DetectPacketFlood,
+        int PacketFloodWindowSeconds,
+        int PacketFloodMaxPacketsPerWindow,
+        int PacketFloodSustainedWindows,
+        int LoginLimitsMaxWindowsPerIp,
+        bool LoginLimitsExemptHostPc,
+        int AccountSafetyMaxWrongTries,
+        int AccountSafetyLockoutMinutes,
+        bool RequirePinForTrade,
+        int ChatMaximumRepeats,
+        int ChatRepeatSeconds,
+        int ChatMaximumLines,
+        int ChatLineSeconds,
+        int PostEscrowTradeCooldownHours);
+
+    /// <summary>Result of applying or resetting Security Guard settings.</summary>
+    public sealed record SecurityGuardPresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedCount,
+        SecurityGuardRollbackSnapshot? RollbackSnapshot);
 }

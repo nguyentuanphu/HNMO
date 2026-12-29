@@ -11,6 +11,8 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -258,6 +260,34 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private bool _chatSpamGuardActive = true;
     private bool _guildPartySocialDirty;
 
+    private string _selectedSecurityPresetId = "public-balanced";
+    private ConfigHelperPresetService.SecurityGuardState _securityGuardState = new();
+    private ConfigHelperPresetService.SecurityGuardRollbackSnapshot? _securityGuardRollbackSnapshot;
+    private PlugInSettingsEdit? _antiCheatEdit;
+    private bool _antiCheatActive = true;
+    private PlugInSettingsEdit? _accountSafetyEdit;
+    private bool _accountSafetyActive = true;
+    private bool _securityGuardDirty;
+
+    private int _secPreAuthMaxConcurrentPerIp = 64;
+    private int _secAntiCheatMaxConnectionsPerIp = 3;
+    private int _secLoginLimitsMaxWindowsPerIp = 3;
+    private bool _secExemptLoopback = true;
+    private int _secAccountSafetyMaxWrongTries = 5;
+    private int _secAccountSafetyLockoutMinutes = 30;
+    private int _secPreAuthMalformedIpStrikeThreshold = 25;
+    private int _secPreAuthBanSeconds = 120;
+    private bool _secDetectPacketFlood = true;
+    private int _secPacketFloodWindowSeconds = 5;
+    private int _secPacketFloodMaxPacketsPerWindow = 300;
+    private int _secPacketFloodSustainedWindows = 3;
+    private int _secChatMaximumRepeats = 3;
+    private int _secChatRepeatSeconds = 10;
+    private int _secChatMaximumLines = 8;
+    private int _secChatLineSeconds = 5;
+    private int _secPostEscrowTradeCooldownHours = 24;
+    private bool _secRequirePinForTrade = true;
+
     private int _gpsGuildMinCreateLevel = 150;
     private int _gpsGuildMaxMembers = 80;
     private int _gpsMaxAlliances = 5;
@@ -376,6 +406,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             await this.LoadProgressionStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadShopVipStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadGuildPartySocialStateAsync(config, cancellationToken).ConfigureAwait(true);
+            await this.LoadSecurityGuardStateAsync(cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -1782,6 +1813,48 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._guildPartySocialDirty = false;
             }
 
+            if (this._securityGuardDirty)
+            {
+                if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider secPersistence
+                    && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations secPluginOps)
+                {
+                    if (this._antiCheatEdit is not null && this._securityGuardState.AntiCheat is not null)
+                    {
+                        await this._antiCheatEdit.SaveAsync(secPersistence, secPluginOps, this._securityGuardState.AntiCheat, this._antiCheatActive).ConfigureAwait(true);
+                    }
+
+                    if (this._accountSafetyEdit is not null && this._securityGuardState.AccountSafety is not null)
+                    {
+                        await this._accountSafetyEdit.SaveAsync(secPersistence, secPluginOps, this._securityGuardState.AccountSafety, this._accountSafetyActive).ConfigureAwait(true);
+                    }
+
+                    if (this._chatSpamGuardEdit is not null && this._securityGuardState.ChatSpamGuard is not null)
+                    {
+                        await this._chatSpamGuardEdit.SaveAsync(secPersistence, secPluginOps, this._securityGuardState.ChatSpamGuard, this._chatSpamGuardActive).ConfigureAwait(true);
+                    }
+
+                    if (this._escrowEdit is not null && this._securityGuardState.Escrow is not null)
+                    {
+                        await this._escrowEdit.SaveAsync(secPersistence, secPluginOps, this._securityGuardState.Escrow, this._escrowActive).ConfigureAwait(true);
+                    }
+                }
+
+                if (this.Services?.GetService(typeof(IHostSettingsService)) is IHostSettingsService hostSettingsService
+                    && this._securityGuardState.HostSettings is not null)
+                {
+                    await hostSettingsService.SaveAsync(this._securityGuardState.HostSettings, null, this._disposeCts?.Token ?? CancellationToken.None).ConfigureAwait(true);
+                }
+
+                if (this._securityGuardState.LoginLimits is not null
+                    && (LoginLimits.SettingsPathForTests is not null || LoginLimits.HasSavedLimits))
+                {
+                    var limitsPath = LoginLimits.SettingsPathForTests?.Invoke() ?? LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+                    LoginLimitsStore.Save(limitsPath, this._securityGuardState.LoginLimits);
+                }
+
+                this._securityGuardDirty = false;
+            }
+
             var msg = L("Configuration changes saved.", "Đã lưu thay đổi cấu hình.");
             this.SetStatus(msg, isError: false);
             this.ToastService.ShowSuccess(msg);
@@ -1994,6 +2067,211 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this.SetStatus(
             L($"Rolled back {restored} Guild, Alliance, Party-EXP & Social settings.",
               $"Đã hoàn tác {restored} mục cấu hình Bang hội, Liên minh, EXP Tổ đội & Giao tiếp."),
+            isError: false);
+    }
+
+    private async Task LoadSecurityGuardStateAsync(CancellationToken cancellationToken)
+    {
+        var hostSettings = this.Services?.GetService(typeof(IHostSettingsService)) is IHostSettingsService hostSettingsService
+            ? hostSettingsService.Load()
+            : new HostSettings();
+
+        LoginLimitsSettings? loginLimits = null;
+        if (LoginLimits.SettingsPathForTests is not null || LoginLimits.HasSavedLimits)
+        {
+            var limitsPath = LoginLimits.SettingsPathForTests?.Invoke() ?? LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            loginLimits = LoginLimitsStore.TryLoad(limitsPath);
+        }
+
+        loginLimits ??= new LoginLimitsSettings();
+
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, acActive, acSaved) = await PlugInSettings.ReadStoredAsync<AntiCheatConfiguration>(persistence, typeof(AntiCheatPlugIn), cancellationToken).ConfigureAwait(true);
+            var (_, safetyActive, safetySaved) = await PlugInSettings.ReadStoredAsync<AccountSafetyConfiguration>(persistence, typeof(AccountSafetyPlugIn), cancellationToken).ConfigureAwait(true);
+
+            this._antiCheatActive = acActive;
+            this._accountSafetyActive = safetyActive;
+
+            this._antiCheatEdit = PlugInSettingsEdit.Of(typeof(AntiCheatPlugIn), acSaved, acActive);
+            this._accountSafetyEdit = PlugInSettingsEdit.Of(typeof(AccountSafetyPlugIn), safetySaved, safetyActive);
+
+            this._securityGuardState = new ConfigHelperPresetService.SecurityGuardState
+            {
+                HostSettings = hostSettings,
+                AntiCheat = acSaved ?? new AntiCheatConfiguration(),
+                LoginLimits = loginLimits,
+                AccountSafety = safetySaved ?? new AccountSafetyConfiguration(),
+                ChatSpamGuard = this._guildPartySocialState.ChatSpamGuard ?? new ChatSpamGuardConfiguration(),
+                Escrow = this._economyState.Escrow ?? new EscrowConfiguration(),
+            };
+        }
+        else
+        {
+            this._securityGuardState = new ConfigHelperPresetService.SecurityGuardState
+            {
+                HostSettings = hostSettings,
+                AntiCheat = new AntiCheatConfiguration(),
+                LoginLimits = loginLimits,
+                AccountSafety = new AccountSafetyConfiguration(),
+                ChatSpamGuard = this._guildPartySocialState.ChatSpamGuard ?? new ChatSpamGuardConfiguration(),
+                Escrow = this._economyState.Escrow ?? new EscrowConfiguration(),
+            };
+        }
+
+        this.SyncSecurityGuardFieldsFromState();
+        this._securityGuardRollbackSnapshot = null;
+        this._securityGuardDirty = false;
+    }
+
+    private void SyncSecurityGuardFieldsFromState()
+    {
+        if (this._securityGuardState.HostSettings is { } host)
+        {
+            this._secPreAuthMaxConcurrentPerIp = host.PreAuthMaxConcurrentPerIp;
+            this._secExemptLoopback = host.PreAuthExemptLoopback;
+            this._secPreAuthMalformedIpStrikeThreshold = host.PreAuthMalformedIpStrikeThreshold;
+            this._secPreAuthBanSeconds = (int)Math.Round(host.PreAuthBanSeconds, MidpointRounding.AwayFromZero);
+        }
+
+        if (this._securityGuardState.AntiCheat is { } ac)
+        {
+            this._secAntiCheatMaxConnectionsPerIp = ac.MaxConnectionsPerIp;
+            this._secDetectPacketFlood = ac.DetectPacketFlood;
+            this._secPacketFloodWindowSeconds = ac.PacketFloodWindowSeconds;
+            this._secPacketFloodMaxPacketsPerWindow = ac.PacketFloodMaxPacketsPerWindow;
+            this._secPacketFloodSustainedWindows = ac.PacketFloodSustainedWindows;
+            this._secExemptLoopback &= ac.ExemptLoopbackFromIpLimit;
+        }
+
+        if (this._securityGuardState.LoginLimits is { } limits)
+        {
+            this._secLoginLimitsMaxWindowsPerIp = limits.MaxWindowsPerIp;
+            this._secExemptLoopback &= limits.ExemptHostPc;
+        }
+
+        if (this._securityGuardState.AccountSafety is { } safety)
+        {
+            this._secAccountSafetyMaxWrongTries = safety.MaxWrongTries;
+            this._secAccountSafetyLockoutMinutes = safety.LockoutMinutes;
+            this._secRequirePinForTrade = safety.RequireForTrade;
+        }
+
+        if (this._securityGuardState.ChatSpamGuard is { } spam)
+        {
+            this._secChatMaximumRepeats = spam.MaximumRepeats;
+            this._secChatRepeatSeconds = spam.RepeatSeconds;
+            this._secChatMaximumLines = spam.MaximumLines;
+            this._secChatLineSeconds = spam.LineSeconds;
+        }
+
+        if (this._securityGuardState.Escrow is { } escrow)
+        {
+            this._secPostEscrowTradeCooldownHours = escrow.PostEscrowTradeCooldownHours;
+        }
+    }
+
+    private void SelectSecurityGuardPreset(ConfigHelperPresetService.SecurityGuardPresetDefinition preset)
+    {
+        this._selectedSecurityPresetId = preset.Id;
+        var o = preset.Options;
+        this._secPreAuthMaxConcurrentPerIp = o.PreAuthMaxConcurrentPerIp;
+        this._secAntiCheatMaxConnectionsPerIp = o.AntiCheatMaxConnectionsPerIp;
+        this._secLoginLimitsMaxWindowsPerIp = o.LoginLimitsMaxWindowsPerIp;
+        this._secExemptLoopback = o.ExemptLoopback;
+        this._secAccountSafetyMaxWrongTries = o.AccountSafetyMaxWrongTries;
+        this._secAccountSafetyLockoutMinutes = o.AccountSafetyLockoutMinutes;
+        this._secPreAuthMalformedIpStrikeThreshold = o.PreAuthMalformedIpStrikeThreshold;
+        this._secPreAuthBanSeconds = o.PreAuthBanSeconds;
+        this._secDetectPacketFlood = o.DetectPacketFlood;
+        this._secPacketFloodWindowSeconds = o.PacketFloodWindowSeconds;
+        this._secPacketFloodMaxPacketsPerWindow = o.PacketFloodMaxPacketsPerWindow;
+        this._secPacketFloodSustainedWindows = o.PacketFloodSustainedWindows;
+        this._secChatMaximumRepeats = o.ChatMaximumRepeats;
+        this._secChatRepeatSeconds = o.ChatRepeatSeconds;
+        this._secChatMaximumLines = o.ChatMaximumLines;
+        this._secChatLineSeconds = o.ChatLineSeconds;
+        this._secPostEscrowTradeCooldownHours = o.PostEscrowTradeCooldownHours;
+        this._secRequirePinForTrade = o.RequirePinForTrade;
+    }
+
+    private ConfigHelperPresetService.SecurityGuardTuningOptions CurrentSecurityGuardOptions() =>
+        new(
+            this._secPreAuthMaxConcurrentPerIp,
+            this._secAntiCheatMaxConnectionsPerIp,
+            this._secLoginLimitsMaxWindowsPerIp,
+            this._secExemptLoopback,
+            this._secAccountSafetyMaxWrongTries,
+            this._secAccountSafetyLockoutMinutes,
+            this._secPreAuthMalformedIpStrikeThreshold,
+            this._secPreAuthBanSeconds,
+            this._secDetectPacketFlood,
+            this._secPacketFloodWindowSeconds,
+            this._secPacketFloodMaxPacketsPerWindow,
+            this._secPacketFloodSustainedWindows,
+            this._secChatMaximumRepeats,
+            this._secChatRepeatSeconds,
+            this._secChatMaximumLines,
+            this._secChatLineSeconds,
+            this._secPostEscrowTradeCooldownHours,
+            this._secRequirePinForTrade);
+
+    private ConfigHelperPresetService.SecurityGuardPresetPreview BuildSecurityGuardPreview() =>
+        ConfigHelperPresetService.PreviewSecurityGuardTuning(
+            this._securityGuardState,
+            this.CurrentSecurityGuardOptions(),
+            IsVi);
+
+    private void ApplySecurityGuardPreset()
+    {
+        var result = ConfigHelperPresetService.ApplySecurityGuardTuning(
+            this._securityGuardState,
+            this.CurrentSecurityGuardOptions(),
+            IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(
+                result.ErrorMessage ?? L("Invalid Security Guard settings.", "Thông số Bảo vệ Bảo mật không hợp lệ."),
+                isError: true);
+            return;
+        }
+
+        this._securityGuardRollbackSnapshot = result.RollbackSnapshot;
+        this._securityGuardDirty = true;
+        this.SetStatus(
+            L($"Applied Security Guard settings ({result.UpdatedCount} settings updated; loopback 127.0.0.1 remains exempt). Click Save Changes to persist.",
+              $"Đã áp dụng cấu hình Bảo vệ Bảo mật ({result.UpdatedCount} mục; luôn miễn trừ loopback 127.0.0.1). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetSecurityGuardDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetSecurityGuardToDefaults(this._securityGuardState);
+        this._securityGuardRollbackSnapshot = result.RollbackSnapshot;
+        this._securityGuardDirty = true;
+        this.SelectSecurityGuardPreset(ConfigHelperPresetService.SecurityGuardPresets[1]);
+        this.SetStatus(
+            L("Reset Security Guard settings to Public Balanced defaults. Click Save Changes to persist.",
+              "Đã khôi phục Bảo vệ Bảo mật về mặc định Công Khai Cân Bằng. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackSecurityGuardPreset()
+    {
+        if (this._securityGuardRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackSecurityGuardSnapshot(
+            this._securityGuardState,
+            this._securityGuardRollbackSnapshot);
+        this._securityGuardRollbackSnapshot = null;
+        this._securityGuardDirty = true;
+        this.SyncSecurityGuardFieldsFromState();
+        this.SetStatus(
+            L($"Rolled back {restored} Security Guard settings.",
+              $"Đã hoàn tác {restored} mục cấu hình Bảo vệ Bảo mật."),
             isError: false);
     }
 }

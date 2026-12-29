@@ -19,6 +19,8 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -1622,6 +1624,206 @@ public sealed class ConfigHelperTests
         Assert.That(pageVi.Find("label[for='ch-gps-guild-min-level']").TextContent, Does.Contain("Cấp lập bang tối thiểu"));
         Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
     }
+
+    /// <summary>UX-RAW-09 presets (Home/LAN Friendly, Public Balanced, Strict Anti-Flood) have EN/VI labels and non-mutating previews.</summary>
+    [Test]
+    public void SecurityGuardPresetsHaveEnViLabelsAndNonMutatingPreview()
+    {
+        Assert.That(
+            ConfigHelperPresetService.SecurityGuardPresets.Select(p => p.Id).ToArray(),
+            Is.EqualTo(new[] { "home-lan-friendly", "public-balanced", "strict-anti-flood" }));
+        Assert.That(ConfigHelperPresetService.SecurityGuardPresets[0].NameEn, Is.EqualTo("Home/LAN Friendly"));
+        Assert.That(ConfigHelperPresetService.SecurityGuardPresets[1].NameEn, Is.EqualTo("Public Balanced"));
+        Assert.That(ConfigHelperPresetService.SecurityGuardPresets[2].NameEn, Is.EqualTo("Strict Anti-Flood"));
+
+        foreach (var preset in ConfigHelperPresetService.SecurityGuardPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+            Assert.That(preset.Options.ExemptLoopback, Is.True);
+            Assert.That(preset.Options.AccountSafetyLockoutMinutes, Is.GreaterThanOrEqualTo(1));
+            Assert.That(preset.Options.PreAuthBanSeconds, Is.GreaterThanOrEqualTo(1));
+        }
+
+        var state = CreateSampleSecurityGuardState();
+        var strict = ConfigHelperPresetService.SecurityGuardPresets.Single(p => p.Id == "strict-anti-flood");
+        var preview = ConfigHelperPresetService.PreviewSecurityGuardTuning(state, strict.Options, vi: false);
+
+        Assert.That(preview.ValidationError, Is.Null);
+        Assert.That(preview.RowCount, Is.EqualTo(10));
+        Assert.That(preview.Rows.Any(r => r.Id == "sec-preauth-ip" && r.CurrentValue == "64" && r.NextValue == "24"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "sec-lockout-min" && r.CurrentValue == "30m" && r.NextValue == "60m"), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "sec-flood" && r.NextValue == "180 / 3s (x2)"), Is.True);
+
+        // Non-mutating check
+        Assert.That(state.HostSettings!.PreAuthMaxConcurrentPerIp, Is.EqualTo(64));
+        Assert.That(state.AccountSafety!.LockoutMinutes, Is.EqualTo(30));
+        Assert.That(state.AntiCheat!.PacketFloodMaxPacketsPerWindow, Is.EqualTo(300));
+    }
+
+    /// <summary>UX-RAW-09 strict validation rejects 0 lockout, refuses 127.0.0.1/loopback lockout, and clamps safely.</summary>
+    [Test]
+    public void SecurityGuardValidationRejectsZeroLockoutAndLoopbackBanInEnAndVi()
+    {
+        var baseOpts = ConfigHelperPresetService.SecurityGuardPresets[1].Options;
+
+        // 0 lockout minutes rejected in EN and VI
+        var zeroLockoutMinEn = ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { AccountSafetyLockoutMinutes = 0 }, vi: false);
+        Assert.That(zeroLockoutMinEn.IsValid, Is.False);
+        Assert.That(zeroLockoutMinEn.ErrorMessage, Does.Contain("cannot be 0"));
+
+        var zeroLockoutMinVi = ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { AccountSafetyLockoutMinutes = 0 }, vi: true);
+        Assert.That(zeroLockoutMinVi.IsValid, Is.False);
+        Assert.That(zeroLockoutMinVi.ErrorMessage, Does.Contain("không được bằng 0"));
+
+        // 0 pre-auth ban seconds rejected in EN and VI
+        var zeroBanSecEn = ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { PreAuthBanSeconds = 0 }, vi: false);
+        Assert.That(zeroBanSecEn.IsValid, Is.False);
+        Assert.That(zeroBanSecEn.ErrorMessage, Does.Contain("cannot be 0"));
+
+        var zeroBanSecVi = ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { PreAuthBanSeconds = 0 }, vi: true);
+        Assert.That(zeroBanSecVi.IsValid, Is.False);
+        Assert.That(zeroBanSecVi.ErrorMessage, Does.Contain("không được bằng 0"));
+
+        // Loopback exemption disabled or 127.0.0.1 / ::1 / localhost lockout refused
+        var noLoopbackEn = ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { ExemptLoopback = false }, vi: false);
+        Assert.That(noLoopbackEn.IsValid, Is.False);
+        Assert.That(noLoopbackEn.ErrorMessage, Does.Contain("127.0.0.1"));
+
+        var noLoopbackVi = ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { ExemptLoopback = false }, vi: true);
+        Assert.That(noLoopbackVi.IsValid, Is.False);
+        Assert.That(noLoopbackVi.ErrorMessage, Does.Contain("127.0.0.1"));
+
+        Assert.That(ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts, vi: false, targetLockoutIp: "127.0.0.1").IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts, vi: false, targetLockoutIp: "::1").IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts, vi: false, targetLockoutIp: "localhost").IsValid, Is.False);
+
+        // Out-of-bounds IP-cap, packet-flood, and chat/trade limits
+        Assert.That(ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { PreAuthMaxConcurrentPerIp = 0 }, vi: false).IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { PacketFloodMaxPacketsPerWindow = 5 }, vi: false).IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { ChatRepeatSeconds = 0 }, vi: false).IsValid, Is.False);
+        Assert.That(ConfigHelperPresetService.ValidateSecurityGuardTuning(baseOpts with { PostEscrowTradeCooldownHours = 200 }, vi: false).IsValid, Is.False);
+
+        // Clamping never allows 0 lockout and always keeps loopback exempt
+        var clamped = ConfigHelperPresetService.ClampSecurityGuardOptions(
+            baseOpts with { ExemptLoopback = false, AccountSafetyLockoutMinutes = 0, PreAuthBanSeconds = 0, PreAuthMaxConcurrentPerIp = 0 });
+        Assert.That(clamped.ExemptLoopback, Is.True);
+        Assert.That(clamped.AccountSafetyLockoutMinutes, Is.GreaterThanOrEqualTo(1));
+        Assert.That(clamped.PreAuthBanSeconds, Is.GreaterThanOrEqualTo(1));
+        Assert.That(clamped.PreAuthMaxConcurrentPerIp, Is.GreaterThanOrEqualTo(1));
+    }
+
+    /// <summary>UX-RAW-09 applies presets, rolls back cleanly, and resets to Public Balanced defaults.</summary>
+    [Test]
+    public void SecurityGuardApplyRollbackAndResetWorkSafely()
+    {
+        var state = CreateSampleSecurityGuardState();
+
+        var homeLan = ConfigHelperPresetService.SecurityGuardPresets.Single(p => p.Id == "home-lan-friendly");
+        var apply = ConfigHelperPresetService.ApplySecurityGuardTuning(state, homeLan.Options, vi: false);
+        Assert.That(apply.Success, Is.True);
+        Assert.That(apply.RollbackSnapshot, Is.Not.Null);
+        Assert.That(state.HostSettings!.PreAuthMaxConcurrentPerIp, Is.EqualTo(128));
+        Assert.That(state.HostSettings.PreAuthExemptLoopback, Is.True);
+        Assert.That(state.AntiCheat!.MaxConnectionsPerIp, Is.EqualTo(16));
+        Assert.That(state.AntiCheat.ExemptLoopbackFromIpLimit, Is.True);
+        Assert.That(state.LoginLimits!.MaxWindowsPerIp, Is.EqualTo(16));
+        Assert.That(state.LoginLimits.ExemptHostPc, Is.True);
+        Assert.That(state.AccountSafety!.LockoutMinutes, Is.EqualTo(5));
+        Assert.That(state.ChatSpamGuard!.MaximumRepeats, Is.EqualTo(5));
+        Assert.That(state.Escrow!.PostEscrowTradeCooldownHours, Is.EqualTo(1));
+
+        // Rollback restores original values
+        var restored = ConfigHelperPresetService.RollbackSecurityGuardSnapshot(state, apply.RollbackSnapshot!);
+        Assert.That(restored, Is.GreaterThan(0));
+        Assert.That(state.HostSettings.PreAuthMaxConcurrentPerIp, Is.EqualTo(64));
+        Assert.That(state.AccountSafety.LockoutMinutes, Is.EqualTo(30));
+        Assert.That(state.Escrow.PostEscrowTradeCooldownHours, Is.EqualTo(24));
+
+        // Apply Strict Anti-Flood then Reset to Public Balanced defaults
+        var strict = ConfigHelperPresetService.SecurityGuardPresets.Single(p => p.Id == "strict-anti-flood");
+        Assert.That(ConfigHelperPresetService.ApplySecurityGuardTuning(state, strict.Options).Success, Is.True);
+        Assert.That(state.AccountSafety.LockoutMinutes, Is.EqualTo(60));
+        Assert.That(state.AntiCheat.PacketFloodMaxPacketsPerWindow, Is.EqualTo(180));
+
+        var reset = ConfigHelperPresetService.ResetSecurityGuardToDefaults(state);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(state.HostSettings.PreAuthMaxConcurrentPerIp, Is.EqualTo(64));
+        Assert.That(state.HostSettings.PreAuthExemptLoopback, Is.True);
+        Assert.That(state.AccountSafety.LockoutMinutes, Is.EqualTo(30));
+        Assert.That(state.AntiCheat.PacketFloodMaxPacketsPerWindow, Is.EqualTo(300));
+        Assert.That(state.ChatSpamGuard.MaximumRepeats, Is.EqualTo(3));
+        Assert.That(state.Escrow.PostEscrowTradeCooldownHours, Is.EqualTo(24));
+    }
+
+    /// <summary>bUnit test verifying UX-RAW-09 renders EN/VI labels, presets, rejects 0 lockout and 127.0.0.1 lockout, resets to defaults, and has 0 GitHub links.</summary>
+    [Test]
+    public async Task ConfigHelperSecurityGuardSectionRendersEnViWithoutGithubLinksAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = CreateSampleConfiguration(setup);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var ctx = CreateBunitContext(provider, config, out _);
+        var page = ctx.Render<ConfigHelper>();
+
+        page.WaitForElement("#ch-sec-preview-table", TimeSpan.FromSeconds(5));
+        Assert.That(page.Markup, Does.Contain("11. Anti-Flood, Login-Rate &amp; IP-Cap Security Guard"));
+        Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+        // Accessible <label for=...> checks
+        Assert.That(page.Find("label[for='ch-sec-preauth-max-ip']").TextContent, Does.Contain("Pre-Auth Max Concurrent / IP"));
+        Assert.That(page.Find("label[for='ch-sec-exempt-loopback']").TextContent, Does.Contain("127.0.0.1"));
+        Assert.That(page.Find("label[for='ch-sec-lockout-minutes']").TextContent, Does.Contain("Lockout Minutes"));
+        Assert.That(page.Find("label[for='ch-sec-flood-max-packets']").TextContent, Does.Contain("Max Packets / Window"));
+        Assert.That(page.Find("label[for='ch-sec-trade-cooldown-hours']").TextContent, Does.Contain("Trade Cooldown Hours"));
+
+        // Load Strict Anti-Flood preset and verify preview
+        page.Find("#ch-sec-preset-strict-anti-flood").Click();
+        var previewText = page.Find("#ch-sec-preview-table").TextContent;
+        Assert.That(previewText, Does.Contain("60m"));
+        Assert.That(previewText, Does.Contain("180 / 3s (x2)"));
+
+        // Reject 0 lockout
+        page.Find("#ch-sec-lockout-minutes").Change("0");
+        page.Find("#ch-apply-sec-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("cannot be 0"));
+
+        // Restore valid lockout and verify disabling 127.0.0.1 loopback exemption is refused
+        page.Find("#ch-sec-lockout-minutes").Change("15");
+        page.Find("#ch-sec-exempt-loopback").Change(false);
+        page.Find("#ch-apply-sec-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("127.0.0.1"));
+
+        // Reset to Public Balanced defaults
+        page.Find("#ch-reset-sec-defaults").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Public Balanced"));
+
+        // Vietnamese localization check
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var pageVi = ctx.Render<ConfigHelper>();
+        pageVi.WaitForElement("#ch-sec-preview-table", TimeSpan.FromSeconds(5));
+        Assert.That(pageVi.Markup, Does.Contain("11. Bảo vệ Chống Flood, Giới hạn Đăng nhập &amp; Giới hạn IP"));
+        Assert.That(pageVi.Find("label[for='ch-sec-lockout-minutes']").TextContent, Does.Contain("Thời gian khóa"));
+        Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
+    private static ConfigHelperPresetService.SecurityGuardState CreateSampleSecurityGuardState() =>
+        new()
+        {
+            HostSettings = new HostSettings(),
+            AntiCheat = new AntiCheatConfiguration(),
+            LoginLimits = new LoginLimitsSettings(),
+            AccountSafety = new AccountSafetyConfiguration(),
+            ChatSpamGuard = new ChatSpamGuardConfiguration(),
+            Escrow = new EscrowConfiguration(),
+        };
 
     private static ConfigHelperPresetService.GuildPartySocialState CreateSampleGuildPartySocialState(IContext context, GameConfiguration config)
     {
