@@ -33,6 +33,11 @@ public sealed class AuditRevertOperations(
             new { auditEntryId },
             async _ =>
             {
+                if (auditEntryId == Guid.Empty)
+                {
+                    throw new AdminOperationException("Audit entry ID is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 var entry = await executor.Audit.GetAsync(auditEntryId, cancellationToken).ConfigureAwait(false)
                     ?? throw new AdminResourceNotFoundException($"Audit entry '{auditEntryId}' was not found.", nameof(auditEntryId));
 

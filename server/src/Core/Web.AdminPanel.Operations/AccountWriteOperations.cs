@@ -116,6 +116,16 @@ public sealed class AccountWriteOperations(
             new { loginName, state = state.ToString() },
             async _ =>
             {
+                if (string.IsNullOrWhiteSpace(loginName))
+                {
+                    throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (!Enum.IsDefined(state))
+                {
+                    throw new AdminOperationException($"Unknown account state '{state}'.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (store is null)
                 {
                     throw new AdminOperationException("Account store is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -142,6 +152,11 @@ public sealed class AccountWriteOperations(
             new { loginName, newPassword },
             async _ =>
             {
+                if (string.IsNullOrWhiteSpace(loginName))
+                {
+                    throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (!AccountPasswordRules.IsValid(newPassword))
                 {
                     throw new AdminOperationException(AccountPasswordRules.ValidationErrorMessage, AdminOperationErrorKind.InvalidInput);
@@ -172,6 +187,11 @@ public sealed class AccountWriteOperations(
             new { loginName },
             async _ =>
             {
+                if (string.IsNullOrWhiteSpace(loginName))
+                {
+                    throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (store is null)
                 {
                     throw new AdminOperationException("Account store is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -197,6 +217,11 @@ public sealed class AccountWriteOperations(
             new { loginName },
             async _ =>
             {
+                if (string.IsNullOrWhiteSpace(loginName))
+                {
+                    throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (store is null)
                 {
                     throw new AdminOperationException("Account store is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -222,6 +247,11 @@ public sealed class AccountWriteOperations(
             new { loginName },
             async _ =>
             {
+                if (string.IsNullOrWhiteSpace(loginName))
+                {
+                    throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (store is null)
                 {
                     throw new AdminOperationException("Account store is unavailable.", AdminOperationErrorKind.Unavailable);

@@ -33,6 +33,11 @@ public sealed class CharacterController(CharacterController.ICharacterStore? sto
     [HttpGet("{name}")]
     public async Task<IActionResult> GetAsync(string name, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return this.BadRequest();
+        }
+
         if (store is null)
         {
             return this.NotFound();

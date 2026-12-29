@@ -26,6 +26,8 @@ public sealed class ConfigurationSearchIndexCache : IConfigurationSearchIndexCac
     /// <returns>The task.</returns>
     public async Task EnsureLoadedAsync(GameConfiguration configuration, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref this._disposed) != 0, this);
+        ArgumentNullException.ThrowIfNull(configuration);
         if (this.IsLoaded)
         {
             return;

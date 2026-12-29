@@ -40,6 +40,11 @@ public sealed class CashShopOperations(
     public async ValueTask<object> GetBalanceAsync(string loginName, CancellationToken cancellationToken = default)
     {
         await executor.RequireAsync(AdminRoles.CashShop, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
+        }
+
         if (store is null)
         {
             throw new AdminOperationException("Cash Shop store is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -71,6 +76,16 @@ public sealed class CashShopOperations(
             new { loginName, coinType = coinType.ToString(), amount, reason, reference },
             async _ =>
             {
+                if (string.IsNullOrWhiteSpace(loginName))
+                {
+                    throw new AdminOperationException("Login name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (!Enum.IsDefined(coinType))
+                {
+                    throw new AdminOperationException($"Unknown coin type '{coinType}'.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (amount <= 0)
                 {
                     throw new AdminOperationException("Coin amount must be positive.", AdminOperationErrorKind.InvalidInput);

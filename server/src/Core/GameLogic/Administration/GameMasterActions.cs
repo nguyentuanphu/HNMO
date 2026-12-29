@@ -27,6 +27,7 @@ public static class GameMasterActions
     /// <returns>The result.</returns>
     public static async ValueTask<GameServerAdminResult> SetLevelAsync(Player player, int level, bool master)
     {
+        ArgumentNullException.ThrowIfNull(player);
         var rules = player.GameContext.Leveling.Rules;
         var maximum = master
             ? SeasonNineSystemsPlugIn.GetEffectiveMasterLevelCap(player, rules.MaximumMasterLevel)
@@ -53,6 +54,7 @@ public static class GameMasterActions
     /// <returns>The result.</returns>
     public static async ValueTask<GameServerAdminResult> TeleportAsync(Player player, ushort mapNumber, byte x, byte y)
     {
+        ArgumentNullException.ThrowIfNull(player);
         var context = player.GameContext;
         if (context.Configuration.Maps.FirstOrDefault(map => map.Number == mapNumber) is not { } definition || !context.CharacterRules.IsMapAllowed(context.Realm, definition))
         {
@@ -76,6 +78,8 @@ public static class GameMasterActions
     /// <remarks>It's noted who gives it and why before the item is in the bag. If something goes wrong then, the note has no item.</remarks>
     public static async ValueTask<GameServerAdminResult> GiveItemAsync(Player player, ItemSpecification item)
     {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(item);
         var context = player.GameContext;
         if (GameMasterItemFactory.FindDefinition(context, item) is not { } definition)
         {
@@ -115,6 +119,7 @@ public static class GameMasterActions
     /// <remarks>The chance of the effect doesn't count. A time out of the limits is refused, not changed.</remarks>
     public static async ValueTask<GameServerAdminResult> ApplyBuffAsync(Player player, short effectNumber, int durationSeconds)
     {
+        ArgumentNullException.ThrowIfNull(player);
         if (durationSeconds is < MinimumBuffSeconds or > MaximumBuffSeconds)
         {
             return Fail($"The duration has to be between {MinimumBuffSeconds} and {MaximumBuffSeconds} seconds.");
@@ -149,6 +154,7 @@ public static class GameMasterActions
     /// <returns>The result.</returns>
     public static async ValueTask<GameServerAdminResult> ClearBuffsAsync(Player player)
     {
+        ArgumentNullException.ThrowIfNull(player);
         if (player.IsLeaving)
         {
             return NotInGame;

@@ -18,7 +18,11 @@ public static class GameMasterItemFactory
     /// <returns><c>false</c> if the level, the skill, the luck, the option or the ancient set isn't possible.</returns>
     /// <remarks>Excellent options which the item doesn't have are left out.</remarks>
     public static bool IsValid(ItemDefinition definition, ItemSpecification item)
-        => item.Level <= definition.MaximumItemLevel && AddSpecials(CreatePlain(definition, item), item) is null;
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(item);
+        return item.Level <= definition.MaximumItemLevel && AddSpecials(CreatePlain(definition, item), item) is null;
+    }
 
     /// <summary>Makes an item which isn't stored yet.</summary>
     /// <param name="itemDefinition">The kind of item.</param>
@@ -26,6 +30,8 @@ public static class GameMasterItemFactory
     /// <returns>The item; of a stack it's one piece. The durability is the one of the plain item.</returns>
     public static TemporaryItem CreateItem(ItemDefinition itemDefinition, ItemSpecification arguments)
     {
+        ArgumentNullException.ThrowIfNull(itemDefinition);
+        ArgumentNullException.ThrowIfNull(arguments);
         var item = CreatePlain(itemDefinition, arguments);
         AddSpecials(item, arguments);
         item.Durability = item.IsStackable() ? 1 : itemDefinition.Durability;
@@ -39,6 +45,9 @@ public static class GameMasterItemFactory
     /// <returns>The item.</returns>
     internal static TemporaryItem CreateNewItem(IGameContext context, ItemDefinition definition, ItemSpecification specification)
     {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(specification);
         var item = CreateItem(definition, specification);
         if (!item.IsStackable())
         {
@@ -53,13 +62,22 @@ public static class GameMasterItemFactory
     /// <param name="specification">The description.</param>
     /// <returns>The kind; <c>null</c> if there is none.</returns>
     internal static ItemDefinition? FindDefinition(IGameContext context, ItemSpecification specification)
-        => context.Configuration.Items.FirstOrDefault(x => x.Group == specification.Group && x.Number == specification.Number && x.IsActive);
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(specification);
+        return context.Configuration.Items.FirstOrDefault(x => x.Group == specification.Group && x.Number == specification.Number && x.IsActive);
+    }
 
     /// <summary>Gets the first value which isn't possible, apart from the level.</summary>
     /// <param name="definition">The kind of item.</param>
     /// <param name="specification">What it should be like.</param>
     /// <returns>The short name of the value; <c>null</c> if all are possible.</returns>
-    internal static string? GetMistake(ItemDefinition definition, ItemSpecification specification) => AddSpecials(CreatePlain(definition, specification), specification);
+    internal static string? GetMistake(ItemDefinition definition, ItemSpecification specification)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(specification);
+        return AddSpecials(CreatePlain(definition, specification), specification);
+    }
 
     private static TemporaryItem CreatePlain(ItemDefinition definition, ItemSpecification specification)
         => new() { Definition = definition, Level = specification.Level, HasSkill = specification.Skill };

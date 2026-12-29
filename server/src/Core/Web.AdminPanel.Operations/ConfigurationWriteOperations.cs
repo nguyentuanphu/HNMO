@@ -76,6 +76,11 @@ public sealed class ConfigurationWriteOperations(
         CancellationToken cancellationToken = default)
     {
         var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Administrator), cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(parentType) || string.IsNullOrWhiteSpace(collection))
+        {
+            throw new AdminOperationException("ParentType and collection are required.", AdminOperationErrorKind.InvalidInput);
+        }
+
         if (configuration is null)
         {
             throw new AdminOperationException("Game configuration is not loaded.", AdminOperationErrorKind.Unavailable);
@@ -138,6 +143,11 @@ public sealed class ConfigurationWriteOperations(
         CancellationToken cancellationToken = default)
     {
         var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Administrator), cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(type))
+        {
+            throw new AdminOperationException("Type is required.", AdminOperationErrorKind.InvalidInput);
+        }
+
         if (configuration is null)
         {
             throw new AdminOperationException("Game configuration is not loaded.", AdminOperationErrorKind.Unavailable);
@@ -196,6 +206,11 @@ public sealed class ConfigurationWriteOperations(
         CancellationToken cancellationToken = default)
     {
         var actor = await AdminChangeExecution.RequireAsync(executor, this._writeSettings, nameof(AdminRole.Administrator), cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(parentType) || string.IsNullOrWhiteSpace(collection))
+        {
+            throw new AdminOperationException("ParentType and collection are required.", AdminOperationErrorKind.InvalidInput);
+        }
+
         if (configuration is null)
         {
             throw new AdminOperationException("Game configuration is not loaded.", AdminOperationErrorKind.Unavailable);
@@ -317,23 +332,35 @@ public sealed class ConfigurationWriteOperations(
 
             if (value is null)
             {
+                if (prop.PropertyType.IsValueType && Nullable.GetUnderlyingType(prop.PropertyType) is null)
+                {
+                    throw new AdminOperationException($"Property '{key}' cannot be null.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 prop.SetValue(target, null);
                 continue;
             }
 
             var targetType = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
             object? converted;
-            if (targetType == typeof(LocalizedString))
+            try
             {
-                converted = new LocalizedString(value.ToString());
+                if (targetType == typeof(LocalizedString))
+                {
+                    converted = new LocalizedString(value.ToString());
+                }
+                else if (targetType.IsEnum)
+                {
+                    converted = Enum.Parse(targetType, value.ToString(), ignoreCase: true);
+                }
+                else
+                {
+                    converted = value.Deserialize(targetType);
+                }
             }
-            else if (targetType.IsEnum)
+            catch (Exception ex) when (ex is ArgumentException or JsonException or NotSupportedException or FormatException)
             {
-                converted = Enum.Parse(targetType, value.ToString(), ignoreCase: true);
-            }
-            else
-            {
-                converted = value.Deserialize(targetType);
+                throw new AdminOperationException($"Invalid value for property '{key}'.", AdminOperationErrorKind.InvalidInput, ex);
             }
 
             prop.SetValue(target, converted);

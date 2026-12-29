@@ -81,6 +81,11 @@ public sealed class LiveGameOperations(
     public async ValueTask<object> GetPlayerAsync(string characterName, CancellationToken cancellationToken = default)
     {
         await executor.RequireAsync(nameof(AdminRole.Viewer), cancellationToken, "players_get").ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+        }
+
         if (bridge is null)
         {
             throw new AdminOperationException("Live game bridge is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -119,6 +124,11 @@ public sealed class LiveGameOperations(
             new { characterName, mapNumber, x, y },
             async actor =>
             {
+                if (string.IsNullOrWhiteSpace(characterName))
+                {
+                    throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (bridge is null)
                 {
                     throw new AdminOperationException("Live game bridge is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -150,6 +160,11 @@ public sealed class LiveGameOperations(
             new { characterName, level },
             async actor =>
             {
+                if (string.IsNullOrWhiteSpace(characterName))
+                {
+                    throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (level < 1)
                 {
                     throw new AdminOperationException("Level must be at least 1.", AdminOperationErrorKind.InvalidInput);

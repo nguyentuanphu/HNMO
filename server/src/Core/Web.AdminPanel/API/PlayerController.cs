@@ -9,11 +9,14 @@ using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Live player moderation endpoints (§2.2).</summary>
 [ApiController]
 [Route("api/players")]
-public sealed class PlayerController(ILoggedInAccountService? loggedInAccounts = null) : ControllerBase
+public sealed class PlayerController(
+    ILoggedInAccountService? loggedInAccounts = null,
+    ILogger<PlayerController>? logger = null) : ControllerBase
 {
     /// <summary>Disconnects a live player session by login name (<c>HNMO.ApiKey</c> + <c>Operator</c>).</summary>
     /// <param name="loginName">The account login name.</param>
@@ -36,6 +39,7 @@ public sealed class PlayerController(ILoggedInAccountService? loggedInAccounts =
 
         cancellationToken.ThrowIfCancellationRequested();
         var result = await loggedInAccounts.DisconnectAsync(loginName, blockAccount).ConfigureAwait(false);
+        logger?.LogInformation("Admin API disconnect requested for {LoginName} (blockAccount={BlockAccount}): {Outcome}.", loginName, blockAccount, result.Outcome);
         return result.Outcome == DisconnectAccountOutcome.AlreadyOffline
             ? this.NotFound(result)
             : this.Ok(result);

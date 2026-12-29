@@ -66,11 +66,17 @@ public class CashShopCoinGrantsAdminOperationPlugIn : IAdminOperationPlugIn
         var player = await ResolveAsync(context, arguments).ConfigureAwait(false);
         var account = player.Account!;
 
-        if (expectedPreview is not null
-            && expectedPreview["loginName"]?.GetValue<string>() is { } expectedLogin
-            && !string.Equals(expectedLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
+        if (expectedPreview is not null && expectedPreview.TryGetPropertyValue("loginName", out var expectedNode) && expectedNode is not null)
         {
-            throw new ArgumentException("Target account changed after preview.");
+            if (!TryReadString(expectedNode, out var expectedLogin))
+            {
+                throw new ArgumentException("Preview loginName must be a string.");
+            }
+
+            if (!string.Equals(expectedLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Target account changed after preview.");
+            }
         }
 
         await player.ApplyCoinGrantsAsync().ConfigureAwait(false);
@@ -93,7 +99,12 @@ public class CashShopCoinGrantsAdminOperationPlugIn : IAdminOperationPlugIn
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        var loginName = arguments["loginName"]?.GetValue<string>()?.Trim();
+        if (!TryReadString(arguments["loginName"], out var rawLoginName))
+        {
+            throw new ArgumentException($"loginName must be 1 to {MaxLoginLength} characters.");
+        }
+
+        var loginName = rawLoginName?.Trim();
         if (string.IsNullOrEmpty(loginName) || loginName.Length > MaxLoginLength)
         {
             throw new ArgumentException($"loginName must be 1 to {MaxLoginLength} characters.");
@@ -107,5 +118,17 @@ public class CashShopCoinGrantsAdminOperationPlugIn : IAdminOperationPlugIn
             && string.Equals(acc.LoginName, loginName, StringComparison.OrdinalIgnoreCase));
 
         return player ?? throw new ArgumentException($"Account '{loginName}' is not currently online in the game.");
+    }
+
+    private static bool TryReadString(JsonNode? node, out string? value)
+    {
+        if (node is JsonValue val && val.TryGetValue<string>(out var text))
+        {
+            value = text;
+            return true;
+        }
+
+        value = null;
+        return false;
     }
 }

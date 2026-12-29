@@ -71,6 +71,11 @@ public sealed class CharacterWriteOperations(
             new { characterName },
             async actor =>
             {
+                if (string.IsNullOrWhiteSpace(characterName))
+                {
+                    throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (bridge is null)
                 {
                     throw new AdminOperationException("Character bridge is unavailable.", AdminOperationErrorKind.Unavailable);
@@ -102,9 +107,9 @@ public sealed class CharacterWriteOperations(
             new { characterName, reason },
             async actor =>
             {
-                if (string.IsNullOrWhiteSpace(reason))
+                if (string.IsNullOrWhiteSpace(characterName) || string.IsNullOrWhiteSpace(reason))
                 {
-                    throw new AdminOperationException("Ban reason is required.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException("Character name and ban reason are required.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (bridge is null)
@@ -140,6 +145,11 @@ public sealed class CharacterWriteOperations(
             new { characterName, group, number, level },
             async actor =>
             {
+                if (string.IsNullOrWhiteSpace(characterName))
+                {
+                    throw new AdminOperationException("Character name is required.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 if (level > 15)
                 {
                     throw new AdminOperationException("Item level must be between 0 and 15.", AdminOperationErrorKind.InvalidInput);

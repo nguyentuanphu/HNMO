@@ -6,14 +6,18 @@ namespace HNMO.Web.AdminPanel.API;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Account lookup and mutation endpoints (§6, OQ-14).</summary>
 [ApiController]
 [Route("api/accounts")]
-public sealed class AccountController(AccountController.IAccountStore store) : ControllerBase
+public sealed class AccountController(
+    AccountController.IAccountStore store,
+    ILogger<AccountController>? logger = null) : ControllerBase
 {
     /// <summary>Abstraction for account lookup and persistence.</summary>
     public interface IAccountStore
@@ -67,6 +71,11 @@ public sealed class AccountController(AccountController.IAccountStore store) : C
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.AuthenticationScheme, Policy = AdminPolicies.Operator)]
     public async Task<IActionResult> SetStateAsync(string loginName, [FromBody] AccountStateChange request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(loginName) || request is null || !Enum.IsDefined(request.State))
+        {
+            return this.BadRequest();
+        }
+
         var account = await store.FindByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
@@ -75,6 +84,7 @@ public sealed class AccountController(AccountController.IAccountStore store) : C
 
         account.State = request.State;
         await store.SaveAsync(account, cancellationToken).ConfigureAwait(false);
+        logger?.LogInformation("Admin API changed account state for {LoginName} to {State}.", account.LoginName, account.State);
         return this.NoContent();
     }
 
@@ -87,6 +97,11 @@ public sealed class AccountController(AccountController.IAccountStore store) : C
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.AuthenticationScheme, Policy = AdminPolicies.Operator)]
     public async Task<IActionResult> SetPasswordAsync(string loginName, [FromBody] AccountPasswordChange request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(loginName) || request is null || !AccountPasswordRules.IsValid(request.NewPassword))
+        {
+            return this.BadRequest();
+        }
+
         var account = await store.FindByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
@@ -95,6 +110,7 @@ public sealed class AccountController(AccountController.IAccountStore store) : C
 
         account.PasswordHash = BCryptPasswordHasher.HashPassword(request.NewPassword);
         await store.SaveAsync(account, cancellationToken).ConfigureAwait(false);
+        logger?.LogInformation("Admin API reset password for {LoginName}.", account.LoginName);
         return this.NoContent();
     }
 }
