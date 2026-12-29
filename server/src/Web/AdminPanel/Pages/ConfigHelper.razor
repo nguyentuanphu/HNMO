@@ -164,6 +164,118 @@
     </div>
 </div>
 
+<div class="card mb-4 border-secondary" id="ch-preset-io">
+    <div class="card-header bg-secondary bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h5 mb-0">@L("Safe JSON Preset Export / Import & Diff Preview", "Xuất / Nhập JSON Gói Cấu Hình An Toàn & Xem Trước Khác Biệt")</h2>
+            <small class="text-muted">@L("Export non-secret tuning settings to JSON, or paste/upload a JSON preset to inspect human-readable EN/VI diffs before applying. Secrets, tokens, passwords, and connection strings are strictly rejected.", "Xuất các thông số cân chỉnh không chứa khóa bí mật ra JSON, hoặc dán/tải lên JSON để xem trước khác biệt EN/VI trước khi áp dụng. Mật khẩu, token, API key và chuỗi kết nối bị từ chối tuyệt đối.")</small>
+        </div>
+        <span class="badge bg-secondary">@L($"Schema v{ConfigHelperPresetService.PresetJsonSchemaVersion}", $"Schema v{ConfigHelperPresetService.PresetJsonSchemaVersion}")</span>
+    </div>
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="ch-io-export" @onclick="this.ExportPresetJson">
+                @L("Export Current JSON", "Xuất JSON hiện tại")
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-io-copy" @onclick="this.CopyExportedJsonAsync">
+                @L("Copy JSON", "Sao chép JSON")
+            </button>
+            <a class="btn btn-sm btn-outline-secondary @(string.IsNullOrWhiteSpace(this._presetJsonText) ? "disabled" : string.Empty)"
+               id="ch-io-download"
+               download="hnmo-config-preset.json"
+               href="@this.DownloadJsonDataUri">
+                @L("Download JSON", "Tải xuống JSON")
+            </a>
+            <label class="btn btn-sm btn-outline-secondary mb-0" for="ch-io-upload">
+                @L("Upload JSON File", "Tải lên tệp JSON")
+            </label>
+            <Microsoft.AspNetCore.Components.Forms.InputFile id="ch-io-upload" class="d-none" accept=".json,application/json" OnChange="this.OnPresetFileSelectedAsync" />
+            <button type="button" class="btn btn-sm btn-primary ms-auto" id="ch-io-preview" @onclick="this.PreviewImportJson">
+                @L("Validate & Preview Diff", "Kiểm tra & Xem khác biệt")
+            </button>
+        </div>
+
+        <div class="mb-3">
+            <label for="ch-io-textarea" class="form-label">@L("Preset JSON Payload (Secret-Free)", "Nội dung JSON Gói Cấu Hình (Không chứa bí mật)")</label>
+            <textarea id="ch-io-textarea"
+                      class="form-control font-monospace small"
+                      rows="6"
+                      placeholder="@L("Click 'Export Current JSON' or paste a secret-free preset JSON here...", "Nhấn 'Xuất JSON hiện tại' hoặc dán nội dung JSON gói cấu hình vào đây...")"
+                      @bind="this._presetJsonText"></textarea>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(this._presetIoError))
+        {
+            <div class="alert alert-danger py-2 mb-3" role="alert" id="ch-io-error">
+                @this._presetIoError
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(this._presetIoSuccess))
+        {
+            <div class="alert alert-success py-2 mb-3" role="status" id="ch-io-success">
+                @this._presetIoSuccess
+            </div>
+        }
+
+        @if (this._hasPreviewedImport && this._pendingImportDocument is not null)
+        {
+            <div class="border rounded p-3 bg-light" id="ch-io-diff-panel">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <strong>
+                        @L($"Import Diff Preview ({this._pendingImportDiffRows.Count} changes)",
+                           $"Xem trước khác biệt khi nhập ({this._pendingImportDiffRows.Count} thay đổi)")
+                    </strong>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-success" id="ch-io-apply" @onclick="this.ApplyImportedPreset">
+                            @L("Apply Imported Preset", "Áp dụng Gói Đã Nhập")
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-io-cancel" @onclick="this.CancelImportPreview">
+                            @L("Cancel", "Hủy")
+                        </button>
+                    </div>
+                </div>
+
+                @if (this._pendingImportDiffRows.Count == 0)
+                {
+                    <p class="text-muted small mb-0" id="ch-io-diff-empty">
+                        @L("No differences detected — imported preset matches current settings.",
+                           "Không có thay đổi — gói nhập trùng với cấu hình hiện tại.")
+                    </p>
+                }
+                else
+                {
+                    <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+                        <table class="table table-sm table-striped align-middle mb-0" id="ch-io-diff-table">
+                            <thead>
+                                <tr>
+                                    <th>@L("Section", "Mục")</th>
+                                    <th>@L("Setting", "Thông số")</th>
+                                    <th>@L("Current", "Hiện tại")</th>
+                                    <th>@L("Imported", "Sẽ nhập")</th>
+                                    <th>@L("Delta", "Chênh lệch")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in this._pendingImportDiffRows)
+                                {
+                                    <tr @key="row.Id">
+                                        <td class="small fw-semibold">@row.LocalizedSection(IsVi)</td>
+                                        <td class="small">@row.LocalizedSetting(IsVi)</td>
+                                        <td class="small text-muted">@row.OldValue</td>
+                                        <td class="small fw-semibold">@row.NewValue</td>
+                                        <td class="small"><span class="badge bg-info text-dark">@row.LocalizedDelta(IsVi)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
 <div id="section-1">
 <CollapsibleSection Title="@L("1. Skill Mana / AG & Buff Duration Presets", "1. Gói cấu hình Mana / Nội lực (AG) & Thời gian buff kỹ năng")" StorageKey="ch-skill-presets" InitiallyExpanded="true">
     <p class="text-muted mb-3">

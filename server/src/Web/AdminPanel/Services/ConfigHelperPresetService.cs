@@ -6,6 +6,9 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.Globalization;
 using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
@@ -7723,5 +7726,965 @@ public static class ConfigHelperPresetService
 
         /// <summary>Gets the localized affected settings list.</summary>
         public IReadOnlyList<string> LocalizedAffectedSettings(bool vi) => vi ? this.AffectedSettingsVi : this.AffectedSettingsEn;
+    }
+
+    // =========================================================================
+    // UX-RAW-12: Safe JSON Preset Export / Import & Human-Readable Diff Preview
+    // =========================================================================
+
+    /// <summary>Current schema version for exported <c>/config-helper</c> JSON preset documents.</summary>
+    public const int PresetJsonSchemaVersion = 1;
+
+    private static readonly JsonSerializerOptions PresetJsonSerializerOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        NumberHandling = JsonNumberHandling.Strict,
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: true) },
+    };
+
+    private static readonly JsonDocumentOptions PresetJsonDocumentOptions = new()
+    {
+        AllowTrailingCommas = false,
+        CommentHandling = JsonCommentHandling.Disallow,
+    };
+
+    private static readonly HashSet<string> ForbiddenSecretTokens = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "password",
+        "passwd",
+        "pwd",
+        "secret",
+        "token",
+        "apikey",
+        "connectionstring",
+        "privatekey",
+        "credential",
+        "credentials",
+        "jwt",
+        "bearer",
+        "dsn",
+        "passphrase",
+        "authorization",
+        "oauth",
+    };
+
+    private static readonly HashSet<string> ForbiddenExactNormalizedKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "auth",
+        "pin",
+        "pass",
+    };
+
+    private static readonly (string First, string Second)[] ForbiddenTokenPairs =
+    [
+        ("api", "key"),
+        ("connection", "string"),
+        ("conn", "string"),
+        ("private", "key"),
+        ("access", "key"),
+        ("secret", "key"),
+        ("client", "secret"),
+        ("signing", "key"),
+        ("encryption", "key"),
+        ("webhook", "secret"),
+        ("auth", "token"),
+        ("auth", "key"),
+        ("auth", "secret"),
+        ("auth", "header"),
+        ("db", "pass"),
+        ("smtp", "pass"),
+        ("bot", "token"),
+        ("discord", "token"),
+    ];
+
+    /// <summary>
+    /// Exports a secret-free, versioned JSON preset document for <c>/config-helper</c>.
+    /// </summary>
+    /// <param name="document">The preset document containing non-secret tuning options.</param>
+    /// <returns>Formatted JSON string guaranteed free of secret or connection-string keys.</returns>
+    public static string ExportPresetJson(ConfigHelperPresetDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var normalizedSeason = HnmoSeasonInstance.TryParse(document.Season, out var canonical)
+            ? canonical
+            : HnmoSeasonInstance.SeasonSix;
+
+        var normalized = document with
+        {
+            SchemaVersion = PresetJsonSchemaVersion,
+            Season = normalizedSeason,
+        };
+
+        var json = JsonSerializer.Serialize(normalized, PresetJsonSerializerOptions);
+        using var parsed = JsonDocument.Parse(json, PresetJsonDocumentOptions);
+        var violation = FindSecretKeyViolation(parsed.RootElement, "$");
+        if (violation is not null)
+        {
+            throw new InvalidOperationException($"Exported JSON unexpectedly contained forbidden key '{violation.KeyName}' at '{violation.Path}'.");
+        }
+
+        return json;
+    }
+
+    /// <summary>
+    /// Scans a JSON payload for secret, password, token, API key, or connection-string keys.
+    /// </summary>
+    /// <param name="json">The raw JSON string.</param>
+    /// <returns>The first secret key violation found, or <see langword="null"/> if clean.</returns>
+    public static SecretKeyViolation? FindSecretKeyViolation(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json, PresetJsonDocumentOptions);
+            return FindSecretKeyViolation(doc.RootElement, "$");
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Safely parses and strictly validates an imported <c>/config-helper</c> JSON preset.
+    /// Rejects malformed JSON, secret/connection-string keys, non-finite numbers, invalid enums, and out-of-bounds values.
+    /// </summary>
+    /// <param name="json">The raw JSON text to import.</param>
+    /// <param name="gameConfiguration">Optional game configuration for single-map validation.</param>
+    /// <param name="isClassic">Whether the target server is Classic 0.97d.</param>
+    /// <param name="vi">Whether to format validation errors in Vietnamese.</param>
+    /// <returns>Import result with the validated <see cref="ConfigHelperPresetDocument"/> or an EN/VI error message.</returns>
+    public static PresetImportResult ImportPresetJson(
+        string? json,
+        GameConfiguration? gameConfiguration = null,
+        bool isClassic = false,
+        bool vi = false)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return PresetImportResult.Fail(vi
+                ? "Vui lòng dán hoặc tải lên nội dung JSON gói cấu hình trước khi kiểm tra."
+                : "Please paste or upload a JSON preset before importing.");
+        }
+
+        JsonDocument rawDoc;
+        try
+        {
+            rawDoc = JsonDocument.Parse(json, PresetJsonDocumentOptions);
+        }
+        catch (JsonException ex)
+        {
+            return PresetImportResult.Fail(vi
+                ? $"JSON không hợp lệ: {ex.Message}"
+                : $"Malformed JSON: {ex.Message}");
+        }
+
+        using (rawDoc)
+        {
+            if (rawDoc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return PresetImportResult.Fail(vi
+                    ? "Gốc JSON phải là một đối tượng (object)."
+                    : "JSON root must be an object.");
+            }
+
+            var secretViolation = FindSecretKeyViolation(rawDoc.RootElement, "$");
+            if (secretViolation is not null)
+            {
+                return PresetImportResult.Fail(vi
+                    ? $"Từ chối nhập JSON vì chứa khóa nhạy cảm bị cấm '{secretViolation.KeyName}' tại '{secretViolation.Path}'. Không được phép nhập mật khẩu, token, API key hoặc chuỗi kết nối."
+                    : $"Import rejected: forbidden secret or connection-string key '{secretViolation.KeyName}' detected at '{secretViolation.Path}'. Passwords, tokens, API keys, and connection strings are never allowed.");
+            }
+        }
+
+        ConfigHelperPresetDocument? document;
+        try
+        {
+            document = JsonSerializer.Deserialize<ConfigHelperPresetDocument>(json, PresetJsonSerializerOptions);
+        }
+        catch (JsonException ex)
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Không thể đọc cấu trúc JSON gói cấu hình: {ex.Message}"
+                : $"Invalid preset JSON structure or number format: {ex.Message}");
+        }
+
+        if (document is null)
+        {
+            return PresetImportResult.Fail(vi
+                ? "Không thể đọc gói cấu hình JSON."
+                : "Unable to deserialize preset JSON.");
+        }
+
+        if (document.SchemaVersion != PresetJsonSchemaVersion)
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Phiên bản schema '{document.SchemaVersion}' không được hỗ trợ (yêu cầu {PresetJsonSchemaVersion})."
+                : $"Unsupported schemaVersion '{document.SchemaVersion}' (expected {PresetJsonSchemaVersion}).");
+        }
+
+        if (!HnmoSeasonInstance.TryParse(document.Season, out var canonicalSeason))
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Mùa '{document.Season}' không hợp lệ. Các giá trị hợp lệ: s6, s9, arena, classic."
+                : $"Invalid season '{document.Season}'. Allowed values: s6, s9, arena, classic.");
+        }
+
+        if (document.Skill is null || document.Drop is null || document.ChaosMix is null ||
+            document.Monster is null || document.Schedule is null || document.PvpSiege is null ||
+            document.Economy is null || document.Progression is null || document.ShopVip is null ||
+            document.GuildPartySocial is null || document.SecurityGuard is null)
+        {
+            return PresetImportResult.Fail(vi
+                ? "Thiếu một hoặc nhiều mục cấu hình bắt buộc (skill, drop, chaosMix, monster, schedule, pvpSiege, economy, progression, shopVip, guildPartySocial, securityGuard)."
+                : "Missing one or more required tuning sections (skill, drop, chaosMix, monster, schedule, pvpSiege, economy, progression, shopVip, guildPartySocial, securityGuard).");
+        }
+
+        if (!Enum.IsDefined(document.Drop.Scope))
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Phạm vi Drop '{document.Drop.Scope}' không hợp lệ."
+                : $"Invalid Drop scope '{document.Drop.Scope}'.");
+        }
+
+        if (!Enum.IsDefined(document.ChaosMix.Scope))
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Phạm vi Chaos Mix '{document.ChaosMix.Scope}' không hợp lệ."
+                : $"Invalid Chaos Mix scope '{document.ChaosMix.Scope}'.");
+        }
+
+        if (!Enum.IsDefined(document.Monster.Scope))
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Phạm vi Bản đồ quái '{document.Monster.Scope}' không hợp lệ."
+                : $"Invalid Monster map scope '{document.Monster.Scope}'.");
+        }
+
+        if (!Enum.IsDefined(document.Schedule.Target))
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Mục tiêu Lịch sự kiện '{document.Schedule.Target}' không hợp lệ."
+                : $"Invalid Schedule target '{document.Schedule.Target}'.");
+        }
+
+        if (!Enum.IsDefined(document.PvpSiege.SiegeBattleDay))
+        {
+            return PresetImportResult.Fail(vi
+                ? $"Ngày Công thành '{document.PvpSiege.SiegeBattleDay}' không hợp lệ."
+                : $"Invalid SiegeBattleDay '{document.PvpSiege.SiegeBattleDay}'.");
+        }
+
+        if (document.ShopVip.Items is not null)
+        {
+            foreach (var item in document.ShopVip.Items)
+            {
+                if (!Enum.IsDefined(item.CoinType))
+                {
+                    return PresetImportResult.Fail(vi
+                        ? $"Loại tiền tệ Shop '{item.CoinType}' không hợp lệ."
+                        : $"Invalid ShopVip item CoinType '{item.CoinType}'.");
+                }
+            }
+        }
+
+        var validations = new List<PresetValidationResult>
+        {
+            ValidateSkillTuning(document.Skill, vi),
+            ValidateDropTuning(document.Drop, vi),
+            ValidateChaosMixTuning(document.ChaosMix, vi),
+            ValidateMonsterTuningForImport(gameConfiguration, document.Monster, vi),
+            ValidateScheduleTuning(document.Schedule, vi),
+            ValidatePvpSiegeTuning(document.PvpSiege, isClassic, vi),
+            ValidateEconomyTuning(document.Economy, vi),
+            ValidateProgressionTuning(document.Progression, isClassic, vi),
+            ValidateShopVipTuning(document.ShopVip, vi),
+            ValidateGuildPartySocialTuning(document.GuildPartySocial, vi),
+            ValidateSecurityGuardTuning(document.SecurityGuard, vi),
+        };
+
+        if (document.SeasonNine is not null)
+        {
+            validations.Add(ValidateSeasonNineTuning(document.SeasonNine, vi));
+        }
+
+        var firstFailure = validations.FirstOrDefault(v => !v.IsValid);
+        if (firstFailure is not null)
+        {
+            return PresetImportResult.Fail(firstFailure.ErrorMessage ?? (vi ? "Thông số nhập không hợp lệ." : "Imported settings failed bounds validation."));
+        }
+
+        return PresetImportResult.Ok(document with { Season = canonicalSeason });
+    }
+
+    /// <summary>
+    /// Computes a human-readable EN/VI diff list containing only changed fields between
+    /// <paramref name="current"/> and <paramref name="imported"/>.
+    /// </summary>
+    /// <param name="current">Current preset document.</param>
+    /// <param name="imported">Imported preset document.</param>
+    /// <returns>List of changed fields with EN/VI labels and deltas.</returns>
+    public static IReadOnlyList<PresetDiffRow> ComputePresetDiff(
+        ConfigHelperPresetDocument current,
+        ConfigHelperPresetDocument imported)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(imported);
+
+        var rows = new List<PresetDiffRow>();
+
+        AddStringDiff(rows, "season", "General", "Chung", "Season", "Mùa", current.Season, imported.Season);
+
+        // 1. Skill
+        const string sec1En = "1. Skill Mana / AG & Buffs";
+        const string sec1Vi = "1. Mana / AG & Buff Kỹ năng";
+        AddDoubleDiff(rows, "skill-mana", sec1En, sec1Vi, "Mana Multiplier", "Hệ số Mana", current.Skill.ManaMultiplier, imported.Skill.ManaMultiplier, "x");
+        AddDoubleDiff(rows, "skill-ag", sec1En, sec1Vi, "Ability (AG) Multiplier", "Hệ số Nội lực (AG)", current.Skill.AbilityMultiplier, imported.Skill.AbilityMultiplier, "x");
+        AddDoubleDiff(rows, "skill-dur", sec1En, sec1Vi, "Buff Duration Multiplier", "Hệ số Thời gian buff", current.Skill.BuffDurationMultiplier, imported.Skill.BuffDurationMultiplier, "x");
+
+        // 2. Drop
+        const string sec2En = "2. Drop-Rate & Ground Drops";
+        const string sec2Vi = "2. Tỉ lệ rơi đồ & Rơi đất";
+        AddDoubleDiff(rows, "drop-mult", sec2En, sec2Vi, "Drop Chance Multiplier", "Hệ số Tỉ lệ rơi", current.Drop.DropChanceMultiplier, imported.Drop.DropChanceMultiplier, "x");
+        AddEnumDiff(rows, "drop-scope", sec2En, sec2Vi, "Drop Scope", "Phạm vi Rơi", current.Drop.Scope, imported.Drop.Scope);
+        AddBoolDiff(rows, "drop-gen", sec2En, sec2Vi, "Apply General Drop Settings", "Áp dụng cài đặt rơi chung", current.Drop.ApplyGeneralDropSettings, imported.Drop.ApplyGeneralDropSettings);
+        AddIntDiff(rows, "drop-item-sec", sec2En, sec2Vi, "Item Drop Duration", "Thời gian tồn tại đồ rơi", current.Drop.ItemDropDurationSeconds, imported.Drop.ItemDropDurationSeconds, "s");
+        AddIntDiff(rows, "drop-zen-sec", sec2En, sec2Vi, "Zen Drop Duration", "Thời gian tồn tại Zen rơi", current.Drop.MoneyDropDurationSeconds, imported.Drop.MoneyDropDurationSeconds, "s");
+        AddIntDiff(rows, "drop-opt", sec2En, sec2Vi, "Max Item Option Level", "Cấp Option tối đa", current.Drop.MaxItemOptionLevel, imported.Drop.MaxItemOptionLevel);
+        AddIntDiff(rows, "drop-exc", sec2En, sec2Vi, "Excellent Drop Level Delta", "Chênh lệch cấp rơi đồ Hoàn Hảo", current.Drop.ExcellentDropLevelDelta, imported.Drop.ExcellentDropLevelDelta);
+
+        // 3. Chaos Mix
+        const string sec3En = "3. Chaos Mix & Zen Cost";
+        const string sec3Vi = "3. Tỉ lệ Chaos Mix & Phí Zen";
+        AddDoubleDiff(rows, "chaos-rate", sec3En, sec3Vi, "Success Rate Multiplier", "Hệ số Tỉ lệ thành công", current.ChaosMix.SuccessRateMultiplier, imported.ChaosMix.SuccessRateMultiplier, "x");
+        AddDoubleDiff(rows, "chaos-zen", sec3En, sec3Vi, "Zen Cost Multiplier", "Hệ số Phí Zen", current.ChaosMix.ZenCostMultiplier, imported.ChaosMix.ZenCostMultiplier, "x");
+        AddIntDiff(rows, "chaos-cap", sec3En, sec3Vi, "Max Success Cap", "Trần tỉ lệ thành công", current.ChaosMix.MaxSuccessPercentCap, imported.ChaosMix.MaxSuccessPercentCap, "%");
+        AddEnumDiff(rows, "chaos-scope", sec3En, sec3Vi, "Chaos Mix Scope", "Phạm vi Chaos Mix", current.ChaosMix.Scope, imported.ChaosMix.Scope);
+
+        // 4. Monster
+        const string sec4En = "4. Per-Map Monster Tuning";
+        const string sec4Vi = "4. Chỉ số Quái theo bản đồ";
+        AddEnumDiff(rows, "mon-scope", sec4En, sec4Vi, "Monster Map Scope", "Phạm vi Bản đồ", current.Monster.Scope, imported.Monster.Scope);
+        AddStringDiff(
+            rows,
+            "mon-map",
+            sec4En,
+            sec4Vi,
+            "Target Map Number",
+            "Mã bản đồ mục tiêu",
+            current.Monster.TargetMapNumber?.ToString(CultureInfo.InvariantCulture) ?? "—",
+            imported.Monster.TargetMapNumber?.ToString(CultureInfo.InvariantCulture) ?? "—");
+        AddDoubleDiff(rows, "mon-hp", sec4En, sec4Vi, "Monster HP Multiplier", "Hệ số Máu (HP) quái", current.Monster.HealthMultiplier, imported.Monster.HealthMultiplier, "x");
+        AddDoubleDiff(rows, "mon-dmg", sec4En, sec4Vi, "Monster DMG Multiplier", "Hệ số Sát thương quái", current.Monster.DamageMultiplier, imported.Monster.DamageMultiplier, "x");
+        AddDoubleDiff(rows, "mon-def", sec4En, sec4Vi, "Monster DEF Multiplier", "Hệ số Phòng thủ quái", current.Monster.DefenseMultiplier, imported.Monster.DefenseMultiplier, "x");
+
+        // 5. Schedule
+        const string sec5En = "5. Events, Bosses & Dark Elf 412";
+        const string sec5Vi = "5. Sự kiện, Boss & Dark Elf 412";
+        AddEnumDiff(rows, "sched-target", sec5En, sec5Vi, "Schedule Target", "Mục tiêu Lịch", current.Schedule.Target, imported.Schedule.Target);
+        AddIntDiff(rows, "sched-interval", sec5En, sec5Vi, "Interval Minutes", "Chu kỳ (phút)", current.Schedule.IntervalMinutes, imported.Schedule.IntervalMinutes, "m");
+        AddStringDiff(
+            rows,
+            "sched-start",
+            sec5En,
+            sec5Vi,
+            "Start Time (HH:mm)",
+            "Giờ bắt đầu (HH:mm)",
+            current.Schedule.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture),
+            imported.Schedule.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture));
+
+        // 6. PvP & Siege
+        const string sec6En = "6. PvP, PK, Duel, Gens & Siege";
+        const string sec6Vi = "6. PvP, Rửa tội, Đấu tay đôi, Gens & Công thành";
+        AddBoolDiff(rows, "pvp-limits", sec6En, sec6Vi, "Combat Limits Enabled", "Bật giới hạn PvP", current.PvpSiege.CombatLimitsEnabled, imported.PvpSiege.CombatLimitsEnabled);
+        AddIntDiff(rows, "pvp-dr", sec6En, sec6Vi, "PvP Damage Reduction", "Giảm sát thương PvP", current.PvpSiege.PvpDamageReductionPercent, imported.PvpSiege.PvpDamageReductionPercent, "%");
+        AddIntDiff(rows, "pvp-siege-dr", sec6En, sec6Vi, "Siege Damage Reduction", "Giảm sát thương Công thành", current.PvpSiege.CastleSiegeDamageReductionPercent, imported.PvpSiege.CastleSiegeDamageReductionPercent, "%");
+        AddIntDiff(rows, "pvp-max-hit", sec6En, sec6Vi, "Max Damage Per Hit", "Trần sát thương mỗi đòn", current.PvpSiege.MaxDamagePerHit, imported.PvpSiege.MaxDamagePerHit);
+        AddIntDiff(rows, "pvp-class-dmg", sec6En, sec6Vi, "PvP Class Damage %", "Sát thương PvP chủng tộc %", current.PvpSiege.PvpClassDamagePercent, imported.PvpSiege.PvpClassDamagePercent, "%");
+        AddIntDiff(rows, "pk-zen", sec6En, sec6Vi, "PK Clear Zen / Kill", "Phí Zen rửa tội / mạng", current.PvpSiege.PkClearZenCostPerKill, imported.PvpSiege.PkClearZenCostPerKill);
+        AddBoolDiff(rows, "pk-reg", sec6En, sec6Vi, "Allow Regular Players PK Clear", "Cho phép người thường rửa tội", current.PvpSiege.PkClearAllowRegularPlayers, imported.PvpSiege.PkClearAllowRegularPlayers);
+        AddIntDiff(rows, "duel-score", sec6En, sec6Vi, "Duel Max Score", "Điểm thắng Đấu tay đôi", current.PvpSiege.DuelMaxScore, imported.PvpSiege.DuelMaxScore);
+        AddIntDiff(rows, "duel-fee", sec6En, sec6Vi, "Duel Entrance Fee", "Phí vào Đấu tay đôi", current.PvpSiege.DuelEntranceFee, imported.PvpSiege.DuelEntranceFee);
+        AddIntDiff(rows, "duel-lvl", sec6En, sec6Vi, "Duel Min Level", "Cấp tối thiểu Đấu tay đôi", current.PvpSiege.DuelMinLevel, imported.PvpSiege.DuelMinLevel);
+        AddIntDiff(rows, "duel-spec", sec6En, sec6Vi, "Duel Max Spectators", "Khán giả tối đa", current.PvpSiege.DuelMaxSpectators, imported.PvpSiege.DuelMaxSpectators);
+        AddIntDiff(rows, "gens-lvl", sec6En, sec6Vi, "Gens Min Level", "Cấp vào Gens", current.PvpSiege.GensMinLevel, imported.PvpSiege.GensMinLevel);
+        AddIntDiff(rows, "gens-contrib", sec6En, sec6Vi, "Gens Starting Contribution", "Điểm cống hiến Gens đầu", current.PvpSiege.GensStartingContribution, imported.PvpSiege.GensStartingContribution);
+        AddIntDiff(rows, "gens-rejoin", sec6En, sec6Vi, "Gens Rejoin Wait Hours", "Giờ chờ vào lại Gens", current.PvpSiege.GensRejoinWaitHours, imported.PvpSiege.GensRejoinWaitHours, "h");
+        AddIntDiff(rows, "gens-rstart", sec6En, sec6Vi, "Gens Reward Start Day", "Ngày bắt đầu thưởng Gens", current.PvpSiege.GensRewardStartDay, imported.PvpSiege.GensRewardStartDay);
+        AddIntDiff(rows, "gens-rend", sec6En, sec6Vi, "Gens Reward End Day", "Ngày kết thúc thưởng Gens", current.PvpSiege.GensRewardEndDay, imported.PvpSiege.GensRewardEndDay);
+        AddIntDiff(rows, "gens-rank-int", sec6En, sec6Vi, "Gens Ranking Interval", "Chu kỳ xếp hạng Gens", current.PvpSiege.GensRankingIntervalHours, imported.PvpSiege.GensRankingIntervalHours, "h");
+        AddDoubleDiff(rows, "gens-rank-mult", sec6En, sec6Vi, "Gens Rank Contribution Mult", "Hệ số điểm xếp hạng Gens", current.PvpSiege.GensRankContributionMultiplier, imported.PvpSiege.GensRankContributionMultiplier, "x");
+        AddDoubleDiff(rows, "gens-rew-mult", sec6En, sec6Vi, "Gens Reward Count Mult", "Hệ số phần thưởng Gens", current.PvpSiege.GensRewardCountMultiplier, imported.PvpSiege.GensRewardCountMultiplier, "x");
+        AddBoolDiff(rows, "gens-party", sec6En, sec6Vi, "Allow Cross-Gens Party", "Cho phép Party khác Gens", current.PvpSiege.GensAllowPartyWithOtherGens, imported.PvpSiege.GensAllowPartyWithOtherGens);
+        AddBoolDiff(rows, "siege-en", sec6En, sec6Vi, "Castle Siege Enabled", "Bật Công thành chiến", current.PvpSiege.SiegeEnabled, imported.PvpSiege.SiegeEnabled);
+        AddIntDiff(rows, "siege-crown", sec6En, sec6Vi, "Crown Hold Seconds", "Thời gian giữ ấn (giây)", current.PvpSiege.SiegeCrownHoldSeconds, imported.PvpSiege.SiegeCrownHoldSeconds, "s");
+        AddIntDiff(rows, "siege-lvl", sec6En, sec6Vi, "Siege Register Min Level", "Cấp đăng ký Công thành", current.PvpSiege.SiegeRegisterMinLevel, imported.PvpSiege.SiegeRegisterMinLevel);
+        AddIntDiff(rows, "siege-mem", sec6En, sec6Vi, "Siege Register Min Members", "Thành viên tối thiểu đăng ký", current.PvpSiege.SiegeRegisterMinMembers, imported.PvpSiege.SiegeRegisterMinMembers);
+        AddIntDiff(rows, "siege-guilds", sec6En, sec6Vi, "Max Attacking Guilds", "Số Bang công thành tối đa", current.PvpSiege.SiegeMaxAttackingGuilds, imported.PvpSiege.SiegeMaxAttackingGuilds);
+        AddBoolDiff(rows, "siege-lords", sec6En, sec6Vi, "Lord's Mix Enabled", "Bật Lord's Mix", current.PvpSiege.SiegeLordsMixEnabled, imported.PvpSiege.SiegeLordsMixEnabled);
+        AddIntDiff(rows, "siege-lords-lim", sec6En, sec6Vi, "Lord's Mix Limit", "Giới hạn Lord's Mix", current.PvpSiege.SiegeLordsMixLimit, imported.PvpSiege.SiegeLordsMixLimit);
+        AddIntDiff(rows, "siege-opp-dr", sec6En, sec6Vi, "Siege Opposing Damage Reduction", "Giảm sát thương phe đối địch", current.PvpSiege.SiegeOpposingDamageReductionPercent, imported.PvpSiege.SiegeOpposingDamageReductionPercent, "%");
+        AddEnumDiff(rows, "siege-day", sec6En, sec6Vi, "Siege Battle Day", "Ngày diễn ra Công thành", current.PvpSiege.SiegeBattleDay, imported.PvpSiege.SiegeBattleDay);
+        AddStringDiff(
+            rows,
+            "siege-time",
+            sec6En,
+            sec6Vi,
+            "Siege Battle Time",
+            "Giờ Công thành",
+            $"{current.PvpSiege.SiegeBattleHour:00}:{current.PvpSiege.SiegeBattleMinute:00}",
+            $"{imported.PvpSiege.SiegeBattleHour:00}:{imported.PvpSiege.SiegeBattleMinute:00}");
+
+        // 7. Economy
+        const string sec7En = "7. Economy, Zen & Jewel Rates";
+        const string sec7Vi = "7. Kinh tế, Zen & Tỉ lệ Ngọc";
+        AddIntDiff(rows, "eco-inv-zen", sec7En, sec7Vi, "Max Inventory Zen", "Giới hạn Zen túi đồ", current.Economy.MaxInventoryMoney, imported.Economy.MaxInventoryMoney);
+        AddIntDiff(rows, "eco-vault-zen", sec7En, sec7Vi, "Max Vault Zen", "Giới hạn Zen hòm đồ", current.Economy.MaxVaultMoney, imported.Economy.MaxVaultMoney);
+        AddBoolDiff(rows, "eco-clamp", sec7En, sec7Vi, "Clamp Zen On Pickup", "Giới hạn Zen khi nhặt", current.Economy.ClampMoneyOnPickup, imported.Economy.ClampMoneyOnPickup);
+        AddIntDiff(rows, "eco-zen-mult", sec7En, sec7Vi, "Zen Drop Multiplier %", "Hệ số Zen rơi %", current.Economy.ZenDropMultiplierPercent, imported.Economy.ZenDropMultiplierPercent, "%");
+        AddIntDiff(rows, "eco-shop-coin", sec7En, sec7Vi, "Shop Max Coin Amount", "Coin tối đa cửa hàng", current.Economy.ShopMaxCoinAmount, imported.Economy.ShopMaxCoinAmount);
+        AddIntDiff(rows, "eco-shop-item", sec7En, sec7Vi, "Shop Max Item Amount", "Vật phẩm tối đa cửa hàng", current.Economy.ShopMaxItemAmount, imported.Economy.ShopMaxItemAmount);
+        AddIntDiff(rows, "eco-goblin", sec7En, sec7Vi, "Goblin Points / Interval", "Điểm Goblin mỗi chu kỳ", current.Economy.GoblinPointsPerInterval, imported.Economy.GoblinPointsPerInterval);
+        AddDoubleDiff(rows, "eco-auc-fee", sec7En, sec7Vi, "Auction Fee %", "Phí Đấu giá %", current.Economy.AuctionFeePercent, imported.Economy.AuctionFeePercent, "%");
+        AddIntDiff(rows, "eco-auc-zen", sec7En, sec7Vi, "Auction Listing Zen Fee", "Phí đăng Đấu giá (Zen)", current.Economy.AuctionListingZenFee, imported.Economy.AuctionListingZenFee);
+        AddIntDiff(rows, "eco-auc-max", sec7En, sec7Vi, "Max Auctions / Account", "Đấu giá tối đa / tài khoản", current.Economy.MaxAuctionsPerAccount, imported.Economy.MaxAuctionsPerAccount);
+        AddDoubleDiff(rows, "eco-mkt-fee", sec7En, sec7Vi, "Market Fee %", "Phí Chợ %", current.Economy.MarketFeePercent, imported.Economy.MarketFeePercent, "%");
+        AddIntDiff(rows, "eco-mkt-zen", sec7En, sec7Vi, "Market Listing Zen Fee", "Phí đăng Chợ (Zen)", current.Economy.MarketListingZenFee, imported.Economy.MarketListingZenFee);
+        AddIntDiff(rows, "eco-mkt-max", sec7En, sec7Vi, "Max Market Listings / Account", "Tin đăng Chợ tối đa / TK", current.Economy.MaxMarketListingsPerAccount, imported.Economy.MaxMarketListingsPerAccount);
+        AddDoubleDiff(rows, "eco-escrow-fee", sec7En, sec7Vi, "Escrow Fee %", "Phí Trung gian %", current.Economy.EscrowFeePercent, imported.Economy.EscrowFeePercent, "%");
+        AddIntDiff(rows, "eco-vault-def", sec7En, sec7Vi, "Default Vault Count", "Số hòm đồ mặc định", current.Economy.DefaultVaultCount, imported.Economy.DefaultVaultCount);
+        AddIntDiff(rows, "eco-vault-max", sec7En, sec7Vi, "Max Vaults / Account", "Hòm đồ tối đa / tài khoản", current.Economy.MaxVaultsPerAccount, imported.Economy.MaxVaultsPerAccount);
+        AddIntDiff(rows, "eco-vault-vip", sec7En, sec7Vi, "VIP Extra Vaults", "Hòm đồ thêm cho VIP", current.Economy.VipExtraVaults, imported.Economy.VipExtraVaults);
+        AddIntDiff(rows, "eco-vault-cost", sec7En, sec7Vi, "Extra Vault Cost", "Giá mua thêm hòm đồ", current.Economy.PurchaseExtraVaultCost, imported.Economy.PurchaseExtraVaultCost);
+        AddIntDiff(rows, "eco-off-hrs", sec7En, sec7Vi, "Offline Trade Max Hours", "Giờ Treo máy bán tối đa", current.Economy.OfflineTradeMaxDurationHours, imported.Economy.OfflineTradeMaxDurationHours, "h");
+        AddIntDiff(rows, "eco-off-zen", sec7En, sec7Vi, "Offline Trade Open Fee Zen", "Phí mở Treo máy (Zen)", current.Economy.OfflineTradeOpenFeeZen, imported.Economy.OfflineTradeOpenFeeZen);
+        AddIntDiff(rows, "eco-off-lvl", sec7En, sec7Vi, "Offline Trade Min Level", "Cấp tối thiểu Treo máy", current.Economy.OfflineTradeMinimumLevel, imported.Economy.OfflineTradeMinimumLevel);
+        AddBoolDiff(rows, "eco-off-coin", sec7En, sec7Vi, "Offline Trade Allow Coins", "Cho phép Coin khi Treo máy", current.Economy.OfflineTradeAllowCoinCurrencies, imported.Economy.OfflineTradeAllowCoinCurrencies);
+        AddDoubleDiff(rows, "eco-bless", sec7En, sec7Vi, "Bless Drop Multiplier", "Hệ số rơi Ngọc Ước Nguyện", current.Economy.BlessDropMultiplier, imported.Economy.BlessDropMultiplier, "x");
+        AddDoubleDiff(rows, "eco-soul", sec7En, sec7Vi, "Soul Drop Multiplier", "Hệ số rơi Ngọc Tâm Linh", current.Economy.SoulDropMultiplier, imported.Economy.SoulDropMultiplier, "x");
+        AddDoubleDiff(rows, "eco-chaos", sec7En, sec7Vi, "Chaos Drop Multiplier", "Hệ số rơi Ngọc Hỗn Nguyên", current.Economy.ChaosDropMultiplier, imported.Economy.ChaosDropMultiplier, "x");
+        AddDoubleDiff(rows, "eco-life", sec7En, sec7Vi, "Life Drop Multiplier", "Hệ số rơi Ngọc Sinh Mệnh", current.Economy.LifeDropMultiplier, imported.Economy.LifeDropMultiplier, "x");
+        AddDoubleDiff(rows, "eco-creation", sec7En, sec7Vi, "Creation Drop Multiplier", "Hệ số rơi Ngọc Sáng Tạo", current.Economy.CreationDropMultiplier, imported.Economy.CreationDropMultiplier, "x");
+
+        // 8. Progression
+        const string sec8En = "8. Progression, Resets & Classes";
+        const string sec8Vi = "8. Tiến trình, Reset & Chủng tộc";
+        AddDoubleDiff(rows, "prog-exp", sec8En, sec8Vi, "EXP Rate", "Hệ số EXP", current.Progression.ExperienceRate, imported.Progression.ExperienceRate, "x");
+        AddDoubleDiff(rows, "prog-mexp", sec8En, sec8Vi, "Master EXP Rate", "Hệ số Master EXP", current.Progression.MasterExperienceRate, imported.Progression.MasterExperienceRate, "x");
+        AddIntDiff(rows, "prog-maxlvl", sec8En, sec8Vi, "Max Level", "Cấp độ tối đa", current.Progression.MaximumLevel, imported.Progression.MaximumLevel);
+        AddIntDiff(rows, "prog-maxmlvl", sec8En, sec8Vi, "Max Master Level", "Cấp Master tối đa", current.Progression.MaximumMasterLevel, imported.Progression.MaximumMasterLevel);
+        AddIntDiff(rows, "prog-mmonlvl", sec8En, sec8Vi, "Min Monster Level for Master EXP", "Cấp quái tối thiểu Master EXP", current.Progression.MinimumMonsterLevelForMasterExperience, imported.Progression.MinimumMonsterLevelForMasterExperience);
+        AddBoolDiff(rows, "prog-overflow", sec8En, sec8Vi, "Prevent EXP Overflow", "Chặn tràn EXP", current.Progression.PreventExperienceOverflow, imported.Progression.PreventExperienceOverflow);
+        AddIntDiff(rows, "prog-maxresets", sec8En, sec8Vi, "Maximum Resets", "Số Reset tối đa", current.Progression.MaximumResets, imported.Progression.MaximumResets);
+        AddIntDiff(rows, "prog-t1-lvl", sec8En, sec8Vi, "Reset Tier 1 Required Level", "Reset Bậc 1 Cấp yêu cầu", current.Progression.Tier1RequiredLevel, imported.Progression.Tier1RequiredLevel);
+        AddIntDiff(rows, "prog-t1-zen", sec8En, sec8Vi, "Reset Tier 1 Zen", "Reset Bậc 1 Phí Zen", current.Progression.Tier1Zen, imported.Progression.Tier1Zen);
+        AddIntDiff(rows, "prog-t1-pts", sec8En, sec8Vi, "Reset Tier 1 Points", "Reset Bậc 1 Điểm thưởng", current.Progression.Tier1Points, imported.Progression.Tier1Points);
+        AddIntDiff(rows, "prog-t2-lvl", sec8En, sec8Vi, "Reset Tier 2 Required Level", "Reset Bậc 2 Cấp yêu cầu", current.Progression.Tier2RequiredLevel, imported.Progression.Tier2RequiredLevel);
+        AddIntDiff(rows, "prog-t2-zen", sec8En, sec8Vi, "Reset Tier 2 Zen", "Reset Bậc 2 Phí Zen", current.Progression.Tier2Zen, imported.Progression.Tier2Zen);
+        AddIntDiff(rows, "prog-t2-pts", sec8En, sec8Vi, "Reset Tier 2 Points", "Reset Bậc 2 Điểm thưởng", current.Progression.Tier2Points, imported.Progression.Tier2Points);
+        AddIntDiff(rows, "prog-t3-lvl", sec8En, sec8Vi, "Reset Tier 3 Required Level", "Reset Bậc 3 Cấp yêu cầu", current.Progression.Tier3RequiredLevel, imported.Progression.Tier3RequiredLevel);
+        AddIntDiff(rows, "prog-t3-zen", sec8En, sec8Vi, "Reset Tier 3 Zen", "Reset Bậc 3 Phí Zen", current.Progression.Tier3Zen, imported.Progression.Tier3Zen);
+        AddIntDiff(rows, "prog-t3-pts", sec8En, sec8Vi, "Reset Tier 3 Points", "Reset Bậc 3 Điểm thưởng", current.Progression.Tier3Points, imported.Progression.Tier3Points);
+        AddBoolDiff(rows, "prog-relife-en", sec8En, sec8Vi, "Relife Enabled", "Bật Relife", current.Progression.RelifeEnabled, imported.Progression.RelifeEnabled);
+        AddIntDiff(rows, "prog-relife-res", sec8En, sec8Vi, "Relife Resets Needed", "Số Reset để Relife", current.Progression.RelifeResetsNeeded, imported.Progression.RelifeResetsNeeded);
+        AddIntDiff(rows, "prog-relife-pts", sec8En, sec8Vi, "Relife Points / Relife", "Điểm thưởng mỗi Relife", current.Progression.RelifePointsPerRelife, imported.Progression.RelifePointsPerRelife);
+        DiffClassRows(rows, sec8En, sec8Vi, current.Progression.ClassRows, imported.Progression.ClassRows);
+
+        // 9. Shop & VIP
+        const string sec9En = "9. Cash Shop, VIP & WebShop";
+        const string sec9Vi = "9. Cash Shop, VIP & WebShop";
+        AddIntDiff(rows, "shop-disc", sec9En, sec9Vi, "Global Discount %", "Giảm giá toàn Shop %", current.ShopVip.GlobalDiscountPercent, imported.ShopVip.GlobalDiscountPercent, "%");
+        AddBoolDiff(rows, "shop-vip-en", sec9En, sec9Vi, "VIP Enabled", "Bật VIP", current.ShopVip.VipEnabled, imported.ShopVip.VipEnabled);
+        AddBoolDiff(rows, "shop-vip-badge", sec9En, sec9Vi, "VIP Chat Badge", "Huy hiệu VIP khi Chat", current.ShopVip.VipShowChatBadge, imported.ShopVip.VipShowChatBadge);
+        AddIntDiff(rows, "shop-vip-bronze", sec9En, sec9Vi, "VIP Bronze Weekly Price", "Giá VIP Đồng (tuần)", current.ShopVip.VipBronzeWeeklyPrice, imported.ShopVip.VipBronzeWeeklyPrice);
+        AddIntDiff(rows, "shop-vip-silver", sec9En, sec9Vi, "VIP Silver Weekly Price", "Giá VIP Bạc (tuần)", current.ShopVip.VipSilverWeeklyPrice, imported.ShopVip.VipSilverWeeklyPrice);
+        AddIntDiff(rows, "shop-vip-gold", sec9En, sec9Vi, "VIP Gold Weekly Price", "Giá VIP Vàng (tuần)", current.ShopVip.VipGoldWeeklyPrice, imported.ShopVip.VipGoldWeeklyPrice);
+        AddDoubleDiff(rows, "shop-mult", sec9En, sec9Vi, "Cash Shop Price Multiplier", "Hệ số giá Cash Shop", current.ShopVip.CashShopPriceMultiplier, imported.ShopVip.CashShopPriceMultiplier, "x");
+        DiffShopItems(rows, sec9En, sec9Vi, current.ShopVip.Items, imported.ShopVip.Items);
+
+        // 10. Guild, Party-EXP & Social
+        const string sec10En = "10. Guild, Party-EXP & Social";
+        const string sec10Vi = "10. Bang hội, Party-EXP & Xã hội";
+        AddIntDiff(rows, "gps-g-lvl", sec10En, sec10Vi, "Guild Min Create Level", "Cấp lập Bang tối thiểu", current.GuildPartySocial.GuildMinimumCreateLevel, imported.GuildPartySocial.GuildMinimumCreateLevel);
+        AddIntDiff(rows, "gps-g-max", sec10En, sec10Vi, "Guild Max Members", "Thành viên Bang tối đa", current.GuildPartySocial.GuildMaximumMembers, imported.GuildPartySocial.GuildMaximumMembers);
+        AddIntDiff(rows, "gps-ally-max", sec10En, sec10Vi, "Max Alliances", "Số Liên minh tối đa", current.GuildPartySocial.MaxAlliances, imported.GuildPartySocial.MaxAlliances);
+        AddIntDiff(rows, "gps-ally-mem", sec10En, sec10Vi, "Min Alliance Guild Members", "Thành viên Bang tối thiểu để LM", current.GuildPartySocial.MinimumAllianceGuildMembers, imported.GuildPartySocial.MinimumAllianceGuildMembers);
+        AddIntDiff(rows, "gps-p2", sec10En, sec10Vi, "Party 2 EXP %", "EXP Party 2 người %", current.GuildPartySocial.Party2ExpPercent, imported.GuildPartySocial.Party2ExpPercent, "%");
+        AddIntDiff(rows, "gps-p2d", sec10En, sec10Vi, "Party 2 Diff-Class EXP %", "EXP Party 2 khác tộc %", current.GuildPartySocial.Party2DiffClassExpPercent, imported.GuildPartySocial.Party2DiffClassExpPercent, "%");
+        AddIntDiff(rows, "gps-p3", sec10En, sec10Vi, "Party 3 EXP %", "EXP Party 3 người %", current.GuildPartySocial.Party3ExpPercent, imported.GuildPartySocial.Party3ExpPercent, "%");
+        AddIntDiff(rows, "gps-p3d", sec10En, sec10Vi, "Party 3 Diff-Class EXP %", "EXP Party 3 khác tộc %", current.GuildPartySocial.Party3DiffClassExpPercent, imported.GuildPartySocial.Party3DiffClassExpPercent, "%");
+        AddIntDiff(rows, "gps-p4", sec10En, sec10Vi, "Party 4 EXP %", "EXP Party 4 người %", current.GuildPartySocial.Party4ExpPercent, imported.GuildPartySocial.Party4ExpPercent, "%");
+        AddIntDiff(rows, "gps-p4d", sec10En, sec10Vi, "Party 4 Diff-Class EXP %", "EXP Party 4 khác tộc %", current.GuildPartySocial.Party4DiffClassExpPercent, imported.GuildPartySocial.Party4DiffClassExpPercent, "%");
+        AddIntDiff(rows, "gps-p5", sec10En, sec10Vi, "Party 5 EXP %", "EXP Party 5 người %", current.GuildPartySocial.Party5ExpPercent, imported.GuildPartySocial.Party5ExpPercent, "%");
+        AddIntDiff(rows, "gps-p5d", sec10En, sec10Vi, "Party 5 Diff-Class EXP %", "EXP Party 5 khác tộc %", current.GuildPartySocial.Party5DiffClassExpPercent, imported.GuildPartySocial.Party5DiffClassExpPercent, "%");
+        AddIntDiff(rows, "gps-post-lvl", sec10En, sec10Vi, "/post Min Level", "Cấp tối thiểu /post", current.GuildPartySocial.PostMinimumLevel, imported.GuildPartySocial.PostMinimumLevel);
+        AddIntDiff(rows, "gps-post-zen", sec10En, sec10Vi, "/post Zen Cost", "Phí Zen /post", current.GuildPartySocial.PostZenCost, imported.GuildPartySocial.PostZenCost);
+        AddIntDiff(rows, "gps-post-cd", sec10En, sec10Vi, "/post Cooldown Seconds", "Chờ /post (giây)", current.GuildPartySocial.PostCooldownSeconds, imported.GuildPartySocial.PostCooldownSeconds, "s");
+        AddIntDiff(rows, "gps-whisp-lvl", sec10En, sec10Vi, "Whisper Min Level", "Cấp tối thiểu Nhắn riêng", current.GuildPartySocial.WhisperMinimumLevel, imported.GuildPartySocial.WhisperMinimumLevel);
+
+        // 11. Security Guard
+        const string sec11En = "11. Anti-Flood & Security Guard";
+        const string sec11Vi = "11. Chống Flood & Bảo vệ";
+        AddIntDiff(rows, "sec-preauth-ip", sec11En, sec11Vi, "Pre-Auth Max Concurrent / IP", "Kết nối Pre-Auth tối đa / IP", current.SecurityGuard.PreAuthMaxConcurrentPerIp, imported.SecurityGuard.PreAuthMaxConcurrentPerIp);
+        AddIntDiff(rows, "sec-ac-ip", sec11En, sec11Vi, "AntiCheat Max Connections / IP", "Kết nối AntiCheat tối đa / IP", current.SecurityGuard.AntiCheatMaxConnectionsPerIp, imported.SecurityGuard.AntiCheatMaxConnectionsPerIp);
+        AddIntDiff(rows, "sec-login-ip", sec11En, sec11Vi, "Login Max Windows / IP", "Cửa sổ Login tối đa / IP", current.SecurityGuard.LoginLimitsMaxWindowsPerIp, imported.SecurityGuard.LoginLimitsMaxWindowsPerIp);
+        AddBoolDiff(rows, "sec-loopback", sec11En, sec11Vi, "Exempt Loopback (127.0.0.1)", "Miễn trừ Loopback (127.0.0.1)", current.SecurityGuard.ExemptLoopback, imported.SecurityGuard.ExemptLoopback);
+        AddIntDiff(rows, "sec-tries", sec11En, sec11Vi, "Account Safety Max Wrong Tries", "Số lần sai tối đa", current.SecurityGuard.AccountSafetyMaxWrongTries, imported.SecurityGuard.AccountSafetyMaxWrongTries);
+        AddIntDiff(rows, "sec-lockout", sec11En, sec11Vi, "Account Safety Lockout Minutes", "Thời gian khóa tài khoản (phút)", current.SecurityGuard.AccountSafetyLockoutMinutes, imported.SecurityGuard.AccountSafetyLockoutMinutes, "m");
+        AddIntDiff(rows, "sec-strike", sec11En, sec11Vi, "Malformed IP Strike Threshold", "Ngưỡng cảnh báo gói lỗi / IP", current.SecurityGuard.PreAuthMalformedIpStrikeThreshold, imported.SecurityGuard.PreAuthMalformedIpStrikeThreshold);
+        AddIntDiff(rows, "sec-ban", sec11En, sec11Vi, "Pre-Auth Ban Seconds", "Thời gian cấm IP Pre-Auth (giây)", current.SecurityGuard.PreAuthBanSeconds, imported.SecurityGuard.PreAuthBanSeconds, "s");
+        AddBoolDiff(rows, "sec-flood", sec11En, sec11Vi, "Detect Packet Flood", "Phát hiện Flood gói tin", current.SecurityGuard.DetectPacketFlood, imported.SecurityGuard.DetectPacketFlood);
+        AddIntDiff(rows, "sec-flood-win", sec11En, sec11Vi, "Packet Flood Window Seconds", "Cửa sổ Flood (giây)", current.SecurityGuard.PacketFloodWindowSeconds, imported.SecurityGuard.PacketFloodWindowSeconds, "s");
+        AddIntDiff(rows, "sec-flood-max", sec11En, sec11Vi, "Packet Flood Max Packets", "Gói tin tối đa / cửa sổ", current.SecurityGuard.PacketFloodMaxPacketsPerWindow, imported.SecurityGuard.PacketFloodMaxPacketsPerWindow);
+        AddIntDiff(rows, "sec-flood-sus", sec11En, sec11Vi, "Packet Flood Sustained Windows", "Số cửa sổ vi phạm liên tiếp", current.SecurityGuard.PacketFloodSustainedWindows, imported.SecurityGuard.PacketFloodSustainedWindows);
+        AddIntDiff(rows, "sec-chat-rep", sec11En, sec11Vi, "Chat Max Repeats", "Lặp Chat tối đa", current.SecurityGuard.ChatMaximumRepeats, imported.SecurityGuard.ChatMaximumRepeats);
+        AddIntDiff(rows, "sec-chat-rsec", sec11En, sec11Vi, "Chat Repeat Window Seconds", "Cửa sổ lặp Chat (giây)", current.SecurityGuard.ChatRepeatSeconds, imported.SecurityGuard.ChatRepeatSeconds, "s");
+        AddIntDiff(rows, "sec-chat-lines", sec11En, sec11Vi, "Chat Max Lines", "Dòng Chat tối đa", current.SecurityGuard.ChatMaximumLines, imported.SecurityGuard.ChatMaximumLines);
+        AddIntDiff(rows, "sec-chat-lsec", sec11En, sec11Vi, "Chat Line Window Seconds", "Cửa sổ dòng Chat (giây)", current.SecurityGuard.ChatLineSeconds, imported.SecurityGuard.ChatLineSeconds, "s");
+        AddIntDiff(rows, "sec-escrow-cd", sec11En, sec11Vi, "Post-Escrow Trade Cooldown Hours", "Chờ giao dịch sau Trung gian (giờ)", current.SecurityGuard.PostEscrowTradeCooldownHours, imported.SecurityGuard.PostEscrowTradeCooldownHours, "h");
+        AddBoolDiff(rows, "sec-pin-trade", sec11En, sec11Vi, "Require PIN for Trade", "Yêu cầu PIN khi Giao dịch", current.SecurityGuard.RequirePinForTrade, imported.SecurityGuard.RequirePinForTrade);
+
+        // 12. Season 9
+        if (current.SeasonNine is not null && imported.SeasonNine is not null)
+        {
+            const string sec12En = "12. S9 Master, Muun & Pentagram";
+            const string sec12Vi = "12. Master S9, Muun & Pentagram";
+            AddIntDiff(rows, "s9-mcap", sec12En, sec12Vi, "Master Level Max Cap", "Trần cấp Master", current.SeasonNine.MasterLevelMaxCap, imported.SeasonNine.MasterLevelMaxCap);
+            AddDoubleDiff(rows, "s9-muun", sec12En, sec12Vi, "Muun Evo Point Multiplier", "Hệ số điểm tiến hóa Muun", current.SeasonNine.MuunEvoPointMultiplier, imported.SeasonNine.MuunEvoPointMultiplier, "x");
+            AddBoolDiff(rows, "s9-pmat", sec12En, sec12Vi, "Pentagram Materials Enabled", "Bật nguyên liệu Pentagram", current.SeasonNine.PentagramMaterialsEnabled, imported.SeasonNine.PentagramMaterialsEnabled);
+            AddBoolDiff(rows, "s9-pmon", sec12En, sec12Vi, "Monsters Have Elements", "Quái có ngũ hành", current.SeasonNine.PentagramMonstersHaveElements, imported.SeasonNine.PentagramMonstersHaveElements);
+            AddIntDiff(rows, "s9-pcrit", sec12En, sec12Vi, "Pentagram Crit Bonus %", "Chí mạng ngũ hành %", current.SeasonNine.PentagramCriticalBonusPct, imported.SeasonNine.PentagramCriticalBonusPct, "%");
+        }
+
+        return rows;
+    }
+
+    private static PresetValidationResult ValidateMonsterTuningForImport(
+        GameConfiguration? gameConfiguration,
+        MonsterTuningOptions options,
+        bool vi)
+    {
+        if (gameConfiguration is not null)
+        {
+            return ValidateMonsterTuning(gameConfiguration, options, vi);
+        }
+
+        if (!IsValidMultiplier(options.HealthMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số Máu (HP) quái phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Monster HP multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (!IsValidMultiplier(options.DamageMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số Sát thương (DMG) quái phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Monster DMG multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (!IsValidMultiplier(options.DefenseMultiplier))
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số Phòng thủ (DEF) quái phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Monster DEF multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (options.Scope == MonsterMapScope.SingleMap && !options.TargetMapNumber.HasValue)
+        {
+            return PresetValidationResult.Fail(vi
+                ? "Vui lòng chọn mã bản đồ mục tiêu khi phạm vi là Một bản đồ."
+                : "TargetMapNumber is required when Monster scope is SingleMap.");
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    private static SecretKeyViolation? FindSecretKeyViolation(JsonElement element, string path)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var prop in element.EnumerateObject())
+                {
+                    var childPath = $"{path}.{prop.Name}";
+                    if (IsForbiddenSecretKey(prop.Name))
+                    {
+                        return new SecretKeyViolation(prop.Name, childPath);
+                    }
+
+                    var nested = FindSecretKeyViolation(prop.Value, childPath);
+                    if (nested is not null)
+                    {
+                        return nested;
+                    }
+                }
+
+                break;
+
+            case JsonValueKind.Array:
+                var index = 0;
+                foreach (var item in element.EnumerateArray())
+                {
+                    var nested = FindSecretKeyViolation(item, $"{path}[{index}]");
+                    if (nested is not null)
+                    {
+                        return nested;
+                    }
+
+                    index++;
+                }
+
+                break;
+        }
+
+        return null;
+    }
+
+    private static bool IsForbiddenSecretKey(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+
+        var tokens = SplitKeyTokens(key);
+        if (tokens.Count == 0)
+        {
+            return false;
+        }
+
+        var compact = string.Concat(tokens);
+        if (ForbiddenExactNormalizedKeys.Contains(compact))
+        {
+            return true;
+        }
+
+        foreach (var token in tokens)
+        {
+            if (ForbiddenSecretTokens.Contains(token))
+            {
+                return true;
+            }
+        }
+
+        for (var i = 0; i < tokens.Count - 1; i++)
+        {
+            var pair = (tokens[i], tokens[i + 1]);
+            if (ForbiddenTokenPairs.Contains(pair))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<string> SplitKeyTokens(string key)
+    {
+        var tokens = new List<string>();
+        var current = new StringBuilder();
+
+        for (var i = 0; i < key.Length; i++)
+        {
+            var ch = key[i];
+            if (!char.IsLetterOrDigit(ch))
+            {
+                if (current.Length > 0)
+                {
+                    tokens.Add(current.ToString().ToLowerInvariant());
+                    current.Clear();
+                }
+
+                continue;
+            }
+
+            if (current.Length > 0 && char.IsUpper(ch) && char.IsLower(key[i - 1]))
+            {
+                tokens.Add(current.ToString().ToLowerInvariant());
+                current.Clear();
+            }
+
+            current.Append(ch);
+        }
+
+        if (current.Length > 0)
+        {
+            tokens.Add(current.ToString().ToLowerInvariant());
+        }
+
+        return tokens;
+    }
+
+    private static void AddDoubleDiff(
+        List<PresetDiffRow> rows,
+        string id,
+        string secEn,
+        string secVi,
+        string setEn,
+        string setVi,
+        double oldVal,
+        double newVal,
+        string suffix = "")
+    {
+        if (Math.Abs(oldVal - newVal) < 1e-9)
+        {
+            return;
+        }
+
+        var delta = newVal - oldVal;
+        var sign = delta > 0 ? "+" : string.Empty;
+        var deltaText = $"{sign}{delta:0.##}{suffix}";
+        rows.Add(new PresetDiffRow(
+            id,
+            secEn,
+            secVi,
+            setEn,
+            setVi,
+            $"{oldVal:0.##}{suffix}",
+            $"{newVal:0.##}{suffix}",
+            deltaText,
+            deltaText));
+    }
+
+    private static void AddIntDiff(
+        List<PresetDiffRow> rows,
+        string id,
+        string secEn,
+        string secVi,
+        string setEn,
+        string setVi,
+        int oldVal,
+        int newVal,
+        string suffix = "")
+    {
+        if (oldVal == newVal)
+        {
+            return;
+        }
+
+        var delta = (long)newVal - oldVal;
+        var sign = delta > 0 ? "+" : string.Empty;
+        var deltaText = $"{sign}{delta:N0}{suffix}";
+        rows.Add(new PresetDiffRow(
+            id,
+            secEn,
+            secVi,
+            setEn,
+            setVi,
+            $"{oldVal:N0}{suffix}",
+            $"{newVal:N0}{suffix}",
+            deltaText,
+            deltaText));
+    }
+
+    private static void AddBoolDiff(
+        List<PresetDiffRow> rows,
+        string id,
+        string secEn,
+        string secVi,
+        string setEn,
+        string setVi,
+        bool oldVal,
+        bool newVal)
+    {
+        if (oldVal == newVal)
+        {
+            return;
+        }
+
+        rows.Add(new PresetDiffRow(
+            id,
+            secEn,
+            secVi,
+            setEn,
+            setVi,
+            oldVal ? "Enabled" : "Disabled",
+            newVal ? "Enabled" : "Disabled",
+            newVal ? "Enabled" : "Disabled",
+            newVal ? "Đã bật" : "Đã tắt"));
+    }
+
+    private static void AddEnumDiff<TEnum>(
+        List<PresetDiffRow> rows,
+        string id,
+        string secEn,
+        string secVi,
+        string setEn,
+        string setVi,
+        TEnum oldVal,
+        TEnum newVal)
+        where TEnum : struct, Enum
+    {
+        if (EqualityComparer<TEnum>.Default.Equals(oldVal, newVal))
+        {
+            return;
+        }
+
+        rows.Add(new PresetDiffRow(
+            id,
+            secEn,
+            secVi,
+            setEn,
+            setVi,
+            oldVal.ToString(),
+            newVal.ToString(),
+            "Changed",
+            "Thay đổi"));
+    }
+
+    private static void AddStringDiff(
+        List<PresetDiffRow> rows,
+        string id,
+        string secEn,
+        string secVi,
+        string setEn,
+        string setVi,
+        string oldVal,
+        string newVal)
+    {
+        if (string.Equals(oldVal, newVal, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        rows.Add(new PresetDiffRow(
+            id,
+            secEn,
+            secVi,
+            setEn,
+            setVi,
+            oldVal,
+            newVal,
+            "Changed",
+            "Thay đổi"));
+    }
+
+    private static void DiffClassRows(
+        List<PresetDiffRow> rows,
+        string secEn,
+        string secVi,
+        IReadOnlyList<ClassProgressionRow> currentRows,
+        IReadOnlyList<ClassProgressionRow> importedRows)
+    {
+        var currentByLine = currentRows.ToDictionary(r => r.ClassLine);
+        foreach (var imp in importedRows)
+        {
+            if (!currentByLine.TryGetValue(imp.ClassLine, out var cur))
+            {
+                continue;
+            }
+
+            if (cur.PointsPerLevel != imp.PointsPerLevel ||
+                cur.PvpDamagePercent != imp.PvpDamagePercent ||
+                cur.PvmDamagePercent != imp.PvmDamagePercent ||
+                cur.DefensePercent != imp.DefensePercent)
+            {
+                rows.Add(new PresetDiffRow(
+                    $"prog-cls-{imp.ClassLine}",
+                    secEn,
+                    secVi,
+                    $"Class {imp.NameEn}",
+                    $"Chủng tộc {imp.NameVi}",
+                    $"{cur.PointsPerLevel} pts | PvP {cur.PvpDamagePercent}% | PvM {cur.PvmDamagePercent}% | DEF {cur.DefensePercent}%",
+                    $"{imp.PointsPerLevel} pts | PvP {imp.PvpDamagePercent}% | PvM {imp.PvmDamagePercent}% | DEF {imp.DefensePercent}%",
+                    "Updated",
+                    "Đã cập nhật"));
+            }
+        }
+    }
+
+    private static void DiffShopItems(
+        List<PresetDiffRow> rows,
+        string secEn,
+        string secVi,
+        IReadOnlyList<ShopPricingItemRow> currentItems,
+        IReadOnlyList<ShopPricingItemRow> importedItems)
+    {
+        var currentById = currentItems.ToDictionary(i => i.Id, StringComparer.Ordinal);
+        foreach (var imp in importedItems)
+        {
+            if (!currentById.TryGetValue(imp.Id, out var cur))
+            {
+                continue;
+            }
+
+            if (cur.OriginalPrice != imp.OriginalPrice ||
+                cur.DiscountPercent != imp.DiscountPercent ||
+                cur.CoinType != imp.CoinType)
+            {
+                rows.Add(new PresetDiffRow(
+                    $"shop-item-{imp.Id}",
+                    secEn,
+                    secVi,
+                    $"Shop Item {imp.NameEn}",
+                    $"Vật phẩm Shop {imp.NameVi}",
+                    $"{cur.OriginalPrice:N0} {cur.CoinType} (-{cur.DiscountPercent}%)",
+                    $"{imp.OriginalPrice:N0} {imp.CoinType} (-{imp.DiscountPercent}%)",
+                    "Updated",
+                    "Đã cập nhật"));
+            }
+        }
+    }
+
+    /// <summary>Versioned, secret-free JSON preset document for <c>/config-helper</c>.</summary>
+    public sealed record ConfigHelperPresetDocument(
+        int SchemaVersion,
+        string Season,
+        SkillTuningOptions Skill,
+        DropTuningOptions Drop,
+        ChaosMixTuningOptions ChaosMix,
+        MonsterTuningOptions Monster,
+        ScheduleTuningOptions Schedule,
+        PvpSiegeTuningOptions PvpSiege,
+        EconomyTuningOptions Economy,
+        ProgressionTuningOptions Progression,
+        ShopVipTuningOptions ShopVip,
+        GuildPartySocialTuningOptions GuildPartySocial,
+        SecurityGuardTuningOptions SecurityGuard,
+        SeasonNineTuningOptions? SeasonNine = null);
+
+    /// <summary>Represents a forbidden secret or connection-string key detected in JSON.</summary>
+    public sealed record SecretKeyViolation(string KeyName, string Path);
+
+    /// <summary>Result of parsing and validating an imported JSON preset.</summary>
+    public sealed record PresetImportResult(
+        bool IsValid,
+        string? ErrorMessage,
+        ConfigHelperPresetDocument? Document)
+    {
+        /// <summary>Successful import result.</summary>
+        public static PresetImportResult Ok(ConfigHelperPresetDocument document) => new(true, null, document);
+
+        /// <summary>Failed import result.</summary>
+        public static PresetImportResult Fail(string error) => new(false, error, null);
+    }
+
+    /// <summary>Single changed-field row in the human-readable EN/VI import diff preview.</summary>
+    public sealed record PresetDiffRow(
+        string Id,
+        string SectionEn,
+        string SectionVi,
+        string SettingEn,
+        string SettingVi,
+        string OldValue,
+        string NewValue,
+        string DeltaEn,
+        string DeltaVi)
+    {
+        /// <summary>Gets the localized section name.</summary>
+        public string LocalizedSection(bool vi) => vi ? this.SectionVi : this.SectionEn;
+
+        /// <summary>Gets the localized setting label.</summary>
+        public string LocalizedSetting(bool vi) => vi ? this.SettingVi : this.SettingEn;
+
+        /// <summary>Gets the localized delta summary.</summary>
+        public string LocalizedDelta(bool vi) => vi ? this.DeltaVi : this.DeltaEn;
     }
 }

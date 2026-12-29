@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CashShop;
@@ -34,7 +35,9 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 
 /// <summary>
 /// Friendly AdminPanel Config Helper for Skill Mana/AG/Buff Duration, Drop-Rate, Chaos Mix,
@@ -280,6 +283,13 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private string _catalogSearchQuery = string.Empty;
     private string _catalogSeasonFilter = ConfigHelperPresetService.CatalogSeasonCurrent;
     private string? _previewedCatalogEntryId;
+
+    private string _presetJsonText = string.Empty;
+    private string? _presetIoError;
+    private string? _presetIoSuccess;
+    private ConfigHelperPresetService.ConfigHelperPresetDocument? _pendingImportDocument;
+    private IReadOnlyList<ConfigHelperPresetService.PresetDiffRow> _pendingImportDiffRows = [];
+    private bool _hasPreviewedImport;
     private short _s9MasterLevelMaxCap = 330;
     private double _s9MuunEvoPointMultiplier = 1.0;
     private bool _s9PentagramMaterialsEnabled = true;
@@ -368,6 +378,10 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     /// <summary>Gets or sets the optional loading overlay service.</summary>
     [Inject]
     public LoadingOverlayService? LoadingService { get; set; }
+
+    /// <summary>Gets or sets the optional JS runtime for clipboard copy.</summary>
+    [Inject]
+    public IJSRuntime? JsRuntime { get; set; }
 
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -2484,5 +2498,402 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._catalogSearchQuery = string.Empty;
         this._catalogSeasonFilter = ConfigHelperPresetService.CatalogSeasonCurrent;
         this._previewedCatalogEntryId = null;
+    }
+
+    private string DownloadJsonDataUri =>
+        string.IsNullOrWhiteSpace(this._presetJsonText)
+            ? "#"
+            : "data:application/json;charset=utf-8," + Uri.EscapeDataString(this._presetJsonText);
+
+    private ConfigHelperPresetService.ConfigHelperPresetDocument BuildCurrentPresetDocument()
+    {
+        var pvp = this.CurrentPvpSiegeOptions(out _);
+        return new ConfigHelperPresetService.ConfigHelperPresetDocument(
+            SchemaVersion: ConfigHelperPresetService.PresetJsonSchemaVersion,
+            Season: this.ActiveCatalogSeasonKey,
+            Skill: this.CurrentSkillOptions(),
+            Drop: this.CurrentDropOptions(),
+            ChaosMix: this.CurrentChaosOptions(),
+            Monster: this.CurrentMonsterOptions(),
+            Schedule: this.CurrentScheduleOptions(),
+            PvpSiege: pvp,
+            Economy: this.CurrentEconomyOptions(),
+            Progression: this.CurrentProgressionOptions(),
+            ShopVip: this.CurrentShopVipOptions(),
+            GuildPartySocial: this.CurrentGuildPartySocialOptions(),
+            SecurityGuard: this.CurrentSecurityGuardOptions(),
+            SeasonNine: this.IsSeasonNine ? this.CurrentSeasonNineOptions() : null);
+    }
+
+    private void ExportPresetJson()
+    {
+        this._presetIoError = null;
+        this._pendingImportDocument = null;
+        this._pendingImportDiffRows = [];
+        this._hasPreviewedImport = false;
+        this._presetJsonText = ConfigHelperPresetService.ExportPresetJson(this.BuildCurrentPresetDocument());
+        this._presetIoSuccess = L(
+            "Exported current configuration to secret-free JSON.",
+            "Đã xuất cấu hình hiện tại ra JSON an toàn (không chứa khóa bí mật).");
+    }
+
+    private async Task CopyExportedJsonAsync()
+    {
+        if (string.IsNullOrWhiteSpace(this._presetJsonText))
+        {
+            this.ExportPresetJson();
+        }
+
+        if (this.JsRuntime is not null)
+        {
+            try
+            {
+                await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", this._presetJsonText).ConfigureAwait(true);
+            }
+            catch
+            {
+                // Clipboard API may be unavailable in headless or restricted contexts.
+            }
+        }
+
+        this._presetIoError = null;
+        this._presetIoSuccess = L(
+            "JSON preset copied to clipboard.",
+            "Đã sao chép JSON gói cấu hình vào bộ nhớ tạm.");
+    }
+
+    private async Task OnPresetFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        this._presetIoError = null;
+        this._presetIoSuccess = null;
+
+        try
+        {
+            const long maxBytes = 1_048_576;
+            await using var stream = e.File.OpenReadStream(maxBytes);
+            using var reader = new StreamReader(stream);
+            this._presetJsonText = await reader.ReadToEndAsync().ConfigureAwait(true);
+            this.PreviewImportJson();
+        }
+        catch (Exception ex)
+        {
+            this._pendingImportDocument = null;
+            this._pendingImportDiffRows = [];
+            this._hasPreviewedImport = false;
+            this._presetIoError = L(
+                $"Failed to read uploaded JSON file: {ex.Message}",
+                $"Không thể đọc tệp JSON đã tải lên: {ex.Message}");
+        }
+    }
+
+    private void PreviewImportJson()
+    {
+        this._presetIoError = null;
+        this._presetIoSuccess = null;
+
+        var result = ConfigHelperPresetService.ImportPresetJson(
+            this._presetJsonText,
+            this._gameConfiguration,
+            this.IsClassicSeason,
+            IsVi);
+
+        if (!result.IsValid || result.Document is null)
+        {
+            this._pendingImportDocument = null;
+            this._pendingImportDiffRows = [];
+            this._hasPreviewedImport = false;
+            this._presetIoError = result.ErrorMessage;
+            return;
+        }
+
+        this._pendingImportDocument = result.Document;
+        this._pendingImportDiffRows = ConfigHelperPresetService.ComputePresetDiff(
+            this.BuildCurrentPresetDocument(),
+            result.Document);
+        this._hasPreviewedImport = true;
+    }
+
+    private void CancelImportPreview()
+    {
+        this._pendingImportDocument = null;
+        this._pendingImportDiffRows = [];
+        this._hasPreviewedImport = false;
+        this._presetIoError = null;
+        this._presetIoSuccess = null;
+    }
+
+    private void ApplyImportedPreset()
+    {
+        if (this._pendingImportDocument is not { } doc)
+        {
+            return;
+        }
+
+        // 1. Skill
+        this._manaMultiplier = doc.Skill.ManaMultiplier;
+        this._abilityMultiplier = doc.Skill.AbilityMultiplier;
+        this._buffDurationMultiplier = doc.Skill.BuffDurationMultiplier;
+        if (this._skills.Count > 0)
+        {
+            ConfigHelperPresetService.ApplySkillTuning(this._skills, doc.Skill, IsVi);
+        }
+
+        // 2. Drop
+        this._dropChanceMultiplier = doc.Drop.DropChanceMultiplier;
+        this._dropScope = doc.Drop.Scope;
+        this._applyGeneralDropSettings = doc.Drop.ApplyGeneralDropSettings;
+        this._itemDropDurationSeconds = doc.Drop.ItemDropDurationSeconds;
+        this._moneyDropDurationSeconds = doc.Drop.MoneyDropDurationSeconds;
+        this._maxItemOptionLevel = doc.Drop.MaxItemOptionLevel;
+        this._excellentDropLevelDelta = doc.Drop.ExcellentDropLevelDelta;
+        if (this._gameConfiguration is not null)
+        {
+            ConfigHelperPresetService.ApplyDropTuning(this._gameConfiguration, doc.Drop, IsVi);
+        }
+
+        // 3. Chaos Mix
+        this._chaosSuccessMultiplier = doc.ChaosMix.SuccessRateMultiplier;
+        this._chaosZenMultiplier = doc.ChaosMix.ZenCostMultiplier;
+        this._chaosMaxSuccessCap = doc.ChaosMix.MaxSuccessPercentCap;
+        this._chaosScope = doc.ChaosMix.Scope;
+        if (this._gameConfiguration is not null)
+        {
+            ConfigHelperPresetService.ApplyChaosMixTuning(this._gameConfiguration, doc.ChaosMix, IsVi);
+        }
+
+        // 4. Monster
+        this._monsterMapScope = doc.Monster.Scope;
+        this._selectedMonsterMapNumber = doc.Monster.TargetMapNumber;
+        this._monsterHealthMultiplier = doc.Monster.HealthMultiplier;
+        this._monsterDamageMultiplier = doc.Monster.DamageMultiplier;
+        this._monsterDefenseMultiplier = doc.Monster.DefenseMultiplier;
+        if (this._gameConfiguration is not null)
+        {
+            ConfigHelperPresetService.ApplyMonsterTuning(this._gameConfiguration, doc.Monster, IsVi);
+        }
+
+        // 5. Schedule
+        this._scheduleTarget = doc.Schedule.Target;
+        this._scheduleIntervalMinutes = doc.Schedule.IntervalMinutes;
+        this._scheduleStartTimeText = doc.Schedule.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var schedResult = ConfigHelperPresetService.ApplyScheduleTuning(this._scheduleState, doc.Schedule, IsVi);
+        if (schedResult.Success)
+        {
+            this._scheduleRollbackSnapshot = schedResult.RollbackSnapshot;
+            this._scheduleDirty = true;
+        }
+
+        // 6. PvP & Siege
+        var pvp = doc.PvpSiege;
+        this._pvpCombatLimitsEnabled = pvp.CombatLimitsEnabled;
+        this._pvpDamageReductionPercent = pvp.PvpDamageReductionPercent;
+        this._pvpSiegeDamageReductionPercent = pvp.CastleSiegeDamageReductionPercent;
+        this._pvpMaxDamagePerHit = pvp.MaxDamagePerHit;
+        this._pvpClassDamagePercent = pvp.PvpClassDamagePercent;
+        this._pkClearZenCostPerKill = pvp.PkClearZenCostPerKill;
+        this._pkClearAllowRegularPlayers = pvp.PkClearAllowRegularPlayers;
+        this._duelMaxScore = pvp.DuelMaxScore;
+        this._duelEntranceFee = pvp.DuelEntranceFee;
+        this._duelMinLevel = pvp.DuelMinLevel;
+        this._duelMaxSpectators = pvp.DuelMaxSpectators;
+        this._gensMinLevel = pvp.GensMinLevel;
+        this._gensStartingContribution = pvp.GensStartingContribution;
+        this._gensRejoinWaitHours = pvp.GensRejoinWaitHours;
+        this._gensRewardStartDay = pvp.GensRewardStartDay;
+        this._gensRewardEndDay = pvp.GensRewardEndDay;
+        this._gensRankingIntervalHours = pvp.GensRankingIntervalHours;
+        this._gensRankContributionMultiplier = pvp.GensRankContributionMultiplier;
+        this._gensRewardCountMultiplier = pvp.GensRewardCountMultiplier;
+        this._gensAllowPartyWithOtherGens = pvp.GensAllowPartyWithOtherGens;
+        this._siegeEnabled = pvp.SiegeEnabled;
+        this._siegeCrownHoldSeconds = pvp.SiegeCrownHoldSeconds;
+        this._siegeRegisterMinLevel = pvp.SiegeRegisterMinLevel;
+        this._siegeRegisterMinMembers = pvp.SiegeRegisterMinMembers;
+        this._siegeMaxAttackingGuilds = pvp.SiegeMaxAttackingGuilds;
+        this._siegeLordsMixEnabled = pvp.SiegeLordsMixEnabled;
+        this._siegeLordsMixLimit = pvp.SiegeLordsMixLimit;
+        this._siegeOpposingDamageReductionPercent = pvp.SiegeOpposingDamageReductionPercent;
+        this._siegeBattleDay = pvp.SiegeBattleDay;
+        this._siegeBattleTimeText = $"{pvp.SiegeBattleHour:00}:{pvp.SiegeBattleMinute:00}";
+        var pvpResult = ConfigHelperPresetService.ApplyPvpSiegeTuning(this._pvpSiegeState, pvp, this.IsClassicSeason, IsVi);
+        if (pvpResult.Success)
+        {
+            this._pvpSiegeRollbackSnapshot = pvpResult.RollbackSnapshot;
+            this._pvpSiegeDirty = true;
+        }
+
+        // 7. Economy
+        var eco = doc.Economy;
+        this._ecoMaxInventoryMoney = eco.MaxInventoryMoney;
+        this._ecoMaxVaultMoney = eco.MaxVaultMoney;
+        this._ecoClampMoneyOnPickup = eco.ClampMoneyOnPickup;
+        this._ecoZenDropMultiplierPercent = eco.ZenDropMultiplierPercent;
+        this._ecoShopMaxCoinAmount = eco.ShopMaxCoinAmount;
+        this._ecoShopMaxItemAmount = eco.ShopMaxItemAmount;
+        this._ecoGoblinPointsPerInterval = eco.GoblinPointsPerInterval;
+        this._ecoAuctionFeePercent = eco.AuctionFeePercent;
+        this._ecoAuctionListingZenFee = eco.AuctionListingZenFee;
+        this._ecoMaxAuctionsPerAccount = eco.MaxAuctionsPerAccount;
+        this._ecoMarketFeePercent = eco.MarketFeePercent;
+        this._ecoMarketListingZenFee = eco.MarketListingZenFee;
+        this._ecoMaxMarketListingsPerAccount = eco.MaxMarketListingsPerAccount;
+        this._ecoEscrowFeePercent = eco.EscrowFeePercent;
+        this._ecoDefaultVaultCount = eco.DefaultVaultCount;
+        this._ecoMaxVaultsPerAccount = eco.MaxVaultsPerAccount;
+        this._ecoVipExtraVaults = eco.VipExtraVaults;
+        this._ecoPurchaseExtraVaultCost = eco.PurchaseExtraVaultCost;
+        this._ecoOfflineTradeMaxDurationHours = eco.OfflineTradeMaxDurationHours;
+        this._ecoOfflineTradeOpenFeeZen = eco.OfflineTradeOpenFeeZen;
+        this._ecoOfflineTradeMinimumLevel = eco.OfflineTradeMinimumLevel;
+        this._ecoOfflineTradeAllowCoinCurrencies = eco.OfflineTradeAllowCoinCurrencies;
+        this._ecoBlessDropMultiplier = eco.BlessDropMultiplier;
+        this._ecoSoulDropMultiplier = eco.SoulDropMultiplier;
+        this._ecoChaosDropMultiplier = eco.ChaosDropMultiplier;
+        this._ecoLifeDropMultiplier = eco.LifeDropMultiplier;
+        this._ecoCreationDropMultiplier = eco.CreationDropMultiplier;
+        var ecoResult = ConfigHelperPresetService.ApplyEconomyTuning(this._economyState, eco, IsVi);
+        if (ecoResult.Success)
+        {
+            this._economyRollbackSnapshot = ecoResult.RollbackSnapshot;
+            this._economyDirty = true;
+        }
+
+        // 8. Progression
+        var prog = doc.Progression;
+        this._progExperienceRate = prog.ExperienceRate;
+        this._progMasterExperienceRate = prog.MasterExperienceRate;
+        this._progMaximumLevel = prog.MaximumLevel;
+        this._progMaximumMasterLevel = prog.MaximumMasterLevel;
+        this._progMinMonsterLevelForMasterExp = prog.MinimumMonsterLevelForMasterExperience;
+        this._progPreventExpOverflow = prog.PreventExperienceOverflow;
+        this._progMaximumResets = prog.MaximumResets;
+        this._progTier1RequiredLevel = prog.Tier1RequiredLevel;
+        this._progTier1LevelAfterReset = prog.Tier1LevelAfterReset;
+        this._progTier1Zen = prog.Tier1Zen;
+        this._progTier1ZenTimesReset = prog.Tier1ZenTimesResetNumber;
+        this._progTier1Points = prog.Tier1Points;
+        this._progTier1DailyLimit = prog.Tier1DailyLimit;
+        this._progTier2RequiredLevel = prog.Tier2RequiredLevel;
+        this._progTier2LevelAfterReset = prog.Tier2LevelAfterReset;
+        this._progTier2Zen = prog.Tier2Zen;
+        this._progTier2ZenTimesReset = prog.Tier2ZenTimesResetNumber;
+        this._progTier2Points = prog.Tier2Points;
+        this._progTier2DailyLimit = prog.Tier2DailyLimit;
+        this._progTier3RequiredLevel = prog.Tier3RequiredLevel;
+        this._progTier3LevelAfterReset = prog.Tier3LevelAfterReset;
+        this._progTier3Zen = prog.Tier3Zen;
+        this._progTier3ZenTimesReset = prog.Tier3ZenTimesResetNumber;
+        this._progTier3Points = prog.Tier3Points;
+        this._progTier3DailyLimit = prog.Tier3DailyLimit;
+        this._progRelifeEnabled = prog.RelifeEnabled;
+        this._progRelifeResetsNeeded = prog.RelifeResetsNeeded;
+        this._progRelifeRequiredLevel = prog.RelifeRequiredLevel;
+        this._progRelifeLevelAfterRelife = prog.RelifeLevelAfterRelife;
+        this._progRelifeZen = prog.RelifeZen;
+        this._progRelifePointsPerRelife = prog.RelifePointsPerRelife;
+        this._progRelifeMaximumRelifes = prog.RelifeMaximumRelifes;
+        this._progRelifeDailyLimit = prog.RelifeDailyLimit;
+        this._progClassRows = prog.ClassRows.ToList();
+        var progResult = ConfigHelperPresetService.ApplyProgressionTuning(this._progressionState, prog, this.IsClassicSeason, IsVi);
+        if (progResult.Success)
+        {
+            this._progressionRollbackSnapshot = progResult.RollbackSnapshot;
+            this._progressionDirty = true;
+        }
+
+        // 9. Shop & VIP
+        var shop = doc.ShopVip;
+        this._shopVipGlobalDiscountPercent = shop.GlobalDiscountPercent;
+        this._shopVipEnabled = shop.VipEnabled;
+        this._shopVipShowChatBadge = shop.VipShowChatBadge;
+        this._shopVipBronzeWeeklyPrice = shop.VipBronzeWeeklyPrice;
+        this._shopVipSilverWeeklyPrice = shop.VipSilverWeeklyPrice;
+        this._shopVipGoldWeeklyPrice = shop.VipGoldWeeklyPrice;
+        this._shopCashShopMultiplier = shop.CashShopPriceMultiplier;
+        this._shopVipItemRows = shop.Items.ToList();
+        var shopResult = ConfigHelperPresetService.ApplyShopVipTuning(this._shopVipState, shop, IsVi);
+        if (shopResult.Success)
+        {
+            this._shopVipRollbackSnapshot = shopResult.RollbackSnapshot;
+            this._shopVipDirty = true;
+        }
+
+        // 10. Guild, Party-EXP & Social
+        var gps = doc.GuildPartySocial;
+        this._gpsGuildMinCreateLevel = gps.GuildMinimumCreateLevel;
+        this._gpsGuildMaxMembers = gps.GuildMaximumMembers;
+        this._gpsMaxAlliances = gps.MaxAlliances;
+        this._gpsAllianceMinGuildMembers = gps.MinimumAllianceGuildMembers;
+        this._gpsParty2ExpPercent = gps.Party2ExpPercent;
+        this._gpsParty2DiffClassExpPercent = gps.Party2DiffClassExpPercent;
+        this._gpsParty3ExpPercent = gps.Party3ExpPercent;
+        this._gpsParty3DiffClassExpPercent = gps.Party3DiffClassExpPercent;
+        this._gpsParty4ExpPercent = gps.Party4ExpPercent;
+        this._gpsParty4DiffClassExpPercent = gps.Party4DiffClassExpPercent;
+        this._gpsParty5ExpPercent = gps.Party5ExpPercent;
+        this._gpsParty5DiffClassExpPercent = gps.Party5DiffClassExpPercent;
+        this._gpsPostMinLevel = gps.PostMinimumLevel;
+        this._gpsPostZenCost = gps.PostZenCost;
+        this._gpsPostCooldownSeconds = gps.PostCooldownSeconds;
+        this._gpsWhisperMinLevel = gps.WhisperMinimumLevel;
+        var gpsResult = ConfigHelperPresetService.ApplyGuildPartySocialTuning(this._guildPartySocialState, gps, this._persistenceContext, IsVi);
+        if (gpsResult.Success)
+        {
+            this._guildPartySocialRollbackSnapshot = gpsResult.RollbackSnapshot;
+            this._guildPartySocialDirty = true;
+        }
+
+        // 11. Security Guard
+        var sec = doc.SecurityGuard;
+        this._secPreAuthMaxConcurrentPerIp = sec.PreAuthMaxConcurrentPerIp;
+        this._secAntiCheatMaxConnectionsPerIp = sec.AntiCheatMaxConnectionsPerIp;
+        this._secLoginLimitsMaxWindowsPerIp = sec.LoginLimitsMaxWindowsPerIp;
+        this._secExemptLoopback = sec.ExemptLoopback;
+        this._secAccountSafetyMaxWrongTries = sec.AccountSafetyMaxWrongTries;
+        this._secAccountSafetyLockoutMinutes = sec.AccountSafetyLockoutMinutes;
+        this._secPreAuthMalformedIpStrikeThreshold = sec.PreAuthMalformedIpStrikeThreshold;
+        this._secPreAuthBanSeconds = sec.PreAuthBanSeconds;
+        this._secDetectPacketFlood = sec.DetectPacketFlood;
+        this._secPacketFloodWindowSeconds = sec.PacketFloodWindowSeconds;
+        this._secPacketFloodMaxPacketsPerWindow = sec.PacketFloodMaxPacketsPerWindow;
+        this._secPacketFloodSustainedWindows = sec.PacketFloodSustainedWindows;
+        this._secChatMaximumRepeats = sec.ChatMaximumRepeats;
+        this._secChatRepeatSeconds = sec.ChatRepeatSeconds;
+        this._secChatMaximumLines = sec.ChatMaximumLines;
+        this._secChatLineSeconds = sec.ChatLineSeconds;
+        this._secPostEscrowTradeCooldownHours = sec.PostEscrowTradeCooldownHours;
+        this._secRequirePinForTrade = sec.RequirePinForTrade;
+        var secResult = ConfigHelperPresetService.ApplySecurityGuardTuning(this._securityGuardState, sec, IsVi);
+        if (secResult.Success)
+        {
+            this._securityGuardRollbackSnapshot = secResult.RollbackSnapshot;
+            this._securityGuardDirty = true;
+        }
+
+        // 12. Season 9
+        if (this.IsSeasonNine && doc.SeasonNine is { } s9)
+        {
+            this._s9MasterLevelMaxCap = s9.MasterLevelMaxCap;
+            this._s9MuunEvoPointMultiplier = s9.MuunEvoPointMultiplier;
+            this._s9PentagramMaterialsEnabled = s9.PentagramMaterialsEnabled;
+            this._s9PentagramMonstersHaveElements = s9.PentagramMonstersHaveElements;
+            this._s9PentagramCriticalBonusPct = s9.PentagramCriticalBonusPct;
+            var s9Result = ConfigHelperPresetService.ApplySeasonNineTuning(this._seasonNineState, s9, true, IsVi);
+            if (s9Result.Success)
+            {
+                this._seasonNineRollbackSnapshot = s9Result.RollbackSnapshot;
+                this._seasonNineDirty = true;
+            }
+        }
+
+        var appliedCount = this._pendingImportDiffRows.Count;
+        this._pendingImportDocument = null;
+        this._pendingImportDiffRows = [];
+        this._hasPreviewedImport = false;
+        this._presetIoError = null;
+        this._presetIoSuccess = L(
+            $"Applied imported JSON preset ({appliedCount} changed settings). Click Save Changes to persist.",
+            $"Đã áp dụng gói JSON đã nhập ({appliedCount} thông số thay đổi). Nhấn Lưu thay đổi để ghi lại.");
+        this.SetStatus(this._presetIoSuccess, isError: false);
     }
 }

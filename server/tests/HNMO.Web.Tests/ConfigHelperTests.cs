@@ -6,6 +6,8 @@ namespace HNMO.Web.Tests;
 
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using AngleSharp.Html.Parser;
 using Bunit;
@@ -2108,6 +2110,8 @@ public sealed class ConfigHelperTests
             using (var setup = provider.CreateNewContext())
             {
                 config = CreateSampleConfiguration(setup);
+                config.MaximumInventoryMoney = 2_000_000_000;
+                config.MaximumVaultMoney = 2_000_000_000;
                 await setup.SaveChangesAsync().ConfigureAwait(false);
             }
 
@@ -2159,6 +2163,231 @@ public sealed class ConfigHelperTests
             CultureInfo.CurrentUICulture = originalCulture;
         }
     }
+
+    /// <summary>UX-RAW-12: Secret-free JSON export round-trips cleanly and contains zero secret or connection-string keys.</summary>
+    [Test]
+    public void PresetJsonExportRoundTripsWithoutAnySecretKeys()
+    {
+        var doc = CreateSamplePresetDocument();
+        var json = ConfigHelperPresetService.ExportPresetJson(doc);
+
+        Assert.That(json, Is.Not.Empty);
+        Assert.That(ConfigHelperPresetService.FindSecretKeyViolation(json), Is.Null);
+        Assert.That(json, Does.Not.Contain("connectionString").IgnoreCase);
+        Assert.That(json, Does.Not.Contain("password").IgnoreCase);
+        Assert.That(json, Does.Not.Contain("apiKey").IgnoreCase);
+        Assert.That(json, Does.Not.Contain("secret").IgnoreCase);
+
+        var imported = ConfigHelperPresetService.ImportPresetJson(json, isClassic: false, vi: false);
+        Assert.That(imported.IsValid, Is.True, imported.ErrorMessage);
+        Assert.That(imported.Document, Is.Not.Null);
+        Assert.That(imported.Document!.SchemaVersion, Is.EqualTo(ConfigHelperPresetService.PresetJsonSchemaVersion));
+        Assert.That(imported.Document.Season, Is.EqualTo(HnmoSeasonInstance.SeasonNine));
+        Assert.That(imported.Document.Skill.ManaMultiplier, Is.EqualTo(doc.Skill.ManaMultiplier));
+        Assert.That(imported.Document.Drop.ItemDropDurationSeconds, Is.EqualTo(doc.Drop.ItemDropDurationSeconds));
+        Assert.That(imported.Document.ChaosMix.MaxSuccessPercentCap, Is.EqualTo(doc.ChaosMix.MaxSuccessPercentCap));
+        Assert.That(imported.Document.SecurityGuard.PreAuthMaxConcurrentPerIp, Is.EqualTo(doc.SecurityGuard.PreAuthMaxConcurrentPerIp));
+        Assert.That(imported.Document.SeasonNine!.MasterLevelMaxCap, Is.EqualTo(doc.SeasonNine!.MasterLevelMaxCap));
+    }
+
+    /// <summary>UX-RAW-12: JSON payloads containing secret or connection-string keys are rejected with EN/VI errors naming the key.</summary>
+    [TestCase("ConnectionString")]
+    [TestCase("Password")]
+    [TestCase("ApiKey")]
+    [TestCase("SecretToken")]
+    public void PresetJsonImportRejectsSecretAndConnectionStringKeys(string forbiddenKey)
+    {
+        var baseJson = ConfigHelperPresetService.ExportPresetJson(CreateSamplePresetDocument());
+        var root = JsonNode.Parse(baseJson)!.AsObject();
+        root[forbiddenKey] = "sensitive-value-123";
+        var poisonedJson = root.ToJsonString();
+
+        var resultEn = ConfigHelperPresetService.ImportPresetJson(poisonedJson, vi: false);
+        Assert.That(resultEn.IsValid, Is.False);
+        Assert.That(resultEn.ErrorMessage, Does.Contain(forbiddenKey));
+
+        var resultVi = ConfigHelperPresetService.ImportPresetJson(poisonedJson, vi: true);
+        Assert.That(resultVi.IsValid, Is.False);
+        Assert.That(resultVi.ErrorMessage, Does.Contain(forbiddenKey));
+
+        // Also test nested secret key inside a section
+        var nestedRoot = JsonNode.Parse(baseJson)!.AsObject();
+        nestedRoot["skill"]!.AsObject()[forbiddenKey] = "nested-secret";
+        var nestedResult = ConfigHelperPresetService.ImportPresetJson(nestedRoot.ToJsonString(), vi: false);
+        Assert.That(nestedResult.IsValid, Is.False);
+        Assert.That(nestedResult.ErrorMessage, Does.Contain(forbiddenKey));
+    }
+
+    /// <summary>UX-RAW-12: Out-of-bounds numeric values, invalid seasons, and malformed JSON are rejected without clamping.</summary>
+    [Test]
+    public void PresetJsonImportRejectsOutOfBoundsValuesAndMalformedJson()
+    {
+        var baseJson = ConfigHelperPresetService.ExportPresetJson(CreateSamplePresetDocument());
+
+        // Out-of-bounds ManaMultiplier (> 5.00)
+        var badManaRoot = JsonNode.Parse(baseJson)!.AsObject();
+        badManaRoot["skill"]!.AsObject()["manaMultiplier"] = 99.0;
+        var badMana = ConfigHelperPresetService.ImportPresetJson(badManaRoot.ToJsonString(), vi: false);
+        Assert.That(badMana.IsValid, Is.False);
+        Assert.That(badMana.ErrorMessage, Does.Contain("Mana multiplier"));
+
+        // Out-of-bounds ChaosMaxSuccessCap (> 100)
+        var badChaosRoot = JsonNode.Parse(baseJson)!.AsObject();
+        badChaosRoot["chaosMix"]!.AsObject()["maxSuccessPercentCap"] = 150;
+        var badChaosVi = ConfigHelperPresetService.ImportPresetJson(badChaosRoot.ToJsonString(), vi: true);
+        Assert.That(badChaosVi.IsValid, Is.False);
+        Assert.That(badChaosVi.ErrorMessage, Does.Contain("Trần tỉ lệ"));
+
+        // Out-of-bounds SeasonNine MasterLevelMaxCap (> 400)
+        var badS9Root = JsonNode.Parse(baseJson)!.AsObject();
+        badS9Root["seasonNine"]!.AsObject()["masterLevelMaxCap"] = 999;
+        var badS9 = ConfigHelperPresetService.ImportPresetJson(badS9Root.ToJsonString(), vi: false);
+        Assert.That(badS9.IsValid, Is.False);
+
+        // Invalid season
+        var badSeasonRoot = JsonNode.Parse(baseJson)!.AsObject();
+        badSeasonRoot["season"] = "s99";
+        var badSeason = ConfigHelperPresetService.ImportPresetJson(badSeasonRoot.ToJsonString(), vi: false);
+        Assert.That(badSeason.IsValid, Is.False);
+        Assert.That(badSeason.ErrorMessage, Does.Contain("season").IgnoreCase);
+
+        // Malformed JSON
+        var malformed = ConfigHelperPresetService.ImportPresetJson("{not-valid-json", vi: false);
+        Assert.That(malformed.IsValid, Is.False);
+        Assert.That(malformed.ErrorMessage, Does.Contain("Malformed JSON"));
+    }
+
+    /// <summary>UX-RAW-12: Human-readable EN/VI diff preview lists only changed fields with accurate old/new values and deltas.</summary>
+    [Test]
+    public void PresetDiffComputesOnlyChangedFieldsWithAccurateEnViLabels()
+    {
+        var current = CreateSamplePresetDocument();
+        var identicalDiff = ConfigHelperPresetService.ComputePresetDiff(current, current);
+        Assert.That(identicalDiff, Is.Empty);
+
+        var imported = current with
+        {
+            Skill = current.Skill with { ManaMultiplier = 0.75 },
+            Drop = current.Drop with { ItemDropDurationSeconds = 90 },
+            SecurityGuard = current.SecurityGuard with { RequirePinForTrade = false },
+        };
+
+        var diff = ConfigHelperPresetService.ComputePresetDiff(current, imported);
+        Assert.That(diff, Has.Count.EqualTo(3));
+
+        var manaRow = diff.Single(r => r.Id == "skill-mana");
+        Assert.That(manaRow.LocalizedSection(false), Is.EqualTo("1. Skill Mana / AG & Buffs"));
+        Assert.That(manaRow.LocalizedSection(true), Is.EqualTo("1. Mana / AG & Buff Kỹ năng"));
+        Assert.That(manaRow.LocalizedSetting(false), Is.EqualTo("Mana Multiplier"));
+        Assert.That(manaRow.LocalizedSetting(true), Is.EqualTo("Hệ số Mana"));
+        Assert.That(manaRow.OldValue, Is.EqualTo("1x"));
+        Assert.That(manaRow.NewValue, Is.EqualTo("0.75x"));
+        Assert.That(manaRow.LocalizedDelta(false), Is.EqualTo("-0.25x"));
+
+        var dropRow = diff.Single(r => r.Id == "drop-item-sec");
+        Assert.That(dropRow.OldValue, Is.EqualTo("60s"));
+        Assert.That(dropRow.NewValue, Is.EqualTo("90s"));
+        Assert.That(dropRow.LocalizedDelta(false), Is.EqualTo("+30s"));
+
+        var pinRow = diff.Single(r => r.Id == "sec-pin-trade");
+        Assert.That(pinRow.OldValue, Is.EqualTo("Enabled"));
+        Assert.That(pinRow.NewValue, Is.EqualTo("Disabled"));
+        Assert.That(pinRow.LocalizedDelta(true), Is.EqualTo("Đã tắt"));
+    }
+
+    /// <summary>UX-RAW-12: bUnit test verifying /config-helper Export/Import &amp; Diff Preview UI flow in EN/VI without GitHub links.</summary>
+    [Test]
+    public async Task ConfigHelperPresetIoExportImportDiffPreviewAndApplyWorksInUiAsync()
+    {
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = CreateSampleConfiguration(setup);
+                config.MaximumInventoryMoney = 2_000_000_000;
+                config.MaximumVaultMoney = 2_000_000_000;
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using var ctx = CreateBunitContext(provider, config, out _);
+            ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonNine));
+            var page = ctx.Render<ConfigHelper>();
+
+            page.WaitForElement("#ch-preset-io", TimeSpan.FromSeconds(5));
+            Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+            // 1. Export current configuration to JSON
+            page.Find("#ch-io-export").Click();
+            var exportedJson = page.Find("#ch-io-textarea").GetAttribute("value");
+            Assert.That(exportedJson, Is.Not.Null.And.Not.Empty);
+            Assert.That(page.Find("#ch-io-success").TextContent, Does.Contain("secret-free JSON"));
+
+            // 2. Reject secret key in UI
+            var poisoned = JsonNode.Parse(exportedJson!)!.AsObject();
+            poisoned["ApiKey"] = "secret-123";
+            page.Find("#ch-io-textarea").Change(poisoned.ToJsonString());
+            page.Find("#ch-io-preview").Click();
+            Assert.That(page.Find("#ch-io-error").TextContent, Does.Contain("ApiKey"));
+            Assert.That(page.FindAll("#ch-io-diff-panel"), Is.Empty);
+
+            // 3. Modify non-secret field -> Preview Diff -> Apply
+            var modified = JsonNode.Parse(exportedJson!)!.AsObject();
+            modified["skill"]!.AsObject()["manaMultiplier"] = 0.75;
+            page.Find("#ch-io-textarea").Change(modified.ToJsonString());
+            page.Find("#ch-io-preview").Click();
+
+            var errors = page.FindAll("#ch-io-error");
+            Assert.That(errors, Is.Empty, errors.FirstOrDefault()?.TextContent);
+
+            var diffTable = page.Find("#ch-io-diff-table");
+            Assert.That(diffTable.TextContent, Does.Contain("Mana Multiplier"));
+            Assert.That(diffTable.TextContent, Does.Contain("0.75x"));
+
+            page.Find("#ch-io-apply").Click();
+            Assert.That(page.Find("#ch-io-success").TextContent, Does.Contain("1 changed settings"));
+            Assert.That(page.Find("#ch-mana-mult").GetAttribute("value"), Is.EqualTo("0.75"));
+
+            // 4. Vietnamese UI check
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var pageVi = ctx.Render<ConfigHelper>();
+            pageVi.WaitForElement("#ch-preset-io", TimeSpan.FromSeconds(5));
+            Assert.That(pageVi.Markup, Does.Contain("Xuất / Nhập JSON Gói Cấu Hình An Toàn"));
+            Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
+    private static ConfigHelperPresetService.ConfigHelperPresetDocument CreateSamplePresetDocument() =>
+        new(
+            SchemaVersion: ConfigHelperPresetService.PresetJsonSchemaVersion,
+            Season: HnmoSeasonInstance.SeasonNine,
+            Skill: ConfigHelperPresetService.SkillPresets[0].Options,
+            Drop: ConfigHelperPresetService.DropPresets[1].Options,
+            ChaosMix: ConfigHelperPresetService.ChaosMixPresets[1].Options,
+            Monster: new ConfigHelperPresetService.MonsterTuningOptions(
+                ConfigHelperPresetService.MonsterMapScope.AllMaps,
+                null,
+                1.00,
+                1.00,
+                1.00),
+            Schedule: new ConfigHelperPresetService.ScheduleTuningOptions(
+                ConfigHelperPresetService.ScheduleTargetKind.AllEventsAndBosses,
+                180,
+                new TimeOnly(0, 0)),
+            PvpSiege: ConfigHelperPresetService.PvpSiegePresets[0].Options,
+            Economy: ConfigHelperPresetService.EconomyPresets[0].Options,
+            Progression: ConfigHelperPresetService.ProgressionPresets[0].Options,
+            ShopVip: ConfigHelperPresetService.ShopVipPresets[0].Options,
+            GuildPartySocial: ConfigHelperPresetService.GuildPartySocialPresets[0].Options,
+            SecurityGuard: ConfigHelperPresetService.SecurityGuardPresets[1].Options,
+            SeasonNine: ConfigHelperPresetService.SeasonNinePresets[0].Options);
 
     private static ConfigHelperPresetService.SeasonNineState CreateSampleSeasonNineState() =>
         new()
