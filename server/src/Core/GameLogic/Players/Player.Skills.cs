@@ -180,14 +180,16 @@ public partial class Player
         var defenseIncrease = ownerAttributes[Stats.SummonedMonsterDefenseIncrease];
         if (defenseIncrease > 0)
         {
-            summonAttributes.AddElement(new SimpleElement(defenseIncrease, AggregateType.AddRaw), Stats.DefenseBase);
+            var factor = 1f + (defenseIncrease > 1f ? defenseIncrease / 100f : defenseIncrease);
+            summonAttributes.AddElement(new SimpleElement(factor, AggregateType.Multiplicate), Stats.DefenseBase);
         }
 
         var attackIncrease = ownerAttributes[Stats.SummonedMonsterAttackIncrease];
         if (attackIncrease > 0)
         {
-            summonAttributes.AddElement(new SimpleElement(attackIncrease, AggregateType.AddRaw), Stats.MinimumPhysBaseDmg);
-            summonAttributes.AddElement(new SimpleElement(attackIncrease, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
+            var factor = 1f + (attackIncrease > 1f ? attackIncrease / 100f : attackIncrease);
+            summonAttributes.AddElement(new SimpleElement(factor, AggregateType.Multiplicate), Stats.MinimumPhysBaseDmg);
+            summonAttributes.AddElement(new SimpleElement(factor, AggregateType.Multiplicate), Stats.MaximumPhysBaseDmg);
         }
     }
 

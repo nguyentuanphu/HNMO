@@ -83,12 +83,10 @@ public static class MasterSkillProcs
                 continue;
             }
 
-            // Learned Master Skill values are already fractions (0..1); only fallback defaults are percentages.
+            // Read proc chance strictly from the learned MasterSkillEffectValue skill (never MasterValues[0]).
             var chanceFraction = skill.MasterEffectValue > 0
                 ? Math.Clamp(skill.MasterEffectValue, 0f, 1f)
-                : skill.MasterValues.Count > 0 && skill.MasterValues[0] > 0
-                    ? Math.Clamp(skill.MasterValues[0], 0f, 1f)
-                    : Math.Clamp(proc.DefaultChancePercent / 100.0, 0.0, 1.0);
+                : Math.Clamp(proc.DefaultChancePercent / 100.0, 0.0, 1.0);
             if (chanceFraction > 0 && random.NextRandomBool(chanceFraction))
             {
                 if (await ApplyProcAsync(proc, skill, attacker, target, hit, lateDamage, random).ConfigureAwait(false)

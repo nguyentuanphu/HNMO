@@ -53,11 +53,14 @@ public sealed class DefaultDropGenerator
     {
         var groups = CollectGroups(kill);
         var guaranteed = new List<DropGroupRule>(GetGuaranteedOwnGroups(kill.Monster));
+        var ownAncient = new List<DropGroupRule>(GetOwnAncientGroups(kill.Monster).Where(g => g.Chance < 1.0));
+        var ownAncientSet = new HashSet<DropGroupRule>(ownAncient);
         var byChance = new List<DropGroupRule>(groups.Count);
         for (var i = 0; i < groups.Count; i++)
         {
             var group = groups[i];
-            if (i < kill.Monster.DropItemGroups.Count && group.Chance >= 1.0)
+            if ((i < kill.Monster.DropItemGroups.Count && group.Chance >= 1.0)
+                || ownAncientSet.Contains(group))
             {
                 continue;
             }
@@ -74,6 +77,7 @@ public sealed class DefaultDropGenerator
 
         var items = new List<GeneratedItem>();
         var money = this.GenerateDrops(kill, guaranteed, byChance, items);
+        this.RollOwnAncientGroups(kill.Monster, ownAncient, items);
 
         if (money > 0 && kill.ZenTable is { } table)
         {
@@ -171,18 +175,28 @@ public sealed class DefaultDropGenerator
     {
         var excellentBonus = kill.Rates.ExcellentBonus;
         var money = 0u;
-        var totalChance = 0.0;
-        for (var i = 0; i < byChance.Count; i++)
-        {
-            var g = byChance[i];
-            totalChance += g.Chance + (g.IsCommonExcellentGroup ? excellentBonus : 0);
-        }
+        var ownGroups = byChance.Where(g => kill.Monster.DropItemGroups.Contains(g)).ToList();
+        var ownSum = ownGroups.Sum(g => g.Chance);
+        var rollOwnFirst = ownGroups.Count > 0 && ownSum >= 1.0 - RateTolerance;
+        var externalGroups = rollOwnFirst ? byChance.Where(g => !kill.Monster.DropItemGroups.Contains(g)).ToList() : byChance;
+        var externalTotal = externalGroups.Sum(g => g.Chance + (g.IsCommonExcellentGroup ? excellentBonus : 0));
 
         for (var i = 0; i < kill.Monster.MaximumItemDrops; i++)
         {
-            var group = i < guaranteed.Count ? guaranteed[i]
-                : byChance.Count > 0 ? this.SelectGroupWithBonus(byChance, excellentBonus, totalChance)
-                : null;
+            DropGroupRule? group;
+            if (i < guaranteed.Count)
+            {
+                group = guaranteed[i];
+            }
+            else if (rollOwnFirst && this.SelectGroupWithBonus(ownGroups, 0, ownSum) is { } ownSelected)
+            {
+                group = ownSelected;
+            }
+            else
+            {
+                group = externalGroups.Count > 0 ? this.SelectGroupWithBonus(externalGroups, excellentBonus, externalTotal) : null;
+            }
+
             if (group is null)
             {
                 continue;
@@ -203,6 +217,19 @@ public sealed class DefaultDropGenerator
         }
 
         return money;
+    }
+
+    private void RollOwnAncientGroups(DropMonster monster, List<DropGroupRule> ownAncient, List<GeneratedItem> items)
+    {
+        for (var i = 0; i < ownAncient.Count; i++)
+        {
+            var group = ownAncient[i];
+            if (this.Randomizer.NextRandomBool(group.Chance)
+                && this.GenerateItem(monster, group) is { } item)
+            {
+                items.Add(item);
+            }
+        }
     }
 
     private DropGroupRule? SelectGroupWithBonus(List<DropGroupRule> groups, double excellentBonus, double totalChance)
