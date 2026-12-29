@@ -47,6 +47,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets or sets an optional callback invoked inside the save lock when a save is deferred.</summary>
     internal Action? SaveDeferred { get; set; }
 
+    /// <summary>Gets or sets an optional callback invoked when a save outcome is unknown/indeterminate so the player is disconnected outside the persistence lock.</summary>
+    internal Action? UnknownSaveOutcome { get; set; }
+
     /// <summary>Gets a value indicating whether the caller is a part of the work which runs now.</summary>
     internal bool IsInside => this._surroundingWork.Value is { IsRunning: true };
 
@@ -133,9 +136,15 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 this.Saving?.Invoke();
                 hasBegun = true;
                 var isSaved = this.IsTemporary ? true : this.Store is { } store ? await store().ConfigureAwait(false) : await this.Context.SaveChangesAsync().ConfigureAwait(false);
-                if (isSaved is not false)
+                if (isSaved is null)
                 {
-                    return isSaved;
+                    this.HandleUnknownOutcome();
+                    return null;
+                }
+
+                if (isSaved is true)
+                {
+                    return true;
                 }
 
                 if (!this.SavesDisabled)
@@ -155,7 +164,13 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "The progress of a player couldn't be saved.");
-                return hasBegun ? null : false;
+                if (hasBegun)
+                {
+                    this.HandleUnknownOutcome();
+                    return null;
+                }
+
+                return false;
             }
         });
     }
@@ -226,7 +241,14 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "An atomic trade save failed.");
-            return hasBegun ? TradeSaveResult.Unknown : TradeSaveResult.NotSaved;
+            if (hasBegun)
+            {
+                this.HandleUnknownOutcome();
+                other.HandleUnknownOutcome();
+                return TradeSaveResult.Unknown;
+            }
+
+            return TradeSaveResult.NotSaved;
         }
     }
 
@@ -264,6 +286,21 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
         }
 
         return made.Task;
+    }
+
+    private void HandleUnknownOutcome()
+    {
+        this.TryBlockSaves();
+        try
+        {
+            this.UnknownSaveOutcome?.Invoke();
+        }
+#pragma warning disable CA1031 // Save blocking must remain in effect even if the disconnect hook throws.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "Failed to run indeterminate save outcome handler.");
+        }
     }
 
     private void EndTurn()
