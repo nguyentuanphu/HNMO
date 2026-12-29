@@ -350,11 +350,16 @@ internal sealed class AdminPanelHostExtensionsTests
         using var handler = new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = cookies };
         using var http = new HttpClient(handler) { BaseAddress = new Uri(baseUrl) };
 
-        // 1. Trusted prefix header blocks setup when no admin user exists; /accounts does not redirect to /accounts/login.
+        // 1. Trusted prefix header (both unstripped and stripped by loopback bridge) blocks setup when no admin user exists; /accounts does not redirect to /accounts/login.
         using var prefixBlockedReq = new HttpRequestMessage(HttpMethod.Get, "/myadmin/login");
         prefixBlockedReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
         using var prefixBlockedResp = await http.SendAsync(prefixBlockedReq, cts.Token).ConfigureAwait(false);
         Assert.That(prefixBlockedResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        using var strippedBlockedReq = new HttpRequestMessage(HttpMethod.Get, "/login");
+        strippedBlockedReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var strippedBlockedResp = await http.SendAsync(strippedBlockedReq, cts.Token).ConfigureAwait(false);
+        Assert.That(strippedBlockedResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
         using var accountsUnauth = await http.GetAsync("/accounts", cts.Token).ConfigureAwait(false);
         Assert.That(accountsUnauth.Headers.Location?.OriginalString ?? string.Empty, Does.Not.Contain("/accounts/login"));
@@ -373,11 +378,39 @@ internal sealed class AdminPanelHostExtensionsTests
         };
         await users.SaveAsync(admin, cts.Token).ConfigureAwait(false);
 
-        // 2. Trusted prefix works once admin exists; remote ticket without amr=mfa is rejected with 401.
+        // 2. Trusted prefix works (unstripped and stripped loopback forwarding); PathBase redirects preserve /myadmin; remote ticket without amr=mfa is rejected with 401.
         using var prefixLoginReq = new HttpRequestMessage(HttpMethod.Get, "/myadmin/login");
         prefixLoginReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
         using var prefixLoginResp = await http.SendAsync(prefixLoginReq, cts.Token).ConfigureAwait(false);
         Assert.That(prefixLoginResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var strippedLoginReq = new HttpRequestMessage(HttpMethod.Get, "/login");
+        strippedLoginReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var strippedLoginResp = await http.SendAsync(strippedLoginReq, cts.Token).ConfigureAwait(false);
+        Assert.That(strippedLoginResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var strippedAccountsReq = new HttpRequestMessage(HttpMethod.Get, "/accounts");
+        strippedAccountsReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var strippedAccountsResp = await http.SendAsync(strippedAccountsReq, cts.Token).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            var location = strippedAccountsResp.Headers.Location?.PathAndQuery ?? string.Empty;
+            Assert.That(location, Does.StartWith("/myadmin/login"));
+            Assert.That(location, Does.Contain("ReturnUrl=%2Fmyadmin%2Faccounts"));
+        });
+
+        var remoteMfaTicket = tickets.Issue(AdminLoginService.CreateClaims(admin, "pwd", "mfa"), isPersistent: false);
+        using var strippedCompleteReq = new HttpRequestMessage(HttpMethod.Post, "/auth/complete")
+        {
+            Content = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", remoteMfaTicket)]),
+        };
+        strippedCompleteReq.Headers.Add(WebsitePrefixMiddleware.TrustedPrefixHeaderName, "/myadmin");
+        using var strippedCompleteResp = await http.SendAsync(strippedCompleteReq, cts.Token).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(strippedCompleteResp.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(strippedCompleteResp.Headers.Location?.OriginalString, Is.EqualTo("/myadmin/"));
+        });
 
         var remoteTicket = tickets.Issue(AdminLoginService.CreateClaims(admin, "pwd"), isPersistent: false);
         using var remoteCompleteReq = new HttpRequestMessage(HttpMethod.Post, "/myadmin/auth/complete")
