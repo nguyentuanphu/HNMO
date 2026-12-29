@@ -33,7 +33,7 @@ public class LearnablesConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             || this.GetSkill(player, item) is not { } skill
             || skills.ContainsSkill((ushort)skill.Number)
             || !player.CanWear(item)
-            || (player.GameContext.Realm == RealmKind.Classic && skill.MasterDefinition is not null)
+            || (!Seasons.SeasonRegistry.Get(player.GameContext.Realm).SupportsMasterSkills && skill.MasterDefinition is not null)
             || (skill.QualifiedCharacters.Count > 0 && !skill.QualifiedCharacters.Contains(player.SelectedCharacter!.CharacterClass!)))
         {
             return false;

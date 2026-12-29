@@ -18,7 +18,7 @@ public class AddMasterPointAction
     /// <returns>The task.</returns>
     public ValueTask AddMasterPointAsync(Player player, ushort skillId) => player.RunPersistenceExclusiveAsync(() =>
     {
-        if (player.GameContext.Realm == RealmKind.Classic
+        if (!Seasons.SeasonRegistry.Get(player.GameContext.Realm).SupportsMasterSkills
             || player.SelectedCharacter is not { CharacterClass: { IsMasterClass: true } characterClass } character
             || player.SkillList is not { } skills
             || player.GameContext.Configuration.Skills.FirstOrDefault(x => x.Number == skillId) is not { MasterDefinition: { } definition } skill

@@ -50,7 +50,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectA
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        if (gameContext.Realm is RealmKind.Arena or RealmKind.Classic || gameContext.Configuration.CastleSiegeConfiguration is not { Enabled: true })
+        if (!Seasons.SeasonRegistry.Get(gameContext.Realm).SupportsCastleSiege || gameContext.Configuration.CastleSiegeConfiguration is not { Enabled: true })
         {
             if (Sieges.TryGetValue(gameContext, out var old))
             {

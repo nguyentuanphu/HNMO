@@ -15,30 +15,6 @@ using HNMO.Persistence;
 /// <param name="testAccounts">The test accounts; <c>null</c> if there are none.</param>
 public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : IPlayerRestrictions
 {
-    private static readonly HashSet<NpcWindow> NonClassicWindows =
-    [
-        NpcWindow.ElphisRefinery,
-        NpcWindow.PetTrainer,
-        NpcWindow.RefineStoneMaking,
-        NpcWindow.RemoveJohOption,
-        NpcWindow.IllusionTemple,
-        NpcWindow.ChaosCardCombination,
-        NpcWindow.CherryBlossomBranchesAssembly,
-        NpcWindow.CombineLuckyItem,
-        NpcWindow.CastleSeniorNPC,
-        NpcWindow.CastleSiegeGateNpc,
-        NpcWindow.CastleSiegeLeverNpc,
-        NpcWindow.CastleSiegeGuardsman,
-        NpcWindow.DelgadoLuckyCoinRegistration,
-        NpcWindow.DoorkeeperTitusDuelWatch,
-        NpcWindow.LugardDoppelgangerEntry,
-        NpcWindow.JerintGaionEvententry,
-        NpcWindow.JuliaWarpMarketServer,
-        NpcWindow.SeedMaster,
-        NpcWindow.SeedResearcher,
-        NpcWindow.Lahap,
-    ];
-
     private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<byte, byte>> _pendingSales = new();
 
     /// <summary>Gets the rules of a server without test accounts.</summary>
@@ -47,7 +23,7 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     /// <inheritdoc />
     public ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action, Action? showFailure = null)
     {
-        var isRefused = player.GameContext.Realm == RealmKind.Arena && action != RestrictedAction.Craft;
+        var isRefused = Seasons.SeasonRegistry.Get(player.GameContext.Realm).IsArena && action != RestrictedAction.Craft;
         if (isRefused)
         {
             showFailure?.Invoke();
@@ -128,7 +104,8 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
 
     /// <inheritdoc />
     /// <remarks>Missing: what the plan of a season leaves out.</remarks>
-    public bool IsCraftingAllowed(RealmKind realm, ItemCrafting crafting) => realm != RealmKind.Classic || crafting.Number is (>= 1 and <= 8) or 11;
+    public bool IsCraftingAllowed(RealmKind realm, ItemCrafting crafting)
+        => Seasons.SeasonRegistry.Get(realm).IsCraftingAllowed(crafting);
 
     /// <summary>Marks a personal-store slot as having a pending sale so it cannot be moved or deleted until settled.</summary>
     /// <param name="character">The selling character.</param>
@@ -188,5 +165,5 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
 
     /// <inheritdoc />
     public bool IsWindowAllowed(RealmKind realm, NpcWindow window)
-        => realm != RealmKind.Classic || !NonClassicWindows.Contains(window);
+        => Seasons.SeasonRegistry.Get(realm).IsWindowAllowed(window);
 }

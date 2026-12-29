@@ -56,7 +56,7 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn(ItemUpgradeConfiguration d
     {
         var settings = this.Configuration ?? this._defaultConfiguration;
         if (settings.OptionType is not { } type
-            || (type == ItemOptionTypes.HarmonyOption && player.GameContext.Realm == RealmKind.Classic))
+            || (type == ItemOptionTypes.HarmonyOption && !Seasons.SeasonRegistry.Get(player.GameContext.Realm).SupportsHarmony))
         {
             return false;
         }

@@ -115,7 +115,8 @@ public class SeasonNineSystemsPlugIn :
     public bool IsActiveFor(Player player)
     {
         var settings = this.Configuration ??= new();
-        return settings.Enabled && (!settings.SeasonNineOnly || player.GameContext.Realm == RealmKind.SeasonNine);
+        var caps = Seasons.SeasonRegistry.Get(player.GameContext.Realm);
+        return settings.Enabled && (!settings.SeasonNineOnly || caps.SupportsMuun || caps.SupportsPentagram);
     }
 
     /// <summary>Sends Muun system state to <see cref="IHnmoMuunViewPlugIn"/>.</summary>

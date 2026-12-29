@@ -18,11 +18,8 @@ public sealed class MiniGameRules : IMiniGameRules
 
     /// <inheritdoc />
     /// <remarks>The events also open and are announced in the arena. Nobody comes in, because nobody can leave its map.</remarks>
-    public bool IsMiniGameAllowed(RealmKind realm, MiniGameDefinition definition) => realm switch
-    {
-        RealmKind.Classic => definition is { Type: MiniGameType.BloodCastle, GameLevel: >= 1 and <= 6 } or { Type: MiniGameType.DevilSquare, GameLevel: >= 1 and <= 4 },
-        _ => true,
-    };
+    public bool IsMiniGameAllowed(RealmKind realm, MiniGameDefinition definition)
+        => Seasons.SeasonRegistry.Get(realm).IsMiniGameAllowed(definition);
 
     /// <inheritdoc />
     public Item? FindFreeTicket(Player player, MiniGameDefinition miniGameDefinition, byte ticketInventoryIndex)
