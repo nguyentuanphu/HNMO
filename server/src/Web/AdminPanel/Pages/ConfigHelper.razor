@@ -33,10 +33,10 @@
 }
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <button type="button" class="btn btn-primary" id="ch-save-all" disabled="@this._isSaving" @onclick="this.SaveChangesAsync">
+    <button type="button" class="btn btn-primary" id="ch-save-all" disabled="@this._isSaving" title="@L("Save all pending configuration changes", "Lưu tất cả thay đổi cấu hình")" @onclick="this.SaveChangesAsync">
         @Resources.SaveChanges
     </button>
-    <button type="button" class="btn btn-secondary" id="ch-discard-all" disabled="@this._isSaving" @onclick="this.DiscardChangesAsync">
+    <button type="button" class="btn btn-secondary" id="ch-discard-all" disabled="@this._isSaving" title="@L("Discard unsaved configuration changes", "Hủy các thay đổi chưa lưu")" @onclick="this.DiscardChangesAsync">
         @Resources.DiscardChanges
     </button>
     <a class="btn btn-outline-secondary ms-auto" href="edit-item-drops">@L("Open Item Drops", "Mở Tỉ lệ rớt vật phẩm")</a>
@@ -65,6 +65,7 @@
                     class="btn btn-sm btn-warning"
                     id="ch-rollback-latest"
                     disabled="@(!this.Journal.CanRestore || this._isSaving)"
+                    title="@L("Restore the previous helper state in 1 click", "Khôi phục trạng thái trước khi áp dụng gói gần nhất")"
                     @onclick="this.RestorePreviousHelperApply">
                 @L("Restore Previous Helper Apply", "Khôi phục Lần Áp dụng Trước")
             </button>
@@ -73,6 +74,7 @@
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         id="ch-rollback-history-toggle"
+                        title="@L("Show or hide rollback journal history", "Hiện hoặc ẩn lịch sử hoàn tác")"
                         @onclick="this.ToggleRollbackHistory">
                     @(this._showRollbackHistory
                         ? L("Hide History", "Ẩn Lịch sử")
@@ -119,6 +121,7 @@
                                                 class="btn btn-sm btn-outline-warning"
                                                 id="ch-rollback-entry-@entry.Id"
                                                 disabled="@this._isSaving"
+                                                title="@L("Restore this pre-apply snapshot", "Khôi phục bản sao lưu trước khi áp dụng này")"
                                                 @onclick="() => this.RestoreJournalEntry(entry.Id)">
                                             @L("Restore", "Khôi phục")
                                         </button>
@@ -217,6 +220,7 @@
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             id="ch-conflict-keep-manual"
+                            title="@L("Keep current manual override values", "Giữ nguyên các giá trị thủ công hiện tại")"
                             @onclick="this.KeepManualValues">
                         @L("Keep Manual Values", "Giữ giá trị thủ công")
                     </button>
@@ -224,6 +228,7 @@
                             class="btn btn-sm btn-warning"
                             id="ch-conflict-confirm-apply"
                             disabled="@(!this._confirmOverwriteManualOverrides)"
+                            title="@L("Confirm overwrite and apply selected presets", "Xác nhận ghi đè và áp dụng các gói đã chọn")"
                             @onclick="this.ConfirmOverwriteAndApplySelectedPresets">
                         @L("Confirm Overwrite & Apply Preset", "Xác nhận ghi đè & Áp dụng gói")
                     </button>
@@ -273,7 +278,7 @@ else
                 </div>
             </div>
             <div class="col-md-3 text-md-end">
-                <button type="button" id="ch-season-guard-reset" class="btn btn-sm btn-outline-secondary" @onclick="this.ResetSeasonGuard">
+                <button type="button" id="ch-season-guard-reset" class="btn btn-sm btn-outline-secondary" title="@L("Reset season applicability guard to current realm", "Đặt lại bộ bảo vệ mùa về máy chủ hiện tại")" @onclick="this.ResetSeasonGuard">
                     @L("Reset Realm Guard", "Đặt lại Bảo vệ Mùa")
                 </button>
             </div>
@@ -326,7 +331,7 @@ else
                 </select>
             </div>
             <div class="col-md-2">
-                <button type="button" id="ch-hub-clear" class="btn btn-sm btn-outline-secondary w-100" @onclick="this.ClearCatalogFilters">
+                <button type="button" id="ch-hub-clear" class="btn btn-sm btn-outline-secondary w-100" title="@L("Clear catalog search and season filters", "Xóa bộ lọc tìm kiếm và mùa")" @onclick="this.ClearCatalogFilters">
                     @L("Reset", "Đặt lại")
                 </button>
             </div>
@@ -348,7 +353,7 @@ else
                     <strong>@($"{preview.TicketId} · {preview.LocalizedCategoryName(IsVi)} — {preview.LocalizedPresetName(IsVi)}")</strong>
                     <div class="d-flex align-items-center gap-2">
                         <a class="btn btn-sm btn-primary" href="@preview.SectionAnchor">@L($"Go to Section {preview.SectionNumber}", $"Đến Mục {preview.SectionNumber}")</a>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-hub-preview-close" @onclick="() => this.SelectCatalogPreview(preview.EntryId)">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-hub-preview-close" title="@L("Close quick preset preview", "Đóng xem trước gói cấu hình")" @onclick="() => this.SelectCatalogPreview(preview.EntryId)">
                             @L("Close Preview", "Đóng xem trước")
                         </button>
                     </div>
@@ -395,6 +400,7 @@ else
                                     <button type="button"
                                             id="@($"ch-hub-preview-btn-{entry.EntryId}")"
                                             class="btn btn-sm @(isPreviewing ? "btn-info" : "btn-outline-info") me-1"
+                                            title="@L("Preview preset summary and affected settings", "Xem trước tóm tắt và các thông số bị ảnh hưởng")"
                                             @onclick="() => this.SelectCatalogPreview(entry.EntryId)">
                                         @L("Preview", "Xem trước")
                                     </button>
@@ -421,10 +427,10 @@ else
     </div>
     <div class="card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <button type="button" class="btn btn-sm btn-outline-primary" id="ch-io-export" @onclick="this.ExportPresetJson">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="ch-io-export" title="@L("Export current helper settings as secret-free JSON", "Xuất cấu hình hiện tại dưới dạng JSON không chứa bí mật")" @onclick="this.ExportPresetJson">
                 @L("Export Current JSON", "Xuất JSON hiện tại")
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-io-copy" @onclick="this.CopyExportedJsonAsync">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-io-copy" title="@L("Copy exported JSON to clipboard", "Sao chép JSON đã xuất vào khay nhớ tạm")" @onclick="this.CopyExportedJsonAsync">
                 @L("Copy JSON", "Sao chép JSON")
             </button>
             <a class="btn btn-sm btn-outline-secondary @(string.IsNullOrWhiteSpace(this._presetJsonText) ? "disabled" : string.Empty)"
@@ -437,7 +443,7 @@ else
                 @L("Upload JSON File", "Tải lên tệp JSON")
             </label>
             <Microsoft.AspNetCore.Components.Forms.InputFile id="ch-io-upload" class="d-none" accept=".json,application/json" OnChange="this.OnPresetFileSelectedAsync" />
-            <button type="button" class="btn btn-sm btn-primary ms-auto" id="ch-io-preview" @onclick="this.PreviewImportJson">
+            <button type="button" class="btn btn-sm btn-primary ms-auto" id="ch-io-preview" title="@L("Validate JSON and preview EN/VI diff", "Kiểm tra JSON và xem trước khác biệt EN/VI")" @onclick="this.PreviewImportJson">
                 @L("Validate & Preview Diff", "Kiểm tra & Xem khác biệt")
             </button>
         </div>
@@ -474,10 +480,10 @@ else
                            $"Xem trước khác biệt khi nhập ({this._pendingImportDiffRows.Count} thay đổi)")
                     </strong>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-success" id="ch-io-apply" @onclick="this.ApplyImportedPreset">
+                        <button type="button" class="btn btn-sm btn-success" id="ch-io-apply" title="@L("Apply validated JSON preset", "Áp dụng gói JSON đã kiểm tra")" @onclick="this.ApplyImportedPreset">
                             @L("Apply Imported Preset", "Áp dụng Gói Đã Nhập")
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-io-cancel" @onclick="this.CancelImportPreview">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-io-cancel" title="@L("Cancel import preview", "Hủy xem trước nhập JSON")" @onclick="this.CancelImportPreview">
                             @L("Cancel", "Hủy")
                         </button>
                     </div>
@@ -545,6 +551,7 @@ else
                         <button type="button"
                                 id="@($"ch-skill-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectSkillPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -571,7 +578,7 @@ else
                    @bind="this._buffDurationMultiplier" />
         </div>
         <div class="col-md-3">
-            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-skill-preset" @onclick="this.ApplySkillPreset">
+            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-skill-preset" title="@L("Apply skill mana, AG, and buff duration preset", "Áp dụng gói Mana, AG và thời gian buff kỹ năng")" @onclick="this.ApplySkillPreset">
                 @L("Apply Skill Preset", "Áp dụng gói Kỹ năng")
             </button>
         </div>
@@ -714,6 +721,7 @@ else
                         <button type="button"
                                 id="@($"ch-drop-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectDropPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -746,7 +754,7 @@ else
             </div>
         </div>
         <div class="col-md-3">
-            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-drop-preset" @onclick="this.ApplyDropPreset">
+            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-drop-preset" title="@L("Apply drop-rate and ground drop timer preset", "Áp dụng gói tỉ lệ rơi đồ và thời gian rơi đất")" @onclick="this.ApplyDropPreset">
                 @L("Apply Drop Preset", "Áp dụng gói Tỉ lệ rơi")
             </button>
         </div>
@@ -836,6 +844,7 @@ else
                         <button type="button"
                                 id="@($"ch-chaos-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectChaosPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -869,7 +878,7 @@ else
             </select>
         </div>
         <div class="col-md-3">
-            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-chaos-preset" @onclick="this.ApplyChaosPreset">
+            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-chaos-preset" title="@L("Apply Chaos Mix success rate and Zen cost preset", "Áp dụng gói tỉ lệ Chaos Mix và phí Zen")" @onclick="this.ApplyChaosPreset">
                 @L("Apply Chaos Mix Preset", "Áp dụng gói Chaos Mix")
             </button>
         </div>
@@ -936,6 +945,7 @@ else
                         <button type="button"
                                 id="@($"ch-monster-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectMonsterPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -992,7 +1002,7 @@ else
             @L($"Scope matches {monsterPreview.MatchingMapsCount} maps and {monsterPreview.DistinctMonstersCount} distinct monsters.",
                $"Phạm vi khớp {monsterPreview.MatchingMapsCount} bản đồ và {monsterPreview.DistinctMonstersCount} loại quái.")
         </div>
-        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-monster-preset" @onclick="this.ApplyMonsterPreset">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-monster-preset" title="@L("Apply per-map monster stat tuning preset", "Áp dụng gói chỉ số quái theo bản đồ")" @onclick="this.ApplyMonsterPreset">
             @L("Apply Monster Preset", "Áp dụng gói Quái vật")
         </button>
     </div>
@@ -1050,6 +1060,7 @@ else
                         <button type="button"
                                 id="@($"ch-schedule-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectSchedulePreset(preset)">
                             @L("Select", "Chọn")
                         </button>
@@ -1083,13 +1094,13 @@ else
                    @bind="this._scheduleStartTimeText" />
         </div>
         <div class="col-md-4 d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-sm btn-primary" id="ch-apply-schedule-preset" @onclick="this.ApplySchedulePreset">
+            <button type="button" class="btn btn-sm btn-primary" id="ch-apply-schedule-preset" title="@L("Apply event, boss, and Dark Elf 412 schedule", "Áp dụng lịch sự kiện, boss và Dark Elf 412")" @onclick="this.ApplySchedulePreset">
                 @L("Apply Schedule", "Áp dụng Lịch")
             </button>
-            <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-schedule-defaults" @onclick="this.ResetScheduleDefaults">
+            <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-schedule-defaults" title="@L("Reset schedule to Season 9 defaults", "Đặt lại lịch về mặc định Season 9")" @onclick="this.ResetScheduleDefaults">
                 @L("Reset S9 Defaults (Dark Elf 3h)", "Mặc định S9 (Dark Elf 3h)")
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-schedule"
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-schedule" title="@L("Rollback last schedule change", "Hoàn tác thay đổi lịch gần nhất")"
                     disabled="@(this._scheduleRollbackSnapshot is null)"
                     @onclick="this.RollbackSchedulePreset">
                 @L("Rollback", "Hoàn tác")
@@ -1160,6 +1171,7 @@ else
                         <button type="button"
                                 id="@($"ch-pvp-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectPvpSiegePreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -1380,13 +1392,13 @@ else
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-pvp-preset" @onclick="this.ApplyPvpSiegePreset">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-pvp-preset" title="@L("Apply PvP, PK, Duel, Gens, and Siege settings", "Áp dụng cấu hình PvP, Rửa tội, Đấu tay đôi, Gens và Công thành")" @onclick="this.ApplyPvpSiegePreset">
             @L("Apply PvP / Siege Tuning", "Áp dụng cấu hình PvP / Công thành")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-pvp-defaults" @onclick="this.ResetPvpSiegeDefaults">
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-pvp-defaults" title="@L("Reset PvP and Siege settings to defaults", "Đặt lại PvP và Công thành về mặc định")" @onclick="this.ResetPvpSiegeDefaults">
             @L("Reset PvP / Siege Defaults", "Khôi phục mặc định PvP / Công thành")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-pvp"
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-pvp" title="@L("Rollback last PvP and Siege change", "Hoàn tác thay đổi PvP & Công thành gần nhất")"
                 disabled="@(this._pvpSiegeRollbackSnapshot is null)"
                 @onclick="this.RollbackPvpSiegePreset">
             @L("Rollback", "Hoàn tác")
@@ -1451,6 +1463,7 @@ else
                         <button type="button"
                                 id="@($"ch-eco-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectEconomyPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -1607,13 +1620,13 @@ else
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-eco-preset" @onclick="this.ApplyEconomyPreset">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-eco-preset" title="@L("Apply economy, Zen, and jewel rate settings", "Áp dụng cấu hình kinh tế, Zen và tỉ lệ ngọc")" @onclick="this.ApplyEconomyPreset">
             @L("Apply Economy & Jewel Tuning", "Áp dụng cấu hình Kinh tế & Ngọc")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-eco-defaults" @onclick="this.ResetEconomyDefaults">
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-eco-defaults" title="@L("Reset economy settings to defaults", "Đặt lại cấu hình kinh tế về mặc định")" @onclick="this.ResetEconomyDefaults">
             @L("Reset Economy Defaults", "Khôi phục mặc định Kinh tế")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-eco"
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-eco" title="@L("Rollback last economy change", "Hoàn tác thay đổi kinh tế gần nhất")"
                 disabled="@(this._economyRollbackSnapshot is null)"
                 @onclick="this.RollbackEconomyPreset">
             @L("Rollback", "Hoàn tác")
@@ -1678,6 +1691,7 @@ else
                         <button type="button"
                                 id="@($"ch-prog-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectProgressionPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -1886,13 +1900,13 @@ else
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-prog-preset" @onclick="this.ApplyProgressionPreset">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-prog-preset" title="@L("Apply progression, reset, and class balance settings", "Áp dụng cấu hình tiến trình, reset và cân bằng chủng tộc")" @onclick="this.ApplyProgressionPreset">
             @L("Apply Progression & Class Tuning", "Áp dụng cấu hình Tiến trình & Phái")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-prog-defaults" @onclick="this.ResetProgressionDefaults">
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-prog-defaults" title="@L("Reset progression settings to defaults", "Đặt lại cấu hình tiến trình về mặc định")" @onclick="this.ResetProgressionDefaults">
             @L("Reset Progression Defaults", "Khôi phục mặc định Tiến trình")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-prog"
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-prog" title="@L("Rollback last progression change", "Hoàn tác thay đổi tiến trình gần nhất")"
                 disabled="@(this._progressionRollbackSnapshot is null)"
                 @onclick="this.RollbackProgressionPreset">
             @L("Rollback", "Hoàn tác")
@@ -1957,6 +1971,7 @@ else
                         <button type="button"
                                 id="@($"ch-shopvip-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectShopVipPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -2059,13 +2074,13 @@ else
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-shopvip-preset" @onclick="this.ApplyShopVipPreset">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-shopvip-preset" title="@L("Apply Cash Shop, VIP, and WebShop settings", "Áp dụng cấu hình Cash Shop, VIP và WebShop")" @onclick="this.ApplyShopVipPreset">
             @L("Apply Pricing & Safety Rules", "Áp dụng cấu hình Giá & An toàn")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-shopvip-defaults" @onclick="this.ResetShopVipDefaults">
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-shopvip-defaults" title="@L("Reset Cash Shop and VIP settings to defaults", "Đặt lại Cash Shop và VIP về mặc định")" @onclick="this.ResetShopVipDefaults">
             @L("Reset Shop & VIP Defaults", "Khôi phục mặc định Shop & VIP")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-shopvip"
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-shopvip" title="@L("Rollback last Cash Shop and VIP change", "Hoàn tác thay đổi Cash Shop & VIP gần nhất")"
                 disabled="@(this._shopVipRollbackSnapshot is null)"
                 @onclick="this.RollbackShopVipPreset">
             @L("Rollback", "Hoàn tác")
@@ -2142,6 +2157,7 @@ else
                         <button type="button"
                                 id="@($"ch-gps-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectGuildPartySocialPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -2240,13 +2256,13 @@ else
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-gps-preset" @onclick="this.ApplyGuildPartySocialPreset">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-gps-preset" title="@L("Apply guild, party EXP, and social settings", "Áp dụng cấu hình bang hội, party EXP và xã hội")" @onclick="this.ApplyGuildPartySocialPreset">
             @L("Apply Guild, Party & Social Limits", "Áp dụng cấu hình Bang, Tổ đội & Giao tiếp")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-gps-defaults" @onclick="this.ResetGuildPartySocialDefaults">
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-gps-defaults" title="@L("Reset guild, party, and social settings to defaults", "Đặt lại cấu hình bang hội, party và xã hội về mặc định")" @onclick="this.ResetGuildPartySocialDefaults">
             @L("Reset Guild & Social Defaults", "Khôi phục mặc định Bang & Giao tiếp")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-gps"
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-gps" title="@L("Rollback last guild, party, and social change", "Hoàn tác thay đổi bang hội, party và xã hội gần nhất")"
                 disabled="@(this._guildPartySocialRollbackSnapshot is null)"
                 @onclick="this.RollbackGuildPartySocialPreset">
             @L("Rollback", "Hoàn tác")
@@ -2317,6 +2333,7 @@ else
                         <button type="button"
                                 id="@($"ch-sec-preset-{preset.Id}")"
                                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                title="@preset.LocalizedDescription(IsVi)"
                                 @onclick="() => this.SelectSecurityGuardPreset(preset)">
                             @L("Load Preset", "Nạp gói này")
                         </button>
@@ -2437,13 +2454,13 @@ else
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-sec-preset" @onclick="this.ApplySecurityGuardPreset">
+        <button type="button" class="btn btn-sm btn-primary" id="ch-apply-sec-preset" title="@L("Apply anti-flood and security guard settings", "Áp dụng cấu hình chống flood và bảo vệ")" @onclick="this.ApplySecurityGuardPreset">
             @L("Apply Security Guard Settings", "Áp dụng Bảo vệ Bảo mật")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-sec-defaults" @onclick="this.ResetSecurityGuardDefaults">
+        <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-sec-defaults" title="@L("Reset security guard settings to defaults", "Đặt lại cấu hình bảo vệ về mặc định")" @onclick="this.ResetSecurityGuardDefaults">
             @L("Reset Security Defaults", "Khôi phục mặc định Bảo mật")
         </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-sec"
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-sec" title="@L("Rollback last security guard change", "Hoàn tác thay đổi bảo vệ gần nhất")"
                 disabled="@(this._securityGuardRollbackSnapshot is null)"
                 @onclick="this.RollbackSecurityGuardPreset">
             @L("Rollback", "Hoàn tác")
@@ -2518,6 +2535,7 @@ else
                             <button type="button"
                                     id="@($"ch-s9-preset-{preset.Id}")"
                                     class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                    title="@preset.LocalizedDescription(IsVi)"
                                     @onclick="() => this.SelectSeasonNinePreset(preset)">
                                 @L("Load Preset", "Nạp gói này")
                             </button>
@@ -2560,13 +2578,13 @@ else
         </div>
 
         <div class="d-flex flex-wrap gap-2 mb-3">
-            <button type="button" class="btn btn-sm btn-primary" id="ch-apply-s9-preset" @onclick="this.ApplySeasonNinePreset">
+            <button type="button" class="btn btn-sm btn-primary" id="ch-apply-s9-preset" title="@L("Apply Season 9 Master, Muun, and Pentagram settings", "Áp dụng cấu hình Master, Muun và Pentagram Season 9")" @onclick="this.ApplySeasonNinePreset">
                 @L("Apply Season 9 Settings", "Áp dụng Cấu hình Season 9")
             </button>
-            <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-s9-defaults" @onclick="this.ResetSeasonNineDefaults">
+            <button type="button" class="btn btn-sm btn-outline-warning" id="ch-reset-s9-defaults" title="@L("Reset Season 9 settings to defaults", "Đặt lại cấu hình Season 9 về mặc định")" @onclick="this.ResetSeasonNineDefaults">
                 @L("Reset S9 Retail Defaults", "Khôi phục mặc định S9 Retail")
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-s9"
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ch-rollback-s9" title="@L("Rollback last Season 9 change", "Hoàn tác thay đổi Season 9 gần nhất")"
                     disabled="@(this._seasonNineRollbackSnapshot is null)"
                     @onclick="this.RollbackSeasonNinePreset">
                 @L("Rollback", "Hoàn tác")
@@ -2636,7 +2654,7 @@ else
                             <input id="ch-s9-disabled-muun-evo" type="number" class="form-control form-control-sm" value="@this._s9MuunEvoPointMultiplier" disabled />
                         </div>
                         <div class="col-md-4">
-                            <button type="button" id="ch-s9-disabled-apply" class="btn btn-sm btn-secondary" disabled>
+                            <button type="button" id="ch-s9-disabled-apply" class="btn btn-sm btn-secondary" title="@L("Season 9 settings are disabled for the selected realm", "Cấu hình Season 9 bị vô hiệu hóa cho máy chủ đang chọn")" disabled>
                                 @L("Apply Season 9 Settings", "Áp dụng Cấu hình Season 9")
                             </button>
                         </div>
