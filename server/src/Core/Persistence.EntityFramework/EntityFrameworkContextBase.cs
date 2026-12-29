@@ -85,7 +85,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         await this._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            AccountCoinDeltaHelper.PendingCoinDeltaBatch? pendingCoins = null;
+            PendingPostCommitBatch? pendingPostCommit = null;
             this._coinCommitAttempted = false;
             try
             {
@@ -98,7 +98,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
                     try
                     {
-                        (changes, pendingCoins) = await this.SaveOnceAsync(this._edit is null, cancellationToken).ConfigureAwait(false);
+                        (changes, pendingPostCommit) = await this.SaveOnceAsync(this._edit is null, cancellationToken).ConfigureAwait(false);
                         break;
                     }
                     catch (Exception ex) when (attempt < MaximumAttempts && this._edit is null && !this._coinCommitAttempted && SaveErrors.IsTransient(ex))
@@ -108,12 +108,12 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                     }
                 }
 
-                await this.EndEditAsync(cancellationToken, pendingCoins).ConfigureAwait(false);
-                pendingCoins = null;
+                await this.EndEditAsync(cancellationToken, pendingPostCommit).ConfigureAwait(false);
+                pendingPostCommit = null;
             }
             finally
             {
-                pendingCoins?.Restore();
+                pendingPostCommit?.Restore();
             }
         }
         finally
@@ -182,22 +182,22 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 var sharedConnection = this.Context.Database.GetDbConnection();
                 var dbTransaction = transaction.GetDbTransaction();
                 var connectionSwapped = false;
-                AccountCoinDeltaHelper.PendingCoinDeltaBatch? selfCoins = null;
-                AccountCoinDeltaHelper.PendingCoinDeltaBatch? otherCoins = null;
+                PendingPostCommitBatch? selfPostCommit = null;
+                PendingPostCommitBatch? otherPostCommit = null;
                 var committed = false;
                 try
                 {
-                    (_, selfCoins) = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
+                    (_, selfPostCommit) = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
 
                     AttachSharedConnection(otherEf.Context.Database, sharedConnection);
                     connectionSwapped = true;
                     await otherEf.Context.Database.UseTransactionAsync(dbTransaction, cancellationToken).ConfigureAwait(false);
-                    (_, otherCoins) = await otherEf.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
+                    (_, otherPostCommit) = await otherEf.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
 
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     committed = true;
-                    selfCoins?.Commit();
-                    otherCoins?.Commit();
+                    selfPostCommit?.Commit();
+                    otherPostCommit?.Commit();
                     this.Context.ChangeTracker.AcceptAllChanges();
                     otherEf.Context.ChangeTracker.AcceptAllChanges();
                     return true;
@@ -224,8 +224,8 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 {
                     if (!committed)
                     {
-                        selfCoins?.Restore();
-                        otherCoins?.Restore();
+                        selfPostCommit?.Restore();
+                        otherPostCommit?.Restore();
                     }
 
                     if (connectionSwapped)
@@ -452,7 +452,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             }
 
             await using var transaction = this._edit is null ? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
-            AccountCoinDeltaHelper.PendingCoinDeltaBatch? pendingCoins = null;
+            PendingPostCommitBatch? pendingPostCommit = null;
             var committed = false;
             try
             {
@@ -461,18 +461,18 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                     return false;
                 }
 
-                (changes, pendingCoins) = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
+                (changes, pendingPostCommit) = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
                 await complete().ConfigureAwait(false);
                 if (transaction is not null)
                 {
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     committed = true;
-                    pendingCoins?.Commit();
+                    pendingPostCommit?.Commit();
                     this.Context.ChangeTracker.AcceptAllChanges();
                 }
                 else
                 {
-                    await this.EndEditAsync(cancellationToken, pendingCoins).ConfigureAwait(false);
+                    await this.EndEditAsync(cancellationToken, pendingPostCommit).ConfigureAwait(false);
                     committed = true;
                 }
             }
@@ -484,7 +484,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             {
                 if (!committed)
                 {
-                    pendingCoins?.Restore();
+                    pendingPostCommit?.Restore();
                 }
             }
         }
@@ -576,31 +576,34 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     private IRepository GetRepository(Type type) => this.RepositoryProvider.GetRepository(type) ?? throw new RepositoryNotFoundException(type);
 
     /// <summary>Ends an open edit. Only now its objects are the ones of the database.</summary>
-    private async ValueTask EndEditAsync(CancellationToken cancellationToken, AccountCoinDeltaHelper.PendingCoinDeltaBatch? pendingCoins = null)
+    private async ValueTask EndEditAsync(CancellationToken cancellationToken, PendingPostCommitBatch? pendingPostCommit = null)
     {
         if (this._edit is { } edit)
         {
             await edit.CommitAsync(cancellationToken).ConfigureAwait(false);
             this._edit = null;
-            pendingCoins?.Commit();
+            pendingPostCommit?.Commit();
             this.Context.ChangeTracker.AcceptAllChanges();
             await edit.DisposeAsync().ConfigureAwait(false);
         }
         else
         {
-            pendingCoins?.Commit();
+            pendingPostCommit?.Commit();
         }
     }
 
-    private async ValueTask<(List<ConfigurationChange> Changes, AccountCoinDeltaHelper.PendingCoinDeltaBatch? CoinDeltas)> SaveOnceAsync(bool isStoredAtOnce, CancellationToken cancellationToken)
+    private async ValueTask<(List<ConfigurationChange> Changes, PendingPostCommitBatch? PostCommit)> SaveOnceAsync(bool isStoredAtOnce, CancellationToken cancellationToken)
     {
         var changes = this.CollectChanges();
         var isRelational = this.Context.Database.IsRelational();
         var pendingCoinDeltas = isRelational
             ? AccountCoinDeltaHelper.CollectAndDetachCoinProperties(this.Context.ChangeTracker)
             : [];
+        var pendingGrantMarks = isRelational
+            ? CashShopCoinGrantGuardHelper.CollectAndDetachAppliedGrants(this.Context.ChangeTracker)
+            : [];
 
-        if (pendingCoinDeltas.Count == 0)
+        if (pendingCoinDeltas.Count == 0 && pendingGrantMarks.Count == 0)
         {
             try
             {
@@ -624,9 +627,21 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         try
         {
             await this.Context.SaveChangesAsync(false, cancellationToken).ConfigureAwait(false);
-            var returnedBalances = await AccountCoinDeltaHelper.ExecuteDeltasAsync(this.Context, pendingCoinDeltas, activeTransaction, cancellationToken).ConfigureAwait(false);
-            var batch = new AccountCoinDeltaHelper.PendingCoinDeltaBatch(pendingCoinDeltas, returnedBalances);
+            CashShopCoinGrantGuardHelper.PendingGrantMarkBatch? grantBatch = null;
+            if (pendingGrantMarks.Count > 0)
+            {
+                await CashShopCoinGrantGuardHelper.ExecuteMarksAsync(this.Context, pendingGrantMarks, activeTransaction, cancellationToken).ConfigureAwait(false);
+                grantBatch = new CashShopCoinGrantGuardHelper.PendingGrantMarkBatch(pendingGrantMarks);
+            }
 
+            AccountCoinDeltaHelper.PendingCoinDeltaBatch? coinBatch = null;
+            if (pendingCoinDeltas.Count > 0)
+            {
+                var returnedBalances = await AccountCoinDeltaHelper.ExecuteDeltasAsync(this.Context, pendingCoinDeltas, activeTransaction, cancellationToken).ConfigureAwait(false);
+                coinBatch = new AccountCoinDeltaHelper.PendingCoinDeltaBatch(pendingCoinDeltas, returnedBalances);
+            }
+
+            var batch = new PendingPostCommitBatch(coinBatch, grantBatch);
             if (localTransaction is not null)
             {
                 this._coinCommitAttempted = true;
@@ -641,7 +656,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 return (changes, null);
             }
 
-            // Caller owns the transaction: keep coin state detached until the caller commits or restores it.
+            // Caller owns the transaction: keep coin/grant state detached until the caller commits or restores it.
             settledOrHandedOff = true;
             return (changes, batch);
         }
@@ -684,6 +699,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             if (!settledOrHandedOff)
             {
                 AccountCoinDeltaHelper.RestoreModifiedState(pendingCoinDeltas);
+                CashShopCoinGrantGuardHelper.RestoreModifiedState(pendingGrantMarks);
             }
         }
     }
@@ -734,6 +750,23 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     }
 
     private sealed record ConfigurationChange(EntityState State, Type Type, object Item, (object Parent, INavigationBase List)? Owner);
+
+    private sealed class PendingPostCommitBatch(
+        AccountCoinDeltaHelper.PendingCoinDeltaBatch? coins,
+        CashShopCoinGrantGuardHelper.PendingGrantMarkBatch? grants)
+    {
+        public void Commit()
+        {
+            grants?.Commit();
+            coins?.Commit();
+        }
+
+        public void Restore()
+        {
+            coins?.Restore();
+            grants?.Restore();
+        }
+    }
 
     private sealed class Suspension(EntityFrameworkContextBase owner) : IDisposable
     {

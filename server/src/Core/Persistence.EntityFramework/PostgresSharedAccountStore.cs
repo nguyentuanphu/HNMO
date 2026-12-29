@@ -99,12 +99,12 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         FOR UPDATE
         """;
 
-    /// <summary>Parameterized SQL marking a coin grant row as applied.</summary>
+    /// <summary>Parameterized SQL conditionally marking a pending coin grant row as applied.</summary>
     internal const string MarkGrantAppliedSql =
         """
         UPDATE data."CashShopCoinGrant"
         SET "AppliedAt" = @appliedAt
-        WHERE "Id" = @id
+        WHERE "Id" = @id AND "AppliedAt" IS NULL
         """;
 
     /// <summary>Parameterized SQL inserting an idempotent daily grant row.</summary>
@@ -775,7 +775,11 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             await using var markCmd = new NpgsqlCommand(MarkGrantAppliedSql, connection, transaction);
             markCmd.Parameters.AddWithValue("appliedAt", appliedAt);
             markCmd.Parameters.AddWithValue("id", id);
-            await markCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            var affected = await markCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (affected != 1)
+            {
+                throw new InvalidOperationException($"Coin grant {id} was already applied by another realm.");
+            }
         }
 
         if (appliedCount > 0)

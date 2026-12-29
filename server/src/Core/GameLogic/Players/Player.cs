@@ -88,6 +88,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             Store = () => gameContext.SharedCoins.SaveAsync(this, () => this.PersistenceContext.SaveChangesAsync()),
             ShouldDeferSave = () => this._loaded?.Temporary.Items.Count > 0,
             SaveDeferred = () => Interlocked.Exchange(ref this._savePendingWhileOffered, 1),
+            UnknownSaveOutcome = () => _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync)),
         };
         this.ReportAlive();
         this._persistence.Saving += this.WritePlace;
