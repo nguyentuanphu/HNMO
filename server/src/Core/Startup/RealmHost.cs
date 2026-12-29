@@ -160,6 +160,18 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
     }
 
+    private static string? TryGetRealmConnectionString()
+    {
+        try
+        {
+            return ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext));
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static async Task StartServersAsync(IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
     {
         if (!services.GetRequiredService<StartupOptions>().AutoStart)
@@ -286,7 +298,16 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
             if (services.GetService<ISharedAccountStore>() is { } sharedAccounts)
             {
-                SharedAccountStore.Current ??= sharedAccounts;
+                var cfg = services.GetRequiredService<IConfiguration>();
+                if (sharedAccounts is PostgresSharedAccountStore pgStore
+                    && !RealmServices.ShouldUseCoordinatedSharedStore(realm, cfg, pgStore.ConnectionString, TryGetRealmConnectionString()))
+                {
+                    logger.LogInformation("Shared account store targets the realm database for {Realm}; keeping coins and player state in one local transaction.", realm.Season);
+                }
+                else
+                {
+                    SharedAccountStore.Current ??= sharedAccounts;
+                }
             }
 
             _ = services.GetService<HNMO.GameLogic.Administration.GiftItemRegistry>();
@@ -333,6 +354,11 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         var realmId = SharedCoinRealm.Resolve(null, this.GetVariable, realm.Season);
         try
         {
+            if (store is PostgresSharedAccountStore postgresStore)
+            {
+                await postgresStore.CheckPreparedTransactionsAsync(logger, cancellationToken).ConfigureAwait(false);
+            }
+
             var report = await SharedCoinCoordinator.RecoverAsync(
                 store,
                 services.GetRequiredService<IPersistenceContextProvider>(),

@@ -66,6 +66,47 @@ public static class RealmServices
         return services;
     }
 
+    /// <summary>Determines whether a candidate PostgreSQL connection string represents a separate shared database eligible for coordinated two-phase coin commits.</summary>
+    /// <param name="realm">The realm profile.</param>
+    /// <param name="configuration">The host configuration.</param>
+    /// <param name="candidateConnectionString">The candidate shared database connection string.</param>
+    /// <param name="realmConnectionString">The realm's own database connection string, if initialized.</param>
+    /// <returns><c>true</c> if a coordinated PostgreSQL shared store should be used; otherwise <c>false</c>.</returns>
+    public static bool ShouldUseCoordinatedSharedStore(
+        RealmProfile realm,
+        IConfiguration configuration,
+        string? candidateConnectionString,
+        string? realmConnectionString)
+    {
+        ArgumentNullException.ThrowIfNull(realm);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        if (configuration.GetValue<bool>("SharedAccountStore:SameDatabase"))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(candidateConnectionString))
+        {
+            return false;
+        }
+
+        if (realm.Kind == RealmKind.SeasonSix
+            && string.IsNullOrWhiteSpace(realmConnectionString)
+            && string.IsNullOrWhiteSpace(configuration["SharedAccountStore:ConnectionString"]))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(realmConnectionString)
+            && PostgresSharedAccountStore.TargetsSameDatabase(candidateConnectionString, realmConnectionString))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private static void AddPersistence(IServiceCollection services, RealmProfile realm, string[] args, StartupOptions options, IConfiguration configuration, HostExtensions extensions)
     {
         services.AddSingleton<IPersistenceContextProvider>(x => x.GetRequiredService<IMigratableDatabaseContextProvider>());
@@ -93,23 +134,55 @@ public static class RealmServices
             ];
         });
         services.AddSingleton<DatabasePreparation>();
-        services.TryAddSingleton<ISharedAccountStore>(_ => ResolveSharedAccountStore(configuration, options));
+        services.TryAddSingleton<ISharedAccountStore>(_ => ResolveSharedAccountStore(configuration, options, realm)!);
     }
 
-    private static ISharedAccountStore ResolveSharedAccountStore(IConfiguration configuration, StartupOptions options)
+    private static ISharedAccountStore? ResolveSharedAccountStore(IConfiguration configuration, StartupOptions options, RealmProfile realm)
     {
+        if (configuration.GetValue<bool>("SharedAccountStore:SameDatabase"))
+        {
+            return null;
+        }
+
+        var realmConnectionString = TryGetRealmConnectionString();
         var configured = configuration["SharedAccountStore:ConnectionString"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return new PostgresSharedAccountStore(configured);
+            return ShouldUseCoordinatedSharedStore(realm, configuration, configured, realmConnectionString)
+                ? new PostgresSharedAccountStore(configured)
+                : null;
         }
 
-        if (!options.IsDemo && TryGetSharedConnectionString() is { Length: > 0 } sharedConnectionString)
+        if (options.IsDemo)
         {
-            return new PostgresSharedAccountStore(sharedConnectionString);
+            return new InMemorySharedAccountStore();
+        }
+
+        if (realm.Kind == RealmKind.SeasonSix)
+        {
+            return null;
+        }
+
+        if (TryGetSharedConnectionString() is { Length: > 0 } sharedConnectionString)
+        {
+            return ShouldUseCoordinatedSharedStore(realm, configuration, sharedConnectionString, realmConnectionString)
+                ? new PostgresSharedAccountStore(sharedConnectionString)
+                : null;
         }
 
         return new InMemorySharedAccountStore();
+    }
+
+    private static string? TryGetRealmConnectionString()
+    {
+        try
+        {
+            return ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext));
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static string? TryGetSharedConnectionString()
