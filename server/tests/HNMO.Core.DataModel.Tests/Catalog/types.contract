@@ -139,7 +139,7 @@ Configuration.CastleSiegeConfiguration
     RewardItemDefinition ItemDefinition? virtual
     LordsMixEnabled bool
     LordsMixLimit int
-    LordsMixLimitPeriod TimeSpan
+    LordsMixLimitPeriod LordsMixLimitPeriod
     StateSchedule ICollection<CastleSiegeStateScheduleEntry> virtual protected-set [MemberOfAggregate]
     NpcDefinitions ICollection<CastleSiegeNpcDefinition> virtual protected-set [MemberOfAggregate]
     GateDefenseUpgrades ICollection<CastleSiegeUpgradeDefinition> virtual protected-set [MemberOfAggregate]
@@ -488,7 +488,7 @@ Configuration.ItemCrafting.ItemCraftingRequiredItem
     MaximumAmount byte
     SuccessResult MixResult
     FailResult MixResult
-    LevelAfterFail byte?
+    LevelAfterFail byte
     NpcPriceDivisor int
     AddPercentage byte
     Reference byte
@@ -503,7 +503,7 @@ Configuration.ItemCrafting.ItemCraftingResultItem
     Durability byte?
     Reference byte
     AddLevel byte
-    ExcellentOptionChance float
+    ExcellentOptionChance short?
     public override string ToString()
 
 Configuration.ItemCrafting.SimpleCraftingSettings
@@ -1256,6 +1256,7 @@ Configuration.WeightedValueTable
     [Cloneable]
     public WeightedValueTable()
     Name LocalizedString
+    Description LocalizedString
     Values ICollection<WeightedValue> virtual protected-set [MemberOfAggregate]
     public override string ToString()
 

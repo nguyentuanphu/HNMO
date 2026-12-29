@@ -73,7 +73,7 @@ public partial class CastleSiegeConfiguration
     public int LordsMixLimit { get; set; }
 
     /// <summary>Gets or sets the period over which <see cref="LordsMixLimit"/> applies.</summary>
-    public TimeSpan LordsMixLimitPeriod { get; set; }
+    public LordsMixLimitPeriod LordsMixLimitPeriod { get; set; }
 
     /// <summary>Gets the schedule of the states.</summary>
     [MemberOfAggregate]

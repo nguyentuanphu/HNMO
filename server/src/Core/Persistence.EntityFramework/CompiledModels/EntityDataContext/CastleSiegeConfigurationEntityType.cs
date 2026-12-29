@@ -139,10 +139,10 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
 
             var lordsMixLimitPeriod = runtimeEntityType.AddProperty(
                 "LordsMixLimitPeriod",
-                typeof(TimeSpan),
+                typeof(LordsMixLimitPeriod),
                 propertyInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetProperty("LordsMixLimitPeriod", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetField("<LordsMixLimitPeriod>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                sentinel: new TimeSpan(0, 0, 0, 0, 0));
+                fieldInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetField("<LordsMixLimitPeriod>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+            lordsMixLimitPeriod.SetSentinelFromProviderValue(0);
             lordsMixLimitPeriod.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var maxAttackingGuilds = runtimeEntityType.AddProperty(

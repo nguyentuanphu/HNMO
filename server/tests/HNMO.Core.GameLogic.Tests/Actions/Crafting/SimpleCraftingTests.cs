@@ -337,6 +337,33 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         Assert.That(this.Random.Draws, Is.EqualTo(new[] { "int 0..100", "int 1..3", "int 0..2", "int 0..2" }));
     }
 
+    /// <summary>MixResult.LevelLowered lowers only items strictly above LevelAfterFail and clamps durability to the lower level's maximum.</summary>
+    /// <param name="startLevel">The item level before the failed mix.</param>
+    /// <param name="levelAfterFail">The configured threshold level after failure.</param>
+    /// <param name="expectedLevel">The expected level after the failed mix.</param>
+    [TestCase((byte)2, (byte)6, (byte)2)]
+    [TestCase((byte)9, (byte)6, (byte)6)]
+    public async Task LevelLoweredOnlyLowersAboveThresholdAsync(byte startLevel, byte levelAfterFail, byte expectedLevel)
+    {
+        var (jewel, gear) = (this.Kind(12, 15), this.Kind(7, 9, 2));
+        this.Settings.SuccessPercent = 55;
+        this.Require(jewel);
+        this.Require(gear, x => (x.MaximumItemLevel, x.FailResult, x.LevelAfterFail) = (15, MixResult.LevelLowered, levelAfterFail));
+        await this.OpenAsync(56).ConfigureAwait(false);
+        await this.PutAsync(0, jewel).ConfigureAwait(false);
+        var item = await this.PutAsync(1, gear, startLevel, 255).ConfigureAwait(false);
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 500", "mix Failed", "store ChaosMachine 1", "money 500" }));
+        Assert.That(item.Level, Is.EqualTo(expectedLevel));
+        if (startLevel > levelAfterFail)
+        {
+            Assert.That(item.Durability, Is.EqualTo(this.World.ItemPrices.GetMaximumDurability(item)));
+        }
+        else
+        {
+            Assert.That(item.Durability, Is.EqualTo(255.0));
+        }
+    }
+
     /// <summary>The host can change the chance, but not the price, and is told of what came out.</summary>
     [Test]
     public async Task HostAsync()

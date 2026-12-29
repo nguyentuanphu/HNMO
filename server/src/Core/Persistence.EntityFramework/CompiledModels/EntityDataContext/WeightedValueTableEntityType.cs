@@ -24,7 +24,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 "HNMO.Persistence.EntityFramework.Model.WeightedValueTable",
                 typeof(HNMO.Persistence.EntityFramework.Model.WeightedValueTable),
                 baseEntityType,
-                propertyCount: 3,
+                propertyCount: 4,
                 navigationCount: 1,
                 foreignKeyCount: 1,
                 unnamedIndexCount: 1,
@@ -40,6 +40,15 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 valueGeneratorFactory: new GuidV7ValueGeneratorFactory().Create,
                 sentinel: new Guid("00000000-0000-0000-0000-000000000000"));
             id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var description = runtimeEntityType.AddProperty(
+                "Description",
+                typeof(LocalizedString),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.WeightedValueTable).GetProperty("Description", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.WeightedValueTable).GetField("<Description>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                valueConverter: new LocalizedStringConverter());
+            description.SetSentinelFromProviderValue("");
+            description.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var gameConfigurationId = runtimeEntityType.AddProperty(
                 "GameConfigurationId",

@@ -20,6 +20,7 @@
 - `CharacterClasses`: owns [-> CharacterClass]
 - `Items`: owns [-> ItemDefinition]
 - `ItemLevelBonusTables`: owns [-> ItemLevelBonusTable]
+- `WeightedValueTables`: owns [-> WeightedValueTable]
 - `ItemStatProfiles`: owns [-> ItemStatProfile]
 - `ItemPriceDefinitions`: owns [-> ItemPriceDefinition]
 - `ItemSlotTypes`: owns [-> ItemSlotType]
@@ -76,6 +77,7 @@
 - `ItemType`: SpecialItemType (None, Ancient, Excellent, RandomItem, SocketItem, Money, Jewel)
 - `ExcellentOptionsAddChance`: Single?
 - `ExcellentOptionsMaximumOptionsPerItem`: Int32?
+- `SocketCountTable`: -> WeightedValueTable
 - `PossibleItems`: [-> ItemDefinition]
 
 ### Skill.json
@@ -157,6 +159,7 @@
 - `PetExperienceFormula`: String?
 - `ConsumeEffect`: -> MagicEffectDefinition
 - `MaximumSockets`: Int32
+- `SocketCountTable`: -> WeightedValueTable
 - `Skill`: -> Skill
 - `QualifiedCharacters`: [-> CharacterClass]
 - `PossibleItemSetGroups`: [-> ItemSetGroup]
@@ -171,6 +174,13 @@
 - `Name`: LocalizedString
 - `Description`: LocalizedString
 - `BonusPerLevel`: owns [-> LevelBonus]
+
+### WeightedValueTable.json
+
+- `Id`: identifier
+- `Name`: LocalizedString
+- `Description`: LocalizedString
+- `Values`: owns [-> WeightedValue]
 
 ### ItemStatProfile.json
 
@@ -382,6 +392,9 @@
 - `CastleSiegeMapDefinition`: -> GameMapDefinition
 - `LandOfTrialsMapDefinition`: -> GameMapDefinition
 - `RewardItemDefinition`: -> ItemDefinition
+- `LordsMixEnabled`: Boolean
+- `LordsMixLimit`: Int32
+- `LordsMixLimitPeriod`: LordsMixLimitPeriod (Day, SiegeCycle)
 - `StateSchedule`: owns [-> CastleSiegeStateScheduleEntry]
 - `NpcDefinitions`: owns [-> CastleSiegeNpcDefinition]
 - `GateDefenseUpgrades`: owns [-> CastleSiegeUpgradeDefinition]
@@ -506,6 +519,7 @@
 - `ItemType`: SpecialItemType (None, Ancient, Excellent, RandomItem, SocketItem, Money, Jewel)
 - `ExcellentOptionsAddChance`: Single?
 - `ExcellentOptionsMaximumOptionsPerItem`: Int32?
+- `SocketCountTable`: -> WeightedValueTable
 - `PossibleItems`: [-> ItemDefinition]
 
 ### LevelBonus.json
@@ -513,6 +527,12 @@
 - `Id`: identifier
 - `Level`: Int32
 - `AdditionalValue`: Single
+
+### WeightedValue.json
+
+- `Id`: identifier
+- `Value`: Int32
+- `Weight`: Double
 
 ### ItemStatTerms.json
 
@@ -634,6 +654,7 @@
 - `Number`: Byte
 - `Name`: LocalizedString
 - `ItemCraftingHandlerClassName`: String
+- `IntroducedIn`: GameVersion (Unknown, Version029, Version034, Version043, Version045, Version048, Version060, Version064, Version066, Version068, Version075, Version084, Version089c, Version094b, Version095d, Version095k, Version096y, Version097d, Version097p, Version097r, Version098r, Version099, Version099GPlus, Version100s, Season1, Season2, Season3Episode1, Season3Episode2, Season4Episode1, Season4Episode2, Season5Episode1, Season5Episode2, Season5Episode3, Season5Episode4, Season6Episode1, Season6Episode2, Season6Episode3)
 - `SimpleCraftingSettings`: owns -> SimpleCraftingSettings
 
 ### MonsterAttribute.json
@@ -795,6 +816,7 @@
 - `Serial`: Guid?
 - `PentagramElement`: Byte
 - `PentagramErrtels`: String?
+- `ExpiresAtUtc`: DateTime?
 
 ### SimpleCraftingSettings.json
 
@@ -817,6 +839,9 @@
 - `ResultItemSkillChance`: Byte
 - `ResultItemExcellentOptionChance`: Byte
 - `ResultItemMaxExcOptionCount`: Byte
+- `ResultItemLevelTable`: -> WeightedValueTable
+- `ResultItemExcellentOptionCountTable`: -> WeightedValueTable
+- `ResultItemSocketCountTable`: -> WeightedValueTable
 
 ### QuestMonsterKillRequirement.json
 
@@ -878,8 +903,9 @@
 - `RequiredItemOptions`: [-> ItemOptionType]
 - `MinimumAmount`: Byte
 - `MaximumAmount`: Byte
-- `SuccessResult`: MixResult (Disappear, StaysAsIs, ChaosWeaponAndFirstWingsDowngradedRandom, ThirdWingsDowngradedRandom, DisappearAndProtectReferencedItems)
-- `FailResult`: MixResult (Disappear, StaysAsIs, ChaosWeaponAndFirstWingsDowngradedRandom, ThirdWingsDowngradedRandom, DisappearAndProtectReferencedItems)
+- `SuccessResult`: MixResult (Disappear, StaysAsIs, ChaosWeaponAndFirstWingsDowngradedRandom, ThirdWingsDowngradedRandom, DisappearAndProtectReferencedItems, LevelLowered)
+- `FailResult`: MixResult (Disappear, StaysAsIs, ChaosWeaponAndFirstWingsDowngradedRandom, ThirdWingsDowngradedRandom, DisappearAndProtectReferencedItems, LevelLowered)
+- `LevelAfterFail`: Byte
 - `NpcPriceDivisor`: Int32
 - `AddPercentage`: Byte
 - `Reference`: Byte
@@ -893,6 +919,7 @@
 - `Durability`: Byte?
 - `Reference`: Byte
 - `AddLevel`: Byte
+- `ExcellentOptionChance`: Int16?
 
 ## Accounts for tests, in the folder `accounts`. References which aren't owned point to rows of the game
 
@@ -988,6 +1015,7 @@
 - `Serial`: Guid?
 - `PentagramElement`: Byte
 - `PentagramErrtels`: String?
+- `ExpiresAtUtc`: DateTime?
 
 ### SkillEntry.json
 
@@ -1000,6 +1028,7 @@
 - `Id`: identifier
 - `Group`: Int16
 - `ClientActionPerformed`: Boolean
+- `FinishedQuestNumbers`: String?
 - `LastFinishedQuest`: -> QuestDefinition
 - `ActiveQuest`: -> QuestDefinition
 - `RequirementStates`: owns [-> QuestMonsterKillRequirementState]
@@ -1010,6 +1039,7 @@
 - `EffectNumber`: Int16
 - `ExpiresAtUtc`: DateTime
 - `Value`: Single
+- `IsPurchased`: Boolean
 
 ### ItemOptionLink.json
 

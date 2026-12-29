@@ -31,7 +31,7 @@ public partial class ItemCraftingResultItem
     public byte AddLevel { get; set; }
 
     /// <summary>Gets or sets the chance of adding an excellent option to the result item.</summary>
-    public float ExcellentOptionChance { get; set; }
+    public short? ExcellentOptionChance { get; set; }
 
     /// <inheritdoc />
     public override string ToString() => $"{this.DescribeItem()}{this.DescribeLevel()}";

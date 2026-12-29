@@ -58,10 +58,10 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
 
             var levelAfterFail = runtimeEntityType.AddProperty(
                 "LevelAfterFail",
-                typeof(byte?),
+                typeof(byte),
                 propertyInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingRequiredItem).GetProperty("LevelAfterFail", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 fieldInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingRequiredItem).GetField("<LevelAfterFail>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
+                sentinel: (byte)0);
             levelAfterFail.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var maximumAmount = runtimeEntityType.AddProperty(

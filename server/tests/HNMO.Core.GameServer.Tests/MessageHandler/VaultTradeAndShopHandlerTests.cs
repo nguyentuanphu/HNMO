@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Views.Inventory;
@@ -73,7 +74,8 @@ internal class VaultTradeAndShopHandlerTests : HandlerTestBase
         await this.SendAsync($"C1 83 01 11 00 {Text("abcdefgx", 10)}").ConfigureAwait(false);
         Assert.That(this.Player.Account.VaultPassword, Is.Empty);
         await this.SendAsync($"C1 83 01 11 00 {Text("abcdefgh", 10)}").ConfigureAwait(false);
-        Assert.That(this.Player.Account.VaultPassword, Is.EqualTo("17"));
+        Assert.That(this.Player.Account.VaultPassword, Is.Not.EqualTo("17"));
+        Assert.That(VaultPinSecurity.VerifyPin("17", this.Player.Account.VaultPassword), Is.True);
     }
 
     /// <summary>A trade from the question to its end.</summary>

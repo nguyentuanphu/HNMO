@@ -41,6 +41,8 @@ Configuration.Items.ItemPriceQuantityScaling : int
     None=0 PerPiece=1 ByFillRatio=2
 Configuration.Items.ItemPriceRounding : int
     Default=0 Tens=1
+Configuration.LordsMixLimitPeriod : int
+    Day=0 SiegeCycle=1
 Configuration.ItemCrafting.MixResult : int
     Disappear=0 StaysAsIs=1 ChaosWeaponAndFirstWingsDowngradedRandom=2 ThirdWingsDowngradedRandom=3 DisappearAndProtectReferencedItems=4 LevelLowered=5
 Configuration.ItemCrafting.ResultItemSelection : int

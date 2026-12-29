@@ -112,4 +112,43 @@ internal sealed class DefaultPersistenceWiringTests
             }
         }
     }
+
+    /// <summary>Verifies relative AdminUsersPath / ApiKeysPath resolve to the per-realm save/ folder regardless of CurrentDirectory, while rooted paths pass through.</summary>
+    [Test]
+    public void ResolveAdminSavePathUsesRealmSaveFolderAndPreservesRootedPaths()
+    {
+        var packageRoot = Path.Combine(Path.GetTempPath(), $"hnmo-admin-paths-{Guid.NewGuid():N}");
+        var otherCwd = Path.Combine(packageRoot, "elsewhere");
+        Directory.CreateDirectory(otherCwd);
+        var originalCwd = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = otherCwd;
+            var absolute = Path.Combine(packageRoot, "custom", "admin-users.json");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(HNMO.Web.AdminPanel.WebApplicationExtensions.ResolveAdminSavePath(null, "s9", packageRoot), Is.Null);
+                Assert.That(HNMO.Web.AdminPanel.WebApplicationExtensions.ResolveAdminSavePath("   ", "s9", packageRoot), Is.Null);
+                Assert.That(HNMO.Web.AdminPanel.WebApplicationExtensions.ResolveAdminSavePath(absolute, "s9", packageRoot), Is.EqualTo(Path.GetFullPath(absolute)));
+                Assert.That(
+                    HNMO.Web.AdminPanel.WebApplicationExtensions.ResolveAdminSavePath("save/admin-users.json", "s6", packageRoot),
+                    Is.EqualTo(Path.GetFullPath(Path.Combine(packageRoot, "save", "admin-users.json"))));
+                Assert.That(
+                    HNMO.Web.AdminPanel.WebApplicationExtensions.ResolveAdminSavePath("save/admin-users.json", "s9", packageRoot),
+                    Is.EqualTo(Path.GetFullPath(Path.Combine(packageRoot, "save", "s9", "admin-users.json"))));
+                Assert.That(
+                    HNMO.Web.AdminPanel.WebApplicationExtensions.ResolveAdminSavePath("save/api-keys.json", "arena", packageRoot),
+                    Is.EqualTo(Path.GetFullPath(Path.Combine(packageRoot, "save", "arena", "api-keys.json"))));
+            });
+        }
+        finally
+        {
+            Environment.CurrentDirectory = originalCwd;
+            if (Directory.Exists(packageRoot))
+            {
+                Directory.Delete(packageRoot, recursive: true);
+            }
+        }
+    }
 }

@@ -146,7 +146,7 @@ table config.CastleSiegeConfiguration key(Id)
   column LandOfTrialsMapDefinitionId uuid
   column LordsMixEnabled boolean not null
   column LordsMixLimit integer not null
-  column LordsMixLimitPeriod interval not null
+  column LordsMixLimitPeriod integer not null
   column MaxAttackingGuilds integer not null default 3
   column ParticipantRewardMinSeconds integer not null
   column RegisterMinLevel integer not null default 200
@@ -551,7 +551,7 @@ table config.ItemCraftingRequiredItem key(Id)
   column AddPercentage smallint not null
   column FailResult integer not null
   column Id uuid not null
-  column LevelAfterFail smallint
+  column LevelAfterFail smallint not null
   column MaximumAmount smallint not null
   column MaximumItemLevel smallint not null
   column MinimumAmount smallint not null
@@ -577,7 +577,7 @@ table config.ItemCraftingRequiredItemItemOptionType key(ItemCraftingRequiredItem
 table config.ItemCraftingResultItem key(Id)
   column AddLevel smallint not null
   column Durability smallint
-  column ExcellentOptionChance real not null
+  column ExcellentOptionChance smallint
   column Id uuid not null
   column ItemDefinitionId uuid
   column RandomMaximumLevel smallint not null
@@ -1377,6 +1377,7 @@ table config.WeightedValue key(Id)
   reference(WeightedValueTableId) config.WeightedValueTable(Id) Cascade
   index(WeightedValueTableId)
 table config.WeightedValueTable key(Id)
+  column Description text not null
   column GameConfigurationId uuid
   column Id uuid not null
   column Name text not null

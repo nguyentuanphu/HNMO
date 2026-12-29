@@ -58,10 +58,10 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
 
             var excellentOptionChance = runtimeEntityType.AddProperty(
                 "ExcellentOptionChance",
-                typeof(float),
+                typeof(short?),
                 propertyInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingResultItem).GetProperty("ExcellentOptionChance", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 fieldInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingResultItem).GetField("<ExcellentOptionChance>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                sentinel: 0f);
+                nullable: true);
             excellentOptionChance.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var itemDefinitionId = runtimeEntityType.AddProperty(

@@ -744,8 +744,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<int>("LordsMixLimit")
                         .HasColumnType("integer");
 
-                    b.Property<TimeSpan>("LordsMixLimitPeriod")
-                        .HasColumnType("interval");
+                    b.Property<int>("LordsMixLimitPeriod")
+                        .HasColumnType("integer");
 
                     b.Property<int>("MaxAttackingGuilds")
                         .ValueGeneratedOnAdd()
@@ -2560,7 +2560,7 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<int>("FailResult")
                         .HasColumnType("integer");
 
-                    b.Property<byte?>("LevelAfterFail")
+                    b.Property<byte>("LevelAfterFail")
                         .HasColumnType("smallint");
 
                     b.Property<byte>("MaximumAmount")
@@ -2636,8 +2636,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<byte?>("Durability")
                         .HasColumnType("smallint");
 
-                    b.Property<float>("ExcellentOptionChance")
-                        .HasColumnType("real");
+                    b.Property<short?>("ExcellentOptionChance")
+                        .HasColumnType("smallint");
 
                     b.Property<Guid?>("ItemDefinitionId")
                         .HasColumnType("uuid");
@@ -4845,6 +4845,10 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("GameConfigurationId")
                         .HasColumnType("uuid");

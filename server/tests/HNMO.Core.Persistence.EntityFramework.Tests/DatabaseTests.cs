@@ -57,7 +57,7 @@ public class DatabaseTests
             expected.Add((type, SampleValues.GetKey(entry)), [.. type.GetProperties().Select(x => entry.Property(x.Name).CurrentValue)]);
         }
 
-        Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.EqualTo(132));
+        Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.EqualTo(134));
         context.ChangeTracker.Clear();
         foreach (var (type, key) in expected.Keys)
         {
