@@ -12,7 +12,14 @@
 <div class="ban-manager-page">
     <div class="mb-2">
         <div class="d-flex align-items-center justify-content-between mb-2">
-            <h1 class="mb-0">@Resources.BanManagerPageTitle</h1>
+            <div class="d-flex align-items-center gap-2">
+                <h1 class="mb-0">@Resources.BanManagerPageTitle</h1>
+                <InfoTip WhatItChangesEn="Applies or lifts temporary/permanent account bans, character bans, and chat mutes."
+                         WhatItChangesVi="Khóa hoặc gỡ khóa tài khoản, nhân vật và cấm chat tạm thời/vĩnh viễn."
+                         ImpactEn="Disconnects and blocks affected players immediately; longest active ban takes precedence."
+                         ImpactVi="Ngắt kết nối và chặn người chơi vi phạm ngay lập tức; mức khóa dài nhất còn hiệu lực được ưu tiên."
+                         RequiresRestart="false" />
+            </div>
         </div>
 
 <PageHelp Text="@Resources.BanManagerPageHelp" />
