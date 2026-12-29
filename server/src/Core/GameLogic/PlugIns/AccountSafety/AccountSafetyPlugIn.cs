@@ -7,14 +7,13 @@ namespace HNMO.GameLogic.PlugIns.AccountSafety;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 
 /// <summary>Second-password (4-digit vault PIN) and item-lock protection for player accounts.</summary>
 [Guid("8E4C1B27-6A3D-4F95-B0D2-73C9E15A4F68")]
@@ -71,7 +70,7 @@ public class AccountSafetyPlugIn :
     /// <inheritdoc />
     public ValueTask HandleItemDropAsync(Player player, Item item, Point target, IItemDropPlugIn.ItemDropArguments cancelArgs)
     {
-        if (this.IsItemLocked(player, "inventory", item.ItemSlot))
+        if (this.IsItemLocked(player, item))
         {
             cancelArgs.Cancel = true;
             player.ShowMessage(() => player.GetText("This item is locked. Unlock it first.", "Vật phẩm này đang bị khóa. Hãy mở khóa trước."), Interfaces.MessageType.BlueNormal);
@@ -83,10 +82,13 @@ public class AccountSafetyPlugIn :
     /// <inheritdoc />
     public async ValueTask ItemMovedAsync(Player player, Item item)
     {
-        if (player.SelectedCharacter is not null)
+        if (player.SelectedCharacter is null)
         {
-            await this.SendStateAsync(player, requested: false, eventNotice: null).ConfigureAwait(false);
+            return;
         }
+
+        this.UpdateLockedItemLocation(player, item);
+        await this.SendStateAsync(player, requested: false, eventNotice: null).ConfigureAwait(false);
     }
 
     /// <summary>Returns whether <paramref name="player"/> currently has an unlocked PIN session.</summary>
@@ -106,12 +108,27 @@ public class AccountSafetyPlugIn :
         return until == DateTime.MaxValue || player.GameContext.Clock.UtcNow < until;
     }
 
-    /// <summary>Sets or updates the 4-digit vault PIN on <paramref name="player"/>'s account.</summary>
+    /// <summary>Re-locks the player's PIN session and vault.</summary>
+    /// <param name="player">The player.</param>
+    public void LockSession(Player player)
+    {
+        var session = this._unlocks.GetValue(player, _ => new());
+        session.UnlockedUntilUtc = null;
+        player.LockVault();
+    }
+
+    /// <summary>Sets the initial 4-digit vault PIN on <paramref name="player"/>'s account. Refuses to overwrite an existing PIN.</summary>
     public bool SetPin(Player player, string pin, out string message)
     {
         if (player.Account is not { } account)
         {
             message = "No account.";
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(account.VaultPassword))
+        {
+            message = "A PIN is already set. Use /lock to re-lock your session.";
             return false;
         }
 
@@ -121,7 +138,7 @@ public class AccountSafetyPlugIn :
             return false;
         }
 
-        account.VaultPassword = HashPin(pin);
+        account.VaultPassword = VaultPinSecurity.HashPin(pin);
         var cfg = this.Configuration ?? new AccountSafetyConfiguration();
         var session = this._unlocks.GetValue(player, _ => new());
         session.UnlockedUntilUtc = cfg.UnlockedMinutes > 0
@@ -131,8 +148,8 @@ public class AccountSafetyPlugIn :
         return true;
     }
 
-    /// <summary>Verifies <paramref name="pin"/> and unlocks the session if valid.</summary>
-    public bool TryUnlockSession(Player player, string pin, out string message)
+    /// <summary>Changes an existing 4-digit PIN after verifying the current PIN with lockout tracking.</summary>
+    public bool TryChangePin(Player player, string currentPin, string newPin, out string message)
     {
         if (player.Account is not { } account)
         {
@@ -140,16 +157,43 @@ public class AccountSafetyPlugIn :
             return false;
         }
 
+        if (string.IsNullOrWhiteSpace(newPin) || newPin.Length != 4 || !newPin.All(char.IsAsciiDigit))
+        {
+            message = "PIN must be exactly 4 digits.";
+            return false;
+        }
+
+        if (!this.TryVerifyPinWithLockout(player, currentPin, out var lockedOut, out _))
+        {
+            message = lockedOut ? "Too many wrong PIN attempts. Try again later." : "Incorrect PIN.";
+            return false;
+        }
+
+        account.VaultPassword = VaultPinSecurity.HashPin(newPin);
+        message = "Vault PIN updated.";
+        return true;
+    }
+
+    /// <summary>Verifies <paramref name="pin"/> using unified BCrypt/legacy checking and shared lockout counters.</summary>
+    public bool TryVerifyPinWithLockout(Player player, string pin, out bool lockedOut, out bool hasPin)
+    {
+        lockedOut = false;
+        hasPin = false;
+        if (player.Account is not { } account)
+        {
+            return false;
+        }
+
         if (string.IsNullOrEmpty(account.VaultPassword))
         {
-            message = "No PIN is configured.";
             return true;
         }
 
+        hasPin = true;
         var cfg = this.Configuration ?? new AccountSafetyConfiguration();
         var now = player.GameContext.Clock.UtcNow;
         var ok = false;
-        var lockedOut = false;
+        var isLockedOut = false;
 
         this.StateStore.Update<AccountSafetyState>(
             cfg.FileName,
@@ -165,11 +209,11 @@ public class AccountSafetyPlugIn :
 
                 if (rec.LockedOutUntilUtc is { } until && now < until)
                 {
-                    lockedOut = true;
+                    isLockedOut = true;
                     return state;
                 }
 
-                if (VerifyPinHash(pin, account.VaultPassword))
+                if (VaultPinSecurity.VerifyPin(pin, account.VaultPassword))
                 {
                     rec.WrongTries = 0;
                     rec.LockedOutUntilUtc = null;
@@ -187,18 +231,33 @@ public class AccountSafetyPlugIn :
                 return state;
             });
 
-        if (lockedOut)
+        lockedOut = isLockedOut;
+        return ok;
+    }
+
+    /// <summary>Verifies <paramref name="pin"/> and unlocks the session if valid.</summary>
+    public bool TryUnlockSession(Player player, string pin, out string message)
+    {
+        if (player.Account is null)
         {
-            message = "Too many wrong PIN attempts. Try again later.";
+            message = "No account.";
             return false;
         }
 
-        if (!ok)
+        if (!this.TryVerifyPinWithLockout(player, pin, out var lockedOut, out var hasPin))
         {
-            message = "Incorrect PIN.";
+            message = lockedOut ? "Too many wrong PIN attempts. Try again later." : "Incorrect PIN.";
             return false;
         }
 
+        if (!hasPin)
+        {
+            message = "No PIN is configured.";
+            return true;
+        }
+
+        var cfg = this.Configuration ?? new AccountSafetyConfiguration();
+        var now = player.GameContext.Clock.UtcNow;
         var session = this._unlocks.GetValue(player, _ => new());
         session.UnlockedUntilUtc = cfg.UnlockedMinutes > 0
             ? now.AddMinutes(cfg.UnlockedMinutes)
@@ -207,56 +266,40 @@ public class AccountSafetyPlugIn :
         return true;
     }
 
-    /// <summary>Locks the item at <paramref name="slot"/> in <paramref name="storage"/>.</summary>
+    /// <summary>Locks <paramref name="item"/> by its item identity/serial (and current location).</summary>
+    public bool TryLockItem(Player player, string storage, Item item, out string message)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        item.EnsureSerial();
+        return this.TryLockItemCore(
+            player,
+            storage,
+            item.ItemSlot,
+            item.GetId(),
+            item.Serial,
+            item.Definition?.Name.ToString() ?? "Item",
+            out message);
+    }
+
+    /// <summary>Locks the item at <paramref name="slot"/> in <paramref name="storage"/>, binding to item identity/serial when present.</summary>
     public bool TryLockItem(Player player, string storage, byte slot, string itemName, out string message)
     {
-        var cfg = this.Configuration ?? new AccountSafetyConfiguration();
-        if (!cfg.ItemLockEnabled || player.Account is not { } account)
+        var item = string.Equals(storage, "inventory", StringComparison.OrdinalIgnoreCase)
+            ? player.Inventory?.GetItem(slot)
+            : null;
+        if (item is not null)
         {
-            message = "Item lock is disabled.";
-            return false;
+            item.EnsureSerial();
         }
 
-        var added = false;
-        var limitHit = false;
-        this.StateStore.Update<AccountSafetyState>(
-            cfg.FileName,
-            SectionKey,
-            existing =>
-            {
-                var state = existing ?? new AccountSafetyState();
-                if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
-                {
-                    rec = new AccountSafetyState.AccountRecord();
-                    state.Accounts[account.LoginName] = rec;
-                }
-
-                var existingEntry = rec.LockedItems.FirstOrDefault(l => string.Equals(l.Storage, storage, StringComparison.OrdinalIgnoreCase) && l.Slot == slot);
-                if (existingEntry is not null)
-                {
-                    existingEntry.UnlockAtUtc = null;
-                    added = true;
-                    return state;
-                }
-
-                if (rec.LockedItems.Count >= Math.Max(1, cfg.MaxLockedItems))
-                {
-                    limitHit = true;
-                    return state;
-                }
-
-                rec.LockedItems.Add(new AccountSafetyState.LockedItemEntry
-                {
-                    Storage = storage,
-                    Slot = slot,
-                    Name = itemName,
-                });
-                added = true;
-                return state;
-            });
-
-        message = limitHit ? "Maximum locked items reached." : added ? "Item locked." : "Could not lock item.";
-        return added;
+        return this.TryLockItemCore(
+            player,
+            storage,
+            slot,
+            item?.GetId(),
+            item?.Serial,
+            itemName,
+            out message);
     }
 
     /// <summary>Starts or completes unlocking an item after verifying <paramref name="pin"/>.</summary>
@@ -270,6 +313,9 @@ public class AccountSafetyPlugIn :
         var cfg = this.Configuration ?? new AccountSafetyConfiguration();
         var account = player.Account!;
         var now = player.GameContext.Clock.UtcNow;
+        var item = string.Equals(storage, "inventory", StringComparison.OrdinalIgnoreCase)
+            ? player.Inventory?.GetItem(slot)
+            : null;
         var found = false;
 
         this.StateStore.Update<AccountSafetyState>(
@@ -283,7 +329,7 @@ public class AccountSafetyPlugIn :
                     return state;
                 }
 
-                var entry = rec.LockedItems.FirstOrDefault(l => string.Equals(l.Storage, storage, StringComparison.OrdinalIgnoreCase) && l.Slot == slot);
+                var entry = FindMatchingEntry(rec.LockedItems, storage, slot, item);
                 if (entry is null)
                 {
                     return state;
@@ -308,6 +354,25 @@ public class AccountSafetyPlugIn :
         return found;
     }
 
+    /// <summary>Checks whether <paramref name="item"/> is currently locked by identity/serial (falling back to slot only for legacy entries).</summary>
+    public bool IsItemLocked(Player player, Item item)
+    {
+        var cfg = this.Configuration ?? new AccountSafetyConfiguration();
+        if (!cfg.ItemLockEnabled || player.Account is not { } account)
+        {
+            return false;
+        }
+
+        var state = this.StateStore.Read<AccountSafetyState>(cfg.FileName, SectionKey);
+        if (state is null || !state.Accounts.TryGetValue(account.LoginName, out var rec))
+        {
+            return false;
+        }
+
+        var entry = FindMatchingEntry(rec.LockedItems, "inventory", item.ItemSlot, item);
+        return entry is not null && (entry.UnlockAtUtc is null || player.GameContext.Clock.UtcNow < entry.UnlockAtUtc.Value);
+    }
+
     /// <summary>Checks whether the item at <paramref name="slot"/> in <paramref name="storage"/> is currently locked.</summary>
     public bool IsItemLocked(Player player, string storage, byte slot)
     {
@@ -323,13 +388,11 @@ public class AccountSafetyPlugIn :
             return false;
         }
 
-        var entry = rec.LockedItems.FirstOrDefault(l => string.Equals(l.Storage, storage, StringComparison.OrdinalIgnoreCase) && l.Slot == slot);
-        if (entry is null)
-        {
-            return false;
-        }
-
-        return entry.UnlockAtUtc is null || player.GameContext.Clock.UtcNow < entry.UnlockAtUtc.Value;
+        var item = string.Equals(storage, "inventory", StringComparison.OrdinalIgnoreCase)
+            ? player.Inventory?.GetItem(slot)
+            : null;
+        var entry = FindMatchingEntry(rec.LockedItems, storage, slot, item);
+        return entry is not null && (entry.UnlockAtUtc is null || player.GameContext.Clock.UtcNow < entry.UnlockAtUtc.Value);
     }
 
     /// <summary>Sends the <c>HnmoAccountSafetyState</c> camelCase JSON snapshot to <paramref name="player"/>.</summary>
@@ -382,14 +445,143 @@ public class AccountSafetyPlugIn :
         await player.ShowAsync<IHnmoAccountSafetyViewPlugIn>(v => v.ShowAccountSafetyAsync(json, requested)).ConfigureAwait(false);
     }
 
-    private static string HashPin(string pin)
+    private static bool HasIdentity(AccountSafetyState.LockedItemEntry entry)
+        => (entry.ItemId is { } id && id != Guid.Empty) || (entry.Serial is { } serial && serial != Guid.Empty);
+
+    private static bool MatchesItemIdentity(AccountSafetyState.LockedItemEntry entry, Item item)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("hnmo-pin:" + pin));
-        return Convert.ToHexStringLower(hash);
+        if (entry.ItemId is { } id && id != Guid.Empty && item.GetId() == id)
+        {
+            return true;
+        }
+
+        return entry.Serial is { } serial && serial != Guid.Empty && item.Serial == serial;
     }
 
-    private static bool VerifyPinHash(string pin, string storedHash)
-        => string.Equals(HashPin(pin), storedHash, StringComparison.OrdinalIgnoreCase);
+    private static AccountSafetyState.LockedItemEntry? FindMatchingEntry(
+        IReadOnlyList<AccountSafetyState.LockedItemEntry> entries,
+        string storage,
+        byte slot,
+        Item? item)
+    {
+        if (item is not null)
+        {
+            var byIdentity = entries.FirstOrDefault(e => MatchesItemIdentity(e, item));
+            if (byIdentity is not null)
+            {
+                return byIdentity;
+            }
+        }
+
+        return entries.FirstOrDefault(e =>
+            !HasIdentity(e)
+            && string.Equals(e.Storage, storage, StringComparison.OrdinalIgnoreCase)
+            && e.Slot == slot);
+    }
+
+    private bool TryLockItemCore(
+        Player player,
+        string storage,
+        byte slot,
+        Guid? itemId,
+        Guid? serial,
+        string itemName,
+        out string message)
+    {
+        var cfg = this.Configuration ?? new AccountSafetyConfiguration();
+        if (!cfg.ItemLockEnabled || player.Account is not { } account)
+        {
+            message = "Item lock is disabled.";
+            return false;
+        }
+
+        var added = false;
+        var limitHit = false;
+        this.StateStore.Update<AccountSafetyState>(
+            cfg.FileName,
+            SectionKey,
+            existing =>
+            {
+                var state = existing ?? new AccountSafetyState();
+                if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                {
+                    rec = new AccountSafetyState.AccountRecord();
+                    state.Accounts[account.LoginName] = rec;
+                }
+
+                var existingEntry = rec.LockedItems.FirstOrDefault(l =>
+                    (itemId is { } id && id != Guid.Empty && l.ItemId == id)
+                    || (serial is { } s && s != Guid.Empty && l.Serial == s)
+                    || (!HasIdentity(l) && string.Equals(l.Storage, storage, StringComparison.OrdinalIgnoreCase) && l.Slot == slot));
+                if (existingEntry is not null)
+                {
+                    existingEntry.Slot = slot;
+                    existingEntry.Storage = storage;
+                    existingEntry.ItemId ??= itemId;
+                    existingEntry.Serial ??= serial;
+                    existingEntry.UnlockAtUtc = null;
+                    added = true;
+                    return state;
+                }
+
+                if (rec.LockedItems.Count >= Math.Max(1, cfg.MaxLockedItems))
+                {
+                    limitHit = true;
+                    return state;
+                }
+
+                rec.LockedItems.Add(new AccountSafetyState.LockedItemEntry
+                {
+                    Storage = storage,
+                    Slot = slot,
+                    ItemId = itemId is { } validId && validId != Guid.Empty ? validId : null,
+                    Serial = serial is { } validSerial && validSerial != Guid.Empty ? validSerial : null,
+                    Name = itemName,
+                });
+                added = true;
+                return state;
+            });
+
+        message = limitHit ? "Maximum locked items reached." : added ? "Item locked." : "Could not lock item.";
+        return added;
+    }
+
+    private void UpdateLockedItemLocation(Player player, Item item)
+    {
+        var cfg = this.Configuration ?? new AccountSafetyConfiguration();
+        if (!cfg.ItemLockEnabled || player.Account is not { } account)
+        {
+            return;
+        }
+
+        var snapshot = this.StateStore.Read<AccountSafetyState>(cfg.FileName, SectionKey);
+        if (snapshot is null
+            || !snapshot.Accounts.TryGetValue(account.LoginName, out var existingRec)
+            || !existingRec.LockedItems.Any(e => MatchesItemIdentity(e, item)))
+        {
+            return;
+        }
+
+        this.StateStore.Update<AccountSafetyState>(
+            cfg.FileName,
+            SectionKey,
+            existing =>
+            {
+                var state = existing ?? new AccountSafetyState();
+                if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                {
+                    return state;
+                }
+
+                var entry = rec.LockedItems.FirstOrDefault(e => MatchesItemIdentity(e, item));
+                if (entry is not null)
+                {
+                    entry.Slot = item.ItemSlot;
+                }
+
+                return state;
+            });
+    }
 
     private sealed class SessionUnlock
     {

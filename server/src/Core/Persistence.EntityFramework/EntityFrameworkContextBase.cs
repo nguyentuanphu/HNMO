@@ -125,6 +125,109 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             : await this.SaveInTransactionAsync(null, () => this.AddOriginsAsync(origins, cancellationToken), cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public virtual async ValueTask<bool> SavePairAtomicallyAsync(IContext other, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (other is not EntityFrameworkContextBase otherEf)
+        {
+            throw new NotSupportedException("Atomic two-context saves require matching Entity Framework contexts.");
+        }
+
+        if (ReferenceEquals(this, otherEf))
+        {
+            return await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!this.Context.Database.IsRelational() || !otherEf.Context.Database.IsRelational())
+        {
+            throw new NotSupportedException("Atomic two-context saves require a relational database provider.");
+        }
+
+        // Acquire context locks in deterministic order to avoid deadlocks.
+        var (firstLock, secondLock) = this.Context.ContextId.InstanceId.CompareTo(otherEf.Context.ContextId.InstanceId) <= 0
+            ? (this._lock, otherEf._lock)
+            : (otherEf._lock, this._lock);
+
+        await firstLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await secondLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (this._savesBlocked || otherEf._savesBlocked)
+                {
+                    return false;
+                }
+
+                var otherConnection = otherEf.Context.Database.GetDbConnection();
+                if (otherConnection.State != ConnectionState.Closed)
+                {
+                    throw new NotSupportedException("Atomic two-context saves require the partner connection to be closed before enlisting in the shared transaction.");
+                }
+
+                await using var transaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                var sharedConnection = this.Context.Database.GetDbConnection();
+                var dbTransaction = transaction.GetDbTransaction();
+                var connectionSwapped = false;
+                try
+                {
+                    await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
+
+                    otherEf.Context.Database.SetDbConnection(sharedConnection);
+                    connectionSwapped = true;
+                    await otherEf.Context.Database.UseTransactionAsync(dbTransaction, cancellationToken).ConfigureAwait(false);
+                    await otherEf.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
+
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    this.Context.ChangeTracker.AcceptAllChanges();
+                    otherEf.Context.ChangeTracker.AcceptAllChanges();
+                    return true;
+                }
+                catch (Exception ex) when (SaveErrors.IsRejected(ex))
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    throw new PersistenceConflictException("The database rejected the atomic trade save.", ex);
+                }
+                catch
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Preserve original exception when rollback also fails on a dropped connection.
+                    }
+
+                    throw;
+                }
+                finally
+                {
+                    if (connectionSwapped)
+                    {
+                        try
+                        {
+                            await otherEf.Context.Database.UseTransactionAsync(null, CancellationToken.None).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            otherEf.Context.Database.SetDbConnection(otherConnection);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                secondLock.Release();
+            }
+        }
+        finally
+        {
+            firstLock.Release();
+        }
+    }
+
+    /// <inheritdoc />
     /// <remarks>The database gives the state of the first request to all of them.</remarks>
     public async ValueTask<TResult> InReadSnapshotAsync<TResult>(Func<ValueTask<TResult>> action, CancellationToken cancellationToken = default)
     {

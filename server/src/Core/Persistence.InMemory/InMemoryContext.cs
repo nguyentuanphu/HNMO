@@ -54,6 +54,29 @@ public class InMemoryContext(InMemoryRepositoryProvider provider) : IContext, IS
     public ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(this.SaveChanges());
 
     /// <inheritdoc />
+    public ValueTask<bool> SavePairAtomicallyAsync(IContext other, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (other is not InMemoryContext otherInMemory)
+        {
+            throw new NotSupportedException("Atomic two-context saves require matching persistence contexts.");
+        }
+
+        if (this._savesBlocked || otherInMemory._savesBlocked)
+        {
+            return ValueTask.FromResult(false);
+        }
+
+        if (!this.SaveChanges())
+        {
+            return ValueTask.FromResult(false);
+        }
+
+        otherInMemory.SavedChanges?.Invoke(otherInMemory, EventArgs.Empty);
+        return ValueTask.FromResult(true);
+    }
+
+    /// <inheritdoc />
     /// <remarks>Unconfirmed: nothing has to be paused, because the context doesn't follow the changes of its objects.</remarks>
     public IDisposable SuspendChangeNotifications() => new NoPause();
 

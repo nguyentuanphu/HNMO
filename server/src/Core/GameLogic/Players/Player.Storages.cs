@@ -93,6 +93,14 @@ public partial class Player
     /// <summary>Opens the vault for good, after the right number was given.</summary>
     internal void UnlockVault() => this._unlockedVault = this.Account;
 
+    /// <summary>Re-locks the vault for this session.</summary>
+    internal void LockVault() => this._unlockedVault = null;
+
+    /// <summary>Saves this player and <paramref name="other"/> atomically inside a single transaction.</summary>
+    /// <param name="other">The trade partner.</param>
+    /// <returns>The atomic trade save result.</returns>
+    internal ValueTask<TradeSaveResult> TrySavePairAsync(Player other) => this._persistence.TrySavePairAsync(other._persistence);
+
     /// <summary>Gives an item its whole durability back.</summary>
     /// <param name="item">The item, which is in the inventory.</param>
     internal void Repair(Item item)

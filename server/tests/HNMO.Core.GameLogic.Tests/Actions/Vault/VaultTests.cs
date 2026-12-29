@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Actions.Vault;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Vault;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Views.Vault;
 
 /// <summary>Tests the PIN and the money of the vault.</summary>
@@ -54,10 +55,15 @@ internal class VaultTests : ActionTestBase
     public async Task SetPinAsync()
     {
         await new SetVaultPinAction().SetPinAsync(this.Player, "17", Password).ConfigureAwait(false);
-        Assert.That((this.Player.Account!.VaultPassword, this.Player.IsVaultLocked), Is.EqualTo(("17", false)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(VaultPinSecurity.IsBcryptHash(this.Player.Account!.VaultPassword), Is.True);
+            Assert.That(VaultPinSecurity.VerifyPin("17", this.Player.Account!.VaultPassword), Is.True);
+            Assert.That(this.Player.IsVaultLocked, Is.False);
+        });
         this.AssertViews("vault locked False");
         await new SetVaultPinAction().SetPinAsync(this.Player, "18", Password).ConfigureAwait(false);
-        Assert.That(this.Player.Account.VaultPassword, Is.EqualTo("18"));
+        Assert.That(VaultPinSecurity.VerifyPin("18", this.Player.Account!.VaultPassword), Is.True);
     }
 
     /// <summary>No PIN is set with a wrong password or while the vault is locked.</summary>
