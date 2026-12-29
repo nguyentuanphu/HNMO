@@ -425,7 +425,7 @@ public sealed class CastleSiegeAdministration
             {
                 rewardDefinition = context.GameContext.Configuration.Items
                     .FirstOrDefault(item => item.Group == group && item.Number == number);
-                if (rewardDefinition is null)
+                if (rewardDefinition is not { IsActive: true })
                 {
                     return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.RewardItemNotFound);
                 }

@@ -773,6 +773,19 @@ public sealed class S6EventsPlugIn :
                         false);
                 }
 
+                if (!S6EventsEngine.IsItemAvailable(player.GameContext, 14, 216, 1))
+                {
+                    player.Logger.LogWarning("S6 events: the card deck is unavailable in this realm; the pieces aren't taken.");
+                    return (
+                        false,
+                        false,
+                        "consume_failed",
+                        "The card deck is not available on this server.",
+                        "Bộ bài hiện không có trên máy chủ này.",
+                        null,
+                        false);
+                }
+
                 var (piecesTaken, boundPieces) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, 14, 215, cfg.MuRummyRequiredPieces).ConfigureAwait(false);
                 if (!piecesTaken)
                 {
@@ -1284,7 +1297,14 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
-        var reward = S6EventsEngine.PickWeightedReward(tier.Rewards, Rand.NextDouble());
+        // Rewards with an item which is switched off are left out before the tokens are taken.
+        var rewards = tier.Rewards.Where(r => S6EventsEngine.IsItemAvailable(player.GameContext, r.ItemGroup, r.ItemNumber, r.ItemCount)).ToList();
+        if (rewards.Count < tier.Rewards.Count)
+        {
+            player.Logger.LogWarning("S6 events: {Count} exchange rewards for {Tokens} tokens have an item which is unavailable in this realm; they're left out.", tier.Rewards.Count - rewards.Count, tier.RequiredCount);
+        }
+
+        var reward = S6EventsEngine.PickWeightedReward(rewards, Rand.NextDouble());
         if (reward is null)
         {
             await this.SendLocalizedBlueAsync(player, "No rewards are configured for that tier.", "Chưa cấu hình phần thưởng cho mốc này.").ConfigureAwait(false);

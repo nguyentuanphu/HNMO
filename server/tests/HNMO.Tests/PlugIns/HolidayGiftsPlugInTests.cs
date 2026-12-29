@@ -110,6 +110,11 @@ public class HolidayGiftsPlugInTests
             },
         };
 
+        boxDef.IsActive = false;
+        await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>(), Is.Empty, "switched off");
+
+        boxDef.IsActive = true;
         await plugIn.AttackableGotKilledAsync(monster, player).ConfigureAwait(false);
 
         var dropped = player.CurrentMap.GetDropsInRange(monster.Position, 20).OfType<DroppedItem>().ToList();

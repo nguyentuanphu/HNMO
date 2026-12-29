@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Quests;
 using Moq;
@@ -111,6 +112,34 @@ public class QuestCompletionAtNpcTest
 
         var item = player.Inventory!.Items.Single(i => i.Definition!.Number == 13);
         Assert.That(item.Durability, Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// A quest which gives more points per level pays the levels since its own level at once. A character which was reset
+    /// before it hands the quest in is below that level: it gets none, and loses none.
+    /// </summary>
+    /// <param name="level">The level at which the quest is handed in.</param>
+    /// <param name="expectedPoints">The points after it, of 500 before and 10 of the quest.</param>
+    /// <returns>The task.</returns>
+    [TestCase(300, 590)]
+    [TestCase(220, 510)]
+    [TestCase(10, 510)]
+    public async Task PointsPerLevelRewardNeverTakesPointsAsync(int level, int expectedPoints)
+    {
+        var (player, quest, state, questNpc) = await CreatePlayerWithActiveQuestAsync().ConfigureAwait(false);
+        quest.MinimumCharacterLevel = 220;
+        quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.Attribute, Value = 1, AttributeReward = Stats.PointsPerLevelUp });
+        player.Attributes![Stats.Level] = level;
+        player.SelectedCharacter!.LevelUpPoints = 500;
+        player.OpenedNpc = questNpc;
+
+        await new QuestCompletionAction().CompleteQuestAsync(player, Group, Number).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.LastFinishedQuest, Is.SameAs(quest));
+            Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(expectedPoints));
+        });
     }
 
     private static async Task<(Player Player, BasicModel.QuestDefinition Quest, BasicModel.CharacterQuestState State, NonPlayerCharacter QuestNpc)> CreatePlayerWithActiveQuestAsync()

@@ -52,7 +52,15 @@ public static class CastleSiegeParticipantTracker
             .GroupBy(player => player.SelectedCharacter!.Id)
             .ToDictionary(group => group.Key, group => group.First());
 
-        if (context.Configuration.RewardItemDefinition is { } rewardDefinition)
+        if (context.Configuration.RewardItemDefinition is { IsActive: false } inactiveReward)
+        {
+            context.GameContext.LoggerFactory.CreateLogger(typeof(CastleSiegeParticipantTracker)).LogWarning(
+                "Castle siege: the reward item {Group} {Number} is unavailable in this realm; {Count} participants don't get it.",
+                inactiveReward.Group,
+                inactiveReward.Number,
+                eligibleParticipants.Count);
+        }
+        else if (context.Configuration.RewardItemDefinition is { } rewardDefinition)
         {
             var queuedCharacterIds = new List<Guid>();
             foreach (var participant in eligibleParticipants)
