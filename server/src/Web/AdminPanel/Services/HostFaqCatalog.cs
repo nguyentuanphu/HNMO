@@ -290,7 +290,39 @@ public static class HostFaqCatalog
             "Mark a host as a canary test host under Updates (/updates) to verify releases before promoting to all hosts.",
             "Đánh dấu máy chủ thử nghiệm (canary test host) tại Cập nhật (/updates) để kiểm thử bản mới trước khi phát hành rộng.",
             "updates",
-            ["canary", "test host", "canary test host", "update", "thu nghiem", "cap nhat"]),
+            ["canary", "test host", "canary test host", "update", "thu nghiem", "ban thu nghiem", "update channel", "cap nhat"]),
+        new(
+            "npc-shop-level-0",
+            "How to reset NPC shop items to +0 plain (shop item level 0)?",
+            "Làm sao đặt lại đồ shop chưa +0 (shop item level 0)?",
+            "Open Merchants / NPC Shops (/merchants) to reset NPC shop item level 0 and strip extra options back to +0 plain.",
+            "Mở Quản lý Cửa hàng NPC (/merchants) để đặt lại đồ shop chưa +0 về mức +0 trắng mặc định.",
+            "merchants",
+            ["do shop chua +0", "shop item level 0", "npc shop", "plain +0", "+0"]),
+        new(
+            "cloudflare-go-online",
+            "How to open the server online with Cloudflare Tunnel?",
+            "Cách mở online qua Cloudflare Tunnel như thế nào?",
+            "Open Go Online Guide (/online-guide) for step-by-step Cloudflare Tunnel (cloudflared), LAN/Tailscale, and VPS setup.",
+            "Mở Hướng dẫn mở Online (/online-guide) để xem từng bước mở online qua Cloudflare Tunnel, LAN/Tailscale hoặc VPS.",
+            "online-guide",
+            ["cloudflare", "mo online", "cloudflared", "tunnel", "go online"]),
+        new(
+            "realm-a-b-config",
+            "How to configure Realm A / Realm B names?",
+            "Cách cấu hình tên Realm A B và các cụm máy chủ?",
+            "Open Seasons & Worlds (/seasons) to configure Realm A, Realm B, and active season slot names.",
+            "Mở Các Season & Thế giới (/seasons) để cấu hình tên Realm A B và các cụm đang bật.",
+            "seasons",
+            ["realm a b", "realm name", "realm", "seasons", "cum server"]),
+        new(
+            "web-camera-lock",
+            "How to lock or reset camera rotation in the Web Client?",
+            "Cách khóa xoay camera hoặc đặt lại góc nhìn trên Web Client?",
+            "Use the Web Client Options menu (Lock camera / Reset camera, or Home key); see Help Hub (/help-hub) for host controls.",
+            "Mở Cài đặt trên Web Client để bật/tắt khóa xoay camera hoặc nhấn Home để đặt lại góc nhìn; xem thêm tại /help-hub.",
+            "help-hub",
+            ["xoay camera", "camera lock", "reset camera", "camera", "goc nhin"]),
     ];
 
     internal static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
