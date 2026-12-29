@@ -55,7 +55,8 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn(ItemUpgradeConfiguration d
     protected override async ValueTask<bool> ModifyAsync(Player player, Item targetItem)
     {
         var settings = this.Configuration ?? this._defaultConfiguration;
-        if (settings.OptionType is not { } type)
+        if (settings.OptionType is not { } type
+            || (type == ItemOptionTypes.HarmonyOption && player.GameContext.Realm == RealmKind.Classic))
         {
             return false;
         }
