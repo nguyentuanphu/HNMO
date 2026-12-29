@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 
@@ -36,8 +37,8 @@ public sealed partial class WebsitePrefixMiddleware(
             return;
         }
 
-        var trustedPrefix = ResolveTrustedPrefix(context.Request.Headers);
-        if (trustedPrefix is not null && !string.IsNullOrEmpty(path) && MatchesPrefixSegment(path, trustedPrefix))
+        var trustedPrefix = IsLoopbackPeer(context) ? ResolveTrustedPrefix(context.Request.Headers) : null;
+        if (trustedPrefix is not null)
         {
             context.Items[WebsitePrefixItemKey] = trustedPrefix;
             if (anyAdminUserExists is not null && !await anyAdminUserExists().ConfigureAwait(false))
@@ -50,13 +51,19 @@ public sealed partial class WebsitePrefixMiddleware(
                 return;
             }
 
-            var remainder = path[trustedPrefix.Length..];
             context.Request.PathBase = context.Request.PathBase.Add(trustedPrefix);
-            context.Request.Path = string.IsNullOrEmpty(remainder) ? "/" : remainder;
+            if (!string.IsNullOrEmpty(path) && MatchesPrefixSegment(path, trustedPrefix))
+            {
+                var remainder = path[trustedPrefix.Length..];
+                context.Request.Path = string.IsNullOrEmpty(remainder) ? "/" : remainder;
+            }
         }
 
         await next(context).ConfigureAwait(false);
     }
+
+    private static bool IsLoopbackPeer(HttpContext context)
+        => context.Connection.RemoteIpAddress is { } remoteIp && IPAddress.IsLoopback(remoteIp);
 
     private static string? ResolveTrustedPrefix(IHeaderDictionary headers)
     {

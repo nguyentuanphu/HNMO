@@ -583,12 +583,37 @@ internal sealed class WebAdminPanelTests
             () => Task.FromResult(false));
 
         var blockedCtx = new DefaultHttpContext();
+        blockedCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
         blockedCtx.Request.Headers[WebsitePrefixMiddleware.TrustedPrefixHeaderName] = "/myguild/s9";
         blockedCtx.Request.Path = "/myguild/s9/accounts";
         blockedCtx.Response.Body = new MemoryStream();
         await blockedMw.InvokeAsync(blockedCtx).ConfigureAwait(false);
         Assert.That(called, Is.False);
         Assert.That(blockedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+        // Stripped-prefix loopback forwarding also blocks setup when no admin user exists.
+        var strippedBlockedCtx = new DefaultHttpContext();
+        strippedBlockedCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        strippedBlockedCtx.Request.Headers[WebsitePrefixMiddleware.TrustedPrefixHeaderName] = "/myadmin";
+        strippedBlockedCtx.Request.Path = "/login";
+        strippedBlockedCtx.Response.Body = new MemoryStream();
+        await blockedMw.InvokeAsync(strippedBlockedCtx).ConfigureAwait(false);
+        Assert.That(called, Is.False);
+        Assert.That(strippedBlockedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+        // Non-loopback peers cannot spoof the trusted website prefix header.
+        var spoofedCtx = new DefaultHttpContext();
+        spoofedCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.10");
+        spoofedCtx.Request.Headers[WebsitePrefixMiddleware.TrustedPrefixHeaderName] = "/myadmin";
+        spoofedCtx.Request.Path = "/login";
+        await blockedMw.InvokeAsync(spoofedCtx).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(called, Is.True);
+            Assert.That(spoofedCtx.Request.PathBase.HasValue, Is.False);
+            Assert.That(spoofedCtx.Items.ContainsKey(WebsitePrefixMiddleware.WebsitePrefixItemKey), Is.False);
+        });
+        called = false;
 
         // Requests without a trusted website header are never treated as prefixed or setup-blocked.
         var unprefixedCtx = new DefaultHttpContext();
@@ -612,6 +637,7 @@ internal sealed class WebAdminPanelTests
             () => Task.FromResult(true));
 
         var allowedCtx = new DefaultHttpContext();
+        allowedCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
         allowedCtx.Request.Headers[WebsitePrefixMiddleware.TrustedPrefixHeaderName] = "/myguild/classic";
         allowedCtx.Request.Path = "/myguild/classic/accounts";
         await allowedMw.InvokeAsync(allowedCtx).ConfigureAwait(false);
@@ -619,6 +645,19 @@ internal sealed class WebAdminPanelTests
         Assert.That(allowedCtx.Request.PathBase.Value, Is.EqualTo("/myguild/classic"));
         Assert.That(allowedCtx.Request.Path.Value, Is.EqualTo("/accounts"));
         Assert.That(allowedCtx.Items[WebsitePrefixMiddleware.WebsitePrefixItemKey], Is.EqualTo("/myguild/classic"));
+
+        // Stripped-prefix loopback forwarding sets PathBase without altering the already-stripped Path.
+        var strippedAllowedCtx = new DefaultHttpContext();
+        strippedAllowedCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        strippedAllowedCtx.Request.Headers[WebsitePrefixMiddleware.ForwardedPrefixHeaderName] = "/myguild/s9";
+        strippedAllowedCtx.Request.Path = "/login";
+        await allowedMw.InvokeAsync(strippedAllowedCtx).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(strippedAllowedCtx.Request.PathBase.Value, Is.EqualTo("/myguild/s9"));
+            Assert.That(strippedAllowedCtx.Request.Path.Value, Is.EqualTo("/login"));
+            Assert.That(strippedAllowedCtx.Items[WebsitePrefixMiddleware.WebsitePrefixItemKey], Is.EqualTo("/myguild/s9"));
+        });
 
         // Arbitrary path without header is untouched even if it resembles a prefix.
         var arbitraryCtx = new DefaultHttpContext();
@@ -879,6 +918,86 @@ internal sealed class WebAdminPanelTests
             Assert.That(user.RecoveryCodeHashes, Is.Null);
         });
         Assert.That(workflow.VerifyTwoFactor(user, "RECO-1234", protector, false, out _).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+    }
+
+    /// <summary>Repeated wrong 2FA codes lock out the account even across valid password checks, and BCrypt recovery codes round-trip with re-auth required to replace 2FA.</summary>
+    [Test]
+    public void TwoFactorLockoutRecoveryCodesAndReauthRulesWork()
+    {
+        var tickets = new SignInTicketService();
+        var loginService = new AdminLoginService(tickets);
+        var tracker = new AdminLoginFailureTracker();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 29, 14, 0, 0, TimeSpan.Zero));
+        var dp = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create("hnmo-test-2fa");
+        var protector = new AdminUserSecretProtector(dp);
+        const string knownBase32 = "AEBAGBAFAYDQQCIKBMGA2DQPCA";
+        var keyBytes = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+        var (codes, encodedHashes) = AdminLoginWorkflow.GenerateRecoveryCodes();
+
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "admin2fa",
+            NormalizedLoginName = "ADMIN2FA",
+            PasswordHash = BCryptPasswordHasher.HashPassword("correct-pw"),
+            Role = nameof(AdminRole.Administrator),
+            SecurityStamp = "s2",
+            IsTwoFactorEnabled = true,
+            ProtectedAuthenticatorKey = protector.Protect(knownBase32),
+            RecoveryCodeHashes = encodedHashes,
+        };
+
+        var workflow = new AdminLoginWorkflow(loginService, clock, tracker);
+
+        // Even with a valid password check before every attempt, 5 wrong TOTP codes lock out the account.
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.That(workflow.CheckPassword(user, "correct-pw", true, false, false).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+            Assert.That(workflow.VerifyTwoFactor(user, "999999", protector, false, out _).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+        }
+
+        Assert.That(workflow.CheckPassword(user, "correct-pw", true, false, false).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+        var locked = workflow.VerifyTwoFactor(user, "999999", protector, false, out var lockedChanged);
+        Assert.Multiple(() =>
+        {
+            Assert.That(locked.State, Is.EqualTo(AdminLoginWorkflow.LoginState.LockedOut));
+            Assert.That(lockedChanged, Is.True);
+            Assert.That(user.LockoutEnd, Is.Not.Null);
+        });
+
+        // While locked out, even the valid TOTP code and recovery codes are rejected.
+        var validTotp = AuthenticatorSetupService.ComputeTotp(keyBytes, clock.GetUtcNow().ToUnixTimeSeconds() / 30);
+        Assert.Multiple(() =>
+        {
+            Assert.That(workflow.VerifyTwoFactor(user, validTotp, protector, false, out _).State, Is.EqualTo(AdminLoginWorkflow.LoginState.LockedOut));
+            Assert.That(workflow.VerifyTwoFactor(user, codes[0], protector, false, out _).State, Is.EqualTo(AdminLoginWorkflow.LoginState.LockedOut));
+            Assert.That(workflow.CheckPassword(user, "correct-pw", true, false, false).State, Is.EqualTo(AdminLoginWorkflow.LoginState.LockedOut));
+        });
+
+        // After lockout expires, BCrypt-generated recovery codes work once each.
+        clock.Advance(TimeSpan.FromMinutes(6));
+        Assert.That(codes, Has.Count.EqualTo(8));
+        Assert.That(encodedHashes, Does.StartWith("$2"));
+        var recoverResult = workflow.VerifyTwoFactor(user, codes[0], protector, false, out var recoverChanged);
+        Assert.Multiple(() =>
+        {
+            Assert.That(recoverResult.State, Is.EqualTo(AdminLoginWorkflow.LoginState.Succeeded));
+            Assert.That(recoverChanged, Is.True);
+        });
+        Assert.That(workflow.VerifyTwoFactor(user, codes[0], protector, false, out _).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+
+        // Replacing 2FA requires current password OR valid current 2FA/recovery code.
+        var freshTotp = AuthenticatorSetupService.ComputeTotp(keyBytes, clock.GetUtcNow().ToUnixTimeSeconds() / 30);
+        Assert.Multiple(() =>
+        {
+            Assert.That(workflow.VerifyReauthentication(user, null, null, protector, out _, out _), Is.False);
+            Assert.That(workflow.VerifyReauthentication(user, "wrong-pw", "000000", protector, out _, out _), Is.False);
+            Assert.That(workflow.VerifyReauthentication(user, "correct-pw", null, protector, out _, out _), Is.True);
+            Assert.That(workflow.VerifyReauthentication(user, null, freshTotp, protector, out var stepChanged, out _), Is.True);
+            Assert.That(stepChanged, Is.True);
+            Assert.That(workflow.VerifyReauthentication(user, null, codes[1], protector, out var codeChanged, out _), Is.True);
+            Assert.That(codeChanged, Is.True);
+        });
     }
 
     /// <summary>AdminPrincipalValidator invalidates sessions immediately when stored Role changes.</summary>

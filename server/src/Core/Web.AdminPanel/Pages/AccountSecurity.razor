@@ -1,11 +1,11 @@
 @page "/account/security"
 @attribute [Authorize]
 @using System.Security.Claims
-@using System.Security.Cryptography
-@using System.Text
 @using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Auth
 @inject IAdminUserStore UserStore
 @inject AdminUserSecretProtector SecretProtector
+@inject AdminLoginWorkflow LoginWorkflow
 
 <PageTitle>Account Security</PageTitle>
 
@@ -13,7 +13,25 @@
 
 <AuthorizeView>
     <Authorized Context="auth">
-        <button class="btn btn-primary mb-3" @onclick="() => BeginSetup(auth.User)">Generate TOTP Setup</button>
+        @if (_isTwoFactorEnabled)
+        {
+            <div class="alert alert-warning">
+                Two-factor authentication is already enabled. Verify your current password or current 2FA/recovery code to replace it.
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Current Password</label>
+                <input type="password" class="form-control" @bind="_currentPassword" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Or Current TOTP / Recovery Code</label>
+                <input class="form-control" @bind="_currentTwoFactorCode" />
+            </div>
+        }
+        <button class="btn btn-primary mb-3" @onclick="() => BeginSetupAsync(auth.User)">Generate TOTP Setup</button>
+        @if (_setup is null && !string.IsNullOrEmpty(_verifyStatus))
+        {
+            <div class="alert alert-info mb-3">@_verifyStatus</div>
+        }
         @if (_setup is not null)
         {
             <div class="card mb-3">
@@ -47,16 +65,61 @@
 </AuthorizeView>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
     private AuthenticatorSetup? _setup;
+    private bool _isTwoFactorEnabled;
+    private Guid? _reauthenticatedForUserId;
+    private string _currentPassword = string.Empty;
+    private string _currentTwoFactorCode = string.Empty;
     private string _verifyCode = string.Empty;
     private string? _verifyStatus;
     private IReadOnlyList<string>? _recoveryCodes;
 
-    private void BeginSetup(ClaimsPrincipal user)
+    protected override async Task OnInitializedAsync()
     {
-        _setup = AuthenticatorSetupService.CreateSetup(user.Identity?.Name ?? "admin");
+        if (AuthenticationStateTask is null)
+        {
+            return;
+        }
+
+        var authState = await AuthenticationStateTask.ConfigureAwait(false);
+        var user = await FindUserAsync(authState.User).ConfigureAwait(false);
+        _isTwoFactorEnabled = user?.IsTwoFactorEnabled == true;
+    }
+
+    private async Task BeginSetupAsync(ClaimsPrincipal principal)
+    {
         _verifyStatus = null;
         _recoveryCodes = null;
+        _reauthenticatedForUserId = null;
+        var user = await FindUserAsync(principal).ConfigureAwait(false);
+        if (user is not null && user.IsTwoFactorEnabled)
+        {
+            _isTwoFactorEnabled = true;
+            if (!LoginWorkflow.VerifyReauthentication(user, _currentPassword, _currentTwoFactorCode, SecretProtector, out var changed, out var lockedOut))
+            {
+                if (changed)
+                {
+                    await UserStore.SaveAsync(user).ConfigureAwait(false);
+                }
+
+                _verifyStatus = lockedOut
+                    ? "Account is temporarily locked out. Try again later."
+                    : "Enter your current password or a valid current 2FA/recovery code before replacing 2FA.";
+                return;
+            }
+
+            if (changed)
+            {
+                await UserStore.SaveAsync(user).ConfigureAwait(false);
+            }
+
+            _reauthenticatedForUserId = user.Id;
+        }
+
+        _setup = AuthenticatorSetupService.CreateSetup(principal.Identity?.Name ?? "admin");
     }
 
     private async Task VerifyAndEnableAsync(ClaimsPrincipal principal)
@@ -72,6 +135,47 @@
             return;
         }
 
+        var user = await FindUserAsync(principal).ConfigureAwait(false);
+        if (user is null)
+        {
+            _verifyStatus = "Could not find your admin account to persist 2FA.";
+            return;
+        }
+
+        if (user.IsTwoFactorEnabled && _reauthenticatedForUserId != user.Id)
+        {
+            _isTwoFactorEnabled = true;
+            if (!LoginWorkflow.VerifyReauthentication(user, _currentPassword, _currentTwoFactorCode, SecretProtector, out var reauthChanged, out var lockedOut))
+            {
+                if (reauthChanged)
+                {
+                    await UserStore.SaveAsync(user).ConfigureAwait(false);
+                }
+
+                _verifyStatus = lockedOut
+                    ? "Account is temporarily locked out. Try again later."
+                    : "Current password or valid current 2FA/recovery code is required to replace 2FA.";
+                return;
+            }
+        }
+
+        var (codes, encodedHashes) = AdminLoginWorkflow.GenerateRecoveryCodes();
+        user.ProtectedAuthenticatorKey = SecretProtector.Protect(_setup.SharedKey);
+        user.IsTwoFactorEnabled = true;
+        user.LastAcceptedTotpStep = matchedStep;
+        user.RecoveryCodeHashes = encodedHashes;
+        await UserStore.SaveAsync(user).ConfigureAwait(false);
+
+        _isTwoFactorEnabled = true;
+        _reauthenticatedForUserId = null;
+        _currentPassword = string.Empty;
+        _currentTwoFactorCode = string.Empty;
+        _recoveryCodes = codes;
+        _verifyStatus = "TOTP verified and enabled.";
+    }
+
+    private async Task<AdminUser?> FindUserAsync(ClaimsPrincipal principal)
+    {
         AdminUser? user = null;
         if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
@@ -83,24 +187,6 @@
             user = await UserStore.FindByLoginNameAsync(principal.Identity.Name).ConfigureAwait(false);
         }
 
-        if (user is null)
-        {
-            _verifyStatus = "Could not find your admin account to persist 2FA.";
-            return;
-        }
-
-        var codes = Enumerable.Range(0, 8)
-            .Select(_ => Convert.ToHexString(RandomNumberGenerator.GetBytes(5)).ToLowerInvariant())
-            .ToList();
-        var hashes = codes.Select(code => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(code))));
-
-        user.ProtectedAuthenticatorKey = SecretProtector.Protect(_setup.SharedKey);
-        user.IsTwoFactorEnabled = true;
-        user.LastAcceptedTotpStep = matchedStep;
-        user.RecoveryCodeHashes = string.Join(';', hashes);
-        await UserStore.SaveAsync(user).ConfigureAwait(false);
-
-        _recoveryCodes = codes;
-        _verifyStatus = "TOTP verified and enabled.";
+        return user;
     }
 }

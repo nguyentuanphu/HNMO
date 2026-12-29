@@ -39,7 +39,7 @@
         <button class="btn btn-primary w-100 mb-2" @onclick="SubmitAsync">Sign in</button>
         @if (!string.IsNullOrEmpty(_ticket))
         {
-            <form method="post" action="/auth/complete">
+            <form method="post" action="@CompleteAction">
                 <input type="hidden" name="ticket" value="@_ticket" />
                 <button type="submit" class="btn btn-success w-100">Complete Sign-in</button>
             </form>
@@ -54,14 +54,18 @@
     private bool _requiresTotp;
     private bool _trustBrowser;
     private bool _fromAfar;
+    private string _pathBase = string.Empty;
     private string? _ticket;
     private string? _error;
+
+    private string CompleteAction => $"{_pathBase}/auth/complete";
 
     protected override void OnInitialized()
     {
         if (HttpContextAccessor.HttpContext is { } ctx)
         {
             _fromAfar = AuthEndpoints.IsRemoteRequest(ctx);
+            _pathBase = ctx.Request.PathBase.Value?.TrimEnd('/') ?? string.Empty;
         }
     }
 
