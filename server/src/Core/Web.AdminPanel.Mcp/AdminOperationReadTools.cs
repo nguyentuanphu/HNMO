@@ -44,7 +44,13 @@ public sealed class AdminOperationReadTools(
     [ExposesOperation(typeof(CashShopOperations), nameof(CashShopOperations.GetBalanceAsync))]
     [McpServerTool(Name = "cash_shop_get_balance")]
     public Task<CallToolResult> CashShopGetBalanceAsync(string loginName, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => cashShopOps.GetBalanceAsync(loginName, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(loginName, nameof(loginName));
+                return cashShopOps.GetBalanceAsync(loginName, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Gets Castle Siege state (<c>Viewer</c>).</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -70,5 +76,12 @@ public sealed class AdminOperationReadTools(
     [ExposesOperation(typeof(AdminDiagnosticsOperations), nameof(AdminDiagnosticsOperations.SearchLogsAsync))]
     [McpServerTool(Name = "logs_search")]
     public Task<CallToolResult> LogsSearchAsync(string? query = null, int limit = 50, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => diagnosticsOps.SearchLogsAsync(query, limit, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.OptionalText(query, nameof(query));
+                AdminToolValidation.RequirePage(0, limit);
+                return diagnosticsOps.SearchLogsAsync(query, limit, cancellationToken).AsTask();
+            },
+            logger);
 }

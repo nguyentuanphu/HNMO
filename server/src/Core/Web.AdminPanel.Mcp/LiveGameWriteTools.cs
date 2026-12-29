@@ -26,7 +26,13 @@ public sealed class LiveGameWriteTools(
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.TeleportPlayerAsync))]
     [McpServerTool(Name = "players_teleport")]
     public Task<CallToolResult> PlayersTeleportAsync(string characterName, short mapNumber, byte x, byte y, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => liveOps.TeleportPlayerAsync(characterName, mapNumber, x, y, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(characterName, nameof(characterName));
+                return liveOps.TeleportPlayerAsync(characterName, mapNumber, x, y, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Sets an online player's level (<c>Operator</c>).</summary>
     /// <param name="characterName">The character name.</param>
@@ -36,7 +42,14 @@ public sealed class LiveGameWriteTools(
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.SetPlayerLevelAsync))]
     [McpServerTool(Name = "players_set_level")]
     public Task<CallToolResult> PlayersSetLevelAsync(string characterName, int level, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => liveOps.SetPlayerLevelAsync(characterName, level, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(characterName, nameof(characterName));
+                AdminToolValidation.RequirePositive(level, nameof(level));
+                return liveOps.SetPlayerLevelAsync(characterName, level, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Triggers an eligible mini-game or world event start immediately (<c>Operator</c>).</summary>
     /// <param name="serverId">Actual game server identifier.</param>
@@ -55,7 +68,15 @@ public sealed class LiveGameWriteTools(
         bool apply = false,
         string? confirmationToken = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => liveOps.StartEventAsync(serverId, eventType, restart, apply, confirmationToken, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireNonNegative(serverId, nameof(serverId));
+                AdminToolValidation.RequireText(eventType, nameof(eventType));
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                return liveOps.StartEventAsync(serverId, eventType, restart, apply, confirmationToken, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Delivers an item to an online player (<c>Operator</c>).</summary>
     /// <param name="characterName">Exact online character name.</param>
@@ -74,5 +95,14 @@ public sealed class LiveGameWriteTools(
         string? confirmationToken = null,
         string? reason = null,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => liveOps.GiveItemAsync(characterName, item, apply, confirmationToken, reason, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(characterName, nameof(characterName));
+                AdminToolValidation.RequireNotNull(item, nameof(item));
+                AdminToolValidation.OptionalText(confirmationToken, nameof(confirmationToken), AdminToolValidation.MaxIdentifierLength);
+                AdminToolValidation.OptionalText(reason, nameof(reason));
+                return liveOps.GiveItemAsync(characterName, item, apply, confirmationToken, reason, cancellationToken).AsTask();
+            },
+            logger);
 }

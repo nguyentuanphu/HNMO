@@ -43,7 +43,15 @@ public sealed class ConfigurationReadTools(
         int offset = 0,
         int limit = 50,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => contentOps.ListAsync(type, isActive, text, offset, limit, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(type, nameof(type));
+                AdminToolValidation.OptionalText(text, nameof(text), AdminToolValidation.MaxIdentifierLength);
+                AdminToolValidation.RequirePage(offset, limit);
+                return contentOps.ListAsync(type, isActive, text, offset, limit, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Lists monster spawn areas on a map (<c>Viewer</c>).</summary>
     /// <param name="mapNumber">The map number.</param>
@@ -58,7 +66,13 @@ public sealed class ConfigurationReadTools(
         int offset = 0,
         int limit = 50,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => taskOps.SpawnsListAsync(mapNumber, offset, limit, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequirePage(offset, limit);
+                return taskOps.SpawnsListAsync(mapNumber, offset, limit, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Explains effective drop groups for a monster on a map (<c>Viewer</c>).</summary>
     /// <param name="monsterNumber">The monster number.</param>
@@ -75,5 +89,11 @@ public sealed class ConfigurationReadTools(
         int offset = 0,
         int limit = 50,
         CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => taskOps.DropsExplainAsync(monsterNumber, mapNumber, offset, limit, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequirePage(offset, limit);
+                return taskOps.DropsExplainAsync(monsterNumber, mapNumber, offset, limit, cancellationToken).AsTask();
+            },
+            logger);
 }

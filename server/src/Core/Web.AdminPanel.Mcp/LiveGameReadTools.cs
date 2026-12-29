@@ -23,7 +23,13 @@ public sealed class LiveGameReadTools(
     [ExposesOperation(typeof(LiveGameOperations), nameof(LiveGameOperations.GetPlayerAsync))]
     [McpServerTool(Name = "players_get")]
     public Task<CallToolResult> PlayersGetAsync(string characterName, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => liveOps.GetPlayerAsync(characterName, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(characterName, nameof(characterName));
+                return liveOps.GetPlayerAsync(characterName, cancellationToken).AsTask();
+            },
+            logger);
 
     /// <summary>Gets scheduled event statuses (<c>Viewer</c>).</summary>
     /// <param name="cancellationToken">The cancellation token.</param>

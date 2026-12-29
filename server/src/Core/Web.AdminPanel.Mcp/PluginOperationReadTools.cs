@@ -32,5 +32,12 @@ public sealed class PluginOperationReadTools(
     [ExposesOperation(typeof(PluginOperations), nameof(PluginOperations.ReadOperationAsync))]
     [McpServerTool(Name = "plugin_operations_read")]
     public Task<CallToolResult> PluginOperationsReadAsync(string operationName, string? argumentsJson = null, CancellationToken cancellationToken = default)
-        => AdminToolExecution.RunAsync(() => pluginOps.ReadOperationAsync(operationName, argumentsJson, cancellationToken).AsTask(), logger);
+        => AdminToolExecution.RunAsync(
+            () =>
+            {
+                AdminToolValidation.RequireText(operationName, nameof(operationName));
+                AdminToolValidation.OptionalText(argumentsJson, nameof(argumentsJson), AdminToolValidation.MaxJsonLength);
+                return pluginOps.ReadOperationAsync(operationName, argumentsJson, cancellationToken).AsTask();
+            },
+            logger);
 }
