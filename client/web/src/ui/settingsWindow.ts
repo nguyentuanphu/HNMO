@@ -158,6 +158,7 @@ const PAGE_TEXT_CSS = `
 const EXTRA_CSS = `
 #panel { pointer-events: auto; }
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
+.option-dropdown-value { display: flex; align-items: center; line-height: 1.25; min-height: 20px; padding-top: 2px; padding-bottom: 2px; overflow: visible; }
 .level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
 /* The UI size list (8 sizes) opens upward: it stays below the tabs and scrolls. */

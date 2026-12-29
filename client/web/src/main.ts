@@ -5148,6 +5148,7 @@ if (hudTools && hudToolsToggle) {
   const setToolsExpanded = (open: boolean) => {
     hudTools.classList.toggle('expanded', open);
     hudToolsToggle.setAttribute('aria-expanded', String(open));
+    window.dispatchEvent(new Event('hnmo-hud-tools-toggle'));
   };
   for (const ev of ['pointerdown', 'touchstart', 'mousedown'] as const) {
     hudTools.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'touchstart' });

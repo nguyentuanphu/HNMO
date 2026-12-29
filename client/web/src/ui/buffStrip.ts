@@ -64,6 +64,7 @@ export class BuffStrip {
     });
     const panel = this.doc.$('#panel');
     if (panel) panel.style.pointerEvents = 'auto';
+    window.addEventListener('hnmo-hud-tools-toggle', () => this.place());
     this.place();
     this.refresh();
   }
@@ -79,7 +80,10 @@ export class BuffStrip {
     const scale = hudScale();
     this.doc.setScale(scale);
     const width = window.innerWidth / scale;
-    Object.assign(this.doc.root.style, { width: `${width}px`, height: `${window.innerHeight / scale}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'none' });
+    const toolsDrawer = document.querySelector<HTMLElement>('.hud-tools.expanded .hud-tools-items');
+    const drawerBottom = toolsDrawer ? toolsDrawer.getBoundingClientRect().bottom : 0;
+    const topOffset = drawerBottom > 0 ? Math.max(0, Math.round(drawerBottom + 6)) : 0;
+    Object.assign(this.doc.root.style, { width: `${width}px`, height: `${window.innerHeight / scale}px`, transform: `translateY(${topOffset}px) scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'none' });
     // The theme centres the strip between the world's left and right edges (the docks leave the rest).
     this.doc.root.style.setProperty('--world-left', '0px');
     this.doc.root.style.setProperty('--world-right', `${width - (this.actions.dockedRight?.() ?? 0)}px`);
