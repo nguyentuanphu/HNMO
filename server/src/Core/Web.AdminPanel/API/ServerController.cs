@@ -7,19 +7,20 @@ namespace HNMO.Web.AdminPanel.API;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-/// <summary>Public status and online-check endpoints (§3, §6).</summary>
+/// <summary>Authenticated status and online-check endpoints (§3, §6).</summary>
 [ApiController]
 [Route("api")]
+[Authorize(AuthenticationSchemes = $"{AdminAuthenticationDefaults.AuthenticationScheme},{ApiKeyAuthenticationDefaults.AuthenticationScheme}", Policy = AdminPolicies.Viewer)]
 public sealed class ServerController(IEnumerable<IManageableServer> servers) : ControllerBase
 {
     /// <summary>Returns the double-serialized server status JSON string (§3).</summary>
     /// <returns>The double-serialized status JSON.</returns>
     [HttpGet("status")]
-    [AllowAnonymous]
     public async Task<ActionResult<string>> GetStatusAsync()
     {
         var serverList = servers.ToList();
@@ -49,7 +50,6 @@ public sealed class ServerController(IEnumerable<IManageableServer> servers) : C
     /// <param name="accountName">The account login name.</param>
     /// <returns><c>true</c> if online on any started game server.</returns>
     [HttpGet("is-online/{accountName}")]
-    [AllowAnonymous]
     public async Task<ActionResult<bool>> IsOnlineAsync(string accountName)
     {
         foreach (var s in servers.Where(x => x.Type == ServerType.GameServer && x.ServerState == ServerState.Started))

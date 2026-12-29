@@ -506,6 +506,7 @@ internal sealed class WebAdminPanelTests
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(ClaimTypes.Role, nameof(AdminRole.Viewer)),
             new Claim(AdminLoginService.SecurityStampClaimType, "s1"),
         ],
         "cookie"));
@@ -582,12 +583,26 @@ internal sealed class WebAdminPanelTests
             () => Task.FromResult(false));
 
         var blockedCtx = new DefaultHttpContext();
+        blockedCtx.Request.Headers[WebsitePrefixMiddleware.TrustedPrefixHeaderName] = "/myguild/s9";
         blockedCtx.Request.Path = "/myguild/s9/accounts";
         blockedCtx.Response.Body = new MemoryStream();
         await blockedMw.InvokeAsync(blockedCtx).ConfigureAwait(false);
         Assert.That(called, Is.False);
         Assert.That(blockedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
 
+        // Requests without a trusted website header are never treated as prefixed or setup-blocked.
+        var unprefixedCtx = new DefaultHttpContext();
+        unprefixedCtx.Request.Path = "/accounts";
+        await blockedMw.InvokeAsync(unprefixedCtx).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(called, Is.True);
+            Assert.That(unprefixedCtx.Request.PathBase.HasValue, Is.False);
+            Assert.That(unprefixedCtx.Request.Path.Value, Is.EqualTo("/accounts"));
+            Assert.That(unprefixedCtx.Items.ContainsKey(WebsitePrefixMiddleware.WebsitePrefixItemKey), Is.False);
+        });
+
+        called = false;
         var allowedMw = new WebsitePrefixMiddleware(
             _ =>
             {
@@ -597,11 +612,24 @@ internal sealed class WebAdminPanelTests
             () => Task.FromResult(true));
 
         var allowedCtx = new DefaultHttpContext();
+        allowedCtx.Request.Headers[WebsitePrefixMiddleware.TrustedPrefixHeaderName] = "/myguild/classic";
         allowedCtx.Request.Path = "/myguild/classic/accounts";
         await allowedMw.InvokeAsync(allowedCtx).ConfigureAwait(false);
         Assert.That(called, Is.True);
         Assert.That(allowedCtx.Request.PathBase.Value, Is.EqualTo("/myguild/classic"));
         Assert.That(allowedCtx.Request.Path.Value, Is.EqualTo("/accounts"));
+        Assert.That(allowedCtx.Items[WebsitePrefixMiddleware.WebsitePrefixItemKey], Is.EqualTo("/myguild/classic"));
+
+        // Arbitrary path without header is untouched even if it resembles a prefix.
+        var arbitraryCtx = new DefaultHttpContext();
+        arbitraryCtx.Request.Path = "/myguild/classic/accounts";
+        await allowedMw.InvokeAsync(arbitraryCtx).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(arbitraryCtx.Request.PathBase.HasValue, Is.False);
+            Assert.That(arbitraryCtx.Request.Path.Value, Is.EqualTo("/myguild/classic/accounts"));
+            Assert.That(arbitraryCtx.Items.ContainsKey(WebsitePrefixMiddleware.WebsitePrefixItemKey), Is.False);
+        });
     }
 
     /// <summary>AdminPanelRateLimitOptions classifies auth, blazor, static, host, mcp, and general routes and exposes expected default limits/timeouts.</summary>
@@ -781,6 +809,97 @@ internal sealed class WebAdminPanelTests
         Assert.That(trusted.State, Is.EqualTo(AdminLoginWorkflow.LoginState.Succeeded));
         Assert.That(tickets.TryRedeem(trusted.Ticket, out var redeemed), Is.True);
         Assert.That(redeemed!.Claims.Any(c => c.Type == AdminLoginService.AmrClaimType && c.Value == "mfa"), Is.True);
+    }
+
+    /// <summary>VerifyTwoFactor rejects invalid/replayed codes and accepts valid TOTP and single-use recovery codes; failure tracker persists lockout across instances.</summary>
+    [Test]
+    public void AdminLoginWorkflowVerifiesTotpRecoveryAndSharedLockout()
+    {
+        var tickets = new SignInTicketService();
+        var loginService = new AdminLoginService(tickets);
+        var tracker = new AdminLoginFailureTracker();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero));
+        var dp = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create("hnmo-test");
+        var protector = new AdminUserSecretProtector(dp);
+        const string knownBase32 = "AEBAGBAFAYDQQCIKBMGA2DQPCA";
+        var keyBytes = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "admin",
+            NormalizedLoginName = "ADMIN",
+            PasswordHash = BCryptPasswordHasher.HashPassword("correct"),
+            Role = nameof(AdminRole.Administrator),
+            SecurityStamp = "s1",
+            IsTwoFactorEnabled = true,
+            ProtectedAuthenticatorKey = protector.Protect(knownBase32),
+            RecoveryCodeHashes = BCryptPasswordHasher.HashPassword("RECO-1234"),
+        };
+
+        // Failure tracker shares count across workflow instances.
+        for (var i = 0; i < 4; i++)
+        {
+            var wf = new AdminLoginWorkflow(loginService, clock, tracker);
+            Assert.That(wf.CheckPassword(user, "wrong", false, false, false).State, Is.EqualTo(AdminLoginWorkflow.LoginState.Failed));
+        }
+
+        Assert.That(new AdminLoginWorkflow(loginService, clock, tracker).CheckPassword(user, "wrong", false, false, false).State, Is.EqualTo(AdminLoginWorkflow.LoginState.LockedOut));
+        clock.Advance(TimeSpan.FromMinutes(6));
+
+        var workflow = new AdminLoginWorkflow(loginService, clock, tracker);
+        Assert.That(workflow.CheckPassword(user, "correct", false, false, false).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+        var currentTotp = AuthenticatorSetupService.ComputeTotp(keyBytes, clock.GetUtcNow().ToUnixTimeSeconds() / 30);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(workflow.VerifyTwoFactor(user, "not-a-code", protector, false, out var c1).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+            Assert.That(c1, Is.False);
+            Assert.That(workflow.VerifyTwoFactor(user, "000000", protector, false, out var c2).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+            Assert.That(c2, Is.False);
+        });
+
+        var okTotp = workflow.VerifyTwoFactor(user, currentTotp, protector, false, out var changedTotp);
+        Assert.Multiple(() =>
+        {
+            Assert.That(okTotp.State, Is.EqualTo(AdminLoginWorkflow.LoginState.Succeeded));
+            Assert.That(changedTotp, Is.True);
+            Assert.That(user.LastAcceptedTotpStep, Is.Not.Null);
+        });
+
+        // Replay of the exact same TOTP step is rejected.
+        Assert.That(workflow.VerifyTwoFactor(user, currentTotp, protector, false, out _).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+
+        // Single-use recovery code works once, then fails.
+        var okRecovery = workflow.VerifyTwoFactor(user, "RECO-1234", protector, false, out var changedRec);
+        Assert.Multiple(() =>
+        {
+            Assert.That(okRecovery.State, Is.EqualTo(AdminLoginWorkflow.LoginState.Succeeded));
+            Assert.That(changedRec, Is.True);
+            Assert.That(user.RecoveryCodeHashes, Is.Null);
+        });
+        Assert.That(workflow.VerifyTwoFactor(user, "RECO-1234", protector, false, out _).State, Is.EqualTo(AdminLoginWorkflow.LoginState.TwoFactorRequired));
+    }
+
+    /// <summary>AdminPrincipalValidator invalidates sessions immediately when stored Role changes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminPrincipalValidatorInvalidatesChangedRoleAsync()
+    {
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "ops",
+            Role = nameof(AdminRole.Administrator),
+            SecurityStamp = "stamp-1",
+            IsDisabled = false,
+        };
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(AdminLoginService.CreateClaims(user, "pwd"), AdminAuthenticationDefaults.AuthenticationScheme));
+        var validator = new AdminPrincipalValidator((_, _) => Task.FromResult<AdminUser?>(user));
+
+        Assert.That(await validator.ValidateAsync(principal).ConfigureAwait(false), Is.EqualTo(AdminPrincipalStatus.Valid));
+        user.Role = nameof(AdminRole.Viewer);
+        Assert.That(await validator.ValidateAsync(principal).ConfigureAwait(false), Is.EqualTo(AdminPrincipalStatus.Invalid));
     }
 
     /// <summary>AccountController performs case-insensitive email lookup and updates account state/password.</summary>
