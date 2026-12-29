@@ -47,9 +47,24 @@ public class ThirdWingsCrafting(SimpleCraftingSettings settings) : SimpleItemCra
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: if the special option has levels, it's the highest one, because the vector calls it the maximum.</remarks>
+    /// <remarks>Third wings always grant their skill when the item definition supports a skill.</remarks>
+    protected override void AddRandomSkill(Player player, Item item, byte successRate)
+        => item.HasSkill = item.Definition?.Skill is not null;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Honors an explicit per-result <see cref="ItemCraftingResultItem.ExcellentOptionChance"/> or <see cref="SimpleCraftingSettings.ResultItemExcellentOptionChance"/>
+    /// when configured; otherwise rolls the default third-wing special option table.
+    /// Unconfirmed: if the special option has levels, it's the highest one, because the vector calls it the maximum.
+    /// </remarks>
     protected override void AddRandomExcellentOptions(Player player, Item item)
     {
+        var explicitChance = this.ResolveExcellentOptionChance(item);
+        if (explicitChance is { } chance && (chance <= 0 || !player.Random.NextRandomBool(Math.Clamp(chance, 0, 100))))
+        {
+            return;
+        }
+
         if (GetPossibleOptions(item, ItemOptionTypes.Wing) is { Count: > 0 } options
             && SpecialTargets.TryGetValue(WingRolls.RollThirdWingSpecialOption(player.Random), out var target)
             && options.Find(x => HasTarget(x, target)) is { } option)
@@ -60,4 +75,17 @@ public class ThirdWingsCrafting(SimpleCraftingSettings settings) : SimpleItemCra
 
     private static bool HasTarget(IncreasableItemOption option, AttributeDefinition target)
         => option.LevelDependentOptions.Select(x => x.PowerUpDefinition).Prepend(option.PowerUpDefinition).Any(x => x?.TargetAttribute == target);
+
+    private int? ResolveExcellentOptionChance(Item item)
+    {
+        var resultEntry = this.Settings.ResultItems.FirstOrDefault(x => x.ItemDefinition == item.Definition);
+        if (resultEntry?.ExcellentOptionChance is { } perResult)
+        {
+            return perResult;
+        }
+
+        return this.Settings.ResultItemExcellentOptionChance > 0
+            ? this.Settings.ResultItemExcellentOptionChance
+            : null;
+    }
 }

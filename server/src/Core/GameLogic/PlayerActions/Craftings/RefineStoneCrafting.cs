@@ -38,7 +38,8 @@ public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCr
                 || (item.IsWearable()
                     && item.ItemSetGroups.All(x => !x.ItemSetGroup.IsAncient())
                     && item.ItemOptions.All(x => x.ItemOption.GetKind() != ItemOptionKind.Harmony)
-                    && HasValidMinimumWeaponDamage(item)));
+                    && HasValidMinimumWeaponDamage(item)
+                    && (requirement.Reference != LowerRefineStoneReference || !IsSimpleWeakItemBelowPlusFour(item))));
 
     /// <inheritdoc />
     protected override CraftingResult? ValidateMix(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot)
@@ -54,6 +55,24 @@ public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCr
         int CountItems(byte reference) => requiredItems.Where(x => x.ItemRequirement.Reference == reference).Sum(x => x.Items.Count());
 
         IEnumerable<Item> CreateStones(int count, (byte Group, short Number) kind) => Enumerable.Range(0, count).Select(_ => CreateItem(player, CraftingKinds.FindDefinition(player, kind)!, durability: 1));
+    }
+
+    private static bool IsSimpleWeakItemBelowPlusFour(Item item)
+    {
+        if (item.Level >= 4 || item.ItemOptions.Any(x => x.ItemOption.GetKind() == ItemOptionKind.Excellent))
+        {
+            return false;
+        }
+
+        if (item.Definition is not { } definition)
+        {
+            return false;
+        }
+
+        // Basic starter items (first two indices in weapon/shield groups or explicit low drop level 1..19)
+        // cannot produce Lower Refine Stones below +4.
+        return (definition.Group <= 6 && definition.Number <= 1)
+            || (definition.DropLevel is > 0 and < 20);
     }
 
     private static bool HasValidMinimumWeaponDamage(Item item)

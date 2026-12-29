@@ -23,6 +23,48 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     /// <summary>Gets or sets the number of the recipe, by which the host changes its chance.</summary>
     internal byte CraftingNumber { get; set; }
 
+    /// <summary>Applies only the single largest deduction magnitude to <paramref name="baseRate"/> instead of summing all deductions.</summary>
+    /// <param name="baseRate">The base rate in percent.</param>
+    /// <param name="deductions">Candidate deduction amounts (either positive magnitudes or negative values).</param>
+    /// <returns>The adjusted rate clamped to <c>0..100</c>.</returns>
+    public static int ApplyMaxDeduction(int baseRate, params IEnumerable<int> deductions)
+    {
+        var largest = 0;
+        foreach (var deduction in deductions)
+        {
+            var magnitude = Math.Abs(deduction);
+            if (magnitude > largest)
+            {
+                largest = magnitude;
+            }
+        }
+
+        return Math.Clamp(baseRate - largest, 0, 100);
+    }
+
+    /// <summary>Applies all positive additions and only the single largest deduction magnitude to <paramref name="baseRate"/>.</summary>
+    /// <param name="baseRate">The base rate in percent.</param>
+    /// <param name="adjustments">Signed adjustments (positive values add; negative values compete for the single largest deduction).</param>
+    /// <returns>The adjusted rate clamped to <c>0..100</c>.</returns>
+    public static int ApplySignedAdjustments(int baseRate, params IEnumerable<int> adjustments)
+    {
+        var bonus = 0;
+        var largestDeduction = 0;
+        foreach (var value in adjustments)
+        {
+            if (value > 0)
+            {
+                bonus += value;
+            }
+            else if (value < 0 && -value > largestDeduction)
+            {
+                largestDeduction = -value;
+            }
+        }
+
+        return Math.Clamp(baseRate + bonus - largestDeduction, 0, 100);
+    }
+
     /// <summary>Finds the items which the recipe requires.</summary>
     /// <param name="player">The player.</param>
     /// <param name="items">The items.</param>
@@ -60,6 +102,14 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         if ((error ?? this.ValidateMix(items, player, socketSlot)) is { } failure)
         {
             return (failure, null);
+        }
+
+        if (PlugIns.RateBalanceTuningPlugIn.IsRecipeStageLocked(player.GameContext, this.CraftingNumber))
+        {
+            player.ShowMessage(() => player.GetText(
+                "This combination is locked in the current season stage.",
+                "Công thức ép này đang tạm khóa ở giai đoạn mùa giải hiện tại."));
+            return (CraftingResult.IncorrectMixItems, null);
         }
 
         // Unconfirmed: what the host changes doesn't change the price.
