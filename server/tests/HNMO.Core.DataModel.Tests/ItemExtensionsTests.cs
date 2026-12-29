@@ -389,6 +389,51 @@ internal class ItemExtensionsTests
         Assert.That(item.CanPartiallyStackOn(other, 200), Is.False);
     }
 
+    /// <summary>An uncovered slot whose own limit is 1 but holds more than 1 piece uses its held count (capped at 255) and takes no more.</summary>
+    /// <param name="held">The pieces already held in the slot.</param>
+    /// <param name="expectedLimit">The expected effective stack limit.</param>
+    [TestCase(2, 2)]
+    [TestCase(5, 5)]
+    [TestCase(255, 255)]
+    [TestCase(300, 255)]
+    public void UncoveredExistingStackKeepsHeldCountAndTakesNoMore(double held, int expectedLimit)
+    {
+        var definition = new ItemDefinition { Group = 14, Number = 13, Durability = 1 };
+        var existing = new Item { Definition = definition, Durability = held };
+        var single = new Item { Definition = definition, Durability = 1 };
+        var multi = new Item { Definition = definition, Durability = 3 };
+
+        var limit = existing.MaximumStackSize();
+        Assert.That(limit, Is.EqualTo(expectedLimit));
+        Assert.That(limit - Math.Min((int)existing.Durability, byte.MaxValue), Is.Zero);
+        Assert.That(single.CanCompletelyStackOn(existing), Is.False);
+        Assert.That(single.CanPartiallyStackOn(existing), Is.False);
+        Assert.That(multi.CanCompletelyStackOn(existing), Is.False);
+        Assert.That(multi.CanPartiallyStackOn(existing), Is.False);
+    }
+
+    /// <summary>Item 13/70 never stacks regardless of durability, override, or StackLimit delegate.</summary>
+    [Test]
+    public void Item13_70NeverStacks()
+    {
+        var definition = new ItemDefinition { Group = 13, Number = 70, Durability = 10 };
+        var item = new Item { Definition = definition, Durability = 5 };
+        var other = new Item { Definition = definition, Durability = 2 };
+        ItemExtensions.StackLimit = _ => 200;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.MaximumStackSize(), Is.EqualTo(1));
+            Assert.That(item.MaximumStackSize(200), Is.EqualTo(1));
+            Assert.That(item.IsStackable(), Is.False);
+            Assert.That(item.IsStackable(200), Is.False);
+            Assert.That(item.CanCompletelyStackOn(other), Is.False);
+            Assert.That(item.CanCompletelyStackOn(other, 200), Is.False);
+            Assert.That(item.CanPartiallyStackOn(other), Is.False);
+            Assert.That(item.CanPartiallyStackOn(other, 200), Is.False);
+        });
+    }
+
     [Test]
     public void AnyWearMatchesCountingInSmallSteps()
     {

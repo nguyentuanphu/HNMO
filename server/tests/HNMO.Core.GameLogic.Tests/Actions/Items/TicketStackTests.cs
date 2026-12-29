@@ -138,4 +138,72 @@ internal sealed class TicketStackTests : ActionTestBase
         await new PickupItemAction().PickupItemAsync(this.Player, drop.Id).ConfigureAwait(false);
         Assert.That(existingStack.Durability, Is.EqualTo(4.0));
     }
+
+    /// <summary>Uncovered items (rules off or kind removed) with own limit 1 and Durability &gt; 1 keep held count, take no more, and ItemStacking returns None.</summary>
+    [Test]
+    public async Task UncoveredExistingStackKeepsPiecesAndTakesNoMoreAsync()
+    {
+        var plugIn = new ItemStacksPlugIn
+        {
+            Configuration = new ItemStacksConfiguration { Enabled = false, Kinds = [] },
+        };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(plugIn);
+
+        var def = this.Kind();
+        (def.Group, def.Number, def.Durability) = (14, 13, 1);
+
+        var existing = await this.AddAsync(20, def, 5).ConfigureAwait(false);
+        await this.AddAsync(21, def, 1).ConfigureAwait(false);
+
+        Assert.That(plugIn.GetEffectiveLimit(this.Player.Account, existing), Is.Null);
+        Assert.That(existing.MaximumStackSize(null), Is.EqualTo(5));
+        Assert.That(existing.MaximumStackSize(null) - (int)existing.Durability, Is.Zero);
+        Assert.That(ItemStacking.Merge(1, 5, existing.MaximumStackSize(null), false).Kind, Is.EqualTo(StackKind.None));
+
+        await new MoveItemAction().MoveItemAsync(this.Player, 21, Storages.Inventory, 20, Storages.Inventory).ConfigureAwait(false);
+        Assert.That(existing.Durability, Is.EqualTo(5.0));
+
+        var dropped = this.Player.PersistenceContext.CreateNew<Item>();
+        (dropped.Definition, dropped.Durability) = (def, 1);
+        var drop = new DroppedItem(dropped, this.Player.Position, this.Player.CurrentMap!, TimeSpan.FromMinutes(1));
+        await this.Player.CurrentMap!.AddAsync(drop).ConfigureAwait(false);
+        await new PickupItemAction().PickupItemAsync(this.Player, drop.Id).ConfigureAwait(false);
+        Assert.That(existing.Durability, Is.EqualTo(5.0));
+    }
+
+    /// <summary>Item 13/70 never stacks in ItemStacksPlugIn, MoveItemAction, or PickupItemAction even when configured in a stack kind.</summary>
+    [Test]
+    public async Task Item13_70NeverStacksInGameLogicAsync()
+    {
+        var plugIn = new ItemStacksPlugIn
+        {
+            Configuration = new ItemStacksConfiguration
+            {
+                Enabled = true,
+                Kinds = [new ItemStackKind { Key = "special", Free = true, Limit = 200, Items = ["13:70"] }],
+            },
+        };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(plugIn);
+
+        var def = this.Kind();
+        (def.Group, def.Number, def.Durability) = (13, 70, 10);
+
+        var existing = await this.AddAsync(20, def, 5).ConfigureAwait(false);
+        await this.AddAsync(21, def, 2).ConfigureAwait(false);
+
+        Assert.That(plugIn.GetEffectiveLimit(this.Player.Account, existing), Is.Null);
+        Assert.That(plugIn.GetEffectiveLimit(null, existing), Is.Null);
+        Assert.That(existing.MaximumStackSize(200), Is.EqualTo(1));
+        Assert.That(existing.IsStackable(200), Is.False);
+
+        await new MoveItemAction().MoveItemAsync(this.Player, 21, Storages.Inventory, 20, Storages.Inventory).ConfigureAwait(false);
+        Assert.That(existing.Durability, Is.EqualTo(5.0));
+
+        var dropped = this.Player.PersistenceContext.CreateNew<Item>();
+        (dropped.Definition, dropped.Durability) = (def, 1);
+        var drop = new DroppedItem(dropped, this.Player.Position, this.Player.CurrentMap!, TimeSpan.FromMinutes(1));
+        await this.Player.CurrentMap!.AddAsync(drop).ConfigureAwait(false);
+        await new PickupItemAction().PickupItemAsync(this.Player, drop.Id).ConfigureAwait(false);
+        Assert.That(existing.Durability, Is.EqualTo(5.0));
+    }
 }

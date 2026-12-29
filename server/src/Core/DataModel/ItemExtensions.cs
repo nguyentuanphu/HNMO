@@ -77,7 +77,10 @@ public static class ItemExtensions
     /// <param name="stackLimitOverride">Optional stack limit override for the owning account.</param>
     /// <returns><c>true</c> if they do.</returns>
     public static bool IsStackable(this Item item, int? stackLimitOverride)
-        => !item.IsWearable() && item.MaximumStackSize(stackLimitOverride) > 1;
+        => !item.IsWearable()
+           && item.Definition is { } definition
+           && !IsNonStackableItem(definition)
+           && item.MaximumStackSize(stackLimitOverride) > 1;
 
     /// <summary>Gets the size of a full stack, from 1 to 255.</summary>
     /// <param name="item">The item.</param>
@@ -90,7 +93,7 @@ public static class ItemExtensions
     /// <returns>The number of pieces.</returns>
     public static int MaximumStackSize(this Item item, int? stackLimitOverride)
     {
-        if (item.Definition is not { } definition)
+        if (item.Definition is not { } definition || IsNonStackableItem(definition))
         {
             return 1;
         }
@@ -106,7 +109,17 @@ public static class ItemExtensions
             return Math.Clamp(Math.Max(overrideLimit, definition.Durability), 1, byte.MaxValue);
         }
 
-        return Math.Clamp(StackLimit?.Invoke(item) ?? definition.Durability, 1, byte.MaxValue);
+        if (StackLimit?.Invoke(item) is { } configuredLimit)
+        {
+            return Math.Clamp(configuredLimit, 1, byte.MaxValue);
+        }
+
+        if (ownLimit <= 1 && item.Durability > 1)
+        {
+            return Math.Clamp((int)item.Durability, 1, byte.MaxValue);
+        }
+
+        return ownLimit;
     }
 
     /// <summary>Determines whether all pieces of an item fit on the stack of another one.</summary>
@@ -122,7 +135,7 @@ public static class ItemExtensions
     /// <returns><c>true</c> if they do.</returns>
     public static bool CanCompletelyStackOn(this Item item, Item otherItem, int? stackLimitOverride)
     {
-        return item.IsStackable(stackLimitOverride)
+        return CanStackByRule(otherItem, stackLimitOverride)
             && item.IsSameItemAs(otherItem)
             && item.Durability + otherItem.Durability <= otherItem.MaximumStackSize(stackLimitOverride);
     }
@@ -140,7 +153,7 @@ public static class ItemExtensions
     /// <returns><c>true</c> if it does.</returns>
     public static bool CanPartiallyStackOn(this Item item, Item otherItem, int? stackLimitOverride)
     {
-        return item.IsStackable(stackLimitOverride)
+        return CanStackByRule(otherItem, stackLimitOverride)
             && item.IsSameItemAs(otherItem)
             && otherItem.Durability < otherItem.MaximumStackSize(stackLimitOverride);
     }
@@ -178,6 +191,35 @@ public static class ItemExtensions
         item.Durability = Math.Max(item.Durability - decrement, 0.0);
         return item.Durability() != previous;
     }
+
+    private static bool CanStackByRule(Item item, int? stackLimitOverride)
+    {
+        if (item.IsWearable() || item.Definition is not { } definition || IsNonStackableItem(definition))
+        {
+            return false;
+        }
+
+        var ownLimit = Math.Clamp((int)definition.Durability, 1, byte.MaxValue);
+        if (IsTransformingTicketPart(definition))
+        {
+            return ownLimit > 1;
+        }
+
+        if (stackLimitOverride is { } overrideLimit)
+        {
+            return Math.Clamp(Math.Max(overrideLimit, definition.Durability), 1, byte.MaxValue) > 1;
+        }
+
+        if (StackLimit?.Invoke(item) is { } configuredLimit)
+        {
+            return Math.Clamp(configuredLimit, 1, byte.MaxValue) > 1;
+        }
+
+        return ownLimit > 1;
+    }
+
+    private static bool IsNonStackableItem(ItemDefinition definition)
+        => definition.Group == 13 && definition.Number == 70;
 
     private static bool IsTransformingTicketPart(ItemDefinition definition)
         => definition.Group == 14 && definition.Number is 29 or 101 or 110;
