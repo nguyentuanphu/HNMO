@@ -73,6 +73,58 @@ internal sealed class S6EventsPlugInTests : GameContextTestBase
         Assert.That(finished["reward"]?.GetValue<string>(), Is.EqualTo("none"));
     }
 
+    [Test]
+    public async Task PandoraPickRepairDecrementsStackedJewelAndCapsAt255Async()
+    {
+        var plugIn = new S6EventsPlugIn
+        {
+            Configuration = new S6EventsConfiguration
+            {
+                Enabled = true,
+                MiningEnabled = true,
+                MiningRepairMaxDurability = 255,
+            },
+        };
+
+        var views = new PlayerViews();
+        var player = new Player(this.Game, views);
+        await this.EnterAsync(player, "MinerHero").ConfigureAwait(false);
+
+        var pickDef = new HNMO.Persistence.BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 0, Number = 41, Width = 1, Height = 1, Durability = 255, IsActive = true };
+        var blessDef = new HNMO.Persistence.BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Width = 1, Height = 1, Durability = 10, IsActive = true };
+        var bundleDef = new HNMO.Persistence.BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 12, Number = 30, Width = 1, Height = 1, Durability = 1, IsActive = true };
+
+        var pick = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        (pick.Definition, pick.Durability) = (pickDef, 230);
+        await player.Inventory!.AddItemAsync(12, pick).ConfigureAwait(false);
+
+        var blessStack = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        (blessStack.Definition, blessStack.Durability) = (blessDef, 3);
+        await player.Inventory.AddItemAsync(13, blessStack).ConfigureAwait(false);
+
+        var (ok1, _) = await plugIn.TryRepairPandoraPickAsync(player).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok1, Is.True);
+            Assert.That(pick.Durability, Is.EqualTo(234));
+            Assert.That(player.Inventory.GetItem(13), Is.SameAs(blessStack));
+            Assert.That(blessStack.Durability, Is.EqualTo(2));
+        });
+
+        var bundle = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        (bundle.Definition, bundle.Level, bundle.Durability) = (bundleDef, 0, 1);
+        await player.Inventory.AddItemAsync(14, bundle).ConfigureAwait(false);
+
+        var (ok2, _) = await plugIn.TryRepairPandoraPickAsync(player).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok2, Is.True);
+            Assert.That(pick.Durability, Is.EqualTo(255));
+            Assert.That(player.Inventory.GetItem(14), Is.Null);
+            Assert.That(blessStack.Durability, Is.EqualTo(2));
+        });
+    }
+
     private sealed class S6Views(PlayerViews inner) : ICustomPlugInContainer<IViewPlugIn>, IHnmoS9ServerFeaturesViewPlugIn
     {
         public List<string> RummyStates { get; } = [];

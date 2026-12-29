@@ -412,6 +412,22 @@ internal class ItemPowerUpsTests
         Assert.That(Describe(ItemPowerUps.GetSetPowerUps(new(options, false), combinations, attributes)), Is.EqualTo(expected));
     }
 
+    /// <summary>Cape of Lord (13:30) applies 10% + 1% per level damage absorption unless already configured.</summary>
+    [Test]
+    public void CapeOfLordAbsorptionMatchesLevelAndDoesNotDuplicateConfig()
+    {
+        var cape0 = new PowerUpItem { Slot = EquipmentSlots.WingsSlot, Group = 13, Number = 30, Level = 0 };
+        var cape9 = cape0 with { Level = 9 };
+        var capeWithConfig = cape9 with { BasePowerUps = [new(Stats.DamageReceiveDecrement, 0.75f, AggregateType.Multiplicate)] };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Describe(ItemPowerUps.GetPowerUps(cape0, Attributes())), Is.EqualTo(new[] { "DamageReceiveDecrement 0.9 Multiplicate" }));
+            Assert.That(Describe(ItemPowerUps.GetPowerUps(cape9, Attributes())), Is.EqualTo(new[] { "DamageReceiveDecrement 0.81 Multiplicate" }));
+            Assert.That(Describe(ItemPowerUps.GetPowerUps(capeWithConfig, Attributes())), Is.EqualTo(new[] { "DamageReceiveDecrement 0.75 Multiplicate" }));
+        });
+    }
+
     private static void Verify(PowerUpItem item, params string[] expected)
         => Assert.That(Describe(ItemPowerUps.GetPowerUps(item, Attributes())), Is.EqualTo(expected));
 

@@ -958,6 +958,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>InvasionSpawnConfiguration_Y_Caption</c>.</summary>
     public static string InvasionSpawnConfiguration_Y_Caption => GetText(nameof(InvasionSpawnConfiguration_Y_Caption));
 
+    /// <summary>Gets the text <c>InventoryExtensionConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string InventoryExtensionConsumeHandlerPlugIn_Description => GetText(nameof(InventoryExtensionConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>InventoryExtensionConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string InventoryExtensionConsumeHandlerPlugIn_Name => GetText(nameof(InventoryExtensionConsumeHandlerPlugIn_Name));
+
     /// <summary>Gets the text <c>InventoryExtensionDeliveryPlugIn_Description</c>.</summary>
     public static string InventoryExtensionDeliveryPlugIn_Description => GetText(nameof(InventoryExtensionDeliveryPlugIn_Description));
 
@@ -2316,6 +2322,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_SuccessRatePercentage_Name</c>.</summary>
     public static string UpgradeItemLevelConfiguration_SuccessRatePercentage_Name => GetText(nameof(UpgradeItemLevelConfiguration_SuccessRatePercentage_Name));
+
+    /// <summary>Gets the text <c>VaultExtensionConsumeHandlerPlugIn_Description</c>.</summary>
+    public static string VaultExtensionConsumeHandlerPlugIn_Description => GetText(nameof(VaultExtensionConsumeHandlerPlugIn_Description));
+
+    /// <summary>Gets the text <c>VaultExtensionConsumeHandlerPlugIn_Name</c>.</summary>
+    public static string VaultExtensionConsumeHandlerPlugIn_Name => GetText(nameof(VaultExtensionConsumeHandlerPlugIn_Name));
 
     /// <summary>Gets the text <c>VaultExtensionDeliveryPlugIn_Description</c>.</summary>
     public static string VaultExtensionDeliveryPlugIn_Description => GetText(nameof(VaultExtensionDeliveryPlugIn_Description));

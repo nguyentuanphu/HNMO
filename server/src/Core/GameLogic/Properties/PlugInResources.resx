@@ -946,6 +946,12 @@
   <data name="InvasionSpawnConfiguration_Y_Caption" xml:space="preserve">
     <value>Y-coordinate</value>
   </data>
+  <data name="InventoryExtensionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Uses a Magic Backpack from the inventory bag to give a character more room.</value>
+  </data>
+  <data name="InventoryExtensionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Magic Backpack consume handler</value>
+  </data>
   <data name="InventoryExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>The Magic Backpack gives a character more room.</value>
   </data>
@@ -2304,6 +2310,12 @@
   </data>
   <data name="UpgradeItemLevelConfiguration_SuccessRatePercentage_Name" xml:space="preserve">
     <value>Chance (%)</value>
+  </data>
+  <data name="VaultExtensionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Uses a Vault Expansion Certificate from the inventory bag to give the account vault more room.</value>
+  </data>
+  <data name="VaultExtensionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Vault Expansion Certificate consume handler</value>
   </data>
   <data name="VaultExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>The certificate gives the vault of an account more room.</value>

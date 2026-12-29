@@ -11,9 +11,12 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>Coordinates Season 6 events: LMS, Cherry Blossom, Lucky Coin, Loren Deep, Mining, Mu Rummy, and Christmas.</summary>
 [Guid("8D5A31E9-72C4-4A18-9F6B-3E2D4C5A6B71")]
@@ -216,7 +219,7 @@ public class S6EventsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<S6Even
                 1 => 80,
                 _ => 120,
             };
-            if (!await player.Inventory.RemoveItemAsync(bundle).ConfigureAwait(false))
+            if (!await ConsumeOnePieceAsync(player, bundle).ConfigureAwait(false))
             {
                 return (false, "Could not consume Bless bundle.");
             }
@@ -228,7 +231,7 @@ public class S6EventsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<S6Even
         var bless = player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 14, Number: 13 });
         if (bless is not null)
         {
-            if (!await player.Inventory.RemoveItemAsync(bless).ConfigureAwait(false))
+            if (!await ConsumeOnePieceAsync(player, bless).ConfigureAwait(false))
             {
                 return (false, "Could not consume Jewel of Bless.");
             }
@@ -238,6 +241,35 @@ public class S6EventsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<S6Even
         }
 
         return (false, "Need Jewel of Bless or Bless bundle to repair.");
+    }
+
+    private static async ValueTask<bool> ConsumeOnePieceAsync(Player player, Item item)
+    {
+        if (player.Inventory is not { } inventory)
+        {
+            return false;
+        }
+
+        if (item.IsStackable() && item.Durability > 1)
+        {
+            lock (inventory.ItemStorage)
+            {
+                item.Durability -= 1;
+            }
+
+            player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, true));
+            return true;
+        }
+
+        var slot = item.ItemSlot;
+        if (!await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+        player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+        return true;
     }
 
     private static bool TryParseMonthDay(string? raw, out int mmdd)

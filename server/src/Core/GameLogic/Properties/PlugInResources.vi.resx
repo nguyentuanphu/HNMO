@@ -945,6 +945,12 @@
   <data name="InvasionSpawnConfiguration_Y_Caption" xml:space="preserve">
     <value>Tọa độ Y</value>
   </data>
+  <data name="InventoryExtensionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Dùng Magic Backpack trong túi đồ để mở rộng hành trang của nhân vật.</value>
+  </data>
+  <data name="InventoryExtensionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Magic Backpack</value>
+  </data>
   <data name="InventoryExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>Magic Backpack mở rộng túi đồ của nhân vật.</value>
   </data>
@@ -2303,6 +2309,12 @@
   </data>
   <data name="UpgradeItemLevelConfiguration_SuccessRatePercentage_Name" xml:space="preserve">
     <value>Tỉ lệ thành công (%)</value>
+  </data>
+  <data name="VaultExtensionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Dùng Vault Expansion Certificate trong túi đồ để mở rộng kho đồ của tài khoản.</value>
+  </data>
+  <data name="VaultExtensionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Vault Expansion Certificate</value>
   </data>
   <data name="VaultExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>Chứng nhận này mở rộng kho đồ của tài khoản.</value>

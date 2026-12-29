@@ -136,7 +136,7 @@ public sealed class ItemPriceCalculator
 
         var basePrice = Round(Math.Min(DivideDown(this.CalculateFinalBuyingPrice(item), item.IsTrainablePet ? 1 : 3), MaximumRepairBase));
         var root = (float)Math.Sqrt(basePrice);
-        var missing = 1.0f - ((float)GetPieces(item) / (float)maximum);
+        var missing = Math.Max(0.0f, 1.0f - ((float)GetPieces(item) / (float)maximum));
         var price = (3.0f * root * MathF.Sqrt(root) * missing) + 1.0f;
         if (item.Durability <= 0)
         {
@@ -148,7 +148,7 @@ public sealed class ItemPriceCalculator
             price *= 2.5f;
         }
 
-        return Round((long)price);
+        return Math.Max(0L, Round((long)price));
     }
 
     private static long CalculateAutomaticPrice(IPricedItem item, int dropLevel)

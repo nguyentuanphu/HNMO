@@ -29,7 +29,7 @@ public class BuyNpcItemAction
 
         if (player.IsOutlaw
             || player.Merchant is not { } merchant
-            || merchant.Definition.MerchantStore?.Items.FirstOrDefault(x => x.ItemSlot == slot) is not { Definition: not null } offer
+            || merchant.Definition.MerchantStore?.Items.FirstOrDefault(x => x.ItemSlot == slot) is not { Definition: { IsActive: true } } offer
             || player.Inventory is not { } inventory
             || player.GameContext.ItemPrices.GetBuyingPrice(offer) is not { } price)
         {
@@ -57,6 +57,12 @@ public class BuyNpcItemAction
         }
 
         var bought = args.ReplacementItem ?? offer;
+        if (bought.Definition?.IsActive is not true)
+        {
+            ShowFailure();
+            return;
+        }
+
         if (bought != offer && inventory.CheckInvSpace(bought) is null)
         {
             ShowFailure(() => PlayerMessage.InventoryFull);
