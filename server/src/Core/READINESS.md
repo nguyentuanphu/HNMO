@@ -129,6 +129,10 @@ Expect **0 failed** and **0 environment-gated skips** (only the realm-specific s
 - **D3 decided:** keep existing host data with `1.0.9` as the upgrade floor (no migration code yet; preserve IDs and unknown data).
 - **`befdfb13` split:** `Q6` (`PlayerContext` feature-state version increment) and corrected `OQ-4` (`DataUpdateService` transitive block skip respecting sufficient already-installed prerequisite versions) are merged at `80a7ebdb`; **`OQ-5`, `OQ-6`, and `OQ-7` remain parked** until live PostgreSQL testing.
 - **8 non-`GameLogic` `UNCONFIRMED` remarks closed (`c7681378`):** No. 1–7 resolved under Option A (No. 4 keeps `GameServer <id>` fallback; No. 7 default-only note); No. 8 implemented under Option B (`RealmAdmission`).
+- **`RealmAdmission` wiring — open (rule tested, not yet wired):** `HostExtensions.GetAdmission()` currently returns `null` and no code under `server/src/Core/` constructs `RealmAdmission`. Wiring awaits three host-side inputs:
+  - whether Season 9 data is present (`hasSeasonNineData`),
+  - the old list of realms that already ran together (`previousRealms`),
+  - the one season that already had characters (`soleRealmWithCharacters`).
 - **4 `ItemExtensions` stack overloads approved (`3a30485c`):** 3 rules implemented (`14/29`, `14/101`, `14/110`, `>= definition.Durability`, `Durability > 1` keeps limit); item end time awaits spec.
 - **`CashShopCatalogCheck.cs:19` `TODO` retired (`3a30485c`):** replaced with `AdminPanelRealmContext(SeasonKey)`.
 - **Paused awaiting specs (reverted from `core/integration-check`):**
