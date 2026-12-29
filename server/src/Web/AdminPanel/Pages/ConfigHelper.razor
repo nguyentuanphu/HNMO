@@ -46,6 +46,108 @@
     <a class="btn btn-outline-secondary" href="timetable">@L("Open Timetable", "Mở Lịch sự kiện")</a>
 </div>
 
+@{
+    var conflictReport = this.CurrentConflictReport;
+}
+@if (conflictReport.HasConflicts)
+{
+    <div class="card mb-4 @(conflictReport.HasOutOfRange ? "border-danger" : "border-warning")" id="ch-conflict-banner" role="region" aria-label="@L("Live Effective-Value & Manual-Override Conflict Banner", "Cảnh báo Giá trị Hiệu lực & Xung đột Ghi đè Thủ công")">
+        <div class="card-header @(conflictReport.HasOutOfRange ? "bg-danger bg-opacity-10" : "bg-warning bg-opacity-10") d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h2 class="h5 mb-0">
+                    @L("Live Effective-Value Preview & Manual-Override Conflicts",
+                       "Xem trước Giá trị Hiệu lực & Xung đột Ghi đè Thủ công")
+                </h2>
+                <small class="text-muted">
+                    @L("Manual/raw values differ from the selected helper presets. Presets will never overwrite manual overrides silently.",
+                       "Các giá trị thủ công/raw hiện tại khác với gói cấu hình đang chọn. Trợ lý sẽ không tự động ghi đè im lặng.")
+                </small>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge @(conflictReport.HasOutOfRange ? "bg-danger" : "bg-warning text-dark")" id="ch-conflict-count">
+                    @L($"{conflictReport.Conflicts.Count} conflicts", $"{conflictReport.Conflicts.Count} xung đột")
+                </span>
+                @if (conflictReport.HasOutOfRange)
+                {
+                    <span class="badge bg-danger" id="ch-conflict-oor-count">
+                        @L($"{conflictReport.OutOfRangeCount} out-of-range", $"{conflictReport.OutOfRangeCount} ngoài giới hạn")
+                    </span>
+                }
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive mb-3" style="max-height: 260px; overflow-y: auto;">
+                <table class="table table-sm table-striped align-middle mb-0" id="ch-conflict-table">
+                    <thead>
+                        <tr>
+                            <th>@L("Section", "Mục")</th>
+                            <th>@L("Setting", "Thông số")</th>
+                            <th>@L("Current", "Hiện tại")</th>
+                            <th>@L("Preset", "Gói cài sẵn")</th>
+                            <th>@L("Impact Note", "Ảnh hưởng")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in conflictReport.Conflicts)
+                        {
+                            <tr @key="item.Id" class="@(item.IsOutOfRange ? "table-danger" : string.Empty)">
+                                <td class="small fw-semibold">@item.LocalizedSection(IsVi)</td>
+                                <td class="small">@item.LocalizedField(IsVi)</td>
+                                <td class="small">
+                                    <span class="fw-semibold">@item.CurrentValue</span>
+                                    @if (item.IsOutOfRange)
+                                    {
+                                        <span class="badge bg-danger ms-1" data-oor="true">@L("Out of Range", "Ngoài giới hạn")</span>
+                                    }
+                                </td>
+                                <td class="small text-primary fw-semibold">@item.PresetValue</td>
+                                <td class="small text-muted">@item.LocalizedImpactNote(IsVi)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                <div class="form-check mb-0">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="ch-conflict-confirm-overwrite"
+                           @bind="this._confirmOverwriteManualOverrides" />
+                    <label class="form-check-label small fw-semibold" for="ch-conflict-confirm-overwrite">
+                        @L("Confirm Overwrite: I understand applying presets will replace the diverging manual values above.",
+                           "Xác nhận ghi đè: Tôi hiểu việc áp dụng gói sẽ thay thế các giá trị thủ công khác biệt ở trên.")
+                    </label>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="ch-conflict-keep-manual"
+                            @onclick="this.KeepManualValues">
+                        @L("Keep Manual Values", "Giữ giá trị thủ công")
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-warning"
+                            id="ch-conflict-confirm-apply"
+                            disabled="@(!this._confirmOverwriteManualOverrides)"
+                            @onclick="this.ConfirmOverwriteAndApplySelectedPresets">
+                        @L("Confirm Overwrite & Apply Preset", "Xác nhận ghi đè & Áp dụng gói")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert alert-success py-2 mb-3 d-flex align-items-center justify-content-between" id="ch-conflict-none" role="status">
+        <span class="small">
+            @L("Live Effective-Value Check: Current configuration matches selected presets (0 manual-override conflicts).",
+               "Kiểm tra Giá trị Hiệu lực: Cấu hình hiện tại khớp với các gói đã chọn (0 xung đột ghi đè thủ công).")
+        </span>
+    </div>
+}
+
 <div class="card mb-4 border-primary" id="ch-master-hub">
     <div class="card-header bg-primary bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>

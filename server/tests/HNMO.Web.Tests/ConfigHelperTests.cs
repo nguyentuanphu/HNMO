@@ -2364,6 +2364,153 @@ public sealed class ConfigHelperTests
         }
     }
 
+    /// <summary>UX-RAW-13: Conflict evaluator returns 0 conflicts when current live values match selected preset.</summary>
+    [Test]
+    public void ConflictEvaluatorReturnsZeroConflictsWhenCurrentMatchesPreset()
+    {
+        var doc = CreateSamplePresetDocument();
+        var report = ConfigHelperConflictEvaluator.Evaluate(doc, doc);
+
+        Assert.That(report.HasConflicts, Is.False);
+        Assert.That(report.Conflicts, Is.Empty);
+        Assert.That(report.OutOfRangeCount, Is.EqualTo(0));
+        Assert.That(report.HasOutOfRange, Is.False);
+        Assert.That(report.RequiresConfirmation, Is.False);
+    }
+
+    /// <summary>UX-RAW-13: Conflict evaluator flags diverging manual overrides with side-by-side values and EN/VI impact notes.</summary>
+    [Test]
+    public void ConflictEvaluatorFlagsDivergingManualOverridesWithEnViImpactNotes()
+    {
+        var preset = CreateSamplePresetDocument();
+        var current = preset with
+        {
+            Skill = preset.Skill with { ManaMultiplier = 0.60 },
+            Drop = preset.Drop with { ItemDropDurationSeconds = 75 },
+            Economy = preset.Economy with { MaxInventoryMoney = 500_000_000 },
+        };
+
+        var report = ConfigHelperConflictEvaluator.Evaluate(current, preset);
+
+        Assert.That(report.HasConflicts, Is.True);
+        Assert.That(report.RequiresConfirmation, Is.True);
+        Assert.That(report.HasOutOfRange, Is.False);
+        Assert.That(report.Conflicts, Has.Count.EqualTo(3));
+
+        var dropConflict = report.Conflicts.Single(c => c.Id == "drop-item-sec");
+        Assert.That(dropConflict.CurrentValue, Is.EqualTo("75s"));
+        Assert.That(dropConflict.PresetValue, Is.EqualTo("90s").Or.EqualTo("60s"));
+        Assert.That(dropConflict.IsOutOfRange, Is.False);
+        Assert.That(dropConflict.LocalizedSection(false), Is.Not.Empty);
+        Assert.That(dropConflict.LocalizedSection(true), Is.Not.Empty.And.Not.EqualTo(dropConflict.LocalizedSection(false)));
+        Assert.That(dropConflict.LocalizedField(false), Is.EqualTo("Item Drop Duration"));
+        Assert.That(dropConflict.LocalizedField(true), Is.EqualTo("Thời gian tồn tại đồ rơi"));
+        Assert.That(dropConflict.LocalizedImpactNote(false), Does.Contain("75s"));
+        Assert.That(dropConflict.LocalizedImpactNote(true), Does.Contain("75s"));
+    }
+
+    /// <summary>UX-RAW-13: Conflict evaluator flags out-of-range manual raw overrides clearly in EN and VI.</summary>
+    [Test]
+    public void ConflictEvaluatorFlagsOutOfRangeManualOverridesClearlyInEnAndVi()
+    {
+        var preset = CreateSamplePresetDocument();
+        var current = preset with
+        {
+            Skill = preset.Skill with { ManaMultiplier = 9.50 },
+            Drop = preset.Drop with { ItemDropDurationSeconds = 999 },
+            PvpSiege = preset.PvpSiege with { PvpDamageReductionPercent = 95 },
+            SecurityGuard = preset.SecurityGuard with { ExemptLoopback = false },
+        };
+
+        var report = ConfigHelperConflictEvaluator.Evaluate(current, preset);
+
+        Assert.That(report.HasConflicts, Is.True);
+        Assert.That(report.HasOutOfRange, Is.True);
+        Assert.That(report.OutOfRangeCount, Is.EqualTo(4));
+        Assert.That(report.Conflicts.All(c => c.IsOutOfRange), Is.True);
+
+        var dropOor = report.Conflicts.Single(c => c.Id == "drop-item-sec");
+        Assert.That(dropOor.CurrentValue, Is.EqualTo("999s"));
+        Assert.That(dropOor.LocalizedImpactNote(false), Does.Contain("Out-of-range"));
+        Assert.That(dropOor.LocalizedImpactNote(true), Does.Contain("ngoài giới hạn"));
+
+        var loopbackOor = report.Conflicts.Single(c => c.Id == "sec-loopback");
+        Assert.That(loopbackOor.IsOutOfRange, Is.True);
+        Assert.That(loopbackOor.LocalizedImpactNote(false), Does.Contain("Loopback"));
+        Assert.That(loopbackOor.LocalizedImpactNote(true), Does.Contain("Loopback"));
+    }
+
+    /// <summary>UX-RAW-13: bUnit test verifies conflict banner renders in EN/VI and blocks silent overwrite without explicit confirmation.</summary>
+    [Test]
+    public async Task ConfigHelperConflictBannerRendersEnViAndRequiresExplicitConfirmationAsync()
+    {
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = CreateSampleConfiguration(setup);
+                config.ItemDropDuration = TimeSpan.FromSeconds(999);
+                config.MoneyDropDuration = TimeSpan.FromSeconds(120);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using var ctx = CreateBunitContext(provider, config, out _);
+            var page = ctx.Render<ConfigHelper>();
+
+            page.WaitForElement("#ch-conflict-banner", TimeSpan.FromSeconds(5));
+            Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+            var conflictTable = page.Find("#ch-conflict-table");
+            Assert.That(conflictTable.TextContent, Does.Contain("999s"));
+            Assert.That(conflictTable.TextContent, Does.Contain("60s"));
+            Assert.That(conflictTable.TextContent, Does.Contain("120s"));
+            Assert.That(conflictTable.TextContent, Does.Contain("45s"));
+            Assert.That(conflictTable.TextContent, Does.Contain("Out of Range"));
+            Assert.That(page.Find("#ch-conflict-oor-count").TextContent, Does.Contain("1 out-of-range"));
+
+            // Confirm Apply button must remain disabled until confirmation checkbox is checked
+            Assert.That(page.Find("#ch-conflict-confirm-apply").HasAttribute("disabled"), Is.True);
+
+            // Attempting to apply Drop preset without confirmation must be blocked
+            page.Find("#ch-apply-drop-preset").Click();
+            Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Confirm Overwrite"));
+            Assert.That(config.ItemDropDuration, Is.EqualTo(TimeSpan.FromSeconds(999)));
+
+            // Keep Manual Values preserves manual overrides
+            page.Find("#ch-conflict-keep-manual").Click();
+            Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Kept current manual values"));
+            Assert.That(config.ItemDropDuration, Is.EqualTo(TimeSpan.FromSeconds(999)));
+
+            // Vietnamese UI check while conflicts exist
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var pageVi = ctx.Render<ConfigHelper>();
+            pageVi.WaitForElement("#ch-conflict-banner", TimeSpan.FromSeconds(5));
+            Assert.That(pageVi.Find("#ch-conflict-banner").TextContent, Does.Contain("Ngoài giới hạn"));
+            Assert.That(pageVi.Find("#ch-conflict-keep-manual").TextContent, Does.Contain("Giữ giá trị thủ công"));
+            Assert.That(pageVi.Find("#ch-conflict-confirm-apply").TextContent, Does.Contain("Xác nhận ghi đè"));
+            Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+            // Explicit confirmation allows overwrite on EN page
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            page.Find("#ch-conflict-confirm-overwrite").Change(true);
+            Assert.That(page.Find("#ch-conflict-confirm-apply").HasAttribute("disabled"), Is.False);
+            page.Find("#ch-conflict-confirm-apply").Click();
+
+            Assert.That(config.ItemDropDuration, Is.EqualTo(TimeSpan.FromSeconds(60)));
+            Assert.That(config.MoneyDropDuration, Is.EqualTo(TimeSpan.FromSeconds(45)));
+            Assert.That(page.FindAll("#ch-conflict-banner"), Is.Empty);
+            Assert.That(page.FindAll("#ch-conflict-none"), Has.Count.EqualTo(1));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
     private static ConfigHelperPresetService.ConfigHelperPresetDocument CreateSamplePresetDocument() =>
         new(
             SchemaVersion: ConfigHelperPresetService.PresetJsonSchemaVersion,

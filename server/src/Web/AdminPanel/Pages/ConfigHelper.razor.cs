@@ -298,6 +298,14 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private int _secPreAuthMaxConcurrentPerIp = 64;
     private int _secAntiCheatMaxConnectionsPerIp = 3;
+
+    private int _rawItemDropDurationSeconds = 60;
+    private int _rawMoneyDropDurationSeconds = 45;
+    private byte _rawMaxItemOptionLevel = 4;
+    private byte _rawExcellentDropLevelDelta = 25;
+    private bool _confirmOverwriteManualOverrides;
+    private ConfigHelperPresetService.ConfigHelperPresetDocument? _liveManualBaseline;
+    private readonly HashSet<string> _sectionsWithLiveManualOverrides = new(StringComparer.OrdinalIgnoreCase);
     private int _secLoginLimitsMaxWindowsPerIp = 3;
     private bool _secExemptLoopback = true;
     private int _secAccountSafetyMaxWrongTries = 5;
@@ -427,19 +435,24 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 this._selectedMonsterMapNumber = this._maps[0].Number;
             }
 
+            this._rawItemDropDurationSeconds = (int)Math.Round(config.ItemDropDuration.TotalSeconds);
+            this._rawMoneyDropDurationSeconds = (int)Math.Round(config.MoneyDropDuration.TotalSeconds);
+            this._rawMaxItemOptionLevel = config.MaximumItemOptionLevelDrop;
+            this._rawExcellentDropLevelDelta = config.ExcellentItemDropLevelDelta;
+
             this._itemDropDurationSeconds = Math.Clamp(
-                (int)Math.Round(config.ItemDropDuration.TotalSeconds),
+                this._rawItemDropDurationSeconds,
                 ConfigHelperPresetService.MinDropDurationSeconds,
                 ConfigHelperPresetService.MaxDropDurationSeconds);
             this._moneyDropDurationSeconds = Math.Clamp(
-                (int)Math.Round(config.MoneyDropDuration.TotalSeconds),
+                this._rawMoneyDropDurationSeconds,
                 ConfigHelperPresetService.MinDropDurationSeconds,
                 ConfigHelperPresetService.MaxDropDurationSeconds);
             this._maxItemOptionLevel = Math.Clamp(
-                config.MaximumItemOptionLevelDrop,
+                this._rawMaxItemOptionLevel,
                 ConfigHelperPresetService.MinMaxItemOptionLevel,
                 ConfigHelperPresetService.MaxMaxItemOptionLevel);
-            this._excellentDropLevelDelta = config.ExcellentItemDropLevelDelta;
+            this._excellentDropLevelDelta = this._rawExcellentDropLevelDelta;
 
             await this.LoadScheduleStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadPvpSiegeStateAsync(config, cancellationToken).ConfigureAwait(true);
@@ -449,6 +462,8 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             await this.LoadGuildPartySocialStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadSecurityGuardStateAsync(cancellationToken).ConfigureAwait(true);
             await this.LoadSeasonNineStateAsync(cancellationToken).ConfigureAwait(true);
+
+            this.InitializeConflictBaseline();
         }
         catch (OperationCanceledException)
         {
@@ -772,6 +787,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyPvpSiegePreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("pvpSiege"))
+        {
+            return;
+        }
+
         var opts = this.CurrentPvpSiegeOptions(out var validTime);
         if (!validTime)
         {
@@ -790,6 +810,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._pvpSiegeRollbackSnapshot = result.RollbackSnapshot;
         this._pvpSiegeDirty = true;
+        this.MarkSectionSyncedAfterApply("pvpSiege");
         this.SetStatus(
             L($"Applied PvP / Duel / Siege tuning ({result.UpdatedSectionsCount} sections updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình PvP / Thách đấu / Công thành ({result.UpdatedSectionsCount} mục được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1016,6 +1037,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyEconomyPreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("economy"))
+        {
+            return;
+        }
+
         var result = ConfigHelperPresetService.ApplyEconomyTuning(this._economyState, this.CurrentEconomyOptions(), IsVi);
         if (!result.Success)
         {
@@ -1025,6 +1051,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._economyRollbackSnapshot = result.RollbackSnapshot;
         this._economyDirty = true;
+        this.MarkSectionSyncedAfterApply("economy");
         this.SetStatus(
             L($"Applied economy tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedJewelGroupsCount} jewel drop groups updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình kinh tế ({result.UpdatedSectionsCount} mục, {result.UpdatedJewelGroupsCount} nhóm rơi Ngọc). Nhấn Lưu thay đổi để ghi lại."),
@@ -1273,6 +1300,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyProgressionPreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("progression"))
+        {
+            return;
+        }
+
         var result = ConfigHelperPresetService.ApplyProgressionTuning(
             this._progressionState,
             this.CurrentProgressionOptions(),
@@ -1286,6 +1318,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._progressionRollbackSnapshot = result.RollbackSnapshot;
         this._progressionDirty = true;
+        this.MarkSectionSyncedAfterApply("progression");
         this.SetStatus(
             L($"Applied progression tuning ({result.UpdatedSectionsCount} sections, {result.UpdatedClassesCount} classes updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình tiến trình ({result.UpdatedSectionsCount} mục, {result.UpdatedClassesCount} lớp nhân vật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1410,6 +1443,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyShopVipPreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("shopVip"))
+        {
+            return;
+        }
+
         var result = ConfigHelperPresetService.ApplyShopVipTuning(this._shopVipState, this.CurrentShopVipOptions(), IsVi);
         if (!result.Success)
         {
@@ -1422,6 +1460,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._shopVipRollbackSnapshot = result.RollbackSnapshot;
         this._shopVipDirty = true;
         this.SyncShopVipFieldsFromState();
+        this.MarkSectionSyncedAfterApply("shopVip");
         this.SetStatus(
             L($"Applied Cash Shop, VIP & WebShop pricing safety rules ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} VIP tiers, {result.UpdatedWebShopCount} WebShop items). Click Save Changes to persist.",
               $"Đã áp dụng quy tắc an toàn giá Cash Shop, VIP & WebShop ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} bậc VIP, {result.UpdatedWebShopCount} mục WebShop). Nhấn Lưu thay đổi để ghi lại."),
@@ -1523,12 +1562,19 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplySkillPreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("skill"))
+        {
+            return;
+        }
+
         var result = ConfigHelperPresetService.ApplySkillTuning(this._skills, this.CurrentSkillOptions(), IsVi);
         if (!result.Success)
         {
             this.SetStatus(result.ErrorMessage ?? L("Invalid skill preset values.", "Thông số gói kỹ năng không hợp lệ."), isError: true);
             return;
         }
+
+        this.MarkSectionSyncedAfterApply("skill");
 
         this.SetStatus(
             L($"Applied skill preset ({result.UpdatedManaCount} Mana, {result.UpdatedAbilityCount} AG, {result.UpdatedDurationCount} Buff durations updated). Click Save Changes to persist.",
@@ -1538,7 +1584,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyDropPreset()
     {
-        if (this._gameConfiguration is null)
+        if (this._gameConfiguration is null || !this.EnsureOverwriteConfirmedForSection("drop"))
         {
             return;
         }
@@ -1550,6 +1596,12 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        this._rawItemDropDurationSeconds = this._itemDropDurationSeconds;
+        this._rawMoneyDropDurationSeconds = this._moneyDropDurationSeconds;
+        this._rawMaxItemOptionLevel = this._maxItemOptionLevel;
+        this._rawExcellentDropLevelDelta = this._excellentDropLevelDelta;
+        this.MarkSectionSyncedAfterApply("drop");
+
         this.SetStatus(
             L($"Applied drop preset ({result.UpdatedGroupsCount} drop groups updated). Click Save Changes to persist.",
               $"Đã áp dụng gói tỉ lệ rơi ({result.UpdatedGroupsCount} nhóm rơi được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1558,7 +1610,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyChaosPreset()
     {
-        if (this._gameConfiguration is null)
+        if (this._gameConfiguration is null || !this.EnsureOverwriteConfirmedForSection("chaosMix"))
         {
             return;
         }
@@ -1570,6 +1622,8 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        this.MarkSectionSyncedAfterApply("chaosMix");
+
         this.SetStatus(
             L($"Applied Chaos Mix preset ({result.UpdatedCraftingsCount} recipes updated). Click Save Changes to persist.",
               $"Đã áp dụng gói Chaos Mix ({result.UpdatedCraftingsCount} công thức được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1578,7 +1632,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyMonsterPreset()
     {
-        if (this._gameConfiguration is null)
+        if (this._gameConfiguration is null || !this.EnsureOverwriteConfirmedForSection("monster"))
         {
             return;
         }
@@ -1590,6 +1644,8 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             return;
         }
 
+        this.MarkSectionSyncedAfterApply("monster");
+
         this.SetStatus(
             L($"Applied monster preset ({result.UpdatedMonstersCount} monsters across {result.UpdatedMapsCount} maps updated). Click Save Changes to persist.",
               $"Đã áp dụng gói quái vật ({result.UpdatedMonstersCount} quái trên {result.UpdatedMapsCount} bản đồ được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1598,6 +1654,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplySchedulePreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("schedule"))
+        {
+            return;
+        }
+
         if (!TimeOnly.TryParseExact(this._scheduleStartTimeText, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
             this.SetStatus(
@@ -1615,6 +1676,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._scheduleRollbackSnapshot = result.RollbackSnapshot;
         this._scheduleDirty = true;
+        this.MarkSectionSyncedAfterApply("schedule");
         this.SetStatus(
             L($"Applied schedule / respawn preset ({result.UpdatedEntriesCount} entries updated). Click Save Changes to persist.",
               $"Đã áp dụng lịch sự kiện / hồi sinh boss ({result.UpdatedEntriesCount} mục được cập nhật). Nhấn Lưu thay đổi để ghi lại."),
@@ -1626,6 +1688,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         var result = ConfigHelperPresetService.ResetScheduleToDefaults(this._scheduleState, this._scheduleTarget);
         this._scheduleRollbackSnapshot = result.RollbackSnapshot;
         this._scheduleDirty = true;
+        this.MarkSectionSyncedAfterApply("schedule");
         this.SetStatus(
             L($"Reset {result.UpdatedEntriesCount} entries to Season 9 defaults (Dark Elf 412 = 3h). Click Save Changes to persist.",
               $"Đã khôi phục {result.UpdatedEntriesCount} mục về mặc định Season 9 (Dark Elf 412 = 3h). Nhấn Lưu thay đổi để ghi lại."),
@@ -2070,6 +2133,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplyGuildPartySocialPreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("guildPartySocial"))
+        {
+            return;
+        }
+
         var result = ConfigHelperPresetService.ApplyGuildPartySocialTuning(
             this._guildPartySocialState,
             this.CurrentGuildPartySocialOptions(),
@@ -2085,6 +2153,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._guildPartySocialRollbackSnapshot = result.RollbackSnapshot;
         this._guildPartySocialDirty = true;
+        this.MarkSectionSyncedAfterApply("guildPartySocial");
         this.SetStatus(
             L($"Applied Guild, Alliance, Party-EXP & Social limits ({result.UpdatedCount} settings updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình Bang hội, Liên minh, EXP Tổ đội & Giao tiếp ({result.UpdatedCount} mục). Nhấn Lưu thay đổi để ghi lại."),
@@ -2277,6 +2346,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplySecurityGuardPreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("securityGuard"))
+        {
+            return;
+        }
+
         var result = ConfigHelperPresetService.ApplySecurityGuardTuning(
             this._securityGuardState,
             this.CurrentSecurityGuardOptions(),
@@ -2291,6 +2365,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._securityGuardRollbackSnapshot = result.RollbackSnapshot;
         this._securityGuardDirty = true;
+        this.MarkSectionSyncedAfterApply("securityGuard");
         this.SetStatus(
             L($"Applied Security Guard settings ({result.UpdatedCount} settings updated; loopback 127.0.0.1 remains exempt). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình Bảo vệ Bảo mật ({result.UpdatedCount} mục; luôn miễn trừ loopback 127.0.0.1). Nhấn Lưu thay đổi để ghi lại."),
@@ -2406,6 +2481,11 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
     private void ApplySeasonNinePreset()
     {
+        if (!this.EnsureOverwriteConfirmedForSection("seasonNine"))
+        {
+            return;
+        }
+
         var result = ConfigHelperPresetService.ApplySeasonNineTuning(
             this._seasonNineState,
             this.CurrentSeasonNineOptions(),
@@ -2421,6 +2501,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
 
         this._seasonNineRollbackSnapshot = result.RollbackSnapshot;
         this._seasonNineDirty = true;
+        this.MarkSectionSyncedAfterApply("seasonNine");
         this.SetStatus(
             L($"Applied Season 9 Master Skill, Muun & Pentagram tuning ({result.UpdatedCount} settings updated). Click Save Changes to persist.",
               $"Đã áp dụng cấu hình Master Skill, Muun & Pentagram Season 9 ({result.UpdatedCount} mục). Nhấn Lưu thay đổi để ghi lại."),
@@ -2894,6 +2975,345 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
         this._presetIoSuccess = L(
             $"Applied imported JSON preset ({appliedCount} changed settings). Click Save Changes to persist.",
             $"Đã áp dụng gói JSON đã nhập ({appliedCount} thông số thay đổi). Nhấn Lưu thay đổi để ghi lại.");
+        this._sectionsWithLiveManualOverrides.Clear();
+        this._confirmOverwriteManualOverrides = false;
+        this._rawItemDropDurationSeconds = this._itemDropDurationSeconds;
+        this._rawMoneyDropDurationSeconds = this._moneyDropDurationSeconds;
+        this._rawMaxItemOptionLevel = this._maxItemOptionLevel;
+        this._rawExcellentDropLevelDelta = this._excellentDropLevelDelta;
+        this._liveManualBaseline = this.BuildCurrentPresetDocument();
         this.SetStatus(this._presetIoSuccess, isError: false);
+    }
+
+    private ConfigHelperConflictEvaluator.ConflictReport CurrentConflictReport
+    {
+        get
+        {
+            if (this._liveManualBaseline is null)
+            {
+                return ConfigHelperConflictEvaluator.ConflictReport.Empty;
+            }
+
+            return ConfigHelperConflictEvaluator.Evaluate(
+                this.BuildLiveManualDocument(),
+                this.BuildSelectedPresetDocument());
+        }
+    }
+
+    private void InitializeConflictBaseline()
+    {
+        this._sectionsWithLiveManualOverrides.Clear();
+        this._confirmOverwriteManualOverrides = false;
+        this._liveManualBaseline = this.BuildLiveManualDocumentCore();
+
+        var report = ConfigHelperConflictEvaluator.Evaluate(
+            this._liveManualBaseline,
+            this.BuildSelectedPresetDocument());
+
+        foreach (var conflict in report.Conflicts)
+        {
+            if (conflict.IsOutOfRange ||
+                conflict.SectionKey is "skill" or "drop" or "chaosMix" or "monster" or "schedule")
+            {
+                this._sectionsWithLiveManualOverrides.Add(conflict.SectionKey);
+            }
+        }
+    }
+
+    private bool EnsureOverwriteConfirmedForSection(string sectionKey)
+    {
+        if (!this._sectionsWithLiveManualOverrides.Contains(sectionKey) || this._confirmOverwriteManualOverrides)
+        {
+            return true;
+        }
+
+        this.SetStatus(
+            L("Manual or out-of-range overrides detected. Check 'Confirm Overwrite' in the Conflict Banner before applying this preset.",
+              "Phát hiện giá trị ghi đè thủ công hoặc ngoài giới hạn. Hãy tick 'Xác nhận ghi đè' tại bảng cảnh báo xung đột trước khi áp dụng."),
+            isError: true);
+        return false;
+    }
+
+    private void MarkSectionSyncedAfterApply(string sectionKey)
+    {
+        this._sectionsWithLiveManualOverrides.Remove(sectionKey);
+        this._confirmOverwriteManualOverrides = false;
+        this._liveManualBaseline = this.BuildLiveManualDocumentCore();
+    }
+
+    private void KeepManualValues()
+    {
+        if (this._liveManualBaseline is { } baseline)
+        {
+            this._manaMultiplier = baseline.Skill.ManaMultiplier;
+            this._abilityMultiplier = baseline.Skill.AbilityMultiplier;
+            this._buffDurationMultiplier = baseline.Skill.BuffDurationMultiplier;
+
+            this._dropChanceMultiplier = baseline.Drop.DropChanceMultiplier;
+            this._dropScope = baseline.Drop.Scope;
+            this._applyGeneralDropSettings = baseline.Drop.ApplyGeneralDropSettings;
+            this._itemDropDurationSeconds = Math.Clamp(
+                baseline.Drop.ItemDropDurationSeconds,
+                ConfigHelperPresetService.MinDropDurationSeconds,
+                ConfigHelperPresetService.MaxDropDurationSeconds);
+            this._moneyDropDurationSeconds = Math.Clamp(
+                baseline.Drop.MoneyDropDurationSeconds,
+                ConfigHelperPresetService.MinDropDurationSeconds,
+                ConfigHelperPresetService.MaxDropDurationSeconds);
+            this._maxItemOptionLevel = (byte)Math.Clamp(
+                baseline.Drop.MaxItemOptionLevel,
+                ConfigHelperPresetService.MinMaxItemOptionLevel,
+                ConfigHelperPresetService.MaxMaxItemOptionLevel);
+            this._excellentDropLevelDelta = baseline.Drop.ExcellentDropLevelDelta;
+        }
+
+        this._confirmOverwriteManualOverrides = false;
+        this.SetStatus(
+            L("Kept current manual values; preset overwrite was not applied.",
+              "Đã giữ nguyên các giá trị thủ công hiện tại; chưa ghi đè gói cấu hình."),
+            isError: false);
+    }
+
+    private void ConfirmOverwriteAndApplySelectedPresets()
+    {
+        if (!this._confirmOverwriteManualOverrides)
+        {
+            this.SetStatus(
+                L("Please check 'Confirm Overwrite' before applying presets over manual values.",
+                  "Vui lòng tick 'Xác nhận ghi đè' trước khi áp dụng gói lên giá trị thủ công."),
+                isError: true);
+            return;
+        }
+
+        var selected = this.BuildSelectedPresetDocument();
+        var conflictSections = this.CurrentConflictReport.Conflicts
+            .Select(c => c.SectionKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (conflictSections.Contains("skill") && this._skills.Count > 0)
+        {
+            this._manaMultiplier = selected.Skill.ManaMultiplier;
+            this._abilityMultiplier = selected.Skill.AbilityMultiplier;
+            this._buffDurationMultiplier = selected.Skill.BuffDurationMultiplier;
+            ConfigHelperPresetService.ApplySkillTuning(this._skills, selected.Skill, IsVi);
+        }
+
+        if (conflictSections.Contains("drop") && this._gameConfiguration is not null)
+        {
+            this._dropChanceMultiplier = selected.Drop.DropChanceMultiplier;
+            this._dropScope = selected.Drop.Scope;
+            this._applyGeneralDropSettings = selected.Drop.ApplyGeneralDropSettings;
+            this._itemDropDurationSeconds = selected.Drop.ItemDropDurationSeconds;
+            this._moneyDropDurationSeconds = selected.Drop.MoneyDropDurationSeconds;
+            this._maxItemOptionLevel = selected.Drop.MaxItemOptionLevel;
+            this._excellentDropLevelDelta = selected.Drop.ExcellentDropLevelDelta;
+            this._rawItemDropDurationSeconds = selected.Drop.ItemDropDurationSeconds;
+            this._rawMoneyDropDurationSeconds = selected.Drop.MoneyDropDurationSeconds;
+            this._rawMaxItemOptionLevel = selected.Drop.MaxItemOptionLevel;
+            this._rawExcellentDropLevelDelta = selected.Drop.ExcellentDropLevelDelta;
+            ConfigHelperPresetService.ApplyDropTuning(this._gameConfiguration, selected.Drop, IsVi);
+        }
+
+        if (conflictSections.Contains("chaosMix") && this._gameConfiguration is not null)
+        {
+            this._chaosSuccessMultiplier = selected.ChaosMix.SuccessRateMultiplier;
+            this._chaosZenMultiplier = selected.ChaosMix.ZenCostMultiplier;
+            this._chaosMaxSuccessCap = selected.ChaosMix.MaxSuccessPercentCap;
+            this._chaosScope = selected.ChaosMix.Scope;
+            ConfigHelperPresetService.ApplyChaosMixTuning(this._gameConfiguration, selected.ChaosMix, IsVi);
+        }
+
+        if (conflictSections.Contains("monster") && this._gameConfiguration is not null)
+        {
+            this._monsterHealthMultiplier = selected.Monster.HealthMultiplier;
+            this._monsterDamageMultiplier = selected.Monster.DamageMultiplier;
+            this._monsterDefenseMultiplier = selected.Monster.DefenseMultiplier;
+            ConfigHelperPresetService.ApplyMonsterTuning(this._gameConfiguration, selected.Monster, IsVi);
+        }
+
+        if (conflictSections.Contains("schedule"))
+        {
+            this._scheduleIntervalMinutes = selected.Schedule.IntervalMinutes;
+            var res = ConfigHelperPresetService.ApplyScheduleTuning(this._scheduleState, selected.Schedule, IsVi);
+            if (res.Success)
+            {
+                this._scheduleRollbackSnapshot = res.RollbackSnapshot;
+                this._scheduleDirty = true;
+            }
+        }
+
+        if (conflictSections.Contains("pvpSiege"))
+        {
+            var res = ConfigHelperPresetService.ApplyPvpSiegeTuning(this._pvpSiegeState, selected.PvpSiege, this.IsClassicSeason, IsVi);
+            if (res.Success)
+            {
+                this._pvpSiegeRollbackSnapshot = res.RollbackSnapshot;
+                this._pvpSiegeDirty = true;
+                this.SyncPvpSiegeFieldsFromState();
+            }
+        }
+
+        if (conflictSections.Contains("economy"))
+        {
+            var res = ConfigHelperPresetService.ApplyEconomyTuning(this._economyState, selected.Economy, IsVi);
+            if (res.Success)
+            {
+                this._economyRollbackSnapshot = res.RollbackSnapshot;
+                this._economyDirty = true;
+                this.SyncEconomyFieldsFromState();
+            }
+        }
+
+        if (conflictSections.Contains("progression"))
+        {
+            var res = ConfigHelperPresetService.ApplyProgressionTuning(this._progressionState, selected.Progression, this.IsClassicSeason, IsVi);
+            if (res.Success)
+            {
+                this._progressionRollbackSnapshot = res.RollbackSnapshot;
+                this._progressionDirty = true;
+                this.SyncProgressionFieldsFromState();
+            }
+        }
+
+        if (conflictSections.Contains("shopVip"))
+        {
+            var res = ConfigHelperPresetService.ApplyShopVipTuning(this._shopVipState, selected.ShopVip, IsVi);
+            if (res.Success)
+            {
+                this._shopVipRollbackSnapshot = res.RollbackSnapshot;
+                this._shopVipDirty = true;
+                this.SyncShopVipFieldsFromState();
+            }
+        }
+
+        if (conflictSections.Contains("guildPartySocial"))
+        {
+            var res = ConfigHelperPresetService.ApplyGuildPartySocialTuning(this._guildPartySocialState, selected.GuildPartySocial, this._persistenceContext, IsVi);
+            if (res.Success)
+            {
+                this._guildPartySocialRollbackSnapshot = res.RollbackSnapshot;
+                this._guildPartySocialDirty = true;
+                this.SyncGuildPartySocialFieldsFromState();
+            }
+        }
+
+        if (conflictSections.Contains("securityGuard"))
+        {
+            var res = ConfigHelperPresetService.ApplySecurityGuardTuning(this._securityGuardState, selected.SecurityGuard, IsVi);
+            if (res.Success)
+            {
+                this._securityGuardRollbackSnapshot = res.RollbackSnapshot;
+                this._securityGuardDirty = true;
+                this.SyncSecurityGuardFieldsFromState();
+            }
+        }
+
+        if (this.IsSeasonNine && conflictSections.Contains("seasonNine") && selected.SeasonNine is { } s9)
+        {
+            var res = ConfigHelperPresetService.ApplySeasonNineTuning(this._seasonNineState, s9, true, IsVi);
+            if (res.Success)
+            {
+                this._seasonNineRollbackSnapshot = res.RollbackSnapshot;
+                this._seasonNineDirty = true;
+                this.SyncSeasonNineFieldsFromState();
+            }
+        }
+
+        this._sectionsWithLiveManualOverrides.Clear();
+        this._confirmOverwriteManualOverrides = false;
+        this._liveManualBaseline = this.BuildLiveManualDocumentCore();
+        this.SetStatus(
+            L($"Confirmed overwrite and applied selected presets across {conflictSections.Count} section(s). Click Save Changes to persist.",
+              $"Đã xác nhận ghi đè và áp dụng gói đã chọn cho {conflictSections.Count} mục. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private ConfigHelperPresetService.ConfigHelperPresetDocument BuildLiveManualDocument()
+    {
+        var current = this.BuildLiveManualDocumentCore();
+        if (this._liveManualBaseline is null)
+        {
+            return current;
+        }
+
+        return current;
+    }
+
+    private ConfigHelperPresetService.ConfigHelperPresetDocument BuildLiveManualDocumentCore()
+    {
+        var doc = this.BuildCurrentPresetDocument();
+        var clampedItem = Math.Clamp(
+            this._rawItemDropDurationSeconds,
+            ConfigHelperPresetService.MinDropDurationSeconds,
+            ConfigHelperPresetService.MaxDropDurationSeconds);
+        var clampedMoney = Math.Clamp(
+            this._rawMoneyDropDurationSeconds,
+            ConfigHelperPresetService.MinDropDurationSeconds,
+            ConfigHelperPresetService.MaxDropDurationSeconds);
+        var clampedOpt = (byte)Math.Clamp(
+            this._rawMaxItemOptionLevel,
+            ConfigHelperPresetService.MinMaxItemOptionLevel,
+            ConfigHelperPresetService.MaxMaxItemOptionLevel);
+
+        var drop = doc.Drop with
+        {
+            ItemDropDurationSeconds = this._itemDropDurationSeconds == clampedItem ? this._rawItemDropDurationSeconds : this._itemDropDurationSeconds,
+            MoneyDropDurationSeconds = this._moneyDropDurationSeconds == clampedMoney ? this._rawMoneyDropDurationSeconds : this._moneyDropDurationSeconds,
+            MaxItemOptionLevel = this._maxItemOptionLevel == clampedOpt ? this._rawMaxItemOptionLevel : this._maxItemOptionLevel,
+            ExcellentDropLevelDelta = this._excellentDropLevelDelta == this._rawExcellentDropLevelDelta ? this._rawExcellentDropLevelDelta : this._excellentDropLevelDelta,
+        };
+
+        return doc with { Drop = drop };
+    }
+
+    private ConfigHelperPresetService.ConfigHelperPresetDocument BuildSelectedPresetDocument()
+    {
+        var skill = ConfigHelperPresetService.SkillPresets.FirstOrDefault(p => p.Id == this._selectedSkillPresetId)?.Options
+                    ?? ConfigHelperPresetService.SkillPresets[0].Options;
+        var drop = ConfigHelperPresetService.DropPresets.FirstOrDefault(p => p.Id == this._selectedDropPresetId)?.Options
+                   ?? ConfigHelperPresetService.DropPresets[1].Options;
+        var chaos = ConfigHelperPresetService.ChaosMixPresets.FirstOrDefault(p => p.Id == this._selectedChaosPresetId)?.Options
+                    ?? ConfigHelperPresetService.ChaosMixPresets[1].Options;
+        var monPreset = ConfigHelperPresetService.MonsterPresets.FirstOrDefault(p => p.Id == this._selectedMonsterPresetId)
+                        ?? ConfigHelperPresetService.MonsterPresets[1];
+        var monster = new ConfigHelperPresetService.MonsterTuningOptions(
+            this._monsterMapScope,
+            this._selectedMonsterMapNumber,
+            monPreset.HealthMultiplier,
+            monPreset.DamageMultiplier,
+            monPreset.DefenseMultiplier);
+        var schedPreset = ConfigHelperPresetService.ScheduleIntervalPresets.FirstOrDefault(p => p.Id == this._selectedSchedulePresetId)
+                          ?? ConfigHelperPresetService.ScheduleIntervalPresets[3];
+        var schedule = this.CurrentScheduleOptions() with { IntervalMinutes = schedPreset.IntervalMinutes };
+        var pvp = ConfigHelperPresetService.PvpSiegePresets.FirstOrDefault(p => p.Id == this._selectedPvpSiegePresetId)?.Options
+                  ?? ConfigHelperPresetService.PvpSiegePresets[0].Options;
+        var eco = ConfigHelperPresetService.EconomyPresets.FirstOrDefault(p => p.Id == this._selectedEconomyPresetId)?.Options
+                  ?? ConfigHelperPresetService.EconomyPresets[0].Options;
+        var prog = ConfigHelperPresetService.ProgressionPresets.FirstOrDefault(p => p.Id == this._selectedProgressionPresetId)?.Options
+                   ?? ConfigHelperPresetService.ProgressionPresets[0].Options;
+        var shop = ConfigHelperPresetService.ShopVipPresets.FirstOrDefault(p => p.Id == this._selectedShopVipPresetId)?.Options
+                   ?? ConfigHelperPresetService.ShopVipPresets[0].Options;
+        var gps = ConfigHelperPresetService.GuildPartySocialPresets.FirstOrDefault(p => p.Id == this._selectedGuildPartySocialPresetId)?.Options
+                  ?? ConfigHelperPresetService.GuildPartySocialPresets[0].Options;
+        var sec = ConfigHelperPresetService.SecurityGuardPresets.FirstOrDefault(p => p.Id == this._selectedSecurityPresetId)?.Options
+                  ?? ConfigHelperPresetService.SecurityGuardPresets[1].Options;
+        var s9 = ConfigHelperPresetService.SeasonNinePresets.FirstOrDefault(p => p.Id == this._selectedSeasonNinePresetId)?.Options
+                 ?? ConfigHelperPresetService.SeasonNinePresets[0].Options;
+
+        return new ConfigHelperPresetService.ConfigHelperPresetDocument(
+            SchemaVersion: ConfigHelperPresetService.PresetJsonSchemaVersion,
+            Season: this.ActiveCatalogSeasonKey,
+            Skill: skill,
+            Drop: drop,
+            ChaosMix: chaos,
+            Monster: monster,
+            Schedule: schedule,
+            PvpSiege: pvp,
+            Economy: eco,
+            Progression: prog,
+            ShopVip: shop,
+            GuildPartySocial: gps,
+            SecurityGuard: sec,
+            SeasonNine: this.IsSeasonNine ? s9 : null);
     }
 }
