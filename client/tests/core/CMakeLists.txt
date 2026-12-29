@@ -257,4 +257,9 @@ endif()
     SOURCES
         test_font_glyph_fallback_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Text/FontGlyphFallbackGuard.cpp
+
+    NAME safe_filename_guard_tests
+    SOURCES
+        test_safe_filename_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/SafeFilenameGuard.cpp
 )
