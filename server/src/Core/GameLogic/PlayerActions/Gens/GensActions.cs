@@ -117,12 +117,26 @@ public class GensActions
             (result, items) = (GensRewardResult.Success, found);
         }
 
+        if (result == GensRewardResult.Success && player.HasOfferedItems)
+        {
+            player.ShowMessage(() => player.GetText("Close trade or crafting before claiming your Gens reward.", "Hãy đóng giao dịch hoặc ghép đồ trước khi nhận thưởng Gens."));
+            return;
+        }
+
         if (result == GensRewardResult.Success)
         {
-            // The claim and the items come into the same save. If it fails, the next one stores both.
-            player.GensMember!.RewardClaimedAt = now;
-            await GiveAsync(player, items).ConfigureAwait(false);
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            // The claim and the items come into the same save. Roll back if adding any item fails.
+            var previousClaimedAt = player.GensMember!.RewardClaimedAt;
+            player.GensMember.RewardClaimedAt = now;
+            if (!await GiveAsync(player, items).ConfigureAwait(false))
+            {
+                player.GensMember.RewardClaimedAt = previousClaimedAt;
+                result = GensRewardResult.InventoryFull;
+            }
+            else
+            {
+                await player.SaveProgressAsync().ConfigureAwait(false);
+            }
         }
 
         player.Show<IGensViewPlugIn>(x => x.ShowRewardResultAsync(result));
@@ -136,17 +150,32 @@ public class GensActions
             ? [.. Enumerable.Repeat(new TemporaryItem { Definition = kind, Durability = kind.Durability }, Math.Max(0, reward.Count))]
             : [];
 
-    /// <summary>Gives the items, which have enough space. Missing: the trace of the items, which has to know that they are a reward of the gens.</summary>
-    private static async ValueTask GiveAsync(Player player, IEnumerable<Item> items)
+    /// <summary>Gives the items, rolling back all inserted items if any insertion fails.</summary>
+    private static async ValueTask<bool> GiveAsync(Player player, IEnumerable<Item> items)
     {
+        var added = new List<Item>();
         foreach (var values in items)
         {
             var item = player.CreateStoredItem(values);
-            if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
+            if (!await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
             {
-                player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
-                ItemExpirySender.QueueItemExpiry(player, item);
+                foreach (var rollbackItem in added)
+                {
+                    await player.Inventory.RemoveItemAsync(rollbackItem).ConfigureAwait(false);
+                }
+
+                return false;
             }
+
+            added.Add(item);
         }
+
+        foreach (var item in added)
+        {
+            player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+            ItemExpirySender.QueueItemExpiry(player, item);
+        }
+
+        return true;
     }
 }

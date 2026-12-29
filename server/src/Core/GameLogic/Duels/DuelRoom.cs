@@ -149,6 +149,11 @@ public sealed class DuelRoom
                 return null;
             }
 
+            if (!player.IsAlive || player.IsInGuildWar || player.HasOfferedItems)
+            {
+                return null;
+            }
+
             if (this._spectators.Count >= this._settings.MaximumSpectatorsPerDuelRoom)
             {
                 return false;
@@ -373,23 +378,31 @@ public sealed class DuelRoom
     private void Close()
     {
         List<Player> leaving;
+        HashSet<Player> spectators;
         lock (this._lock)
         {
+            spectators = [.. this._spectators];
             leaving = [.. this.AllPlayers.Where(x => x.LeaveDuel(this))];
+            this._spectators = [];
         }
 
         this._manager.Release(this);
         foreach (var player in leaving)
         {
-            this.LetGo(player);
+            this.LetGo(player, spectators.Contains(player));
         }
     }
 
-    private void LetGo(Player player)
+    private void LetGo(Player player, bool wasSpectator)
     {
-        if (this._state is DuelState.DuelFinished || this._ended.Task.IsCompleted || this._spectators.Contains(player))
+        if (this._state is DuelState.DuelFinished || this._ended.Task.IsCompleted || wasSpectator)
         {
             player.Show<IDuelEndedPlugIn>(x => x.DuelEndedAsync());
+        }
+
+        if (wasSpectator)
+        {
+            RunSeparately(player, () => player.SetHiddenAsync(Player.Disguise.Spectator, false));
         }
 
         RunSeparately(player, () => this.SendAwayAsync(player));

@@ -308,6 +308,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets a value indicating whether the player fights in a duel which was accepted, or watches one.</summary>
     internal bool IsInDuel => this._duelRoom is { State: not DuelState.DuelRequested };
 
+    /// <summary>Gets a value indicating whether the player is currently watching a duel as a spectator.</summary>
+    internal bool IsDuelSpectator => this._duelRoom is { } room && room.GetOpponent(this) is null;
+
     /// <summary>Gets a value indicating whether the caller is a part of something which has to end before the player can leave.</summary>
     private bool IsInsideOfOwnWork => this._persistence.IsInside || WorkQueue.IsInside || this._leavingFlow.Value is { Task.IsCompleted: false };
 
