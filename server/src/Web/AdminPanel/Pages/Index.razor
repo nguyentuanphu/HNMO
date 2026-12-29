@@ -91,6 +91,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostQuickStatusStrip />
     <HostOnboardingChecklist />
+    <HostSupportSummary />
     @{
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var readySteps = this._checklist.CompletedCount;
