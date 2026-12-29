@@ -118,6 +118,106 @@ public class TopUpMilestonesPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         return true;
     }
 
+    /// <summary>Enqueues an owed milestone reward for <paramref name="login"/>.</summary>
+    public void EnqueueOwedReward(string login, long zen, int coins = 0, HNMO.DataModel.Configuration.CashShopCoinType coinType = HNMO.DataModel.Configuration.CashShopCoinType.GoblinPoints, string stepId = "")
+    {
+        if (string.IsNullOrWhiteSpace(login) || (zen <= 0 && coins <= 0))
+        {
+            return;
+        }
+
+        var cfg = this.Configuration ?? new TopUpMilestonesConfiguration();
+        this.StateStore.Update<MilestonesState>(
+            cfg.FileName,
+            SectionKey,
+            existing =>
+            {
+                var state = existing ?? new MilestonesState();
+                var key = login.Trim();
+                if (!state.Accounts.TryGetValue(key, out var acc))
+                {
+                    acc = new AccountMilestones();
+                    state.Accounts[key] = acc;
+                }
+
+                acc.Owed.Add(new OwedMilestoneReward
+                {
+                    Id = Guid.NewGuid().ToString("N")[..12],
+                    StepId = stepId,
+                    Zen = Math.Max(0, zen),
+                    Coins = Math.Max(0, coins),
+                    CoinType = coinType,
+                });
+                return state;
+            });
+    }
+
+    /// <summary>Delivers any owed milestone rewards queued for <paramref name="player"/>.</summary>
+    public async ValueTask<int> TryTakeOwedAsync(Player player)
+    {
+        if (player.Account is not { } account)
+        {
+            return 0;
+        }
+
+        return await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            var cfg = this.Configuration ?? new TopUpMilestonesConfiguration();
+            var state = this.StateStore.Read<MilestonesState>(cfg.FileName, SectionKey);
+            if (state is null || !state.Accounts.TryGetValue(account.LoginName, out var acc) || acc.Owed.Count == 0)
+            {
+                return 0;
+            }
+
+            var pending = acc.Owed.ToList();
+            var claimedIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var reward in pending)
+            {
+                var zenOk = reward.Zen <= 0 || player.TryAddMoney((int)Math.Min(int.MaxValue, reward.Zen));
+                if (!zenOk)
+                {
+                    continue;
+                }
+
+                var coinsOk = true;
+                if (reward.Coins > 0)
+                {
+                    var outcome = await HnmoRewardHelper.TryGrantCoinsDetailedAsync(
+                        player,
+                        reward.CoinType,
+                        reward.Coins,
+                        $"milestone:owed:{account.LoginName}:{reward.Id}",
+                        $"TopUpMilestoneOwed:{reward.StepId}").ConfigureAwait(false);
+                    coinsOk = outcome == CoinGrantOutcome.Granted;
+                }
+
+                if (coinsOk)
+                {
+                    claimedIds.Add(reward.Id);
+                }
+            }
+
+            if (claimedIds.Count > 0)
+            {
+                this.StateStore.Update<MilestonesState>(
+                    cfg.FileName,
+                    SectionKey,
+                    existing =>
+                    {
+                        var next = existing ?? new MilestonesState();
+                        if (next.Accounts.TryGetValue(account.LoginName, out var target))
+                        {
+                            target.Owed.RemoveAll(r => claimedIds.Contains(r.Id));
+                        }
+
+                        return next;
+                    });
+            }
+
+            return claimedIds.Count;
+        }).ConfigureAwait(false);
+    }
+
     /// <summary>Sends <c>HnmoTopUpMilestonesState</c> camelCase JSON via <see cref="IHnmoTopUpMilestonesViewPlugIn"/>.</summary>
     public async ValueTask SendStateAsync(Player player, string result = "ok", string messageEn = "", string messageVi = "")
     {
@@ -157,7 +257,14 @@ public class TopUpMilestonesPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
                     claimable = reached && !isClaimed,
                 };
             }),
-            owed = Array.Empty<object>(),
+            owed = (acc?.Owed ?? []).Select(o => new
+            {
+                id = o.Id,
+                stepId = o.StepId,
+                zen = o.Zen,
+                coins = o.Coins,
+                coinType = o.CoinType.ToString(),
+            }),
             history = (acc?.History ?? []).Take(20).Select(h => new
             {
                 atUtc = h.AtUtc.ToString("O"),
@@ -185,6 +292,16 @@ public class TopUpMilestonesPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         public long TotalVnd { get; set; }
         public HashSet<string> ClaimedStepIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<MilestoneHistoryEntry> History { get; set; } = [];
+        public List<OwedMilestoneReward> Owed { get; set; } = [];
+    }
+
+    public sealed class OwedMilestoneReward
+    {
+        public string Id { get; set; } = string.Empty;
+        public string StepId { get; set; } = string.Empty;
+        public long Zen { get; set; }
+        public int Coins { get; set; }
+        public HNMO.DataModel.Configuration.CashShopCoinType CoinType { get; set; } = HNMO.DataModel.Configuration.CashShopCoinType.GoblinPoints;
     }
 
     public sealed class MilestoneHistoryEntry

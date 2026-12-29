@@ -42,7 +42,7 @@ public class GuildsPlugIn :
     public GuildsConfiguration? Configuration { get; set; }
 
     /// <summary>Gets or sets the persistent state store.</summary>
-    internal IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
+    public IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new GuildsConfiguration();
@@ -274,6 +274,132 @@ public class GuildsPlugIn :
         return default;
     }
 
+    /// <summary>Enqueues an owed guild reward for <paramref name="login"/> to be claimed in game.</summary>
+    /// <param name="login">The account login name.</param>
+    /// <param name="zen">Zen amount owed.</param>
+    /// <param name="coins">Optional coin amount owed.</param>
+    /// <param name="coinType">Coin currency type.</param>
+    /// <param name="reason">Reason label.</param>
+    public void EnqueueOwedReward(string login, long zen, int coins = 0, CashShopCoinType coinType = CashShopCoinType.GoblinPoints, string reason = "GuildLadder")
+    {
+        if (string.IsNullOrWhiteSpace(login) || (zen <= 0 && coins <= 0))
+        {
+            return;
+        }
+
+        var settings = this.Configuration ??= new();
+        this.StateStore.Update<GuildsState>(settings.FileName, SectionKey, current =>
+        {
+            var next = current ?? new();
+            var key = login.Trim();
+            if (!next.OwedByAccount.TryGetValue(key, out var list))
+            {
+                list = [];
+                next.OwedByAccount[key] = list;
+            }
+
+            list.Add(new OwedGuildReward
+            {
+                Id = Guid.NewGuid().ToString("N")[..12],
+                Zen = Math.Max(0, zen),
+                Coins = Math.Max(0, coins),
+                CoinType = coinType,
+                Reason = reason,
+            });
+            return next;
+        });
+    }
+
+    /// <summary>Checks whether <paramref name="login"/> has any pending guild rewards to claim.</summary>
+    /// <param name="login">The account login name.</param>
+    /// <returns><c>true</c> if at least one owed reward exists.</returns>
+    public bool HasOwedRewards(string login)
+    {
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return false;
+        }
+
+        var settings = this.Configuration ??= new();
+        var state = this.StateStore.Read<GuildsState>(settings.FileName, SectionKey);
+        return state is not null && state.OwedByAccount.TryGetValue(login.Trim(), out var list) && list.Count > 0;
+    }
+
+    /// <summary>Claims any owed guild rewards for <paramref name="player"/> under the persistence lock.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>Number of reward entries claimed.</returns>
+    public async ValueTask<int> ClaimRewardsAsync(Player player)
+    {
+        if (player.Account is not { } account)
+        {
+            return 0;
+        }
+
+        return await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            var settings = this.Configuration ??= new();
+            var pending = new List<OwedGuildReward>();
+            this.StateStore.Update<GuildsState>(settings.FileName, SectionKey, current =>
+            {
+                var next = current ?? new();
+                if (next.OwedByAccount.TryGetValue(account.LoginName, out var list) && list.Count > 0)
+                {
+                    pending.AddRange(list);
+                }
+
+                return next;
+            });
+
+            if (pending.Count == 0)
+            {
+                return 0;
+            }
+
+            var claimedIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var reward in pending)
+            {
+                var zenOk = reward.Zen <= 0 || player.TryAddMoney((int)Math.Min(int.MaxValue, reward.Zen));
+                if (!zenOk)
+                {
+                    continue;
+                }
+
+                var coinsOk = true;
+                if (reward.Coins > 0)
+                {
+                    var outcome = await HnmoRewardHelper.TryGrantCoinsDetailedAsync(
+                        player,
+                        reward.CoinType,
+                        reward.Coins,
+                        $"guild:owed:{account.LoginName}:{reward.Id}",
+                        reward.Reason).ConfigureAwait(false);
+                    coinsOk = outcome == CoinGrantOutcome.Granted;
+                }
+
+                if (coinsOk)
+                {
+                    claimedIds.Add(reward.Id);
+                }
+            }
+
+            if (claimedIds.Count > 0)
+            {
+                this.StateStore.Update<GuildsState>(settings.FileName, SectionKey, current =>
+                {
+                    var next = current ?? new();
+                    if (next.OwedByAccount.TryGetValue(account.LoginName, out var list))
+                    {
+                        list.RemoveAll(r => claimedIds.Contains(r.Id));
+                    }
+
+                    return next;
+                });
+            }
+
+            return claimedIds.Count;
+        }).ConfigureAwait(false);
+    }
+
     /// <summary>Gets current ladder entries ordered by <c>LadderXp</c> descending.</summary>
     /// <returns>Sorted guild ladder entries.</returns>
     public IReadOnlyList<GuildLadderSnapshot> GetLadder()
@@ -362,7 +488,16 @@ public class GuildsPlugIn :
                 coinType = HnmoRewardHelper.ToCoinTypeName(r.CoinType),
                 zenPerMember = r.ZenPerMember,
             }),
-            owed = Array.Empty<object>(),
+            owed = player.Account is { } acc && state.OwedByAccount.TryGetValue(acc.LoginName, out var owedList)
+                ? owedList.Select(o => new
+                {
+                    id = o.Id,
+                    zen = o.Zen,
+                    coins = o.Coins,
+                    coinType = HnmoRewardHelper.ToCoinTypeName(o.CoinType),
+                    reason = o.Reason,
+                }).ToArray<object>()
+                : Array.Empty<object>(),
         });
 
         return player.InvokeViewPlugInAsync<IHnmoGuildsViewPlugIn>(x => x.ShowGuildsAsync(json, requested));
@@ -465,6 +600,21 @@ public class GuildsPlugIn :
         public Dictionary<string, GuildProgressEntry> Guilds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, int> DailyMemberContributions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<string, List<OwedGuildReward>> OwedByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed class OwedGuildReward
+    {
+        public string Id { get; set; } = string.Empty;
+
+        public long Zen { get; set; }
+
+        public int Coins { get; set; }
+
+        public CashShopCoinType CoinType { get; set; } = CashShopCoinType.GoblinPoints;
+
+        public string Reason { get; set; } = string.Empty;
     }
 
     private sealed class GuildProgressEntry

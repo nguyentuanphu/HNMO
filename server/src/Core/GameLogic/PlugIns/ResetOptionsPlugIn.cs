@@ -38,7 +38,7 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
     public ResetOptionsConfiguration? Configuration { get; set; }
 
     /// <summary>Gets or sets the state store adapter.</summary>
-    internal IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
+    public IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new ResetOptionsConfiguration();

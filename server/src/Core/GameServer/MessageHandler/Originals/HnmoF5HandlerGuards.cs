@@ -71,6 +71,14 @@ internal static class HnmoF5HandlerGuards
         return false;
     }
 
+    /// <summary>Returns whether the player currently has items detached in a trade or crafting window.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if offered items are present; otherwise <c>false</c>.</returns>
+    internal static bool HasOfferedItems(Player player)
+        => player.BackupInventory is not null
+            || player.TradingPartner is not null
+            || (player.TemporaryStorage?.Items.Any() ?? false);
+
     /// <summary>Resolves an optional feature plug-in from the player's game context.</summary>
     /// <typeparam name="T">The feature plug-in type.</typeparam>
     /// <param name="player">The player.</param>

@@ -394,6 +394,42 @@ public class WorldBossesPlugIn :
         await player.ShowAsync<IHnmoWorldBossesViewPlugIn>(v => v.ShowWorldBossesAsync(json, requested)).ConfigureAwait(false);
     }
 
+    /// <summary>Claims any owed Zen world-boss rewards for <paramref name="player"/>.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>Number of owed rewards claimed.</returns>
+    public async ValueTask<int> ClaimOwedAsync(Player player)
+    {
+        if (player.Account is not { } account)
+        {
+            return 0;
+        }
+
+        return await player.RunPersistenceExclusiveAsync(() =>
+        {
+            var cfg = this.Configuration ?? new WorldBossesConfiguration();
+            var claimed = 0;
+            this.UpdateState(cfg, state =>
+            {
+                if (!state.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
+                {
+                    return;
+                }
+
+                for (var i = list.Count - 1; i >= 0; i--)
+                {
+                    var owed = list[i];
+                    if (owed.Zen > 0 && string.IsNullOrEmpty(owed.ItemSpec) && player.TryAddMoney((int)Math.Min(int.MaxValue, owed.Zen)))
+                    {
+                        list.RemoveAt(i);
+                        claimed++;
+                    }
+                }
+            });
+
+            return ValueTask.FromResult(claimed);
+        }).ConfigureAwait(false);
+    }
+
     private static List<(Player Player, string Login, string CharacterName, long Damage)> BuildRanking(ActiveBoss active)
     {
         if (active.Definition.RankBy == WorldBossRankBy.Party)
@@ -628,33 +664,8 @@ public class WorldBossesPlugIn :
         }
     }
 
-    private ValueTask DeliverOwedAsync(Player player)
-    {
-        if (player.Account is not { } account)
-        {
-            return default;
-        }
-
-        var cfg = this.Configuration ?? new WorldBossesConfiguration();
-        this.UpdateState(cfg, state =>
-        {
-            if (!state.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
-            {
-                return;
-            }
-
-            for (var i = list.Count - 1; i >= 0; i--)
-            {
-                var owed = list[i];
-                if (owed.Zen > 0 && string.IsNullOrEmpty(owed.ItemSpec) && player.TryAddMoney((int)Math.Min(int.MaxValue, owed.Zen)))
-                {
-                    list.RemoveAt(i);
-                }
-            }
-        });
-
-        return default;
-    }
+    private async ValueTask DeliverOwedAsync(Player player)
+        => _ = await this.ClaimOwedAsync(player).ConfigureAwait(false);
 
     private ValueTask CheckWeekRolloverAsync(GameContext gameContext, WorldBossesConfiguration cfg, string currentWeekKey)
     {

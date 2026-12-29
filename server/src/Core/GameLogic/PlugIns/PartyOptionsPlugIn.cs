@@ -23,7 +23,7 @@ public class PartyOptionsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISu
     public PartyOptionsConfiguration? Configuration { get; set; }
 
     /// <summary>Gets or sets the persistent state store.</summary>
-    internal IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
+    public IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new PartyOptionsConfiguration();
