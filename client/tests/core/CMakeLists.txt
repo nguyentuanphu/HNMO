@@ -299,4 +299,9 @@ target_compile_definitions(vi_label_wrap_guard_tests PRIVATE
     SOURCES
         test_vault_page_and_market_formatter.cpp
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/VaultPageAndMarketFormatter.cpp
+
+    NAME event_and_siege_hud_formatter_tests
+    SOURCES
+        test_event_and_siege_hud_formatter.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Events/EventAndSiegeHudFormatter.cpp
 )
