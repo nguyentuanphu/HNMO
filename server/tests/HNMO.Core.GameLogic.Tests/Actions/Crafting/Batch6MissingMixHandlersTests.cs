@@ -197,6 +197,7 @@ internal class Batch6MissingMixHandlersTests : CraftingTestBase
     [Test]
     public async Task LuckyItemRefiningValidatesDurabilityAsync()
     {
+        await this.OpenAsync(0).ConfigureAwait(false);
         this.Settings.ResultItemSelect = ResultItemSelection.All;
         var luckyArmor = this.Known(7, 62, 2);
         var jewel = this.Known(14, 16);

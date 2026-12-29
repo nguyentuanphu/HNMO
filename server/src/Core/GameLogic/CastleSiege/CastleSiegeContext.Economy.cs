@@ -5,10 +5,12 @@
 namespace HNMO.GameLogic.CastleSiege;
 
 using System.Threading;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Interfaces;
+using Microsoft.Extensions.Logging;
 
 /// <content>The taxes, the treasury of the owner, and the hunting zone.</content>
 public partial class CastleSiegeContext
@@ -128,14 +130,19 @@ public partial class CastleSiegeContext
     public ValueTask WithdrawAsync(Player player, uint amount) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var result = CastleSiegeRequestResult.NotAuthorized;
-        var isBusyWithMoney = player.BackupInventory is not null || player.HasOfferedItems;
+        var isEmptySenior = IsEmptyCastleSeniorWindow(player);
+        var isBusyWithMoney = !isEmptySenior && (player.BackupInventory is not null || player.HasOfferedItems);
         if (isBusyWithMoney)
         {
             result = CastleSiegeRequestResult.Failed;
         }
         else if (await this.IsOwnerMasterAsync(player).ConfigureAwait(false))
         {
-            await this.TakeTurnAsync(async () => result = await this.TryWithdrawAsync(player, amount).ConfigureAwait(false) ? CastleSiegeRequestResult.Success : CastleSiegeRequestResult.Failed).ConfigureAwait(false);
+            await this.TakeTurnAsync(async () => result = await this.TryWithdrawAsync(player, amount, allowEmptySenior: isEmptySenior).ConfigureAwait(false) ? CastleSiegeRequestResult.Success : CastleSiegeRequestResult.Failed).ConfigureAwait(false);
+            if (result == CastleSiegeRequestResult.Success && isEmptySenior && player.OpenedNpc is { } seniorNpc)
+            {
+                player.TryBackUp(seniorNpc);
+            }
         }
 
         player.Show<ICastleSiegeTributeWithdrawResultPlugIn>(x => x.ShowTributeWithdrawResultAsync(result, result == CastleSiegeRequestResult.Success ? amount : 0));
@@ -274,9 +281,9 @@ public partial class CastleSiegeContext
         }
     }
 
-    private async ValueTask<bool> TryWithdrawAsync(Player player, uint amount)
+    private async ValueTask<bool> TryWithdrawAsync(Player player, uint amount, bool allowEmptySenior = false)
     {
-        if (player.SavesDisabled || player.HasOfferedItems || amount is 0 or > int.MaxValue)
+        if (player.SavesDisabled || (!allowEmptySenior && player.HasOfferedItems) || amount is 0 or > int.MaxValue)
         {
             return false;
         }
@@ -296,26 +303,42 @@ public partial class CastleSiegeContext
 
         var priorTribute = data.TributeMoney;
         data.TributeMoney -= amount;
-        bool committed;
+        bool? committed;
         try
         {
-            committed = await player.PersistenceContext.SavePairAtomicallyAsync(tributeContext).ConfigureAwait(false);
+            committed = await player.LeaveIfUnknownAsync(await player.PersistenceContext.SavePairAtomicallyAsync(tributeContext).ConfigureAwait(false)).ConfigureAwait(false);
         }
         catch (NotSupportedException)
         {
             committed = await tributeContext.SaveChangesAsync().ConfigureAwait(false)
                 && await player.SaveProgressAsync().ConfigureAwait(false);
-            if (!committed)
+            if (committed is false)
             {
                 data.TributeMoney = priorTribute;
                 await tributeContext.SaveChangesAsync().ConfigureAwait(false);
             }
         }
-
-        if (!committed)
+        catch (Persistence.PersistenceConflictException ex)
         {
-            data.TributeMoney = priorTribute;
-            player.TryRemoveMoney((int)amount);
+            player.Logger.LogWarning(ex, "Castle siege tribute withdrawal rejected by conflict; rolling back.");
+            committed = false;
+        }
+#pragma warning disable CA1031 // Unknown commit state must disconnect without saving again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogError(ex, "Castle siege tribute withdrawal encountered indeterminate save error; disconnecting player.");
+            committed = await player.LeaveIfUnknownAsync(null).ConfigureAwait(false);
+        }
+
+        if (committed is not true)
+        {
+            if (committed is false)
+            {
+                data.TributeMoney = priorTribute;
+                player.TryRemoveMoney((int)amount);
+            }
+
             return false;
         }
 

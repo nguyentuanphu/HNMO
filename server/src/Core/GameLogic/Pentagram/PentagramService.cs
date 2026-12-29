@@ -28,20 +28,70 @@ public sealed class PentagramService
     private const short LastErrtelNumber = 261;
     private const int MaximumErrtelRanks = 5;
 
-    private readonly IHnmoStateStore _stateStore;
-    private readonly string? _stateFileName;
-
     /// <summary>Initializes a new instance of the <see cref="PentagramService"/> class.</summary>
-    /// <param name="stateStore">Optional state store; defaults to <see cref="HnmoStateStore.Shared"/>.</param>
-    /// <param name="stateFileName">Optional state file name; pass empty string for in-memory only.</param>
+    /// <param name="stateStore">Retained for binary/source compatibility; pentagram state is stored directly on <see cref="Item"/>.</param>
+    /// <param name="stateFileName">Retained for binary/source compatibility; pentagram state is stored directly on <see cref="Item"/>.</param>
     public PentagramService(IHnmoStateStore? stateStore = null, string? stateFileName = DefaultStateFileName)
     {
-        this._stateStore = stateStore ?? HnmoStateStore.Shared;
-        this._stateFileName = stateFileName;
+        _ = stateStore;
+        _ = stateFileName;
     }
 
     /// <summary>Gets the shared process-wide service instance.</summary>
     public static PentagramService Shared { get; } = new();
+
+    /// <summary>Derives the pentagram grade from its <see cref="ItemDefinition.MaximumSockets"/>.</summary>
+    /// <param name="definition">The item definition.</param>
+    /// <returns>A grade value in <c>-1..3</c>.</returns>
+    public static int DeriveGrade(ItemDefinition? definition)
+        => definition is null
+            ? 0
+            : Math.Clamp(definition.MaximumSockets > 0 ? definition.MaximumSockets - 2 : 0, -1, ErrtelSlotText.SlotCount - 2);
+
+    /// <summary>Builds a <see cref="PentagramClash"/> when a monster attacks a Season 9 player, or <c>null</c> when inactive.</summary>
+    /// <param name="monster">The attacking monster.</param>
+    /// <param name="target">The defending player.</param>
+    /// <returns>The clash descriptor, or <c>null</c>.</returns>
+    public static PentagramClash? BuildMonsterClash(AttackableNpcBase monster, Player target)
+    {
+        if (target.GameContext.Realm != RealmKind.SeasonNine
+            || SeasonNineSystemsPlugIn.Find(target.GameContext) is not { } plugIn
+            || !plugIn.IsActiveFor(target))
+        {
+            return null;
+        }
+
+        var settings = plugIn.Configuration ??= new();
+        if (!settings.PentagramEnabled || !settings.PentagramMonstersHaveElements)
+        {
+            return null;
+        }
+
+        var monsterElement = ResolveMonsterElement(settings, monster.Definition.Number, monster.CurrentMap.Definition.Number);
+        if (monsterElement == PentagramElement.Undefined)
+        {
+            return null;
+        }
+
+        var defenderElement = PentagramElement.Undefined;
+        IPentagramOptions? defenderOptions = null;
+        var setBonus = 1.0;
+        if (target.Inventory?.GetItem(EquipmentSlots.PentagramSlot) is { } defWorn)
+        {
+            var defState = Shared.LoadItemState(target, defWorn);
+            defenderElement = ResolveElement(defState.Element, defWorn.PentagramElement);
+            var defSlots = ErrtelSlotText.Parse(defState.Errtels ?? defWorn.PentagramErrtels);
+            defenderOptions = new PentagramOptionsAdapter(defSlots);
+            setBonus = PentagramOptionsAdapter.GetSetBonusMultiplier(defenderElement, defSlots, settings.PentagramCriticalBonusPct);
+        }
+
+        return new PentagramClash(monsterElement, new PentagramOptionsAdapter([]), defenderElement, defenderOptions)
+        {
+            IsEnabled = true,
+            AdvantagePercent = settings.PentagramElementalAdvantageBonusPct,
+            DamageMultiplier = settings.PentagramElementalDamageMultiplier * setBonus,
+        };
+    }
 
     /// <summary>Builds a <see cref="PentagramClash"/> for an attack, or <c>null</c> when pentagrams do not apply.</summary>
     /// <param name="attacker">The attacking player.</param>
@@ -153,7 +203,7 @@ public sealed class PentagramService
             return null;
         }
 
-        if (settings.PentagramDropChance > 0 && random.NextRandomBool(Math.Clamp(settings.PentagramDropChance, 0, 100)))
+        if (settings.PentagramDropChance > 0 && random.NextRandomBool(Math.Clamp(settings.PentagramDropChance, 0, 10_000) / 10_000.0))
         {
             var candidates = context.Configuration.Items.Where(x => x.IsActive && PentagramSlotRules.Accepts(RealmKind.SeasonNine, x.Group, x.Number)).ToList();
             if (candidates.Count > 0)
@@ -162,7 +212,7 @@ public sealed class PentagramService
             }
         }
 
-        if (settings.ErrtelDropChance > 0 && random.NextRandomBool(Math.Clamp(settings.ErrtelDropChance, 0, 100)))
+        if (settings.ErrtelDropChance > 0 && random.NextRandomBool(Math.Clamp(settings.ErrtelDropChance, 0, 10_000) / 10_000.0))
         {
             var candidates = context.Configuration.Items.Where(x => x.IsActive && IsErrtelDefinition(x)).ToList();
             if (candidates.Count > 0)
@@ -343,52 +393,30 @@ public sealed class PentagramService
         return result;
     }
 
-    /// <summary>Loads persisted state for a pentagram item, falling back to the item entity's columns.</summary>
+    /// <summary>Loads pentagram state directly from the <see cref="Item"/> entity columns and definition.</summary>
     /// <param name="player">The owning player.</param>
     /// <param name="item">The pentagram item.</param>
     /// <returns>The resolved item state.</returns>
     public PentagramItemState LoadItemState(Player player, Item item)
     {
-        var key = GetItemStateKey(player, item);
-        var store = this._stateStore.Read<Dictionary<string, PentagramItemState>>(this._stateFileName, StateSectionKey);
-        if (store is not null && store.TryGetValue(key, out var persisted))
-        {
-            return new PentagramItemState
-            {
-                Element = persisted.Element != 0 ? persisted.Element : item.PentagramElement,
-                Grade = persisted.Grade,
-                Errtels = persisted.Errtels ?? item.PentagramErrtels,
-            };
-        }
-
+        _ = player;
         return new PentagramItemState
         {
             Element = item.PentagramElement,
-            Grade = 0,
+            Grade = DeriveGrade(item.Definition),
             Errtels = item.PentagramErrtels,
         };
     }
 
-    /// <summary>Persists a pentagram item's state both to the entity columns and <see cref="IHnmoStateStore"/>.</summary>
+    /// <summary>Persists a pentagram item's state directly onto the <see cref="Item"/> entity columns.</summary>
     /// <param name="player">The owning player.</param>
     /// <param name="item">The pentagram item.</param>
     /// <param name="state">The state to save.</param>
     public void SaveItemState(Player player, Item item, PentagramItemState state)
     {
+        _ = player;
         item.PentagramElement = state.Element;
         item.PentagramErrtels = state.Errtels;
-        var key = GetItemStateKey(player, item);
-        this._stateStore.Update<Dictionary<string, PentagramItemState>>(this._stateFileName, StateSectionKey, current =>
-        {
-            var next = current is null ? new Dictionary<string, PentagramItemState>(StringComparer.Ordinal) : new Dictionary<string, PentagramItemState>(current, StringComparer.Ordinal);
-            next[key] = new PentagramItemState
-            {
-                Element = state.Element,
-                Grade = state.Grade,
-                Errtels = state.Errtels,
-            };
-            return next;
-        });
     }
 
     private static bool IsEnabledFor(Player player, SeasonNineSystemsConfiguration settings)
@@ -450,17 +478,6 @@ public sealed class PentagramService
 
     private static ItemDefinition? FindActiveItem(IGameContext context, byte group, short number)
         => context.Configuration.Items.FirstOrDefault(x => x.IsActive && x.Group == group && x.Number == number);
-
-    private static string GetItemStateKey(Player player, Item item)
-    {
-        var characterId = player.SelectedCharacter?.Id ?? Guid.Empty;
-        if (item.Serial is { } serial && serial != Guid.Empty)
-        {
-            return string.Create(CultureInfo.InvariantCulture, $"{characterId:N}:{serial:N}");
-        }
-
-        return string.Create(CultureInfo.InvariantCulture, $"{characterId:N}:slot:{item.ItemSlot}");
-    }
 
     private static bool TryAsJsonElement(object? raw, out JsonElement element)
     {
@@ -645,7 +662,12 @@ public sealed class PentagramService
         }
 
         this.SaveItemState(player, item, state);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            storage.TryMove(item, storage, fromSlot);
+            return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+        }
+
         return this.Ok(player, settings, "equipped", "Pentagram equipped.");
     }
 
@@ -669,7 +691,12 @@ public sealed class PentagramService
         }
 
         this.SaveItemState(player, item, state);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            storage.TryMove(item, storage, EquipmentSlots.PentagramSlot);
+            return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+        }
+
         return this.Ok(player, settings, "unequipped", "Pentagram unequipped.");
     }
 
@@ -709,6 +736,8 @@ public sealed class PentagramService
             return this.Fail(player, settings, "remove_failed", "Could not remove Errtel from inventory.");
         }
 
+        var prevElement = pentagram.PentagramElement;
+        var prevErrtels = pentagram.PentagramErrtels;
         var elementByte = errtelItem.PentagramElement != 0 ? errtelItem.PentagramElement : state.Element;
         var initialLevel = Math.Clamp((int)errtelItem.Level, 1, ErrtelSlotText.MaximumLevel);
         slots[errtelSlotIndex] = new ErrtelSlot(errtelDef.Number, elementByte, [new ErrtelOption(0, initialLevel)]);
@@ -716,7 +745,19 @@ public sealed class PentagramService
 
         this.SaveItemState(player, pentagram, state);
         await player.PersistenceContext.DeleteAsync(errtelItem).ConfigureAwait(false);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            pentagram.PentagramElement = prevElement;
+            pentagram.PentagramErrtels = prevErrtels;
+            var restoredErrtel = player.PersistenceContext.CreateNew<Item>();
+            restoredErrtel.Definition = errtelDef;
+            restoredErrtel.Level = errtelItem.Level;
+            restoredErrtel.Durability = errtelItem.Durability;
+            restoredErrtel.PentagramElement = errtelItem.PentagramElement;
+            await inventory.AddItemAsync(errtelInvSlot, restoredErrtel).ConfigureAwait(false);
+            return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+        }
+
         return this.Ok(player, settings, "attached", "Errtel attached.");
     }
 
@@ -762,6 +803,8 @@ public sealed class PentagramService
             return this.Fail(player, settings, "not_enough_zen", "Not enough Zen to extract Errtel.");
         }
 
+        var prevElement = pentagram.PentagramElement;
+        var prevErrtels = pentagram.PentagramErrtels;
         var rate = GetExtractionRate(settings, settings.PentagramErrtelExtractBonusPct);
         var succeeded = player.Random.NextRandomBool(rate);
         slots[errtelSlotIndex] = null;
@@ -771,7 +814,20 @@ public sealed class PentagramService
         if (succeeded && returnedItem is not null)
         {
             await inventory.AddItemAsync(returnedItem).ConfigureAwait(false);
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                await inventory.RemoveItemAsync(returnedItem).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(returnedItem).ConfigureAwait(false);
+                pentagram.PentagramElement = prevElement;
+                pentagram.PentagramErrtels = prevErrtels;
+                if (cost > 0)
+                {
+                    player.TryAddMoney(cost);
+                }
+
+                return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+            }
+
             return this.Ok(player, settings, "removed", "Errtel extracted.");
         }
 
@@ -780,7 +836,18 @@ public sealed class PentagramService
             await player.PersistenceContext.DeleteAsync(returnedItem).ConfigureAwait(false);
         }
 
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            pentagram.PentagramElement = prevElement;
+            pentagram.PentagramErrtels = prevErrtels;
+            if (cost > 0)
+            {
+                player.TryAddMoney(cost);
+            }
+
+            return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+        }
+
         return this.Fail(player, settings, "extract_failed", "Errtel extraction failed.");
     }
 
@@ -841,11 +908,22 @@ public sealed class PentagramService
             return this.Fail(player, settings, "level_up_failed", "Errtel level-up failed.");
         }
 
+        var prevErrtels = pentagram.PentagramErrtels;
         options[pos] = current with { Level = current.Level + 1 };
         slots[errtelSlotIndex] = targetSlot with { Options = options };
         state.Errtels = ErrtelSlotText.Format(slots);
         this.SaveItemState(player, pentagram, state);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            pentagram.PentagramErrtels = prevErrtels;
+            if (cost > 0)
+            {
+                player.TryAddMoney(cost);
+            }
+
+            return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+        }
+
         return this.Ok(player, settings, "leveled_up", "Errtel leveled up.");
     }
 
@@ -884,12 +962,23 @@ public sealed class PentagramService
             return this.Fail(player, settings, "rank_up_failed", "Errtel rank-up failed.");
         }
 
+        var prevErrtels = pentagram.PentagramErrtels;
         var nextIndex = options.Count == 0 ? 0 : options.Max(x => x.Index) + 1;
         options.Add(new ErrtelOption(nextIndex, 1));
         slots[errtelSlotIndex] = targetSlot with { Options = options };
         state.Errtels = ErrtelSlotText.Format(slots);
         this.SaveItemState(player, pentagram, state);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            pentagram.PentagramErrtels = prevErrtels;
+            if (cost > 0)
+            {
+                player.TryAddMoney(cost);
+            }
+
+            return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+        }
+
         return this.Ok(player, settings, "ranked_up", "Errtel ranked up.");
     }
 
@@ -960,7 +1049,18 @@ public sealed class PentagramService
         }
 
         await inventory.AddItemAsync(resultItem).ConfigureAwait(false);
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            await inventory.RemoveItemAsync(resultItem).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(resultItem).ConfigureAwait(false);
+            if (zenCost > 0)
+            {
+                player.TryAddMoney(zenCost);
+            }
+
+            return this.Fail(player, settings, "save_failed", "Failed to save pentagram changes.");
+        }
+
         return this.Ok(player, settings, "mixed", "Pentagram mix succeeded.");
     }
 

@@ -22,12 +22,23 @@ public class HarmonyJewelConsumeHandlerPlugIn : ItemUpgradeConsumeHandlerPlugIn
 {
     /// <summary>Initializes a new instance of the <see cref="HarmonyJewelConsumeHandlerPlugIn"/> class.</summary>
     public HarmonyJewelConsumeHandlerPlugIn()
-        : base(new(ItemOptionTypes.HarmonyOption, true, false, 0.5, ItemFailResult.None))
+        : base(new(ItemOptionTypes.HarmonyOption, true, false, 0.6, ItemFailResult.None))
     {
     }
 
     /// <inheritdoc />
     public override ItemIdentifier Key => new(42, 14);
+
+    /// <inheritdoc />
+    protected override async ValueTask<bool> ModifyAsync(Player player, Item targetItem)
+    {
+        if (LuckyArmorRules.IsLuckyArmor(targetItem))
+        {
+            return false;
+        }
+
+        return await base.ModifyAsync(player, targetItem).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     protected override (ConsumeOutcome Outcome, IncreasableItemOption? Option) SelectOption(Player player, Item targetItem, IReadOnlyList<IncreasableItemOption> options, double chance)

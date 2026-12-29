@@ -148,8 +148,20 @@ public partial class CastleSiegeContext
     private static CastleSiegeNpcState? FindStructure(CastleSiegeData data, short number, uint instanceId)
         => data.NpcStates.FirstOrDefault(x => x.MonsterNumber == number && x.InstanceId == instanceId);
 
+    private static bool IsEmptyCastleSeniorWindow(Player player)
+        => player.OpenedNpc is { Definition.NpcWindow: NpcWindow.CastleSeniorNPC }
+            && player.TradeSession is null
+            && player.PlayerState.CurrentState != PlayerState.TradeOpened
+            && player.PlayerState.CurrentState != PlayerState.TradeButtonPressed
+            && (player.TemporaryStorage is null || !player.TemporaryStorage.Items.Any());
+
     private static bool IsBusyWithItems(Player player)
     {
+        if (IsEmptyCastleSeniorWindow(player))
+        {
+            return false;
+        }
+
         var currentState = player.PlayerState.CurrentState;
         return player.BackupInventory is not null
             || currentState == PlayerState.TradeOpened
@@ -293,6 +305,8 @@ public partial class CastleSiegeContext
             return (CastleSiegeNpcOperationResult.Failed, null);
         }
 
+        var isEmptySenior = IsEmptyCastleSeniorWindow(player);
+
         (CastleSiegeNpcOperationResult Result, CastleSiegeNpcState? State) result = (CastleSiegeNpcOperationResult.NotAuthorized, null);
         if (!await this.IsOwnerOfficerAsync(player).ConfigureAwait(false))
         {
@@ -347,6 +361,11 @@ public partial class CastleSiegeContext
             player.TryRemoveMoney((int)-price);
             await GiveBackAsync(player, taken).ConfigureAwait(false);
             throw;
+        }
+
+        if (result.Result == CastleSiegeNpcOperationResult.Success && isEmptySenior && player.OpenedNpc is { } seniorNpc)
+        {
+            player.TryBackUp(seniorNpc);
         }
 
         return result;

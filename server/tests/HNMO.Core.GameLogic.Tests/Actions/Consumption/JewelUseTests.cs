@@ -227,7 +227,8 @@ internal class JewelUseTests : ConsumptionTestBase
     /// <param name="isAncient">Whether the item is ancient.</param>
     /// <param name="level">The expected level of the added option; 0 without one.</param>
     [TestCase(0.5, false, 9)]
-    [TestCase(0.51, false, 0)]
+    [TestCase(0.6, false, 9)]
+    [TestCase(0.61, false, 0)]
     [TestCase(0.5, true, 0)]
     public async Task HarmonyAsync(double roll, bool isAncient, int level)
     {

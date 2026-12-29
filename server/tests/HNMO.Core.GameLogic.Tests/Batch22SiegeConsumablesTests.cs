@@ -271,13 +271,23 @@ internal sealed class Batch22SiegeConsumablesTests
     [Test]
     public async Task JewelOfExtensionAndElevationModifyTargetsAsync()
     {
-        var world = new PlayerWorld();
+        var world = new PlayerWorld { Random = new ScriptedRandomSource(0.59, 0) };
         var extDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 160, Width = 1, Height = 1, Durability = 1, IsActive = true };
         var elevDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 161, Width = 1, Height = 1, Durability = 1, IsActive = true };
         var gearDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 0, Number = 5, Width = 1, Height = 2, Durability = 50, IsActive = true };
+        var harmonyDef = new Model.ItemOptionDefinition { Id = Guid.NewGuid() };
+        var harmonyOpt = ModelBuilder.Option(HNMO.DataModel.Configuration.Items.ItemOptionTypes.HarmonyOption);
+        harmonyOpt.Number = 1;
+        harmonyOpt.Weight = 10;
+        harmonyOpt.LevelType = HNMO.DataModel.Configuration.Items.LevelType.ItemLevel;
+        harmonyOpt.LevelDependentOptions.Add(new Model.ItemOptionOfLevel { Id = Guid.NewGuid(), Level = 0, RequiredItemLevel = 0 });
+        harmonyDef.PossibleOptions.Add(harmonyOpt);
+        var luckyDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 8, Number = 67, Width = 2, Height = 3, Durability = 255, IsActive = true };
+        luckyDef.PossibleItemOptions.Add(harmonyDef);
         world.Configuration.Items.Add(extDef);
         world.Configuration.Items.Add(elevDef);
         world.Configuration.Items.Add(gearDef);
+        world.Configuration.Items.Add(luckyDef);
 
         var (player, _) = await world.EnterAsync(world.Character(100, 100)).ConfigureAwait(false);
         try
@@ -286,23 +296,27 @@ internal sealed class Batch22SiegeConsumablesTests
             var elev = NewItem(player, elevDef);
             var timed = NewItem(player, gearDef, durability: 50, expires: world.Clock.UtcNow.AddHours(2));
             var worn = NewItem(player, gearDef, durability: 12, level: 14);
+            var lucky = NewItem(player, luckyDef, durability: 12);
             await player.Inventory!.AddItemAsync(12, ext).ConfigureAwait(false);
             await player.Inventory.AddItemAsync(13, elev).ConfigureAwait(false);
             await player.Inventory.AddItemAsync(14, timed).ConfigureAwait(false);
             await player.Inventory.AddItemAsync(16, worn).ConfigureAwait(false);
+            await player.Inventory.AddItemAsync(18, lucky).ConfigureAwait(false);
 
             var extHandler = new JewelOfExtensionConsumeHandlerPlugIn();
-            var priorExpiry = timed.ExpiresAtUtc!.Value;
-            Assert.That(await extHandler.ConsumeItemAsync(player, ext, timed, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
-            Assert.That(timed.ExpiresAtUtc, Is.EqualTo(priorExpiry + TimeSpan.FromDays(1)));
+            Assert.That(await extHandler.ConsumeItemAsync(player, ext, timed, FruitUsage.Undefined).ConfigureAwait(false), Is.False);
+            Assert.That(await extHandler.ConsumeItemAsync(player, ext, worn, FruitUsage.Undefined).ConfigureAwait(false), Is.False);
+            Assert.That(worn.Durability, Is.EqualTo(12));
 
-            Assert.That(await extHandler.ConsumeItemAsync(player, ext, worn, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
-            Assert.That(worn.Durability, Is.EqualTo(50));
+            Assert.That(await extHandler.ConsumeItemAsync(player, ext, lucky, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+            Assert.That(lucky.Durability, Is.EqualTo(255));
 
             var elevHandler = new JewelOfElevationConsumeHandlerPlugIn();
-            Assert.That(await elevHandler.ConsumeItemAsync(player, elev, worn, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
-            Assert.That(worn.Level, Is.EqualTo(15));
             Assert.That(await elevHandler.ConsumeItemAsync(player, elev, worn, FruitUsage.Undefined).ConfigureAwait(false), Is.False);
+            Assert.That(worn.Level, Is.EqualTo(14));
+
+            Assert.That(await elevHandler.ConsumeItemAsync(player, elev, lucky, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+            Assert.That(lucky.ItemOptions.Any(o => o.ItemOption?.OptionType?.Id == HNMO.DataModel.Configuration.Items.ItemOptionTypes.HarmonyOption.Id), Is.True);
         }
         finally
         {
