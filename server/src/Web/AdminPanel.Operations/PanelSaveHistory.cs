@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Operations;
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -23,6 +24,9 @@ public sealed class PanelSaveHistory
 
     /// <summary>Default maximum total byte size of persisted audit snapshot files in a directory (1 MiB).</summary>
     public const long DefaultMaxDirectoryBytes = 1_048_576;
+
+    /// <summary>Maximum number of quarantined corrupt snapshot backup files retained per directory.</summary>
+    public const int MaxQuarantineFiles = 5;
 
     private static readonly string[] SecretFieldMarkers =
     [
@@ -137,6 +141,42 @@ public sealed class PanelSaveHistory
 
         try
         {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                entries = [];
+                warningEn = "Snapshot file has an incompatible schema; current settings are unchanged.";
+                warningVi = "Tệp ảnh chụp cài đặt có cấu trúc không tương thích; cài đặt hiện tại vẫn giữ nguyên.";
+                return false;
+            }
+
+            foreach (var elem in doc.RootElement.EnumerateArray())
+            {
+                if (elem.ValueKind != JsonValueKind.Object ||
+                    !elem.TryGetProperty(nameof(SnapshotAuditEntry.Page), out var pageProp) ||
+                    pageProp.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(pageProp.GetString()) ||
+                    !elem.TryGetProperty(nameof(SnapshotAuditEntry.Changes), out var changesProp) ||
+                    changesProp.ValueKind != JsonValueKind.Array)
+                {
+                    entries = [];
+                    warningEn = "Snapshot file has an unknown or incompatible schema; current settings are unchanged.";
+                    warningVi = "Tệp ảnh chụp cài đặt có phiên bản hoặc cấu trúc không tương thích; cài đặt hiện tại vẫn giữ nguyên.";
+                    return false;
+                }
+
+                if (elem.TryGetProperty("SchemaVersion", out var versionProp) &&
+                    versionProp.ValueKind == JsonValueKind.Number &&
+                    versionProp.TryGetInt32(out var version) &&
+                    version != 1)
+                {
+                    entries = [];
+                    warningEn = $"Snapshot file uses unsupported schema version {version}; current settings are unchanged.";
+                    warningVi = $"Tệp ảnh chụp cài đặt dùng phiên bản cấu trúc {version} không được hỗ trợ; cài đặt hiện tại vẫn giữ nguyên.";
+                    return false;
+                }
+            }
+
             var parsed = JsonSerializer.Deserialize<List<SnapshotAuditEntry>>(json);
             if (parsed is null)
             {
@@ -411,6 +451,109 @@ public sealed class PanelSaveHistory
         }
     }
 
+    /// <summary>
+    /// Loads all valid <c>*.audit.json</c> snapshot files in <paramref name="directoryPath"/>,
+    /// automatically quarantining truncated, empty, malformed, or schema-incompatible files as
+    /// <c>*.corrupt.&lt;timestamp&gt;.bak</c> (retaining at most <see cref="MaxQuarantineFiles"/>),
+    /// emitting EN/VI warnings, and continuing safely even if the directory is read-only.
+    /// </summary>
+    /// <param name="directoryPath">Directory containing persisted audit snapshot files.</param>
+    /// <param name="utcNow">Optional deterministic timestamp for quarantine filenames.</param>
+    /// <returns>Loaded valid entries alongside EN/VI quarantine warnings.</returns>
+    public static AuditDirectoryLoadResult LoadAuditDirectoryWithQuarantine(
+        string directoryPath,
+        DateTime? utcNow = null)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
+        {
+            return new AuditDirectoryLoadResult([], [], 0);
+        }
+
+        var entries = new List<SnapshotAuditEntry>();
+        var warnings = new List<CorruptSnapshotWarning>();
+        var quarantinedCount = 0;
+        var stampBase = (utcNow ?? DateTime.UtcNow).ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
+
+        var files = new DirectoryInfo(directoryPath)
+            .GetFiles("*.audit.json", SearchOption.TopDirectoryOnly)
+            .OrderBy(f => f.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var sequence = 0;
+        foreach (var file in files)
+        {
+            string raw;
+            try
+            {
+                raw = File.ReadAllText(file.FullName);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                warnings.Add(new CorruptSnapshotWarning(
+                    file.Name,
+                    null,
+                    $"Could not read snapshot '{file.Name}' ({ex.GetType().Name}); skipped.",
+                    $"Không thể đọc ảnh chụp '{file.Name}' ({ex.GetType().Name}); đã bỏ qua."));
+                continue;
+            }
+
+            if (TryParseAuditSummaryJson(raw, out var parsedEntries, out var warnEn, out var warnVi))
+            {
+                entries.AddRange(parsedEntries);
+                continue;
+            }
+
+            sequence++;
+            var quarantineName = $"{file.Name}.corrupt.{stampBase}-{sequence}.bak";
+            var quarantinePath = Path.Combine(directoryPath, quarantineName);
+            string? movedPath = null;
+
+            try
+            {
+                if ((file.Attributes & FileAttributes.ReadOnly) != 0)
+                {
+                    throw new UnauthorizedAccessException("Corrupt snapshot file is read-only.");
+                }
+
+                File.Move(file.FullName, quarantinePath, overwrite: true);
+                movedPath = quarantinePath;
+                quarantinedCount++;
+                EnforceQuarantineRetentionCap(directoryPath);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                movedPath = null;
+            }
+
+            warnings.Add(new CorruptSnapshotWarning(
+                file.Name,
+                movedPath,
+                movedPath is not null
+                    ? $"Quarantined corrupt snapshot '{file.Name}' to '{quarantineName}'. {warnEn}"
+                    : $"Skipped corrupt snapshot '{file.Name}' (could not quarantine in read-only directory). {warnEn}",
+                movedPath is not null
+                    ? $"Đã cách ly ảnh chụp bị hỏng '{file.Name}' sang '{quarantineName}'. {warnVi}"
+                    : $"Đã bỏ qua ảnh chụp bị hỏng '{file.Name}' (không thể cách ly trong thư mục chỉ đọc). {warnVi}"));
+        }
+
+        return new AuditDirectoryLoadResult(entries, warnings, quarantinedCount);
+    }
+
+    private static void EnforceQuarantineRetentionCap(string directoryPath)
+    {
+        var backups = new DirectoryInfo(directoryPath)
+            .GetFiles("*.corrupt.*.bak", SearchOption.TopDirectoryOnly)
+            .OrderBy(f => f.LastWriteTimeUtc)
+            .ThenBy(f => f.Name, StringComparer.Ordinal)
+            .ToList();
+
+        while (backups.Count > MaxQuarantineFiles)
+        {
+            backups[0].Delete();
+            backups.RemoveAt(0);
+        }
+    }
+
     /// <summary>Sanitized audit summary for a single page save.</summary>
     /// <param name="Page">The page route.</param>
     /// <param name="AtUtc">Timestamp of the save.</param>
@@ -439,6 +582,26 @@ public sealed class PanelSaveHistory
     /// <param name="BeforeSanitized">Sanitized JSON before save.</param>
     /// <param name="AfterSanitized">Sanitized JSON after save.</param>
     public sealed record SnapshotPluginAuditEntry(Guid PluginId, bool WasActive, bool IsActive, string BeforeSanitized, string AfterSanitized);
+
+    /// <summary>Warning emitted when a corrupt or schema-incompatible snapshot file is encountered.</summary>
+    /// <param name="OriginalFileName">Original filename of the corrupt snapshot.</param>
+    /// <param name="QuarantinedPath">Path to the quarantined <c>.bak</c> file, or <c>null</c> if directory is read-only.</param>
+    /// <param name="WarningEn">English host-friendly warning.</param>
+    /// <param name="WarningVi">Vietnamese host-friendly warning.</param>
+    public sealed record CorruptSnapshotWarning(
+        string OriginalFileName,
+        string? QuarantinedPath,
+        string WarningEn,
+        string WarningVi);
+
+    /// <summary>Result of loading an audit snapshot directory with automatic corrupt-file quarantine.</summary>
+    /// <param name="Entries">All valid parsed snapshot entries.</param>
+    /// <param name="Warnings">EN/VI warnings for any corrupt or unreadable snapshot files.</param>
+    /// <param name="QuarantinedCount">Number of corrupt files moved to quarantine.</param>
+    public sealed record AuditDirectoryLoadResult(
+        IReadOnlyList<SnapshotAuditEntry> Entries,
+        IReadOnlyList<CorruptSnapshotWarning> Warnings,
+        int QuarantinedCount);
 
     private sealed class Scope(PanelSaveHistory history, PanelSave save) : IDisposable
     {
