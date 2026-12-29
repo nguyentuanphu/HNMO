@@ -6,9 +6,11 @@ namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.PlayerShop;
 
@@ -128,7 +130,21 @@ public class BuyRequestAction
         }
 
         var restrictions = buyer.GameContext.Restrictions;
-        if (offer.Item is not { } item || store.GetItem(slot) != item || restrictions.IsBound(item) || restrictions.IsSalePending(seller, slot))
+        if (buyer.Account is not null && seller.Account is not null)
+        {
+            var buyerIsTest = restrictions.IsTestAccount(buyer.Account) || CashShopTestSpeedUpTracker.HasUsed(buyer.Account.GetAccountId());
+            var sellerIsTest = restrictions.IsTestAccount(seller.Account) || CashShopTestSpeedUpTracker.HasUsed(seller.Account.GetAccountId());
+            if (buyerIsTest != sellerIsTest)
+            {
+                return ItemBuyResult.ItemBlock;
+            }
+        }
+
+        if (offer.Item is not { } item
+            || store.GetItem(slot) != item
+            || restrictions.IsBound(item)
+            || restrictions.IsSalePending(seller, slot)
+            || (AccountSafetyPlugIn.Find(seller.GameContext)?.IsItemLocked(seller, item) ?? false))
         {
             return ItemBuyResult.ItemBlock;
         }

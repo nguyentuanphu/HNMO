@@ -30,6 +30,15 @@ internal class MixRollsTests
         var low = new ScriptedRandomSource();
         Assert.That(new ItemDowngrade(3, true, true).Apply(low), Is.EqualTo(new ItemDowngrade(3, true, true)));
         Assert.That(low.Draws, Is.Empty);
+
+        var exc = new ScriptedRandomSource(2, 1);
+        Assert.That(new ItemDowngrade(6, true, true, IsExcellent: true, OptionLevel: 2).Apply(exc), Is.EqualTo(new ItemDowngrade(2, true, true, true, 1)));
+        Assert.That(exc.Draws, Is.EqualTo(new[] { "int 0..6", "int 0..2" }));
+
+        var third = new ScriptedRandomSource(2, 3);
+        Assert.That(ItemDowngrade.ApplyThirdWings(9, third), Is.EqualTo(7));
+        Assert.That(ItemDowngrade.ApplyThirdWings(2, third), Is.EqualTo(0));
+        Assert.That(third.Draws, Is.EqualTo(new[] { "int 2..4", "int 2..4" }));
     }
 
     /// <summary>With 59 percent, luck has 15 and the skill 17 percent. The limit itself still wins.</summary>

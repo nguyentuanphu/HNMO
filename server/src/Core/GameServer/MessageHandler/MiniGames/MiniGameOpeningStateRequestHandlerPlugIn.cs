@@ -36,15 +36,29 @@ public class MiniGameOpeningStateRequestHandlerPlugIn : PlayerPacketHandler, IPa
             return default;
         }
 
-        var type = message.EventType switch
+        MiniGameType type;
+        switch (message.EventType)
         {
-            Network.Packets.MiniGameType.DevilSquare => MiniGameType.DevilSquare,
-            Network.Packets.MiniGameType.BloodCastle => MiniGameType.BloodCastle,
-            Network.Packets.MiniGameType.ChaosCastle => MiniGameType.ChaosCastle,
-            Network.Packets.MiniGameType.CursedTemple or Network.Packets.MiniGameType.IllusionTemple => MiniGameType.IllusionTemple,
-            Network.Packets.MiniGameType.Doppelganger => MiniGameType.Doppelganger,
-            _ => throw new ArgumentOutOfRangeException(nameof(packet), message.EventType, "There is no such mini game."),
-        };
+            case Network.Packets.MiniGameType.DevilSquare:
+                type = MiniGameType.DevilSquare;
+                break;
+            case Network.Packets.MiniGameType.BloodCastle:
+                type = MiniGameType.BloodCastle;
+                break;
+            case Network.Packets.MiniGameType.ChaosCastle:
+                type = MiniGameType.ChaosCastle;
+                break;
+            case Network.Packets.MiniGameType.CursedTemple:
+            case Network.Packets.MiniGameType.IllusionTemple:
+                type = MiniGameType.IllusionTemple;
+                break;
+            case Network.Packets.MiniGameType.Doppelganger:
+                type = MiniGameType.Doppelganger;
+                break;
+            default:
+                return default;
+        }
+
         return this._action.HandleRequestAsync(player, type, message.EventLevel);
     }
 }

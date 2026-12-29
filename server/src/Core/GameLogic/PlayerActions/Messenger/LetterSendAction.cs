@@ -85,6 +85,13 @@ public class LetterSendAction
         }
 
         using var storage = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
+        var receiverAccount = await storage.GetAccountByCharacterNameAsync(content.Receiver).ConfigureAwait(false);
+        if (receiverAccount is { IsBot: true })
+        {
+            return LetterSendSuccess.ReceiverNotExists;
+        }
+
+        var receiverCharacterId = receiverAccount?.Characters.FirstOrDefault(c => string.Equals(c.Name, content.Receiver, StringComparison.OrdinalIgnoreCase))?.GetId() ?? Guid.Empty;
         if (context.Configuration.MaximumLetters is > 0 and var maximum && await storage.GetLetterCountAsync(content.Receiver).ConfigureAwait(false) >= maximum)
         {
             return LetterSendSuccess.MailboxFull;
@@ -123,6 +130,7 @@ public class LetterSendAction
             }
 
             await context.FriendServer.ForwardLetterAsync(letter).ConfigureAwait(false);
+            await context.EventPublisher.GameEventAsync(new LetterReceivedEvent(context.Id, player.GameContext.Clock.UtcNow, receiverCharacterId, content.Receiver, content.Sender, content.Title)).ConfigureAwait(false);
             return LetterSendSuccess.Success;
         }).ConfigureAwait(false);
     }

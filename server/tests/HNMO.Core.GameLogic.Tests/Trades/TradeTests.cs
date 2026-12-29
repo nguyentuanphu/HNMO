@@ -243,6 +243,7 @@ internal class TradeTests
         Assert.That((this[0].PlayerState.CurrentState, this[0].Money, this[0].TradingMoney), Is.EqualTo((PlayerState.TradeButtonPressed, 490, 10)));
         await PressAsync(this[0], TradeButtonState.Red).ConfigureAwait(false);
         await PressAsync(this[0], TradeButtonState.Unchecked).ConfigureAwait(false);
+        this._world.Clock.Advance(2000);
         await PressAsync(this[1]).ConfigureAwait(false);
         Assert.That(this[0].TradeSession, Is.Not.Null);
         await PressAsync(this[0]).ConfigureAwait(false);

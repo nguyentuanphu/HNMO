@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.Diagnostics.CodeAnalysis;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 using HNMO.Network.Packets;
@@ -18,7 +19,23 @@ public static class CharacterStatTypeExtensions
     /// <returns>The stat.</returns>
     /// <exception cref="ArgumentOutOfRangeException">There is no such stat.</exception>
     public static AttributeDefinition GetAttributeDefinition(this CharacterStatAttribute type)
-        => (int)type is >= 0 and var index && index < Definitions.Length ? Definitions[index] : throw new ArgumentOutOfRangeException(nameof(type), type, null);
+        => type.TryGetAttributeDefinition(out var definition) ? definition : throw new ArgumentOutOfRangeException(nameof(type), type, null);
+
+    /// <summary>Tries to get the stat of the server without throwing for invalid client values.</summary>
+    /// <param name="type">The stat of the client.</param>
+    /// <param name="definition">The matching stat definition when valid.</param>
+    /// <returns><c>true</c> if valid; otherwise, <c>false</c>.</returns>
+    public static bool TryGetAttributeDefinition(this CharacterStatAttribute type, [NotNullWhen(true)] out AttributeDefinition? definition)
+    {
+        if ((int)type is >= 0 and var index && index < Definitions.Length)
+        {
+            definition = Definitions[index];
+            return true;
+        }
+
+        definition = null;
+        return false;
+    }
 
     /// <summary>Gets the stat of the client.</summary>
     /// <param name="definition">The stat of the server.</param>
