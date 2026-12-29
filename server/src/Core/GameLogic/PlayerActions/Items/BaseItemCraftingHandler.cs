@@ -121,7 +121,8 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         }
 
         // Unconfirmed: what the host changes doesn't change the price.
-        var effectiveRate = Math.Clamp(player.GameContext.RateTuning.GetEffectiveCraftingRate(player, this.CraftingNumber, successRate), 0, 100);
+        var adjustedRate = PlugIns.GameplayRules.ChaosRatesPlugIn.AdjustSuccessRate(player, this.CraftingNumber, successRate);
+        var effectiveRate = Math.Clamp(player.GameContext.RateTuning.GetEffectiveCraftingRate(player, this.CraftingNumber, adjustedRate), 0, 100);
         if (!await player.GameContext.CastleSiegeTaxes.TryPayChaosCostAsync(player, price).ConfigureAwait(false))
         {
             return (CraftingResult.NotEnoughMoney, null);

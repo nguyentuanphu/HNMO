@@ -6,17 +6,17 @@ namespace HNMO.GameLogic.PlayerActions.Craftings;
 
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Consumption;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.NPC;
 
-/// <summary>Refines a lucky equipment item into the configured refining stone or reward item.</summary>
+/// <summary>Refines an unworn Lucky Armor piece into the configured refining jewel at an 80% success rate.</summary>
 /// <param name="settings">The settings.</param>
-/// <remarks>
-/// Conservative default: inherits <see cref="SimpleItemCraftingHandler"/> and rejects input items with non-positive durability.
-/// Specific reward items and success rates are driven by the realm's <see cref="SimpleCraftingSettings"/>.
-/// </remarks>
 public class LuckyItemRefiningCrafting(SimpleCraftingSettings settings) : SimpleItemCraftingHandler(settings)
 {
+    /// <summary>Default success rate percentage for Lucky Item Refining.</summary>
+    public const byte LuckyRefiningSuccessRatePercent = 80;
+
     /// <inheritdoc />
     public override CraftingResult? TryGetRequiredItems(Player player, out IList<CraftingRequiredItemLink> items, out byte successRate)
     {
@@ -26,18 +26,23 @@ public class LuckyItemRefiningCrafting(SimpleCraftingSettings settings) : Simple
             return error;
         }
 
-        if (items.SelectMany(x => x.Items).Any(x => x.Durability <= 0))
+        var inputs = items.SelectMany(x => x.Items).ToList();
+        if (inputs.Count == 0
+            || inputs.Any(x => x.Durability <= 0 || !LuckyArmorRules.IsLuckyArmor(x) || (player.Inventory?.EquippedItems.Contains(x) ?? false)))
         {
             return CraftingResult.IncorrectMixItems;
         }
 
+        successRate = LuckyRefiningSuccessRatePercent;
         return null;
     }
 
     /// <inheritdoc />
     protected override CraftingResult? ValidateMix(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot)
     {
-        if (requiredItems.SelectMany(x => x.Items).Any(x => x.Durability <= 0))
+        var inputs = requiredItems.SelectMany(x => x.Items).ToList();
+        if (inputs.Count == 0
+            || inputs.Any(x => x.Durability <= 0 || !LuckyArmorRules.IsLuckyArmor(x) || (player.Inventory?.EquippedItems.Contains(x) ?? false)))
         {
             return CraftingResult.IncorrectMixItems;
         }

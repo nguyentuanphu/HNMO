@@ -144,7 +144,8 @@ public class ItemCraftAction
         {
             if (CreateHandler(player, crafting) is BaseItemCraftingHandler handler && handler.GetRequiredItemsAndPrice(player) is { Error: null } found)
             {
-                var effectiveRate = (byte)Math.Clamp(player.GameContext.RateTuning.GetEffectiveCraftingRate(player, crafting.Number, found.SuccessRate), 0, 100);
+                var adjustedRate = PlugIns.GameplayRules.ChaosRatesPlugIn.AdjustSuccessRate(player, crafting.Number, found.SuccessRate);
+                var effectiveRate = (byte)Math.Clamp(player.GameContext.RateTuning.GetEffectiveCraftingRate(player, crafting.Number, adjustedRate), 0, 100);
                 return (crafting, effectiveRate, found.Price);
             }
         }

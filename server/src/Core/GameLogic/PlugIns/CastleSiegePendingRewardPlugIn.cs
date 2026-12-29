@@ -134,6 +134,18 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
                     logger.LogError("Delivered castle siege pending reward {Id} for character {CharacterId}, but failed to delete pending record.", reward.Id, character.Id);
                 }
             }
+            catch (PersistenceConflictException ex)
+            {
+                logger.LogWarning(ex, "Castle siege pending reward {RewardId} save conflicted; rolling back.", reward.Id);
+                saved = false;
+            }
+#pragma warning disable CA1031 // Unknown commit state must disconnect without saving again.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                logger.LogError(ex, "Castle siege pending reward {RewardId} save threw unexpectedly; disconnecting player.", reward.Id);
+                saved = await player.LeaveIfUnknownAsync(null).ConfigureAwait(false);
+            }
 
             if (saved is true)
             {
