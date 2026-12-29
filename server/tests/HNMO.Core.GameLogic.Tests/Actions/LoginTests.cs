@@ -328,6 +328,26 @@ internal sealed class LoginTests
         Assert.That(player.Account, Is.Null);
     }
 
+    /// <summary>When the persisted account changes between initial lookup and login-server reservation, the session reloads it unconditionally.</summary>
+    [Test]
+    public async Task ReloadsAccountAfterSessionReservationAsync()
+    {
+        this._world.Servers.Answers[nameof(ILoginServer.TryLoginAsync)] = _ =>
+        {
+            using var context = this._world.PersistenceContextProvider.CreateNewPlayerContext(this._world.Configuration);
+            var stored = context.GetAccountByLoginNameAsync(Name).AsTask().GetAwaiter().GetResult()!;
+            stored.Characters.Single().Inventory!.Money = 999;
+            Assert.That(context.SaveChangesAsync().AsTask().GetAwaiter().GetResult(), Is.True);
+            return true;
+        };
+
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "login Ok" }));
+        Assert.That(player.Account!.Characters.Single().Inventory!.Money, Is.EqualTo(999));
+    }
+
     /// <summary>A ticket counts once and only for its account.</summary>
     [Test]
     public async Task TicketAsync()

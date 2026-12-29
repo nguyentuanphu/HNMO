@@ -45,6 +45,8 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         "activeVaultIndex",
         "purchasedExtraVaults",
         "extraVaults",
+        "pendingPurchases",
+        "completedPendingPurchases",
         "storageIds",
         "unconfirmedPages",
         "pages",
@@ -135,6 +137,35 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             else if (TryGetPropertyIgnoreCase(target, "extraVaults", out var ev) && ev.TryGetInt32(out var extra))
             {
                 meta.PurchasedExtraVaults = Math.Max(0, extra);
+            }
+
+            if (TryGetPropertyIgnoreCase(target, "pendingPurchases", out var pendingElem))
+            {
+                if (pendingElem.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in pendingElem.EnumerateArray())
+                    {
+                        meta.PendingPurchases.Add(item.Clone());
+                    }
+                }
+                else if (pendingElem.ValueKind == JsonValueKind.Number && pendingElem.TryGetInt32(out var pendingCount) && pendingCount > 0)
+                {
+                    for (var i = 0; i < pendingCount; i++)
+                    {
+                        meta.PendingPurchases.Add(JsonSerializer.SerializeToElement($"pending:{i}"));
+                    }
+                }
+            }
+
+            if (TryGetPropertyIgnoreCase(target, "completedPendingPurchases", out var completedElem) && completedElem.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in completedElem.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } key)
+                    {
+                        meta.CompletedPendingPurchases.Add(key);
+                    }
+                }
             }
 
             if (TryGetPropertyIgnoreCase(target, "storageIds", out var sids))
@@ -265,44 +296,87 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
         if (string.Equals(arg, "buy", StringComparison.OrdinalIgnoreCase))
         {
-            var unlocked = this.GetUnlockedCount(player);
-            if (unlocked >= cfg.MaxVaultsPerAccount)
+            var isVip = (player.Attributes?[Stats.IsVip] ?? 0) > 0;
+            var maxExtra = Math.Max(0, cfg.MaxVaultsPerAccount - cfg.DefaultVaultCount - (isVip ? cfg.VipExtraVaults : 0));
+            var existingMeta = this.LoadEffectiveMeta(cfg, account.LoginName);
+            if (existingMeta is { PendingPurchases.Count: > 0 })
             {
-                success = false;
-                message = "Maximum vaults already unlocked.";
-            }
-            else if (cfg.PurchaseExtraVaultCost > 0 && account.GetCoins(cfg.PurchaseCoinType) < cfg.PurchaseExtraVaultCost)
-            {
-                success = false;
-                message = "Not enough coins.";
+                var applied = 0;
+                this.StateStore.Update<MultiVaultState>(
+                    cfg.FileName,
+                    SectionKey,
+                    existing =>
+                    {
+                        var state = existing ?? new MultiVaultState();
+                        if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                        {
+                            rec = new AccountVaultMeta();
+                            state.Accounts[account.LoginName] = rec;
+                        }
+
+                        MergeFeatureMetaInto(rec, existingMeta);
+                        foreach (var pending in rec.PendingPurchases)
+                        {
+                            var key = GetPendingPurchaseKey(pending);
+                            if (rec.CompletedPendingPurchases.Add(key) && rec.PurchasedExtraVaults < maxExtra)
+                            {
+                                rec.PurchasedExtraVaults++;
+                                applied++;
+                            }
+                        }
+
+                        rec.PendingPurchases.Clear();
+                        return state;
+                    });
+                message = applied > 0 ? "Completed pending vault purchase." : "Maximum vaults already unlocked.";
+                success = applied > 0;
             }
             else
             {
-                var paid = cfg.PurchaseExtraVaultCost <= 0
-                    || await player.ChangeCoinsAsync(cfg.PurchaseCoinType, -cfg.PurchaseExtraVaultCost, CashShopBalanceReason.ExtraVault).ConfigureAwait(false);
-                if (!paid)
+                var unlocked = this.GetUnlockedCount(player);
+                if (unlocked >= cfg.MaxVaultsPerAccount)
                 {
                     success = false;
-                    message = "Failed to deduct coins.";
+                    message = "Maximum vaults already unlocked.";
+                }
+                else if (cfg.PurchaseExtraVaultCost > 0 && account.GetCoins(cfg.PurchaseCoinType) < cfg.PurchaseExtraVaultCost)
+                {
+                    success = false;
+                    message = "Not enough coins.";
                 }
                 else
                 {
-                    this.StateStore.Update<MultiVaultState>(
-                        cfg.FileName,
-                        SectionKey,
-                        existing =>
-                        {
-                            var state = existing ?? new MultiVaultState();
-                            if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                    var paid = cfg.PurchaseExtraVaultCost <= 0
+                        || await player.ChangeCoinsAsync(cfg.PurchaseCoinType, -cfg.PurchaseExtraVaultCost, CashShopBalanceReason.ExtraVault).ConfigureAwait(false);
+                    if (!paid)
+                    {
+                        success = false;
+                        message = "Failed to deduct coins.";
+                    }
+                    else
+                    {
+                        this.StateStore.Update<MultiVaultState>(
+                            cfg.FileName,
+                            SectionKey,
+                            existing =>
                             {
-                                rec = new AccountVaultMeta();
-                                state.Accounts[account.LoginName] = rec;
-                            }
+                                var state = existing ?? new MultiVaultState();
+                                if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                                {
+                                    rec = new AccountVaultMeta();
+                                    state.Accounts[account.LoginName] = rec;
+                                }
 
-                            rec.PurchasedExtraVaults++;
-                            return state;
-                        });
-                    message = "Unlocked an extra vault page.";
+                                if (existingMeta is not null)
+                                {
+                                    MergeFeatureMetaInto(rec, existingMeta);
+                                }
+
+                                rec.PurchasedExtraVaults++;
+                                return state;
+                            });
+                        message = "Unlocked an extra vault page.";
+                    }
                 }
             }
         }
@@ -359,6 +433,8 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         return false;
     }
 
+    private static string GetPendingPurchaseKey(JsonElement element) => element.GetRawText();
+
     private static bool MergeFeatureMetaInto(AccountVaultMeta target, AccountVaultMeta imported)
     {
         var changed = false;
@@ -372,6 +448,25 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         {
             target.PurchasedExtraVaults = imported.PurchasedExtraVaults;
             changed = true;
+        }
+
+        foreach (var done in imported.CompletedPendingPurchases)
+        {
+            if (target.CompletedPendingPurchases.Add(done))
+            {
+                changed = true;
+            }
+        }
+
+        foreach (var pending in imported.PendingPurchases)
+        {
+            var key = GetPendingPurchaseKey(pending);
+            if (!target.CompletedPendingPurchases.Contains(key)
+                && !target.PendingPurchases.Any(existing => string.Equals(GetPendingPurchaseKey(existing), key, StringComparison.Ordinal)))
+            {
+                target.PendingPurchases.Add(pending.Clone());
+                changed = true;
+            }
         }
 
         foreach (var (page, storageId) in imported.StorageIds)
@@ -733,6 +828,12 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         public int ActivePage { get; set; }
 
         public int PurchasedExtraVaults { get; set; }
+
+        /// <summary>Gets or sets pending extra-vault purchases carried over from 1.0.9 feature state.</summary>
+        public List<JsonElement> PendingPurchases { get; set; } = [];
+
+        /// <summary>Gets or sets keys of carried-over 1.0.9 pending purchases already applied so read-only rows are not re-imported.</summary>
+        public HashSet<string> CompletedPendingPurchases { get; set; } = new(StringComparer.Ordinal);
 
         /// <summary>Gets or sets the DB <see cref="ItemStorage"/> identifier for each 0-based vault page.</summary>
         public Dictionary<int, Guid> StorageIds { get; set; } = [];
