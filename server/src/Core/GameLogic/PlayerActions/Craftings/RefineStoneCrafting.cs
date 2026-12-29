@@ -21,6 +21,45 @@ using HNMO.GameLogic.Views.NPC;
 /// </remarks>
 public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCraftingHandler(settings)
 {
+    /// <summary>
+    /// Fixed list of basic/starter wearable items that cannot produce Lower Refine Stones below +4.
+    /// Includes Leather Armor (8,5) and Short Sword (0,1) plus standard starter weapons, shields, and low-tier armor sets.
+    /// </summary>
+    private static readonly HashSet<(byte Group, short Number)> WeakItemsBelowPlusFour =
+    [
+
+        // Starter weapons (Group 0: Swords, 1: Axes, 2: Maces, 4: Bows/Crossbows, 5: Staves)
+        (0, 0), (0, 1),
+        (1, 0), (1, 1),
+        (2, 0), (2, 1),
+        (4, 0), (4, 8),
+        (5, 0),
+
+        // Starter shields (Group 6)
+        (6, 0), (6, 1), (6, 2),
+
+        // Bronze set (0)
+        (7, 0), (8, 0), (9, 0), (10, 0), (11, 0),
+
+        // Pad set (2)
+        (7, 2), (8, 2), (9, 2), (10, 2), (11, 2),
+
+        // Bone set (4)
+        (7, 4), (8, 4), (9, 4), (10, 4), (11, 4),
+
+        // Leather set (5) — includes Leather Armor (8, 5)
+        (7, 5), (8, 5), (9, 5), (10, 5), (11, 5),
+
+        // Scale set (6)
+        (7, 6), (8, 6), (9, 6), (10, 6), (11, 6),
+
+        // Vine set (10)
+        (7, 10), (8, 10), (9, 10), (10, 10), (11, 10),
+
+        // Silk set (11)
+        (7, 11), (8, 11), (9, 11), (10, 11), (11, 11),
+    ];
+
     /// <summary>Gets the reference of the items for lower refine stones in the recipe.</summary>
     public static byte LowerRefineStoneReference { get; } = 0x11;
 
@@ -69,10 +108,7 @@ public class RefineStoneCrafting(SimpleCraftingSettings settings) : SimpleItemCr
             return false;
         }
 
-        // Basic starter items (first two indices in weapon/shield groups or explicit low drop level 1..19)
-        // cannot produce Lower Refine Stones below +4.
-        return (definition.Group <= 6 && definition.Number <= 1)
-            || (definition.DropLevel is > 0 and < 20);
+        return WeakItemsBelowPlusFour.Contains((definition.Group, definition.Number));
     }
 
     private static bool HasValidMinimumWeaponDamage(Item item)

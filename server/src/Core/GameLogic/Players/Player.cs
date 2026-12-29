@@ -1597,6 +1597,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Ends the character and saves it, as one step for everybody who changes stored data.</summary>
     private async ValueTask CloseCharacterAsync(Loaded loaded)
     {
+        PlayerActions.CashShop.CashShopActions.Leave(this);
         await this.RunLoggedAsync(() => this.PutBackItemsAsync(loaded)).ConfigureAwait(false);
         if (!this.SavesDisabled)
         {
@@ -1782,15 +1783,25 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     private void WritePlace()
     {
+        var isLoaded = false;
         lock (this._lock)
         {
-            if (this._loaded is { } loaded && this._place is { } place)
+            if (this._loaded is { } loaded)
             {
-                var position = this.Position;
-                loaded.Character.CurrentMap = place;
-                loaded.Character.PositionX = position.X;
-                loaded.Character.PositionY = position.Y;
+                isLoaded = true;
+                if (this._place is { } place)
+                {
+                    var position = this.Position;
+                    loaded.Character.CurrentMap = place;
+                    loaded.Character.PositionX = position.X;
+                    loaded.Character.PositionY = position.Y;
+                }
             }
+        }
+
+        if (isLoaded && !this.SavesDisabled)
+        {
+            CharacterTimedEffectRestore.SyncActiveEffects(this, this.GameContext.Clock.UtcNow);
         }
     }
 
