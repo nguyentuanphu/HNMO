@@ -219,6 +219,56 @@ internal sealed class CashShopTimedEffectTests : CashShopTestBase
         });
     }
 
+    /// <summary>Verifies <see cref="Player.EnterWorldAsync"/> restores active <see cref="CharacterTimedEffect"/> rows ordered by purchased desc then expiry asc, skipping expired rows.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EnterWorldRestoresTimedEffectsAndSkipsExpiredAsync()
+    {
+        var expiredDef = this.CreateEffectDefinition(number: 90, subType: 30);
+        var freeDef = this.CreateEffectDefinition(number: 91, subType: 31);
+        var purchasedLaterDef = this.CreateEffectDefinition(number: 92, subType: 32);
+        var purchasedEarlierDef = this.CreateEffectDefinition(number: 93, subType: 33);
+
+        var nowUtc = this.World.Clock.UtcNow;
+        var character = this.World.Character();
+        character.Name = "TimedLogin";
+        character.TimedEffects.Add(new Model.CharacterTimedEffect { EffectNumber = expiredDef.Number, ExpiresAtUtc = nowUtc.AddMinutes(-1), IsPurchased = true });
+        character.TimedEffects.Add(new Model.CharacterTimedEffect { EffectNumber = freeDef.Number, ExpiresAtUtc = nowUtc.AddMinutes(10), IsPurchased = false });
+        character.TimedEffects.Add(new Model.CharacterTimedEffect { EffectNumber = purchasedLaterDef.Number, ExpiresAtUtc = nowUtc.AddMinutes(60), IsPurchased = true });
+        character.TimedEffects.Add(new Model.CharacterTimedEffect { EffectNumber = purchasedEarlierDef.Number, ExpiresAtUtc = nowUtc.AddMinutes(20), IsPurchased = true });
+
+        var (player, _) = await this.World.EnterAsync(character).ConfigureAwait(false);
+        try
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(player.MagicEffectList.HasEffect(expiredDef.Number), Is.False);
+                Assert.That(player.MagicEffectList.HasEffect(purchasedEarlierDef.Number), Is.True);
+                Assert.That(player.MagicEffectList.HasEffect(purchasedLaterDef.Number), Is.True);
+                Assert.That(player.MagicEffectList.HasEffect(freeDef.Number), Is.True);
+
+                var purchasedEarlier = player.MagicEffectList.ActiveEffects.Single(x => x.Id == purchasedEarlierDef.Number);
+                Assert.That(purchasedEarlier.IsPurchased, Is.True);
+                Assert.That(purchasedEarlier.KeepsAcrossLogout, Is.True);
+                Assert.That(purchasedEarlier.ExpiresAtUtc, Is.EqualTo(nowUtc.AddMinutes(20)));
+
+                var purchasedLater = player.MagicEffectList.ActiveEffects.Single(x => x.Id == purchasedLaterDef.Number);
+                Assert.That(purchasedLater.IsPurchased, Is.True);
+                Assert.That(purchasedLater.KeepsAcrossLogout, Is.True);
+                Assert.That(purchasedLater.ExpiresAtUtc, Is.EqualTo(nowUtc.AddMinutes(60)));
+
+                var free = player.MagicEffectList.ActiveEffects.Single(x => x.Id == freeDef.Number);
+                Assert.That(free.IsPurchased, Is.False);
+                Assert.That(free.KeepsAcrossLogout, Is.True);
+                Assert.That(free.ExpiresAtUtc, Is.EqualTo(nowUtc.AddMinutes(10)));
+            });
+        }
+        finally
+        {
+            await player.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Verifies persistence failure during timed item or timed boost claim rolls back cleanly with storage item preserved.</summary>
     /// <returns>The task.</returns>
     [Test]
