@@ -14,6 +14,7 @@ public sealed class RealmAdmission
     private readonly RealmSwitches _switches;
     private readonly HashSet<RealmKind> _admittedPlayable = [];
     private readonly bool _arenaAdmitted;
+    private readonly bool _shouldDeferSealing;
     private readonly Dictionary<RealmKind, string> _exclusionReasons = [];
 
     /// <summary>Initializes a new instance of the <see cref="RealmAdmission"/> class.</summary>
@@ -23,15 +24,27 @@ public sealed class RealmAdmission
     /// <param name="hasSeasonNineData">Whether Season 9 data is installed. When <c>false</c>, Season 9 doesn't count.</param>
     /// <param name="previousRealms">The realms which the host already ran together before the link was needed, if known.</param>
     /// <param name="soleRealmWithCharacters">The one playable season which already had characters before the link was needed, if any.</param>
+    /// <param name="grandfatherProbe">Optional tri-state database probe result; <see cref="GrandfatherProbeResult.Unknown"/> defers sealing without granting unverified multi-realm rights.</param>
+    /// <param name="unknownProbeSeasons">Optional seasons whose probe state was inconclusive; an unlinked single playable season is still admitted.</param>
     public RealmAdmission(
         RealmSwitches switches,
         bool isLinked,
         bool isGrandfathered,
         bool hasSeasonNineData = true,
         IReadOnlyCollection<RealmKind>? previousRealms = null,
-        RealmKind? soleRealmWithCharacters = null)
+        RealmKind? soleRealmWithCharacters = null,
+        GrandfatherProbeResult? grandfatherProbe = null,
+        IReadOnlyCollection<RealmKind>? unknownProbeSeasons = null)
     {
         this._switches = switches ?? throw new ArgumentNullException(nameof(switches));
+        this.UnknownProbeSeasons = unknownProbeSeasons is { Count: > 0 } ? [.. unknownProbeSeasons.Distinct()] : [];
+        this._shouldDeferSealing = grandfatherProbe == GrandfatherProbeResult.Unknown;
+        var effectiveGrandfathered = grandfatherProbe switch
+        {
+            GrandfatherProbeResult.Grandfathered => true,
+            GrandfatherProbeResult.NotGrandfathered or GrandfatherProbeResult.Unknown => false,
+            _ => isGrandfathered,
+        };
 
         var effectivePlayable = new List<RealmKind>(3);
         if (switches.SeasonSix)
@@ -89,10 +102,11 @@ public sealed class RealmAdmission
         }
 
         var previousSet = previousRealms?.ToHashSet();
-        var hasOldMultiRealmRight = isGrandfathered && previousSet is { Count: >= 2 };
+        var hasOldMultiRealmRight = effectiveGrandfathered && previousSet is { Count: >= 2 };
         var unlinkedRule = 0;
         if (effectivePlayable.Count == 1)
         {
+            // An unlinked single-season boot is admitted even when that season appears in UnknownProbeSeasons.
             var only = effectivePlayable[0];
             this._admittedPlayable.Add(only);
             if (switches.Arena)
@@ -167,6 +181,12 @@ public sealed class RealmAdmission
     public bool ShouldStartGameServers
         => this._admittedPlayable.Contains(RealmKind.SeasonSix)
             || this._switches is { SeasonSix: false, SeasonNine: false, Arena: false, Classic: false };
+
+    /// <summary>Gets a value indicating whether sealing should be deferred because the grandfather probe returned <see cref="GrandfatherProbeResult.Unknown"/>.</summary>
+    public bool ShouldDeferSealing => this._shouldDeferSealing;
+
+    /// <summary>Gets the seasons reported as having an unknown probe state.</summary>
+    public IReadOnlyCollection<RealmKind> UnknownProbeSeasons { get; }
 
     /// <summary>Gets the explanation for each switched-on realm that isn't allowed to run.</summary>
     public IReadOnlyDictionary<RealmKind, string> ExclusionReasons => this._exclusionReasons;

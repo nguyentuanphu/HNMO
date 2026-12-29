@@ -47,6 +47,9 @@ internal sealed class BotLifeCycle
     /// <summary>Gets a value indicating whether something is being done.</summary>
     public bool IsBusy => Volatile.Read(ref this._isBusy) != 0;
 
+    /// <summary>Gets or sets an optional host-level hard cap on active bots.</summary>
+    public int? BotLimit { get; set; }
+
     /// <summary>Begins what has to be done now, unless something is still being done.</summary>
     /// <param name="settings">The settings.</param>
     /// <param name="forcedStarts">How many starts were forced.</param>
@@ -217,14 +220,20 @@ internal sealed class BotLifeCycle
 
     /// <summary>Gets how many bots the server can have.</summary>
     private int GetSpace(BotConfiguration settings)
-        => this._game is IGameServerContext { ServerConfiguration: { } server } ? BotServerPartition.GetCapacity(server.MaximumPlayers, settings.GetEffectiveBotCapacityPercent(), 1) : int.MaxValue;
+    {
+        var capacity = this._game is IGameServerContext { ServerConfiguration: { } server }
+            ? BotServerPartition.GetCapacity(server.MaximumPlayers, settings.GetEffectiveBotCapacityPercent(), 1)
+            : int.MaxValue;
+        return BotServerPartition.ApplyBotLimit(capacity, this.BotLimit);
+    }
 
     private int GetTarget(BotConfiguration settings, BotServerPartition partition)
     {
         var population = partition.AccountCount * this.GetCharactersPerAccount(settings);
-        return settings.PresenceRotation
+        var desired = settings.PresenceRotation
             ? BotPresence.GetTarget(population, settings.MinOnlineSharePercent, TimeZoneInfo.ConvertTimeFromUtc(this._game.Clock.UtcNow, this._game.ServerTimeZone).Hour)
             : population;
+        return BotServerPartition.ApplyBotLimit(desired, this.BotLimit);
     }
 
     /// <summary>Brings bots of this server into the game, in any order, until there are enough.</summary>
@@ -239,6 +248,11 @@ internal sealed class BotLifeCycle
         }
 
         maximum = Math.Min(maximum, this.GetTarget(settings, partition) - (all.Count - missing.Length));
+        if (this.BotLimit is { } hardLimit)
+        {
+            maximum = Math.Min(maximum, Math.Max(0, Math.Max(0, hardLimit) - this.Manager.BotCount));
+        }
+
         foreach (var (login, slot) in missing)
         {
             if (maximum <= 0 || !this.IsSwitchedOn())

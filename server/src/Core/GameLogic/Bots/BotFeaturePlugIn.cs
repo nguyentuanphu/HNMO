@@ -24,6 +24,9 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <inheritdoc />
     public BotConfiguration? Configuration { get; set; }
 
+    /// <summary>Gets or sets an optional host-level hard cap on active bots.</summary>
+    public int? BotLimit { get; set; }
+
     /// <summary>Gets the settings of a running game.</summary>
     /// <param name="gameContext">The running game.</param>
     /// <returns>The settings; <c>null</c> if there are none.</returns>
@@ -45,7 +48,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <inheritdoc />
     /// <remarks>What takes time goes on without the caller.</remarks>
     public ValueTask ExecuteTaskAsync(GameContext gameContext)
-        => this.GetLifeCycle(gameContext).PulseAsync(this.Configuration ??= new(), Volatile.Read(ref this._forcedStarts));
+    {
+        var lifeCycle = this.GetLifeCycle(gameContext);
+        lifeCycle.BotLimit = this.BotLimit;
+        return lifeCycle.PulseAsync(this.Configuration ??= new(), Volatile.Read(ref this._forcedStarts));
+    }
 
     /// <inheritdoc />
     /// <remarks>It only matters before the bots of a game have come for the first time.</remarks>
