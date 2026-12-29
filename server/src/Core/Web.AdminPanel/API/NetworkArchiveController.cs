@@ -36,6 +36,11 @@ public sealed partial class NetworkArchiveController(NetworkArchiveController.IP
     [HttpGet("{**sessionId}")]
     public async Task<IActionResult> DownloadAsync(string sessionId, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return this.BadRequest();
+        }
+
         if (archive is null)
         {
             return this.NotFound();

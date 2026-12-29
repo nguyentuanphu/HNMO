@@ -259,14 +259,28 @@ public sealed class ConfigurationTaskOperations(
 
             if (value is null)
             {
+                if (prop.PropertyType.IsValueType && Nullable.GetUnderlyingType(prop.PropertyType) is null)
+                {
+                    throw new AdminOperationException($"Property '{key}' cannot be null.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 prop.SetValue(spawn, null);
                 continue;
             }
 
             var targetType = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
-            var converted = targetType.IsEnum
-                ? Enum.Parse(targetType, value.ToString(), ignoreCase: true)
-                : value.Deserialize(targetType);
+            object? converted;
+            try
+            {
+                converted = targetType.IsEnum
+                    ? Enum.Parse(targetType, value.ToString(), ignoreCase: true)
+                    : value.Deserialize(targetType);
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or NotSupportedException or FormatException)
+            {
+                throw new AdminOperationException($"Invalid value for property '{key}'.", AdminOperationErrorKind.InvalidInput, ex);
+            }
+
             prop.SetValue(spawn, converted);
         }
     }

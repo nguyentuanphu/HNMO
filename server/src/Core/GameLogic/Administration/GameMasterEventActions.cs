@@ -33,6 +33,7 @@ public static class GameMasterEventActions
     /// </remarks>
     public static async ValueTask<GameServerAdminResult> StartAsync(IGameContext context, MiniGameType type, bool restart, CancellationToken cancellationToken, LiveEventInfo? expectedEvent = null)
     {
+        ArgumentNullException.ThrowIfNull(context);
         var turn = Turns.GetValue(context, _ => new(1, 1));
         await turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

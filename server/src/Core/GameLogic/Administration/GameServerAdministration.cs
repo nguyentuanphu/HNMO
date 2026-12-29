@@ -40,7 +40,7 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
     {
         var all = await this.GetPlayerSnapshotAsync(cancellationToken).ConfigureAwait(false);
         var found = all.Where(x => (mapNumber is null || x.Map == mapNumber) && (guildId is null || x.GuildId == guildId)).ToList();
-        return new([.. found.Skip(offset).Take(Math.Min(limit, MaximumPageSize))], found.Count);
+        return new([.. found.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 0, MaximumPageSize))], found.Count);
     }
 
     /// <inheritdoc />
@@ -76,7 +76,7 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
 
     /// <inheritdoc />
     public ValueTask<GameServerAdminResult> StartEventAsync(string eventType, bool restart, LiveEventInfo expectedEvent, CancellationToken cancellationToken)
-        => Enum.GetNames<MiniGameType>().Contains(eventType)
+        => !string.IsNullOrWhiteSpace(eventType) && Enum.GetNames<MiniGameType>().Contains(eventType)
             ? GameMasterEventActions.StartAsync(context, Enum.Parse<MiniGameType>(eventType), restart, cancellationToken, expectedEvent)
             : new(GameMasterActions.Fail("The event doesn't exist."));
 
@@ -109,6 +109,11 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
 
     private static JsonObject Parse(string arguments)
     {
+        if (string.IsNullOrWhiteSpace(arguments))
+        {
+            throw new ArgumentException("The arguments have to be a JSON object.", nameof(arguments));
+        }
+
         if (Encoding.UTF8.GetByteCount(arguments) > MaximumOperationBytes)
         {
             throw new ArgumentException("The arguments are longer than 16 KiB. Shorten them.", nameof(arguments));
@@ -149,6 +154,11 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
     private async ValueTask<Player?> FindAsync(string characterName, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            return null;
+        }
+
         var players = await context.GetPlayersAsync().ConfigureAwait(false);
         return players.FirstOrDefault(x => x is not OfflinePlayer && IsPlaying(x, characterName));
     }
@@ -175,6 +185,11 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
 
     private IAdminOperationPlugIn GetOperation(Guid plugInId, string name, bool isReading)
     {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("The operation name is required.", nameof(name));
+        }
+
         if (context.PlugInManager.GetStrategy<string, IAdminOperationPlugIn>(name) is not { } plugIn || plugIn.Operation.PlugInId != plugInId)
         {
             throw new ArgumentException($"There is no operation {name}. Look at the list of operations again.", nameof(name));

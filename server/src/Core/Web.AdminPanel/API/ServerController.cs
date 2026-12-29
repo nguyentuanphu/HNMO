@@ -52,6 +52,11 @@ public sealed class ServerController(IEnumerable<IManageableServer> servers) : C
     [HttpGet("is-online/{accountName}")]
     public async Task<ActionResult<bool>> IsOnlineAsync(string accountName)
     {
+        if (string.IsNullOrWhiteSpace(accountName))
+        {
+            return this.BadRequest();
+        }
+
         foreach (var s in servers.Where(x => x.Type == ServerType.GameServer && x.ServerState == ServerState.Started))
         {
             if (s is IGameServerContextProvider provider)

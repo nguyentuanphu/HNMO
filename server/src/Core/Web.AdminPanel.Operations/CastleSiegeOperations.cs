@@ -144,9 +144,9 @@ public sealed class CastleSiegeOperations(
             new { serverId, guildId, reason },
             async _ =>
             {
-                if (string.IsNullOrWhiteSpace(reason))
+                if (serverId < 0 || string.IsNullOrWhiteSpace(reason))
                 {
-                    throw new AdminOperationException("Reason is required.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException("ServerId must be non-negative and reason is required.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (store is null)
@@ -171,9 +171,9 @@ public sealed class CastleSiegeOperations(
             new { serverId, reason },
             async _ =>
             {
-                if (string.IsNullOrWhiteSpace(reason))
+                if (serverId < 0 || string.IsNullOrWhiteSpace(reason))
                 {
-                    throw new AdminOperationException("Reason is required.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException("ServerId must be non-negative and reason is required.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (store is null)
@@ -199,9 +199,9 @@ public sealed class CastleSiegeOperations(
             new { serverId, guildName, reason },
             async _ =>
             {
-                if (string.IsNullOrWhiteSpace(guildName) || string.IsNullOrWhiteSpace(reason))
+                if (serverId < 0 || string.IsNullOrWhiteSpace(guildName) || string.IsNullOrWhiteSpace(reason))
                 {
-                    throw new AdminOperationException("GuildName and reason are required.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException("ServerId must be non-negative and guildName and reason are required.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (store is null)
@@ -227,9 +227,9 @@ public sealed class CastleSiegeOperations(
             new { serverId, state, reason },
             async _ =>
             {
-                if (string.IsNullOrWhiteSpace(state) || string.IsNullOrWhiteSpace(reason))
+                if (serverId < 0 || string.IsNullOrWhiteSpace(state) || string.IsNullOrWhiteSpace(reason))
                 {
-                    throw new AdminOperationException("State and reason are required.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException("ServerId must be non-negative and state and reason are required.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (store is null)

@@ -63,7 +63,11 @@ public class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
         var (player, skillList, skill, learn, knownBefore) = await ResolveAsync(context, arguments).ConfigureAwait(false);
         if (expectedPreview is not null)
         {
-            var expectedBefore = expectedPreview["before"]?.GetValue<bool>();
+            if (!TryReadBool(expectedPreview["before"], out var expectedBefore))
+            {
+                throw new ArgumentException("Character skill state changed after preview.");
+            }
+
             var expectedSkill = TryReadInt(expectedPreview["skillNumber"]);
             if (expectedBefore != knownBefore || (expectedSkill is not null && expectedSkill != skill.Number))
             {
@@ -94,13 +98,18 @@ public class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        var characterName = arguments["characterName"]?.GetValue<string>()?.Trim();
+        if (!TryReadString(arguments["characterName"], out var rawCharacterName))
+        {
+            throw new ArgumentException("characterName must be 1 to 10 characters.");
+        }
+
+        var characterName = rawCharacterName?.Trim();
         if (string.IsNullOrEmpty(characterName) || characterName.Length > 10)
         {
             throw new ArgumentException("characterName must be 1 to 10 characters.");
         }
 
-        if (arguments["characterId"]?.GetValue<string>() is not { } idStr || !Guid.TryParse(idStr, out var characterId))
+        if (!TryReadString(arguments["characterId"], out var idStr) || !Guid.TryParse(idStr, out var characterId))
         {
             throw new ArgumentException("Invalid characterId.");
         }
@@ -110,7 +119,7 @@ public class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
             throw new ArgumentException($"skillNumber must be between {MinSkillNumber} and {MaxSkillNumber}.");
         }
 
-        if (arguments["learn"]?.GetValue<bool>() is not { } learn)
+        if (!TryReadBool(arguments["learn"], out var learn))
         {
             throw new ArgumentException("learn boolean flag is required.");
         }
@@ -137,6 +146,30 @@ public class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
 
         var knownBefore = character.LearnedSkills.Any(e => e.Skill?.Number == skill.Number);
         return (player, skillList, skill, learn, knownBefore);
+    }
+
+    private static bool TryReadString(JsonNode? node, out string? value)
+    {
+        if (node is JsonValue val && val.TryGetValue<string>(out var text))
+        {
+            value = text;
+            return true;
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static bool TryReadBool(JsonNode? node, out bool value)
+    {
+        if (node is JsonValue val && val.TryGetValue<bool>(out var flag))
+        {
+            value = flag;
+            return true;
+        }
+
+        value = false;
+        return false;
     }
 
     private static int? TryReadInt(JsonNode? node)

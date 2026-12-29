@@ -23,6 +23,11 @@ public sealed class ByteArrayDownloadController(IPersistenceContextProvider pers
     [HttpGet("{typeString}/{id:guid}/{propertyName}")]
     public async Task<IActionResult> DownloadAsync(string typeString, Guid id, string propertyName)
     {
+        if (string.IsNullOrWhiteSpace(typeString) || string.IsNullOrWhiteSpace(propertyName))
+        {
+            return this.BadRequest();
+        }
+
         var type = AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => a.GetName().Name?.StartsWith("HNMO", StringComparison.Ordinal) is true)
             .Select(a => a.GetType(typeString, throwOnError: false, ignoreCase: false))
