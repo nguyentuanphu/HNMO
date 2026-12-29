@@ -60,8 +60,17 @@ internal class CashShopDeliveryTests : CashShopTestBase
         Assert.That(await this.BuyAndUseAsync(product).ConfigureAwait(false), Is.EqualTo(new[] { "use InventoryFull" }));
         Assert.That(this.Player.Inventory!.Items, Is.Empty);
         Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+        // Mutating the catalog quantity after purchase must not alter the immutable snapshot (still 65 -> InventoryFull).
         product.Quantity = 64;
         await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use InventoryFull"));
+        Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        // A new purchase at quantity 64 fits and succeeds.
+        this.Package(2, Product(11, this.Thing(number: 2), quantity: 64));
+        await this.Actions.BuyAsync(this.Player, 2, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        this.Views.TakeLog();
+        await this.Actions.UseStorageItemAsync(this.Player, 1, 11).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use Success"));
         Assert.That(this.Player.Inventory.Items.Count(), Is.EqualTo(64));
     }
@@ -111,8 +120,8 @@ internal class CashShopDeliveryTests : CashShopTestBase
         this.Shop.Packages.Clear();
         this.Views.TakeLog();
         await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use ItemNotFound" }));
-        Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+        Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use Success"));
+        Assert.That(await this.StoredAsync().ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>Without a save the item is taken back, and can be used later. If nobody knows it, the player leaves.</summary>
@@ -161,14 +170,17 @@ internal class CashShopDeliveryTests : CashShopTestBase
         Assert.That(log[^1], Is.EqualTo("use Success"));
         Assert.That(this.Player.Inventory!.Items.Single().ExpiresAtUtc, Is.EqualTo(before + TimeSpan.FromDays(7)));
 
-        var invalid = Product(11, this.Thing());
+        // Mutating catalog duration after purchase does not affect the immutable snapshot; buying a negative-duration product is rejected.
+        var invalid = Product(11, this.Thing(number: 5));
         this.Package(2, invalid);
         await this.Actions.BuyAsync(this.Player, 2, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
         this.Views.TakeLog();
         invalid.Duration = TimeSpan.FromMinutes(-5);
         await this.Actions.UseStorageItemAsync(this.Player, 0, 11).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use CannotUse" }));
-        Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+        Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use Success"));
+        Assert.That(await this.StoredAsync().ConfigureAwait(false), Is.Empty);
+        await this.Actions.BuyAsync(this.Player, 2, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "buy NotForSale" }));
     }
 
     /// <summary>The plug-in of the item comes before the one of its group. If the only ones are switched off, nothing is delivered.</summary>

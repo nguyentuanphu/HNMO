@@ -19,7 +19,9 @@ public sealed class TimedEffectProductDelivery(ItemIdentifier key) : ICashShopPr
 
     /// <inheritdoc />
     public bool CanDeliver(CashShopProduct product)
-        => product.Duration > TimeSpan.Zero && product.ItemDefinition?.ConsumeEffect is not null;
+        => product.Duration > TimeSpan.Zero
+            && product.ItemDefinition?.ConsumeEffect is { } effect
+            && HasPositivePower(effect);
 
     /// <inheritdoc />
     public async ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)
@@ -41,6 +43,12 @@ public sealed class TimedEffectProductDelivery(ItemIdentifier key) : ICashShopPr
     /// <inheritdoc />
     public ValueTask DeliveredAsync(Player player, CashShopProduct product) => default;
 
+    /// <summary>Returns whether <paramref name="definition"/> grants at least one non-zero power-up effect.</summary>
+    /// <param name="definition">The magic effect definition.</param>
+    /// <returns><c>true</c> if non-zero power-up exists.</returns>
+    internal static bool HasPositivePower(MagicEffectDefinition definition)
+        => definition.PowerUpDefinitions.Any(p => p.Boost is { } boost && (boost.ConstantValue.Value != 0f || boost.RelatedValues.Count > 0));
+
     /// <summary>Delivers a timed effect product and returns a rollback delegate for persistence failures.</summary>
     /// <param name="player">The claiming player.</param>
     /// <param name="product">The cash-shop product.</param>
@@ -53,7 +61,7 @@ public sealed class TimedEffectProductDelivery(ItemIdentifier key) : ICashShopPr
         MagicEffectDefinition definition,
         TimeProvider? timeProvider = null)
     {
-        if (player.SelectedCharacter is not { } character || product.Duration <= TimeSpan.Zero)
+        if (player.SelectedCharacter is not { } character || product.Duration <= TimeSpan.Zero || !HasPositivePower(definition))
         {
             return (CashShopUseResult.CannotUse, () => default, null);
         }
@@ -63,7 +71,7 @@ public sealed class TimedEffectProductDelivery(ItemIdentifier key) : ICashShopPr
         var activeEffects = player.MagicEffectList.ActiveEffects;
 
         var sameIdEffect = activeEffects.FirstOrDefault(x => x.Id == definition.Number);
-        var conflictingEffect = sameIdEffect is null
+        var conflictingEffect = sameIdEffect is null && definition.SubType != 0
             ? activeEffects.FirstOrDefault(x => x.Id != definition.Number && x.Definition.SubType == definition.SubType)
             : null;
 

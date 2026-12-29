@@ -1597,6 +1597,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         await this.RunLoggedAsync(() => this.PutBackItemsAsync(loaded)).ConfigureAwait(false);
         if (!this.SavesDisabled)
         {
+            await CharacterTimedEffectRestore.SaveActiveEffectsAsync(this, this.GameContext.Clock.UtcNow).ConfigureAwait(false);
             this.WritePlace();
         }
 

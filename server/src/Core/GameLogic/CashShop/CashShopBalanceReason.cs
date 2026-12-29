@@ -51,4 +51,7 @@ public enum CashShopBalanceReason
 
     /// <summary>Coins which are given back for the VIP time.</summary>
     VipRefund,
+
+    /// <summary>Bonus coins granted directly from a purchased package.</summary>
+    PackageBonus,
 }

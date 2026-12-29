@@ -190,7 +190,7 @@ internal class CashShopCoinTests : CashShopTestBase
         Assert.That(Enum.GetNames<CashShopBalanceReason>(), Is.EqualTo(new[]
         {
             "ExtraVault", "MarketPurchase", "MarketSale", "PlayerStorePurchase", "PlayerStoreSale", "Reset", "Relife", "ClearStats", "ClearMaster",
-            "PlayTime", "StackUnlock", "MarketAccess", "Escrow", "CashShopPurchase", "VipRefund",
+            "PlayTime", "StackUnlock", "MarketAccess", "Escrow", "CashShopPurchase", "VipRefund", "PackageBonus",
         }));
     }
 
