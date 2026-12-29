@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.ComponentModel.DataAnnotations;
+using HNMO.Persistence;
 
 /// <summary>Account creation payload with ASCII alphanumeric login-name validation (§1.3).</summary>
 public sealed class AccountRegistration
@@ -19,8 +20,9 @@ public sealed class AccountRegistration
     [EmailAddress]
     public string EMail { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the plaintext password.</summary>
+    /// <summary>Gets or sets the plaintext password (3..20 printable ASCII characters, no spaces or control characters).</summary>
     [Required]
-    [StringLength(20, MinimumLength = 3)]
+    [StringLength(AccountPasswordRules.MaximumLength, MinimumLength = AccountPasswordRules.MinimumLength)]
+    [RegularExpression(AccountPasswordRules.PrintableAsciiPattern, ErrorMessage = AccountPasswordRules.ValidationErrorMessage)]
     public string Password { get; set; } = string.Empty;
 }

@@ -5,6 +5,7 @@
 namespace HNMO.Web.Shared.Services;
 
 using HNMO.DataModel.Entities;
+using HNMO.Persistence;
 
 /// <summary>Shared account query and validation helpers (§1.1.1).</summary>
 public sealed class AccountService
@@ -16,8 +17,7 @@ public sealed class AccountService
     public static bool ValidateCreation(string? loginName, string? password)
         => !string.IsNullOrWhiteSpace(loginName)
            && loginName.Trim().Length is >= 3 and <= 10
-           && !string.IsNullOrEmpty(password)
-           && password.Length is >= 3 and <= 20;
+           && AccountPasswordRules.IsValid(password);
 
     /// <summary>Filters accounts by login name or email substring.</summary>
     /// <param name="accounts">The source accounts.</param>

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Properties;
 using HNMO.Persistence;
 
@@ -80,9 +81,26 @@ internal static class StoredAccounts
         }
         else
         {
-            account.State = AccountState.Normal;
-            await stored.SaveChangesAsync().ConfigureAwait(false);
-            showSuccess();
+            var remaining = await player.GameContext.AccountBlocks
+                .GetLongestActiveBlockAsync(BlockKind.Account, account.LoginName, player.GameContext.Clock.UtcNow)
+                .ConfigureAwait(false);
+            var recalculatedState = AccountBlocks.RecalculateAccountState(remaining);
+            if (account.State != recalculatedState)
+            {
+                account.State = recalculatedState;
+                await stored.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            if (remaining is null)
+            {
+                showSuccess();
+            }
+            else
+            {
+                player.ShowMessage(() => player.GetText(
+                    $"One ban was lifted, but the account remains {recalculatedState} due to another active ban.",
+                    $"Một lệnh khóa đã được gỡ, nhưng tài khoản vẫn ở trạng thái {recalculatedState} do còn lệnh khóa khác đang hiệu lực."));
+            }
         }
     }
 
