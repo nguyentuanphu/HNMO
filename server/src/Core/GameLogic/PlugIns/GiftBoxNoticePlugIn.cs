@@ -19,6 +19,9 @@ using HNMO.GameLogic.Views;
 [Display(Name = nameof(PlugInResources.GiftBoxNoticePlugIn_Name), Description = nameof(PlugInResources.GiftBoxNoticePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn
 {
+    /// <summary>Status returned when a Gift Box request arrives on Arena.</summary>
+    public const string ArenaUnavailableStatus = "ArenaUnavailable";
+
     private const string SectionKey = "giftBox";
     private readonly ConditionalWeakTable<Player, SessionNoticeState> _sessions = [];
     private readonly ConditionalWeakTable<GameContext, StrongBox<DateTime>> _nextPollUtc = [];
@@ -27,7 +30,7 @@ public class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugI
     public string? FileName { get; set; } = "hnmo-state.json";
 
     /// <summary>Gets or sets the persistent state store.</summary>
-    internal IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
+    public IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
 
     /// <inheritdoc />
     public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
@@ -116,6 +119,38 @@ public class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugI
     {
     }
 
+    /// <summary>Handles a Gift Box listing request, refusing on Arena with <see cref="ArenaUnavailableStatus"/> without mutating letters.</summary>
+    /// <param name="player">The requesting player.</param>
+    /// <param name="page">The requested page index.</param>
+    /// <returns><see cref="ArenaUnavailableStatus"/> on Arena; otherwise <c>"Ok"</c>.</returns>
+    public async ValueTask<string> HandleGiftBoxRequestAsync(Player player, uint page = 0)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.GameContext.Realm == RealmKind.Arena)
+        {
+            var unavailableJson = JsonSerializer.Serialize(new
+            {
+                accountKey = player.Account?.LoginName ?? string.Empty,
+                offset = 0,
+                hasMore = false,
+                letters = Array.Empty<object>(),
+                detail = (object?)null,
+                characters = Array.Empty<object>(),
+                status = ArenaUnavailableStatus,
+            });
+            await player.InvokeViewPlugInAsync<IHnmoGiftBoxViewPlugIn>(x => x.ShowGiftBoxAsync(page, unavailableJson)).ConfigureAwait(false);
+            return ArenaUnavailableStatus;
+        }
+
+        if (player.Account is { LoginName.Length: > 0 } account)
+        {
+            var letters = this.GetAccountLetters(account.LoginName, player.GameContext.Clock.UtcNow);
+            await this.SendSnapshotAsync(player, page, letters, "Ok").ConfigureAwait(false);
+        }
+
+        return "Ok";
+    }
+
     /// <summary>Adds a gift letter for testing or gift-box delivery.</summary>
     /// <param name="letter">The letter entry.</param>
     public void AddLetter(GiftBoxLetterRecord letter)
@@ -155,10 +190,15 @@ public class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugI
             $"You have {waitingCount} gift letter(s) waiting in your Gift Box.",
             $"Bạn có {waitingCount} thư quà đang chờ trong Hộp Quà."));
 
+        await this.SendSnapshotAsync(player, 0, letters, null).ConfigureAwait(false);
+    }
+
+    private async ValueTask SendSnapshotAsync(Player player, uint page, IReadOnlyList<GiftBoxLetterViewRecord> letters, string? status)
+    {
         var json = JsonSerializer.Serialize(new
         {
             accountKey = player.Account?.LoginName ?? string.Empty,
-            offset = 0,
+            offset = page,
             hasMore = false,
             letters = letters.Select(l => new
             {
@@ -175,10 +215,10 @@ public class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugI
             }),
             detail = (object?)null,
             characters = player.Account?.Characters.Select(c => new { id = c.Id.ToString("D"), name = c.Name }) ?? [],
-            status = (string?)null,
+            status,
         });
 
-        await player.InvokeViewPlugInAsync<IHnmoGiftBoxViewPlugIn>(x => x.ShowGiftBoxAsync(0, json)).ConfigureAwait(false);
+        await player.InvokeViewPlugInAsync<IHnmoGiftBoxViewPlugIn>(x => x.ShowGiftBoxAsync(page, json)).ConfigureAwait(false);
     }
 
     /// <summary>Stored gift letter record.</summary>

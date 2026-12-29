@@ -135,6 +135,18 @@ internal sealed class MigrationOrderingAndSnapshotTests
         });
     }
 
+    /// <summary>Verifies <see cref="PostgresBootstrap.BuildMarkMissedWelcomeCoinsSql"/> writes the idempotent skip marker.</summary>
+    [Test]
+    public void MissedWelcomeCoinsMarkerSqlIsIdempotent()
+    {
+        var sql = PostgresBootstrap.BuildMarkMissedWelcomeCoinsSql();
+        Assert.Multiple(() =>
+        {
+            Assert.That(PostgresBootstrap.MissedWelcomeCoinsJobName, Is.EqualTo("missed-welcome-coins-2026-12"));
+            Assert.That(sql, Does.Contain("INSERT INTO hnmo.one_time_job (name, done_utc) VALUES ('missed-welcome-coins-2026-12', now()) ON CONFLICT DO NOTHING;"));
+        });
+    }
+
     private static void AssertValidTimestampPrefix(string migrationId)
     {
         var separator = migrationId.IndexOf('_', StringComparison.Ordinal);

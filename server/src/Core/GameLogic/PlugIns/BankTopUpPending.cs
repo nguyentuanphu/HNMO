@@ -7,6 +7,9 @@ namespace HNMO.GameLogic.PlugIns;
 /// <summary>Persisted pending or finalized bank top-up intent stored in <c>hnmo-state.json</c>.</summary>
 public class BankTopUpPending
 {
+    /// <summary>Post-expiry grace window during which a pending intent may still be matched and credited.</summary>
+    public static readonly TimeSpan GracePeriod = TimeSpan.FromHours(24);
+
     /// <summary>Gets or sets the unique pending request identifier.</summary>
     public string Id { get; set; } = string.Empty;
 
@@ -69,4 +72,10 @@ public class BankTopUpPending
     /// <returns><c>true</c> if status is <see cref="BankTopUpPendingStatus.Pending"/> and <paramref name="nowUtc"/> is before <see cref="ExpiresUtc"/>.</returns>
     public bool IsOpen(DateTime nowUtc)
         => this.Status == BankTopUpPendingStatus.Pending && nowUtc.ToUniversalTime() < this.ExpiresUtc;
+
+    /// <summary>Determines whether this intent is within the <c>24 h</c> post-expiry grace window at <paramref name="nowUtc"/>.</summary>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <returns><c>true</c> if status is <see cref="BankTopUpPendingStatus.Pending"/> and <paramref name="nowUtc"/> is before <see cref="ExpiresUtc"/> plus <see cref="GracePeriod"/>.</returns>
+    public bool IsWithinGrace(DateTime nowUtc)
+        => this.Status == BankTopUpPendingStatus.Pending && nowUtc.ToUniversalTime() < this.ExpiresUtc + GracePeriod;
 }

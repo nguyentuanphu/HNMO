@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Properties;
@@ -39,6 +40,12 @@ public class LuckyNumberPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn,
 
     /// <summary>Gets or sets the backing state store.</summary>
     public IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
+
+    /// <summary>Gets or sets an optional override determining whether cash shop is available for paid picks.</summary>
+    public Func<IGameContext, bool>? IsCashShopAvailableOverride { get; set; }
+
+    /// <summary>Gets or sets an optional override determining whether the database is available for immediate payouts.</summary>
+    public Func<Player, bool>? IsDatabaseAvailableOverride { get; set; }
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new LuckyNumberConfiguration();
@@ -170,10 +177,17 @@ public class LuckyNumberPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn,
             foreach (var (login, coinType, coins, reference) in payouts)
             {
                 var target = players.FirstOrDefault(p => p.Account is { } acc && string.Equals(acc.LoginName, login, StringComparison.OrdinalIgnoreCase));
-                if (target is not null)
+                var dbAvailable = target is not null && !target.SavesDisabled && (this.IsDatabaseAvailableOverride?.Invoke(target) ?? true);
+                if (dbAvailable && target is not null)
                 {
-                    await HnmoRewardHelper.TryGrantCoinsDetailedAsync(target, coinType, coins, reference, "LuckyNumber").ConfigureAwait(false);
+                    var outcome = await HnmoRewardHelper.TryGrantCoinsDetailedAsync(target, coinType, coins, reference, "LuckyNumber").ConfigureAwait(false);
+                    if (outcome != CoinGrantOutcome.Failed)
+                    {
+                        continue;
+                    }
                 }
+
+                this.QueuePendingPayout(cfg, login, coinType, coins, reference, now);
             }
         }
     }
@@ -203,6 +217,18 @@ public class LuckyNumberPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn,
         }
 
         var cfg = this.Configuration ?? new LuckyNumberConfiguration();
+        if (cfg.EntryCostCoins > 0 && cfg.RequireCashShopForPaidPick && !this.IsCashShopAvailable(player.GameContext))
+        {
+            await this.SendStateAsync(player, true, new { result = "cashShopUnavailable", textEn = "Cash shop is unavailable for paid picks.", textVi = "Cửa hàng tiền mặt hiện không khả dụng." }).ConfigureAwait(false);
+            return false;
+        }
+
+        if (cfg.EntryCostCoins > 0 && (player.SavesDisabled || (this.IsDatabaseAvailableOverride?.Invoke(player) is false)))
+        {
+            await this.SendStateAsync(player, true, new { result = "deferredDbUnavailable", textEn = "Database unavailable; please retry shortly.", textVi = "Cơ sở dữ liệu tạm gián đoạn; vui lòng thử lại." }).ConfigureAwait(false);
+            return false;
+        }
+
         var min = Math.Min(cfg.MinNumber, cfg.MaxNumber);
         var max = Math.Max(cfg.MinNumber, cfg.MaxNumber);
         if (number < min || number > max)
@@ -350,6 +376,48 @@ public class LuckyNumberPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn,
         return deliveredIds.Count;
     }
 
+    /// <summary>Queues a deferred coin payout when the database or player save path is unavailable.</summary>
+    /// <param name="cfg">The active configuration.</param>
+    /// <param name="login">The recipient account login.</param>
+    /// <param name="coinType">The coin currency.</param>
+    /// <param name="coins">The coin amount.</param>
+    /// <param name="reference">The idempotency reference.</param>
+    /// <param name="nowUtc">The UTC timestamp.</param>
+    public void QueuePendingPayout(
+        LuckyNumberConfiguration cfg,
+        string login,
+        CashShopCoinType coinType,
+        int coins,
+        string reference,
+        DateTime nowUtc)
+    {
+        if (coins <= 0 || string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(reference))
+        {
+            return;
+        }
+
+        this.StateStore.Update<LuckyNumberState>(
+            cfg.FileName,
+            SectionKey,
+            existing =>
+            {
+                var state = existing ?? new LuckyNumberState();
+                if (!state.PendingPayouts.Any(p => string.Equals(p.Reference, reference, StringComparison.Ordinal)))
+                {
+                    state.PendingPayouts.Add(new LuckyNumberState.PendingPayoutEntry
+                    {
+                        Login = login,
+                        CoinType = coinType,
+                        Coins = coins,
+                        Reference = reference,
+                        QueuedAtUtc = nowUtc.ToUniversalTime(),
+                    });
+                }
+
+                return state;
+            });
+    }
+
     /// <summary>Sends the <c>HnmoLuckyNumberState</c> JSON snapshot to <paramref name="player"/>.</summary>
     public async ValueTask SendStateAsync(Player player, bool requested, object? eventNotice = null)
     {
@@ -451,6 +519,12 @@ public class LuckyNumberPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn,
         var drawUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(drawLocal, DateTimeKind.Unspecified), tz);
         return (localNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), drawUtc);
     }
+
+    private bool IsCashShopAvailable(IGameContext context)
+        => this.IsCashShopAvailableOverride?.Invoke(context)
+            ?? (context.Realm != RealmKind.Arena
+                && context.Configuration.CashShopConfiguration is not null
+                && CashShopFeaturePlugIn.GetSettings(context) is not null);
 
     private sealed class TickGate
     {

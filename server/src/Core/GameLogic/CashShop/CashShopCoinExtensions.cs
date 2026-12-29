@@ -107,9 +107,15 @@ public static class CashShopCoinExtensions
         }
 
         await player.GameContext.SharedCoins.ApplyGrantsAsync(player).ConfigureAwait(false);
+        var mintingLocked = CashShopFeaturePlugIn.GetSettings(player.GameContext)?.CoinMintingLocked is true;
         var applied = new List<(CashShopCoinGrant Grant, int Change)>();
         foreach (var grant in (await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(account.GetAccountId()).ConfigureAwait(false)).OrderBy(x => x.CreatedAt))
         {
+            if (mintingLocked && grant.Amount > 0)
+            {
+                continue;
+            }
+
             if (!Enum.IsDefined(grant.CoinType))
             {
                 player.Logger.LogWarning("A grant ({Reference}) has an unknown type of coins.", grant.Reference);
