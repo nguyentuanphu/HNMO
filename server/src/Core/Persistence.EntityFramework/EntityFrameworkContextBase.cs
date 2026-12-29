@@ -165,6 +165,8 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                     throw new NotSupportedException("Atomic two-context saves require the partner connection to be closed before enlisting in the shared transaction.");
                 }
 
+                // Capture the full connection string before swapping: SetDbConnection disposes the partner's owned connection.
+                var otherConnectionString = otherEf.Context.Database.GetConnectionString() ?? otherConnection.ConnectionString;
                 await using var transaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 var sharedConnection = this.Context.Database.GetDbConnection();
                 var dbTransaction = transaction.GetDbTransaction();
@@ -173,7 +175,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 {
                     await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
 
-                    otherEf.Context.Database.SetDbConnection(sharedConnection);
+                    AttachSharedConnection(otherEf.Context.Database, sharedConnection);
                     connectionSwapped = true;
                     await otherEf.Context.Database.UseTransactionAsync(dbTransaction, cancellationToken).ConfigureAwait(false);
                     await otherEf.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
@@ -211,7 +213,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                         }
                         finally
                         {
-                            otherEf.Context.Database.SetDbConnection(otherConnection);
+                            RestorePartnerConnection(otherEf.Context.Database, otherConnectionString);
                         }
                     }
                 }
@@ -388,6 +390,24 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     {
         this.Dispose(true);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Attaches <paramref name="sharedConnection"/> to a partner context without transferring ownership so it is never disposed by the partner.</summary>
+    /// <param name="partnerDatabase">The partner database facade.</param>
+    /// <param name="sharedConnection">The primary context's open connection.</param>
+    internal static void AttachSharedConnection(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade partnerDatabase, System.Data.Common.DbConnection sharedConnection)
+        => partnerDatabase.SetDbConnection(sharedConnection, contextOwnsConnection: false);
+
+    /// <summary>Detaches the shared connection (without disposing it) and restores the partner context's connection string so EF lazily creates a fresh owned connection.</summary>
+    /// <param name="partnerDatabase">The partner database facade.</param>
+    /// <param name="originalConnectionString">The partner's original connection string captured before swapping.</param>
+    internal static void RestorePartnerConnection(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade partnerDatabase, string? originalConnectionString)
+    {
+        partnerDatabase.SetDbConnection(null, contextOwnsConnection: false);
+        if (!string.IsNullOrEmpty(originalConnectionString))
+        {
+            partnerDatabase.SetConnectionString(originalConnectionString);
+        }
     }
 
     /// <summary>Saves the changes together with other statements, all or nothing. It isn't tried again.</summary>
