@@ -498,6 +498,39 @@ public class CastleSiegeStateMachineTests
     }
 
     /// <summary>
+    /// Verifies that an item which is switched off can't be selected as the reward, and an active one can.
+    /// </summary>
+    /// <param name="isActive">Whether the item is switched on.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask AdministrationRefusesInactiveRewardItemAsync(bool isActive)
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        using (var persistence = fixture.PersistenceContextProvider.CreateNewContext())
+        {
+            var item = persistence.CreateNew<HNMO.Persistence.BasicModel.ItemDefinition>();
+            item.Group = 14;
+            item.Number = 199;
+            item.IsActive = isActive;
+            await persistence.SaveChangesAsync().ConfigureAwait(false);
+            fixture.GameConfiguration.Items.Add(item);
+        }
+
+        var plugIn = new CastleSiegePlugIn(new ManualTimeProvider(new DateTimeOffset(2026, 8, 3, 12, 0, 0, TimeSpan.Zero)));
+        await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+
+        var result = await new CastleSiegeAdministration(plugIn)
+            .SetRewardsAsync(fixture.GameContext.Object, 14, 199, 1, 1, 10)
+            .ConfigureAwait(false);
+
+        Assert.That(result.IsSuccess, Is.EqualTo(isActive));
+        if (!isActive)
+        {
+            Assert.That(result.Error, Is.EqualTo(CastleSiegeAdministrationError.RewardItemNotFound));
+        }
+    }
+
+    /// <summary>
     /// Verifies that a registration remains visible and removable after its guild has been deleted.
     /// </summary>
     [Test]

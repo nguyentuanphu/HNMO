@@ -100,7 +100,7 @@ public enum CastleSiegeAdministrationError
     LordsMixOutOfRange,
 
     /// <summary>
-    /// The selected reward item does not exist in this season.
+    /// The selected reward item does not exist in this season, or it is switched off.
     /// </summary>
     RewardItemNotFound,
 

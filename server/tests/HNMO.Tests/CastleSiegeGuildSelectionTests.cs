@@ -514,6 +514,39 @@ public class CastleSiegeGuildSelectionTests
     }
 
     /// <summary>
+    /// Verifies that a reward item which was switched off is left out with one line in the log, and the scores are still given.
+    /// </summary>
+    [Test]
+    public async ValueTask InactiveRewardItemIsLoggedAndLeftOutAsync()
+    {
+        var logger = new Mock<Microsoft.Extensions.Logging.ILogger>();
+        var loggerFactory = new Mock<Microsoft.Extensions.Logging.ILoggerFactory>();
+        loggerFactory.Setup(factory => factory.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
+        var fixture = await CreateFixtureAsync(loggerFactory.Object).ConfigureAwait(false);
+        await CastleSiegeGuildSelector.SelectGuildsAsync(fixture.Context).ConfigureAwait(false);
+        var player = await CreateSiegePlayerAsync(fixture, AlphaGuildId, "Winner").ConfigureAwait(false);
+        fixture.Context.MiddleOwnerGuildId = fixture.AlphaPersistentGuildId;
+        fixture.Context.ParticipantTracking[player.SelectedCharacter!.Id] = new CastleSiegeParticipant
+        {
+            CharacterId = player.SelectedCharacter.Id,
+            CharacterName = player.Name,
+            GuildId = AlphaGuildId,
+            ParticipationTime = TimeSpan.FromSeconds(fixture.CastleSiegeConfiguration.ParticipantRewardMinSeconds),
+        };
+        fixture.RewardItemDefinition.IsActive = false;
+
+        await CastleSiegeParticipantTracker.AwardRewardsAsync(fixture.Context).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items, Is.Empty);
+        Assert.That(
+            logger.Invocations.Count(call => call.Method.Name == "Log" && call.Arguments[0] is Microsoft.Extensions.Logging.LogLevel.Warning),
+            Is.EqualTo(1));
+        fixture.GuildServer.Verify(
+            server => server.IncreaseGuildScoreAsync(AlphaGuildId, fixture.CastleSiegeConfiguration.GuildScoreCastleSiege),
+            Times.Once);
+    }
+
+    /// <summary>
     /// Verifies the exact participation threshold for online delivery and offline queuing.
     /// </summary>
     /// <param name="secondsBelowThreshold">The number of seconds missing from eligibility.</param>
@@ -699,7 +732,7 @@ public class CastleSiegeGuildSelectionTests
         return player;
     }
 
-    private static async ValueTask<TestFixture> CreateFixtureAsync()
+    private static async ValueTask<TestFixture> CreateFixtureAsync(Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null)
     {
         var persistenceContextProvider = new InMemoryPersistenceContextProvider();
         BasicModel.GameConfiguration gameConfiguration;
@@ -890,7 +923,7 @@ public class CastleSiegeGuildSelectionTests
             new Mock<IFriendServer>().Object,
             persistenceContextProvider,
             mapInitializer,
-            NullLoggerFactory.Instance,
+            loggerFactory ?? NullLoggerFactory.Instance,
             new PlugInManager([], NullLoggerFactory.Instance, null, null),
             NullDropGenerator.Instance,
             new ConfigurationChangeMediator());

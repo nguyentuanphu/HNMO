@@ -136,7 +136,7 @@ public sealed class HolidayGiftsPlugIn : IAttackableGotKilledPlugIn, ISupportCus
             }
 
             var def = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == catalogItem.Group && i.Number == catalogItem.Number);
-            if (def is null || !def.DropItems.Any(d => d.SourceItemLevel == catalogItem.Level))
+            if (def is not { IsActive: true } || !def.DropItems.Any(d => d.SourceItemLevel == catalogItem.Level))
             {
                 continue;
             }

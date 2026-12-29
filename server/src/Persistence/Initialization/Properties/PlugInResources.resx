@@ -486,6 +486,8 @@
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Gives the maps the ground which the Season 9 game shows, for example the Stadium, Noria, Lorencia, Devias and Dungeon. Gates and monsters which would stand in a wall move to the closest open place. A map whose ground was edited is kept.</value></data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: eggs and reward boxes stay in the bag</value></data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>The eggs, Reward Jars and Evomon boxes can't be traded, so they can't be dropped on the ground either.</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: contents of the gift boxes</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Description" xml:space="preserve"><value>Fills the eight gift boxes of Season 9 (the Gifts of Henchmen and Knights, the Devil's Boxes and the Guardsman's Boxes) which are still empty. Boxes which have contents stay as they are.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: items which do nothing yet</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Switches off 12 Season 9 items which aren't finished: the Bloody Dragon set and seven items without a function, for example the Magic Backpacks. Monsters no longer drop them. Items which players already have stay. You can switch each of them on again in the item list.</value></data>
   <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9 complete sets</value></data>

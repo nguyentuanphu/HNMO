@@ -297,7 +297,7 @@ public static class SeasonNineEventsEngine
         {
             var definition = player.GameContext.Configuration.Items.FirstOrDefault(
                 d => d.Group == reward.ItemGroup && d.Number == reward.ItemNumber);
-            if (definition is not null)
+            if (definition is { IsActive: true })
             {
                 var level = Math.Min(reward.ItemLevel, definition.MaximumItemLevel);
                 var count = Math.Clamp(reward.ItemCount, 1, 20);
@@ -318,6 +318,10 @@ public static class SeasonNineEventsEngine
 
                     added.Add(persisted);
                 }
+            }
+            else
+            {
+                player.Logger.LogWarning("S9 events: the reward item {Group} {Number} is unavailable in this realm; it's left out.", reward.ItemGroup, reward.ItemNumber);
             }
         }
 

@@ -60,7 +60,7 @@ public class LegacyQuestRewardPlugIn : ILegacyQuestRewardPlugIn
                 if (attributeReward == Stats.PointsPerLevelUp)
                 {
                     var questLevel = this._player.GetQuestState(QuestConstants.LegacyQuestGroup)?.ActiveQuest?.MinimumCharacterLevel ?? 220;
-                    var points = (this._player.Level - questLevel) * value;
+                    var points = Math.Max(0, this._player.Level - questLevel) * value;
                     await this._player.Connection.SendLegacyQuestRewardAsync(receiverId, LegacyQuestReward.QuestRewardType.LevelUpPointsPerLevelIncrease, (byte)points).ConfigureAwait(false);
                 }
 

@@ -180,10 +180,11 @@ public class QuestCompletionAction
                 attribute.Value += reward.Value;
 
                 // Compensate level-up points when doing a quest at a later level.
+                // After a reset, the character can be below the level of the quest: that must not take points away.
                 if (attribute.Definition == Stats.PointsPerLevelUp)
                 {
                     var playerLevel = (int)player.Attributes![Stats.Level];
-                    player.SelectedCharacter.LevelUpPoints += (playerLevel - quest.MinimumCharacterLevel) * reward.Value;
+                    player.SelectedCharacter.LevelUpPoints += Math.Max(0, playerLevel - quest.MinimumCharacterLevel) * reward.Value;
                 }
 
                 await player.InvokeViewPlugInAsync<ILegacyQuestRewardPlugIn>(p => p.ShowAsync(player, QuestRewardType.Attribute, reward.Value, attribute.Definition)).ConfigureAwait(false);

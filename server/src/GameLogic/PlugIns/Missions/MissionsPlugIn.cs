@@ -55,7 +55,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         gameContext.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<MissionsPlugIn>().FirstOrDefault();
 
     /// <inheritdoc />
-    public object CreateDefaultConfig() => new MissionsConfiguration();
+    public object CreateDefaultConfig() => new MissionsConfiguration { Missions = MissionsConfiguration.CreateDefaultMissions(ClassicRules.Active) };
 
     /// <summary>
     /// Gets the engine of the current configuration, without what this host doesn't have
