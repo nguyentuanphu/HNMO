@@ -221,4 +221,9 @@ endif()
     SOURCES
         test_packet_parser_bounds.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Network/Server/PacketParserBounds.cpp
+
+    NAME utf8_glyph_metrics_tests
+    SOURCES
+        test_utf8_glyph_metrics.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8GlyphMetrics.cpp
 )
