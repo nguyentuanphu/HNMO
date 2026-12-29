@@ -19,6 +19,9 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
     /// <summary>Gets the settings.</summary>
     protected SimpleCraftingSettings Settings { get; } = settings;
 
+    /// <summary>Gets a value indicating whether stackable ingredients with open/optional bounds are always capped to the pieces needed for max success rate.</summary>
+    protected virtual bool CapConsumedStacksToRateNeeded => false;
+
     /// <inheritdoc />
     /// <remarks>
     /// Unconfirmed: kinds which the recipe names go first, then those which need most options, and an item counts for the first requirement which it fits and which isn't
@@ -86,9 +89,13 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
             return CraftingResult.LackingMixItems;
         }
 
-        foreach (var (found, requirement, pieces) in rawLinks)
+        var takeAmounts = batchCount == 1
+            ? this.ComputeTakeAmounts(player, rawLinks)
+            : null;
+        for (var i = 0; i < rawLinks.Count; i++)
         {
-            items.Add(new(found, BuildEffectiveRequirement(requirement, pieces, batchCount)));
+            var (found, requirement, pieces) = rawLinks[i];
+            items.Add(new(found, BuildEffectiveRequirement(requirement, pieces, batchCount, takeAmounts?[i])));
         }
 
         if (this.GetSuccessRate(player, items, CountPieces(talismans)) is not { } successRate)
@@ -99,7 +106,10 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
 
         if (talismans.Count > 0)
         {
-            items.Add(LinkTalismans(talismans));
+            var maxRate = this.Settings.MaximumSuccessPercent > 0 ? this.Settings.MaximumSuccessPercent : 100;
+            var rateWithoutTalismans = this.GetSuccessRate(player, items, 0) ?? 0;
+            var maxTalismansToConsume = Math.Clamp(maxRate - rateWithoutTalismans, 0, 10);
+            items.Add(LinkTalismans(talismans, maxTalismansToConsume));
         }
 
         successRateByItems = successRate;
@@ -210,13 +220,19 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
     private static int GetBatchCount(IList<CraftingRequiredItemLink> requiredItems)
         => requiredItems.Select(x => x.ItemRequirement).OfType<EffectiveCraftingRequiredItem>().Select(x => x.BatchCount).DefaultIfEmpty(1).Max();
 
-    private static ItemCraftingRequiredItem BuildEffectiveRequirement(ItemCraftingRequiredItem original, int pieces, int batchCount)
+    private static ItemCraftingRequiredItem BuildEffectiveRequirement(ItemCraftingRequiredItem original, int pieces, int batchCount, int? exactConsumeAmount)
     {
         if (batchCount > 1)
         {
             var scaledMin = original.MinimumAmount > 0 ? Math.Min(original.MinimumAmount * batchCount, byte.MaxValue) : 0;
             var scaledMax = original.MaximumAmount > 0 ? Math.Min(original.MaximumAmount * batchCount, byte.MaxValue) : 0;
-            return new EffectiveCraftingRequiredItem(original, (byte)scaledMin, (byte)scaledMax, (byte)scaledMin, batchCount);
+            return new EffectiveCraftingRequiredItem(original, (byte)scaledMin, (byte)scaledMax, (byte)scaledMin, batchCount, exactConsumeAmount: original.MinimumAmount * batchCount);
+        }
+
+        if (exactConsumeAmount is { } exact)
+        {
+            var clampedExact = (byte)Math.Clamp(exact, 0, byte.MaxValue);
+            return new EffectiveCraftingRequiredItem(original, clampedExact, original.MaximumAmount, original.MinimumAmount, 1, exactConsumeAmount: exact);
         }
 
         if (original.AddPercentage > 0 && pieces > original.MinimumAmount)
@@ -225,11 +241,31 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
             var clampedPieces = Math.Min(countedPieces, byte.MaxValue);
             if (clampedPieces > original.MinimumAmount)
             {
-                return new EffectiveCraftingRequiredItem(original, (byte)clampedPieces, original.MaximumAmount, original.MinimumAmount, 1);
+                return new EffectiveCraftingRequiredItem(original, (byte)clampedPieces, original.MaximumAmount, original.MinimumAmount, 1, exactConsumeAmount: null);
             }
         }
 
         return original;
+    }
+
+    private static long? ScalePrice(Func<Item, long?> getPrice, Item item, int piecesUsed)
+    {
+        if (getPrice(item) is not { } total)
+        {
+            return null;
+        }
+
+        if (!item.IsStackable())
+        {
+            return total;
+        }
+
+        var totalPieces = GetPieces(item);
+        return totalPieces <= 0 || piecesUsed >= totalPieces
+            ? total
+            : piecesUsed <= 0
+                ? 0
+                : total * piecesUsed / totalPieces;
     }
 
     private static bool Fit(IEnumerable<Item> staying, IEnumerable<ItemDefinition> newItems)
@@ -267,6 +303,81 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
 
             yield return item;
         }
+    }
+
+    private int?[] ComputeTakeAmounts(Player player, List<(List<Item> Found, ItemCraftingRequiredItem Requirement, int Pieces)> rawLinks)
+    {
+        var result = new int?[rawLinks.Count];
+        var anyCapped = false;
+        for (var i = 0; i < rawLinks.Count; i++)
+        {
+            var (found, req, pieces) = rawLinks[i];
+            if (!found.Any(x => x.IsStackable()))
+            {
+                continue;
+            }
+
+            var isProtector = req.FailResult == MixResult.DisappearAndProtectReferencedItems
+                || req.SuccessResult == MixResult.DisappearAndProtectReferencedItems;
+            var hasRateContribution = req.AddPercentage > 0
+                || req.NpcPriceDivisor > 0
+                || this.Settings.NpcPriceDivisor > 0;
+            var shouldCap = this.CapConsumedStacksToRateNeeded
+                || req.MinimumAmount == 0
+                || (hasRateContribution && (req.MaximumAmount == 0 || pieces > req.MinimumAmount));
+            if (!shouldCap)
+            {
+                continue;
+            }
+
+            var minTake = isProtector ? Math.Max(1, (int)req.MinimumAmount) : (int)req.MinimumAmount;
+            var maxTake = req.MaximumAmount > 0 ? Math.Min(pieces, (int)req.MaximumAmount) : pieces;
+            result[i] = Math.Clamp(minTake, 0, maxTake);
+            anyCapped = true;
+        }
+
+        if (!anyCapped)
+        {
+            return result;
+        }
+
+        var maxAllowed = this.Settings.MaximumSuccessPercent > 0 ? this.Settings.MaximumSuccessPercent : 100;
+        var previewLinks = new List<CraftingRequiredItemLink>(rawLinks.Count);
+        for (var i = 0; i < rawLinks.Count; i++)
+        {
+            var (found, req, pieces) = rawLinks[i];
+            previewLinks.Add(new(found, BuildEffectiveRequirement(req, pieces, 1, result[i])));
+        }
+
+        // Advance capped stacks piece-by-piece only while additional pieces actually raise the rate below maxAllowed.
+        for (var i = 0; i < rawLinks.Count; i++)
+        {
+            if (result[i] is not { } taken)
+            {
+                continue;
+            }
+
+            var (found, req, pieces) = rawLinks[i];
+            if (req.AddPercentage <= 0 && req.NpcPriceDivisor <= 0 && this.Settings.NpcPriceDivisor <= 0)
+            {
+                continue;
+            }
+
+            var maxTake = req.MaximumAmount > 0 ? Math.Min(pieces, (int)req.MaximumAmount) : pieces;
+            while (taken < maxTake)
+            {
+                if (this.GetSuccessRate(player, previewLinks, 0) is not { } currentRate || currentRate >= maxAllowed)
+                {
+                    break;
+                }
+
+                taken++;
+                previewLinks[i] = new(found, BuildEffectiveRequirement(req, pieces, 1, taken));
+                result[i] = taken;
+            }
+        }
+
+        return result;
     }
 
     private Item CreateResultItem(Player player, ItemCraftingResultItem result, ItemDefinition definition, byte successRate)
@@ -334,18 +445,31 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         foreach (var link in links)
         {
             var rateMin = link.ItemRequirement is EffectiveCraftingRequiredItem eff ? eff.RateMinimumAmount : link.ItemRequirement.MinimumAmount;
-            var pieces = CountPieces(link.Items);
+            var exact = (link.ItemRequirement as IExactConsumeRequirement)?.ExactConsumeAmount;
+            var pieces = exact ?? CountPieces(link.Items);
             var counted = link.ItemRequirement.MaximumAmount > 0 ? Math.Min(pieces, link.ItemRequirement.MaximumAmount) : pieces;
             rate += link.ItemRequirement.AddPercentage * (long)(counted - rateMin);
-            if (!TryAddByPrice(link.Items, prices.GetBuyingPrice, link.ItemRequirement.NpcPriceDivisor))
+            if (!TryAddByPrice(link.Items, prices.GetBuyingPrice, link.ItemRequirement.NpcPriceDivisor, exact))
             {
                 return null;
             }
         }
 
-        if (!TryAddByPrice(links.SelectMany(x => x.Items), prices.GetCraftingReferencePrice, this.Settings.NpcPriceDivisor))
+        if (this.Settings.NpcPriceDivisor > 0)
         {
-            return null;
+            var sum = 0L;
+            foreach (var link in links)
+            {
+                var exact = (link.ItemRequirement as IExactConsumeRequirement)?.ExactConsumeAmount;
+                if (!TrySumItems(link.Items, prices.GetCraftingReferencePrice, exact, out var linkSum))
+                {
+                    return null;
+                }
+
+                sum += linkSum;
+            }
+
+            rate += sum / this.Settings.NpcPriceDivisor;
         }
 
         var facts = links.SelectMany(x => x.Items).Select(x => new ItemFacts(x, player.GameContext.ItemStatSettings)).ToList();
@@ -361,35 +485,59 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         rate += adjustments.Where(a => a < 0).Select(a => (long)a).DefaultIfEmpty(0).Min();
         return (byte)Math.Clamp(MixRates.GetPercentage((int)Math.Clamp(rate, -1000, 1000), 0, talismans, this.Settings.MaximumSuccessPercent), 0, 100);
 
-        bool TryAddByPrice(IEnumerable<Item> items, Func<Item, long?> getPrice, int divisor)
+        bool TryAddByPrice(IEnumerable<Item> items, Func<Item, long?> getPrice, int divisor, int? exactPieces)
         {
             if (divisor <= 0)
             {
                 return true;
             }
 
-            var sum = 0L;
-            foreach (var item in items)
+            if (!TrySumItems(items, getPrice, exactPieces, out var sum))
             {
-                if (getPrice(item) is not { } price)
-                {
-                    return false;
-                }
-
-                sum += price;
+                return false;
             }
 
             rate += sum / divisor;
             return true;
         }
+
+        static bool TrySumItems(IEnumerable<Item> items, Func<Item, long?> getPrice, int? exactPieces, out long sum)
+        {
+            sum = 0L;
+            var remaining = exactPieces ?? int.MaxValue;
+            foreach (var item in items)
+            {
+                if (remaining <= 0)
+                {
+                    break;
+                }
+
+                var take = exactPieces.HasValue && item.IsStackable()
+                    ? Math.Min(GetPieces(item), remaining)
+                    : GetPieces(item);
+                if (ScalePrice(getPrice, item, take) is not { } price)
+                {
+                    return false;
+                }
+
+                sum += price;
+                if (exactPieces.HasValue)
+                {
+                    remaining -= take;
+                }
+            }
+
+            return true;
+        }
     }
 
-    private sealed class EffectiveCraftingRequiredItem : ItemCraftingRequiredItem
+    private sealed class EffectiveCraftingRequiredItem : ItemCraftingRequiredItem, IExactConsumeRequirement
     {
-        public EffectiveCraftingRequiredItem(ItemCraftingRequiredItem original, byte minimumAmount, byte maximumAmount, byte rateMinimumAmount, int batchCount)
+        public EffectiveCraftingRequiredItem(ItemCraftingRequiredItem original, byte minimumAmount, byte maximumAmount, byte rateMinimumAmount, int batchCount, int? exactConsumeAmount)
         {
             this.BatchCount = batchCount;
             this.RateMinimumAmount = rateMinimumAmount;
+            this.ExactConsumeAmount = exactConsumeAmount;
             this.MinimumAmount = minimumAmount;
             this.MaximumAmount = maximumAmount;
             this.MinimumItemLevel = original.MinimumItemLevel;
@@ -407,5 +555,7 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         public byte RateMinimumAmount { get; }
 
         public int BatchCount { get; }
+
+        public int? ExactConsumeAmount { get; }
     }
 }

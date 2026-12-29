@@ -15,6 +15,9 @@ using HNMO.GameLogic.PlayerActions.Items;
 public class ChaosWeaponAndFirstWingsCrafting(SimpleCraftingSettings settings) : SimpleItemCraftingHandler(settings)
 {
     /// <inheritdoc />
+    protected override bool CapConsumedStacksToRateNeeded => true;
+
+    /// <inheritdoc />
     protected override void AddRandomLuckOption(Player player, Item item, byte successRate)
     {
         if (GetPossibleOptions(item, ItemOptionTypes.Luck).FirstOrDefault() is { } luck && ChaosWeaponRolls.RollLuck(successRate, player.Random))

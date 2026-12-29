@@ -19,6 +19,14 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 {
     private const byte TalismanGroup = 14;
     private const short TalismanOfLuckNumber = 53;
+    private const int MaximumTalismanOfLuck = 10;
+
+    /// <summary>Optional requirement contract carrying an exact piece count to consume.</summary>
+    protected internal interface IExactConsumeRequirement
+    {
+        /// <summary>Gets the exact piece count to consume, or <c>null</c> to use default requirement rules.</summary>
+        int? ExactConsumeAmount { get; }
+    }
 
     /// <summary>Gets or sets the number of the recipe, by which the host changes its chance.</summary>
     internal byte CraftingNumber { get; set; }
@@ -161,10 +169,18 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     /// <returns><c>true</c>, if it is.</returns>
     protected static bool IsTalismanOfLuck(Item item) => item.Definition is { Group: TalismanGroup, Number: TalismanOfLuckNumber };
 
-    /// <summary>Makes a link for talismans, which disappear.</summary>
+    /// <summary>Makes a link for talismans, which disappear (capped at 10 pieces).</summary>
     /// <param name="talismans">The talismans.</param>
     /// <returns>The link.</returns>
-    protected static CraftingRequiredItemLink LinkTalismans(IEnumerable<Item> talismans) => new(talismans, new TransientItemCraftingRequiredItem());
+    protected static CraftingRequiredItemLink LinkTalismans(IEnumerable<Item> talismans)
+        => LinkTalismans(talismans, MaximumTalismanOfLuck);
+
+    /// <summary>Makes a link for talismans, consuming at most <paramref name="maxToConsume"/> pieces (capped at 10).</summary>
+    /// <param name="talismans">The talismans.</param>
+    /// <param name="maxToConsume">Maximum number of talisman pieces to consume.</param>
+    /// <returns>The link.</returns>
+    protected static CraftingRequiredItemLink LinkTalismans(IEnumerable<Item> talismans, int maxToConsume)
+        => new(talismans, new TalismanOfLuckRequiredItem(Math.Clamp(maxToConsume, 0, MaximumTalismanOfLuck)));
 
     /// <summary>Gets the options of some types which an item can have.</summary>
     /// <param name="item">The item.</param>
@@ -251,24 +267,37 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     private static async ValueTask<IReadOnlyList<Item>> ChangeItemsAsync(Player player, IStorage window, IList<CraftingRequiredItemLink> links, bool isSuccess)
     {
         var usedUp = new List<Item>();
-        var isProtected = links
-            .Where(x => !isSuccess && x.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems && x.Items.Any())
+        var protectAnyPositiveRef = !isSuccess && links.Any(x =>
+            x.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems
+            && x.Items.Any()
+            && x.ItemRequirement.Reference == 0);
+        var protectedRefs = links
+            .Where(x => !isSuccess
+                && x.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems
+                && x.Items.Any()
+                && x.ItemRequirement.Reference > 0)
             .Select(x => x.ItemRequirement.Reference)
             .ToHashSet();
         foreach (var link in links)
         {
             var result = isSuccess ? link.ItemRequirement.SuccessResult : link.ItemRequirement.FailResult;
-            if (result == MixResult.StaysAsIs
-                || (result != MixResult.DisappearAndProtectReferencedItems && isProtected.Contains(link.ItemRequirement.Reference)))
+            var isItemProtected = result != MixResult.DisappearAndProtectReferencedItems
+                && link.ItemRequirement.Reference > 0
+                && (protectAnyPositiveRef || protectedRefs.Contains(link.ItemRequirement.Reference));
+            if (result == MixResult.StaysAsIs || isItemProtected)
             {
                 continue;
             }
 
-            var remainingToConsume = link.ItemRequirement is TransientItemCraftingRequiredItem
-                || link.ItemRequirement.MaximumAmount <= 0
-                || link.ItemRequirement.MinimumAmount <= 0
-                ? int.MaxValue
-                : link.ItemRequirement.MinimumAmount;
+            var remainingToConsume = result == MixResult.DisappearAndProtectReferencedItems
+                ? 1
+                : link.ItemRequirement is IExactConsumeRequirement { ExactConsumeAmount: { } exact }
+                    ? exact
+                    : link.ItemRequirement is TransientItemCraftingRequiredItem
+                        || link.ItemRequirement.MaximumAmount <= 0
+                        || link.ItemRequirement.MinimumAmount <= 0
+                        ? int.MaxValue
+                        : link.ItemRequirement.MinimumAmount;
             foreach (var item in link.Items)
             {
                 // Missing: the spec has no rule for failed third wings. They are treated like the first ones.
@@ -322,5 +351,10 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 
         // Unconfirmed: a lower level can't hold the old durability.
         item.Durability = Math.Min(item.Durability, player.GameContext.ItemPrices.GetMaximumDurability(item));
+    }
+
+    private sealed class TalismanOfLuckRequiredItem(int maxToConsume) : TransientItemCraftingRequiredItem, IExactConsumeRequirement
+    {
+        public int? ExactConsumeAmount { get; } = maxToConsume;
     }
 }
