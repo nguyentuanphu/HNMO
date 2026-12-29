@@ -1192,13 +1192,13 @@
 .s9w-option_window .option-dropdown-value, .s9w-option_window .option-dropdown-value:hover, .s9w-option_window .option-dropdown-value.open { height: 22px; line-height: 22px; padding: 0px 22px 0px 7px; font-size: 12px; color: #ffffff; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
 .s9w-option_window .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { right: 2px; top: 2px; width: 18px; height: 18px; border-width: 0px; transform: none; decorator: image(s9tex://btn_downselect01.png fill); }
 .s9w-option_window .option-dropdown-value:hover .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { decorator: image(s9tex://btn_downselect02.png fill); }
-.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; z-index: 20; background-color: rgb(16, 19, 24); border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
+.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; z-index: 20; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
 		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
 		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png); }
 .s9w-option_window .option-opens-up .option-dropdown-list { margin-top: 0px; margin-bottom: 1px; }
 .s9w-option_window .option-dropdown-option { height: 20px; line-height: 20px; padding: 0px 7px; font-size: 12px; color: #d8d0c0; }
 .s9w-option_window .option-dropdown-option:hover, .s9w-option_window .option-dropdown-option.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
-.s9w-option_window .opt-row-tip { left: 4px; width: 236px; padding: 8px; font-size: 11px; line-height: 14px; color: #e8e0d0; z-index: 20; background-color: rgb(16, 19, 24); border-width: 0px; border-radius: 0px; decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
+.s9w-option_window .opt-row-tip { left: 4px; width: 236px; padding: 8px; font-size: 11px; line-height: 14px; color: #e8e0d0; z-index: 20; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
 		s9tex://tooltip_bg04.png, s9tex://tooltip_bg05.png, s9tex://tooltip_bg06.png,
 		s9tex://tooltip_bg07.png, s9tex://tooltip_bg08.png, s9tex://tooltip_bg09.png); }
 .s9w-option_window .opt-footer { display: none; }

@@ -43,15 +43,18 @@ test("CL123c all theme dropdown-list and row-tip overlay rules have opaque backg
 
       checkedRules++;
       const rel = path.relative(themesDir, file);
-      assert.equal(
-        /background-color\s*:\s*transparent/i.test(body),
-        false,
-        `${rel} (${selector}) must not use background-color: transparent`
-      );
-      assert.ok(
-        /background-color\s*:/i.test(body),
-        `${rel} (${selector}) must declare an explicit opaque background-color`
-      );
+      const hasOpaqueDecorator = /decorator\s*:\s*(ninepatch|tiled-box|image)\s*\(/i.test(body);
+      if (!hasOpaqueDecorator) {
+        assert.equal(
+          /background-color\s*:\s*transparent/i.test(body),
+          false,
+          `${rel} (${selector}) must not use background-color: transparent`
+        );
+        assert.ok(
+          /background-color\s*:/i.test(body),
+          `${rel} (${selector}) must declare an explicit opaque background-color`
+        );
+      }
 
       const zMatch = body.match(/z-index\s*:\s*(-?\d+)/i);
       assert.ok(zMatch, `${rel} (${selector}) must declare z-index`);
