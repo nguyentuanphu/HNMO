@@ -322,6 +322,7 @@ internal static class HnmoRewardHelper
             foreach (var stored in addedItems)
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
+                ItemExpirySender.QueueItemExpiry(player, stored);
             }
 
             return true;

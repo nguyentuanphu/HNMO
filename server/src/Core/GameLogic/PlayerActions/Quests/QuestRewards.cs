@@ -138,6 +138,7 @@ internal static class QuestRewards
             }
 
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+            ItemExpirySender.QueueItemExpiry(player, item);
         }
     }
 }

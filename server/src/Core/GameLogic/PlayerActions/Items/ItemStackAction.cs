@@ -168,5 +168,6 @@ public class ItemStackAction
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+        ItemExpirySender.QueueItemExpiry(player, item);
     }
 }

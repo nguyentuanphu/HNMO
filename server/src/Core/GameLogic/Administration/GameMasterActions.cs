@@ -99,6 +99,7 @@ public static class GameMasterActions
             }
 
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
+            ItemExpirySender.QueueItemExpiry(player, stored);
             return GameServerAdminResult.Success;
         }).ConfigureAwait(false);
     }

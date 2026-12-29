@@ -155,6 +155,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+        ItemExpirySender.QueueItemExpiry(player, item);
         await this.Map.RemoveAsync(statue).ConfigureAwait(false);
         this.OnItemTaken(player, item);
         return true;

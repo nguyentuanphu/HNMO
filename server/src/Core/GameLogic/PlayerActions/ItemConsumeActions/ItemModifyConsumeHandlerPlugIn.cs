@@ -22,6 +22,7 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         }
 
         player.Show<IItemUpgradedPlugIn>(x => x.ItemUpgradedAsync(targetItem!));
+        ItemExpirySender.QueueItemExpiry(player, targetItem!);
         return true;
     }
 

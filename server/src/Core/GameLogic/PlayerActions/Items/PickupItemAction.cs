@@ -156,6 +156,7 @@ public class PickupItemAction
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
+        ItemExpirySender.QueueItemExpiry(player, stored);
         PlugIns.TalismansAndStatConsumablesPlugIn.RefreshPlayerTalismans(player);
         return true;
     }

@@ -44,6 +44,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private readonly TaskCompletionSource _gone = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _isGoneTold = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<TaskCompletionSource?> _leavingFlow = new();
+    private readonly List<string> _pendingExpiredItemNames = [];
     private readonly PlayerMovement _movement;
     private readonly IRandomizer _random;
     private readonly Lazy<ICustomPlugInContainer<IViewPlugIn>> _viewPlugIns;
@@ -373,9 +374,20 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         // The client is told only one map, so it's decided before the first view.
         await this.RunLoggedAsync(async () => await this.GameContext.MiniGames.TryRejoinAsync(this).ConfigureAwait(false)).ConfigureAwait(false);
 
+        var removedOnLogin = await this.RunPersistenceExclusiveAsync(
+            () => ItemExpiration.RemoveExpiredItemsAsync(this, this.GameContext.Clock.UtcNow, updateClient: false)).ConfigureAwait(false);
+        if (removedOnLogin.Count > 0)
+        {
+            lock (this._lock)
+            {
+                this._pendingExpiredItemNames.AddRange(removedOnLogin);
+            }
+        }
+
         // Unconfirmed: which views are shown in which order.
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
+        await ItemExpirySender.SendInventoryExpiriesAsync(this).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<ISkillListViewPlugIn>(x => x.UpdateSkillListAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IApplyKeyConfigurationPlugIn>(x => x.ApplyKeyConfigurationAsync()).ConfigureAwait(false);
         Func<ValueTask>? coming;
@@ -431,6 +443,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         await this.RunLoggedAsync(coming).ConfigureAwait(false);
         await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
+        this.SendPendingExpiredItemNotices();
     }
 
     /// <summary>Takes the character out of the world and saves it. The connection stays.</summary>
@@ -851,6 +864,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         {
             this.Show<ITradeFinishedPlugIn>(x => x.TradeFinishedAsync(shown));
             this.Show<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync());
+            await ItemExpirySender.SendInventoryExpiriesAsync(this).ConfigureAwait(false);
             this.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
         }
 
@@ -860,6 +874,26 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gives a part of the money which lay on the ground. The rate of the player still counts.</summary>
     /// <param name="part">The part.</param>
     /// <returns><c>false</c> if the player couldn't take anything of it.</returns>
+    internal void SendPendingExpiredItemNotices()
+    {
+        string[] names;
+        lock (this._lock)
+        {
+            if (this._pendingExpiredItemNames.Count == 0)
+            {
+                return;
+            }
+
+            names = [.. this._pendingExpiredItemNames];
+            this._pendingExpiredItemNames.Clear();
+        }
+
+        foreach (var name in names)
+        {
+            this.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.TimeLimitedItemEnded, name));
+        }
+    }
+
     internal bool TryReceiveMoney(uint part)
     {
         var amount = this.GetMoneyOfDrop(part);
