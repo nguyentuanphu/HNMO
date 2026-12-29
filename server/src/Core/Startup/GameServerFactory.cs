@@ -11,7 +11,9 @@ using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.PlugIns.MultiVault;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -39,6 +41,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="accountBlocks">The account/character/address/device block list.</param>
 /// <param name="giftItemRegistry">The gift-bound item registry (ensures startup default configuration runs).</param>
 /// <param name="arenaBattleService">Optional Arena battle service wired into active <see cref="ArenaTeamRulesPlugIn"/> instances.</param>
+/// <param name="featureStateCache">Optional 1.0.9 feature-state cache wired into active <see cref="MultiVaultPlugIn"/> and <see cref="AccountSafetyPlugIn"/> instances.</param>
 public sealed class GameServerFactory(
     IGuildServer guildServer,
     IEventPublisher eventPublisher,
@@ -58,7 +61,8 @@ public sealed class GameServerFactory(
     ILoginRules? loginRules = null,
     IAccountBlocks? accountBlocks = null,
     GiftItemRegistry? giftItemRegistry = null,
-    ArenaBattleService? arenaBattleService = null)
+    ArenaBattleService? arenaBattleService = null,
+    HnmoFeatureStateCache? featureStateCache = null)
     : IGameServerFactory
 {
     private readonly GiftItemRegistry? _giftItemRegistry = giftItemRegistry;
@@ -67,6 +71,7 @@ public sealed class GameServerFactory(
     public IGameServer Create(GameServerDefinition definition)
     {
         _ = this._giftItemRegistry;
+        featureStateCache?.WirePlugIns(plugInManager);
         if (arenaBattleService is not null)
         {
             foreach (var rules in plugInManager.GetActivePlugInsOf<IPlayerAttackRestrictionPlugIn>().OfType<ArenaTeamRulesPlugIn>())

@@ -6,6 +6,7 @@ namespace HNMO.Startup;
 
 using System.IO;
 using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Seasons;
@@ -288,6 +289,16 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         await services.GetRequiredService<DatabasePreparation>().PrepareAsync(cancellationToken).ConfigureAwait(false);
         await ApplyStoredResolverAsync(services, cancellationToken).ConfigureAwait(false);
         await services.GetRequiredService<PlugInLoader>().LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (services.GetService<HnmoFeatureStateCache>() is { } featureStateCache)
+        {
+            if (!services.GetRequiredService<StartupOptions>().IsDemo && TryGetRealmConnectionString() is { Length: > 0 } realmConnStr)
+            {
+                await featureStateCache.LoadFromDatabaseAsync(realmConnStr, logger, cancellationToken).ConfigureAwait(false);
+            }
+
+            featureStateCache.WirePlugIns(services.GetRequiredService<PlugInManager>());
+        }
+
         await services.GetRequiredService<StoredConfigurationCheck>().RunAsync(cancellationToken).ConfigureAwait(false);
         await this._extensions.OnDatabaseReadyAsync(services, cancellationToken).ConfigureAwait(false);
         this._extensions.ConfigureHost(host);

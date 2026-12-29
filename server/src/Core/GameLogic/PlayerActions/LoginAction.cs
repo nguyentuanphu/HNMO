@@ -135,7 +135,7 @@ public class LoginAction
             return await CompleteAsync(player, isOutdated ? await ReloadAsync(player, account).ConfigureAwait(false) : account).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
         }
 
-        if (await TryEstablishSessionAsync(player, account, server).ConfigureAwait(false) is not { } hasWaited)
+        if (await TryEstablishSessionAsync(player, account, server).ConfigureAwait(false) is null)
         {
             return LoginResult.AccountAlreadyConnected;
         }
@@ -166,9 +166,12 @@ public class LoginAction
 
                 return LogOffAsync();
             };
-            if (isOutdated || hasWaited)
+            account = await ReloadAsync(player, account).ConfigureAwait(false);
+            if (await BlockChecks.RefuseLoginAsync(player, account).ConfigureAwait(false) is { } blocked)
             {
-                account = await ReloadAsync(player, account).ConfigureAwait(false);
+                ReleaseLicense();
+                await LogOffAsync().ConfigureAwait(false);
+                return blocked;
             }
 
             if (JoinRequirementCheck.Refuse(player, account) is { } reason)
