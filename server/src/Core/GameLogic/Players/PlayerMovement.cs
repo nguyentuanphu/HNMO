@@ -27,6 +27,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     private readonly Lock _gate;
     private readonly Walker _walker;
     private readonly PositionCorrections _corrections;
+    private readonly PositionResyncThrottle _outOfRangeResync;
     private readonly ConcurrentQueue<(AreaChange Change, WalkingStep Step)> _steps = [];
     private int _clientIsElsewhere;
 
@@ -40,6 +41,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         this._gate = gate;
         this._walker = new(this, true, clock);
         this._corrections = new(clock);
+        this._outOfRangeResync = new(clock);
     }
 
     /// <summary>Gets the end of the current walk.</summary>
@@ -127,6 +129,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         }
 
         this.Charge(charged);
+        this._outOfRangeResync.Reset();
         await GameMap.ShowAsync(shown).ConfigureAwait(false);
         this._walker.Start(ticket);
     }
@@ -194,6 +197,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
 
             this.Halt();
             this._corrections.Reset();
+            this._outOfRangeResync.Reset();
             shown = map.QueueMove(this._player, target, MoveType.Instant, MoveNotice.Everybody);
         }
 
@@ -215,6 +219,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
 
             this.Halt();
             this._corrections.Reset();
+            this._outOfRangeResync.Reset();
             this._player.IsTeleporting = true;
             shown = map.QueueMove(this._player, target, MoveType.Teleport, MoveNotice.OnlyOthers);
         }
@@ -241,6 +246,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     {
         this.Halt();
         this._corrections.Reset();
+        this._outOfRangeResync.Reset();
     }
 
     /// <summary>Ends the walk at the death.</summary>
@@ -253,6 +259,11 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     /// <returns>The task.</returns>
     public ValueTask ResynchronizeAfterMapChangeAsync()
         => Interlocked.Exchange(ref this._clientIsElsewhere, 0) != 0 ? this.ShowPositionAsync() : default;
+
+    /// <summary>Resynchronizes the client's view of the player position after an out-of-range skill attempt, throttled to 1/s per move.</summary>
+    /// <returns>The task.</returns>
+    public ValueTask ResynchronizeOutOfRangeAsync()
+        => this._player.CurrentMap is not null && this._outOfRangeResync.TryAcquire() ? this.ShowPositionAsync() : default;
 
     /// <inheritdoc />
     public void TakeStep(WalkingStep step)
@@ -277,6 +288,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         // More than one can wait, if showing the last one took a while.
         while (this._steps.TryDequeue(out var performed))
         {
+            this._outOfRangeResync.Reset();
             await performed.Change.ShowAsync().ConfigureAwait(false);
             this._player.GameContext.PlugInManager.GetPlugInPoint<IWalkStepPlugIn>()?.WalkStepPerformed(this._player, performed.Step, delay);
         }

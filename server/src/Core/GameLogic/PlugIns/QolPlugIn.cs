@@ -177,6 +177,17 @@ public class QolPlugIn :
         }
 
         var reward = PickWeightedReward(validRewards);
+        if (reward.Zen > 0)
+        {
+            var maxZen = player.GameContext.Configuration.MaximumInventoryMoney > 0
+                ? player.GameContext.Configuration.MaximumInventoryMoney
+                : int.MaxValue;
+            if ((long)player.Money + reward.Zen > maxZen)
+            {
+                return (false, player.GetText("Cannot carry more Zen right now.", "Không thể mang thêm Zen lúc này."));
+            }
+        }
+
         List<HnmoRewardItemConfig>? items = reward.ItemGroup >= 0
             ? [new HnmoRewardItemConfig { Group = (byte)reward.ItemGroup, Number = (short)reward.ItemNumber, Level = 0, Count = 1 }]
             : null;

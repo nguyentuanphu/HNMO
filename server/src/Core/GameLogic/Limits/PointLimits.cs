@@ -37,5 +37,6 @@ public static class PointLimits
     /// <param name="questLevel">The lowest level for the quest.</param>
     /// <param name="additionalPoints">The additional points for each level.</param>
     /// <returns>The points.</returns>
-    public static int GetPointsOfQuest(int level, int questLevel, int additionalPoints) => Math.Max(0, level - questLevel) * additionalPoints;
+    public static int GetPointsOfQuest(int level, int questLevel, int additionalPoints)
+        => (int)Math.Min(int.MaxValue, Math.Max(0L, Math.Max(0, level - questLevel) * (long)Math.Max(0, additionalPoints)));
 }

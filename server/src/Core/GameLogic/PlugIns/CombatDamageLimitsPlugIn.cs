@@ -49,12 +49,32 @@ public class CombatDamageLimitsPlugIn : IFeaturePlugIn, ISupportCustomConfigurat
 
         var classAdjustment = RateBalanceTuningPlugIn.GetClassDamageAdjustment(context, attacker);
         var limits = GetActiveAdjustment(context);
-        return (classAdjustment, limits) switch
+        var siege = CastleSiegePlugIn.GetContext(context)?.Battle is { IsRunning: true, OpposingSideDamageReductionPercent: > 0 } battle
+            ? new CastleSiege.CastleSiegeDamageAdjustment(battle)
+            : null;
+        if (siege is null)
         {
-            (not null, not null) => [classAdjustment, limits],
-            (not null, null) => [classAdjustment],
-            (null, not null) => [limits],
-            _ => [],
-        };
+            return (classAdjustment, limits) switch
+            {
+                (not null, not null) => [classAdjustment, limits],
+                (not null, null) => [classAdjustment],
+                (null, not null) => [limits],
+                _ => [],
+            };
+        }
+
+        var result = new List<IDamageAdjustment>(3);
+        if (classAdjustment is not null)
+        {
+            result.Add(classAdjustment);
+        }
+
+        if (limits is not null)
+        {
+            result.Add(limits);
+        }
+
+        result.Add(siege);
+        return result;
     }
 }

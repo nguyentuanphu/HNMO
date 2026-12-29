@@ -54,7 +54,19 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
             if (definition is not null)
             {
                 template.Durability = template.IsStackable() ? 1 : Math.Max((byte)1, definition.Durability);
-                if (!definition.IsActive || player.Inventory?.CheckInvSpace(template) is null)
+                if (!definition.IsActive)
+                {
+                    logger.LogWarning(
+                        "Castle siege pending reward {RewardId} for character {CharacterId} was skipped because item {ItemId} ({Group}:{Number}) is switched off.",
+                        reward.Id,
+                        character.Id,
+                        reward.ItemDefinitionId,
+                        definition.Group,
+                        definition.Number);
+                    continue;
+                }
+
+                if (player.Inventory?.CheckInvSpace(template) is null)
                 {
                     continue;
                 }

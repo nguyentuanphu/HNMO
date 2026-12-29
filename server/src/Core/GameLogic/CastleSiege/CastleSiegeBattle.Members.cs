@@ -5,8 +5,11 @@
 namespace HNMO.GameLogic.CastleSiege;
 
 using System.Collections.Concurrent;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 using Guild = HNMO.DataModel.Entities.Guild;
 
 /// <content>The players on the map: their sides, the time for which they fight, what they see and what they get.</content>
@@ -201,6 +204,16 @@ public sealed partial class CastleSiegeBattle
         var characters = this._presence.Where(x => x.Value >= shortest).Select(x => x.Key).ToHashSet();
         if (this.Settings.RewardItemDefinition is not { } reward || characters.Count == 0)
         {
+            return [];
+        }
+
+        if (!reward.IsActive)
+        {
+            this._gameContext.LoggerFactory.CreateLogger<CastleSiegeBattle>().LogWarning(
+                "Castle siege reward item {ItemId} ({Group}:{Number}) is switched off and was excluded.",
+                reward.GetId(),
+                reward.Group,
+                reward.Number);
             return [];
         }
 
