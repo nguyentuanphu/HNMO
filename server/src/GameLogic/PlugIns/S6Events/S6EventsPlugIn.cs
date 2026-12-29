@@ -781,7 +781,7 @@ public sealed class S6EventsPlugIn :
                         false,
                         "consume_failed",
                         "The card deck is not available on this server.",
-                        "Bộ bài hiện không có trên máy chủ này.",
+                        "Bộ bài hiện không có trên server này.",
                         null,
                         false);
                 }
