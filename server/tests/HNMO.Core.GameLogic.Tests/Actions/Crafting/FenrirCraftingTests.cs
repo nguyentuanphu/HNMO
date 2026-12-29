@@ -85,7 +85,6 @@ internal sealed class FenrirCraftingTests : CraftingTestBase
     [TestCase(false, "not wearable", "mix IncorrectMixItems")]
     [TestCase(false, "nothing", "mix LackingMixItems")]
     [TestCase(false, "four", "mix LackingMixItems")]
-    [TestCase(false, "six", "mix TooManyItems")]
     [TestCase(false, "two horns", "mix TooManyItems")]
     [TestCase(false, "no option", "mix IncorrectMixItems")]
     [TestCase(true, "level", "mix IncorrectMixItems")]
@@ -137,6 +136,25 @@ internal sealed class FenrirCraftingTests : CraftingTestBase
 
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { result }));
         Assert.That(this.Player.Money, Is.EqualTo(10_000_000));
+    }
+
+    /// <summary>Fenrir upgrade consumes exactly 1 Chaos and 5 Life from larger stacks and leaves leftover pieces.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LargerStacksConsumeOnlyRequiredPiecesAsync()
+    {
+        var material = this.Kind(0, 1, 0);
+        var horn = await this.PutAllAsync(false, [79], [material, material]).ConfigureAwait(false);
+        this.Left[1].Durability = 5; // 5 Chaos -> consume 1, leave 4
+        this.Left[2].Durability = 4; // 4 + 1 + 1 = 6 Life -> consume 5, leave 1
+
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Contains.Item("mix Success 0 +0"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(this.Left, Contains.Item(horn));
+            Assert.That(this.Left.Single(x => x.Definition?.Group == 12 && x.Definition?.Number == 15).Durability, Is.EqualTo(4));
+            Assert.That(this.Left.Single(x => x.Definition?.Group == 14 && x.Definition?.Number == 16).Durability, Is.EqualTo(1));
+        });
     }
 
     private async Task<Model.Item> PutAllAsync(bool isGold, double[] script, Model.ItemDefinition[] material)

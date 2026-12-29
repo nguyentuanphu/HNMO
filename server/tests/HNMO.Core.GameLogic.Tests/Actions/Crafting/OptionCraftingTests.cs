@@ -51,6 +51,25 @@ internal sealed class OptionCraftingTests : CraftingTestBase
         }
     }
 
+    /// <summary>GuardianOptionCrafting refuses more than 1 level-380 target item with TooManyItems even when MaximumAmount is 0.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GuardianOptionRefusesMultipleTargetItemsAsync()
+    {
+        this.Use<GuardianOptionCrafting>();
+        var (gear, jewel) = (this.Kind(7, 9, 2), this.Kind(14, 31));
+        gear.PossibleItemOptions.Add(ModelBuilder.Options(Guardian));
+        this.Require(null, x => (x.Reference, x.MinimumAmount, x.MaximumAmount, x.MaximumItemLevel, x.SuccessResult, x.FailResult) = (GuardianOptionCrafting.ItemReference, 1, 0, 15, MixResult.StaysAsIs, MixResult.StaysAsIs));
+        this.Require(jewel);
+        this.Settings.SuccessPercent = 50;
+
+        await this.PutAsync(0, gear, 4, 20, (Option, 1)).ConfigureAwait(false);
+        await this.PutAsync(1, gear, 4, 20, (Option, 1)).ConfigureAwait(false);
+        await this.PutAsync(2, jewel).ConfigureAwait(false);
+
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "mix TooManyItems" }));
+    }
+
     /// <summary>CRAFT-RESTORE-HARMONY-001 and BUG-ACTIONS-13: the level of the option decides the price, and too high ones cost as much as the last.</summary>
     /// <param name="level">The level of the option.</param>
     /// <param name="price">The price.</param>

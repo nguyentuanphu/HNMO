@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Items;
 
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -13,7 +14,6 @@ using HNMO.GameLogic.Views.NPC;
 
 /// <summary>Combines items by the settings of a recipe.</summary>
 /// <param name="settings">The settings.</param>
-/// <remarks>Missing: <see cref="SimpleCraftingSettings.MultipleAllowed"/>, because the spec doesn't say what it changes.</remarks>
 public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseItemCraftingHandler
 {
     /// <summary>Gets the settings.</summary>
@@ -29,16 +29,25 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         items = [];
         successRateByItems = 0;
         var rest = player.TemporaryStorage?.Items.ToList() ?? [];
+        var rawLinks = new List<(List<Item> Found, ItemCraftingRequiredItem Requirement, int Pieces)>();
         foreach (var requirement in this.Settings.RequiredItems.OrderBy(x => x.PossibleItems.Count == 0).ThenByDescending(x => x.RequiredItemOptions.Count))
         {
             var found = new List<Item>();
             var pieces = 0;
             foreach (var item in rest.Where(x => this.RequiredItemMatches(x, requirement)))
             {
-                if (requirement.MaximumAmount == 0 || pieces + GetPieces(item) <= requirement.MaximumAmount)
+                var itemPieces = GetPieces(item);
+                var withinCap = this.Settings.MultipleAllowed
+                    || requirement.MaximumAmount == 0
+                    || pieces + itemPieces <= requirement.MaximumAmount;
+                var allowsLargerStack = item.IsStackable()
+                    && requirement.MaximumAmount > 0
+                    && pieces < requirement.MinimumAmount
+                    && itemPieces > requirement.MaximumAmount;
+                if (withinCap || allowsLargerStack)
                 {
                     found.Add(item);
-                    pieces += GetPieces(item);
+                    pieces += itemPieces;
                 }
             }
 
@@ -48,7 +57,7 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
             }
 
             rest.RemoveAll(found.Contains);
-            items.Add(new(found, requirement));
+            rawLinks.Add((found, requirement, pieces));
         }
 
         var talismans = rest.Where(IsTalismanOfLuck).ToList();
@@ -60,8 +69,26 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
                 : CraftingResult.IncorrectMixItems;
         }
 
+        var batchCount = this.Settings.MultipleAllowed
+            ? rawLinks
+                .Where(x => x.Requirement.MinimumAmount > 0)
+                .Select(x => x.Pieces / x.Requirement.MinimumAmount)
+                .DefaultIfEmpty(1)
+                .Min()
+            : 1;
+        if (batchCount < 1)
+        {
+            return CraftingResult.LackingMixItems;
+        }
+
+        foreach (var (found, requirement, pieces) in rawLinks)
+        {
+            items.Add(new(found, BuildEffectiveRequirement(requirement, pieces, batchCount)));
+        }
+
         if (this.GetSuccessRate(player, items, CountPieces(talismans)) is not { } successRate)
         {
+            items = [];
             return CraftingResult.IncorrectMixItems;
         }
 
@@ -103,24 +130,42 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         }
 
         var staying = requiredItems.Where(x => x.ItemRequirement.SuccessResult is not (MixResult.Disappear or MixResult.DisappearAndProtectReferencedItems)).SelectMany(x => x.Items).ToList();
-        var newItems = results.Select(x => x.ItemDefinition).OfType<ItemDefinition>().ToList();
-        var fits = this.Settings.ResultItemSelect == ResultItemSelection.All ? Fit(staying, newItems) : newItems.TrueForAll(x => Fit(staying, [x]));
+        var batches = GetBatchCount(requiredItems);
+        var newItems = Enumerable.Repeat(results.Select(x => x.ItemDefinition).OfType<ItemDefinition>(), batches).SelectMany(x => x).ToList();
+        var fits = this.Settings.ResultItemSelect == ResultItemSelection.All
+            ? Fit(staying, newItems)
+            : results.Select(x => x.ItemDefinition).OfType<ItemDefinition>().ToList().TrueForAll(x => Fit(staying, Enumerable.Repeat(x, batches)));
         return fits ? null : CraftingResult.TooManyItems;
     }
 
     /// <inheritdoc />
     protected override ValueTask<IReadOnlyList<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
     {
-        var results = this.GetActiveResults();
-        if (this.Settings.ResultItemSelect != ResultItemSelection.All && results.SelectRandom(player.Random) is { } selected)
+        var active = this.GetActiveResults();
+        var batches = GetBatchCount(requiredItems);
+        var created = new List<Item>();
+        for (var b = 0; b < batches; b++)
         {
-            results = [selected];
+            var results = active;
+            if (this.Settings.ResultItemSelect != ResultItemSelection.All && results.SelectRandom(player.Random) is { } selected)
+            {
+                results = [selected];
+            }
+
+            foreach (var result in results)
+            {
+                if (result.ItemDefinition is { } definition)
+                {
+                    created.Add(this.CreateResultItem(player, result, definition, successRate));
+                }
+                else if (b == 0)
+                {
+                    created.AddRange(ModifyItems(player, result, requiredItems));
+                }
+            }
         }
 
-        IReadOnlyList<Item> items = [.. results.SelectMany(x => x.ItemDefinition is { } definition
-            ? [this.CreateResultItem(player, x, definition, successRate)]
-            : ModifyItems(player, x, requiredItems))];
-        return new(items);
+        return new(created);
     }
 
     /// <summary>Rolls the luck option of a new item.</summary>
@@ -155,19 +200,31 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
     /// <param name="item">The item.</param>
     /// <remarks>Unconfirmed: every option has the same chance, and the first one which isn't drawn ends it; those of wings count too.</remarks>
     protected virtual void AddRandomExcellentOptions(Player player, Item item)
-    {
-        var options = GetPossibleOptions(item, ItemOptionTypes.Excellent, ItemOptionTypes.Wing);
-        for (var i = 0; i < this.Settings.ResultItemMaxExcOptionCount && options.Count > 0; i++)
-        {
-            if (!player.Random.NextRandomBool((int)this.Settings.ResultItemExcellentOptionChance))
-            {
-                return;
-            }
+        => this.AddExcellentOptionsWithChance(player, item, this.Settings.ResultItemExcellentOptionChance);
 
-            var option = options.SelectRandom(player.Random)!;
-            options.Remove(option);
-            AddOption(player, item, option);
+    private static int GetBatchCount(IList<CraftingRequiredItemLink> requiredItems)
+        => requiredItems.Select(x => x.ItemRequirement).OfType<EffectiveCraftingRequiredItem>().Select(x => x.BatchCount).DefaultIfEmpty(1).Max();
+
+    private static ItemCraftingRequiredItem BuildEffectiveRequirement(ItemCraftingRequiredItem original, int pieces, int batchCount)
+    {
+        if (batchCount > 1)
+        {
+            var scaledMin = original.MinimumAmount > 0 ? Math.Min(original.MinimumAmount * batchCount, byte.MaxValue) : 0;
+            var scaledMax = original.MaximumAmount > 0 ? Math.Min(original.MaximumAmount * batchCount, byte.MaxValue) : 0;
+            return new EffectiveCraftingRequiredItem(original, (byte)scaledMin, (byte)scaledMax, (byte)scaledMin, batchCount);
         }
+
+        if (original.AddPercentage > 0 && pieces > original.MinimumAmount)
+        {
+            var countedPieces = original.MaximumAmount > 0 ? Math.Min(pieces, original.MaximumAmount) : pieces;
+            var clampedPieces = Math.Min(countedPieces, byte.MaxValue);
+            if (clampedPieces > original.MinimumAmount)
+            {
+                return new EffectiveCraftingRequiredItem(original, (byte)clampedPieces, original.MaximumAmount, original.MinimumAmount, 1);
+            }
+        }
+
+        return original;
     }
 
     private static bool Fit(IEnumerable<Item> staying, IEnumerable<ItemDefinition> newItems)
@@ -216,11 +273,45 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         this.AddRandomLuckOption(player, item, successRate);
         this.AddRandomItemOption(player, item, successRate);
         this.AddRandomSkill(player, item, successRate);
-        this.AddRandomExcellentOptions(player, item);
+        if (result.ExcellentOptionChance is { } overrideChance)
+        {
+            this.AddExcellentOptionsWithChance(player, item, Math.Clamp((int)overrideChance, 0, 100));
+        }
+        else
+        {
+            this.AddRandomExcellentOptions(player, item);
+        }
+
+        if (!item.HasSkill && item.Definition?.Skill is not null && item.ItemOptions.Any(o => o.ItemOption?.OptionType?.Id == ItemOptionTypes.Excellent.Id))
+        {
+            item.HasSkill = true;
+        }
 
         // Excellent options raise it. Unconfirmed: that they already count here.
         item.Durability = result.Durability ?? player.GameContext.ItemPrices.GetMaximumDurability(item);
         return item;
+    }
+
+    private void AddExcellentOptionsWithChance(Player player, Item item, int chance)
+    {
+        if (chance <= 0)
+        {
+            return;
+        }
+
+        var options = GetPossibleOptions(item, ItemOptionTypes.Excellent, ItemOptionTypes.Wing);
+        var maxCount = this.Settings.ResultItemMaxExcOptionCount == 0 ? options.Count : this.Settings.ResultItemMaxExcOptionCount;
+        for (var i = 0; i < maxCount && options.Count > 0; i++)
+        {
+            if (!player.Random.NextRandomBool(chance))
+            {
+                return;
+            }
+
+            var option = options.SelectRandom(player.Random)!;
+            options.Remove(option);
+            AddOption(player, item, option);
+        }
     }
 
     private List<ItemCraftingResultItem> GetActiveResults() => [.. this.Settings.ResultItems.Where(x => x.ItemDefinition?.IsActive != false)];
@@ -237,7 +328,10 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         var rate = (long)this.Settings.SuccessPercent;
         foreach (var link in links)
         {
-            rate += link.ItemRequirement.AddPercentage * (long)(CountPieces(link.Items) - link.ItemRequirement.MinimumAmount);
+            var rateMin = link.ItemRequirement is EffectiveCraftingRequiredItem eff ? eff.RateMinimumAmount : link.ItemRequirement.MinimumAmount;
+            var pieces = CountPieces(link.Items);
+            var counted = link.ItemRequirement.MaximumAmount > 0 ? Math.Min(pieces, link.ItemRequirement.MaximumAmount) : pieces;
+            rate += link.ItemRequirement.AddPercentage * (long)(counted - rateMin);
             if (!TryAddByPrice(link.Items, prices.GetBuyingPrice, link.ItemRequirement.NpcPriceDivisor))
             {
                 return null;
@@ -278,5 +372,30 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
             rate += sum / divisor;
             return true;
         }
+    }
+
+    private sealed class EffectiveCraftingRequiredItem : ItemCraftingRequiredItem
+    {
+        public EffectiveCraftingRequiredItem(ItemCraftingRequiredItem original, byte minimumAmount, byte maximumAmount, byte rateMinimumAmount, int batchCount)
+        {
+            this.BatchCount = batchCount;
+            this.RateMinimumAmount = rateMinimumAmount;
+            this.MinimumAmount = minimumAmount;
+            this.MaximumAmount = maximumAmount;
+            this.MinimumItemLevel = original.MinimumItemLevel;
+            this.MaximumItemLevel = original.MaximumItemLevel;
+            this.AddPercentage = original.AddPercentage;
+            this.NpcPriceDivisor = original.NpcPriceDivisor;
+            this.Reference = original.Reference;
+            this.SuccessResult = original.SuccessResult;
+            this.FailResult = original.FailResult;
+            this.LevelAfterFail = original.LevelAfterFail;
+            this.PossibleItems = original.PossibleItems;
+            this.RequiredItemOptions = original.RequiredItemOptions;
+        }
+
+        public byte RateMinimumAmount { get; }
+
+        public int BatchCount { get; }
     }
 }

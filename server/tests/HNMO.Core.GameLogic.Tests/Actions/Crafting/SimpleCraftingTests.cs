@@ -98,7 +98,6 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
     [TestCase("level", "mix LackingMixItems")]
     [TestCase("option", "mix LackingMixItems")]
     [TestCase("too many", "mix TooManyItems")]
-    [TestCase("big stack", "mix TooManyItems")]
     [TestCase("other item", "mix IncorrectMixItems")]
     [TestCase("money", "mix NotEnoughMoney")]
     [TestCase("number", "mix IncorrectMixItems")]
@@ -427,6 +426,134 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         this.Recipe.Number = number;
         Assert.That(PlayerRestrictions.Instance.IsCraftingAllowed(RealmKind.Classic, this.Recipe), Is.EqualTo(isInClassic));
         Assert.That(new[] { RealmKind.SeasonSix, RealmKind.SeasonNine, RealmKind.Arena }.All(x => PlayerRestrictions.Instance.IsCraftingAllowed(x, this.Recipe)), Is.True);
+    }
+
+    /// <summary>Empty or whitespace ItemCraftingHandlerClassName falls back to SimpleItemCraftingHandler when settings exist.</summary>
+    [Test]
+    public void EmptyHandlerClassNameFallsBackToSimpleHandler()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ItemCraftAction.Create(string.Empty, this.Settings), Is.InstanceOf<SimpleItemCraftingHandler>());
+            Assert.That(ItemCraftAction.Create("   ", this.Settings), Is.InstanceOf<SimpleItemCraftingHandler>());
+            Assert.That(ItemCraftAction.Create(string.Empty, null), Is.Null);
+        });
+    }
+
+    /// <summary>MultipleAllowed outputs one result stack per input batch for both separate jewels and a single stack.</summary>
+    /// <param name="asSingleStack">Whether the 4 jewels are placed as one stack or four separate items.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task MultipleAllowedOutputsOneStackPerJewelAsync(bool asSingleStack)
+    {
+        var bless = this.Kind(14, 13);
+        bless.Durability = 10;
+        var potion = this.Kind(14, 7);
+        potion.Durability = 3;
+        this.Require(bless, x => (x.MinimumAmount, x.MaximumAmount) = (1, 1));
+        this.Give(potion, x => x.Durability = 3);
+        this.Settings.MultipleAllowed = true;
+        this.Settings.SuccessPercent = 100;
+        this.Settings.ResultItemSelect = ResultItemSelection.All;
+        await this.OpenAsync().ConfigureAwait(false);
+
+        if (asSingleStack)
+        {
+            await this.PutAsync(0, bless, durability: 4).ConfigureAwait(false);
+        }
+        else
+        {
+            for (byte i = 0; i < 4; i++)
+            {
+                await this.PutAsync(i, bless, durability: 1).ConfigureAwait(false);
+            }
+        }
+
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Contains.Item("mix Success 0 +0"));
+        Assert.That(this.Left, Has.Count.EqualTo(4));
+        Assert.That(this.Left.All(x => x.Definition == potion && x.Durability == 3), Is.True);
+    }
+
+    /// <summary>Placing a stack larger than MaximumAmount consumes only the required piece and leaves the rest.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LargerStackConsumesRequiredPieceAndLeavesRestAsync()
+    {
+        var bless = this.Kind(14, 13);
+        bless.Durability = 10;
+        var result = this.Kind(0, 1, 0);
+        this.Require(bless, x => (x.MinimumAmount, x.MaximumAmount, x.AddPercentage) = (1, 1, 0));
+        this.Give(result);
+        this.Settings.SuccessPercent = 100;
+        await this.OpenAsync(0).ConfigureAwait(false);
+        await this.PutAsync(0, bless, durability: 5).ConfigureAwait(false);
+
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Contains.Item("mix Success 1 +0"));
+        var leftover = this.Left.Single(x => x.Definition == bless);
+        Assert.That(leftover.Durability, Is.EqualTo(4));
+        Assert.That(this.Left.Any(x => x.Definition == result), Is.True);
+    }
+
+    /// <summary>When extra pieces raise the success rate via AddPercentage, all counted pieces are consumed while excess above max stays.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ExtraPiecesRaisingRateAreAllConsumedAsync()
+    {
+        var jewel = this.Kind(14, 13);
+        jewel.Durability = 10;
+        this.Require(jewel, x => (x.MinimumAmount, x.MaximumAmount, x.AddPercentage) = (1, 3, 5));
+        this.Settings.SuccessPercent = 10;
+        this.Settings.MaximumSuccessPercent = 100;
+        await this.OpenAsync(19).ConfigureAwait(false);
+        await this.PutAsync(0, jewel, durability: 3).ConfigureAwait(false);
+
+        Assert.That(await this.PreviewAsync().ConfigureAwait(false), Is.EqualTo("preview 3 20% 0"));
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Contains.Item("mix Success"));
+        Assert.That(this.Left, Is.Empty, "All 3 counted pieces must be consumed when they raised the success rate.");
+    }
+
+    /// <summary>Excellent results grant skill when supported, treat MaxExcOptionCount=0 as uncapped, and honor per-result ExcellentOptionChance overrides.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ExcellentResultGrantsSkillRespectsUncappedCountAndResultOverrideAsync()
+    {
+        var jewel = this.Kind(12, 15);
+        var sword = this.Kind(0, 1, 0);
+        var exc1 = ModelBuilder.Option(ItemOptionTypes.Excellent);
+        var exc2 = ModelBuilder.Option(ItemOptionTypes.Excellent);
+        sword.Skill = new Model.Skill { Id = Guid.NewGuid() };
+        sword.PossibleItemOptions.Add(ModelBuilder.Options(exc1, exc2));
+        this.Require(jewel);
+        this.Give(sword, x => x.ExcellentOptionChance = 100);
+        this.Settings.SuccessPercent = 100;
+        this.Settings.ResultItemSelect = ResultItemSelection.All;
+        this.Settings.ResultItemSkillChance = 0;
+        this.Settings.ResultItemExcellentOptionChance = 0;
+        this.Settings.ResultItemMaxExcOptionCount = 0;
+        await this.OpenAsync(0, 0).ConfigureAwait(false);
+        await this.PutAsync(0, jewel).ConfigureAwait(false);
+
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Contains.Item("mix Success 0 +0"));
+        var created = this.Left.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(created.HasSkill, Is.True);
+            Assert.That(created.ItemOptions.Where(o => o.ItemOption?.OptionType?.Id == ItemOptionTypes.Excellent.Id).Count(), Is.EqualTo(2));
+        });
+
+        // Explicit ExcellentOptionChance = 0 overrides non-zero Settings.ResultItemExcellentOptionChance.
+        this.Settings.ResultItems.Single().ExcellentOptionChance = 0;
+        this.Settings.ResultItemExcellentOptionChance = 100;
+        await this.Window.RemoveItemAsync(created).ConfigureAwait(false);
+        await this.PutAsync(0, jewel).ConfigureAwait(false);
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Contains.Item("mix Success 0 +0"));
+        var plain = this.Left.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.HasSkill, Is.False);
+            Assert.That(plain.ItemOptions, Is.Empty);
+        });
     }
 
     private Model.ItemDefinition Unknown()

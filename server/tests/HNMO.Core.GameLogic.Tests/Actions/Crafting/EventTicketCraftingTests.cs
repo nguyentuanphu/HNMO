@@ -66,7 +66,6 @@ internal sealed class EventTicketCraftingTests : CraftingTestBase
     /// <param name="reason">What is wrong.</param>
     /// <param name="result">The result.</param>
     [TestCase("other item", "mix IncorrectMixItems")]
-    [TestCase("stack", "mix TooManyItems")]
     [TestCase("twice", "mix TooManyItems")]
     [TestCase("missing", "mix LackingMixItems")]
     [TestCase("other level", "mix IncorrectMixItems")]
@@ -103,6 +102,24 @@ internal sealed class EventTicketCraftingTests : CraftingTestBase
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { result }));
         Assert.That((this.Player.Money, this.Random.Draws.Count), Is.EqualTo((money, 0)));
         Assert.That(this.Left, Is.EqualTo(before));
+    }
+
+    /// <summary>Event ticket crafting consumes 1 piece from a larger ingredient stack and leaves the remaining pieces.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LargerStackConsumesOnePieceAndLeavesRestAsync()
+    {
+        this.World.RateTuning = new TestRateTuning { TicketBonus = 15 };
+        var ticket = await this.PutAllAsync("BC", 7, 10).ConfigureAwait(false);
+        this.Left[2].Durability = 5;
+        this.Money = 1_000_000;
+
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Contains.Item("mix Success 0 +7"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(this.Left.Any(x => x.Definition == ticket), Is.True);
+            Assert.That(this.Left.Single(x => x.Definition?.Group == 12 && x.Definition?.Number == 15).Durability, Is.EqualTo(4));
+        });
     }
 
     private async Task<ItemDefinition> PutAllAsync(string name, byte level, int talismans, params double[] script)
