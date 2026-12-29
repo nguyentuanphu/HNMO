@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
@@ -44,9 +45,26 @@ public class HnmoGuildsActionHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<GuildsPlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<GuildsPlugIn>(sender) is not { } plugIn)
         {
-            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
         }
+
+        if (request.Action == HnmoGuildsAction.HnmoGuildsActionType.ClaimRewards)
+        {
+            if (sender.GuildStatus is not { GuildId: > 0 })
+            {
+                var notInGuild = sender.GetText("You are not in a guild.", "Bạn chưa gia nhập bang hội.");
+                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(notInGuild, MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+            else
+            {
+                await plugIn.RefreshPlayerBuffAsync(sender).ConfigureAwait(false);
+                var refreshed = sender.GetText("Guild blessings refreshed.", "Đã làm mới phúc lợi bang hội.");
+                await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(refreshed, MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+        }
+
+        await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
     }
 }
