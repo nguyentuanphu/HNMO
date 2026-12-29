@@ -70,7 +70,8 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         await this.Player.WalkToAsync(to, new[] { new WalkingStep(from, to, Direction.East) }).ConfigureAwait(false);
         Assert.That(this.Player.IsWalking, Is.EqualTo(canWalk));
         Assert.That(check.Log, Is.EqualTo(canWalk ? new[] { "attack", "walk 1" } : ["attack", "walk 1", "reset"]));
-        Assert.That(this.World.Logger.Errors, Has.Count.EqualTo(severity == SpeedHackViolationSeverity.None ? 0 : 2));
+        Assert.That(this.World.Logger.Messages.Count(x => x.Contains("A check has noticed that the player is too fast:", StringComparison.Ordinal)), Is.EqualTo(severity == SpeedHackViolationSeverity.None ? 0 : 2));
+        Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 
     /// <summary>The usual settings.</summary>

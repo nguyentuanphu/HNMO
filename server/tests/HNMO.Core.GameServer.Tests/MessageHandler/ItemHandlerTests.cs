@@ -230,8 +230,13 @@ internal class ItemHandlerTests : HandlerTestBase
         await this.TalkAsync(NpcWindow.ChaosMachine, 7).ConfigureAwait(false);
         if (hasRecipe)
         {
+            var jewel = this.Jewel(13, this.Bag);
             var settings = new Model.SimpleCraftingSettings { Id = Guid.NewGuid(), SuccessPercent = 100, Money = 100 };
+            var req = new Model.ItemCraftingRequiredItem { Id = Guid.NewGuid(), MinimumAmount = 1, MaximumAmount = 1, SuccessResult = MixResult.Disappear };
+            req.PossibleItems.Add(jewel.Definition!);
+            settings.RequiredItems.Add(req);
             this.Player.OpenedNpc!.Definition.ItemCraftings.Add(new Model.ItemCrafting { Id = Guid.NewGuid(), Number = 5, ItemCraftingHandlerClassName = typeof(SimpleItemCraftingHandler).FullName!, SimpleCraftingSettings = settings });
+            Assert.That(await this.Player.TemporaryStorage!.AddItemAsync(0, jewel).ConfigureAwait(false), Is.True);
         }
 
         var packets = await this.SendAsync(packet).ConfigureAwait(false);
