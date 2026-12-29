@@ -79,10 +79,11 @@ public class EnterMiniGameAction
     /// <returns>The ticket, if there is one.</returns>
     internal static Item? FindTicket(Player player, MiniGameDefinition definition, byte slot)
     {
+        var nowUtc = player.GameContext.Clock.UtcNow;
         if (definition.Type == MiniGameType.Doppelganger)
         {
             return player.Inventory?.Items
-                .Where(x => x.Durability > 0 && (IsKind(x, MirrorOfDimensions) || IsKind(x, FreeDoppelgangerTicket)))
+                .Where(x => x.Durability > 0 && !ItemExpiration.IsExpired(x, nowUtc) && (IsKind(x, MirrorOfDimensions) || IsKind(x, FreeDoppelgangerTicket)))
                 .OrderBy(x => x.ItemSlot != slot)
                 .ThenBy(x => IsKind(x, FreeDoppelgangerTicket))
                 .ThenBy(x => x.ItemSlot)
@@ -95,7 +96,7 @@ public class EnterMiniGameAction
         }
 
         return player.Inventory?.Items
-            .Where(x => x.Definition == kind && x.Durability > 0 && x.Level == definition.TicketItemLevel)
+            .Where(x => x.Definition == kind && x.Durability > 0 && !ItemExpiration.IsExpired(x, nowUtc) && x.Level == definition.TicketItemLevel)
             .OrderBy(x => x.ItemSlot != slot)
             .ThenBy(x => x.ItemSlot)
             .FirstOrDefault()
@@ -153,7 +154,7 @@ public class EnterMiniGameAction
     /// <remarks>Without any dialog the player isn't busy, also if the entrance is an NPC.</remarks>
     private static bool IsBusy(Player player, MiniGameType type)
     {
-        if (!player.IsAlive || player.DuelRoom is not null)
+        if (!player.IsAlive || player.DuelRoom is not null || player.HasOfferedItems)
         {
             return true;
         }

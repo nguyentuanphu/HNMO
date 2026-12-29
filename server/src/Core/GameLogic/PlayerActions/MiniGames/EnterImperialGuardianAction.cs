@@ -48,7 +48,10 @@ public class EnterImperialGuardianAction
     /// </remarks>
     public ValueTask TryEnterAsync(Player player) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        if (player.SelectedCharacter?.CharacterClass is null || player.CurrentMiniGame is not null || player.OpenedNpc?.Definition.NpcWindow != NpcWindow.JerintGaionEvententry)
+        if (player.SelectedCharacter?.CharacterClass is null
+            || player.CurrentMiniGame is not null
+            || player.OpenedNpc?.Definition.NpcWindow != NpcWindow.JerintGaionEvententry
+            || player.HasOfferedItems)
         {
             return;
         }
@@ -68,7 +71,7 @@ public class EnterImperialGuardianAction
             return;
         }
 
-        if (FindTicket(player, day) is not { } ticket)
+        if (FindTicket(player, day, context.Clock.UtcNow) is not { } ticket)
         {
             Refuse(ImperialGuardianEnterResult.MissingTicket);
             return;
@@ -84,7 +87,7 @@ public class EnterImperialGuardianAction
         }
 
         await this._action.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, ticket.ItemSlot).ConfigureAwait(false);
-        if (player.CurrentMiniGame is not null)
+        if (definition.TicketItem is null && player.CurrentMiniGame is not null)
         {
             await PayAsync(player, ticket).ConfigureAwait(false);
         }
@@ -93,10 +96,12 @@ public class EnterImperialGuardianAction
             => player.Show<IImperialGuardianViewPlugIn>(x => x.ShowEnterResultAsync(result, day, 0, ImperialGuardianWeather.Sun, TimeSpan.Zero));
     });
 
-    private static Item? FindTicket(Player player, byte day)
+    private static Item? FindTicket(Player player, byte day, DateTime nowUtc)
     {
         var number = day == ImperialGuardianGame.Sunday ? SundayTicket : WeekdayTicket;
-        return player.Inventory?.Items.Where(x => x.Definition is { Group: TicketGroup } kind && kind.Number == number && x.Durability >= 1).MinBy(x => x.ItemSlot);
+        return player.Inventory?.Items
+            .Where(x => x.Definition is { Group: TicketGroup } kind && kind.Number == number && x.Durability >= 1 && !ItemExpiration.IsExpired(x, nowUtc))
+            .MinBy(x => x.ItemSlot);
     }
 
     private static async ValueTask PayAsync(Player player, Item ticket)

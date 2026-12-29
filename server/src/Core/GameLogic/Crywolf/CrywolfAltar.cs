@@ -80,7 +80,11 @@ internal sealed class CrywolfAltar(int index, CrywolfEventDefinition settings)
             return CrywolfContractChange.None;
         }
 
-        if (!player.IsAlive || this.Npc is not { } npc || !IsOnAltar(player, npc))
+        var state = player.PlayerState.CurrentState;
+        if (!player.IsAlive
+            || (state != PlayerState.EnteredWorld && state != PlayerState.NpcDialogOpened)
+            || this.Npc is not { } npc
+            || !IsOnAltar(player, npc))
         {
             var wasValid = this.State == CrywolfAltarState.Contracted;
             this.State = this.ContractCount >= settings.ContractsPerAltar ? CrywolfAltarState.Disabled : CrywolfAltarState.None;
