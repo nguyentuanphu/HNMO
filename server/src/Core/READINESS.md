@@ -1,8 +1,8 @@
 # HNMO Core Wave 6 Readiness
 
-This document records the verified Core baseline at `core/integration-check` (`2abed211`), the 19/19 test scorecard, the `PacketGenerator` / `Packets` audit, the exact breakdown of skipped integration tests, the read-only source hygiene audit, the runbook for the first full real-game Core execution, and the items intentionally parked or deferred past `1.0.9`.
+This document records the verified Core baseline at `core/integration-check` (`3a30485c`), the 19/19 test scorecard, the `PacketGenerator` / `Packets` audit, the exact breakdown of skipped integration tests, the read-only source hygiene audit, the runbook for the first full real-game Core execution, and the items intentionally parked or deferred past `1.0.9`.
 
-## 1. Verified Baseline (`core/integration-check` @ `2abed211`)
+## 1. Verified Baseline (`core/integration-check` @ `3a30485c`)
 
 - **Standalone solution:** `server/src/HNMO.Core.sln` — **50 `.csproj` projects** (52 solution entries including 2 solution folders)
   - `src/`: **31** Core library, generator, tooling, and host projects under `server/src/Core/`
@@ -11,30 +11,30 @@ This document records the verified Core baseline at `core/integration-check` (`2
 - **NuGet audit:** `HNMO.Core.Web.Tests` and `HNMO.Core.Startup.Tests` transitive vulnerability checks report **0 vulnerable packages**.
 - **Embedded Admin Panel seam:** `AdminPanelHostExtensions` embeds `HNMO.Core.Web.AdminPanel` inside `RealmHost` on an opt-in basis (`--with-admin-panel` or explicit `AdminPanelHostExtensions` construction), exposing anonymous `GET /healthz` and guarding `MapStaticAssets()` when running under non-Web SDK hosts (`Startup` / `testhost`).
 
-### 1.1 19/19 Test Scorecard (`2abed211`)
+### 1.1 19/19 Test Scorecard (`3a30485c`)
 
 | Test Project | Passed | Failed | Skipped | Verified Commit |
 |---|---:|---:|---:|---|
 | `HNMO.Core.AttributeSystem.Tests` | 110 | 0 | 0 | `eb13484f` |
-| `HNMO.Core.DataModel.Tests` | 896 | 0 | 0 | `2849f458` |
+| `HNMO.Core.DataModel.Tests` | 905 | 0 | 0 | `3a30485c` |
 | `HNMO.Core.Discord.Tests` | 66 | 0 | 0 | `d04dd036` |
-| `HNMO.Core.GameLogic.Tests` | 7,363 | 0 | 0 | `eb13484f` *(0 hangs)* |
+| `HNMO.Core.GameLogic.Tests` | 7,367 | 0 | 0 | `3a30485c` *(0 hangs)* |
 | `HNMO.Core.GameServer.Tests` | 1,517 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.GeneratorsAndTelemetry.Tests` | 40 | 0 | 0 | `f45e3795` |
-| `HNMO.Core.Interfaces.Tests` | 243 | 0 | 0 | `eb13484f` |
+| `HNMO.Core.Interfaces.Tests` | 243 | 0 | 0 | `c7681378` |
 | `HNMO.Core.Network.Analyzer.Tests` | 79 | 0 | 0 | `eb13484f` |
 | `HNMO.Core.Network.Tests` | 36 | 0 | 0 | `2849f458` |
 | `HNMO.Core.Packets.Tests` | 749 | 0 | 0 | `2849f458` |
 | `HNMO.Core.Pathfinding.Tests` | 60 | 0 | 0 | `eb13484f` |
-| `HNMO.Core.Persistence.EntityFramework.Tests` | 435 | 0 | 169 | `2abed211` |
+| `HNMO.Core.Persistence.EntityFramework.Tests` | 436 | 0 | 169 | `80a7ebdb` |
 | `HNMO.Core.Persistence.InMemory.Tests` | 176 | 0 | 0 | `8639f421` |
-| `HNMO.Core.Persistence.Initialization.Tests` | 281 | 0 | 32 | `2abed211` |
+| `HNMO.Core.Persistence.Initialization.Tests` | 283 | 0 | 32 | `80a7ebdb` |
 | `HNMO.Core.Persistence.Tests` | 884 | 0 | 0 | `eb13484f` |
 | `HNMO.Core.PlugIns.Tests` | 56 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.SmallServers.Tests` | 236 | 0 | 0 | `eb13484f` |
-| `HNMO.Core.Startup.Tests` | 247 | 0 | 63 | `2849f458` |
-| `HNMO.Core.Web.Tests` | 162 | 0 | 0 | `d04dd036` |
-| **Total (19/19 suites)** | **13,636** | **0** | **264** | **`13,900` total** |
+| `HNMO.Core.Startup.Tests` | 252 | 0 | 63 | `3a30485c` |
+| `HNMO.Core.Web.Tests` | 162 | 0 | 0 | `3a30485c` |
+| **Total (19/19 suites)** | **13,657** | **0** | **264** | **`13,921` total** |
 
 ## 2. Exact Breakdown of Skipped Tests (`264` Total)
 
@@ -124,16 +124,19 @@ dotnet test server/tests/HNMO.Core.Startup.Tests/HNMO.Core.Startup.Tests.csproj 
 
 Expect **0 failed** and **0 environment-gated skips** (only the realm-specific secondary check in `GameDataTests` may skip when running non-primary realms).
 
-## 5. Deferred, Paused, and Post-`1.0.9` Items
+## 5. Deferred, Paused, and Decided Items
 
-- **Parked for R0 parity:** `core/persistence-updates-hardening-194` (`befdfb13` — `PlayerContext`, `DataUpdateService`, `UpdatePlugInBase`, feature-state version checks for `Q6` and `OQ-4..7`) is intentionally **not** merged into `core/integration-check` until Wave 6 parity completes.
+- **D3 decided:** keep existing host data with `1.0.9` as the upgrade floor (no migration code yet; preserve IDs and unknown data).
+- **`befdfb13` split:** `Q6` (`PlayerContext` feature-state version increment) and corrected `OQ-4` (`DataUpdateService` transitive block skip respecting sufficient already-installed prerequisite versions) are merged at `80a7ebdb`; **`OQ-5`, `OQ-6`, and `OQ-7` remain parked** until live PostgreSQL testing.
+- **8 non-`GameLogic` `UNCONFIRMED` remarks closed (`c7681378`):** No. 1–7 resolved under Option A (No. 4 keeps `GameServer <id>` fallback; No. 7 default-only note); No. 8 implemented under Option B (`RealmAdmission`).
+- **4 `ItemExtensions` stack overloads approved (`3a30485c`):** 3 rules implemented (`14/29`, `14/101`, `14/110`, `>= definition.Durability`, `Durability > 1` keeps limit); item end time awaits spec.
+- **`CashShopCatalogCheck.cs:19` `TODO` retired (`3a30485c`):** replaced with `AdminPanelRealmContext(SeasonKey)`.
 - **Paused awaiting specs (reverted from `core/integration-check`):**
   - Price-band evaluator & capability-lease verifier seams (`core/economy-lease-seams-197`, `fc6403c3`, reverted by `96979cd8`).
   - Bounded boss contribution tracker & skill cooldown guard seams (`core/seams-boss-cooldown-195`, `c72980d5`, reverted by `5de92935`).
 - **Non-Core Wave 6 handoffs:**
-  - `W6-D3`, `W6-D4`, `W6-D6` (outside `server/src/Core/`).
-  - `client/web/tools/generate-packets.mjs` consumer regeneration / verification against `PacketGenerator` web descriptors.
-- **Release gates:** `D2` and `D3` parity/readiness gates remain pending full real-game data and PostgreSQL execution.
+  - `W6-D3`, `W6-D4`, `W6-D6`, and `client/web/tools/generate-packets.mjs` consumer regeneration/verification are owned outside Core.
+- **Environment status:** PostgreSQL and Docker are unavailable in the verification environment (`170` PG tests pending a throwaway PostgreSQL instance; `94` game-data tests pending exported data bundles).
 
 ## 6. Read-Only Source Hygiene Audit (`d06a3644`)
 
@@ -149,4 +152,5 @@ Scanned **4,168** `.cs`/`.razor` files and **50** configuration/project files un
 - **600** `UNCONFIRMED` spec-assumption remarks: `GameLogic` **408**, `GameServer` **92**, `Persistence` **56**, `Persistence.InMemory` **16**, `Persistence.EntityFramework` **13**, `Interfaces` **6**, `DataModel` **3**, `Startup` **2**, `Persistence.Initialization` **2**, `Network.Analyzer` **1**, `Persistence.SourceGenerator` **1**
 - **Minor follow-ups status:**
   - **Resolved (`d04dd036`):** Discord webhook segment validation, Discord embed total-length clamping, and `RealmTelemetrySnapshotBuilder._previous` `OrdinalIgnoreCase` realm-key comparison.
-  - **Open for review:** `4` `ItemExtensions` `int? stackLimitOverride` catalog overloads; `CashShopCatalogCheck.cs:19` `TODO` (needs realm-config flag decision); `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` (awaits already use `ConfigureAwait(false)`).
+  - **Resolved (`3a30485c`):** 4 `ItemExtensions` stack overloads approved and 3 rules implemented; `CashShopCatalogCheck.cs:19` `TODO` retired via `AdminPanelRealmContext(SeasonKey)`.
+  - **Open note:** `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` (awaits already use `ConfigureAwait(false)`).
