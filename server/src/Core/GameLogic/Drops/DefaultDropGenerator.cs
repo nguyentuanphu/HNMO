@@ -40,8 +40,19 @@ public sealed class DefaultDropGenerator
     public DropResult GenerateItemDrops(MonsterKill kill)
     {
         var groups = CollectGroups(kill);
-        var guaranteed = groups.Where(group => group.Chance >= 1.0).ToList();
-        var byChance = groups.Where(group => group.Chance < 1.0).ToList();
+        var guaranteed = new List<DropGroupRule>();
+        var byChance = new List<DropGroupRule>(groups.Count);
+        foreach (var group in groups)
+        {
+            if (group.Chance >= 1.0)
+            {
+                guaranteed.Add(group);
+            }
+            else
+            {
+                byChance.Add(group);
+            }
+        }
 
         var items = new List<GeneratedItem>();
         var money = this.GenerateDrops(kill, guaranteed, byChance, items);
@@ -110,25 +121,49 @@ public sealed class DefaultDropGenerator
 
     private static List<DropGroupRule> CollectGroups(MonsterKill kill)
     {
-        var groups = kill.Monster.DropItemGroups.ToList();
+        var groups = new List<DropGroupRule>(kill.Monster.DropItemGroups.Count);
+        foreach (var group in kill.Monster.DropItemGroups)
+        {
+            groups.Add(group);
+        }
+
         if (!kill.Monster.IsDestructible)
         {
-            groups.AddRange(kill.CharacterGroups.Concat(kill.MapGroups).Concat(kill.QuestGroups).Where(group => group.IsRelevantFor(kill.Monster)));
+            AddRelevant(kill.CharacterGroups, kill.Monster, groups);
+            AddRelevant(kill.MapGroups, kill.Monster, groups);
+            AddRelevant(kill.QuestGroups, kill.Monster, groups);
         }
 
         return groups;
+
+        static void AddRelevant(IReadOnlyList<DropGroupRule> source, DropMonster monster, List<DropGroupRule> target)
+        {
+            for (var i = 0; i < source.Count; i++)
+            {
+                var group = source[i];
+                if (group.IsRelevantFor(monster))
+                {
+                    target.Add(group);
+                }
+            }
+        }
     }
 
     private uint GenerateDrops(MonsterKill kill, List<DropGroupRule> guaranteed, List<DropGroupRule> byChance, List<GeneratedItem> items)
     {
-        double GetChance(DropGroupRule group) => group.Chance + (group.IsCommonExcellentGroup ? kill.Rates.ExcellentBonus : 0);
-
+        var excellentBonus = kill.Rates.ExcellentBonus;
         var money = 0u;
-        var totalChance = byChance.Sum(GetChance);
+        var totalChance = 0.0;
+        for (var i = 0; i < byChance.Count; i++)
+        {
+            var g = byChance[i];
+            totalChance += g.Chance + (g.IsCommonExcellentGroup ? excellentBonus : 0);
+        }
+
         for (var i = 0; i < kill.Monster.MaximumItemDrops; i++)
         {
             var group = i < guaranteed.Count ? guaranteed[i]
-                : byChance.Count > 0 ? this.SelectGroup(byChance, GetChance, totalChance)
+                : byChance.Count > 0 ? this.SelectGroupWithBonus(byChance, excellentBonus, totalChance)
                 : null;
             if (group is null)
             {
@@ -150,6 +185,24 @@ public sealed class DefaultDropGenerator
         }
 
         return money;
+    }
+
+    private DropGroupRule? SelectGroupWithBonus(List<DropGroupRule> groups, double excellentBonus, double totalChance)
+    {
+        var remaining = this.Randomizer.NextDouble() * Math.Max(1.0, totalChance);
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var group = groups[i];
+            var chance = group.Chance + (group.IsCommonExcellentGroup ? excellentBonus : 0);
+            if (remaining <= chance)
+            {
+                return group;
+            }
+
+            remaining -= chance;
+        }
+
+        return null;
     }
 
     private DropGroupRule? SelectGroup(List<DropGroupRule> groups, Func<DropGroupRule, double> getChance, double totalChance)

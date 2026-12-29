@@ -150,12 +150,35 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
     private IAttackable? FindTarget(int range)
     {
-        var nearest = monster.CurrentMap.GetAttackablesInRange(monster.Position, range)
-            .Where(x => x != monster && this.IsEnemy(x) && this.CanBeTarget(x, range))
-            .GroupBy(x => monster.Position.EuclideanDistanceSquaredTo(x.Position))
-            .MinBy(x => x.Key)?
-            .ToList();
-        return nearest is null or [_] ? nearest?[0] : nearest[monster.Random.NextInt(0, nearest.Count)];
+        IAttackable? nearest = null;
+        List<IAttackable>? ties = null;
+        var bestDistance = double.PositiveInfinity;
+        var origin = monster.Position;
+
+        foreach (var candidate in monster.CurrentMap.GetAttackablesInRange(origin, range))
+        {
+            if (candidate == monster || !this.IsEnemy(candidate) || !this.CanBeTarget(candidate, range))
+            {
+                continue;
+            }
+
+            var distance = origin.EuclideanDistanceSquaredTo(candidate.Position);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                nearest = candidate;
+                ties?.Clear();
+            }
+            else if (distance == bestDistance)
+            {
+                ties ??= [nearest!];
+                ties.Add(candidate);
+            }
+        }
+
+        return ties is { Count: > 1 }
+            ? ties[monster.Random.NextInt(0, ties.Count)]
+            : nearest;
     }
 
     private WalkingStep? SelectRandomStep()
