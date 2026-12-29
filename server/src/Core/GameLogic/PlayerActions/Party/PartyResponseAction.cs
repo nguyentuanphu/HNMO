@@ -26,8 +26,13 @@ public class PartyResponseAction
         }
 
         var requester = player.LastPartyRequester;
+        var requestedAt = player.LastPartyRequestUtc;
         player.LastPartyRequester = null;
+        player.LastPartyRequestUtc = null;
         if (!accepted || requester is null || requester.IsInDuel || player.IsInDuel
+            || (requestedAt is { } at && player.GameContext.Clock.UtcNow - at >= PartyRequestAction.RequestTimeout)
+            || requester.PlayerState.CurrentState == PlayerState.Disconnected
+            || requester.PlayerState.CurrentState == PlayerState.Finished
             || player.Party is not null || player.CurrentMiniGame is { Definition.AllowParty: false } || requester.CurrentMiniGame is { Definition.AllowParty: false })
         {
             return;

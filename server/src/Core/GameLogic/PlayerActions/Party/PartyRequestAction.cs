@@ -19,6 +19,9 @@ using HNMO.GameLogic.Views.Party;
 /// </remarks>
 public class PartyRequestAction
 {
+    /// <summary>Duration after which an unanswered party request expires and no longer blocks new requests.</summary>
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(1);
+
     /// <summary>Asks a player.</summary>
     /// <param name="player">The one who asks.</param>
     /// <param name="toRequest">The one who is asked.</param>
@@ -54,6 +57,17 @@ public class PartyRequestAction
             return;
         }
 
+        // Expire stale or disconnected pending party requests so targets never stay permanently blocked.
+        if (toRequest.LastPartyRequester is { } existingRequester
+            && (existingRequester.PlayerState.CurrentState == PlayerState.Disconnected
+                || existingRequester.PlayerState.CurrentState == PlayerState.Finished
+                || (toRequest.LastPartyRequestUtc is { } requestedAt && player.GameContext.Clock.UtcNow - requestedAt >= RequestTimeout)))
+        {
+            toRequest.LastPartyRequester = null;
+            toRequest.LastPartyRequestUtc = null;
+            await toRequest.PlayerState.TryAdvanceFromAsync([PlayerState.PartyRequest], PlayerState.EnteredWorld).ConfigureAwait(false);
+        }
+
         // A bot can leave its party of bots.
         if ((toRequest.Party is not null && toRequest is not BotPlayer) || toRequest.LastPartyRequester is not null)
         {
@@ -74,10 +88,12 @@ public class PartyRequestAction
         {
             // Nobody else gets here meanwhile, because of the state.
             toRequest.LastPartyRequester = player;
+            toRequest.LastPartyRequestUtc = player.GameContext.Clock.UtcNow;
             if (toRequest.PlayerState.CurrentState != PlayerState.PartyRequest)
             {
                 // The player has died or left at the same moment.
                 toRequest.LastPartyRequester = null;
+                toRequest.LastPartyRequestUtc = null;
                 return;
             }
 

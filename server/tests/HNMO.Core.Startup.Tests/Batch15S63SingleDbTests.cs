@@ -96,6 +96,11 @@ internal sealed class Batch15S63SingleDbTests
     [Test]
     public async Task S63SingleDbCoinSaveCompletesWithoutPreparedXactAsync()
     {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HNMO_GAME_DATA")))
+        {
+            Assert.Ignore("Requires HNMO_GAME_DATA for live PostgreSQL S6.3 single-DB test.");
+        }
+
         await using var database = await TestRealmDatabase.CreateAsync("s6").ConfigureAwait(false);
         var offset = RunningRealm.FindPortOffset();
         var extensions = new TestExtensions(_ => new PlayableContent()) { DatabasePortOffset = offset };

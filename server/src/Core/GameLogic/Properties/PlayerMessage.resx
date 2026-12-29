@@ -983,6 +983,10 @@
     <value>{0} is already in a party.</value>
     <comment>{0} = name of the character</comment>
   </data>
+  <data name="PlayerNotAcceptingRequestsFormat" xml:space="preserve">
+    <value>{0} is not accepting requests right now.</value>
+    <comment>{0} = name of the character</comment>
+  </data>
   <data name="PlayerKillCountMustBePositive" xml:space="preserve">
     <value>The number of murders must be higher than 0.</value>
   </data>
