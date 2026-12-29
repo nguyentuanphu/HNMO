@@ -37,9 +37,27 @@ public sealed class KillDrops
     public async ValueTask DropAsync(AttackableNpcBase monster, DeathInformation death, IReadOnlyList<GainedExperience> gainedExperience)
     {
         var dropToTop = MonsterAiRulesPlugIn.GetSettings(this._gameContext)?.DropToTopDamageDealer ?? true;
-        var winner = dropToTop
-            ? death.Damages.Where(x => x.Attacker is Player).MaxBy(x => x.Damage)?.Attacker as Player
-            : death.Killer as Player ?? (death.Killer as ICombatant)?.Owner as Player;
+        Player? winner = null;
+        if (dropToTop)
+        {
+            long bestDamage = 0;
+            var hasWinner = false;
+            for (var i = 0; i < death.Damages.Count; i++)
+            {
+                var entry = death.Damages[i];
+                if (entry.Attacker is Player candidate && (!hasWinner || entry.Damage > bestDamage))
+                {
+                    winner = candidate;
+                    bestDamage = entry.Damage;
+                    hasWinner = true;
+                }
+            }
+        }
+        else
+        {
+            winner = death.Killer as Player ?? (death.Killer as ICombatant)?.Owner as Player;
+        }
+
         if (monster.Kind == CombatantKind.SummonedMonster || winner is not Player player)
         {
             return;
@@ -58,10 +76,16 @@ public sealed class KillDrops
 
         var character = player.SelectedCharacter;
         var map = monster.CurrentMap;
+        var totalExperience = 0L;
+        for (var i = 0; i < gainedExperience.Count; i++)
+        {
+            totalExperience += gainedExperience[i].Experience;
+        }
+
         var result = this._generators.Get(catalog).GenerateItemDrops(new()
         {
             Monster = catalog.GetMonster(monster.Definition),
-            GainedExperience = this._gameContext.KillMoney.GetExperienceForMoney(gainedExperience.Sum(x => x.Experience), this._gameContext.ExperienceRates.Normal),
+            GainedExperience = this._gameContext.KillMoney.GetExperienceForMoney(totalExperience, this._gameContext.ExperienceRates.Normal),
             CharacterGroups = [.. (character?.DropItemGroups ?? []).Select(catalog.GetGroup)],
             MapGroups = [.. map.Definition.DropItemGroups.Select(catalog.GetGroup)],
             QuestGroups = [.. GetQuestGroups(character).Select(catalog.GetGroup)],
@@ -89,7 +113,24 @@ public sealed class KillDrops
     /// <summary>Gets who may take what a player gets.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The player and its party.</returns>
-    internal static IReadOnlyCollection<Player> GetOwners(Player player) => player.Party is { } party ? [.. party.PartyList.OfType<Player>()] : [player];
+    internal static IReadOnlyCollection<Player> GetOwners(Player player)
+    {
+        if (player.Party is not { } party)
+        {
+            return [player];
+        }
+
+        var owners = new List<Player>(party.PartyList.Count);
+        for (var i = 0; i < party.PartyList.Count; i++)
+        {
+            if (party.PartyList[i] is Player member)
+            {
+                owners.Add(member);
+            }
+        }
+
+        return owners;
+    }
 
     /// <summary>Gets the groups of the items which the active quests need.</summary>
     /// <remarks>Unconfirmed: also if the player already has enough of them.</remarks>

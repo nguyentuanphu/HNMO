@@ -100,7 +100,16 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
     {
         lock (this._lock)
         {
-            return [.. this._map.GetBucketsInRange(center, range).SelectMany(x => x)];
+            var result = new List<ILocateable>();
+            foreach (var bucket in this._map.GetBucketsInRange(center, range))
+            {
+                foreach (var item in bucket)
+                {
+                    result.Add(item);
+                }
+            }
+
+            return result;
         }
     }
 
@@ -207,17 +216,32 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         current.Add(obj);
         entry.Bucket = current;
         var after = this.GetViewers(entry, current);
-        foreach (var watcher in before.Except(after))
+        foreach (var watcher in before)
         {
-            change.Disappear(watcher, [obj]);
+            if (!after.Contains(watcher))
+            {
+                change.Disappear(watcher, [obj]);
+            }
         }
 
-        foreach (var watcher in after.Except(before))
+        foreach (var watcher in after)
         {
-            change.Appear(watcher, [obj], false);
+            if (!before.Contains(watcher))
+            {
+                change.Appear(watcher, [obj], false);
+            }
         }
 
-        return [.. before.Intersect(after)];
+        var staying = new List<Entry>(Math.Min(before.Count, after.Count));
+        foreach (var watcher in before)
+        {
+            if (after.Contains(watcher))
+            {
+                staying.Add(watcher);
+            }
+        }
+
+        return staying;
     }
 
     /// <summary>Changes the buckets which somebody observes.</summary>
@@ -246,7 +270,25 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         => [.. this._map.GetBucketsInRange(position, observer.InfoRange + MapSectors.RangeMargin)];
 
     /// <summary>Gets the others who see an object if it's in a bucket. Nobody sees a hidden one.</summary>
-    private List<Entry> GetViewers(Entry entry, Bucket<ILocateable> bucket) => entry.IsHidden ? [] : [.. this.GetWatchers(bucket).Where(x => x != entry)];
+    private List<Entry> GetViewers(Entry entry, Bucket<ILocateable> bucket)
+    {
+        if (entry.IsHidden)
+        {
+            return [];
+        }
+
+        var watchers = this.GetWatchers(bucket);
+        var result = new List<Entry>(watchers.Count);
+        foreach (var watcher in watchers)
+        {
+            if (watcher != entry)
+            {
+                result.Add(watcher);
+            }
+        }
+
+        return result;
+    }
 
     private List<Entry> GetWatchers(Bucket<ILocateable> bucket)
     {
