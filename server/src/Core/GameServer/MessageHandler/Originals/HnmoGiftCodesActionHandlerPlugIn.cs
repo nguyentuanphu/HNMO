@@ -44,9 +44,22 @@ public class HnmoGiftCodesActionHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<GiftCodesPlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<GiftCodesPlugIn>(sender) is not { } plugIn)
         {
-            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        switch (request.Action)
+        {
+            case HnmoGiftCodesAction.HnmoGiftCodesActionType.Redeem:
+                await plugIn.TryRedeemAsync(sender, request.Argument, "ingame").ConfigureAwait(false);
+                break;
+            case HnmoGiftCodesAction.HnmoGiftCodesActionType.ClaimRewards:
+                await plugIn.ClaimOwedAsync(sender, request.Argument).ConfigureAwait(false);
+                break;
+            default:
+                await plugIn.SendStateAsync(sender, true, false, sender.GetText("Unsupported gift code action.", "Thao tác gift code không được hỗ trợ.")).ConfigureAwait(false);
+                break;
         }
     }
 }

@@ -69,7 +69,9 @@ public class HnmoAccountSafetyActionHandlerPlugIn : ISubPacketHandlerPlugIn
                 ok = plugIn.TryUnlockItem(sender, storage, request.Slot, unlockPin, out message);
                 break;
             default:
-                return;
+                ok = false;
+                message = sender.GetText("Unsupported account safety action.", "Thao tác bảo vệ tài khoản không được hỗ trợ.");
+                break;
         }
 
         await plugIn.SendStateAsync(sender, true, new { ok, message }).ConfigureAwait(false);

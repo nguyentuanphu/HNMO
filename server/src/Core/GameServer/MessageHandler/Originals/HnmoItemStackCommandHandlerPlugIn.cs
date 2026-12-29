@@ -22,6 +22,15 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoItemStackCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    /// <summary>Action value requesting a state refresh.</summary>
+    internal const byte ActionRequest = 1;
+
+    /// <summary>Action value splitting a stack.</summary>
+    internal const byte ActionSplit = 2;
+
+    /// <summary>Action value unlocking a paid stack kind.</summary>
+    internal const byte ActionUnlock = 3;
+
     /// <inheritdoc />
     public byte Key => 0x50;
 
@@ -45,10 +54,32 @@ public class HnmoItemStackCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<ItemStacksPlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<ItemStacksPlugIn>(sender) is not { } plugIn)
         {
-            var json = plugIn.BuildStateJson(sender);
-            await sender.InvokeViewPlugInAsync<IHnmoItemStackViewPlugIn>(x => x.ShowItemStacksAsync(json)).ConfigureAwait(false);
+            return;
         }
+
+        bool ok;
+        string? message;
+        switch (request.Action)
+        {
+            case 0 or ActionRequest:
+                ok = true;
+                message = null;
+                break;
+            case ActionSplit:
+                (ok, message) = await plugIn.SplitAsync(sender, request.Storage, request.Slot, request.Count).ConfigureAwait(false);
+                break;
+            case ActionUnlock:
+                (ok, message) = await plugIn.UnlockAsync(sender, request.Kind.Trim()).ConfigureAwait(false);
+                break;
+            default:
+                ok = false;
+                message = sender.GetText("Unsupported item stack action.", "Thao tác gộp vật phẩm không được hỗ trợ.");
+                break;
+        }
+
+        var json = plugIn.BuildStateJson(sender, ok, message);
+        await sender.InvokeViewPlugInAsync<IHnmoItemStackViewPlugIn>(x => x.ShowItemStacksAsync(json)).ConfigureAwait(false);
     }
 }

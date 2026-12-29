@@ -47,7 +47,7 @@ public class HnmoGiftCodeRedeemExtendedHandlerPlugIn : ISubPacketHandlerPlugIn
 
         if (HnmoF5HandlerGuards.GetFeature<GiftCodesPlugIn>(sender) is { } plugIn)
         {
-            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            await plugIn.TryRedeemAsync(sender, request.GiftCode, "ingame").ConfigureAwait(false);
         }
     }
 }

@@ -38,10 +38,45 @@ public class HnmoLuckyNumberCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        _ = (HnmoLuckyNumberCommandRef)packet.Span;
-        if (HnmoF5HandlerGuards.GetStateListener<LuckyNumberPlugIn>(sender) is { } plugIn)
+        var request = (HnmoLuckyNumberCommandRef)packet.Span;
+        if (HnmoF5HandlerGuards.GetStateListener<LuckyNumberPlugIn>(sender) is not { } plugIn)
+        {
+            return;
+        }
+
+        if ((byte)request.Action == 0 || request.Action == HnmoLuckyNumberCommand.HnmoLuckyNumberActionType.Request)
         {
             await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        switch (request.Action)
+        {
+            case HnmoLuckyNumberCommand.HnmoLuckyNumberActionType.Pick:
+                if (request.Number > int.MaxValue)
+                {
+                    await plugIn.SendStateAsync(sender, true, new { result = "invalidNumber", textEn = "Number out of range.", textVi = "Số nằm ngoài phạm vi." }).ConfigureAwait(false);
+                    return;
+                }
+
+                await plugIn.SubmitPickAsync(sender, (int)request.Number).ConfigureAwait(false);
+                break;
+            case HnmoLuckyNumberCommand.HnmoLuckyNumberActionType.ClaimOwed:
+                var delivered = await plugIn.DeliverOwedJewelsAsync(sender).ConfigureAwait(false);
+                await plugIn.SendStateAsync(
+                    sender,
+                    true,
+                    new
+                    {
+                        result = delivered > 0 ? "claimedOwed" : "noneOwed",
+                        delivered,
+                        textEn = delivered > 0 ? $"Delivered {delivered} owed jewel reward(s)." : "No owed jewel rewards available.",
+                        textVi = delivered > 0 ? $"Đã nhận {delivered} phần thưởng ngọc đang chờ." : "Không có phần thưởng ngọc đang chờ.",
+                    }).ConfigureAwait(false);
+                break;
+            default:
+                await plugIn.SendStateAsync(sender, true, new { result = "unsupportedAction", textEn = "Unsupported Lucky Number action.", textVi = "Thao tác Số May Mắn không được hỗ trợ." }).ConfigureAwait(false);
+                break;
         }
     }
 }

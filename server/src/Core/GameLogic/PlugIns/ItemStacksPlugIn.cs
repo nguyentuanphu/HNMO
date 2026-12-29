@@ -76,6 +76,11 @@ public class ItemStacksPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Item
             return (false, player.GetText("Split count must be positive.", "Số lượng tách phải lớn hơn 0."));
         }
 
+        if (player.HasOfferedItems)
+        {
+            return (false, player.GetText("Close trade or Chaos Machine before splitting stacks.", "Hãy đóng giao dịch hoặc máy Chaos trước khi tách chồng."));
+        }
+
         Storage? targetStorage = storageKind switch
         {
             0 => player.Inventory as Storage,
@@ -143,6 +148,11 @@ public class ItemStacksPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Item
         if (player.Account is not { } account)
         {
             return (false, player.GetText("Account is not loaded.", "Không tìm thấy tài khoản."));
+        }
+
+        if (player.HasOfferedItems)
+        {
+            return (false, player.GetText("Close trade or Chaos Machine before unlocking stacks.", "Hãy đóng giao dịch hoặc máy Chaos trước khi mở khóa."));
         }
 
         var kind = settings.Kinds.FirstOrDefault(x => string.Equals(x.Key, kindKey, StringComparison.OrdinalIgnoreCase));

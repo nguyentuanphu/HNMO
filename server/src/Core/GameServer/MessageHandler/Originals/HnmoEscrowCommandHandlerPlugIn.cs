@@ -21,6 +21,21 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoEscrowCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    /// <summary>Action value requesting a state refresh.</summary>
+    internal const byte ActionRequest = 1;
+
+    /// <summary>Action value marking a contract as paid.</summary>
+    internal const byte ActionMarkPaid = 2;
+
+    /// <summary>Action value marking a contract as held.</summary>
+    internal const byte ActionMarkHeld = 3;
+
+    /// <summary>Action value releasing a contract idempotently.</summary>
+    internal const byte ActionRelease = 4;
+
+    /// <summary>Action value opening a dispute on a contract.</summary>
+    internal const byte ActionOpenDispute = 5;
+
     /// <inheritdoc />
     public byte Key => 0x4C;
 
@@ -44,9 +59,87 @@ public class HnmoEscrowCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<EscrowContractsPlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<EscrowContractsPlugIn>(sender) is not { } plugIn)
+        {
+            return;
+        }
+
+        if (request.Action is 0 or ActionRequest)
         {
             await plugIn.SendStateAsync(sender).ConfigureAwait(false);
+            return;
         }
+
+        var cfg = plugIn.Configuration ?? new EscrowConfiguration();
+        var contractId = request.Payload.Trim();
+        var login = sender.Account?.LoginName ?? string.Empty;
+        var state = plugIn.StateStore.Read<EscrowContractsPlugIn.EscrowState>(cfg.FileName, EscrowContractsPlugIn.SectionKey);
+        var contract = state?.OpenContracts.FirstOrDefault(c => string.Equals(c.Id, contractId, StringComparison.Ordinal));
+        if (contract is null
+            || (!string.Equals(contract.SellerLogin, login, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(contract.BuyerLogin, login, StringComparison.OrdinalIgnoreCase)))
+        {
+            await plugIn.SendStateAsync(
+                sender,
+                noticeEn: "Escrow contract not found or not accessible.",
+                noticeVi: "Không tìm thấy hợp đồng ký quỹ hoặc bạn không có quyền.",
+                isError: true).ConfigureAwait(false);
+            return;
+        }
+
+        bool ok;
+        string noticeEn;
+        string noticeVi;
+        switch (request.Action)
+        {
+            case ActionMarkPaid:
+                var paid = await plugIn.TransitionWithPlayerLockAsync(sender, contractId, (c, now) =>
+                {
+                    c.PaidUtc ??= now.ToUniversalTime();
+                    if (c.Status == EscrowContractsPlugIn.EscrowContractStatus.Pending)
+                    {
+                        c.Status = EscrowContractsPlugIn.EscrowContractStatus.Paid;
+                    }
+
+                    return true;
+                }).ConfigureAwait(false);
+                ok = paid is not null;
+                noticeEn = ok ? "Contract marked as paid." : "Could not update contract.";
+                noticeVi = ok ? "Đã đánh dấu hợp đồng đã thanh toán." : "Không thể cập nhật hợp đồng.";
+                break;
+            case ActionMarkHeld:
+                var held = await plugIn.TransitionWithPlayerLockAsync(sender, contractId, (c, now) =>
+                {
+                    c.HeldUtc ??= now.ToUniversalTime();
+                    if (c.Status is EscrowContractsPlugIn.EscrowContractStatus.Pending or EscrowContractsPlugIn.EscrowContractStatus.Paid)
+                    {
+                        c.Status = EscrowContractsPlugIn.EscrowContractStatus.Held;
+                    }
+
+                    return true;
+                }).ConfigureAwait(false);
+                ok = held is not null;
+                noticeEn = ok ? "Contract marked as held." : "Could not update contract.";
+                noticeVi = ok ? "Đã đánh dấu hợp đồng đang tạm giữ." : "Không thể cập nhật hợp đồng.";
+                break;
+            case ActionRelease:
+                var (released, newlyReleased) = plugIn.ReleaseIdempotent(contractId, sender.GameContext.Clock.UtcNow);
+                ok = released is not null;
+                noticeEn = ok ? (newlyReleased ? "Contract released." : "Contract was already released.") : "Could not release contract.";
+                noticeVi = ok ? (newlyReleased ? "Đã giải phóng hợp đồng." : "Hợp đồng đã được giải phóng trước đó.") : "Không thể giải phóng hợp đồng.";
+                break;
+            case ActionOpenDispute:
+                ok = plugIn.TryOpenDispute(contractId, sender.GameContext.Clock.UtcNow);
+                noticeEn = ok ? "Dispute opened." : "Dispute window is closed or contract already settled.";
+                noticeVi = ok ? "Đã mở tranh chấp." : "Đã hết hạn tranh chấp hoặc hợp đồng đã hoàn tất.";
+                break;
+            default:
+                ok = false;
+                noticeEn = "Unsupported escrow action.";
+                noticeVi = "Thao tác ký quỹ không được hỗ trợ.";
+                break;
+        }
+
+        await plugIn.SendStateAsync(sender, noticeEn: noticeEn, noticeVi: noticeVi, isError: !ok).ConfigureAwait(false);
     }
 }

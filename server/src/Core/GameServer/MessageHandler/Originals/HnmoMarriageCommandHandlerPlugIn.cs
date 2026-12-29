@@ -44,9 +44,37 @@ public class HnmoMarriageCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<MarriagePlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<MarriagePlugIn>(sender) is not { } plugIn)
         {
-            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        switch (request.Action)
+        {
+            case 0 or HnmoMarriageCommand.HnmoMarriageActionType.Request:
+                await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+                break;
+            case HnmoMarriageCommand.HnmoMarriageActionType.Propose:
+                await plugIn.ProposeAsync(sender, request.Argument).ConfigureAwait(false);
+                break;
+            case HnmoMarriageCommand.HnmoMarriageActionType.Accept:
+                await plugIn.AcceptAsync(sender).ConfigureAwait(false);
+                break;
+            case HnmoMarriageCommand.HnmoMarriageActionType.Decline:
+                await plugIn.DeclineAsync(sender).ConfigureAwait(false);
+                break;
+            case HnmoMarriageCommand.HnmoMarriageActionType.Divorce:
+                await plugIn.DivorceAsync(sender).ConfigureAwait(false);
+                break;
+            case HnmoMarriageCommand.HnmoMarriageActionType.SetTitle:
+                await plugIn.SetTitleAsync(sender, request.Argument).ConfigureAwait(false);
+                break;
+            case HnmoMarriageCommand.HnmoMarriageActionType.TeleportToSpouse:
+                await plugIn.TeleportToSpouseAsync(sender).ConfigureAwait(false);
+                break;
+            default:
+                await plugIn.SendStateAsync(sender, true, false, sender.GetText("Unsupported marriage action.", "Thao tác kết hôn không được hỗ trợ.")).ConfigureAwait(false);
+                break;
         }
     }
 }

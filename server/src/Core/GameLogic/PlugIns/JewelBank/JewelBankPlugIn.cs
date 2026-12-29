@@ -60,7 +60,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             return false;
         }
 
-        if (player.BackupInventory is not null)
+        if (player.HasOfferedItems)
         {
             error = "tradeOrChaosOpen";
             return false;
@@ -232,6 +232,208 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         }
     }
 
+    /// <summary>Withdraws <paramref name="quantity"/> of <paramref name="key"/> (optionally bound) from the account's bank into inventory.</summary>
+    public bool TryWithdraw(Player player, string key, int quantity, bool bound, out string error)
+    {
+        error = string.Empty;
+        var cfg = this.Configuration ?? new JewelBankConfiguration();
+        if (player.Account is not { } account || quantity <= 0)
+        {
+            error = "invalid";
+            return false;
+        }
+
+        if (cfg.SafeZoneOnly && !player.IsInSafezone)
+        {
+            error = "safeZoneOnly";
+            return false;
+        }
+
+        if (player.HasOfferedItems)
+        {
+            error = "tradeOrChaosOpen";
+            return false;
+        }
+
+        var def = cfg.Jewels.FirstOrDefault(j => j.Enabled && string.Equals(j.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (def is null)
+        {
+            error = "unknownJewel";
+            return false;
+        }
+
+        if (player.Inventory is not Storage inventory)
+        {
+            error = "noInventory";
+            return false;
+        }
+
+        var itemDef = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == def.Group && i.Number == def.Number);
+        if (itemDef is null)
+        {
+            error = "unknownJewel";
+            return false;
+        }
+
+        var balanceKey = bound ? $"bound:{def.Key}" : def.Key;
+        var currentBalance = this.GetBalance(account.LoginName, balanceKey);
+        if (currentBalance < quantity)
+        {
+            error = "notEnoughBalance";
+            return false;
+        }
+
+        var zenFee = (int)Math.Min(int.MaxValue, Math.Max(0, cfg.WithdrawZenFee));
+        if (zenFee > 0 && player.Money < zenFee)
+        {
+            error = "notEnoughZen";
+            return false;
+        }
+
+        // Check how many slots are needed before mutating bank balance.
+        var maxStack = new TemporaryItem { Definition = itemDef }.IsStackable() ? Math.Max(1, (int)itemDef.Durability) : 1;
+        var stacks = new List<Item>();
+        var remaining = quantity;
+        while (remaining > 0)
+        {
+            var chunk = Math.Min(remaining, maxStack);
+            var item = player.PersistenceContext.CreateNew<Item>();
+            item.Definition = itemDef;
+            item.Durability = chunk;
+            if (bound)
+            {
+                item.EnsureSerial();
+                player.GameContext.Restrictions.Bind(item);
+            }
+
+            if (inventory.CheckInvSpace(item) is not { } slot)
+            {
+                foreach (var created in stacks)
+                {
+                    inventory.TryRemoveItem(created);
+                    this.DeleteItemBestEffort(player, created);
+                }
+
+                this.DeleteItemBestEffort(player, item);
+                error = "noSpace";
+                return false;
+            }
+
+            item.ItemSlot = slot;
+            if (!inventory.TryAddItem(slot, item))
+            {
+                foreach (var created in stacks)
+                {
+                    inventory.TryRemoveItem(created);
+                    this.DeleteItemBestEffort(player, created);
+                }
+
+                this.DeleteItemBestEffort(player, item);
+                error = "noSpace";
+                return false;
+            }
+
+            stacks.Add(item);
+            remaining -= chunk;
+        }
+
+        // Deduct bank balance FIRST so a failed balance check never creates free jewels.
+        var deducted = false;
+        this.StateStore.Update<JewelBankState>(
+            cfg.FileName,
+            SectionKey,
+            existing =>
+            {
+                var state = existing ?? new JewelBankState();
+                if (!state.BalancesByAccount.TryGetValue(account.LoginName, out var balances))
+                {
+                    return state;
+                }
+
+                var current = balances.GetValueOrDefault(balanceKey);
+                if (current < quantity)
+                {
+                    return state;
+                }
+
+                balances[balanceKey] = current - quantity;
+                deducted = true;
+                return state;
+            });
+
+        if (!deducted)
+        {
+            RollbackInventory();
+            error = "notEnoughBalance";
+            return false;
+        }
+
+        if (zenFee > 0 && !player.TryRemoveMoney(zenFee))
+        {
+            RollbackInventory();
+            RefundBank();
+            error = "notEnoughZen";
+            return false;
+        }
+
+        try
+        {
+            if (!this.SavePlayerBeforeStateWrite(player))
+            {
+                RollbackInventory();
+                if (zenFee > 0)
+                {
+                    player.TryAddMoney(zenFee);
+                }
+
+                RefundBank();
+                error = "saveFailed";
+                return false;
+            }
+        }
+        catch
+        {
+            RollbackInventory();
+            if (zenFee > 0)
+            {
+                player.TryAddMoney(zenFee);
+            }
+
+            RefundBank();
+            throw;
+        }
+
+        return true;
+
+        void RollbackInventory()
+        {
+            foreach (var created in stacks)
+            {
+                inventory.TryRemoveItem(created);
+                this.DeleteItemBestEffort(player, created);
+            }
+        }
+
+        void RefundBank()
+        {
+            this.StateStore.Update<JewelBankState>(
+                cfg.FileName,
+                SectionKey,
+                existing =>
+                {
+                    var state = existing ?? new JewelBankState();
+                    if (!state.BalancesByAccount.TryGetValue(account.LoginName, out var balances))
+                    {
+                        balances = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        state.BalancesByAccount[account.LoginName] = balances;
+                    }
+
+                    balances[balanceKey] = balances.GetValueOrDefault(balanceKey) + quantity;
+                    return state;
+                });
+        }
+    }
+
     /// <summary>Gets current balance for <paramref name="key"/> (or <c>bound:&lt;key&gt;</c>).</summary>
     public int GetBalance(string login, string key)
     {
@@ -317,6 +519,25 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
         return Task.Run(async () => await saveTask.ConfigureAwait(false)).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
+    }
+
+    private void DeleteItemBestEffort(Player player, Item item)
+    {
+        try
+        {
+            var deleteTask = player.PersistenceContext.DeleteAsync(item);
+#pragma warning disable VSTHRD002 // Best-effort cleanup inside synchronous withdraw rollback.
+            if (!deleteTask.IsCompletedSuccessfully)
+            {
+                Task.Run(async () => await deleteTask.ConfigureAwait(false)).GetAwaiter().GetResult();
+            }
+#pragma warning restore VSTHRD002
+        }
+#pragma warning disable CA1031 // Rollback error must not mask the original withdraw result.
+        catch
+#pragma warning restore CA1031
+        {
+        }
     }
 
     private void TrySaveBestEffort(Player player)

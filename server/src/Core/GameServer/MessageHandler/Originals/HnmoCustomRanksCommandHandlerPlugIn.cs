@@ -21,6 +21,12 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoCustomRanksCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    /// <summary>Action value requesting a state refresh.</summary>
+    internal const byte ActionRequest = 1;
+
+    /// <summary>Action value selecting an unlocked custom rank.</summary>
+    internal const byte ActionSelect = 2;
+
     /// <inheritdoc />
     public byte Key => 0x48;
 
@@ -44,9 +50,22 @@ public class HnmoCustomRanksCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<CustomRanksPlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<CustomRanksPlugIn>(sender) is not { } plugIn)
         {
-            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        switch (request.Action)
+        {
+            case 0 or ActionRequest:
+                await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+                break;
+            case ActionSelect:
+                await plugIn.SelectRankAsync(sender, request.RankId).ConfigureAwait(false);
+                break;
+            default:
+                await plugIn.SendStateAsync(sender, true, false, sender.GetText("Unsupported custom rank action.", "Thao tác danh hiệu không được hỗ trợ.")).ConfigureAwait(false);
+                break;
         }
     }
 }

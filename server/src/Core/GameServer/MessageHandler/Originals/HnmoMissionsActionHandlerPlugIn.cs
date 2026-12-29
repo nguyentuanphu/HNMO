@@ -44,9 +44,34 @@ public class HnmoMissionsActionHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<MissionsPlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<MissionsPlugIn>(sender) is not { } plugIn)
         {
-            await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+            return;
+        }
+
+        var argument = request.Argument.Trim();
+        switch (request.Action)
+        {
+            case HnmoMissionsAction.HnmoMissionsActionType.ClaimMission:
+                await plugIn.ClaimMissionAsync(sender, argument).ConfigureAwait(false);
+                break;
+            case HnmoMissionsAction.HnmoMissionsActionType.EnterInvite:
+                var login = sender.Account?.LoginName ?? string.Empty;
+                var invitedOk = !string.IsNullOrWhiteSpace(argument) && plugIn.TryRegisterInvite(argument, login);
+                var msg = invitedOk
+                    ? sender.GetText("Invite code registered.", "Đã ghi nhận mã mời.")
+                    : sender.GetText("Could not register invite code.", "Không thể ghi nhận mã mời.");
+                await plugIn.SendStateAsync(sender, true, invitedOk, msg).ConfigureAwait(false);
+                break;
+            case HnmoMissionsAction.HnmoMissionsActionType.ClaimStreak:
+                await plugIn.SendStateAsync(sender, true, false, sender.GetText("Streak bonuses are granted automatically when completing daily missions.", "Thưởng chuỗi ngày được tự động cộng khi hoàn thành nhiệm vụ ngày.")).ConfigureAwait(false);
+                break;
+            case HnmoMissionsAction.HnmoMissionsActionType.ClaimCalendar:
+                await plugIn.SendStateAsync(sender, true, false, sender.GetText("Login calendar rewards are tracked automatically.", "Thưởng điểm danh được tự động ghi nhận.")).ConfigureAwait(false);
+                break;
+            default:
+                await plugIn.SendStateAsync(sender, true, false, sender.GetText("Unsupported mission action.", "Thao tác nhiệm vụ không được hỗ trợ.")).ConfigureAwait(false);
+                break;
         }
     }
 }

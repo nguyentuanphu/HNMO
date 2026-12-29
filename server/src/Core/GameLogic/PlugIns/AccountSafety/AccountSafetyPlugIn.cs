@@ -341,6 +341,12 @@ public class AccountSafetyPlugIn :
     /// <summary>Locks the item at <paramref name="slot"/> in <paramref name="storage"/>, binding to item identity/serial when present.</summary>
     public bool TryLockItem(Player player, string storage, byte slot, string itemName, out string message)
     {
+        if (player.HasOfferedItems)
+        {
+            message = player.GetText("Close trade or Chaos Machine before locking items.", "Hãy đóng giao dịch hoặc máy Chaos trước khi khóa vật phẩm.");
+            return false;
+        }
+
         var item = string.Equals(storage, "inventory", StringComparison.OrdinalIgnoreCase)
             ? player.Inventory?.GetItem(slot)
             : null;
@@ -362,6 +368,12 @@ public class AccountSafetyPlugIn :
     /// <summary>Starts or completes unlocking an item after verifying <paramref name="pin"/>.</summary>
     public bool TryUnlockItem(Player player, string storage, byte slot, string pin, out string message)
     {
+        if (player.HasOfferedItems)
+        {
+            message = player.GetText("Close trade or Chaos Machine before unlocking items.", "Hãy đóng giao dịch hoặc máy Chaos trước khi mở khóa vật phẩm.");
+            return false;
+        }
+
         if (!this.TryUnlockSession(player, pin, out message))
         {
             return false;

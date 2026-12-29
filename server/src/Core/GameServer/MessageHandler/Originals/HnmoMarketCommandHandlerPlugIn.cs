@@ -44,9 +44,76 @@ public class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (HnmoF5HandlerGuards.GetFeature<MarketPlugIn>(sender) is { } plugIn)
+        if (HnmoF5HandlerGuards.GetFeature<MarketPlugIn>(sender) is not { } plugIn)
+        {
+            return;
+        }
+
+        if ((byte)request.Action == 0 || request.Action == HnmoMarketCommand.HnmoMarketActionType.Request)
         {
             await plugIn.SendStateAsync(sender).ConfigureAwait(false);
+            return;
         }
+
+        bool ok;
+        string error;
+        long claimedZen = 0;
+        switch (request.Action)
+        {
+            case HnmoMarketCommand.HnmoMarketActionType.List:
+                if (sender.Inventory?.GetItem(request.Slot) is not { Definition: { } def } item)
+                {
+                    ok = false;
+                    error = "itemNotFound";
+                    break;
+                }
+
+                var currency = request.Currency switch
+                {
+                    0 => "Zen",
+                    1 => "WCoinC",
+                    2 => "WCoinP",
+                    3 => "GoblinPoints",
+                    _ => string.Empty,
+                };
+                if (string.IsNullOrEmpty(currency))
+                {
+                    ok = false;
+                    error = "unsupportedCurrency";
+                    break;
+                }
+
+                ok = plugIn.TryCreateListing(sender, def.Group, def.Number, item.Level, currency, request.Price, out error);
+                break;
+            case HnmoMarketCommand.HnmoMarketActionType.Buy:
+                ok = plugIn.TryBuyListing(sender, request.ListingId.Trim(), out error);
+                break;
+            case HnmoMarketCommand.HnmoMarketActionType.Cancel:
+                ok = plugIn.TryCancelListing(sender, request.ListingId.Trim(), out error);
+                break;
+            case HnmoMarketCommand.HnmoMarketActionType.Claim:
+                ok = plugIn.TryClaimPending(sender, out claimedZen, out error);
+                break;
+            case HnmoMarketCommand.HnmoMarketActionType.PayAccess:
+            case HnmoMarketCommand.HnmoMarketActionType.PayBuyerAccess:
+                ok = false;
+                error = "unsupportedAction";
+                break;
+            default:
+                ok = false;
+                error = "unsupportedAction";
+                break;
+        }
+
+        await plugIn.SendStateAsync(
+            sender,
+            new
+            {
+                ok,
+                error,
+                claimedZen,
+                textEn = ok ? "Market action completed." : $"Market refused: {error}.",
+                textVi = ok ? "Đã hoàn tất thao tác Chợ." : $"Từ chối thao tác Chợ: {error}.",
+            }).ConfigureAwait(false);
     }
 }
