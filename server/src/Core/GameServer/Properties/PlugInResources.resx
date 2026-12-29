@@ -2760,4 +2760,274 @@
   <data name="PeriodItemInfoPlugIn_Name" xml:space="preserve">
     <value>Period item info view</value>
   </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:60 automated client error reports.</value>
+  </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Name" xml:space="preserve">
+    <value>Auto error report handler</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:63 Gremory Case claim requests.</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Name" xml:space="preserve">
+    <value>Gremory Case claim handler</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:61 Gremory Case list requests.</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Gremory Case request handler</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:67 matching commands.</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Matching command handler</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:6C Mu Rummy commands.</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Mu Rummy command handler</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:2B Muun commands.</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Muun command handler</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Muun companion state snapshots to the client.</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Name" xml:space="preserve">
+    <value>Muun view</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends server news notices to the client.</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Name" xml:space="preserve">
+    <value>News notice view</value>
+  </data>
+  <data name="HnmoOnboardingActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:10 onboarding actions.</value>
+  </data>
+  <data name="HnmoOnboardingActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Onboarding action handler</value>
+  </data>
+  <data name="HnmoOnboardingRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:0E onboarding state requests.</value>
+  </data>
+  <data name="HnmoOnboardingRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Onboarding request handler</value>
+  </data>
+  <data name="HnmoOnboardingViewPlugIn_Description" xml:space="preserve">
+    <value>Sends onboarding progress state to the client.</value>
+  </data>
+  <data name="HnmoOnboardingViewPlugIn_Name" xml:space="preserve">
+    <value>Onboarding view</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:44 party option commands.</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Party options command handler</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends party options state snapshots to the client.</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Name" xml:space="preserve">
+    <value>Party options view</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:5B Pentagram commands.</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Pentagram command handler</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Pentagram state and elemental hit updates to the client.</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Name" xml:space="preserve">
+    <value>Pentagram view</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:46 ranking commands.</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Ranking command handler</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Description" xml:space="preserve">
+    <value>Sends ranking state snapshots to the client.</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Name" xml:space="preserve">
+    <value>Ranking view</value>
+  </data>
+  <data name="HnmoResetsActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:1F reset actions.</value>
+  </data>
+  <data name="HnmoResetsActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Resets action handler</value>
+  </data>
+  <data name="HnmoResetsRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:1D reset state requests.</value>
+  </data>
+  <data name="HnmoResetsRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Resets request handler</value>
+  </data>
+  <data name="HnmoResetsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends character reset state snapshots to the client.</value>
+  </data>
+  <data name="HnmoResetsViewPlugIn_Name" xml:space="preserve">
+    <value>Resets view</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Gremory Case, matching, store search, and Mu Rummy updates to the client.</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Name" xml:space="preserve">
+    <value>Season 9 server features view</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:58 Season 9 client state requests.</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Season 9 client request handler</value>
+  </data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Season 9 client state snapshots to the client.</value>
+  </data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Name" xml:space="preserve">
+    <value>Season 9 client view</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:3E season plan requests.</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Season plan request handler</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Description" xml:space="preserve">
+    <value>Sends season plan state snapshots to the client.</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Name" xml:space="preserve">
+    <value>Season plan view</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:6A personal store search requests.</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Store search request handler</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:4A teleport NPC commands.</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Teleport NPC command handler</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Description" xml:space="preserve">
+    <value>Sends teleport NPC destination state to the client.</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Name" xml:space="preserve">
+    <value>Teleport NPC view</value>
+  </data>
+  <data name="HnmoTicketLoginHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:24 ticket-based login requests while on the login screen.</value>
+  </data>
+  <data name="HnmoTicketLoginHandlerPlugIn_Name" xml:space="preserve">
+    <value>Ticket login handler</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:32 event timetable commands.</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Timetable command handler</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Description" xml:space="preserve">
+    <value>Sends event timetable state snapshots to the client.</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Name" xml:space="preserve">
+    <value>Timetable view</value>
+  </data>
+  <data name="HnmoTopRacesActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:19 top race actions.</value>
+  </data>
+  <data name="HnmoTopRacesActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Top races action handler</value>
+  </data>
+  <data name="HnmoTopRacesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:17 top race state requests.</value>
+  </data>
+  <data name="HnmoTopRacesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Top races request handler</value>
+  </data>
+  <data name="HnmoTopRacesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends top race leaderboard state snapshots to the client.</value>
+  </data>
+  <data name="HnmoTopRacesViewPlugIn_Name" xml:space="preserve">
+    <value>Top races view</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:30 top-up milestone commands.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Top-up milestones command handler</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends top-up milestone progress snapshots to the client.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Name" xml:space="preserve">
+    <value>Top-up milestones view</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:56 ultimate auto-play policy requests.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Ultimate auto-play request handler</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Description" xml:space="preserve">
+    <value>Sends ultimate auto-play policy snapshots to the client.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Name" xml:space="preserve">
+    <value>Ultimate auto-play view</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:4E vault page commands.</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Vault page command handler</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Description" xml:space="preserve">
+    <value>Sends vault page state snapshots to the client.</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Name" xml:space="preserve">
+    <value>Vault page view</value>
+  </data>
+  <data name="HnmoVipRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:25 VIP requests.</value>
+  </data>
+  <data name="HnmoVipRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>VIP request handler</value>
+  </data>
+  <data name="HnmoVipViewPlugIn_Description" xml:space="preserve">
+    <value>Sends VIP status responses to the client.</value>
+  </data>
+  <data name="HnmoVipViewPlugIn_Name" xml:space="preserve">
+    <value>VIP view</value>
+  </data>
+  <data name="HnmoWorldBossesActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:0D world boss actions.</value>
+  </data>
+  <data name="HnmoWorldBossesActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>World bosses action handler</value>
+  </data>
+  <data name="HnmoWorldBossesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles F5:0B world boss state requests.</value>
+  </data>
+  <data name="HnmoWorldBossesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>World bosses request handler</value>
+  </data>
+  <data name="HnmoWorldBossesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends world boss state snapshots to the client.</value>
+  </data>
+  <data name="HnmoWorldBossesViewPlugIn_Name" xml:space="preserve">
+    <value>World bosses view</value>
+  </data>
 </root>

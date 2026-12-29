@@ -2760,4 +2760,274 @@
   <data name="PeriodItemInfoPlugIn_Name" xml:space="preserve">
     <value>Thời hạn vật phẩm (hiển thị)</value>
   </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý báo cáo lỗi tự động từ client F5:60.</value>
+  </data>
+  <data name="HnmoAutoErrorReportHandlerPlugIn_Name" xml:space="preserve">
+    <value>Báo lỗi tự động (xử lý)</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu nhận vật phẩm hòm đồ Gremory F5:63.</value>
+  </data>
+  <data name="HnmoGremoryCaseClaimHandlerPlugIn_Name" xml:space="preserve">
+    <value>Nhận đồ Gremory (xử lý)</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu danh sách hòm đồ Gremory F5:61.</value>
+  </data>
+  <data name="HnmoGremoryCaseRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu hòm đồ Gremory (xử lý)</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh ghép đội F5:67.</value>
+  </data>
+  <data name="HnmoMatchingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh ghép đội (xử lý)</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh Mu Rummy F5:6C.</value>
+  </data>
+  <data name="HnmoMuRummyCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh Mu Rummy (xử lý)</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh Muun F5:2B.</value>
+  </data>
+  <data name="HnmoMuunCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh Muun (xử lý)</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái Muun cho client.</value>
+  </data>
+  <data name="HnmoMuunViewPlugIn_Name" xml:space="preserve">
+    <value>Muun (hiển thị)</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi thông báo tin tức máy chủ cho client.</value>
+  </data>
+  <data name="HnmoNewsViewPlugIn_Name" xml:space="preserve">
+    <value>Tin tức (hiển thị)</value>
+  </data>
+  <data name="HnmoOnboardingActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác hướng dẫn tân thủ F5:10.</value>
+  </data>
+  <data name="HnmoOnboardingActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác hướng dẫn tân thủ (xử lý)</value>
+  </data>
+  <data name="HnmoOnboardingRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái hướng dẫn tân thủ F5:0E.</value>
+  </data>
+  <data name="HnmoOnboardingRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu hướng dẫn tân thủ (xử lý)</value>
+  </data>
+  <data name="HnmoOnboardingViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi tiến độ hướng dẫn tân thủ cho client.</value>
+  </data>
+  <data name="HnmoOnboardingViewPlugIn_Name" xml:space="preserve">
+    <value>Hướng dẫn tân thủ (hiển thị)</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh tùy chọn tổ đội F5:44.</value>
+  </data>
+  <data name="HnmoPartyOptionsCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh tùy chọn tổ đội (xử lý)</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái tùy chọn tổ đội cho client.</value>
+  </data>
+  <data name="HnmoPartyOptionsViewPlugIn_Name" xml:space="preserve">
+    <value>Tùy chọn tổ đội (hiển thị)</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh ngũ hành F5:5B.</value>
+  </data>
+  <data name="HnmoPentagramCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh ngũ hành (xử lý)</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái ngũ hành và sát thương nguyên tố cho client.</value>
+  </data>
+  <data name="HnmoPentagramViewPlugIn_Name" xml:space="preserve">
+    <value>Ngũ hành (hiển thị)</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh bảng xếp hạng F5:46.</value>
+  </data>
+  <data name="HnmoRankingCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh bảng xếp hạng (xử lý)</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi dữ liệu bảng xếp hạng cho client.</value>
+  </data>
+  <data name="HnmoRankingViewPlugIn_Name" xml:space="preserve">
+    <value>Bảng xếp hạng (hiển thị)</value>
+  </data>
+  <data name="HnmoResetsActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác reset F5:1F.</value>
+  </data>
+  <data name="HnmoResetsActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác reset (xử lý)</value>
+  </data>
+  <data name="HnmoResetsRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái reset F5:1D.</value>
+  </data>
+  <data name="HnmoResetsRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu reset (xử lý)</value>
+  </data>
+  <data name="HnmoResetsViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái reset nhân vật cho client.</value>
+  </data>
+  <data name="HnmoResetsViewPlugIn_Name" xml:space="preserve">
+    <value>Reset (hiển thị)</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi dữ liệu hòm đồ Gremory, ghép đội, tìm kiếm cửa hàng và Mu Rummy cho client.</value>
+  </data>
+  <data name="HnmoS9ServerFeaturesViewPlugIn_Name" xml:space="preserve">
+    <value>Tính năng máy chủ S9 (hiển thị)</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái client Season 9 F5:58.</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu client S9 (xử lý)</value>
+  </data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái client Season 9 cho client.</value>
+  </data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Name" xml:space="preserve">
+    <value>Client S9 (hiển thị)</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu kế hoạch mùa giải F5:3E.</value>
+  </data>
+  <data name="HnmoSeasonPlanRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu kế hoạch mùa giải (xử lý)</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái kế hoạch mùa giải cho client.</value>
+  </data>
+  <data name="HnmoSeasonPlanViewPlugIn_Name" xml:space="preserve">
+    <value>Kế hoạch mùa giải (hiển thị)</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu tìm kiếm cửa hàng cá nhân F5:6A.</value>
+  </data>
+  <data name="HnmoStoreSearchRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Tìm kiếm cửa hàng (xử lý)</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh NPC dịch chuyển F5:4A.</value>
+  </data>
+  <data name="HnmoTeleportNpcCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh NPC dịch chuyển (xử lý)</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi danh sách điểm dịch chuyển NPC cho client.</value>
+  </data>
+  <data name="HnmoTeleportNpcViewPlugIn_Name" xml:space="preserve">
+    <value>NPC dịch chuyển (hiển thị)</value>
+  </data>
+  <data name="HnmoTicketLoginHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu đăng nhập bằng vé F5:24 ở màn hình đăng nhập.</value>
+  </data>
+  <data name="HnmoTicketLoginHandlerPlugIn_Name" xml:space="preserve">
+    <value>Đăng nhập bằng vé (xử lý)</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh lịch sự kiện F5:32.</value>
+  </data>
+  <data name="HnmoTimetableCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh lịch sự kiện (xử lý)</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi lịch sự kiện cho client.</value>
+  </data>
+  <data name="HnmoTimetableViewPlugIn_Name" xml:space="preserve">
+    <value>Lịch sự kiện (hiển thị)</value>
+  </data>
+  <data name="HnmoTopRacesActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác đua top F5:19.</value>
+  </data>
+  <data name="HnmoTopRacesActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác đua top (xử lý)</value>
+  </data>
+  <data name="HnmoTopRacesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu dữ liệu đua top F5:17.</value>
+  </data>
+  <data name="HnmoTopRacesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu đua top (xử lý)</value>
+  </data>
+  <data name="HnmoTopRacesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi dữ liệu đua top cho client.</value>
+  </data>
+  <data name="HnmoTopRacesViewPlugIn_Name" xml:space="preserve">
+    <value>Đua top (hiển thị)</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh mốc nạp F5:30.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh mốc nạp (xử lý)</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi tiến độ mốc nạp cho client.</value>
+  </data>
+  <data name="HnmoTopUpMilestonesViewPlugIn_Name" xml:space="preserve">
+    <value>Mốc nạp (hiển thị)</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu chính sách tự động chơi nâng cao F5:56.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu tự động chơi nâng cao (xử lý)</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi chính sách tự động chơi nâng cao cho client.</value>
+  </data>
+  <data name="HnmoUltimateAutoPlayViewPlugIn_Name" xml:space="preserve">
+    <value>Tự động chơi nâng cao (hiển thị)</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh trang kho đồ F5:4E.</value>
+  </data>
+  <data name="HnmoVaultPageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lệnh trang kho đồ (xử lý)</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái các trang kho đồ cho client.</value>
+  </data>
+  <data name="HnmoVaultPageViewPlugIn_Name" xml:space="preserve">
+    <value>Trang kho đồ (hiển thị)</value>
+  </data>
+  <data name="HnmoVipRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu VIP F5:25.</value>
+  </data>
+  <data name="HnmoVipRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu VIP (xử lý)</value>
+  </data>
+  <data name="HnmoVipViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi phản hồi trạng thái VIP cho client.</value>
+  </data>
+  <data name="HnmoVipViewPlugIn_Name" xml:space="preserve">
+    <value>VIP (hiển thị)</value>
+  </data>
+  <data name="HnmoWorldBossesActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý thao tác boss thế giới F5:0D.</value>
+  </data>
+  <data name="HnmoWorldBossesActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thao tác boss thế giới (xử lý)</value>
+  </data>
+  <data name="HnmoWorldBossesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu trạng thái boss thế giới F5:0B.</value>
+  </data>
+  <data name="HnmoWorldBossesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>Yêu cầu boss thế giới (xử lý)</value>
+  </data>
+  <data name="HnmoWorldBossesViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi trạng thái boss thế giới cho client.</value>
+  </data>
+  <data name="HnmoWorldBossesViewPlugIn_Name" xml:space="preserve">
+    <value>Boss thế giới (hiển thị)</value>
+  </data>
 </root>
