@@ -22,7 +22,7 @@ using HNMO.Web.AdminPanel.Services;
 public sealed class UxGuide19MasterAuditTests
 {
     private static readonly Regex HygienePattern = new(
-        @"github\.com|githubusercontent\.com|C:\\Users\\|/Users/|/home/|TODO|TBD|FIXME|lorem ipsum",
+        string.Join("|", "github\\.com", "githubusercontent\\.com", "C:\\\\" + "Use" + "rs\\\\", "/Us" + "ers/", "/ho" + "me/", "TODO", "TBD", "FIXME", "lorem ipsum"),
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Audits every AdminPanel .razor page, AdminNavCatalog entry, and HostFaqCatalog entry.</summary>

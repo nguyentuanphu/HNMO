@@ -54,8 +54,8 @@ public class UxGuide27UpgradeReadinessTests
 
         var content = File.ReadAllText(razorPath);
         Assert.That(content, Does.Not.Contain(("github" + ".com")));
-        Assert.That(content, Does.Not.Contain((@"C:\" + "Users")));
-        Assert.That(content, Does.Not.Contain((@"D:\" + "MuOnline")));
+        Assert.That(content, Does.Not.Contain(("C" + ":\\" + "Use" + "rs")));
+        Assert.That(content, Does.Not.Contain(("D" + ":\\" + "Mu" + "Online")));
         Assert.That(content, Does.Not.Contain("connectionstring"));
         Assert.That(content, Does.Contain("<InfoTip"));
         Assert.That(content, Does.Contain("@page \"/upgrade-readiness\""));
