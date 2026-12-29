@@ -159,3 +159,12 @@ Scanned **4,168** `.cs`/`.razor` files and **50** configuration/project files un
   - **Resolved (`3a30485c`):** 4 `ItemExtensions` stack overloads approved and 3 rules implemented; `CashShopCatalogCheck.cs:19` `TODO` retired via `AdminPanelRealmContext(SeasonKey)`.
   - **Open note:** `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` (awaits already use `ConfigureAwait(false)`).
   - **Open config data note:** Brown Panda and transformation/decoration ring combo XP bonus percentages are not yet present in Core item/configuration definitions; no placeholder percentages are hardcoded until supplied by configuration or spec.
+
+### Chunk 3 Deferred / Minimal-Scope Notes
+
+- `AssetOperationCommitter` and receipt persistence are deferred (existing `PersistenceTurns` retained).
+- Full `MarketPlugIn` item/claim/delivery/admin-review pipeline, Auction types, and Auction/Gremory `Web.AdminPanel` pages are deferred.
+- Full `Escrow` EF/raw-SQL table pipeline is deferred (pure-logic helpers added on `IHnmoStateStore`).
+- Full `GiftBox` claim/delivery pipeline is deferred (`ArenaUnavailable` guard added).
+- `SharedCoinRealmPresence` class is absent in Core (`PostgresBootstrap.Lease.DisposeAsync` already unlocks `pg_advisory_unlock($1)` before closing).
+- `BackupService` / `RestoreDatabaseAsync` in `Persistence.EntityFramework` are absent (`BuildMarkMissedWelcomeCoinsSql()` extracted for both fresh init and future restore paths).
