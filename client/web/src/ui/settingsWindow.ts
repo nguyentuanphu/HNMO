@@ -71,6 +71,8 @@ export interface GameSettings {
   plainScreens: boolean;
   /** Names of the items and the zen on the ground stay on (the Alt key toggles them too). */
   groundNames: boolean;
+  /** Prevents right-drag and touch-rotate from turning the camera yaw. */
+  cameraLocked: boolean;
 }
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -83,6 +85,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   hudMode: 'auto',
   plainScreens: false,
   groundNames: false,
+  cameraLocked: false,
 };
 
 function pick<T>(list: readonly T[], value: unknown, fallback: T): T {
@@ -104,6 +107,7 @@ export function loadSettings(): GameSettings {
       hudMode?: unknown;
       plainScreens?: unknown;
       groundNames?: unknown;
+      cameraLocked?: unknown;
     };
     const q = saved.quality ?? {};
     settings.quality = {
@@ -124,6 +128,7 @@ export function loadSettings(): GameSettings {
     settings.hudMode = pick(HUD_MODES, saved.hudMode, 'auto');
     settings.plainScreens = saved.plainScreens === true;
     if (typeof saved.groundNames === 'boolean') settings.groundNames = saved.groundNames;
+    if (typeof saved.cameraLocked === 'boolean') settings.cameraLocked = saved.cameraLocked;
   } catch {
     /* storage unavailable or damaged: defaults */
   }
@@ -133,6 +138,11 @@ export function loadSettings(): GameSettings {
 /** Whether the server and character choice are plain lists, without the 3D scene (the saved setting). */
 export function plainScreensOn(): boolean {
   return loadSettings().plainScreens;
+}
+
+/** Whether camera yaw rotation (right-drag / touch rotate) is locked. */
+export function cameraLockedOn(): boolean {
+  return loadSettings().cameraLocked;
 }
 
 /** Returns the active texture quality setting ('compressed' or 'original'). */
@@ -158,6 +168,10 @@ const PAGE_TEXT_CSS = `
 const EXTRA_CSS = `
 #panel { pointer-events: auto; }
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
+.option-dropdown-value { display: flex; align-items: center; line-height: 1.25; min-height: 20px; padding-top: 2px; padding-bottom: 2px; overflow: visible; }
+.option-tab-panel { padding-bottom: 32px; scrollbar-width: thin; scrollbar-color: rgba(201, 162, 74, 0.45) transparent; }
+.option-tab-panel::-webkit-scrollbar { width: 6px; height: 6px; }
+.option-tab-panel::-webkit-scrollbar-thumb { background: rgba(201, 162, 74, 0.45); border-radius: 3px; }
 .level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
 /* The UI size list (8 sizes) opens upward: it stays below the tabs and scrolls. */
@@ -206,6 +220,10 @@ export interface SettingsActions {
   switchCharacter?: () => void;
   /** Returns to the server selection screen. */
   switchServer?: () => void;
+  /** Called when the player locks or unlocks camera yaw rotation. */
+  cameraLockedChanged?: (locked: boolean) => void;
+  /** Resets camera yaw and distance to the default view. */
+  resetCamera?: () => void;
   /** Host-only Test mode speed state (hidden off-host, off test mode, or on real accounts). */
   testSpeedState?: () => { visible: boolean; speedMultiplier: number; waiting: boolean; fastClickToMove: boolean };
   /** Host-only Test mode speed update request. */
@@ -218,7 +236,7 @@ export class SettingsWindow {
   private readonly settings: GameSettings = loadSettings();
   private readonly model: OptionModel;
   private extras: {
-    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; groundNames?: HTMLDivElement;
+    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
     mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -703,6 +721,21 @@ export class SettingsWindow {
         interfaceTab.append(row);
         this.extras.switchServerRow = row;
       }
+      const cameraLock = checkboxRow(vi ? 'Khóa xoay camera' : 'Lock camera', () => {
+        this.settings.cameraLocked = !this.settings.cameraLocked;
+        saveSettings(this.settings);
+        this.actions.cameraLockedChanged?.(this.settings.cameraLocked);
+        this.refreshExtras();
+      });
+      cameraLock.row.id = 'hnmo_lock_camera';
+      const resetCameraRow = this.actionRow(
+        'hnmo_reset_camera',
+        vi ? 'Góc nhìn mặc định (Home)' : 'Default camera view (Home)',
+        vi ? 'Đặt lại góc nhìn' : 'Reset camera',
+        () => { this.actions.resetCamera?.(); },
+      );
+      interfaceTab.append(cameraLock.row, resetCameraRow);
+      this.extras.cameraLock = cameraLock.box;
       if (this.actions.testSpeedState) {
         const speedRow = this.dropdownRow(
           vi ? 'Tốc độ thử nghiệm' : 'Game speed (Test mode)',
@@ -880,6 +913,7 @@ export class SettingsWindow {
     this.extras.hideWingsPets?.classList.toggle('checked', q.hideWingsPets);
     this.extras.reducedEffects?.classList.toggle('checked', q.reducedEffects);
     this.extras.groundNames?.classList.toggle('checked', this.actions.groundNamesState?.() ?? this.settings.groundNames);
+    this.extras.cameraLock?.classList.toggle('checked', this.settings.cameraLocked);
     mute?.classList.toggle('checked', audioSystem().getSettings().muted);
     const index = VIEW_DISTANCES.indexOf(q.viewDistance);
     if (viewValue) viewValue.textContent = VIEW_DISTANCE_LABELS[index] ?? '';

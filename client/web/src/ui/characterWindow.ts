@@ -50,10 +50,10 @@ const CLASS_NAMES: string[][] = [
 // The desktop's texts (Localization/Game.en.resx), by their accessor names.
 const T = {
   STR: 'STR', AGI: 'AGI', STA: 'STA', ENG: 'ENG', Command: 'Command',
-  LevelUResetsU: 'Level: %d | Resets: %d', EXPI64dI64d: 'EXP:%d / %d', PointD: 'Point: %d', FruitChance: 'Fruit chance: +%d%% | -%d%%',
+  LevelUResetsU: 'Level: %d | Resets: %d', EXPI64dI64d: 'EXP: %d / %d', PointD: 'Point: %d', FruitChance: 'Fruit chance: +%d%% | -%d%%',
   StatPointsDDDD: 'Added %d/%d | Removed %d/%d',
-  DmgRateDDD: 'Dmg(rate): %d~%d (%d)', DmgDD: 'Dmg: %d~%d', AttackRateDD: 'Attack rate: %d (+%d)', AttackRateD: 'Attack rate: %d',
-  DefenseRateDDD: 'Defense (rate):%d (%d +%d)', DefenseRateDD: 'Defense (rate):%d (%d)', DefenseDD: 'Defense: %d (+%d)',
+  DmgRateDDD: 'Dmg (rate): %d~%d (%d)', DmgDD: 'Dmg: %d~%d', AttackRateDD: 'Attack rate: %d (+%d)', AttackRateD: 'Attack rate: %d',
+  DefenseRateDDD: 'Defense (rate): %d (%d +%d)', DefenseRateDD: 'Defense (rate): %d (%d)', DefenseDD: 'Defense: %d (+%d)',
   DefenseD: 'Defense: %d', AttackSpeedD: 'Attack speed: %d', DefenseRateDD2110: 'Defense rate: %d (+%d)',
   DefenseRateD: 'Defense rate: %d', HPDD: 'HP: %d / %d', MeleeDamageD: 'Melee Damage: %d%%', ManaDD: 'Mana: %d / %d',
   WizardryDmgDDD: 'Wizardry Dmg: %d~%d (+%d)', WizardryDmgDD216: 'Wizardry Dmg: %d~%d',
@@ -218,7 +218,7 @@ export class CharacterWindow {
     };
     this.syncLabels();
     // Get the document and data ready in the background, so it opens at once.
-    options.connection.onPacket((bytes) => this.receiveValues(bytes));
+    (options.connection as { onPacket?: (cb: (bytes: Uint8Array) => void) => void } | undefined)?.onPacket?.((bytes) => this.receiveValues(bytes));
     prepareDocument('character_info').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.isOpen) this.close();

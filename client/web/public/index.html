@@ -17,7 +17,7 @@
     html.hnmo-store-mode [data-hnmo-topup-entry], html.hnmo-store-mode a[href*="topup.html"], html.hnmo-store-mode #mobileHud [data-menu-event="hnmo-topup-milestones-open"], html.hnmo-store-mode #touchMore [data-event="hnmo-topup-milestones-open"] { display: none !important; }
     [hidden] { display: none !important; }
     html, body { height: 100%; margin: 0; background: #0a0d14; color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    #stage { position: fixed; inset: 0; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
     #view { width: 100%; height: 100%; display: block; }
     .hud { position: fixed; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); top: max(calc(5.5vh + 6px), env(safe-area-inset-top, 0px)); display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; pointer-events: none; z-index: 45; }
     /* In the game, aligned to the map's frame (the auto play bar: map, cell, helper buttons), right of it across all viewports (ui/autoPlayBar.ts measures it). */

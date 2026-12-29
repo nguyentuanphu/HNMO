@@ -30,15 +30,15 @@ const WEB_CSS = '.party-name, .party-map, .party-coord, .party-hp-text { white-s
 
 const PANEL_WIDTH = 190; // the docked windows' width (PARTY_INFO_WINDOW_WIDTH)
 
-// Game.en.resx: the lines shown without a party.
+// Whole-sentence lines so EN and VI wrap naturally without blank gaps or orphan words.
 const EMPTY_LINES = [
-  'Type /party with the mouse cursor on', 'the player you would like', 'to create a party with', 'and you can create',
-  'a party with them.', 'You can share more Exp with', 'your party members based on level.',
+  'Type /party with the mouse cursor on the player you would like to invite.',
+  'You can share more Exp with your party members based on level.',
 ];
 
 const TOUCH_EMPTY_LINES = [
-  'Tap a nearby player to target them,', 'or type /party <player name> in chat', 'to invite them into your party.',
-  'You can share more Exp with', 'your party members based on level.',
+  'Tap a nearby player to target them, or type /party <player name> in chat.',
+  'You can share more Exp with your party members based on level.',
 ];
 
 export class PartyWindow {

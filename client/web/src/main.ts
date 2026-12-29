@@ -34,7 +34,7 @@ import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide } from './ui/guide.js';
-import { loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { cameraLockedOn, loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -763,6 +763,11 @@ async function dressHero(classIndex: number): Promise<void> {
 // ---------- camera and input ----------
 
 const view = { yaw: CAMERA.yaw, distance: CAMERA.distance, dragging: false, lastX: 0, rightDownX: 0, rightDownY: 0 };
+let cameraLocked = cameraLockedOn();
+function resetCameraView(): void {
+  view.yaw = CAMERA.yaw;
+  view.distance = CAMERA.distance;
+}
 state.view = view;
 
 function updateCamera(): void {
@@ -912,7 +917,7 @@ window.addEventListener('pointerup', (event) => {
   view.dragging = false;
 });
 window.addEventListener('pointermove', (event) => {
-  if (!view.dragging) return;
+  if (!view.dragging || cameraLocked) return;
   view.yaw -= (event.clientX - view.lastX) * 0.006;
   view.lastX = event.clientX;
 });
@@ -987,7 +992,7 @@ function stepThumbstickWalk(): void {
 (installTouchControls as (a: Parameters<typeof installTouchControls>[0] & { onShow?: () => void }) => HTMLElement)({
   canvas: ui.canvas,
   zoom: (factor) => { view.distance = THREE.MathUtils.clamp(view.distance * factor, CAMERA.minDistance, CAMERA.maxDistance); },
-  rotate: (dx) => { view.yaw -= dx * 0.006; },
+  rotate: (dx) => { if (!cameraLocked) view.yaw -= dx * 0.006; },
   onShow: () => { state.mobileHud?.setTouchDetected(true); },
   cast: (x, y) => {
     if (!state.combat || !state.online) return;
@@ -1018,6 +1023,11 @@ ui.canvas.addEventListener('pointermove', (event) => { labelPointer = event; }, 
 ui.canvas.addEventListener('pointerleave', () => { labelPointer = null; });
 window.addEventListener('keydown', (event) => {
   if (isTyping(event)) return;
+  if (event.key === 'Home' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    resetCameraView();
+    return;
+  }
   if (event.key === 'Alt' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
     altPressedAlone = true;
   } else if (event.key !== 'Alt') {
@@ -5124,6 +5134,8 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage({ keepChoice: true }); },
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
+    cameraLockedChanged: (locked) => { cameraLocked = locked; },
+    resetCamera: () => { resetCameraView(); },
     canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
     switchCharacter: () => { state.switchCharacter?.(); },
     switchServer: () => { state.switchServer?.(); },
@@ -5148,6 +5160,7 @@ if (hudTools && hudToolsToggle) {
   const setToolsExpanded = (open: boolean) => {
     hudTools.classList.toggle('expanded', open);
     hudToolsToggle.setAttribute('aria-expanded', String(open));
+    window.dispatchEvent(new Event('hnmo-hud-tools-toggle'));
   };
   for (const ev of ['pointerdown', 'touchstart', 'mousedown'] as const) {
     hudTools.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'touchstart' });
@@ -5156,6 +5169,13 @@ if (hudTools && hudToolsToggle) {
     e.stopPropagation();
     setToolsExpanded(!hudTools.classList.contains('expanded'));
   });
+  const updateToolsToggleLabel = () => {
+    const label = currentLanguage() === 'vi' ? 'Cài đặt & công cụ' : 'Settings & tools';
+    hudToolsToggle.title = label;
+    hudToolsToggle.setAttribute('aria-label', label);
+  };
+  updateToolsToggleLabel();
+  onLanguageChange(updateToolsToggleLabel);
   document.getElementById('guideButton')?.addEventListener('click', () => setToolsExpanded(false));
   const switchCharacterButton = document.getElementById('switchCharacterButton');
   if (switchCharacterButton) {

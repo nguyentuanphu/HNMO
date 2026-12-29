@@ -45,7 +45,7 @@ public sealed class AdminGoogleAuthService
     private const string AdminAuthDomainPrefix = "HNMO-ADMIN-AUTH-V1\n";
     private static readonly byte[] AdminAuthDomainPrefixBytes = Encoding.UTF8.GetBytes(AdminAuthDomainPrefix);
     private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan ClockSkewTolerance = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ClockSkewTolerance = TimeSpan.FromSeconds(300);
 
     private readonly IOptions<AdminPanelAuthOptions> _options;
     private readonly AdminGoogleAuthStateStore _stateStore;
@@ -892,6 +892,13 @@ public sealed class AdminGoogleAuthService
         if (errorCode is "google-verify-failed" or "google-exchange-failed")
         {
             var code = NormalizeVerifyReasonCode(reasonCode);
+            if (code == "expired")
+            {
+                return isVi
+                    ? "Không thể xác minh đăng nhập Google (mã: expired). Hãy kiểm tra đồng hồ và múi giờ trên máy tính có đúng không (lệch > 5 phút) rồi thử lại; nếu vẫn lỗi, hãy dùng đăng ký ngoại tuyến bên dưới."
+                    : "Google sign-in could not be verified (code: expired). Check that your PC clock and time zone are accurate (clock skew > 5 min), then try again; if it keeps failing, use the offline sign-up below.";
+            }
+
             return isVi
                 ? $"Không thể xác minh đăng nhập Google (mã: {code}). Hãy thử lại; nếu vẫn lỗi, hãy dùng đăng ký ngoại tuyến bên dưới."
                 : $"Google sign-in could not be verified (code: {code}). Try again; if it keeps failing, use the offline sign-up below.";

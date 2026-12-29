@@ -594,6 +594,7 @@ export class AutoPlaySettingsWindow {
 
     const configRoot = configDoc.root;
     this.hnmoTabs?.mount(configRoot);
+    if (this.hnmoTabs) detailDoc.host.hidden = true;
     if (this.activeTab > 2) this.hnmoTabs?.expandForTab(this.activeTab);
     configRoot.addEventListener('mouseup', (event) => { this.lastMouseButton = event.button; }, true);
     configRoot.querySelector('#extra_list')?.addEventListener('wheel', (event) => event.stopPropagation());

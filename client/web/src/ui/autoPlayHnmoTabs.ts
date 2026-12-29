@@ -208,12 +208,14 @@ const HNMO_TABS_CSS = `
 
 .hnmo-ap-scroll {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 5px;
   padding-right: 2px;
+  padding-bottom: 8px;
 }
 .hnmo-sec { overflow: hidden; flex: 0 0 auto; }
 .hnmo-sec-head {
@@ -395,7 +397,26 @@ export class AutoPlayHnmoTabs {
     this.refitFooterLabels();
   }
 
+  syncActiveHeader(): void {
+    const root = this.onePageEl;
+    if (!root) return;
+    const active = this.host.isActive?.() ?? false;
+    const pill = root.querySelector<HTMLElement>('.hnmo-pill');
+    if (pill) {
+      pill.classList.toggle('hnmo-pill-on', active);
+      pill.classList.toggle('hnmo-pill-off', !active);
+      pill.textContent = active ? tx('ON', 'BẬT') : tx('OFF', 'TẮT');
+    }
+    const btn = root.querySelector<HTMLElement>('#uap-quick-toggle');
+    if (btn) {
+      btn.classList.toggle('danger', active);
+      btn.classList.toggle('start', !active);
+      btn.textContent = active ? tx('Stop', 'Dừng') : tx('Start', 'Chạy');
+    }
+  }
+
   refreshStatsOnly(): void {
+    this.syncActiveHeader();
     if (!this.onePageEl || !this.openSections.has('stats')) return;
     const body = this.onePageEl.querySelector<HTMLElement>('#uap-stats-body');
     if (body) body.innerHTML = this.renderStatsHtml();
