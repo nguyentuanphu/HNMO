@@ -8,6 +8,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using HNMO.Core.PlugIns;
@@ -16,14 +17,17 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Tests;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -50,11 +54,45 @@ internal sealed class AdminPanelHostExtensionsTests
     [Test]
     public void ResolveAdminPortAppliesRealmOffsetOnlyWhenBasePortPositive()
     {
-        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(0, new RealmProfile("s6")), Is.Null);
-        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("s6")), Is.EqualTo(18000));
-        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("s9")), Is.EqualTo(18001));
-        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("arena")), Is.EqualTo(18002));
-        Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("classic")), Is.EqualTo(18003));
+        Assert.Multiple(() =>
+        {
+            Assert.That(AdminPanelHostExtensions.ResolveAdminPort(0, new RealmProfile("s6")), Is.Null);
+            Assert.That(AdminPanelHostExtensions.ResolveAdminPort(-1, new RealmProfile("s6")), Is.Null);
+            Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("s6")), Is.EqualTo(18000));
+            Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("s9")), Is.EqualTo(18001));
+            Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("arena")), Is.EqualTo(18002));
+            Assert.That(AdminPanelHostExtensions.ResolveAdminPort(18000, new RealmProfile("classic")), Is.EqualTo(18003));
+        });
+    }
+
+    [TestCase("s6", 18000)]
+    [TestCase("s9", 18001)]
+    [TestCase("arena", 18002)]
+    [TestCase("classic", 18003)]
+    public void AddServicesAfterContainersReadsAdminPanelBasePortPerRealm(string season, int expectedPort)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AdminPanel:BasePort"] = "18000" })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+
+        var extensions = new AdminPanelHostExtensions();
+        extensions.AddServicesAfterContainers(services, config, new RealmProfile(season), new StartupOptions([], _ => null));
+
+        using var provider = services.BuildServiceProvider();
+        var kestrelOptions = new KestrelServerOptions();
+        foreach (var configure in provider.GetServices<IConfigureOptions<KestrelServerOptions>>())
+        {
+            configure.Configure(kestrelOptions);
+        }
+
+        var listenOptionsProp = typeof(KestrelServerOptions).GetProperty("CodeBackedListenOptions", BindingFlags.Instance | BindingFlags.NonPublic);
+        var listenOptions = (System.Collections.IEnumerable?)listenOptionsProp?.GetValue(kestrelOptions);
+        var endpoints = listenOptions?.Cast<ListenOptions>().Select(o => o.IPEndPoint).ToList() ?? [];
+
+        Assert.That(endpoints, Has.Count.EqualTo(1));
+        Assert.That(endpoints[0], Is.EqualTo(new IPEndPoint(IPAddress.Loopback, expectedPort)));
     }
 
     [Test]
@@ -104,15 +142,46 @@ internal sealed class AdminPanelHostExtensionsTests
         Assert.That(extensions.BuiltHost, Is.InstanceOf<WebApplication>());
         Assert.That(gameStartAttempted, Is.True);
 
-        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(baseUrl) };
 
         using var healthResponse = await http.GetAsync(AdminPanelHostExtensions.HealthEndpointPath, cts.Token).ConfigureAwait(false);
-        Assert.That(healthResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.Multiple(() =>
+        {
+            Assert.That(healthResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(healthResponse.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
+        });
         using var healthJson = JsonDocument.Parse(await healthResponse.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
         Assert.That(healthJson.RootElement.GetProperty("status").GetString(), Is.EqualTo("ok"));
 
         using var loginResponse = await http.GetAsync("/login", cts.Token).ConfigureAwait(false);
         Assert.That(loginResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var disconnectNoKey = await http.PostAsync("/api/players/test/disconnect", null, cts.Token).ConfigureAwait(false);
+        Assert.That(disconnectNoKey.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        using var disconnectInvalidKeyReq = new HttpRequestMessage(HttpMethod.Post, "/api/players/test/disconnect");
+        disconnectInvalidKeyReq.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, "invalid-key");
+        using var disconnectInvalidKey = await http.SendAsync(disconnectInvalidKeyReq, cts.Token).ConfigureAwait(false);
+        Assert.That(disconnectInvalidKey.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        using var disconnectInvalidBearerReq = new HttpRequestMessage(HttpMethod.Post, "/api/players/test/disconnect");
+        disconnectInvalidBearerReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "invalid-key");
+        using var disconnectInvalidBearer = await http.SendAsync(disconnectInvalidBearerReq, cts.Token).ConfigureAwait(false);
+        Assert.That(disconnectInvalidBearer.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        using var cashShopNoAuth = await http.PostAsync("/api/cash-shop/test/grant", null, cts.Token).ConfigureAwait(false);
+        using var accountsNoAuth = await http.GetAsync("/api/accounts/by-email?email=test@example.com", cts.Token).ConfigureAwait(false);
+        using var charactersNoAuth = await http.GetAsync("/api/characters/test", cts.Token).ConfigureAwait(false);
+        using var backupNoAuth = await http.GetAsync("/admin/backup/full", cts.Token).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cashShopNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+            Assert.That(accountsNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+            Assert.That(charactersNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+            Assert.That(backupNoAuth.StatusCode, Is.Not.EqualTo(HttpStatusCode.OK));
+        });
 
         await cts.CancelAsync().ConfigureAwait(false);
         Assert.That(await run.ConfigureAwait(false), Is.Zero);

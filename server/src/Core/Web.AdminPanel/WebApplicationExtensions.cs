@@ -97,7 +97,8 @@ public static class WebApplicationExtensions
             options.AddPolicy(AdminPolicies.ApiKeyViewer, p => p.AddAuthenticationSchemes(ApiKeyAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().RequireAssertion(ctx => HasRole(ctx.User, nameof(AdminRole.Viewer))));
         });
 
-        services.AddControllers(options => options.Filters.Add<AdminOperationExceptionFilter>());
+        services.AddControllers(options => options.Filters.Add<AdminOperationExceptionFilter>())
+            .AddApplicationPart(typeof(WebApplicationExtensions).Assembly);
         services.AddRazorComponents().AddInteractiveServerComponents();
         return services;
     }
