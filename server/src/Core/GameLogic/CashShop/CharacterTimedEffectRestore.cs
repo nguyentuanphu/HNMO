@@ -61,6 +61,13 @@ public static class CharacterTimedEffectRestore
         return restored;
     }
 
+    /// <summary>Synchronously copies active <see cref="MagicEffect.KeepsAcrossLogout"/> timed effects onto <see cref="Character.TimedEffects"/> for normal saves.</summary>
+    /// <param name="player">The player being saved.</param>
+    /// <param name="utcNow">The current timestamp (normalized to UTC).</param>
+    /// <returns>The number of active effects synced.</returns>
+    public static int SyncActiveEffects(Player player, DateTime utcNow)
+        => SyncActiveEffectsCore(player, NormalizeUtc(utcNow), out _);
+
     /// <summary>Persists all active <see cref="MagicEffect.KeepsAcrossLogout"/> timed effects onto <see cref="Character.TimedEffects"/> and prunes expired rows.</summary>
     /// <param name="player">The departing player.</param>
     /// <param name="utcNow">The current timestamp (normalized to UTC).</param>
@@ -73,9 +80,36 @@ public static class CharacterTimedEffectRestore
         }
 
         var nowUtc = NormalizeUtc(utcNow);
-        var savedIds = new HashSet<short>();
-        var saved = 0;
+        var saved = SyncActiveEffectsCore(player, nowUtc, out var savedIds);
 
+        foreach (var expired in character.TimedEffects.Where(x => !savedIds.Contains(x.EffectNumber) && NormalizeUtc(x.ExpiresAtUtc) <= nowUtc).ToList())
+        {
+            character.TimedEffects.Remove(expired);
+            await player.PersistenceContext.DeleteAsync(expired).ConfigureAwait(false);
+        }
+
+        return saved;
+    }
+
+    /// <summary>Normalizes a <see cref="DateTime"/> to <see cref="DateTimeKind.Utc"/>.</summary>
+    /// <param name="value">The timestamp to normalize.</param>
+    /// <returns>The UTC timestamp.</returns>
+    internal static DateTime NormalizeUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+    };
+
+    private static int SyncActiveEffectsCore(Player player, DateTime nowUtc, out HashSet<short> savedIds)
+    {
+        savedIds = [];
+        if (player.SelectedCharacter is not { } character)
+        {
+            return 0;
+        }
+
+        var saved = 0;
         foreach (var effect in player.MagicEffectList.ActiveEffects)
         {
             if (!effect.KeepsAcrossLogout || !effect.HasEnd)
@@ -105,22 +139,6 @@ public static class CharacterTimedEffectRestore
             saved++;
         }
 
-        foreach (var expired in character.TimedEffects.Where(x => !savedIds.Contains(x.EffectNumber) && NormalizeUtc(x.ExpiresAtUtc) <= nowUtc).ToList())
-        {
-            character.TimedEffects.Remove(expired);
-            await player.PersistenceContext.DeleteAsync(expired).ConfigureAwait(false);
-        }
-
         return saved;
     }
-
-    /// <summary>Normalizes a <see cref="DateTime"/> to <see cref="DateTimeKind.Utc"/>.</summary>
-    /// <param name="value">The timestamp to normalize.</param>
-    /// <returns>The UTC timestamp.</returns>
-    internal static DateTime NormalizeUtc(DateTime value) => value.Kind switch
-    {
-        DateTimeKind.Utc => value,
-        DateTimeKind.Local => value.ToUniversalTime(),
-        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
-    };
 }

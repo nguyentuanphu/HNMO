@@ -32,7 +32,14 @@ public class CashShopActions
         if (!await IsRefusedAsync(player).ConfigureAwait(false))
         {
             var isAllowed = CanVisit(player);
-            Visits.GetOrCreateValue(player).IsOpen = isAllowed;
+            var visit = Visits.GetOrCreateValue(player);
+            visit.IsOpen = isAllowed;
+            visit.ShownPrices.Clear();
+            if (isAllowed)
+            {
+                CaptureShownPrices(player, visit.ShownPrices);
+            }
+
             player.Show<ICashShopViewPlugIn>(x => x.ShowOpenResultAsync(isAllowed));
         }
     }
@@ -135,7 +142,12 @@ public class CashShopActions
 
     /// <summary>The shop is closed when a player chooses a character.</summary>
     /// <param name="player">The player.</param>
-    internal static void Leave(Player player) => Visits.GetOrCreateValue(player).IsOpen = false;
+    internal static void Leave(Player player)
+    {
+        var visit = Visits.GetOrCreateValue(player);
+        visit.IsOpen = false;
+        visit.ShownPrices.Clear();
+    }
 
     /// <summary>Gets a value indicating whether <paramref name="player"/> currently has the cash shop open.</summary>
     /// <param name="player">The player.</param>
@@ -419,7 +431,16 @@ public class CashShopActions
         {
             if (IsVisiting(player))
             {
-                var (result, order) = await PurchaseAsync(player, packageSequence, priceSequence, coinType, gift, expectedPrice, expectedItem).ConfigureAwait(false);
+                var effectiveExpectedPrice = expectedPrice;
+                if (effectiveExpectedPrice is null
+                    && gift is null
+                    && Visits.TryGetValue(player, out var visit)
+                    && visit.ShownPrices.TryGetValue((packageSequence, priceSequence), out var shownPrice))
+                {
+                    effectiveExpectedPrice = shownPrice;
+                }
+
+                var (result, order) = await PurchaseAsync(player, packageSequence, priceSequence, coinType, gift, effectiveExpectedPrice, expectedItem).ConfigureAwait(false);
                 bought = result == CashShopGiftResult.Success ? order : null;
                 Answer(player, bought is not null, answer(result));
             }
@@ -534,6 +555,38 @@ public class CashShopActions
         return saved is true;
     }
 
+    private static void CaptureShownPrices(Player player, Dictionary<(int PackageSequence, int PriceSequence), int> shownPrices)
+    {
+        if (player.GameContext.Configuration.CashShopConfiguration is not { } config)
+        {
+            return;
+        }
+
+        foreach (var package in config.Packages)
+        {
+            if (package.IsBundle)
+            {
+                shownPrices[(package.PackageSequence, 0)] = package.Price;
+                foreach (var product in package.Products)
+                {
+                    shownPrices[(package.PackageSequence, product.PriceSequence)] = package.Price;
+                }
+            }
+            else
+            {
+                if (package.Products.Count == 1)
+                {
+                    shownPrices[(package.PackageSequence, 0)] = package.Products.First().Price;
+                }
+
+                foreach (var product in package.Products)
+                {
+                    shownPrices[(package.PackageSequence, product.PriceSequence)] = product.Price;
+                }
+            }
+        }
+    }
+
     private sealed record Order(CashShopPackage Package, IReadOnlyList<CashShopProduct> Products, int Price);
 
     private sealed record GiftCard(string RecipientName, string Message);
@@ -545,5 +598,8 @@ public class CashShopActions
 
         /// <summary>Gets the entries which were already taken out, even if the database still has them.</summary>
         public HashSet<Guid> UsedItems { get; } = [];
+
+        /// <summary>Gets the catalog prices recorded when the shop was opened, keyed by (packageSequence, priceSequence).</summary>
+        public Dictionary<(int PackageSequence, int PriceSequence), int> ShownPrices { get; } = [];
     }
 }
