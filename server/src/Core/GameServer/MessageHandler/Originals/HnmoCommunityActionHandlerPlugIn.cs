@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
@@ -20,6 +21,8 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoCommunityActionHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false,\"ok\":false,\"message\":\"unavailable\",\"items\":[]}";
+
     /// <inheritdoc />
     public byte Key => 0x16;
 
@@ -43,6 +46,6 @@ public class HnmoCommunityActionHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        await ValueTask.CompletedTask.ConfigureAwait(false);
+        await sender.InvokeViewPlugInAsync<IHnmoCommunityViewPlugIn>(v => v.ShowCommunityAsync(UnavailableJson, true)).ConfigureAwait(false);
     }
 }

@@ -7,6 +7,9 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 
 /// <summary>Handles F5:58 Season 9 client state requests.</summary>
@@ -16,6 +19,9 @@ using HNMO.GameServer.Properties;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 public class HnmoSeasonNineClientRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string EnabledJson = "{\"enabled\":true,\"season\":9}";
+    private const string DisabledJson = "{\"enabled\":false}";
+
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
     /// <inheritdoc />
@@ -25,15 +31,17 @@ public class HnmoSeasonNineClientRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 4)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return default;
+        var active = HnmoF5HandlerGuards.GetFeature<SeasonNineSystemsPlugIn>(sender)?.IsActiveFor(sender) is true;
+        var json = active ? EnabledJson : DisabledJson;
+        await sender.InvokeViewPlugInAsync<IHnmoSeasonNineClientViewPlugIn>(v => v.ShowSeasonNineClientStateAsync(json)).ConfigureAwait(false);
     }
 }

@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
@@ -20,6 +21,8 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoMountChainCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false,\"stages\":[]}";
+
     /// <inheritdoc />
     public byte Key => 0x42;
 
@@ -43,6 +46,6 @@ public class HnmoMountChainCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        await ValueTask.CompletedTask.ConfigureAwait(false);
+        await sender.InvokeViewPlugInAsync<IHnmoMountChainViewPlugIn>(v => v.ShowMountChainAsync(UnavailableJson, true)).ConfigureAwait(false);
     }
 }

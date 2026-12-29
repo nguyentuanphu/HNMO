@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
@@ -20,6 +21,8 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false,\"ok\":false,\"message\":\"unavailable\"}";
+
     /// <inheritdoc />
     public byte Key => 0x52;
 
@@ -38,6 +41,6 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         _ = (HnmoArenaTravelRequestRef)packet.Span;
-        await ValueTask.CompletedTask.ConfigureAwait(false);
+        await sender.InvokeViewPlugInAsync<IHnmoArenaTravelViewPlugIn>(v => v.ShowArenaTravelAsync(UnavailableJson)).ConfigureAwait(false);
     }
 }

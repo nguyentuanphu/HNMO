@@ -7,7 +7,11 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.MultiVault;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles F5:4E vault page commands.</summary>
 [PlugIn]
@@ -16,6 +20,8 @@ using HNMO.GameServer.Properties;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 public class HnmoVaultPageCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"enabled\":false,\"success\":false,\"message\":\"unavailable\"}";
+
     private readonly HnmoPacketRateLimiter _limiter = new(10, 4);
 
     /// <inheritdoc />
@@ -25,15 +31,28 @@ public class HnmoVaultPageCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     public bool IsEncryptionExpected => false;
 
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+    public async ValueTask HandlePacketAsync(object player, Memory<byte> packet)
     {
         if (!HnmoF5Dispatch.IsEnteredWorld(player, out var sender)
             || !HnmoF5Dispatch.IsWithinBounds(packet, 6)
             || !this._limiter.TryTake(sender))
         {
-            return default;
+            return;
         }
 
-        return default;
+        var request = (HnmoVaultPageCommandRef)packet.Span;
+        if (HnmoF5HandlerGuards.GetFeature<MultiVaultPlugIn>(sender) is { } plugIn)
+        {
+            var arg = request.Action switch
+            {
+                1 => (request.Page + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                2 => "buy",
+                _ => string.Empty,
+            };
+            await plugIn.HandleCommandAsync(sender, arg).ConfigureAwait(false);
+            return;
+        }
+
+        await sender.InvokeViewPlugInAsync<IHnmoVaultPageViewPlugIn>(v => v.ShowVaultPagesAsync(UnavailableJson)).ConfigureAwait(false);
     }
 }

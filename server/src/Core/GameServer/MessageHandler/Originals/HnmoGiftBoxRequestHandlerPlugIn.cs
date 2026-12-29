@@ -8,6 +8,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
@@ -20,6 +22,8 @@ using HNMO.Network.Packets.ClientToServer;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class HnmoGiftBoxRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const string UnavailableJson = "{\"status\":\"unavailable\",\"letters\":[]}";
+
     /// <inheritdoc />
     public byte Key => 0x27;
 
@@ -43,6 +47,13 @@ public class HnmoGiftBoxRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        await ValueTask.CompletedTask.ConfigureAwait(false);
+        var requestId = request.RequestId;
+        var json = UnavailableJson;
+        if (HnmoF5HandlerGuards.GetStateListener<GiftBoxNoticePlugIn>(sender) is { } plugIn)
+        {
+            json = await plugIn.HandleGiftBoxRequestAsync(sender).ConfigureAwait(false);
+        }
+
+        await sender.InvokeViewPlugInAsync<IHnmoGiftBoxViewPlugIn>(v => v.ShowGiftBoxAsync(requestId, json)).ConfigureAwait(false);
     }
 }
