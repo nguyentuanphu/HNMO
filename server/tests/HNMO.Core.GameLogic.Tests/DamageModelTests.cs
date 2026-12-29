@@ -23,7 +23,7 @@ internal class DamageModelTests
     [
         WizardryAttackDamageIncrease, CurseAttackDamageIncrease, SkillMultiplier, SkillBaseMultiplier, SkillFinalMultiplier, SkillFinalMultiplierPvm,
         AttackDamageIncrease, WeaknessPhysDmgDecrement, ComboDamageIncrease, TwoHandedWeaponDamageIncrease, DefenseDecrement, ArmorDamageDecrease,
-        DamageReceiveDecrement, SoulBarrierReceiveDecrement, ShieldRatio, ShieldDecreaseRateIncrease, DragonSlasherShieldDamageRate,
+        DamageReceiveDecrement, SoulBarrierReceiveDecrement, ShieldRatio, ShieldRateIncrease, ShieldDecreaseRateIncrease, DragonSlasherShieldDamageRate,
     ];
 
     private static readonly CombatAttribute[] Flags =
@@ -380,7 +380,7 @@ internal class DamageModelTests
             return new(new(total, 0, flags, toll, wear), shock);
         }
 
-        var share = Math.Max(0, d[ShieldRatio] - a[ShieldDecreaseRateIncrease]);
+        var share = Math.Clamp(d[ShieldRatio] + d[ShieldRateIncrease] - a[ShieldDecreaseRateIncrease], 0f, 1f);
         return new(new((uint)(total * (1 - share)), (uint)(total * share), flags, toll, wear), shock);
     }
 }
