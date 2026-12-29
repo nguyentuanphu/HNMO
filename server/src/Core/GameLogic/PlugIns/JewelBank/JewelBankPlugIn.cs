@@ -13,6 +13,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>Provides per-account Jewel Bank storage (including bound jewels) and state JSON.</summary>
 [Guid("B918E2F4-40A9-4D17-9F1C-8A0E5B4C2391")]
@@ -63,6 +64,12 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         if (player.HasOfferedItems)
         {
             error = "tradeOrChaosOpen";
+            return false;
+        }
+
+        if (player.SavesDisabled)
+        {
+            error = "savesDisabled";
             return false;
         }
 
@@ -205,9 +212,25 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             RollbackPlayer();
             this.TrySaveBestEffort(player);
             error = "capacityExceeded";
+            return false;
         }
 
-        return ok;
+        foreach (var (_, slot) in removedItems)
+        {
+            player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+        }
+
+        foreach (var (stackItem, _) in decrementedStacks)
+        {
+            player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(stackItem, false));
+        }
+
+        if (cfg.DepositZenFee > 0)
+        {
+            player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
+        }
+
+        return true;
 
         void RollbackPlayer()
         {
@@ -252,6 +275,12 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         if (player.HasOfferedItems)
         {
             error = "tradeOrChaosOpen";
+            return false;
+        }
+
+        if (player.SavesDisabled)
+        {
+            error = "savesDisabled";
             return false;
         }
 
@@ -403,6 +432,17 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             throw;
         }
 
+        foreach (var created in stacks)
+        {
+            player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(created));
+            ItemExpirySender.QueueItemExpiry(player, created);
+        }
+
+        if (zenFee > 0)
+        {
+            player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
+        }
+
         return true;
 
         void RollbackInventory()
@@ -499,19 +539,18 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
     private bool SavePlayerBeforeStateWrite(Player player)
     {
+        if (player.SavesDisabled)
+        {
+            return false;
+        }
+
         if (this.SavePlayer is { } customSave)
         {
             return customSave(player);
         }
 
-        var context = player.PersistenceContext;
-        if (context is null)
-        {
-            return true;
-        }
-
-        var saveTask = context.SaveChangesAsync();
-#pragma warning disable VSTHRD002 // Synchronous TryDeposit must persist player before writing state store; incomplete tasks execute off the sync context.
+        var saveTask = player.SaveProgressAsync();
+#pragma warning disable VSTHRD002 // Synchronous JewelBank operations must persist player (including SharedCoins/2PC) before writing state store.
         if (saveTask.IsCompletedSuccessfully)
         {
             return saveTask.Result;
