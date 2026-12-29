@@ -38,6 +38,19 @@ public class LockChatCommandPlugIn : ChatCommandPlugInBase<LockPinChatCommandArg
 
         if (string.IsNullOrWhiteSpace(arguments.Pin))
         {
+            if (!string.IsNullOrEmpty(player.Account?.VaultPassword))
+            {
+                plugIn.LockSession(player);
+                player.ShowMessage(() => player.GetText("Account locked.", "Đã khóa tài khoản."));
+            }
+
+            await plugIn.SendStateAsync(player, requested: true).ConfigureAwait(false);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(player.Account?.VaultPassword))
+        {
+            player.ShowMessage(() => player.GetText("A PIN is already set. /lock only re-locks your session.", "Đã có mã PIN. Lệnh /lock chỉ khóa lại phiên."));
             await plugIn.SendStateAsync(player, requested: true).ConfigureAwait(false);
             return;
         }

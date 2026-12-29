@@ -154,6 +154,11 @@ public class MoveItemAction
             return PlayerMessage.ItemCannotBeStored;
         }
 
+        if (isCrossing && move.ToStorage == Storages.ChaosMachine && item.ExpiresAtUtc is not null)
+        {
+            return player.GetText("Time-limited items cannot be used in crafting mixes.", "Vật phẩm có thời hạn không thể dùng để ép đồ.");
+        }
+
         if (move.Involves(Storages.Vault) && player.IsVaultLocked)
         {
             return PlayerMessage.TheVaultIsLocked;

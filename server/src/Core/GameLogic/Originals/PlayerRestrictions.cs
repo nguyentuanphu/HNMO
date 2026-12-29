@@ -4,14 +4,19 @@
 
 namespace HNMO.GameLogic;
 
+using System.Collections.Concurrent;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.Persistence;
 
-/// <summary>Stands in for the rules of the arena, of locked accounts and of bound items. It only knows what the arena forbids.</summary>
+/// <summary>Rules of the arena, locked accounts, locked items, pending sales, and bound items.</summary>
 /// <param name="testAccounts">The test accounts; <c>null</c> if there are none.</param>
 public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : IPlayerRestrictions
 {
+    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<byte, byte>> _pendingSales = new();
+
     /// <summary>Gets the rules of a server without test accounts.</summary>
     public static PlayerRestrictions Instance { get; } = new();
 
@@ -34,10 +39,50 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     }
 
     /// <inheritdoc />
-    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null) => new(false);
+    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null)
+    {
+        var safety = AccountSafetyPlugIn.Find(player.GameContext);
+        if (safety is null)
+        {
+            return new(false);
+        }
+
+        if (item is not null && safety.IsItemLocked(player, item))
+        {
+            showFailure?.Invoke();
+            player.ShowMessage(() => player.GetText("This item is locked. Unlock it first.", "Vật phẩm này đang bị khóa. Hãy mở khóa trước."));
+            return new(true);
+        }
+
+        if (this.IsLocked(player, action))
+        {
+            showFailure?.Invoke();
+            player.ShowMessage(() => player.GetText("Your account is locked. Use /unlock <pin> first.", "Tài khoản đang bị khóa. Hãy dùng /unlock <pin> trước."));
+            return new(true);
+        }
+
+        return new(false);
+    }
 
     /// <inheritdoc />
-    public bool IsLocked(Player player, RestrictedAction action) => false;
+    public bool IsLocked(Player player, RestrictedAction action)
+    {
+        var safety = AccountSafetyPlugIn.Find(player.GameContext);
+        if (safety is null || safety.IsSessionUnlocked(player))
+        {
+            return false;
+        }
+
+        var cfg = safety.Configuration ?? new AccountSafetyConfiguration();
+        return action switch
+        {
+            RestrictedAction.Vault => cfg.RequireForVault,
+            RestrictedAction.Trade => cfg.RequireForTrade,
+            RestrictedAction.Store => cfg.RequireForPersonalStore,
+            RestrictedAction.Craft or RestrictedAction.Drop or RestrictedAction.Sell or RestrictedAction.Upgrade or RestrictedAction.DeleteCharacter => cfg.RequireForValuableItems,
+            _ => false,
+        };
+    }
 
     /// <inheritdoc />
     public bool IsTestAccount(Account? account) => account is not null && testAccounts?.Contains(account.LoginName) is true;
@@ -52,11 +97,41 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     /// <remarks>Missing: what the plan of a season leaves out.</remarks>
     public bool IsCraftingAllowed(RealmKind realm, ItemCrafting crafting) => realm != RealmKind.Classic || crafting.Number is (>= 1 and <= 8) or 11;
 
-    /// <inheritdoc />
-    public bool IsSalePending(Player player, byte slot) => false;
+    /// <summary>Marks a personal-store slot as having a pending sale so it cannot be moved or deleted until settled.</summary>
+    /// <param name="character">The selling character.</param>
+    /// <param name="slot">The store slot.</param>
+    public void MarkSalePending(Character character, byte slot)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        var slots = this._pendingSales.GetOrAdd(character.GetId(), static _ => new());
+        slots[slot] = 0;
+    }
+
+    /// <summary>Clears a pending-sale marker for a personal-store slot.</summary>
+    /// <param name="character">The selling character.</param>
+    /// <param name="slot">The store slot.</param>
+    public void ClearPendingSale(Character character, byte slot)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        if (this._pendingSales.TryGetValue(character.GetId(), out var slots))
+        {
+            slots.TryRemove(slot, out _);
+            if (slots.IsEmpty)
+            {
+                this._pendingSales.TryRemove(character.GetId(), out _);
+            }
+        }
+    }
 
     /// <inheritdoc />
-    public bool HasPendingSale(Character character) => false;
+    public bool IsSalePending(Player player, byte slot)
+        => player.SelectedCharacter is { } character
+            && this._pendingSales.TryGetValue(character.GetId(), out var slots)
+            && slots.ContainsKey(slot);
+
+    /// <inheritdoc />
+    public bool HasPendingSale(Character character)
+        => this._pendingSales.TryGetValue(character.GetId(), out var slots) && !slots.IsEmpty;
 
     /// <inheritdoc />
     public ValueTask SettlePendingSalesAsync(Player player) => default;

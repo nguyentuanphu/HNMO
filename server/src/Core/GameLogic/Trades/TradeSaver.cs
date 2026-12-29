@@ -6,8 +6,7 @@ namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Entities;
 
-/// <summary>Saves the two players one after the other.</summary>
-/// <remarks>It's not one step for a database. The database part has to bring a saver which does both or nothing.</remarks>
+/// <summary>Saves the two players together inside a single atomic transaction.</summary>
 public sealed class TradeSaver : ITradeSaver
 {
     /// <inheritdoc />
@@ -15,15 +14,14 @@ public sealed class TradeSaver : ITradeSaver
     {
         Move(toFirst, second, first);
         Move(toSecond, first, second);
-        var isFirstSaved = await first.TrySaveProgressAsync().ConfigureAwait(false);
-        if (isFirstSaved is not false)
+        var result = await first.TrySavePairAsync(second).ConfigureAwait(false);
+        if (result == TradeSaveResult.NotSaved)
         {
-            return isFirstSaved is true && await second.SaveProgressAsync().ConfigureAwait(false) ? TradeSaveResult.Saved : TradeSaveResult.Unknown;
+            Move(toFirst, first, second);
+            Move(toSecond, second, first);
         }
 
-        Move(toFirst, first, second);
-        Move(toSecond, second, first);
-        return TradeSaveResult.NotSaved;
+        return result;
     }
 
     private static void Move(IEnumerable<Item> items, Player from, Player to)

@@ -46,7 +46,17 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
             return (CraftingResult.IncorrectMixItems, null);
         }
 
+        if (window.Items.Any(i => i.ExpiresAtUtc is not null))
+        {
+            return (CraftingResult.IncorrectMixItems, null);
+        }
+
         var (error, items, successRate, price) = this.GetRequiredItemsAndPrice(player);
+        if (items.SelectMany(x => x.Items).Any(i => i.ExpiresAtUtc is not null))
+        {
+            return (CraftingResult.IncorrectMixItems, null);
+        }
+
         if ((error ?? this.ValidateMix(items, player, socketSlot)) is { } failure)
         {
             return (failure, null);

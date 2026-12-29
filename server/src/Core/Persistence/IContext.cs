@@ -21,6 +21,14 @@ public interface IContext : IDisposable
     /// <returns><c>true</c>, if they were saved.</returns>
     ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Saves the changes of this context and <paramref name="other"/> together in one atomic transaction.</summary>
+    /// <param name="other">The partner context to save atomically with this context.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c>, if both contexts were committed atomically; <c>false</c>, if rolled back with nothing saved.</returns>
+    /// <exception cref="NotSupportedException">Thrown when the context does not support atomic cross-context saves.</exception>
+    ValueTask<bool> SavePairAtomicallyAsync(IContext other, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("Atomic two-context saves are not supported by this persistence context.");
+
     /// <summary>Saves the changes together with the origins of new items.</summary>
     /// <param name="origins">The origins.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

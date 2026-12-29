@@ -25,6 +25,10 @@ public sealed class AccountSafetyState
 
         public byte Slot { get; set; }
 
+        public Guid? ItemId { get; set; }
+
+        public Guid? Serial { get; set; }
+
         public string Name { get; set; } = string.Empty;
 
         public DateTime? UnlockAtUtc { get; set; }

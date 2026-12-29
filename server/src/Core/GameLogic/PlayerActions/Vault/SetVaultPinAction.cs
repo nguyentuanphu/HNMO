@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Vault;
 
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Views.Vault;
 
 /// <summary>Sets the PIN of the vault.</summary>
@@ -39,7 +40,7 @@ public class SetVaultPinAction
             }
 
             player.UnlockVault();
-            account.VaultPassword = newPin;
+            account.VaultPassword = string.IsNullOrEmpty(newPin) ? string.Empty : VaultPinSecurity.HashPin(newPin);
             return ValueTask.FromResult<VaultLockChangeResult?>(null);
         }).ConfigureAwait(false);
         if (failure is { } result)

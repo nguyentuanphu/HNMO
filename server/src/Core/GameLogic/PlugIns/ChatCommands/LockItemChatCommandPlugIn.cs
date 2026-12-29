@@ -43,7 +43,7 @@ public class LockItemChatCommandPlugIn : ChatCommandPlugInBase<LockItemChatComma
             return;
         }
 
-        plugIn.TryLockItem(player, "inventory", arguments.Slot, item.Definition?.Name.ToString() ?? "Item", out var msg);
+        plugIn.TryLockItem(player, "inventory", item, out var msg);
         player.ShowMessage(() => msg);
         await plugIn.SendStateAsync(player, requested: true).ConfigureAwait(false);
     }

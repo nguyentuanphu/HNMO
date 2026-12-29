@@ -142,6 +142,76 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
         });
     }
 
+    /// <summary>Saves this player and <paramref name="other"/> together as one atomic unit; refuses split saves.</summary>
+    /// <param name="other">The partner player persistence.</param>
+    /// <returns>The atomic trade save outcome.</returns>
+    internal async ValueTask<TradeSaveResult> TrySavePairAsync(PlayerPersistence other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (this.SavesDisabled || other.SavesDisabled)
+        {
+            return TradeSaveResult.NotSaved;
+        }
+
+        var hasBegun = false;
+        try
+        {
+            this.Saving?.Invoke();
+            other.Saving?.Invoke();
+            if (this.IsTemporary && other.IsTemporary)
+            {
+                return TradeSaveResult.Saved;
+            }
+
+            if (this.IsTemporary)
+            {
+                return await other.TrySaveAsync().ConfigureAwait(false) switch
+                {
+                    true => TradeSaveResult.Saved,
+                    false => TradeSaveResult.NotSaved,
+                    null => TradeSaveResult.Unknown,
+                };
+            }
+
+            if (other.IsTemporary)
+            {
+                return await this.TrySaveAsync().ConfigureAwait(false) switch
+                {
+                    true => TradeSaveResult.Saved,
+                    false => TradeSaveResult.NotSaved,
+                    null => TradeSaveResult.Unknown,
+                };
+            }
+
+            hasBegun = true;
+            var committed = await this.Context.SavePairAtomicallyAsync(other.Context).ConfigureAwait(false);
+            if (!committed)
+            {
+                logger.LogError("An atomic trade save was rolled back; neither player was saved.");
+                return TradeSaveResult.NotSaved;
+            }
+
+            return TradeSaveResult.Saved;
+        }
+        catch (NotSupportedException ex)
+        {
+            logger.LogError(ex, "An atomic trade save was refused because the persistence context cannot commit both players together.");
+            return TradeSaveResult.NotSaved;
+        }
+        catch (PersistenceConflictException ex)
+        {
+            logger.LogError(ex, "An atomic trade save was rejected and rolled back.");
+            return TradeSaveResult.NotSaved;
+        }
+#pragma warning disable CA1031 // Unknown commit state must disconnect both players without saving again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "An atomic trade save failed.");
+            return hasBegun ? TradeSaveResult.Unknown : TradeSaveResult.NotSaved;
+        }
+    }
+
     /// <summary>
     /// Makes a short change as one step for everybody who works with the stored data or saves it. If somebody does so now, it
     /// follows as soon as possible, at the latest at the end of the turn or before the next save. So nobody has to wait, also

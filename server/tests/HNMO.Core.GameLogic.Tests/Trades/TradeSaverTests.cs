@@ -10,7 +10,7 @@ using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Persistence;
 
-/// <summary>Tests for <see cref="TradeSaver"/>.</summary>
+/// <summary>Tests for atomic <see cref="TradeSaver"/> commits and rollback.</summary>
 [TestFixture]
 internal class TradeSaverTests
 {
@@ -25,41 +25,42 @@ internal class TradeSaverTests
     ];
 
     /// <summary>
-    /// Each item goes to the data of its new owner before both are saved. If the first one isn't saved, the items go back. If only the
-    /// second one isn't, or if there is an error, nobody knows what the database has kept.
+    /// Verifies that both players commit atomically via <see cref="IContext.SavePairAtomicallyAsync"/>.
+    /// Split/unsupported saves or rollbacks return items to their original owners with <see cref="TradeSaveResult.NotSaved"/>;
+    /// indeterminate errors return <see cref="TradeSaveResult.Unknown"/>.
     /// </summary>
-    /// <param name="isFirstSaved">Whether the first player is saved; <c>null</c> for an error.</param>
-    /// <param name="isSecondSaved">Whether the second player is saved.</param>
-    /// <param name="expected">The expected result.</param>
-    [TestCase(true, true, TradeSaveResult.Saved)]
-    [TestCase(true, false, TradeSaveResult.Unknown)]
-    [TestCase(false, true, TradeSaveResult.NotSaved)]
-    [TestCase(null, true, TradeSaveResult.Unknown)]
-    public async Task SaveAsync(bool? isFirstSaved, bool isSecondSaved, TradeSaveResult expected)
+    /// <param name="outcome">Simulated atomic commit outcome.</param>
+    /// <param name="expected">The expected trade save result.</param>
+    [TestCase("saved", TradeSaveResult.Saved)]
+    [TestCase("rollback", TradeSaveResult.NotSaved)]
+    [TestCase("unsupported", TradeSaveResult.NotSaved)]
+    [TestCase("timeout", TradeSaveResult.Unknown)]
+    public async Task SaveAsync(string outcome, TradeSaveResult expected)
     {
         var world = new PlayerWorld();
         var log = new List<string>();
         var (toFirst, toSecond) = (ModelBuilder.Item(ModelBuilder.Definition()), ModelBuilder.Item(ModelBuilder.Definition()));
         string NameOf(object item) => item == toFirst ? "toA" : "toB";
-        var first = await EnterAsync("A", isFirstSaved).ConfigureAwait(false);
-        var second = await EnterAsync("B", isSecondSaved).ConfigureAwait(false);
+        var first = await EnterAsync("A", outcome).ConfigureAwait(false);
+        var second = await EnterAsync("B", "saved").ConfigureAwait(false);
         log.Clear();
+
         Assert.That(await new TradeSaver().SaveAsync(first, second, [toFirst], [toSecond]).ConfigureAwait(false), Is.EqualTo(expected));
-        Assert.That(log, Is.EqualTo(isFirstSaved switch
+        Assert.That(log, Is.EqualTo(expected switch
         {
-            true => [.. Exchanged, "A save", "B save"],
-            false => [.. Exchanged, "A save", .. Returned],
-            null => (string[])[.. Exchanged, "A save"],
+            TradeSaveResult.Saved => [.. Exchanged, "A pair-save B"],
+            TradeSaveResult.NotSaved => [.. Exchanged, "A pair-save B", .. Returned],
+            _ => (string[])[.. Exchanged, "A pair-save B"],
         }));
         Assert.That(world.Logger.Errors, Has.Count.EqualTo(expected == TradeSaveResult.Saved ? 0 : 1));
         await first.DisposeAsync().ConfigureAwait(false);
         await second.DisposeAsync().ConfigureAwait(false);
 
-        async Task<Player> EnterAsync(string name, bool? isSaved)
+        async Task<Player> EnterAsync(string name, string saveOutcome)
         {
             var context = DispatchProxy.Create<IPlayerContext, LoggingContext>();
             var state = (LoggingContext)(object)context;
-            (state.Log, state.Name, state.IsSaved, state.NameOf) = (log, name, isSaved, NameOf);
+            (state.Log, state.Name, state.Outcome, state.NameOf) = (log, name, saveOutcome, NameOf);
             var provider = DispatchProxy.Create<IPersistenceContextProvider, PlayerPersistenceTests.OneContextProvider>();
             ((PlayerPersistenceTests.OneContextProvider)(object)provider).Context = context;
             world.PersistenceContextProvider = provider;
@@ -67,14 +68,14 @@ internal class TradeSaverTests
         }
     }
 
-    /// <summary>A context which writes down what is done with it.</summary>
+    /// <summary>A context which records item transfer and atomic pair save calls.</summary>
     internal class LoggingContext : DispatchProxy
     {
         public List<string> Log { get; set; } = [];
 
         public string Name { get; set; } = string.Empty;
 
-        public bool? IsSaved { get; set; }
+        public string Outcome { get; set; } = "saved";
 
         public Func<object, string> NameOf { get; set; } = _ => string.Empty;
 
@@ -82,9 +83,19 @@ internal class TradeSaverTests
         {
             switch (targetMethod?.Name)
             {
+                case nameof(IPlayerContext.SavePairAtomicallyAsync) when args is [IContext other, ..]:
+                    var partnerName = (other as LoggingContext)?.Name ?? "?";
+                    this.Log.Add($"{this.Name} pair-save {partnerName}");
+                    return this.Outcome switch
+                    {
+                        "saved" => new ValueTask<bool>(true),
+                        "rollback" => new ValueTask<bool>(false),
+                        "unsupported" => ValueTask.FromException<bool>(new NotSupportedException("Split save refused.")),
+                        _ => ValueTask.FromException<bool>(new TimeoutException("Test")),
+                    };
                 case nameof(IPlayerContext.SaveChangesAsync):
                     this.Log.Add($"{this.Name} save");
-                    return this.IsSaved is { } isSaved ? new ValueTask<bool>(isSaved) : ValueTask.FromException<bool>(new TimeoutException("Test"));
+                    return new ValueTask<bool>(true);
                 case nameof(IPlayerContext.AttachWithoutParent) or nameof(IPlayerContext.Detach) when args is [Item item, ..]:
                     this.Log.Add($"{this.Name} {(targetMethod.Name == nameof(IPlayerContext.AttachWithoutParent) ? "attach" : "detach")} {this.NameOf(item)}");
                     break;
