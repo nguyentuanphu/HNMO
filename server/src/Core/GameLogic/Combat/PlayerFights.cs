@@ -24,6 +24,11 @@ internal static class PlayerFights
             return true;
         }
 
+        if (player.IsDuelSpectator || other.IsDuelSpectator)
+        {
+            return false;
+        }
+
         if (player.GameContext.PlugInManager.GetPlugInPoint<IPlayerAttackRestrictionPlugIn>() is { } restrictions)
         {
             var args = new PlayerAttackingArgs(player, other);
@@ -36,6 +41,7 @@ internal static class PlayerFights
 
         return player.GameContext is not IGameServerContext { PvpEnabled: false }
             || player.CurrentMap?.Definition.BattleZone is not null
+            || (player.CurrentMap is { } map && Gens.GensRegister.IsBattleZone(player.GameContext, map.Definition.Number) && Gens.GensRegister.AreRivals(player, other))
             || (player.CurrentMiniGame is { AllowPlayerKilling: true } game && game == other.CurrentMiniGame);
     }
 }

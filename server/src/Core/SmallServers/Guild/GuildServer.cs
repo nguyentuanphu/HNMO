@@ -803,6 +803,9 @@ public class GuildServer : IGuildServer
             var groupIdsA = AllianceRivalryEvaluator.CollectGroupRuntimeIds(recordA, loadedSnapshot);
             var groupIdsB = AllianceRivalryEvaluator.CollectGroupRuntimeIds(recordB, loadedSnapshot);
 
+            var previousA = recordA.Entity.Hostility;
+            var previousB = recordB.Entity.Hostility;
+
             if (create)
             {
                 var (enemyOfA, enemyOfB) = (await recordA.GetOtherGuildAsync(recordB).ConfigureAwait(false), await recordB.GetOtherGuildAsync(recordA).ConfigureAwait(false));
@@ -810,9 +813,19 @@ public class GuildServer : IGuildServer
                 recordB.Entity.Hostility = enemyOfB;
 
                 var savedA = await recordA.Context.SaveChangesAsync().ConfigureAwait(false);
-                var savedB = await recordB.Context.SaveChangesAsync().ConfigureAwait(false);
-                if (!savedA || !savedB)
+                if (!savedA)
                 {
+                    recordA.Entity.Hostility = previousA;
+                    recordB.Entity.Hostility = previousB;
+                    return false;
+                }
+
+                var savedB = await recordB.Context.SaveChangesAsync().ConfigureAwait(false);
+                if (!savedB)
+                {
+                    recordA.Entity.Hostility = previousA;
+                    recordB.Entity.Hostility = previousB;
+                    await recordA.Context.SaveChangesAsync().ConfigureAwait(false);
                     return false;
                 }
 
@@ -828,9 +841,19 @@ public class GuildServer : IGuildServer
             recordA.Entity.Hostility = null;
             recordB.Entity.Hostility = null;
             var clearedA = await recordA.Context.SaveChangesAsync().ConfigureAwait(false);
-            var clearedB = await recordB.Context.SaveChangesAsync().ConfigureAwait(false);
-            if (!clearedA || !clearedB)
+            if (!clearedA)
             {
+                recordA.Entity.Hostility = previousA;
+                recordB.Entity.Hostility = previousB;
+                return false;
+            }
+
+            var clearedB = await recordB.Context.SaveChangesAsync().ConfigureAwait(false);
+            if (!clearedB)
+            {
+                recordA.Entity.Hostility = previousA;
+                recordB.Entity.Hostility = previousB;
+                await recordA.Context.SaveChangesAsync().ConfigureAwait(false);
                 return false;
             }
 

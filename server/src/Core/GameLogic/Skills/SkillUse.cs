@@ -56,6 +56,7 @@ internal static class SkillUse
     /// <returns><c>true</c>, if it can.</returns>
     public static bool CanAttack(Player player, IAttackable target, int range)
         => target != player
+            && !player.IsDuelSpectator
             && CanAct(player)
             && IsInReach(player, target, range)
             && !player.IsInSafezone

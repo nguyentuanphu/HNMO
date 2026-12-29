@@ -41,6 +41,7 @@ public class DropItemAction
 
         if (player.PlayerState.CurrentState != PlayerState.EnteredWorld
             || !player.IsAlive
+            || player.IsDuelSpectator
             || player.BackupInventory is not null
             || player.SavesDisabled
             || player.CurrentMap is not { } map
