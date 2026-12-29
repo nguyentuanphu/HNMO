@@ -169,6 +169,11 @@ if (Test-Path -LiteralPath $fontsDir -PathType Container) {
       }
       Copy-Item -LiteralPath $lic.FullName -Destination $destLic
     }
+    $consolidateScript = Join-Path $PSScriptRoot 'consolidate-licenses.mjs'
+    if ((Test-Path -LiteralPath $consolidateScript -PathType Leaf) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+      & node $consolidateScript --in-dir $licensesDir --out-file (Join-Path $licensesDir 'THIRD-PARTY-LICENSES.txt') --prune
+      if ($LASTEXITCODE -ne 0) { throw "consolidate-licenses.mjs failed with exit code $LASTEXITCODE" }
+    }
   }
 }
 
