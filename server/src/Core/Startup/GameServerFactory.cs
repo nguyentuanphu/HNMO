@@ -7,6 +7,8 @@ namespace HNMO.Startup;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.Limits;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -30,6 +32,9 @@ using Microsoft.Extensions.Logging;
 /// <param name="changeMediator">Tells about changed settings.</param>
 /// <param name="packetArchive">Keeps the packets of the players.</param>
 /// <param name="restrictions">What players may not do.</param>
+/// <param name="loginRules">The login lockout rules.</param>
+/// <param name="accountBlocks">The account/character/address/device block list.</param>
+/// <param name="giftItemRegistry">The gift-bound item registry (ensures startup default configuration runs).</param>
 public sealed class GameServerFactory(
     IGuildServer guildServer,
     IEventPublisher eventPublisher,
@@ -45,12 +50,18 @@ public sealed class GameServerFactory(
     RealmKind realm = RealmKind.SeasonSix,
     IConfigurationChangeMediator? changeMediator = null,
     IPacketArchive? packetArchive = null,
-    IPlayerRestrictions? restrictions = null)
+    IPlayerRestrictions? restrictions = null,
+    ILoginRules? loginRules = null,
+    IAccountBlocks? accountBlocks = null,
+    GiftItemRegistry? giftItemRegistry = null)
     : IGameServerFactory
 {
+    private readonly GiftItemRegistry? _giftItemRegistry = giftItemRegistry;
+
     /// <inheritdoc />
     public IGameServer Create(GameServerDefinition definition)
     {
+        _ = this._giftItemRegistry;
         var server = new GameServer(
             definition,
             guildServer,
@@ -64,7 +75,9 @@ public sealed class GameServerFactory(
             mapHostLocator,
             realm,
             packetArchive: packetArchive,
-            restrictions: restrictions);
+            restrictions: restrictions,
+            loginRules: loginRules,
+            accountBlocks: accountBlocks);
         foreach (var endpoint in definition.Endpoints)
         {
             // Without this, every client would count as the default version after its login.

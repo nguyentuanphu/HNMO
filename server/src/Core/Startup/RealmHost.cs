@@ -289,6 +289,8 @@ public sealed class RealmHost(HostExtensions? extensions = null)
                 SharedAccountStore.Current ??= sharedAccounts;
             }
 
+            _ = services.GetService<HNMO.GameLogic.Administration.GiftItemRegistry>();
+
             await this.RecoverSharedCoinsAsync(services, realm, logger, cancellationToken).ConfigureAwait(false);
             changes.Connect(services.GetRequiredService<ConfigurationChangeHandler>());
             await StartServersAsync(services, logger, cancellationToken).ConfigureAwait(false);

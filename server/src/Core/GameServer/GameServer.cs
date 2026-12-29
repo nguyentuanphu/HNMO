@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
@@ -51,6 +52,8 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// <param name="clock">The clock; by default the one of the system.</param>
     /// <param name="packetArchive">Keeps the packets of the players, if it is there.</param>
     /// <param name="restrictions">What players may not do; <c>null</c> for the usual rules, without any test accounts.</param>
+    /// <param name="loginRules">The login lockout rules; <c>null</c> for the default instance.</param>
+    /// <param name="accountBlocks">The account/character/address/device block list; <c>null</c> for the default instance.</param>
     public GameServer(
         GameServerDefinition definition,
         IGuildServer guildServer,
@@ -65,11 +68,13 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
         RealmKind realm = RealmKind.SeasonSix,
         IClock? clock = null,
         IPacketArchive? packetArchive = null,
-        IPlayerRestrictions? restrictions = null)
+        IPlayerRestrictions? restrictions = null,
+        ILoginRules? loginRules = null,
+        IAccountBlocks? accountBlocks = null)
     {
         this._definition = definition;
         this._logger = loggerFactory.CreateLogger<GameServer>();
-        this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, null, loggerFactory, plugInManager, changeMediator, mapHostLocator, realm, clock, restrictions);
+        this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, null, loggerFactory, plugInManager, changeMediator, mapHostLocator, realm, clock, restrictions, loginRules, accountBlocks);
         this._administration = new(this._context);
         this._observation = new(definition.ServerID, packetArchive, this._logger);
         this._context.LoggedInPlayerCountChanged += (_, _) => this.PropertyChanged?.Invoke(this, new(nameof(this.CurrentConnections)));
