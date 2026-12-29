@@ -1007,6 +1007,7 @@ internal class CloningTests
                 _ when type == typeof(byte[]) => new[] { (byte)this._input.Next(256) },
                 _ when type == typeof(Guid) => Guid.NewGuid(),
                 _ when type == typeof(TimeSpan) => TimeSpan.FromTicks((long)this.CreateNumber(typeof(long))),
+                _ when type == typeof(DateTime) => new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(this._input.Next(1, 1_000_000)),
                 _ when type.IsEnum => Enum.GetValues(type).Cast<object>().Where(x => !x.Equals(before)).OrderBy(_ => this._input.Next()).First(),
                 _ when type.IsPrimitive => this.CreateNumber(type),
                 _ when type.IsValueType => throw new NotSupportedException(type.Name),

@@ -1456,6 +1456,7 @@ table data.CharacterTimedEffect key(Id)
   column EffectNumber smallint not null
   column ExpiresAtUtc timestamp with time zone not null
   column Id uuid not null
+  column IsPurchased boolean not null
   column Value real not null
   reference(CharacterId) data.Character(Id) Cascade
   index(CharacterId)
@@ -1503,6 +1504,7 @@ table data.GuildChatBinding key(Id)
 table data.Item key(Id)
   column DefinitionId uuid
   column Durability double precision not null
+  column ExpiresAtUtc timestamp with time zone
   column HasSkill boolean not null
   column Id uuid not null
   column ItemSlot smallint not null

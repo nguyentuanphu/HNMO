@@ -18,6 +18,9 @@ public class CharacterTimedEffect
     /// <summary>Gets or sets the value.</summary>
     public float Value { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether this timed effect came from a purchased product.</summary>
+    public virtual bool IsPurchased { get; set; }
+
     /// <inheritdoc />
     public override string ToString() => $"Effect {this.EffectNumber} until {this.ExpiresAtUtc:u}";
 }

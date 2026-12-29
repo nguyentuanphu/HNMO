@@ -1334,6 +1334,7 @@ Entities.CharacterTimedEffect
     EffectNumber short
     ExpiresAtUtc DateTime
     Value float
+    IsPurchased bool virtual
     public override string ToString()
 
 Entities.CrywolfData
@@ -1420,6 +1421,7 @@ Entities.Item
     Serial Guid?
     PentagramElement byte
     PentagramErrtels string?
+    ExpiresAtUtc DateTime? virtual
     public Guid EnsureSerial()
     public void AssignValues(Item otherItem)
     public override string ToString()

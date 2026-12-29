@@ -1218,7 +1218,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     CharacterId = table.Column<Guid>(type: "uuid", nullable: true),
                     EffectNumber = table.Column<short>(type: "smallint", nullable: false),
                     ExpiresAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                    Value = table.Column<float>(type: "real", nullable: false)
+                    Value = table.Column<float>(type: "real", nullable: false),
+                    IsPurchased = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -2454,7 +2455,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     PetExperience = table.Column<int>(type: "integer", nullable: false),
                     Serial = table.Column<Guid>(type: "uuid", nullable: true),
                     PentagramElement = table.Column<byte>(type: "smallint", nullable: false),
-                    PentagramErrtels = table.Column<string>(type: "text", nullable: true)
+                    PentagramErrtels = table.Column<string>(type: "text", nullable: true),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
