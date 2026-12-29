@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.CashShop;
 
 using System.Reflection;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
@@ -97,6 +98,94 @@ internal class SharedCoinsTests : CashShopTestBase
         var change = CoinBalances.Of(account) - before;
         Assert.That(change, Is.EqualTo(new CoinBalances(-4, 14, 0)));
         Assert.That((change.IsZero, (before - before).IsZero), Is.EqualTo((false, true)));
+    }
+
+    /// <summary>SaveProgressAsync persists real player progress (zen, items, coins) when InMemorySharedAccountStore is active, including normal saves when no coin delta exists.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SaveProgressPersistsPlayerStateWithInMemorySharedAccountStoreAsync()
+    {
+        var store = new InMemorySharedAccountStore();
+        SharedAccountStore.Current = store;
+
+        var account = this.Player.Account!;
+        account.LoginName = "player_save_test";
+        account.WCoinC = 200;
+        account.WCoinP = 50;
+        account.GoblinPoints = 10;
+        SharedCoinCoordinator.SetBaseline(account, CoinBalances.Of(account));
+
+        // 1. Even before the account exists in the shared store, normal non-coin progress saves cleanly.
+        var character = this.Player.SelectedCharacter!;
+        character.Inventory!.Money = 12345;
+        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(character.Inventory.Money, Is.EqualTo(12345));
+
+        // 2. Once seeded in the shared store, progress + coin delta both commit atomically via 2PC.
+        store.UpsertAccount(new SharedAccount(account.LoginName, "h", "s", "p@x.io", AccountState.Normal, "en", null, new CoinBalances(200, 50, 10)));
+        character.Inventory.Money = 67890;
+        account.WCoinC = 175;
+        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(character.Inventory.Money, Is.EqualTo(67890));
+            Assert.That(account.WCoinC, Is.EqualTo(175));
+        });
+        Assert.That((await store.FindAsync(account.LoginName).ConfigureAwait(false))!.Coins, Is.EqualTo(new CoinBalances(175, 50, 10)));
+
+        // 3. Pending shared grant applies cleanly and updates local balance + baseline.
+        Assert.That(store.EnqueuePendingGrant(account.LoginName, CashShopCoinType.WCoinC, 25, this.World.Clock.UtcNow, "grant-save-1"), Is.True);
+        await SharedCoins.Instance.ApplyGrantsAsync(this.Player).ConfigureAwait(false);
+        Assert.That(account.WCoinC, Is.EqualTo(200));
+        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>Non-coordinated ISharedAccountStore saves via TrySyncCoinsAsync, rolls back on failed local save, and applies pending grants.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NonCoordinatedSharedAccountStoreSyncsAndRollsBackOnFailureAsync()
+    {
+        var inner = new InMemorySharedAccountStore();
+        var store = new NonCoordinatedAdapter(inner);
+        SharedAccountStore.Current = store;
+
+        var account = this.Player.Account!;
+        account.LoginName = "noncoord_user";
+        account.WCoinC = 300;
+        account.WCoinP = 20;
+        account.GoblinPoints = 5;
+        inner.UpsertAccount(new SharedAccount(account.LoginName, "h", "s", "n@x.io", AccountState.Normal, "en", null, new CoinBalances(300, 20, 5)));
+        SharedCoinCoordinator.SetBaseline(account, CoinBalances.Of(account));
+
+        // Unchanged coins still allow saving progress.
+        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // Changed coins sync on success.
+        account.WCoinC = 260;
+        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That((await inner.FindAsync(account.LoginName).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(260));
+
+        // Failed local save rolls back the synced coin delta and baseline.
+        account.WCoinC = 210;
+        var failed = await SharedCoins.Instance.SaveAsync(this.Player, () => new(false)).ConfigureAwait(false);
+        Assert.That(failed, Is.False);
+        Assert.That((await inner.FindAsync(account.LoginName).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(260));
+        Assert.That(SharedCoinCoordinator.EnsureBaseline(account).WCoinC, Is.EqualTo(260));
+    }
+
+    private sealed class NonCoordinatedAdapter(InMemorySharedAccountStore inner) : ISharedAccountStore
+    {
+        public ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
+            => inner.FindAsync(loginName, cancellationToken);
+
+        public ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+            => inner.AddCoinsAsync(loginName, change, cancellationToken);
+
+        public ValueTask<(CoinBalances Before, CoinBalances After)?> AddCoinsAndReportAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+            => inner.AddCoinsAndReportAsync(loginName, change, cancellationToken);
+
+        public ValueTask<SharedCoinGrantApplyResult?> ApplyPendingGrantsAsync(string loginName, DateTime nowUtc, CancellationToken cancellationToken = default)
+            => inner.ApplyPendingGrantsAsync(loginName, nowUtc, cancellationToken);
     }
 
     private sealed class Shared : ISharedCoins

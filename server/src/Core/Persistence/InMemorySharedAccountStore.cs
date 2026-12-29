@@ -8,13 +8,16 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 
-/// <summary>Thread-safe in-memory implementation of <see cref="ISharedAccountStore"/> for offline testing and single-realm development.</summary>
-public sealed class InMemorySharedAccountStore : ISharedAccountStore
+/// <summary>Thread-safe in-memory implementation of <see cref="ICoordinatedSharedCoinStore"/> for offline testing and single-realm development.</summary>
+public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, SharedAccount> _accounts = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<GrantRecord> _grants = [];
     private readonly HashSet<string> _references = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PreparedRecord> _prepared = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _recoveryLocks = new(StringComparer.Ordinal);
+    private readonly HashSet<long> _operationLocks = [];
 
     /// <summary>Inserts or replaces a shared account entry.</summary>
     /// <param name="account">The shared account record.</param>
@@ -191,6 +194,154 @@ public sealed class InMemorySharedAccountStore : ISharedAccountStore
         }
     }
 
+    /// <inheritdoc />
+    public ValueTask<PreparedCoinTransaction?> BeginPreparedCoinChangeAsync(
+        string loginName,
+        CoinBalances change,
+        string gid,
+        long operationLockKey,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(gid))
+        {
+            return new((PreparedCoinTransaction?)null);
+        }
+
+        lock (this._gate)
+        {
+            if (this._prepared.ContainsKey(gid))
+            {
+                return new((PreparedCoinTransaction?)null);
+            }
+
+            var key = loginName.Trim();
+            if (!this._accounts.TryGetValue(key, out var account))
+            {
+                return new((PreparedCoinTransaction?)null);
+            }
+
+            var before = account.Coins;
+            var wc = (long)before.WCoinC + change.WCoinC;
+            var wp = (long)before.WCoinP + change.WCoinP;
+            var gp = (long)before.GoblinPoints + change.GoblinPoints;
+            if (wc is < 0 or > int.MaxValue || wp is < 0 or > int.MaxValue || gp is < 0 or > int.MaxValue)
+            {
+                return new((PreparedCoinTransaction?)null);
+            }
+
+            if (!this._operationLocks.Add(operationLockKey))
+            {
+                return new((PreparedCoinTransaction?)null);
+            }
+
+            var after = new CoinBalances((int)wc, (int)wp, (int)gp);
+            this._accounts[key] = account with { Coins = after };
+            this._prepared[gid] = new PreparedRecord(key, change);
+
+            return new((PreparedCoinTransaction?)new PreparedCoinTransaction(
+                gid,
+                before,
+                after,
+                new ReleaseAction(() =>
+                {
+                    lock (this._gate)
+                    {
+                        this._operationLocks.Remove(operationLockKey);
+                    }
+                })));
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask CommitPreparedAsync(string gid, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!string.IsNullOrWhiteSpace(gid))
+        {
+            lock (this._gate)
+            {
+                this._prepared.Remove(gid);
+            }
+        }
+
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask RollbackPreparedAsync(string gid, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!string.IsNullOrWhiteSpace(gid))
+        {
+            lock (this._gate)
+            {
+                if (this._prepared.Remove(gid, out var record) && this._accounts.TryGetValue(record.LoginKey, out var account))
+                {
+                    var undo = new CoinBalances(-record.Delta.WCoinC, -record.Delta.WCoinP, -record.Delta.GoblinPoints);
+                    this._accounts[record.LoginKey] = account with { Coins = SharedCoinBalanceMath.ApplyClamped(account.Coins, undo) };
+                }
+            }
+        }
+
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var prefix = $"hnmo:{SharedCoinRealm.Resolve(realmId)}:";
+        lock (this._gate)
+        {
+            IReadOnlyList<string> matches = this._prepared.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            return new(matches);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IAsyncDisposable?> TryAcquireRecoveryLockAsync(string realmId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var resolved = SharedCoinRealm.Resolve(realmId);
+        lock (this._gate)
+        {
+            if (!this._recoveryLocks.Add(resolved))
+            {
+                return new((IAsyncDisposable?)null);
+            }
+
+            return new((IAsyncDisposable?)new ReleaseAction(() =>
+            {
+                lock (this._gate)
+                {
+                    this._recoveryLocks.Remove(resolved);
+                }
+            }));
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IAsyncDisposable?> TryLockOperationAsync(long operationLockKey, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (this._gate)
+        {
+            if (!this._operationLocks.Add(operationLockKey))
+            {
+                return new((IAsyncDisposable?)null);
+            }
+
+            return new((IAsyncDisposable?)new ReleaseAction(() =>
+            {
+                lock (this._gate)
+                {
+                    this._operationLocks.Remove(operationLockKey);
+                }
+            }));
+        }
+    }
+
     private SharedCoinGrantApplyResult ApplyPendingLocked(string key, SharedAccount account, DateTime nowUtc, out HashSet<string> fullReferences)
     {
         fullReferences = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -250,5 +401,22 @@ public sealed class InMemorySharedAccountStore : ISharedAccountStore
         public string? Reason { get; } = reason;
 
         public DateTime? AppliedAtUtc { get; set; }
+    }
+
+    private sealed record PreparedRecord(string LoginKey, CoinBalances Delta);
+
+    private sealed class ReleaseAction(Action release) : IAsyncDisposable
+    {
+        private int _released;
+
+        public ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref this._released, 1) == 0)
+            {
+                release();
+            }
+
+            return default;
+        }
     }
 }
