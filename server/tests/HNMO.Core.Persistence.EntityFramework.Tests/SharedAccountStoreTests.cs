@@ -1,0 +1,164 @@
+// <copyright file="SharedAccountStoreTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.EntityFramework.Tests;
+
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.Persistence.EntityFramework.Model;
+using Microsoft.Extensions.Logging.Abstractions;
+
+/// <summary>Tests <see cref="InMemorySharedAccountStore"/> and <see cref="PostgresSharedAccountStore"/>.</summary>
+[TestFixture]
+internal sealed class SharedAccountStoreTests
+{
+    /// <summary>InMemorySharedAccountStore supports lookup, atomic coin updates, clamping, state updates, and pending/daily grants.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task InMemoryStoreCoversFullContractAsync()
+    {
+        var store = new InMemorySharedAccountStore();
+        var now = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        store.UpsertAccount(new SharedAccount("Alice", "hash", "sec", "a@b.c", AccountState.Normal, "en", null, new CoinBalances(100, 20, 5)));
+
+        Assert.That(await store.FindAsync("missing").ConfigureAwait(false), Is.Null);
+        var found = await store.FindAsync("ALICE").ConfigureAwait(false);
+        Assert.That(found?.Coins, Is.EqualTo(new CoinBalances(100, 20, 5)));
+
+        // AddCoinsAndReportAsync reports exact before/after and clamps negative to 0 and overflow to int.MaxValue.
+        var report = await store.AddCoinsAndReportAsync("alice", new CoinBalances(-500, 10, int.MaxValue)).ConfigureAwait(false);
+        Assert.That(report, Is.EqualTo((new CoinBalances(100, 20, 5), new CoinBalances(0, 30, int.MaxValue))));
+
+        // SetAccountStateAsync updates existing account and returns false for unknown account.
+        Assert.That(await store.SetAccountStateAsync("alice", AccountState.Banned).ConfigureAwait(false), Is.True);
+        Assert.That(await store.SetAccountStateAsync("nobody", AccountState.Banned).ConfigureAwait(false), Is.False);
+        Assert.That((await store.FindAsync("alice").ConfigureAwait(false))!.State, Is.EqualTo(AccountState.Banned));
+
+        // EnqueuePendingGrant + ApplyPendingGrantsAsync applies fitting grants and skips overflowing ones.
+        Assert.That(store.EnqueuePendingGrant("alice", CashShopCoinType.WCoinC, 25, now, "ref-1"), Is.True);
+        Assert.That(store.EnqueuePendingGrant("alice", CashShopCoinType.WCoinC, 25, now, "ref-1"), Is.False);
+        Assert.That(store.EnqueuePendingGrant("alice", CashShopCoinType.GoblinPoints, 10, now, "ref-overflow"), Is.True);
+
+        var applied = await store.ApplyPendingGrantsAsync("alice", now).ConfigureAwait(false);
+        Assert.That(applied, Is.EqualTo(new SharedCoinGrantApplyResult(new CoinBalances(25, 30, int.MaxValue), new CoinBalances(25, 0, 0), 1)));
+
+        // Second call is idempotent (0 newly applied).
+        var appliedAgain = await store.ApplyPendingGrantsAsync("alice", now).ConfigureAwait(false);
+        Assert.That(appliedAgain?.AppliedCount, Is.Zero);
+
+        // Daily grant is idempotent per realm+day+login+coinType.
+        var daily1 = await store.EnqueueAndApplyKeyedDailyGrantAsync("alice", "2026-06-01", CashShopCoinType.WCoinP, 15, now, "sys", "daily", "s9").ConfigureAwait(false);
+        Assert.That(daily1, Is.EqualTo(new SharedDailyOutboxResult(new CoinBalances(25, 45, int.MaxValue), 1, true, true, false)));
+
+        var daily2 = await store.EnqueueAndApplyKeyedDailyGrantAsync("alice", "2026-06-01", CashShopCoinType.WCoinP, 15, now, "sys", "daily", "s9").ConfigureAwait(false);
+        Assert.That(daily2, Is.EqualTo(new SharedDailyOutboxResult(new CoinBalances(25, 45, int.MaxValue), 0, false, true, false)));
+
+        // Overflowing daily grant sets WasBalanceFull = true and IsReferenceApplied = false.
+        var dailyFull = await store.EnqueueAndApplyKeyedDailyGrantAsync("alice", "2026-06-01", CashShopCoinType.GoblinPoints, 1, now, "sys", "daily", "s9").ConfigureAwait(false);
+        Assert.That(dailyFull?.WasInserted, Is.True);
+        Assert.That(dailyFull?.IsReferenceApplied, Is.False);
+        Assert.That(dailyFull?.WasBalanceFull, Is.True);
+    }
+
+    /// <summary>Concurrent coin updates on InMemorySharedAccountStore never lose updates.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task InMemoryStoreHandlesConcurrentCoinUpdatesAtomicallyAsync()
+    {
+        var store = new InMemorySharedAccountStore();
+        store.UpsertAccount(new SharedAccount("hero", "h", "s", "e@x", AccountState.Normal, "en", null, default));
+
+        await Task.WhenAll(Enumerable.Range(0, 100).Select(_ =>
+            Task.Run(async () => await store.AddCoinsAsync("hero", new CoinBalances(3, 2, 1)).ConfigureAwait(false)))).ConfigureAwait(false);
+
+        var final = (await store.FindAsync("hero").ConfigureAwait(false))!.Coins;
+        Assert.That(final, Is.EqualTo(new CoinBalances(300, 200, 100)));
+    }
+
+    /// <summary>PostgresSharedAccountStore validates connection string and uses parameterized SQL against data schema tables.</summary>
+    [Test]
+    public void PostgresStoreValidatesInputsAndUsesParameterizedSql()
+    {
+        Assert.Throws<ArgumentException>(() => _ = new PostgresSharedAccountStore(string.Empty));
+        Assert.Throws<ArgumentException>(() => _ = new PostgresSharedAccountStore("   "));
+
+        string[] accountSqls =
+        [
+            PostgresSharedAccountStore.FindAccountSql,
+            PostgresSharedAccountStore.LockAccountForUpdateSql,
+            PostgresSharedAccountStore.UpdateBalancesSql,
+            PostgresSharedAccountStore.UpdateAccountStateSql,
+        ];
+        foreach (var sql in accountSqls)
+        {
+            Assert.That(sql, Does.Contain("data.\"Account\""));
+            Assert.That(sql, Does.Contain("@"));
+            Assert.That(sql, Does.Not.Contain("{"));
+        }
+
+        string[] grantSqls =
+        [
+            PostgresSharedAccountStore.SelectPendingGrantsSql,
+            PostgresSharedAccountStore.MarkGrantAppliedSql,
+            PostgresSharedAccountStore.InsertDailyGrantSql,
+            PostgresSharedAccountStore.SelectGrantAppliedAtSql,
+        ];
+        foreach (var sql in grantSqls)
+        {
+            Assert.That(sql, Does.Contain("data.\"CashShopCoinGrant\""));
+            Assert.That(sql, Does.Contain("@"));
+            Assert.That(sql, Does.Not.Contain("{"));
+        }
+
+        Assert.That(PostgresSharedAccountStore.LockAccountForUpdateSql, Does.Contain("FOR UPDATE"));
+        Assert.That(PostgresSharedAccountStore.SelectPendingGrantsSql, Does.Contain("FOR UPDATE"));
+        Assert.That(PostgresSharedAccountStore.InsertDailyGrantSql, Does.Contain("ON CONFLICT (\"Reference\") DO NOTHING"));
+    }
+
+    /// <summary>Real PostgreSQL integration test covering shared account lookup, atomic coins, state updates, and daily grants.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PostgresStoreWorksEndToEndOnPostgresAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") is not { Length: > 0 })
+        {
+            Assert.Ignore("HNMO_TEST_POSTGRES isn't set.");
+        }
+
+        await using var db = await TestDatabase.CreateAsync().ConfigureAwait(false);
+        var provider = new NonCachingRepositoryProvider(() => new EntityDataContext(db.Options));
+        using (var seed = new EntityFrameworkContext(new EntityDataContext(db.Options), provider, NullLogger<EntityFrameworkContext>.Instance))
+        {
+            var account = seed.CreateNew<HNMO.Persistence.EntityFramework.Model.Account>();
+            account.LoginName = "shared1";
+            account.PasswordHash = "hash";
+            account.SecurityCode = "sec";
+            account.EMail = "s@x.io";
+            account.State = AccountState.Normal;
+            account.LanguageIsoCode = "en";
+            account.WCoinC = 50;
+            account.WCoinP = 10;
+            account.GoblinPoints = 5;
+            Assert.That(await seed.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        var store = new PostgresSharedAccountStore(db.ConnectionString);
+        var now = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        var loaded = await store.FindAsync("SHARED1").ConfigureAwait(false);
+        Assert.That(loaded?.Coins, Is.EqualTo(new CoinBalances(50, 10, 5)));
+
+        var report = await store.AddCoinsAndReportAsync("shared1", new CoinBalances(-100, 5, 20)).ConfigureAwait(false);
+        Assert.That(report, Is.EqualTo((new CoinBalances(50, 10, 5), new CoinBalances(0, 15, 25))));
+
+        Assert.That(await store.SetAccountStateAsync("shared1", AccountState.TemporarilyBanned).ConfigureAwait(false), Is.True);
+        Assert.That((await store.FindAsync("shared1").ConfigureAwait(false))!.State, Is.EqualTo(AccountState.TemporarilyBanned));
+
+        var daily1 = await store.EnqueueAndApplyKeyedDailyGrantAsync("shared1", "2026-06-01", CashShopCoinType.WCoinC, 30, now, "sys", "daily", "s9").ConfigureAwait(false);
+        Assert.That(daily1, Is.EqualTo(new SharedDailyOutboxResult(new CoinBalances(30, 15, 25), 1, true, true, false)));
+
+        var daily2 = await store.EnqueueAndApplyKeyedDailyGrantAsync("shared1", "2026-06-01", CashShopCoinType.WCoinC, 30, now, "sys", "daily", "s9").ConfigureAwait(false);
+        Assert.That(daily2, Is.EqualTo(new SharedDailyOutboxResult(new CoinBalances(30, 15, 25), 0, false, true, false)));
+    }
+}

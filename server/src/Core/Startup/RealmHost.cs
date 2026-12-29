@@ -286,7 +286,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
             if (services.GetService<ISharedAccountStore>() is { } sharedAccounts)
             {
-                SharedAccountStore.Current = sharedAccounts;
+                SharedAccountStore.Current ??= sharedAccounts;
             }
 
             await this.RecoverSharedCoinsAsync(services, realm, logger, cancellationToken).ConfigureAwait(false);
