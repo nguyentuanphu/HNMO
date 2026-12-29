@@ -18,7 +18,13 @@ using HNMO.GameLogic.Attributes;
 /// <param name="definition">The kind of monster.</param>
 /// <param name="maximumHealth">The maximum of health, if it differs from the definition.</param>
 public class MonsterAttributeHolder(MonsterDefinition definition, int? maximumHealth = null)
-    : AttributeSystem([], GetValues(definition, maximumHealth), [new AttributeRelationship(Stats.DefensePvm, 1, Stats.DefenseBase)])
+    : AttributeSystem(
+        [],
+        GetValues(definition, maximumHealth),
+        [
+            new AttributeRelationship(Stats.DefensePvm, 1, Stats.DefenseBase),
+            new AttributeRelationship(Stats.DefenseDecrement, -1, Stats.InnovationDefDecrement),
+        ])
 {
     private static readonly AttributeDefinition[] FixedFactors =
         [Stats.DamageReceiveDecrement, Stats.DefenseDecrement, Stats.AttackDamageIncrease, Stats.ShieldBypassChance];

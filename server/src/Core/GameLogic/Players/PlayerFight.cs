@@ -179,6 +179,17 @@ internal sealed class PlayerFight : IDisposable
             }
         }
 
+        if (invincibility)
+        {
+            this._presence.Views.Start();
+            if (change is not null)
+            {
+                await change.ShowAsync().ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         this._player.OnHitBy(attacker);
         if (hit.Hit.TotalDamage > 0)
         {
@@ -192,7 +203,11 @@ internal sealed class PlayerFight : IDisposable
         }
 
         _ = this._player.RunLoggedAsync(async () => await this._lateDamage.ReflectAsync(hit.Hit, attacker, this._player).ConfigureAwait(false));
-        this.WearOff(ItemWear.SelectArmorSlot(this._random), ItemWear.GetArmorLoss(this.CombatAttributes[CombatAttribute.DurabilityReductionFactor]));
+        this.WearOff(
+            ItemWear.SelectArmorSlot(this._random),
+            ItemWear.GetArmorLoss(
+                this.CombatAttributes[CombatAttribute.DurabilityReductionFactor],
+                this._attributes[Stats.WeaponAndArmorDurationIncrease]));
         this._presence.Views.Start();
         PlayerKilling.OnHit(this._player, attacker, hit.Hit);
         if (death is not null)
@@ -390,6 +405,11 @@ internal sealed class PlayerFight : IDisposable
             return;
         }
 
+        if (item.ItemSlot == EquipmentSlots.PetSlot && !item.IsTrainablePet())
+        {
+            loss = ItemWear.ApplyPetDurationIncrease(loss, this._attributes[Stats.PetDurationIncrease]);
+        }
+
         double old;
         lock (this._inventory.ItemStorage)
         {
@@ -482,8 +502,7 @@ internal sealed class PlayerFight : IDisposable
     private static double NormalizeChance(float value) => value > 1f ? Math.Clamp(value / 100.0, 0.0, 1.0) : Math.Clamp(value, 0.0, 1.0);
 
     private bool HasItemDurabilityProtection()
-        => this._attributes[Stats.ItemDurabilityProtection] > 0
-            || this._inventory.Items.Any(i => i.Definition is { Group: 13, Number: 82 });
+        => this._attributes[Stats.ItemDurabilityProtection] > 0;
 
     private void ApplyHitRecoveries()
     {

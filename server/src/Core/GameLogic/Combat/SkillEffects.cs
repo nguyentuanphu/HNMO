@@ -51,8 +51,49 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
         }
 
         await MasterSkillProcs.TryApplyAsync(skill, attacker, target, hit, this._lateDamage, random).ConfigureAwait(false);
+        await this.TryApplyAttributeProcsAsync(attacker, target, hit).ConfigureAwait(false);
 
         return true;
+    }
+
+    /// <summary>Applies weapon/mastery chance-based effects (mace/mastery stun, Crystal Sword ice) after a damaging hit.</summary>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="hit">The hit information.</param>
+    /// <returns>The task.</returns>
+    internal async ValueTask TryApplyAttributeProcsAsync(ICombatant attacker, IAttackable target, HitInfo hit)
+    {
+        if (!target.IsAlive || hit.TotalDamage < 1 || attacker is not Player { Attributes: { } attackerAttributes })
+        {
+            return;
+        }
+
+        var stunChance = Math.Max(0f, attackerAttributes[Stats.MasteryStunChance]);
+        if (attackerAttributes[Stats.IsMaceEquipped] > 0)
+        {
+            stunChance += Math.Max(0f, attackerAttributes[Stats.MaceMasteryStunChance]);
+        }
+
+        if (stunChance > 0
+            && !target.HasEffect(MasterSkillProcs.StunEffectNumber)
+            && random.NextRandomBool(NormalizeChance(stunChance)))
+        {
+            await target.MagicEffectList.AddEffectAsync(new MagicEffect(
+                new MagicEffectDefinition { Number = MasterSkillProcs.StunEffectNumber, Name = "Stun" },
+                TimeSpan.FromSeconds(2),
+                [new EffectPowerUp(Stats.IsStunned, new ConstantElement(1f))])).ConfigureAwait(false);
+        }
+
+        var iceChance = Math.Max(0f, attackerAttributes[Stats.CrystalSwordIceChance]);
+        if (iceChance > 0
+            && !target.HasEffect(MasterSkillProcs.SlowEffectNumber)
+            && random.NextRandomBool(NormalizeChance(iceChance)))
+        {
+            await target.MagicEffectList.AddEffectAsync(new MagicEffect(
+                new MagicEffectDefinition { Number = MasterSkillProcs.SlowEffectNumber, Name = "Ice" },
+                TimeSpan.FromSeconds(5),
+                [new EffectPowerUp(Stats.IsIced, new ConstantElement(1f))])).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Makes an effect which somebody gives to itself, for example with a potion.</summary>
@@ -86,12 +127,33 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
         return definition.DurationDependsOnTargetLevel && divisor > 0 ? target.Attributes[CombatAttribute.Level] / divisor : 0;
     }
 
+    private static double NormalizeChance(float value) => value > 1f ? Math.Clamp(value / 100.0, 0.0, 1.0) : Math.Clamp(value, 0.0, 1.0);
+
+    private static bool IsSleepDefinition(MagicEffectDefinition definition, bool isPvp, IReadOnlyList<EffectPowerUp> additions)
+    {
+        if (Changes(additions, Stats.IsAsleep))
+        {
+            return true;
+        }
+
+        var defs = isPvp && definition.PowerUpDefinitionsPvp.Count > 0 ? definition.PowerUpDefinitionsPvp : definition.PowerUpDefinitions;
+        return defs.Any(x => x.TargetAttribute?.Equals(Stats.IsAsleep) is true);
+    }
+
     private MagicEffect? Create(MagicEffectDefinition definition, ICombatant attacker, IAttackable target, HitInfo hit, bool isPvp, IReadOnlyList<EffectPowerUp> additions)
     {
         var chance = isPvp ? definition.ChancePvp ?? definition.Chance : definition.Chance;
-        if (chance is not null && !random.NextRandomBool(this.GetValue(chance)))
+        var sleepBonus = IsSleepDefinition(definition, isPvp, additions)
+            ? Math.Max(0f, attributes[Stats.SleepStrBonusChance])
+            : 0f;
+        if (chance is not null || sleepBonus > 0)
         {
-            return null;
+            var baseChance = chance is not null ? this.GetValue(chance) : 1f;
+            var totalChance = Math.Clamp(baseChance + (float)NormalizeChance(sleepBonus), 0f, 1f);
+            if (!random.NextRandomBool(totalChance))
+            {
+                return null;
+            }
         }
 
         var duration = isPvp ? definition.DurationPvp ?? definition.Duration : definition.Duration;

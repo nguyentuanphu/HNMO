@@ -638,6 +638,47 @@ public sealed class PentagramService
         return Math.Clamp(baseRate + bonusPct, 0, 100);
     }
 
+    private static List<ConsumedItemSnapshot> SnapshotItems(IReadOnlyList<Item> items)
+    {
+        var snapshots = new List<ConsumedItemSnapshot>(items.Count);
+        foreach (var item in items)
+        {
+            if (item.Definition is { } definition)
+            {
+                snapshots.Add(new ConsumedItemSnapshot(
+                    item.ItemSlot,
+                    definition,
+                    item.Level,
+                    item.Durability,
+                    item.PentagramElement,
+                    item.PentagramErrtels,
+                    item.HasSkill,
+                    item.SocketCount));
+            }
+        }
+
+        return snapshots;
+    }
+
+    private static async ValueTask RestoreItemsAsync(Player player, IInventoryStorage inventory, IReadOnlyList<ConsumedItemSnapshot> snapshots)
+    {
+        foreach (var snap in snapshots)
+        {
+            var restored = player.PersistenceContext.CreateNew<Item>();
+            restored.Definition = snap.Definition;
+            restored.Level = snap.Level;
+            restored.Durability = snap.Durability;
+            restored.PentagramElement = snap.PentagramElement;
+            restored.PentagramErrtels = snap.PentagramErrtels;
+            restored.HasSkill = snap.HasSkill;
+            restored.SocketCount = snap.SocketCount;
+            if (!await inventory.AddItemAsync(snap.Slot, restored).ConfigureAwait(false))
+            {
+                await inventory.AddItemAsync(restored).ConfigureAwait(false);
+            }
+        }
+    }
+
     private async ValueTask<PentagramCommandResult> EquipAsync(Player player, SeasonNineSystemsConfiguration settings, byte fromSlot)
     {
         if (player.Inventory is not { } inventory || inventory.GetItem(fromSlot) is not { } item || item.Definition is not { } def)
@@ -894,6 +935,7 @@ public sealed class PentagramService
             return this.Fail(player, settings, "not_enough_zen", "Not enough Zen to level up Errtel.");
         }
 
+        var materialSnapshots = SnapshotItems(consumedMaterials);
         foreach (var mat in consumedMaterials)
         {
             await inventory.RemoveItemAsync(mat).ConfigureAwait(false);
@@ -916,6 +958,7 @@ public sealed class PentagramService
         if (!await player.SaveProgressAsync().ConfigureAwait(false))
         {
             pentagram.PentagramErrtels = prevErrtels;
+            await RestoreItemsAsync(player, inventory, materialSnapshots).ConfigureAwait(false);
             if (cost > 0)
             {
                 player.TryAddMoney(cost);
@@ -1034,6 +1077,7 @@ public sealed class PentagramService
             return this.Fail(player, settings, "not_enough_zen", "Not enough Zen.");
         }
 
+        var consumedSnapshots = SnapshotItems(consumed);
         foreach (var mat in consumed)
         {
             await inventory.RemoveItemAsync(mat).ConfigureAwait(false);
@@ -1053,6 +1097,7 @@ public sealed class PentagramService
         {
             await inventory.RemoveItemAsync(resultItem).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(resultItem).ConfigureAwait(false);
+            await RestoreItemsAsync(player, inventory, consumedSnapshots).ConfigureAwait(false);
             if (zenCost > 0)
             {
                 player.TryAddMoney(zenCost);
@@ -1069,4 +1114,14 @@ public sealed class PentagramService
 
     private PentagramCommandResult Fail(Player player, SeasonNineSystemsConfiguration settings, string code, string message)
         => new(false, code, message, this.BuildStateJson(player, settings, false, code, message));
+
+    private readonly record struct ConsumedItemSnapshot(
+        byte Slot,
+        ItemDefinition Definition,
+        byte Level,
+        double Durability,
+        byte PentagramElement,
+        string? PentagramErrtels,
+        bool HasSkill,
+        int SocketCount);
 }

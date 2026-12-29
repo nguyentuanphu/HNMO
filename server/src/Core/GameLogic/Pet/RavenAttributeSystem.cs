@@ -48,5 +48,7 @@ public sealed class RavenAttributeSystem(IAttributeSystem owner) : ICombatAttrib
     };
 
     private float GetDamage(int start, int leadershipDivisor)
-        => (start + (15 * this.Level) + ((int)owner[Stats.TotalLeadership] / leadershipDivisor)) * (1 + (owner[Stats.ScepterRise] / 100));
+        => (start + (15 * this.Level) + ((int)owner[Stats.TotalLeadership] / leadershipDivisor))
+            * (1 + (owner[Stats.ScepterRise] / 100))
+            * (1 + owner[Stats.RavenAttackDamageIncrease]);
 }
