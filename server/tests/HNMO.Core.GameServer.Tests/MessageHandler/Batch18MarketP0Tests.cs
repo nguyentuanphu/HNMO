@@ -62,7 +62,7 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
     {
         var market = new MarketPlugIn
         {
-            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 10, FeePercent = 10, BuyerAccessFee = 0, AllowWCoinC = true, AllowWCoinP = false },
+            Configuration = new MarketConfiguration { SafeZoneOnly = false, ListingZenFee = 10, FeePercent = 10, AccessFee = 0, BuyerAccessFee = 0, AllowWCoinC = true, AllowWCoinP = false },
             StateStore = this._store,
             SavePlayer = _ => true,
         };
@@ -206,7 +206,7 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
         Assert.That(market.TryCreateListingAtSlot(this.Player, 12, "WCoinP", 100, out var currErr), Is.False);
         Assert.That(currErr, Is.EqualTo("currencyDisabled"));
 
-        // PayAccess succeeds once and is idempotent; insufficient buyer fee fails cleanly.
+        // PayAccess succeeds once, grants both seller & buyer access, and is idempotent.
         var handler = new HnmoMarketCommandHandlerPlugIn();
         _ = this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, BuildMarket(HnmoMarketCommand.HnmoMarketActionType.PayAccess, 0, 0, 0, string.Empty)).ConfigureAwait(false);
@@ -216,9 +216,23 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
         Assert.That(market.TryPayAccess(this.Player, isBuyer: false, out _), Is.True);
         Assert.That(this.Player.Account.WCoinC, Is.EqualTo(10));
 
-        Assert.That(market.TryPayAccess(this.Player, isBuyer: true, out var feeErr), Is.False);
-        Assert.That(feeErr, Is.EqualTo("notEnoughCoins"));
+        // Seller fee already grants buyer access without charging BuyerAccessFee again.
+        Assert.That(market.TryPayAccess(this.Player, isBuyer: true, out _), Is.True);
         Assert.That(this.Player.Account.WCoinC, Is.EqualTo(10));
+
+        // An unpaid buyer account with insufficient coins fails cleanly.
+        var savedLogin = this.Player.Account.LoginName;
+        this.Player.Account.LoginName = "unpaidbuyer";
+        try
+        {
+            Assert.That(market.TryPayAccess(this.Player, isBuyer: true, out var feeErr), Is.False);
+            Assert.That(feeErr, Is.EqualTo("notEnoughCoins"));
+            Assert.That(this.Player.Account.WCoinC, Is.EqualTo(10));
+        }
+        finally
+        {
+            this.Player.Account.LoginName = savedLogin;
+        }
 
         // SavesDisabled blocks all mutating calls cleanly without touching state.
         SetSavesDisabled(this.Player, true);

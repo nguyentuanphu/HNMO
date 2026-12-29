@@ -97,7 +97,7 @@ internal sealed class Batch4AddendumTests : CashShopTestBase
         var store = new RecordingStateStore(events);
         var mk = new MarketPlugIn
         {
-            Configuration = new() { FileName = "b4-mk.json", SafeZoneOnly = false, ListingZenFee = 30 },
+            Configuration = new() { FileName = "b4-mk.json", SafeZoneOnly = false, ListingZenFee = 30, AccessFee = 0 },
             StateStore = store,
         };
         this.Player.Account!.LoginName = "b4mk";

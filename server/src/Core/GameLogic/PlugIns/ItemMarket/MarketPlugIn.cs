@@ -162,7 +162,9 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
         var fee = Math.Max(0, isBuyer ? cfg.BuyerAccessFee : cfg.AccessFee);
         var current = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
-        if (current is not null && (isBuyer ? current.BuyerAccessPaid.Contains(account.LoginName) : current.SellerAccessPaid.Contains(account.LoginName)))
+        if (current is not null && (isBuyer
+                ? (current.BuyerAccessPaid.Contains(account.LoginName) || current.SellerAccessPaid.Contains(account.LoginName))
+                : current.SellerAccessPaid.Contains(account.LoginName)))
         {
             return true;
         }
@@ -205,6 +207,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 else
                 {
                     state.SellerAccessPaid.Add(account.LoginName);
+                    state.BuyerAccessPaid.Add(account.LoginName);
                 }
 
                 return state;
@@ -268,7 +271,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
-        if (cfg.BuyerAccessFee > 0 && (snapshot is null || !snapshot.BuyerAccessPaid.Contains(account.LoginName)))
+        if (cfg.BuyerAccessFee > 0 && (snapshot is null || (!snapshot.BuyerAccessPaid.Contains(account.LoginName) && !snapshot.SellerAccessPaid.Contains(account.LoginName))))
         {
             error = "buyerAccessRequired";
             return false;
@@ -1062,6 +1065,13 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
+        var currentState = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+        if (cfg.AccessFee > 0 && (currentState is null || !currentState.SellerAccessPaid.Contains(account.LoginName)))
+        {
+            error = "sellerAccessRequired";
+            return false;
+        }
+
         var itemCode = $"{group}:{number}";
         if (cfg.BannedItems.Contains(itemCode, StringComparer.OrdinalIgnoreCase))
         {
@@ -1088,7 +1098,6 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return false;
         }
 
-        var currentState = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
         if (currentState is not null
             && currentState.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase)) >= Math.Max(1, cfg.MaxListingsPerAccount))
         {

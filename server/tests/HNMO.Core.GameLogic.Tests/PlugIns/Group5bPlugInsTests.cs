@@ -99,7 +99,7 @@ internal sealed class Group5bPlugInsTests : GameContextTestBase
         marketItem.Durability = 1;
         await player.Inventory.AddItemAsync(14, marketItem).ConfigureAwait(false);
 
-        var mk = new MarketPlugIn { Configuration = new MarketConfiguration { FileName = "mem", SafeZoneOnly = false }, StateStore = store };
+        var mk = new MarketPlugIn { Configuration = new MarketConfiguration { FileName = "mem", SafeZoneOnly = false, AccessFee = 0 }, StateStore = store };
         Assert.That(typeof(MarketPlugIn).GUID, Is.EqualTo(Guid.Parse("A41D9B83-27F6-409C-B1E4-5C83D2F6E790")));
         Assert.That(mk.TryCreateListing(player, 14, 13, 0, "WCoinC", 50, out _), Is.True);
         Assert.That(player.Inventory.GetItem(14), Is.Null);

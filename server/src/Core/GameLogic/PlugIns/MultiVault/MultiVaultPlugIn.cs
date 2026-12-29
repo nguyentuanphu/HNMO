@@ -17,9 +17,10 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Vault;
+using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
-/// <summary>Manages multiple vault pages per account and <c>/vault</c> switching/purchasing.</summary>
+/// <summary>Manages multiple DB-backed vault <see cref="ItemStorage"/> pages per account and <c>/vault</c> switching/purchasing.</summary>
 [Guid("9D1E4F28-7A3B-4C95-B812-6F0E3C7D9A24")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.MultiVaultPlugIn_Name), Description = nameof(PlugInResources.MultiVaultPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -162,52 +163,6 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
         await player.ShowAsync<IHnmoVaultPageViewPlugIn>(v => v.ShowVaultPagesAsync(json)).ConfigureAwait(false);
     }
 
-    private static StoredVaultItem SnapshotItem(Player player, Item item)
-    {
-        var full = MarketItemSnapshot.Capture(item);
-        var snapshot = new StoredVaultItem
-        {
-            ItemSlot = item.ItemSlot,
-            Group = full.Group,
-            Number = full.Number,
-            DefinitionId = full.DefinitionId,
-            Level = full.Level,
-            Durability = full.Durability,
-            HasSkill = full.HasSkill,
-            SocketCount = full.SocketCount,
-            PetExperience = full.PetExperience,
-            Serial = full.Serial,
-            StorePrice = item.StorePrice,
-            ExpiresAtUtc = full.ExpiresAtUtc,
-            PentagramElement = full.PentagramElement,
-            PentagramErrtels = full.PentagramErrtels,
-            IsBound = player.GameContext.Restrictions.IsBound(item),
-        };
-
-        foreach (var optSnap in full.Options)
-        {
-            snapshot.Options.Add(new StoredVaultOption
-            {
-                OptionId = optSnap.OptionId,
-                OptionTypeId = optSnap.OptionTypeId ?? Guid.Empty,
-                Number = optSnap.Number,
-                Level = optSnap.Level,
-                Index = optSnap.Index,
-            });
-        }
-
-        foreach (var setSnap in full.ItemSets)
-        {
-            snapshot.ItemSets.Add(new StoredVaultItemSet
-            {
-                ItemSetGroupId = setSnap.ItemSetGroupId,
-                AncientSetDiscriminator = setSnap.AncientSetDiscriminator,
-            });
-        }
-
-        return snapshot;
-    }
-
     private static Item? RestoreItem(Player player, StoredVaultItem snapshot)
     {
         var full = new MarketItemSnapshot
@@ -283,6 +238,9 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             }
 
             account.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
+            var oldStorage = account.Vault;
+            var oldStorageId = oldStorage.GetId();
+
             var existingState = this.StateStore.Read<MultiVaultState>(cfg.FileName, SectionKey);
             var existingMeta = existingState?.Accounts.GetValueOrDefault(account.LoginName);
 
@@ -294,29 +252,77 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                 return (true, $"Switched to vault page {clampedTargetPage + 1}.");
             }
 
-            var outgoing = account.Vault.Items.Select(item => SnapshotItem(player, item)).ToList();
-            List<StoredVaultItem> incoming = existingMeta is not null && existingMeta.Pages.TryGetValue(clampedTargetPage, out var stored)
-                ? [.. stored]
-                : [];
+            var hasTargetMapping = existingMeta is not null
+                && existingMeta.StorageIds.TryGetValue(clampedTargetPage, out var existingTargetId)
+                && existingTargetId != Guid.Empty;
+            var targetStorageId = hasTargetMapping ? existingMeta!.StorageIds[clampedTargetPage] : Guid.Empty;
 
-            var oldItems = account.Vault.Items.ToList();
-            account.Vault.Items.Clear();
-            foreach (var oldItem in oldItems)
+            ItemStorage? targetStorage = null;
+            var createdTargetStorage = false;
+            if (targetStorageId != Guid.Empty)
             {
-                await player.PersistenceContext.DeleteAsync(oldItem).ConfigureAwait(false);
+                targetStorage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(targetStorageId).ConfigureAwait(false);
             }
 
-            var addedItems = new List<Item>(incoming.Count);
-            foreach (var snap in incoming)
+            if (targetStorage is null || ReferenceEquals(targetStorage, oldStorage) || targetStorage.GetId() == oldStorageId)
             {
-                if (RestoreItem(player, snap) is { } restored)
+                targetStorage = player.PersistenceContext.CreateNew<ItemStorage>();
+                targetStorageId = targetStorage.GetId();
+                createdTargetStorage = true;
+
+                // One-time read-only migration from legacy sidecar Pages when this page has never been assigned a DB ItemStorage yet.
+                if (!hasTargetMapping
+                    && existingMeta is not null
+                    && existingMeta.Pages.TryGetValue(clampedTargetPage, out var legacyItems)
+                    && legacyItems.Count > 0)
                 {
-                    account.Vault.Items.Add(restored);
-                    addedItems.Add(restored);
+                    foreach (var snap in legacyItems)
+                    {
+                        if (RestoreItem(player, snap) is { } migrated)
+                        {
+                            targetStorage.Items.Add(migrated);
+                        }
+                    }
                 }
             }
 
-            // Persist the DB vault swap FIRST before updating the page file so a refused/failed DB save cannot duplicate items.
+            // Record crash-recovery metadata (IDs + UnconfirmedPages) BEFORE swapping account.Vault.
+            // Never serialize item data into sidecar files; every item stays in its own DB ItemStorage row.
+            try
+            {
+                this.StateStore.Update<MultiVaultState>(
+                    cfg.FileName,
+                    SectionKey,
+                    existing =>
+                    {
+                        var state = existing ?? new MultiVaultState();
+                        if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                        {
+                            rec = new AccountVaultMeta();
+                            state.Accounts[account.LoginName] = rec;
+                        }
+
+                        var savePage = Math.Max(0, rec.ActivePage);
+                        rec.StorageIds[savePage] = oldStorageId;
+                        rec.StorageIds[clampedTargetPage] = targetStorageId;
+                        rec.UnconfirmedPages.Add(savePage);
+                        rec.UnconfirmedPages.Add(clampedTargetPage);
+                        return state;
+                    });
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Vault page metadata write failed before switch for account {Account}; aborting without mutating DB vault.", account.LoginName);
+                if (createdTargetStorage)
+                {
+                    await player.PersistenceContext.DeleteAsync(targetStorage).ConfigureAwait(false);
+                }
+
+                return (false, "Failed to save vault metadata.");
+            }
+
+            // Swap the active DB ItemStorage reference and commit in a single DB transaction.
+            account.Vault = targetStorage;
             bool saved;
             try
             {
@@ -324,24 +330,42 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
             }
             catch (Exception ex)
             {
-                player.Logger.LogWarning(ex, "Vault page switch DB save threw for account {Account}; rolling back in-memory vault.", account.LoginName);
+                player.Logger.LogWarning(ex, "Vault page switch DB save threw for account {Account}; rolling back active vault reference.", account.LoginName);
                 saved = false;
             }
 
             if (!saved)
             {
-                account.Vault.Items.Clear();
-                foreach (var newItem in addedItems)
+                account.Vault = oldStorage;
+                if (createdTargetStorage)
                 {
-                    await player.PersistenceContext.DeleteAsync(newItem).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(targetStorage).ConfigureAwait(false);
                 }
 
-                foreach (var snap in outgoing)
+                try
                 {
-                    if (RestoreItem(player, snap) is { } reverted)
-                    {
-                        account.Vault.Items.Add(reverted);
-                    }
+                    this.StateStore.Update<MultiVaultState>(
+                        cfg.FileName,
+                        SectionKey,
+                        existing =>
+                        {
+                            var state = existing ?? new MultiVaultState();
+                            if (state.Accounts.TryGetValue(account.LoginName, out var rec))
+                            {
+                                rec.UnconfirmedPages.Remove(currentPage);
+                                rec.UnconfirmedPages.Remove(clampedTargetPage);
+                                if (createdTargetStorage && !hasTargetMapping)
+                                {
+                                    rec.StorageIds.Remove(clampedTargetPage);
+                                }
+                            }
+
+                            return state;
+                        });
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Failed to clear UnconfirmedPages after rolled-back vault switch for account {Account}.", account.LoginName);
                 }
 
                 if (player.Vault is not null)
@@ -353,24 +377,35 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
                 return (false, "Failed to save vault changes.");
             }
 
-            this.StateStore.Update<MultiVaultState>(
-                cfg.FileName,
-                SectionKey,
-                existing =>
-                {
-                    var state = existing ?? new MultiVaultState();
-                    if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+            // Best-effort post-commit metadata finalization. The DB transaction has already committed both ItemStorage rows,
+            // so a failure here can never lose or duplicate any item.
+            try
+            {
+                this.StateStore.Update<MultiVaultState>(
+                    cfg.FileName,
+                    SectionKey,
+                    existing =>
                     {
-                        rec = new AccountVaultMeta();
-                        state.Accounts[account.LoginName] = rec;
-                    }
+                        var state = existing ?? new MultiVaultState();
+                        if (!state.Accounts.TryGetValue(account.LoginName, out var rec))
+                        {
+                            rec = new AccountVaultMeta();
+                            state.Accounts[account.LoginName] = rec;
+                        }
 
-                    var savePage = Math.Max(0, rec.ActivePage);
-                    rec.Pages[savePage] = outgoing;
-                    rec.Pages.Remove(clampedTargetPage);
-                    rec.ActivePage = clampedTargetPage;
-                    return state;
-                });
+                        var savePage = Math.Max(0, rec.ActivePage);
+                        rec.StorageIds[savePage] = oldStorageId;
+                        rec.StorageIds[clampedTargetPage] = targetStorageId;
+                        rec.UnconfirmedPages.Remove(savePage);
+                        rec.UnconfirmedPages.Remove(clampedTargetPage);
+                        rec.ActivePage = clampedTargetPage;
+                        return state;
+                    });
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Post-commit vault metadata update failed for account {Account}; DB storage rows remain intact.", account.LoginName);
+            }
 
             if (player.Vault is not null)
             {
@@ -397,6 +432,13 @@ public class MultiVaultPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Mult
 
         public int PurchasedExtraVaults { get; set; }
 
+        /// <summary>Gets or sets the DB <see cref="ItemStorage"/> identifier for each 0-based vault page.</summary>
+        public Dictionary<int, Guid> StorageIds { get; set; } = [];
+
+        /// <summary>Gets or sets 0-based pages whose switch metadata was written before DB commit confirmation.</summary>
+        public HashSet<int> UnconfirmedPages { get; set; } = [];
+
+        /// <summary>Gets or sets legacy sidecar snapshots retained read-only for one-time migration and backward compatibility.</summary>
         public Dictionary<int, List<StoredVaultItem>> Pages { get; set; } = [];
 
         /// <summary>Gets or sets unknown or future account-level fields preserved across JSON round-trips.</summary>
