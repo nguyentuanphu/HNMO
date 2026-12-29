@@ -344,11 +344,16 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         }
 
         var facts = links.SelectMany(x => x.Items).Select(x => new ItemFacts(x, player.GameContext.ItemStatSettings)).ToList();
-        rate += facts.Exists(x => x.HasLuck) ? this.Settings.SuccessPercentageAdditionForLuck : 0;
-        rate += facts.Exists(x => x.IsExcellent) ? this.Settings.SuccessPercentageAdditionForExcellentItem : 0;
-        rate += facts.Exists(x => x.IsAncient) ? this.Settings.SuccessPercentageAdditionForAncientItem : 0;
-        rate += facts.Exists(x => x.HasGuardianOption) ? this.Settings.SuccessPercentageAdditionForGuardianItem : 0;
-        rate += facts.Exists(x => x.Item.SocketCount > 0) ? this.Settings.SuccessPercentageAdditionForSocketItem : 0;
+        int[] adjustments =
+        [
+            facts.Exists(x => x.HasLuck) ? this.Settings.SuccessPercentageAdditionForLuck : 0,
+            facts.Exists(x => x.IsExcellent) ? this.Settings.SuccessPercentageAdditionForExcellentItem : 0,
+            facts.Exists(x => x.IsAncient) ? this.Settings.SuccessPercentageAdditionForAncientItem : 0,
+            facts.Exists(x => x.HasGuardianOption) ? this.Settings.SuccessPercentageAdditionForGuardianItem : 0,
+            facts.Exists(x => x.Item.SocketCount > 0) ? this.Settings.SuccessPercentageAdditionForSocketItem : 0,
+        ];
+        rate += adjustments.Where(a => a > 0).Sum(a => (long)a);
+        rate += adjustments.Where(a => a < 0).Select(a => (long)a).DefaultIfEmpty(0).Min();
         return (byte)Math.Clamp(MixRates.GetPercentage((int)Math.Clamp(rate, -1000, 1000), 0, talismans, this.Settings.MaximumSuccessPercent), 0, 100);
 
         bool TryAddByPrice(IEnumerable<Item> items, Func<Item, long?> getPrice, int divisor)

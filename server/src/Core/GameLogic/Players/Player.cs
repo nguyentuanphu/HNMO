@@ -994,6 +994,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         return made.IsCompleted ? isReceived : this.CanReceiveMoney(this.GetMoneyOfDrop(part));
     }
 
+    /// <summary>Saves the progress immediately after a Chaos/NPC mix once <see cref="TryBackUp"/> has synced the window contents.</summary>
+    /// <returns><c>false</c> if it wasn't saved.</returns>
+    internal ValueTask<bool> SaveProgressAfterMixAsync() => this._persistence.SaveAsync(ignoreDefer: true);
+
     /// <summary>Saves the progress, and tells more about the result.</summary>
     /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
     internal ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();

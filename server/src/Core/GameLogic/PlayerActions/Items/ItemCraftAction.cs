@@ -18,16 +18,21 @@ public class ItemCraftAction
     private static readonly Dictionary<string, Func<SimpleCraftingSettings, IItemCraftingHandler>> HandlersWithSettings = new()
     {
         [typeof(SimpleItemCraftingHandler).FullName!] = x => new SimpleItemCraftingHandler(x),
+        [typeof(ChaosCardCrafting).FullName!] = x => new ChaosCardCrafting(x),
         [typeof(ChaosWeaponAndFirstWingsCrafting).FullName!] = x => new ChaosWeaponAndFirstWingsCrafting(x),
         [typeof(DarkHorseCrafting).FullName!] = x => new DarkHorseCrafting(x),
         [typeof(DinorantCrafting).FullName!] = x => new DinorantCrafting(x),
         [typeof(GuardianOptionCrafting).FullName!] = x => new GuardianOptionCrafting(x),
+        [typeof(LordsMixCrafting).FullName!] = x => new LordsMixCrafting(x),
+        [typeof(LuckyItemRefiningCrafting).FullName!] = x => new LuckyItemRefiningCrafting(x),
+        [typeof(LuckyItemTicketExchangeCrafting).FullName!] = x => new LuckyItemTicketExchangeCrafting(x),
         [typeof(MountSeedSphereCrafting).FullName!] = x => new MountSeedSphereCrafting(x),
         [typeof(RefineStoneCrafting).FullName!] = x => new RefineStoneCrafting(x),
         [typeof(RemoveSeedSphereCrafting).FullName!] = x => new RemoveSeedSphereCrafting(x),
         [typeof(RestoreItemCrafting).FullName!] = x => new RestoreItemCrafting(x),
         [typeof(SecondWingsCrafting).FullName!] = x => new SecondWingsCrafting(x),
         [typeof(SeedSphereCrafting).FullName!] = x => new SeedSphereCrafting(x),
+        [typeof(SocketWeaponCrafting).FullName!] = x => new SocketWeaponCrafting(x),
         [typeof(ThirdWingsCrafting).FullName!] = x => new ThirdWingsCrafting(x),
     };
 
@@ -110,8 +115,8 @@ public class ItemCraftAction
             await player.RunLoggedAsync(() => plugIn.ItemCraftedAsync(player, result)).ConfigureAwait(false);
         }
 
-        // It logs its own errors.
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        // It logs its own errors. TryBackUp already synced the post-mix window contents, so save intentionally.
+        await player.SaveProgressAfterMixAsync().ConfigureAwait(false);
     });
 
     /// <summary>Finds the recipe which fits the items in the window.</summary>

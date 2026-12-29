@@ -152,20 +152,21 @@ internal sealed class OptionCraftingTests : CraftingTestBase
         Assert.That(this.Left, Is.EqualTo(new[] { item }));
     }
 
-    /// <summary>Every name which the database can hold leads to its class. The original ones are missing.</summary>
+    /// <summary>Every name which the database can hold leads to its class; unknown names return <c>null</c>.</summary>
     [Test]
     public void Names()
     {
         string[] names =
         [
-            "Craftings.BloodCastleTicketCrafting", "Craftings.ChaosWeaponAndFirstWingsCrafting", "Craftings.DarkHorseCrafting", "Craftings.DevilSquareTicketCrafting",
+            "Craftings.BloodCastleTicketCrafting", "Craftings.ChaosCardCrafting", "Craftings.ChaosWeaponAndFirstWingsCrafting", "Craftings.DarkHorseCrafting", "Craftings.DevilSquareTicketCrafting",
             "Craftings.DinorantCrafting", "Craftings.FenrirUpgradeCrafting", "Craftings.FenrirUpgradeCraftingGold", "Craftings.GuardianOptionCrafting",
-            "Craftings.IllusionTempleTicketCrafting", "Craftings.MountSeedSphereCrafting", "Craftings.RefineStoneCrafting", "Craftings.RemoveSeedSphereCrafting",
-            "Craftings.RestoreItemCrafting", "Craftings.SecondWingsCrafting", "Craftings.SeedSphereCrafting", "Craftings.ThirdWingsCrafting", "Items.SimpleItemCraftingHandler",
+            "Craftings.IllusionTempleTicketCrafting", "Craftings.LordsMixCrafting", "Craftings.LuckyItemRefiningCrafting", "Craftings.LuckyItemTicketExchangeCrafting",
+            "Craftings.MountSeedSphereCrafting", "Craftings.RefineStoneCrafting", "Craftings.RemoveSeedSphereCrafting",
+            "Craftings.RestoreItemCrafting", "Craftings.SecondWingsCrafting", "Craftings.SeedSphereCrafting", "Craftings.SocketWeaponCrafting", "Craftings.ThirdWingsCrafting", "Items.SimpleItemCraftingHandler",
         ];
         Assert.That(names.Select(x => ItemCraftAction.Create($"HNMO.GameLogic.PlayerActions.{x}", this.Settings)?.GetType().FullName), Is.EqualTo(names.Select(x => $"HNMO.GameLogic.PlayerActions.{x}")));
         Assert.That(ItemCraftAction.Create("HNMO.GameLogic.PlayerActions.Craftings.DinorantCrafting", null), Is.Null);
-        Assert.That(ItemCraftAction.Create("HNMO.GameLogic.PlayerActions.Craftings.ChaosCardCrafting", this.Settings), Is.Null);
+        Assert.That(ItemCraftAction.Create("HNMO.GameLogic.PlayerActions.Craftings.UnknownCrafting", this.Settings), Is.Null);
     }
 
     private async Task<Model.IncreasableItemOption> PrepareRefineAsync(params double[] script)

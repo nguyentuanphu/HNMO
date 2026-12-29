@@ -103,9 +103,15 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <inheritdoc />
     public void Dispose() => this._turn.Dispose();
 
+    /// <summary>Saves the changes.</summary>
+    /// <param name="ignoreDefer">When <c>true</c>, saves even if <see cref="ShouldDeferSave"/> returns <c>true</c>.</param>
+    /// <returns><c>false</c> if they weren't saved. They stay in memory for the next save.</returns>
+    internal async ValueTask<bool> SaveAsync(bool ignoreDefer) => await this.TrySaveAsync(ignoreDefer).ConfigureAwait(false) is true;
+
     /// <summary>Saves the changes, and tells more about the result.</summary>
+    /// <param name="ignoreDefer">When <c>true</c>, saves even if <see cref="ShouldDeferSave"/> returns <c>true</c>.</param>
     /// <returns><c>false</c> if they weren't saved; <c>null</c> after an error of the database, which can have kept them nevertheless.</returns>
-    internal ValueTask<bool?> TrySaveAsync()
+    internal ValueTask<bool?> TrySaveAsync(bool ignoreDefer = false)
     {
         return this.RunExclusiveAsync<bool?>(async () =>
         {
@@ -114,7 +120,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 return false;
             }
 
-            if (this.ShouldDeferSave?.Invoke() is true)
+            if (!ignoreDefer && this.ShouldDeferSave?.Invoke() is true)
             {
                 this.SaveDeferred?.Invoke();
                 return false;
