@@ -13,6 +13,10 @@ using HNMO.GameLogic.Attributes;
 public static class ItemPowerUps
 {
     private const int ThirdWingGroup = 12;
+    private const int CapeOfLordGroup = 13;
+    private const int CapeOfLordNumber = 30;
+    private const float CapeOfLordBaseAbsorption = 0.10f;
+    private const float CapeOfLordAbsorptionPerLevel = 0.01f;
     private const int DarkHorseNumber = 4;
     private const float AncientElementDamage = 5;
 
@@ -50,6 +54,7 @@ public static class ItemPowerUps
             .. GetBonuses(item, factor),
             .. GetPetLevel(item),
             .. GetWingBonuses(item, attributes),
+            .. GetCapeBonuses(item),
         ];
     }
 
@@ -258,6 +263,17 @@ public static class ItemPowerUps
         {
             yield return Follow(Stats.MasterWingAbsorbBonus, Stats.DamageReceiveDecrement, AggregateType.Multiplicate, attributes, value => Math.Max(0, 1 - value));
         }
+    }
+
+    private static IEnumerable<ItemPowerUp> GetCapeBonuses(IPowerUpItem item)
+    {
+        if (item.Group != CapeOfLordGroup || item.Number != CapeOfLordNumber || Has(item, Stats.DamageReceiveDecrement))
+        {
+            yield break;
+        }
+
+        var absorption = CapeOfLordBaseAbsorption + (CapeOfLordAbsorptionPerLevel * item.Level);
+        yield return new(Stats.DamageReceiveDecrement, new ConstantElement(Math.Max(0f, 1f - absorption), AggregateType.Multiplicate));
     }
 
     private static AttributeDefinition[] GetWingDamage(int wingNumber) =>

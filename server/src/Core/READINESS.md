@@ -158,3 +158,4 @@ Scanned **4,168** `.cs`/`.razor` files and **50** configuration/project files un
   - **Resolved (`d04dd036`):** Discord webhook segment validation, Discord embed total-length clamping, and `RealmTelemetrySnapshotBuilder._previous` `OrdinalIgnoreCase` realm-key comparison.
   - **Resolved (`3a30485c`):** 4 `ItemExtensions` stack overloads approved and 3 rules implemented; `CashShopCatalogCheck.cs:19` `TODO` retired via `AdminPanelRealmContext(SeasonKey)`.
   - **Open note:** `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` (awaits already use `ConfigureAwait(false)`).
+  - **Open config data note:** Brown Panda and transformation/decoration ring combo XP bonus percentages are not yet present in Core item/configuration definitions; no placeholder percentages are hardcoded until supplied by configuration or spec.

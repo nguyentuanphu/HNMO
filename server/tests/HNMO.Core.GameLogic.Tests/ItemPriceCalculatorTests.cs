@@ -376,6 +376,19 @@ internal class ItemPriceCalculatorTests
         }
     }
 
+    /// <summary>Repair cost never goes negative when durability exceeds the computed maximum.</summary>
+    [Test]
+    public void RepairPriceIsClampedNonNegative()
+    {
+        var calculator = new ItemPriceCalculator();
+        var overDurable = new PricedItem { DropLevel = 20, Durability = 200, BaseDurability = 50, IsWearable = true };
+        Assert.Multiple(() =>
+        {
+            Assert.That(calculator.CalculateRepairPrice(overDurable, true), Is.GreaterThanOrEqualTo(0));
+            Assert.That(calculator.CalculateRepairPrice(overDurable, false), Is.GreaterThanOrEqualTo(0));
+        });
+    }
+
     private static PricedItem Priced(long price, ItemPriceModifiers modifiers = ItemPriceModifiers.All, ItemPriceQuantityScaling quantity = ItemPriceQuantityScaling.None, int level = 0)
     {
         var prices = new Dictionary<int, long> { [level] = price };

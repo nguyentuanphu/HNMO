@@ -164,7 +164,13 @@ public class QolPlugIn :
             return (false, player.GetText($"Please wait {waitSeconds}s before mining again.", $"Vui lòng chờ {waitSeconds} giây trước khi đào tiếp."));
         }
 
-        var validRewards = settings.MiningRewards.Where(r => r.Weight > 0).ToList();
+        var validRewards = settings.MiningRewards
+            .Where(r => r.Weight > 0
+                && (r.ItemGroup < 0
+                    || Administration.GameMasterItemFactory.FindDefinition(
+                        player.GameContext,
+                        new HNMO.Interfaces.ItemSpecification((byte)r.ItemGroup, (short)r.ItemNumber, 0, false, false, 0, 0)) is not null))
+            .ToList();
         if (validRewards.Count == 0)
         {
             return (false, player.GetText("No mining rewards are configured.", "Chưa cấu hình phần thưởng đào khoáng."));
