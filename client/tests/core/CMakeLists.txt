@@ -252,4 +252,9 @@ endif()
     SOURCES
         test_bug_report_context_collector.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/BugReportContextCollector.cpp
+
+    NAME font_glyph_fallback_guard_tests
+    SOURCES
+        test_font_glyph_fallback_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/FontGlyphFallbackGuard.cpp
 )
