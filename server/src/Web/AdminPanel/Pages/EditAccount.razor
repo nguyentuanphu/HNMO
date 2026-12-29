@@ -19,6 +19,13 @@
 }
 
 <RawEditorBanner ModelType="@this.Type" EntityId="@this.Id" ShowWarning="@this.CanWrite" />
+<div class="mb-2">
+    <InfoTip WhatItChangesEn="Edits raw account properties, characters, and vault items in the season database."
+             WhatItChangesVi="Chỉnh sửa trực tiếp thuộc tính tài khoản, nhân vật và vật phẩm rương trong CSDL season."
+             ImpactEn="Saves under persistence locks; raw account edits take effect immediately or on next login."
+             ImpactVi="Lưu theo khóa lưu trữ; thay đổi tài khoản có hiệu lực ngay hoặc ở lần đăng nhập sau."
+             RequiresRestart="false" />
+</div>
 <EditShell HelpText="@HelpResources.PageHelpTextEditAccount" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
     @if (!this.CanWrite)
     {
