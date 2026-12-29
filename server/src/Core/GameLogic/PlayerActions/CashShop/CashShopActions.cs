@@ -58,10 +58,21 @@ public class CashShopActions
     /// <param name="coinType">The type of the coins; <c>null</c> if the client wants an unknown one.</param>
     /// <returns>The task.</returns>
     public async ValueTask BuyAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType)
+        => await this.BuyAsync(player, packageSequence, priceSequence, coinType, expectedPrice: null, expectedItem: null).ConfigureAwait(false);
+
+    /// <summary>Buys a package, optionally validating the client-displayed price and item against the current server catalog.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="packageSequence">The sequence of the package.</param>
+    /// <param name="priceSequence">The sequence of the price.</param>
+    /// <param name="coinType">The type of the coins; <c>null</c> if the client wants an unknown one.</param>
+    /// <param name="expectedPrice">Optional price expected by the client/catalog snapshot when the shop was opened.</param>
+    /// <param name="expectedItem">Optional item identifier displayed to the client.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask BuyAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, int? expectedPrice, ItemIdentifier? expectedItem = null)
     {
         if (!await IsRefusedAsync(player).ConfigureAwait(false))
         {
-            await PurchaseAsync(player, packageSequence, priceSequence, coinType, null, result => view => view.ShowBuyResultAsync(ToBuyResult(result))).ConfigureAwait(false);
+            await PurchaseAsync(player, packageSequence, priceSequence, coinType, null, result => view => view.ShowBuyResultAsync(ToBuyResult(result)), expectedPrice, expectedItem).ConfigureAwait(false);
         }
     }
 
@@ -185,22 +196,55 @@ public class CashShopActions
     }
 
     /// <summary>Finds what the player wants to buy. The first check which fails gives the answer.</summary>
-    private static CashShopGiftResult TryFind(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, bool isGift, out Order? order)
+    private static CashShopGiftResult TryFind(
+        Player player,
+        int packageSequence,
+        int priceSequence,
+        CashShopCoinType? coinType,
+        bool isGift,
+        out Order? order,
+        int? expectedPrice = null,
+        ItemIdentifier? expectedItem = null)
     {
         order = null;
         var context = player.GameContext;
-        if (context.Configuration.CashShopConfiguration?.Packages.FirstOrDefault(x => x.PackageSequence == packageSequence) is not { } package)
+        var matchingPackages = context.Configuration.CashShopConfiguration?.Packages
+            .Where(x => x.PackageSequence == packageSequence)
+            .Take(2)
+            .ToList() ?? [];
+        if (matchingPackages.Count == 0)
         {
             return CashShopGiftResult.PackageNotFound;
         }
 
+        if (matchingPackages.Count > 1)
+        {
+            return CashShopGiftResult.NotForSale;
+        }
+
+        var package = matchingPackages[0];
         if (coinType != package.CoinType)
         {
             return CashShopGiftResult.WrongCoinType;
         }
 
         // The client sends 0 for a package with a single product.
-        var products = package.IsBundle ? [.. package.Products] : package.Products.Where(x => x.PriceSequence == priceSequence).Take(1).ToList();
+        List<CashShopProduct> products;
+        if (package.IsBundle)
+        {
+            products = [.. package.Products];
+        }
+        else
+        {
+            var matched = package.Products.Where(x => x.PriceSequence == priceSequence).Take(2).ToList();
+            if (matched.Count > 1)
+            {
+                return CashShopGiftResult.InvalidPriceOption;
+            }
+
+            products = matched;
+        }
+
         if (products.Count == 0 && priceSequence == 0 && package.Products.Count == 1)
         {
             products = [.. package.Products];
@@ -222,6 +266,17 @@ public class CashShopActions
             return CashShopGiftResult.NotForSale;
         }
 
+        if (expectedPrice is { } clientPrice && clientPrice != order.Price)
+        {
+            return CashShopGiftResult.NotForSale;
+        }
+
+        if (expectedItem is { } displayItem
+            && !products.Any(x => x.ItemDefinition is { } def && def.Group == displayItem.Group && def.Number == displayItem.Number))
+        {
+            return CashShopGiftResult.NotForSale;
+        }
+
         return isGift && !package.IsGiftable ? CashShopGiftResult.NotGiftable : CashShopGiftResult.Success;
     }
 
@@ -229,8 +284,15 @@ public class CashShopActions
     {
         var items = await GetStorageAsync(player, player.Account!.GetAccountId()).ConfigureAwait(false);
         if (items.ElementAtOrDefault(storageIndex) is not { } item
-            || item.PriceSequence != priceSequence
-            || player.GameContext.Configuration.CashShopConfiguration?.FindProduct(item) is not { } product)
+            || item.PriceSequence != priceSequence)
+        {
+            return CashShopUseResult.ItemNotFound;
+        }
+
+        var product = CashShopBoughtProduct.TryGet(item.Id, out var snapshot) && snapshot is not null
+            ? snapshot.ToCashShopProduct()
+            : player.GameContext.Configuration.CashShopConfiguration?.FindProduct(item);
+        if (product is null)
         {
             return CashShopUseResult.ItemNotFound;
         }
@@ -258,6 +320,7 @@ public class CashShopActions
             return CashShopUseResult.SaveFailed;
         }
 
+        CashShopBoughtProduct.Remove(item.Id);
         await player.RunLoggedAsync(finish).ConfigureAwait(false);
         return CashShopUseResult.Success;
     }
@@ -288,14 +351,16 @@ public class CashShopActions
         int priceSequence,
         CashShopCoinType? coinType,
         GiftCard? gift,
-        Func<CashShopGiftResult, Func<ICashShopViewPlugIn, ValueTask>> answer)
+        Func<CashShopGiftResult, Func<ICashShopViewPlugIn, ValueTask>> answer,
+        int? expectedPrice = null,
+        ItemIdentifier? expectedItem = null)
     {
         Order? bought = null;
         await player.RunPersistenceExclusiveAsync(async () =>
         {
             if (IsVisiting(player))
             {
-                var (result, order) = await PurchaseAsync(player, packageSequence, priceSequence, coinType, gift).ConfigureAwait(false);
+                var (result, order) = await PurchaseAsync(player, packageSequence, priceSequence, coinType, gift, expectedPrice, expectedItem).ConfigureAwait(false);
                 bought = result == CashShopGiftResult.Success ? order : null;
                 Answer(player, bought is not null, answer(result));
             }
@@ -306,7 +371,14 @@ public class CashShopActions
         }
     }
 
-    private static async ValueTask<(CashShopGiftResult Result, Order? Order)> PurchaseAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, GiftCard? gift)
+    private static async ValueTask<(CashShopGiftResult Result, Order? Order)> PurchaseAsync(
+        Player player,
+        int packageSequence,
+        int priceSequence,
+        CashShopCoinType? coinType,
+        GiftCard? gift,
+        int? expectedPrice = null,
+        ItemIdentifier? expectedItem = null)
     {
         var account = player.Account!;
         var (result, receiverId) = gift is null
@@ -317,7 +389,7 @@ public class CashShopActions
             return (result, null);
         }
 
-        result = TryFind(player, packageSequence, priceSequence, coinType, gift is not null, out var order);
+        result = TryFind(player, packageSequence, priceSequence, coinType, gift is not null, out var order, expectedPrice, expectedItem);
         if (result != CashShopGiftResult.Success)
         {
             return (result, null);
@@ -354,11 +426,19 @@ public class CashShopActions
     {
         var context = player.PersistenceContext;
         var added = new List<object>();
+        var snapshotIds = new List<Guid>();
         foreach (var product in order.Products)
         {
             var item = context.CreateNew<CashShopStorageItem>();
+            if (item.Id == Guid.Empty)
+            {
+                item.Id = Guid.NewGuid();
+            }
+
             (item.AccountId, item.ProductSequence, item.PriceSequence, item.AddedAt) = (receiverId, product.ProductSequence, product.PriceSequence, player.GameContext.Clock.UtcNow);
             (item.IsGift, item.GiftSenderName, item.GiftMessage) = (gift is not null, gift is null ? null : player.SelectedCharacter?.Name, gift?.Message);
+            CashShopBoughtProduct.Capture(item.Id, product);
+            snapshotIds.Add(item.Id);
             added.Add(item);
         }
 
@@ -366,6 +446,11 @@ public class CashShopActions
         var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
         if (saved is false)
         {
+            foreach (var snapshotId in snapshotIds)
+            {
+                CashShopBoughtProduct.Remove(snapshotId);
+            }
+
             foreach (var entry in added)
             {
                 await context.DeleteAsync(entry).ConfigureAwait(false);

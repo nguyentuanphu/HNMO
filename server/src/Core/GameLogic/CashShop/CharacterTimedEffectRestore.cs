@@ -34,7 +34,7 @@ public static class CharacterTimedEffectRestore
         foreach (var (row, expiresAtUtc) in pending)
         {
             if (!definitions.TryGetValue(row.EffectNumber, out var definition)
-                || restoredSubTypes.Contains(definition.SubType))
+                || (definition.SubType != 0 && restoredSubTypes.Contains(definition.SubType)))
             {
                 continue;
             }
@@ -50,11 +50,68 @@ public static class CharacterTimedEffectRestore
             effect.IsPurchased = row.IsPurchased;
             effect.ExpiresAtUtc = expiresAtUtc;
             await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
-            restoredSubTypes.Add(definition.SubType);
+            if (definition.SubType != 0)
+            {
+                restoredSubTypes.Add(definition.SubType);
+            }
+
             restored++;
         }
 
         return restored;
+    }
+
+    /// <summary>Persists all active <see cref="MagicEffect.KeepsAcrossLogout"/> timed effects onto <see cref="Character.TimedEffects"/> and prunes expired rows.</summary>
+    /// <param name="player">The departing player.</param>
+    /// <param name="utcNow">The current timestamp (normalized to UTC).</param>
+    /// <returns>The number of active effects saved.</returns>
+    public static async ValueTask<int> SaveActiveEffectsAsync(Player player, DateTime utcNow)
+    {
+        if (player.SelectedCharacter is not { } character)
+        {
+            return 0;
+        }
+
+        var nowUtc = NormalizeUtc(utcNow);
+        var savedIds = new HashSet<short>();
+        var saved = 0;
+
+        foreach (var effect in player.MagicEffectList.ActiveEffects)
+        {
+            if (!effect.KeepsAcrossLogout || !effect.HasEnd)
+            {
+                continue;
+            }
+
+            var expiresAtUtc = effect.ExpiresAtUtc is { } explicitExpiry
+                ? NormalizeUtc(explicitExpiry)
+                : nowUtc + effect.Duration;
+            if (expiresAtUtc <= nowUtc)
+            {
+                continue;
+            }
+
+            var row = character.TimedEffects.FirstOrDefault(x => x.EffectNumber == effect.Id);
+            if (row is null)
+            {
+                row = player.PersistenceContext.CreateNew<CharacterTimedEffect>();
+                row.EffectNumber = effect.Id;
+                character.TimedEffects.Add(row);
+            }
+
+            row.ExpiresAtUtc = expiresAtUtc;
+            row.IsPurchased = effect.IsPurchased;
+            savedIds.Add(effect.Id);
+            saved++;
+        }
+
+        foreach (var expired in character.TimedEffects.Where(x => !savedIds.Contains(x.EffectNumber) && NormalizeUtc(x.ExpiresAtUtc) <= nowUtc).ToList())
+        {
+            character.TimedEffects.Remove(expired);
+            await player.PersistenceContext.DeleteAsync(expired).ConfigureAwait(false);
+        }
+
+        return saved;
     }
 
     /// <summary>Normalizes a <see cref="DateTime"/> to <see cref="DateTimeKind.Utc"/>.</summary>
