@@ -51,7 +51,23 @@ public class RateBalanceTuningPlugIn : IFeaturePlugIn, IRateTuning, ISupportCust
     }
 
     /// <inheritdoc />
-    public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate) => successRate;
+    public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate)
+    {
+        var rate = successRate;
+        if (this.Configuration is { Enabled: true, OverrideChaosRates: true } settings)
+        {
+            if (settings.ChaosRecipeRateOverrides.TryGetValue(craftingNumber, out var overrideRate))
+            {
+                rate = overrideRate;
+            }
+            else
+            {
+                rate += settings.ChaosRateBonusPercent;
+            }
+        }
+
+        return RateTuning.ApplyCraftingBonus(player, rate);
+    }
 
     /// <inheritdoc />
     public int GetEventTicketBonus(Player player) => RateTuning.Instance.GetEventTicketBonus(player);
@@ -82,6 +98,14 @@ public class RateBalanceTuningPlugIn : IFeaturePlugIn, IRateTuning, ISupportCust
             }
         }
     }
+
+    /// <summary>Determines whether <paramref name="craftingNumber"/> is currently locked by the enabled season-stage configuration.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="craftingNumber">The recipe number.</param>
+    /// <returns><c>true</c> if stage-locked; otherwise <c>false</c>.</returns>
+    internal static bool IsRecipeStageLocked(IGameContext? context, byte craftingNumber)
+        => GetEnabledSettings(context) is { StageLockedCraftingNumbers.Count: > 0 } settings
+            && settings.StageLockedCraftingNumbers.Contains(craftingNumber);
 
     /// <summary>Gets the active configuration when enabled, or <c>null</c>.</summary>
     /// <param name="context">The game context.</param>

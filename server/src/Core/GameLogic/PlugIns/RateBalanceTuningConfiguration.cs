@@ -40,6 +40,19 @@ public class RateBalanceTuningConfiguration
     [Range(10, 15)]
     public int BroadcastMinChaosMixLevel { get; set; } = 15;
 
+    /// <summary>Gets or sets a value indicating whether host Chaos Machine rate overrides and bonuses are applied.</summary>
+    public bool OverrideChaosRates { get; set; }
+
+    /// <summary>Gets or sets the global percentage-point adjustment added to Chaos Machine success rates (-100..100).</summary>
+    [Range(-100, 100)]
+    public int ChaosRateBonusPercent { get; set; }
+
+    /// <summary>Gets or sets optional per-recipe percentage overrides keyed by Chaos Machine recipe number (0..100).</summary>
+    public Dictionary<byte, int> ChaosRecipeRateOverrides { get; set; } = [];
+
+    /// <summary>Gets or sets Chaos Machine recipe numbers locked by the current season stage.</summary>
+    public HashSet<byte> StageLockedCraftingNumbers { get; set; } = [];
+
     /// <summary>Gets or sets the global monster Zen drop multiplier percentage (10..1000, 100 = 1.0x).</summary>
     [Range(10, 1000)]
     public int ZenDropMultiplierPercent { get; set; } = 100;
