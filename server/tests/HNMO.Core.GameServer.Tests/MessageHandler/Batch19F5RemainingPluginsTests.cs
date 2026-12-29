@@ -188,13 +188,13 @@ internal sealed class Batch19F5RemainingPluginsTests : ViewTestBase
         Assert.That(query["shopItems"]?.AsArray(), Has.Count.EqualTo(1));
         Assert.That(query["shopItems"]?[0]?["key"]?.GetValue<string>(), Is.EqualTo("bless"));
 
-        // Non-query travel request returns explicit transfer_unavailable.
+        // Non-query queue join without ArenaBattleService attached returns explicit arena_service_unavailable.
         this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, BuildArenaPacket(1, 0)).ConfigureAwait(false);
         var transfer = ParseLastJsonFrame();
         Assert.That(transfer["enabled"]?.GetValue<bool>(), Is.True);
         Assert.That(transfer["ok"]?.GetValue<bool>(), Is.False);
-        Assert.That(transfer["error"]?.GetValue<string>(), Is.EqualTo("transfer_unavailable"));
+        Assert.That(transfer["error"]?.GetValue<string>(), Is.EqualTo("arena_service_unavailable"));
     }
 
     /// <summary>F5:56 computes real MU Helper auto-play policy from <see cref="MuHelperFeaturePlugIn"/> and player attributes.</summary>

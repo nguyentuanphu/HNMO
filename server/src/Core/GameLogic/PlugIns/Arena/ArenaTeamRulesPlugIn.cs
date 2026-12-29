@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Properties;
 
@@ -27,6 +28,17 @@ public class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlayerKillP
     {
     }
 
+    /// <summary>Initializes a new instance of the <see cref="ArenaTeamRulesPlugIn"/> class wired directly to <paramref name="battleService"/>.</summary>
+    /// <param name="battleService">The Arena battle service handling combat rules, spawn gates, and scoring.</param>
+    public ArenaTeamRulesPlugIn(ArenaBattleService battleService)
+    {
+        ArgumentNullException.ThrowIfNull(battleService);
+        this.BattleService = battleService;
+        this._canAttackInBattle = battleService.CanAttack;
+        this._respawnGateOf = battleService.GetRespawnGate;
+        this._onPlayerKilledAsync = battleService.HandlePlayerKilledAsync;
+    }
+
     /// <summary>Initializes a new instance of the <see cref="ArenaTeamRulesPlugIn"/> class.</summary>
     /// <param name="canAttackInBattle">Optional battle attack predicate.</param>
     /// <param name="respawnGateOf">Optional battle respawn gate selector.</param>
@@ -41,6 +53,9 @@ public class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlayerKillP
         this._onPlayerKilledAsync = onPlayerKilledAsync;
     }
 
+    /// <summary>Gets or sets the attached Arena battle service.</summary>
+    public ArenaBattleService? BattleService { get; set; }
+
     /// <inheritdoc />
     public void PlayerAttacking(PlayerAttackingArgs args)
     {
@@ -49,7 +64,8 @@ public class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlayerKillP
             return;
         }
 
-        if (this._canAttackInBattle is not null && !this._canAttackInBattle(args.Attacker, args.Target))
+        var canAttack = this._canAttackInBattle ?? (this.BattleService is { } svc ? svc.CanAttack : null);
+        if (canAttack is not null && !canAttack(args.Attacker, args.Target))
         {
             args.Cancel = true;
         }
@@ -72,7 +88,8 @@ public class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlayerKillP
             return default;
         }
 
-        if (this._respawnGateOf?.Invoke(player) is { } gate)
+        var gateSelector = this._respawnGateOf ?? (this.BattleService is { } svc ? svc.GetRespawnGate : null);
+        if (gateSelector?.Invoke(player) is { } gate)
         {
             args.Gate = gate;
             return default;
@@ -95,9 +112,10 @@ public class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlayerKillP
         }
 
         var killerPlayer = (killer as IPlayerSurrogate)?.Owner ?? killer as Player;
-        if (killerPlayer is not null && this._onPlayerKilledAsync is not null)
+        var callback = this._onPlayerKilledAsync ?? (this.BattleService is { } svc ? svc.HandlePlayerKilledAsync : null);
+        if (killerPlayer is not null && callback is not null)
         {
-            await this._onPlayerKilledAsync(victim, killerPlayer).ConfigureAwait(false);
+            await callback(victim, killerPlayer).ConfigureAwait(false);
         }
     }
 }
