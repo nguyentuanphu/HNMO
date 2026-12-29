@@ -232,4 +232,9 @@ endif()
         test_game_config_bounds.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8Path.cpp
+
+    NAME utf8_buffer_guard_tests
+    SOURCES
+        test_utf8_buffer_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8BufferGuard.cpp
 )
