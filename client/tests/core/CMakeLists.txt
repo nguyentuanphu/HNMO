@@ -206,3 +206,13 @@ mu_add_test(
         test_number_parse.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Text/NumberParse.cpp
 )
+
+mu_add_test(
+    NAME brand_shortcut_helper_tests
+    SOURCES
+        test_brand_shortcut_helper.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Platform/BrandShortcutHelper.cpp
+)
+if(WIN32)
+    target_link_libraries(brand_shortcut_helper_tests PRIVATE ole32 shell32 uuid)
+endif()
