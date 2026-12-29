@@ -20,7 +20,7 @@ using HNMO.Pathfinding;
 internal sealed partial class PlayerViews : IItemMovedPlugIn, IItemMoveFailedPlugIn, IItemRemovedPlugIn, IAppearanceChangedPlugIn,
     ITradeItemAppearPlugIn, ITradeItemDisappearPlugIn, IOpenNpcWindowPlugIn, IShowMerchantStoreItemListPlugIn, INpcDialogClosedPlugIn,
     IShowVaultPlugIn, ILegacyQuestStateDialogPlugIn, IShowGuildMasterDialogPlugIn, IItemPickUpFailedPlugIn, IItemAppearPlugIn, IItemDropResultPlugIn, IShowItemDropEffectPlugIn,
-    IBuyNpcItemFailedPlugIn, INpcItemBoughtPlugIn, IItemSoldToNpcPlugIn
+    IBuyNpcItemFailedPlugIn, INpcItemBoughtPlugIn, IItemSoldToNpcPlugIn, IPeriodItemInfoPlugIn
 {
     /// <inheritdoc />
     public ValueTask BuyNpcItemFailedAsync() => this.Write("not bought");
@@ -39,6 +39,9 @@ internal sealed partial class PlayerViews : IItemMovedPlugIn, IItemMoveFailedPlu
 
     /// <inheritdoc />
     public ValueTask ItemAppearAsync(Item newItem) => this.Write($"new {newItem.ItemSlot} x{newItem.Durability}");
+
+    /// <inheritdoc />
+    public ValueTask SendPeriodItemInfoAsync(ushort itemSlot, uint expirationUnixSeconds) => this.Write($"period {itemSlot} {expirationUnixSeconds}");
 
     /// <inheritdoc />
     public ValueTask ItemDropResultAsync(byte slot, bool success) => this.Write($"dropped {slot} {success}");

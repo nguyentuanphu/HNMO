@@ -21,10 +21,10 @@ internal static class CashShopProductDelivery
     /// <summary>Finds out whether a product can be delivered.</summary>
     /// <param name="context">The game.</param>
     /// <param name="product">The product.</param>
-    /// <returns><c>false</c> for items which would expire, for those which this realm doesn't have, and if the plug-in for it is switched off.</returns>
+    /// <returns><c>false</c> for products with negative duration, items which this realm doesn't have, or when their delivery plug-in is switched off.</returns>
     /// <remarks>Unconfirmed: the items which this realm doesn't have.</remarks>
     public static bool CanDeliver(IGameContext context, CashShopProduct product)
-        => product.Duration == TimeSpan.Zero
+        => product.Duration >= TimeSpan.Zero
             && product.ItemDefinition is { IsActive: true } definition
             && TryFind(context.PlugInManager, definition, out var plugIn)
             && plugIn?.CanDeliver(product) is not false;
@@ -35,14 +35,37 @@ internal static class CashShopProductDelivery
     /// <returns>The result, and what follows after the save.</returns>
     public static async ValueTask<(CashShopUseResult Result, Func<ValueTask> Finish)> DeliverAsync(Player player, CashShopProduct product)
     {
+        var (result, finish, _) = await DeliverWithRollbackAsync(player, product).ConfigureAwait(false);
+        return (result, finish);
+    }
+
+    /// <summary>Delivers a product and returns an optional rollback action for timed items and timed boosts.</summary>
+    /// <param name="player">The player, who has the turn of the persistence.</param>
+    /// <param name="product">The product.</param>
+    /// <param name="timeProvider">Optional clock override; defaults to <see cref="IGameContext.Clock"/>.</param>
+    /// <returns>The result, post-save action, and optional rollback delegate.</returns>
+    public static async ValueTask<(CashShopUseResult Result, Func<ValueTask> Finish, Func<ValueTask>? Rollback)> DeliverWithRollbackAsync(
+        Player player,
+        CashShopProduct product,
+        TimeProvider? timeProvider = null)
+    {
         if (!CanDeliver(player.GameContext, product) || !TryFind(player.GameContext.PlugInManager, product.ItemDefinition!, out var plugIn))
         {
-            return (CashShopUseResult.CannotUse, () => default);
+            return (CashShopUseResult.CannotUse, () => default, null);
         }
 
-        return plugIn is null
-            ? await DeliverItemsAsync(player, product).ConfigureAwait(false)
-            : (await plugIn.DeliverAsync(player, product).ConfigureAwait(false), () => plugIn.DeliveredAsync(player, product));
+        if (plugIn is not null)
+        {
+            var result = await plugIn.DeliverAsync(player, product).ConfigureAwait(false);
+            return (result, result == CashShopUseResult.Success ? () => plugIn.DeliveredAsync(player, product) : () => default, null);
+        }
+
+        if (product.Duration > TimeSpan.Zero && product.ItemDefinition!.ConsumeEffect is { } effectDefinition)
+        {
+            return await TimedEffectProductDelivery.DeliverWithRollbackAsync(player, product, effectDefinition, timeProvider).ConfigureAwait(false);
+        }
+
+        return await DeliverItemsAsync(player, product, timeProvider).ConfigureAwait(false);
     }
 
     /// <summary>Finds the plug-in of an item, otherwise the one of its whole group. Without one, the items come into the inventory.</summary>
@@ -61,18 +84,30 @@ internal static class CashShopProductDelivery
             ? ((ICashShopProductDeliveryPlugIn)Activator.CreateInstance(type)!).Key
             : null;
 
-    private static async ValueTask<(CashShopUseResult Result, Func<ValueTask> Finish)> DeliverItemsAsync(Player player, CashShopProduct product)
+    private static async ValueTask<(CashShopUseResult Result, Func<ValueTask> Finish, Func<ValueTask>? Rollback)> DeliverItemsAsync(
+        Player player,
+        CashShopProduct product,
+        TimeProvider? timeProvider)
     {
         var added = new List<Item>();
         var items = product.CreateItems();
         if (player.Inventory is not Storage inventory || !inventory.HasSpaceFor(items))
         {
-            return (CashShopUseResult.InventoryFull, () => default);
+            return (CashShopUseResult.InventoryFull, () => default, null);
         }
+
+        var expiresAtUtc = product.Duration > TimeSpan.Zero
+            ? CharacterTimedEffectRestore.NormalizeUtc(timeProvider?.GetUtcNow().UtcDateTime ?? player.GameContext.Clock.UtcNow) + product.Duration
+            : (DateTime?)null;
 
         foreach (var values in items)
         {
             var item = player.CreateStoredItem(values);
+            if (expiresAtUtc is { } expiration)
+            {
+                item.ExpiresAtUtc = expiration;
+            }
+
             added.Add(item);
             if (await inventory.AddItemAsync(item).ConfigureAwait(false))
             {
@@ -85,13 +120,39 @@ internal static class CashShopProductDelivery
                 await player.PersistenceContext.DeleteAsync(other).ConfigureAwait(false);
             }
 
-            return (CashShopUseResult.InventoryFull, () => default);
+            return (CashShopUseResult.InventoryFull, () => default, null);
         }
+
+        Func<ValueTask>? rollback = expiresAtUtc is not null
+            ? async () =>
+            {
+                foreach (var other in added)
+                {
+                    await inventory.RemoveItemAsync(other).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(other).ConfigureAwait(false);
+                }
+            }
+            : null;
 
         return (CashShopUseResult.Success, () =>
         {
-            added.ForEach(item => player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item)));
+            foreach (var item in added)
+            {
+                player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+                if (item.ExpiresAtUtc is { } exp)
+                {
+                    var unixSeconds = ToClampedUnixSeconds(exp);
+                    player.Show<IPeriodItemInfoPlugIn>(x => x.SendPeriodItemInfoAsync(item.ItemSlot, unixSeconds));
+                }
+            }
+
             return default;
-        });
+        }, rollback);
+    }
+
+    private static uint ToClampedUnixSeconds(DateTime utcExpiration)
+    {
+        var seconds = new DateTimeOffset(CharacterTimedEffectRestore.NormalizeUtc(utcExpiration)).ToUnixTimeSeconds();
+        return (uint)Math.Clamp(seconds, 1L, int.MaxValue);
     }
 }

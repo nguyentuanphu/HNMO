@@ -149,18 +149,24 @@ internal class CashShopDeliveryTests : CashShopTestBase
         }
     }
 
-    /// <summary>An item which would expire can't be taken out, even if it was bought before.</summary>
+    /// <summary>A timed item is delivered with its UTC expiration time; negative duration is refused.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task TimedAsync()
     {
-        var product = Product(10, this.Thing());
-        this.Package(1, product);
-        await this.OpenAsync().ConfigureAwait(false);
-        await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        var timed = Product(10, this.Thing());
+        timed.Duration = TimeSpan.FromDays(7);
+        var before = this.World.Clock.UtcNow;
+        var log = await this.BuyAndUseAsync(timed).ConfigureAwait(false);
+        Assert.That(log[^1], Is.EqualTo("use Success"));
+        Assert.That(this.Player.Inventory!.Items.Single().ExpiresAtUtc, Is.EqualTo(before + TimeSpan.FromDays(7)));
+
+        var invalid = Product(11, this.Thing());
+        this.Package(2, invalid);
+        await this.Actions.BuyAsync(this.Player, 2, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
         this.Views.TakeLog();
-        product.Duration = TimeSpan.FromDays(7);
-        await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
+        invalid.Duration = TimeSpan.FromMinutes(-5);
+        await this.Actions.UseStorageItemAsync(this.Player, 0, 11).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use CannotUse" }));
         Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
     }

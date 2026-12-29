@@ -235,18 +235,27 @@ public class CashShopActions
             return CashShopUseResult.ItemNotFound;
         }
 
-        var (result, finish) = await CashShopProductDelivery.DeliverAsync(player, product).ConfigureAwait(false);
+        var (result, finish, rollback) = await CashShopProductDelivery.DeliverWithRollbackAsync(player, product).ConfigureAwait(false);
         if (result != CashShopUseResult.Success)
         {
+            await player.RunLoggedAsync(finish).ConfigureAwait(false);
             return result;
         }
 
-        // If this save certainly fails, the product and the removal of the entry stay in memory together, and the next save stores both.
         Visits.GetOrCreateValue(player).UsedItems.Add(item.Id);
         await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-        if (await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false) is null)
+        var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is null)
         {
             return null;
+        }
+
+        if (saved is false && rollback is not null)
+        {
+            await rollback().ConfigureAwait(false);
+            Visits.GetOrCreateValue(player).UsedItems.Remove(item.Id);
+            player.PersistenceContext.Attach(item);
+            return CashShopUseResult.SaveFailed;
         }
 
         await player.RunLoggedAsync(finish).ConfigureAwait(false);

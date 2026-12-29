@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Uses something which gives the player an effect. It's used for all items with an effect which have no handler of their own.</summary>
 /// <remarks>Unconfirmed: the id. The spec has none.</remarks>
@@ -21,8 +22,17 @@ public class ApplyMagicEffectConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 
     /// <inheritdoc />
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
-        => await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false)
+    {
+        if (item.Definition?.ConsumeEffect is { } definition
+            && player.MagicEffectList.ActiveEffects.Any(x => x.IsPurchased && x.Definition.SubType == definition.SubType))
+        {
+            player.ShowMessage(() => PlayerMessage.PurchasedBoostIsActive);
+            return false;
+        }
+
+        return await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false)
             && await this.ApplyAsync(player, item, item.Definition?.ConsumeEffect).ConfigureAwait(false);
+    }
 
     /// <summary>Gives the player an effect.</summary>
     /// <param name="player">The player.</param>

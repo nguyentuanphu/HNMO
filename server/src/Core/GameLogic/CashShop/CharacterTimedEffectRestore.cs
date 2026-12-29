@@ -1,0 +1,66 @@
+// <copyright file="CharacterTimedEffectRestore.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.CashShop;
+
+using HNMO.DataModel.Entities;
+
+/// <summary>Restores persisted character timed effects onto a player's active magic effect list at login.</summary>
+public static class CharacterTimedEffectRestore
+{
+    /// <summary>Restores non-expired <see cref="Character.TimedEffects"/> ordered by <see cref="CharacterTimedEffect.IsPurchased"/> descending, then <see cref="CharacterTimedEffect.ExpiresAtUtc"/> ascending.</summary>
+    /// <param name="player">The entering player.</param>
+    /// <param name="utcNow">The current timestamp (normalized to UTC).</param>
+    /// <returns>The number of active effects restored.</returns>
+    public static async ValueTask<int> RestoreOnLoginAsync(Player player, DateTime utcNow)
+    {
+        if (player.SelectedCharacter is not { } character)
+        {
+            return 0;
+        }
+
+        var nowUtc = NormalizeUtc(utcNow);
+        var definitions = player.GameContext.Configuration.MagicEffects.ToDictionary(x => x.Number);
+        var pending = character.TimedEffects
+            .Select(row => (Row: row, ExpiresAtUtc: NormalizeUtc(row.ExpiresAtUtc)))
+            .Where(x => x.ExpiresAtUtc > nowUtc)
+            .OrderByDescending(x => x.Row.IsPurchased)
+            .ThenBy(x => x.ExpiresAtUtc)
+            .ToList();
+
+        var restored = 0;
+        foreach (var (row, expiresAtUtc) in pending)
+        {
+            if (!definitions.TryGetValue(row.EffectNumber, out var definition))
+            {
+                continue;
+            }
+
+            var remaining = expiresAtUtc - nowUtc;
+            var effect = player.CreateOwnEffect(definition, remaining);
+            if (effect is null)
+            {
+                continue;
+            }
+
+            effect.KeepsAcrossLogout = true;
+            effect.IsPurchased = row.IsPurchased;
+            effect.ExpiresAtUtc = expiresAtUtc;
+            await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
+            restored++;
+        }
+
+        return restored;
+    }
+
+    /// <summary>Normalizes a <see cref="DateTime"/> to <see cref="DateTimeKind.Utc"/>.</summary>
+    /// <param name="value">The timestamp to normalize.</param>
+    /// <returns>The UTC timestamp.</returns>
+    internal static DateTime NormalizeUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+    };
+}
