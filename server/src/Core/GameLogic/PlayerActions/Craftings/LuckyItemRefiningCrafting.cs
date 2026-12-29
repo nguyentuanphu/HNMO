@@ -36,10 +36,11 @@ public class LuckyItemRefiningCrafting(SimpleCraftingSettings settings) : Simple
             return CraftingResult.IncorrectMixItems;
         }
 
-        var fullRate = this.Settings.SuccessPercent > 0 ? this.Settings.SuccessPercent : LuckyRefiningSuccessRatePercent;
+        var damagedRate = this.Settings.SuccessPercent > 0 ? this.Settings.SuccessPercent : LuckyRefiningDamagedSuccessRatePercent;
+        var fullRate = this.Settings.MaximumSuccessPercent > 0 ? this.Settings.MaximumSuccessPercent : LuckyRefiningSuccessRatePercent;
         var isFullDurability = inputs.All(x =>
             x.Durability >= Math.Max(player.GameContext.ItemPrices.GetMaximumDurability(x), x.Definition?.Durability ?? 0));
-        successRate = isFullDurability ? fullRate : Math.Min(LuckyRefiningDamagedSuccessRatePercent, fullRate);
+        successRate = isFullDurability ? fullRate : damagedRate;
         return null;
     }
 

@@ -38,28 +38,30 @@ internal static class StoredAccounts
     {
         if ((await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).FirstOrDefault(isWanted) is { } target)
         {
-            // The target may just wait for this game master.
+            // Persist the ban before disconnecting so the banned account cannot reconnect in the gap.
             player.RunInBackground(async () =>
             {
-                target.ShowMessage(() => PlayerMessage.DisconnectedByGameMaster);
-                await target.DisconnectAsync().ConfigureAwait(false);
-                await StoreAsync().ConfigureAwait(false);
+                if (await StoreAsync().ConfigureAwait(false))
+                {
+                    target.ShowMessage(() => PlayerMessage.DisconnectedByGameMaster);
+                    await target.DisconnectAsync().ConfigureAwait(false);
+                }
             });
             return;
         }
 
         await StoreAsync().ConfigureAwait(false);
 
-        async ValueTask StoreAsync()
+        async ValueTask<bool> StoreAsync()
         {
             if (await ChangeStoredAsync(player, findStored, x => x.State = AccountState.Banned).ConfigureAwait(false))
             {
                 showSuccess();
+                return true;
             }
-            else
-            {
-                player.ShowMessage(() => PlayerMessage.AccountNotFound);
-            }
+
+            player.ShowMessage(() => PlayerMessage.AccountNotFound);
+            return false;
         }
     }
 

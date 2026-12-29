@@ -121,12 +121,14 @@ public sealed class SkillList : ISkillList, IDisposable
         var known = this.GetWithReplaced(skill);
         var result = definition.ToAttackSkill();
         var skillAttributes = SkillAttributeSystem.Create(definition, known, this._attributes);
+        var effectEntry = known.FirstOrDefault(x => x.Skill?.MasterDefinition?.TargetAttribute == Stats.MasterSkillEffectValue);
+        var masterEffectValue = effectEntry is not null ? effectEntry.CalculateValue() : 0f;
         return result with
         {
             SkillNumber = definition.Number,
             Effect = result.Effect ?? known.Select(x => x.Skill!.MagicEffectDef).FirstOrDefault(x => x is not null),
             MasterValues = [.. known.Where(x => x.Skill!.MasterDefinition is { TargetAttribute: null }).Select(x => x.CalculateValue())],
-            MasterEffectValue = this._attributes[Stats.MasterSkillEffectValue],
+            MasterEffectValue = masterEffectValue,
             ReplacedSkillChain = [.. known.Select(x => x.Skill!.Number)],
             Attributes = skillAttributes,
         };

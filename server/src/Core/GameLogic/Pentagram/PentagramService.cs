@@ -645,7 +645,13 @@ public sealed class PentagramService
         {
             if (item.Definition is { } definition)
             {
+                var options = item.ItemOptions
+                    .Where(l => l.ItemOption is not null)
+                    .Select(l => (l.ItemOption!, l.Level))
+                    .ToList();
+                var setGroups = item.ItemSetGroups.ToList();
                 snapshots.Add(new ConsumedItemSnapshot(
+                    (item as Persistence.IIdentifiable)?.Id ?? Guid.Empty,
                     item.ItemSlot,
                     definition,
                     item.Level,
@@ -653,7 +659,9 @@ public sealed class PentagramService
                     item.PentagramElement,
                     item.PentagramErrtels,
                     item.HasSkill,
-                    item.SocketCount));
+                    item.SocketCount,
+                    options,
+                    setGroups));
             }
         }
 
@@ -664,7 +672,9 @@ public sealed class PentagramService
     {
         foreach (var snap in snapshots)
         {
-            var restored = player.PersistenceContext.CreateNew<Item>();
+            var restored = snap.Id != Guid.Empty
+                ? (Item)player.PersistenceContext.CreateNewWithId(typeof(Item), snap.Id)
+                : player.PersistenceContext.CreateNew<Item>();
             restored.Definition = snap.Definition;
             restored.Level = snap.Level;
             restored.Durability = snap.Durability;
@@ -672,6 +682,19 @@ public sealed class PentagramService
             restored.PentagramErrtels = snap.PentagramErrtels;
             restored.HasSkill = snap.HasSkill;
             restored.SocketCount = snap.SocketCount;
+            foreach (var (option, level) in snap.Options)
+            {
+                var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
+                link.ItemOption = option;
+                link.Level = level;
+                restored.ItemOptions.Add(link);
+            }
+
+            foreach (var setGroup in snap.SetGroups)
+            {
+                restored.ItemSetGroups.Add(setGroup);
+            }
+
             if (!await inventory.AddItemAsync(snap.Slot, restored).ConfigureAwait(false))
             {
                 await inventory.AddItemAsync(restored).ConfigureAwait(false);
@@ -1116,6 +1139,7 @@ public sealed class PentagramService
         => new(false, code, message, this.BuildStateJson(player, settings, false, code, message));
 
     private readonly record struct ConsumedItemSnapshot(
+        Guid Id,
         byte Slot,
         ItemDefinition Definition,
         byte Level,
@@ -1123,5 +1147,7 @@ public sealed class PentagramService
         byte PentagramElement,
         string? PentagramErrtels,
         bool HasSkill,
-        int SocketCount);
+        int SocketCount,
+        IReadOnlyList<(IncreasableItemOption Option, int Level)> Options,
+        IReadOnlyList<ItemOfItemSet> SetGroups);
 }
