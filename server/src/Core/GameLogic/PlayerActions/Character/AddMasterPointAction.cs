@@ -29,7 +29,7 @@ public class AddMasterPointAction
 
         var level = skills.GetSkill(skillId)?.Level ?? 0;
         var points = PointLimits.GetMasterPoints(level, Math.Max((byte)1, definition.MinimumLevel));
-        if (level + points > definition.MaximumLevel || character.MasterLevelUpPoints < points || !IsReached(skills, definition))
+        if (level + points > definition.MaximumLevel || character.MasterLevelUpPoints < points || !IsReached(skills, definition, characterClass))
         {
             return default;
         }
@@ -40,8 +40,10 @@ public class AddMasterPointAction
         return player.InvokeViewPlugInAsync<IMasterSkillLevelChangedPlugIn>(x => x.MasterSkillLevelChangedAsync(learned));
     });
 
-    private static bool IsReached(ISkillList skills, MasterSkillDefinition definition)
-        => definition.RequiredMasterSkills.All(x => skills.ContainsSkill((ushort)x.Number))
+    private static bool IsReached(ISkillList skills, MasterSkillDefinition definition, CharacterClass characterClass)
+        => definition.RequiredMasterSkills
+            .Where(x => x.QualifiedCharacters.Count == 0 || x.QualifiedCharacters.Contains(characterClass))
+            .All(x => (skills.GetSkill((ushort)x.Number)?.Level ?? 0) >= 10)
             && PointLimits.IsRankReached(
                 definition.Rank,
                 skills.Skills.Where(x => x.Skill?.MasterDefinition is { } other && other.Root == definition.Root && other.Rank == definition.Rank - 1).Select(x => x.Level));

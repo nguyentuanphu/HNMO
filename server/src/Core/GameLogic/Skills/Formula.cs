@@ -178,7 +178,7 @@ internal sealed class Formula
         {
             arguments.Add(this.ReadOperators(0));
         }
-        while (this.TrySkip(","));
+        while (this.TrySkip(",") || this.TrySkip(";"));
 
         this.Skip(")");
         if (arguments.Count != function.Arguments)

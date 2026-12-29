@@ -17,6 +17,9 @@ public sealed record AttackSkill(DamageType DamageType, int AttackDamage)
     /// <remarks>Unconfirmed: a skill whose type is None counts as a physical one. The spec doesn't mention it.</remarks>
     public DamageType DamageType { get; } = DamageType == DamageType.None ? DamageType.Physical : DamageType;
 
+    /// <summary>Gets the skill number, or <c>0</c> if unspecified.</summary>
+    public short SkillNumber { get; init; }
+
     /// <summary>Gets the values of learned master skills which strengthen this skill without having a target attribute.</summary>
     public IReadOnlyList<float> MasterValues { get; init; } = [];
 
