@@ -272,4 +272,11 @@ endif()
     SOURCES
         test_numeric_width_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/NumericWidthGuard.cpp
+
+    NAME vi_label_wrap_guard_tests
+    SOURCES
+        test_vi_label_wrap_guard.cpp
+)
+target_compile_definitions(vi_label_wrap_guard_tests PRIVATE
+    HNMO_TEST_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
 )

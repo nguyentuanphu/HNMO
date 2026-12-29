@@ -32,7 +32,7 @@
 	display: block;
 	color: token(text-primary);
 	font-size: 12px;
-	white-space: nowrap;
+	white-space: normal;
 }
 
 .nd-divider {
