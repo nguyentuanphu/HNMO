@@ -1,6 +1,7 @@
 @page "/seasons"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Components.Dashboard
 @using HNMO.Web.AdminPanel.Services
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
@@ -20,6 +21,7 @@
 <PageHelp Text="@Resources.SeasonsPageHelp" />
 
 <p class="text-muted">@Resources.SeasonsPageIntro</p>
+<SeasonFeatureMatrixCard />
 
 <div id="seasons-hub-link" class="alert @(this._hubLinkStatus.IsLinked ? "alert-success" : "alert-info") d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 small" role="status">
     <div>
