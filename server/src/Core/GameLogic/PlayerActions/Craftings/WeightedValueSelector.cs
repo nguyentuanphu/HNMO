@@ -59,7 +59,7 @@ internal static class WeightedValueSelector
         }
 
         var roll = random.NextInt(0, totalWeight);
-        var cumulative = 0;
+        long cumulative = 0;
         for (var i = 0; i < weights.Count; i++)
         {
             var weight = Math.Max(0, weights[i]);
